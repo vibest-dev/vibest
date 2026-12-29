@@ -12,7 +12,6 @@ import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
-  CARD_INSET_X,
   CARD_INSET_Y,
   CARD_ROW_HEIGHT,
   CARD_STACK_GAP,
@@ -25,6 +24,7 @@ import {
   MENU_ROW_H,
   PANEL_INSET,
   RADIUS,
+  CARD_RADIUS,
 } from "../../shared/tokens.ts"
 
 export const pullIcon = (t: Theme, state: PullState) =>
@@ -33,10 +33,10 @@ export const pullIcon = (t: Theme, state: PullState) =>
 export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
   h_flex()
     .flex_none()
-    .gap(INLINE_GAP_TIGHT)
+    .gap(INLINE_GAP)
     .text_size(META)
-    .child(div().text_color(t.ansi2).child(`+${additions}`))
-    .child(div().text_color(t.ansi1).child(`-${deletions}`))
+    .child(div().text_color(t.done).child(`+${additions}`))
+    .child(div().text_color(t.ansi1).child(`−${deletions}`))
 
 export type FilterMenu = "" | "filter" | "status" | "blockers" | "agent"
 
@@ -73,7 +73,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
 
   const states = [
     ...pull.blockers.map((blocker) => ({ label: BLOCKER_LABELS[blocker], color: t.ansi1 })),
-    ...pull.progress.map((at) => ({ label: PROGRESS_LABELS[at], color: isDone(at) ? t.ansi2 : t.ansi3 })),
+    ...pull.progress.map((at) => ({ label: PROGRESS_LABELS[at], color: isDone(at) ? t.done : t.blocked })),
   ]
 
   const selected = ui.selectedUrl === pull.url
@@ -89,7 +89,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
     .w_full()
     .min_w(0)
     .flex_none()
-    .min_h(58)
+    .min_h(52)
     .px(CONTROL_INSET_X)
     .py(CARD_INSET_Y)
     .gap(INLINE_GAP)
@@ -142,12 +142,11 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
 const heading = (t: Theme, ui: PullListUi, group: PullGroup): Element =>
   button("prs-group-" + group.state, group.folded ? "Expand" : "Collapse", PULL_LABELS[group.state])
     .flex_none()
-    .h(CARD_ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
     .rounded(RADIUS)
-    .bg(t.hover)
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()
     .on_click((_, cx) => ui.toggleGroup(group.state, cx))
@@ -312,11 +311,11 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
         .flex_1()
         .max_w(320)
         .min_w(0)
-        .h(HEADING_HEIGHT)
-        .px(PANEL_INSET)
+        .h(32)
+        .px(12)
         .items_center()
         .gap(INLINE_GAP_TIGHT)
-        .rounded(RADIUS)
+        .rounded(CARD_RADIUS)
         .border_1()
         .border_color(t.border)
         .text_size(META)
@@ -382,7 +381,7 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
       .child(readable("prs-empty", "No pull requests yet").text_size(TITLE).font_semibold().text_color(t.foreground))
       .child(
         readable("prs-empty-help", "Pull requests opened on GitHub for this project show up here.")
-          .px(CARD_INSET_X)
+          .px(16)
           .text_center(),
       )
   }
@@ -400,7 +399,7 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
     .when(!!ui.notice, (el) => el.child(readable("prs-note", ui.notice).px(CONTROL_INSET_X).text_size(BODY)))
     .child(
       rows.length
-        ? v_flex().id("prs-list").role("list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(rows)
+        ? v_flex().id("prs-list").role("list").flex_1().min_h(0).overflow_y_scrollbar().children(rows)
         : readable("prs-no-hits", "No matching pull requests").px(CONTROL_INSET_X),
     )
     .when(!!ui.searched, (el) =>

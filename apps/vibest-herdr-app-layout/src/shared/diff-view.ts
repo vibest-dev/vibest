@@ -7,7 +7,7 @@ import { monoFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "./tokens.ts"
 
-const LINE_HEIGHT = 1.8
+const LINE_HEIGHT = 20 / 14
 const DIGIT_WIDTH = 0.64
 const GUTTER_GAP = 10
 

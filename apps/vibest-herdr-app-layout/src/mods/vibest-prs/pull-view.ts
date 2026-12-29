@@ -24,6 +24,9 @@ import {
   RADIUS,
   SECTION_GAP,
   cardTab,
+  MENU_ITEM_RADIUS,
+  TAG_HEIGHT,
+  TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import { lineCounts, pullIcon } from "./view.ts"
 
@@ -100,7 +103,7 @@ const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
 
 const changedFilesCard = (t: Theme, detail: PullDetail): Element =>
   v_flex()
-    .w(360)
+    .w(320)
     .max_h(320)
     .p(PANEL_INSET)
     .rounded(RADIUS)
@@ -133,7 +136,7 @@ const sectionTab = (t: Theme, ui: PullUi, section: PullSection, label: string, e
     .child(
       h_flex()
         .h(HEADING_HEIGHT)
-        .px(CONTROL_INSET_X)
+        .px(INLINE_GAP_TIGHT)
         .gap(INLINE_GAP_TIGHT)
         .items_center()
         .text_size(BODY)
@@ -172,7 +175,7 @@ const countWidth = (section: PullSection, detail: PullDetail): number =>
 const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
   const wide = SECTIONS.reduce(
     (width, { section, label }) =>
-      width + CONTROL_INSET_X * 2 + label.length * LETTER_WIDTH + countWidth(section, detail) + INLINE_GAP_TIGHT,
+      width + INLINE_GAP_TIGHT * 2 + label.length * LETTER_WIDTH + countWidth(section, detail) + INLINE_GAP_TIGHT,
     0,
   )
 
@@ -192,7 +195,7 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
 
     return section === "changes"
       ? lineCounts(t, detail.additions, detail.deletions)
-      : div().text_size(META).text_color(t.dim).child(words.join(" "))
+      : div().text_size(META).text_color(t.muted).child(words.join(" "))
   }
 
   const tab = ({ section, label }: (typeof SECTIONS)[number]): Element => {
@@ -231,9 +234,9 @@ const listRow = (t: Theme, id: string) =>
 const empty = (t: Theme, text: string): Element => readable("pull-empty", text).px(CONTROL_INSET_X).text_color(t.muted)
 
 const CHECK_MARKS = {
-  pass: { name: "check", tone: "ansi2" },
+  pass: { name: "check", tone: "done" },
   fail: { name: "x", tone: "ansi1" },
-  pending: { name: "minus", tone: "ansi3" },
+  pending: { name: "minus", tone: "blocked" },
 } as const
 
 const sectionNote = (section: PullSection, detail: PullDetail): string => {
@@ -351,7 +354,7 @@ const stepLine = (t: Theme, ui: PullUi): Element =>
     )
     .when(ui.refused !== null, (el) =>
       el.child(
-        div().id("pull-refused").w_full().whitespace_normal().text_size(BODY).text_color(t.ansi1).child(ui.refused!),
+        div().id("pull-refused").w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.refused!),
       ),
     )
 
@@ -372,11 +375,11 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .child(
       h_flex()
         .flex_none()
-        .h(HEADING_HEIGHT)
-        .px(CONTROL_INSET_X)
+        .h(TAG_HEIGHT)
+        .px(TAG_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .items_center()
-        .rounded_full()
+        .rounded(MENU_ITEM_RADIUS)
         .bg(`${color}26`)
         .text_size(META)
         .font_medium()
@@ -395,7 +398,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .gap(INLINE_GAP_TIGHT)
         .items_center()
         .child(
-          iconButton(t, "pull-copy-link", "link", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
+          iconButton(t, "pull-copy-link", "copy", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
             "Copy link",
           ),
         )

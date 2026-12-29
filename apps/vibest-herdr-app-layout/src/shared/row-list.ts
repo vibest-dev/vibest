@@ -97,7 +97,7 @@ export class RowList<Row> {
                   !selection.takes(row)
                     ? el
                     : isOpen?.(row)
-                      ? el.bg(t.border)
+                      ? el.bg(t.selected)
                       : el.when(row === selected, (on) => on.bg(t.hover)).hover((s) => s.bg(t.hover)),
                 )
                 .role("list_box_option")

@@ -26,8 +26,8 @@ import { DocViewer } from "../../shared/doc-viewer.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
-import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
+import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -43,7 +43,7 @@ import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { panelDivider, RADIUS } from "../../shared/tokens.ts"
+import { panelDivider, RADIUS, INLINE_GAP } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesMark } from "./hit-rows.ts"
@@ -60,19 +60,11 @@ const dirOf = (relPath: string): string => {
   return slash > 0 ? relPath.slice(0, slash) : ""
 }
 
-const rootLabelOf = (cwd: string | null): string => {
-  if (!cwd) return "Files"
-
-  const clean = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
-
-  return clean.split("/").filter(Boolean).pop() ?? clean
-}
-
 const markColor = (t: Theme, mark: string): Color =>
-  mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : (t.ansi3 ?? t.blocked)
+  mark === "A" ? t.done : mark === "D" || mark === "U" ? t.ansi1 : t.muted
 
 const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
-  iconButton(t, id, name, label, click, { on }).size(28).tooltip(label)
+  iconButton(t, id, name, label, click, { on }).tooltip(label)
 
 export default class Files extends View {
   folder: Folder
@@ -266,7 +258,8 @@ export default class Files extends View {
       .h(TOOLBAR_H)
       .w_full()
       .flex_none()
-      .px(10)
+      .pl(16)
+      .pr(8)
       .gap(4)
       .items_center()
       .bg(t.background)
@@ -277,10 +270,9 @@ export default class Files extends View {
           : h_flex()
               .flex_1()
               .min_w(0)
-              .gap(6)
+              .gap(INLINE_GAP)
               .items_center()
-              .child(svg(icon("folder")).size(CHROME_ICON).text_color(t.muted))
-              .child(div().truncate().font_medium().child(rootLabelOf(folder.where.cwd))),
+              .child(svg(icon("folder")).size(CHROME_ICON).text_color(t.muted)),
       )
       .when(machine !== null, (el) =>
         el.child(
@@ -349,17 +341,17 @@ export default class Files extends View {
       .w_full()
       .h(TREE_ROW_H)
       .flex_none()
-      .pl(10 + depth * TREE_INDENT)
+      .pl(8 + depth * TREE_INDENT)
       .pr(ROW_X)
       .gap(8)
       .items_center()
       .rounded(RADIUS)
       .cursor_pointer()
-      .text_color(muted ? t.dim : t.foreground)
+      .text_color(muted ? t.muted : t.foreground)
       .child(
         dir
           ? iconPlace(
-              svg(icon(folder.open.has(path) ? "chevron-down" : "folder"))
+              svg(icon(folder.open.has(path) ? "chevron-down" : "chevron-right"))
                 .size(INLINE_ICON)
                 .flex_none()
                 .text_color(muted ? t.dim : t.muted),
@@ -427,7 +419,7 @@ export default class Files extends View {
       .h(TREE_ROW_H)
       .flex_none()
       .px(ROW_X)
-      .gap(6)
+      .gap(INLINE_GAP)
       .items_center()
       .rounded(RADIUS)
       .cursor_pointer()
@@ -467,7 +459,7 @@ export default class Files extends View {
     return v_flex()
       .flex_1()
       .min_h(0)
-      .p(PANE_INSET)
+      .p(INLINE_GAP)
       .when(above !== "", (el) => el.child(note(above)))
       .when(rows.length > 0, (el) =>
         el.child(
@@ -502,7 +494,7 @@ export default class Files extends View {
     return v_flex()
       .size_full()
       .min_h(0)
-      .map((el) => panelDivider(t, el, "left"))
+      .map((el) => el)
       .child(
         h_flex()
           .px(8)
@@ -512,7 +504,15 @@ export default class Files extends View {
           .items_center()
           .when(!this.searching, (el) =>
             el.child(
-              div().flex_1().min_w(0).truncate().text_size(META).font_medium().text_color(t.muted).child("workspace"),
+              div()
+                .flex_1()
+                .min_w(0)
+                .truncate()
+                .text_size(META)
+                .font_medium()
+                .text_color(t.muted)
+                .pl(8)
+                .child("workspace"),
             ),
           )
           .when(this.searching, (el) =>
@@ -569,7 +569,7 @@ export default class Files extends View {
           v_flex()
             .flex_1()
             .min_h(0)
-            .p(PANE_INSET)
+            .p(INLINE_GAP)
             .child(
               this.tree.view(t, {
                 id: "files-tree",
@@ -601,7 +601,6 @@ export default class Files extends View {
 
   emptyViewer(t: Theme): Element {
     const folder = this.folder
-    const cwd = folder.where.cwd
     const { shown: changed, more } = folder.changed
     const total = changed.length + more
     const counted = folder.marksMore > 0 ? `${total}+` : `${total}`
@@ -612,8 +611,8 @@ export default class Files extends View {
         .size_full()
         .min_h(0)
         .overflow_y_scrollbar()
-        .p(20)
-        .gap(10)
+        .p(INLINE_GAP)
+        .gap(INLINE_GAP)
         .child(
           h_flex()
             .items_center()
@@ -621,12 +620,12 @@ export default class Files extends View {
             .gap(8)
             .child(
               h_flex()
-                .gap(6)
+                .gap(INLINE_GAP)
                 .items_center()
                 .child(svg(icon("git-compare")).size(CHROME_ICON).flex_none().text_color(t.muted))
                 .child(
                   div()
-                    .font_semibold()
+                    .font_medium()
                     .text_size(BODY)
                     .text_color(t.foreground)
                     .child(`Uncommitted changes (${counted})`),
@@ -644,43 +643,36 @@ export default class Files extends View {
             ),
         )
         .child(
-          v_flex()
-            .gap(2)
-            .children(
-              changed.map((item) => {
-                const parent = dirOf(item.rel)
+          v_flex().children(
+            changed.map((item) => {
+              const parent = dirOf(item.rel)
 
-                return button(`changed-${item.rel}`, "Open changed file", item.rel)
-                  .h(TREE_ROW_H)
-                  .px(8)
-                  .gap(6)
-                  .items_center()
-                  .rounded(RADIUS)
-                  .cursor_pointer()
-                  .hover((s) => s.bg(t.hover))
-                  .on_click(() => showPanelFile(folder.file(item.full)))
-                  .child(fileGlyph(t, item.rel))
-                  .child(div().min_w(0).truncate().text_color(t.foreground).child(fileName(item.rel)))
-                  .when(parent !== "", (el) =>
-                    el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(parent)),
-                  )
-                  .when(parent === "", (el) => el.child(div().flex_1().min_w(0)))
-                  .child(
-                    div()
-                      .flex_none()
-                      .text_size(META)
-                      .font_medium()
-                      .text_color(markColor(t, item.mark))
-                      .child(item.mark),
-                  )
-              }),
-            ),
+              return button(`changed-${item.rel}`, "Open changed file", item.rel)
+                .h(TREE_ROW_H)
+                .px(8)
+                .gap(INLINE_GAP)
+                .items_center()
+                .rounded(RADIUS)
+                .cursor_pointer()
+                .hover((s) => s.bg(t.hover))
+                .on_click(() => showPanelFile(folder.file(item.full)))
+                .child(fileGlyph(t, item.rel))
+                .child(div().min_w(0).truncate().text_color(t.foreground).child(fileName(item.rel)))
+                .when(parent !== "", (el) =>
+                  el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(parent)),
+                )
+                .when(parent === "", (el) => el.child(div().flex_1().min_w(0)))
+                .child(
+                  div().flex_none().text_size(META).font_medium().text_color(markColor(t, item.mark)).child(item.mark),
+                )
+            }),
+          ),
         )
         .when(more > 0 || folder.marksMore > 0, (el) =>
           el.child(
             div()
               .px(8)
-              .text_size(BODY)
+              .text_size(META)
               .text_color(t.muted)
               .child(`Showing ${changed.length} of ${counted}; Open diff shows them all`),
           ),
@@ -694,8 +686,7 @@ export default class Files extends View {
       .justify_center()
       .px(20)
       .text_color(t.muted)
-      .child(svg(icon("folder")).size(EMPTY_STATE_ICON).text_color(t.muted))
-      .child(div().font_semibold().text_size(TITLE).text_color(t.foreground).child(rootLabelOf(cwd)))
+      .child(div().font_semibold().text_size(TITLE).text_color(t.foreground).child("No file open"))
       .child(readable("file-hint", "Pick or filter a file on the right").text_size(BODY))
   }
 

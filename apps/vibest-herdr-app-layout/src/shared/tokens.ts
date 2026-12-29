@@ -12,7 +12,7 @@ export const CARD_RADIUS = 10
 export const PANE_RADIUS = 12
 export const CLEAR = "#00000000"
 
-export const PANEL_INSET = 6
+export const PANEL_INSET = 8
 export const CARD_INSET_X = 8
 export const CARD_INSET_Y = 6
 export const CONTROL_INSET_X = 8

@@ -48,7 +48,6 @@ import {
   INLINE_GAP_TIGHT,
   RADIUS,
   raisedSurface,
-  SECTION_GAP,
 } from "../../shared/tokens.ts"
 import {
   answerSession,
@@ -309,8 +308,7 @@ export class OverviewAttention {
 
       const openButton = (buttonId: string, open: (cx: Context) => void) =>
         button(buttonId, "Open session")
-          .text_size(BODY)
-          .font_medium()
+          .text_size(META)
           .text_color(t.muted)
           .hover((el) => el.text_color(t.foreground))
           .cursor_pointer()
@@ -473,7 +471,7 @@ export class OverviewAttention {
                   ),
                 ),
               )
-              .child(chevron(isOpen).text_color(t.dim)),
+              .child(chevron(isOpen).text_color(t.muted)),
           ),
       )
       .child(facts)
@@ -486,8 +484,8 @@ export class OverviewAttention {
             .id(`attention-open-body-${id}`)
             .w_full()
             .px(CARD_INSET_X)
-            .py(SECTION_GAP)
-            .gap(SECTION_GAP)
+            .py(12)
+            .gap(12)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .child(body!),
         ),

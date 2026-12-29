@@ -24,7 +24,7 @@ import { part } from "../../shared/part.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import { INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import type { AutomationStep } from "../../shared/vibest-source.ts"
 
 const CODE_MAX = 420
@@ -149,7 +149,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
         )
 
   return raisedSurface(t, v_flex().flex_1().min_w(0))
-    .p(CARD_INSET_X * 2)
+    .p(12)
     .gap(SECTION_GAP * 2)
     .child(
       v_flex()

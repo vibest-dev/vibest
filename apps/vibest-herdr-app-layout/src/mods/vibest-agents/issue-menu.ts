@@ -20,6 +20,9 @@ import {
   MENU_PAD,
   MENU_ROW_H,
   RADIUS,
+  MENU_ITEM_RADIUS,
+  TAG_HEIGHT,
+  TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import type { IssueState } from "./issue-state.ts"
 import { statusIcon } from "./panel-parts.ts"
@@ -164,11 +167,11 @@ export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue
     `page-${changeId(issue)}`,
     state,
     button("issue-page-status", controlName("Change status:", issueLabel(issue.status)))
-      .h(HEADING_HEIGHT)
-      .px(CONTROL_INSET_X)
+      .h(TAG_HEIGHT)
+      .px(TAG_INSET_X)
       .gap(INLINE_GAP_TIGHT)
       .items_center()
-      .rounded_full()
+      .rounded(MENU_ITEM_RADIUS)
       .bg(t.hover)
       .hover((el) => el.bg(hoverOnGround(t)))
       .cursor_pointer()

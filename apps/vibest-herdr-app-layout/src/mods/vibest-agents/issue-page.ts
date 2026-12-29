@@ -2,7 +2,7 @@ import { PULL_LABELS, pullColor } from "@vibest/state/github-pull"
 import { type EndedAgent, type IssueFile, type IssueParts, type IssuePull, pullStateOf } from "@vibest/state/issues"
 import { fullDate } from "@vibest/state/library"
 import { ISSUES_NOT_LOADED } from "@vibest/state/panel-data"
-import { fileName, type FileIssue } from "@vibest/state/panel-file"
+import { type FileIssue } from "@vibest/state/panel-file"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import {
   failureOf,
@@ -28,14 +28,12 @@ import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
-  CARD_INSET_Y,
   CONTROL_INSET_X,
   HEADING_HEIGHT,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   PANEL_INSET,
   RADIUS,
-  ROW_HEIGHT,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
@@ -74,7 +72,7 @@ const section = (t: Theme, one: string, more: string | null, rows: readonly Elem
     .w_full()
     .child(
       h_flex()
-        .h(ROW_HEIGHT)
+        .h(HEADING_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .items_center()
@@ -183,8 +181,7 @@ const endedAgentRow = (t: Theme, agent: EndedAgent, now: number): Element => {
 }
 
 const fileRow = (t: Theme, file: IssueFile, openArtifact: (rel: string) => void): Element => {
-  const name = fileName(file.path)
-  const below = file.title === name ? (file.path === name ? null : file.path) : file.path
+  const below = `artifacts/${file.path}`
 
   return lineRow(t, `issue-file-${file.path}`, fileGlyph(t, file.path), file.title, below, t.foreground, null, () =>
     openArtifact(file.path),
@@ -195,8 +192,7 @@ const pullRow = (t: Theme, pull: IssuePull, pullMachine: string | null | undefin
   const state = pullStateOf(pull)
   const iconName = state ? PULL_ICONS[state] : "pull-request"
   const color = state ? pullColor(t, state) : t.muted
-  const title = pull.known ? `#${pull.number} ${pull.known.title}` : `#${pull.number}`
-  const below = pull.known ? null : pull.url
+  const title = pull.known ? `${pull.known.title} #${pull.number}` : `Pull request #${pull.number}`
   const word = state ? div().flex_none().text_size(META).text_color(color).child(PULL_LABELS[state]) : null
 
   return lineRow(
@@ -204,7 +200,7 @@ const pullRow = (t: Theme, pull: IssuePull, pullMachine: string | null | undefin
     `issue-pull-${pull.url}`,
     svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(color),
     title,
-    below,
+    null,
     t.foreground,
     word,
     (cx) => {
@@ -218,7 +214,7 @@ const externalRow = (t: Theme, url: string): Element =>
   lineRow(
     t,
     `issue-link-${url}`,
-    svg(icon("external-link")).size(INLINE_ICON).flex_none().text_color(t.muted),
+    svg(icon("link")).size(INLINE_ICON).flex_none().text_color(t.muted),
     url,
     null,
     t.foreground,
@@ -320,17 +316,17 @@ export const issuePageView = (t: Theme, ui: IssuePageUi): Element => {
 
   if (parts.ended.length > 0) {
     const count = parts.ended.length
-    const endedLabel = count === 1 ? "1 ended agent" : `${count} ended agents`
+    const endedLabel = `${count} ended`
 
     agentRows.push(
       button(`issue-ended-toggle-${issue.issueId}`, endedLabel)
         .w_full()
-        .h(ROW_HEIGHT)
+        .h(HEADING_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .items_center()
         .rounded(RADIUS)
-        .text_size(META)
+        .text_size(BODY)
         .text_color(t.muted)
         .cursor_pointer()
         .hover((el) => el.bg(t.hover).text_color(t.foreground))
@@ -370,7 +366,7 @@ export const issuePageView = (t: Theme, ui: IssuePageUi): Element => {
     .w_full()
     .max_w(READ_MAX)
     .gap(SECTION_GAP * 2)
-    .pt(CARD_INSET_Y)
+    .pt(INLINE_GAP_TIGHT)
     .pb(SECTION_GAP * 2)
     .child(head)
     .children(sections)

@@ -26,7 +26,6 @@ import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
-  CARD_INSET_Y,
   CARD_ROW_HEIGHT,
   CARD_STACK_GAP,
   COLUMN_WIDTH,
@@ -39,6 +38,7 @@ import {
   RADIUS,
   SECTION_GAP,
   TAG_INSET_X,
+  CARD_RADIUS,
 } from "../../shared/tokens.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { namedChips } from "./issue-chips.ts"
@@ -206,9 +206,9 @@ const issueCard = (
     .flex_none()
     .justify_center()
     .min_h(subtitle ? 58 : 42)
-    .gap(INLINE_GAP_TIGHT)
+    .gap(2)
     .px(CONTROL_INSET_X)
-    .py(CARD_INSET_Y)
+    .py(board ? CARD_INSET_X : INLINE_GAP_TIGHT)
     .rounded(RADIUS)
     .text_color(t.foreground)
     .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
@@ -225,12 +225,11 @@ const issueCard = (
 const heading = (t: Theme, g: IssueGroup, ui: InspectorUi, board: boolean): Element =>
   button("issues-" + g.key, "Toggle", issueLabel(g.status))
     .flex_none()
-    .h(CARD_ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
     .rounded(RADIUS)
-    .when(!board || g.folded, (el) => el.bg(t.hover))
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()
     .on_click((_, cx) => ui.toggleGroup(g.key, cx))
@@ -301,7 +300,7 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
           .flex_none()
           .max_h_full()
           .p(CARD_STACK_GAP)
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .bg(t.hover)
           .child(heading(t, g, ui, true))
           .child(
@@ -349,11 +348,11 @@ const toolbar = (t: Theme, ui: InspectorUi, allowBoardToggle: boolean): Element 
         .flex_1()
         .max_w(320)
         .min_w(0)
-        .h(HEADING_HEIGHT)
-        .px(PANEL_INSET)
+        .h(32)
+        .px(12)
         .items_center()
         .gap(INLINE_GAP_TIGHT)
-        .rounded(RADIUS)
+        .rounded(CARD_RADIUS)
         .border_1()
         .border_color(t.border)
         .text_size(META)
@@ -489,7 +488,7 @@ const issuesListPane = (
 
   body.child(toolbar(t, ui, !forcedList))
 
-  if (!groups.some((g) => g.count)) return body.child(readable("no-hits", "No matching issues"))
+  if (!groups.some((g) => g.count)) return body.child(readable("no-hits", "No matching issues").px(CONTROL_INSET_X))
 
   return body.child(
     !forcedList && filter.view === "board"

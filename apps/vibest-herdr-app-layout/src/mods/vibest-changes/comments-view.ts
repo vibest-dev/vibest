@@ -6,7 +6,15 @@ import { actionPill, chevron } from "../../shared/card.ts"
 import { button, oneLine, readable, readableLine } from "../../shared/controls.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "../../shared/tokens.ts"
+import {
+  CLEAR,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  RADIUS,
+  ROW_HEIGHT,
+  CARD_RADIUS,
+} from "../../shared/tokens.ts"
 
 const LIST_MAX_H = 160
 const NO_AGENT = "No agent works in this folder"
@@ -31,11 +39,11 @@ export const textBox = (t: Theme, state: TextareaState, name: string): Element =
   div()
     .flex_1()
     .min_w(0)
-    .px(CONTROL_INSET_X)
+    .px(12)
     .py(INLINE_GAP_TIGHT)
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .border_1()
-    .border_color(t.border)
+    .border_color(t.input)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(
       Textarea.new(state)
