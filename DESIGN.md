@@ -281,8 +281,8 @@ components:
 
 # Vibest design
 
-The one place for the look of Vibest. Every value stands once, above. The desktop client reads them; the Herdr layout, the web
-page and the phone app are to follow.
+The one place for the look of Vibest. Every value stands once, above; those of text stand again in the table under Typography,
+and a test compares them. The desktop client reads them; the Herdr layout, the web page and the phone app are to follow.
 
 - To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
   desktop client (`tokens.rs`, `palette.rs`) and Vibest's two theme files. Never change those by hand: a test compares them.
@@ -337,21 +337,26 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. What a thing is decides its style, never the page it stands on.
+Geist, and Geist Mono for code. Three questions decide the size of a text, the first that is answered with yes. The place where
+it stands never changes the answer.
 
-| Style           | On                                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------- |
-| `base_semibold` | the title of a page, dialog, item, issue, pull request, question or empty page; the first heading of Markdown |
-| `sm`            | a name or a title in a list, a menu row, a field, one line to read; an explanation, a reason and an error too |
-| `sm_medium`     | the words of a button, a tab, the title of a card or a message                                                |
-| `sm_prose`      | text of several lines; its other headings are as large and as bold as the first                               |
-| `sm_mono`       | code, paths and terminals beside any of these                                                                 |
-| `xs`            | what is only beside a name: age, machine, count, folder, number, state in a word, who asked or started it     |
-| `xs_medium`     | the heading of a group, a badge, a key cap                                                                    |
+1. Does it say what the whole page or window is? 16.
+2. Is it the name of a thing, or a sentence? 14.
+3. Is it a word or a number about a thing, on one line? 12, in grey.
 
-- `xs` and `xs_medium` are `muted_foreground`, or the colour of the state they say: "1 waiting for you" is `blocked`, "Ready to
-  review" is `done`. The short name of a commit is `xs` in Geist Mono.
-- The name of an agent is `sm` on a row of its own, and `xs` where it says whose something is.
+| Rank          | Style           | Size / line | Weight | Colour                                          | On                                                                                           |
+| ------------- | --------------- | ----------- | ------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                                    | page, dialog, item, issue, pull request, question, empty page; the first heading of Markdown |
+| Text          | `sm`            | 14 / 20     | 400    | `foreground`; `muted_foreground` if it explains | name of a thing in a list, menu row, field, explanation, reason, error                       |
+| Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                                    | words of a button, tab, title of a card or a message                                         |
+| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                                    | answers and Markdown; its other headings and what is bold are 600                            |
+| Code          | `sm_mono`       | 13 / 20     | 400    | `foreground`                                    | code and a terminal beside text of 14                                                        |
+| Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state        | age, machine, count, folder, number, state in a word, who asked or started it                |
+| Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state        | heading of a group, badge, key cap                                                           |
+
+- The name of an agent is `sm` on a row of its own, and `xs` where it only says whose something is.
+- Code beside `xs` is `xs` in Geist Mono, such as the short name of a commit.
+- A heading that says a state has its colour: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
 - Words that find no room get fewer, or an icon with a tooltip; they do not get smaller.
 - A weight does not mark what is chosen: a name would change its width. Two weights in a line at most.
 
