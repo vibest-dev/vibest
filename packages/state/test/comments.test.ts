@@ -112,11 +112,13 @@ describe("the message", () => {
 })
 
 it("names a line by its number after the change, a removed one by its old number", () => {
-  expect([2, 3, 4].map((index) => lineLabel(on(index).anchor.kind === "line" ? on(index).anchor.line : null))).toEqual([
-    "old line 2",
-    "line 2",
-    "line 3",
-  ])
+  expect(
+    [2, 3, 4].map((index) => {
+      const { anchor } = on(index)
+
+      return lineLabel(anchor.kind === "line" ? anchor.line : null)
+    }),
+  ).toEqual(["old line 2", "line 2", "line 3"])
   expect(commentOn(file, lines, 0)).toBeNull()
 })
 
