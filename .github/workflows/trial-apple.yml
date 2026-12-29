@@ -1,0 +1,114 @@
+name: Trial of the Apple workflows without Apple
+
+# Only on trial/apple-unsigned, which is never merged: what of desktop-release.yml and ios-testflight.yml can be tried
+# before there is an Apple account. No secret is used and nothing is signed with a real identity.
+on:
+  push:
+    branches: [trial/apple-unsigned]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hardened:
+    name: vibestd under the hardened runtime
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          set +e
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/vibest-dev/vibest/releases/download/v0.0.11/vibest-darwin-arm64.tar.gz
+          for way in with without; do
+            echo "=================== $way the entitlements"
+            mkdir "$way"
+            tar -xzf vibest-darwin-arm64.tar.gz -C "$way"
+            entitlements=()
+            [ "$way" = with ] && entitlements=(--entitlements "$GITHUB_WORKSPACE/packages/desktop/scripts/vibestd-entitlements.plist")
+            codesign --force --options runtime --sign - "$way/bin/vibest"
+            codesign --force --options runtime "${entitlements[@]}" --sign - "$way/libexec/vibestd"
+            codesign -d --entitlements - --verbose=2 "$way/libexec/vibestd"
+            export VIBEST_HOME="$RUNNER_TEMP/home-$way"
+            for act in "--version" "server start" "server status" "project ls" "harness ls" "environment invite" "server status" "server stop"; do
+              echo "--- vibest $act"
+              # shellcheck disable=SC2086
+              perl -e 'alarm 60; exec @ARGV' "$way/bin/vibest" $act < /dev/null 2>&1 | head -c 1500
+              echo "exit ${PIPESTATUS[0]}"
+            done
+            find "$VIBEST_HOME" -maxdepth 3 -name '*.log' -exec tail -n 25 {} +
+          done
+          ls -la ~/Library/Logs/DiagnosticReports
+          grep -h -m3 -E '"procName"|"termination"|"indicator"' ~/Library/Logs/DiagnosticReports/*.ips
+
+  # The steps of the job `build` in ios-testflight.yml, on the phone app that is not on main yet.
+  archive:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/vibest-mobile
+    env:
+      CI: "1"
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: feat/phone-iroh
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Set the build number
+        run: |
+          jq --arg build "$GITHUB_RUN_NUMBER" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+      - run: pnpm exec expo prebuild --platform ios --no-install
+      - run: pod install --project-directory=ios
+      - name: Archive the app, unsigned
+        run: |
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
+          archive="$RUNNER_TEMP/Vibest.xcarchive"
+          xcodebuild archive -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/derived" -archivePath "$archive" CODE_SIGNING_ALLOWED=NO
+
+          plist=$(find "$archive/Products/Applications" -maxdepth 2 -name Info.plist)
+          version=$(plutil -extract CFBundleShortVersionString raw "$plist")
+          build=$(plutil -extract CFBundleVersion raw "$plist")
+          test "$build" = "$GITHUB_RUN_NUMBER"
+          echo "Unsigned archive of the iPhone app: \`$version ($build)\`" >> "$GITHUB_STEP_SUMMARY"
+          tar -czf "$RUNNER_TEMP/Vibest.xcarchive.tar.gz" -C "$RUNNER_TEMP" Vibest.xcarchive
+      - name: What is in it
+        run: |
+          set +e
+          xcodebuild -version
+          archive="$RUNNER_TEMP/Vibest.xcarchive"
+          app=$(find "$archive/Products/Applications" -maxdepth 1 -name '*.app')
+          ls -lh "$RUNNER_TEMP/Vibest.xcarchive.tar.gz"
+          plutil -p "$archive/Info.plist"
+          plutil -p "$app/Info.plist"
+          plutil -p "$app/PrivacyInfo.xcprivacy"
+          ls "$app/Frameworks"
+          cat ios/*/*.entitlements
+          main="$app/$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
+          nm -u "$main" | grep -E '_(stat|fstat|lstat|fstatat|getattrlist|getattrlistbulk|statfs|statvfs|fstatfs|fstatvfs|mach_absolute_time)(\$|$)'
+          nm -u "$main" | grep -E 'NSUserDefaults|LAContext|AVMediaTypeAudio|PHPhotoLibrary'
+          strings - "$main" | grep -E '^(activeInputModes|systemUptime)$' | sort -u
+      # What the export makes of an unsigned archive before Apple is asked.
+      - name: The export options are read
+        run: |
+          set +e
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string export "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string ABCDE12345 "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$options"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Vibest.xcarchive" -exportOptionsPlist "$options" \
+            -exportPath "$RUNNER_TEMP/export" 2>&1 | tail -n 30
