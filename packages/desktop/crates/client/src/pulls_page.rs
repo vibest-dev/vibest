@@ -171,6 +171,21 @@ struct Shown {
     pull: Option<Pull>,
 }
 
+impl Shown {
+    /// Whether this asks GitHub about the same project, repositories, and pull request,
+    /// ignoring `GitHub.owners`, which changes with every live session in the project.
+    fn same_target(&self, other: &Self) -> bool {
+        self.pull == other.pull
+            && match (&self.project, &other.project) {
+                (None, None) => true,
+                (Some((a_id, a)), Some((b_id, b))) => {
+                    a_id == b_id && a.on == b.on && a.root == b.root && a.repositories == b.repositories
+                }
+                _ => false,
+            }
+    }
+}
+
 /// What GitHub has in one connection.
 type Listed = (Connection, Vec<PullRow>, Loaded);
 
@@ -203,9 +218,18 @@ pub struct PullUpdate {
     pub regroup: bool,
 }
 
+/// Why a pull request page is asked for now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullsWatch {
+    /// The PRs page (or an open pull request / Issues) is on screen: keep refreshing on its timer.
+    Live,
+    /// Overview needs pull request states for this key: read once, no timer.
+    Once(u64),
+}
+
 #[derive(Default)]
 pub struct PullsPage {
-    is_on_screen: bool,
+    watching: Option<PullsWatch>,
     /// What is on screen, or was there last.
     shown: Shown,
     list: ProjectPulls,
@@ -240,32 +264,40 @@ fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
 }
 
 impl PullsPage {
-    fn is_behind(&self, wanted: Option<&Shown>) -> bool {
+    fn is_behind(&self, wanted: Option<&Shown>, watch: PullsWatch) -> bool {
         match wanted {
-            Some(shown) => !self.is_on_screen || self.shown != *shown,
-            None => self.is_on_screen,
+            Some(shown) => match watch {
+                PullsWatch::Once(_) => self.watching != Some(watch) || !self.shown.same_target(shown),
+                PullsWatch::Live => self.watching != Some(watch) || self.shown != *shown,
+            },
+            None => self.watching.is_some(),
         }
     }
 
+    /// Whether the page currently holds a refresh timer waiting to ask GitHub again.
+    pub fn is_resting(&self) -> bool {
+        matches!(self.asking, Some(Asking::Resting(_)))
+    }
+
     /// Whether `poll` has something to do.
-    pub fn has_news(&self, store: &Store, item: Option<&PanelItem>) -> bool {
+    pub fn has_news(&self, store: &Store, item: Option<&PanelItem>, watch: PullsWatch) -> bool {
         self.asking.as_ref().is_some_and(Asking::is_ready)
             || self.detail.acting.as_ref().is_some_and(Job::is_ready)
             || self.errands_over != store.errands_over()
             || matches!(&self.detail.patch, Patch::Reading(job) if job.is_ready())
-            || self.is_behind(wanted(store, item).as_ref())
+            || self.is_behind(wanted(store, item).as_ref(), watch)
     }
 
     /// Takes what came. Says the states of the pull requests GitHub told of, for the tabs that show them.
-    pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>) -> PullUpdate {
+    pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>, watch: PullsWatch) -> PullUpdate {
         let wanted = wanted(store, item);
-        if self.is_behind(wanted.as_ref()) {
-            self.locate(store, wanted);
+        if self.is_behind(wanted.as_ref(), watch) {
+            self.locate(store, wanted, watch);
         }
         if self.errands_over != store.errands_over() {
             self.errands_over = store.errands_over();
             self.detail.detail.at = None;
-            if self.is_on_screen && self.shown.pull.is_some() {
+            if self.watching == Some(PullsWatch::Live) && self.shown.pull.is_some() {
                 self.ask(store);
             }
         }
@@ -314,7 +346,7 @@ impl PullsPage {
             Some(Asking::Page(mut job)) => job.take().map(|now| self.take_page(now)),
         };
         update.states.extend(taken.unwrap_or_default());
-        if self.is_on_screen {
+        if self.watching == Some(PullsWatch::Live) {
             let looks = self.detail.next == Some(PullNext::Wait(LOOKS));
             self.rest(store, if looks { SOON } else { REFRESH });
         }
@@ -324,40 +356,53 @@ impl PullsPage {
 
     pub fn regroup(&mut self, store: &Store) {
         self.list.list.at = None;
-        if self.is_on_screen {
+        if self.watching.is_some() {
             self.ask(store);
         }
     }
 
     /// Shows the pull request the panel has open, else the list of the project.
-    fn locate(&mut self, store: &Store, wanted: Option<Shown>) {
-        let is_opened = !self.is_on_screen;
-        self.is_on_screen = wanted.is_some();
+    fn locate(&mut self, store: &Store, wanted: Option<Shown>, watch: PullsWatch) {
+        let was = self.watching;
+        self.watching = wanted.as_ref().map(|_| watch);
         let Some(shown) = wanted else {
             if matches!(self.asking, Some(Asking::Resting(_))) {
                 self.asking = None;
             }
             return;
         };
+        let target_changed = !self.shown.same_target(&shown);
         self.shown = shown;
-        if is_opened && self.shown.project.is_none() {
+        if was.is_none() && self.shown.project.is_none() {
             // The person may have added a remote since.
             store.read_projects();
         }
-        if self.asking.is_some() {
+        if self.shown.project.is_none() {
+            self.asking = None;
             return;
         }
-        let rest = match (&self.shown.project, &self.shown.pull) {
-            (None, _) => {
-                self.asking = None;
-                return;
+        match watch {
+            PullsWatch::Once(_) => {
+                if matches!(self.asking, Some(Asking::Resting(_))) {
+                    self.asking = None;
+                }
+                if self.asking.is_none() && (was != Some(watch) || target_changed) {
+                    self.ask(store);
+                }
             }
-            (Some(_), Some(_)) => self.detail.detail.rest(),
-            (Some(_), None) => self.list.list.rest(),
-        };
-        match rest.is_zero() {
-            true => self.ask(store),
-            false => self.rest(store, rest),
+            PullsWatch::Live => {
+                if self.asking.is_some() {
+                    return;
+                }
+                let rest = match &self.shown.pull {
+                    Some(_) => self.detail.detail.rest(),
+                    None => self.list.list.rest(),
+                };
+                match rest.is_zero() {
+                    true => self.ask(store),
+                    false => self.rest(store, rest),
+                }
+            }
         }
     }
 
