@@ -19,6 +19,7 @@ export interface AgentLine {
   readonly text: string
   readonly place: string
   readonly helpers: number
+  readonly asking?: boolean
 }
 
 export interface AwayComputer {
@@ -124,6 +125,7 @@ export const homeOf = (
         text: lineOf(session, asks.get(key), replies.get(key)),
         place: placeIn(state, group, session.session.environmentId),
         helpers: helpers.get(key) ?? 0,
+        asking: asks.has(key),
       }
     }),
   )

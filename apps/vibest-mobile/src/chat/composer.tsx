@@ -71,6 +71,10 @@ export function Composer({
   const written = draft.text.trim() !== "" || draft.files.length > 0
   const empty = conversation.transcript !== null && conversation.rows.length === 0
   const chosen = settings.flatMap(({ value }) => value ?? []).join(" · ") || (settings[0]?.label ?? "")
+  const hasEffort = settings.some(({ label }) => label === "Effort")
+
+  const canOpenSettings =
+    chat.missing !== null || settings.some(({ options }) => options.some(({ current }) => !current))
 
   return (
     <>
@@ -94,9 +98,9 @@ export function Composer({
               testID="add-files"
             />
             <View style={styles.settings}>
-              {chosen === "" ? null : (
+              {chosen === "" ? null : canOpenSettings ? (
                 <Pressable
-                  accessibilityHint="Changes the model and the effort"
+                  accessibilityHint={hasEffort ? "Changes the model and the effort" : "Changes the model"}
                   accessibilityLabel={chosen}
                   accessibilityRole="button"
                   onPress={() => {
@@ -111,6 +115,12 @@ export function Composer({
                   </Txt>
                   <Icon color={theme.faint} name={ICONS.dropdown} size={12} />
                 </Pressable>
+              ) : (
+                <View style={styles.setting}>
+                  <Txt color={theme.mutedForeground} numberOfLines={1} style={styles.chosen}>
+                    {chosen}
+                  </Txt>
+                </View>
               )}
             </View>
             {fill === null ? null : <ContextRing fill={fill} onPress={() => setSheet("settings")} />}
