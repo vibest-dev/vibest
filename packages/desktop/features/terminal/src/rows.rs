@@ -7,11 +7,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, El, GridRow, Shape, Span, TextStyle, row, text};
+use rune::{Color, El, GridRow, LineCap, Shape, Span, TextStyle, row, text};
 use vibest_terminal::bidi::{bidi_row, bidi_shaping_order};
-use vibest_terminal::vt::{Cell, Rgb};
+use vibest_terminal::vt::{Cell, Rgb, Underline};
 
-use crate::draw::underline;
 use crate::metrics::{Loaded, Metrics};
 use crate::sprites::{Place, is_sprite, paint};
 
@@ -157,9 +156,65 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
         cell.strike.then(|| text_color(cell))
     }) {
         let (x, w) = across(from, to);
-        shape = shape.rect([x, metrics.strike, w, metrics.thick], line);
+        shape = shape.rect([x, metrics.strike, w, metrics.strike_thick], line);
     }
     row.shape(shape)
+}
+
+/// Underlines the cells from `x` on, `w` points wide. Where the font is low, a line of several parts stays in its row.
+fn underline(shape: Shape, kind: Underline, x: f32, w: f32, metrics: &Metrics, color: Color) -> Shape {
+    let Metrics {
+        cell: (cell_w, cell_h),
+        underline: top,
+        thick,
+        scale,
+        ..
+    } = *metrics;
+    let cells = (w / cell_w).round() as usize;
+    match kind {
+        Underline::Single => shape.rect([x, top, w, thick], color),
+        Underline::Double => {
+            // A line above and a line below where the single one is, as Ghostty draws it.
+            let top = top.min(cell_h - 2.0 * thick);
+            shape
+                .rect([x, top - thick, w, thick], color)
+                .rect([x, top + thick, w, thick], color)
+        }
+        Underline::Curly => {
+            // GPUI's wave is three thicknesses tall and nine long.
+            let middle = (top - thick).min(cell_h - 3.0 * thick) + 1.5 * thick;
+            let steps = (w / thick * 2.0).ceil().max(1.0);
+            let points = (0..=steps as usize).map(|i| {
+                let at = w * i as f32 / steps;
+                let wave = (at / (9.0 * thick) * std::f32::consts::TAU).sin();
+                [x + at, middle + 0.8 * thick * wave]
+            });
+            shape.stroke_with(points.collect::<Vec<_>>(), false, thick, LineCap::Butt, color)
+        }
+        Underline::Dotted => {
+            // Dots wider than the line and about a dot apart, at least one a cell, as Ghostty draws them.
+            let (width, radius) = (cell_w * scale, std::f32::consts::FRAC_1_SQRT_2 * thick * scale);
+            let count = (width / (4.0 * radius)).ceil();
+            let count = count.min((width / (3.0 * radius)).floor());
+            let count = count.min((width / (2.0 * radius + 1.0)).floor()).max(1.0);
+            let (step, dot) = (cell_w / count, 2.0 * radius / scale);
+            let top = (top + (thick - dot) / 2.0).min(cell_h - dot);
+            (0..cells * count as usize).fold(shape, |shape, i| {
+                let left = x + step * (i as f32 + 0.5) - dot / 2.0;
+                shape.rounded_rect([left, top, dot, dot], dot / 2.0, color)
+            })
+        }
+        Underline::Dashed => {
+            // In every cell a dash, a gap, and the start of the next dash, as Ghostty draws it.
+            let dash = ((cell_w * scale / 3.0).floor() + 1.0) / scale;
+            (0..cells).fold(shape, |shape, i| {
+                let left = x + i as f32 * cell_w;
+                shape
+                    .rect([left, top, dash.min(cell_w), thick], color)
+                    .rect([left + 2.0 * dash, top, (cell_w - 2.0 * dash).max(0.0), thick], color)
+            })
+        }
+    }
 }
 
 /// The stretches of columns that have the same of something.

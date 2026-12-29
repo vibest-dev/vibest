@@ -11,6 +11,7 @@ rust-version.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 serde_json.workspace = true
+ttf-parser.workspace = true
 vibest-api.workspace = true
 vibest-client.workspace = true
 vibest-kernel.workspace = true

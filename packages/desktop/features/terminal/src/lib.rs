@@ -10,7 +10,6 @@
 #![forbid(unsafe_code)]
 
 mod commands;
-mod draw;
 mod find;
 pub mod herdr_core;
 mod ime;
