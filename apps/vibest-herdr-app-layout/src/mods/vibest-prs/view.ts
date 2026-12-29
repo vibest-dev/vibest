@@ -21,6 +21,8 @@ import {
   hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_PAD,
+  MENU_ROW_H,
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
@@ -150,7 +152,7 @@ const heading = (t: Theme, ui: PullListUi, group: PullGroup): Element =>
 const menuBox = (t: Theme) =>
   v_flex()
     .w(208)
-    .p(PANEL_INSET)
+    .p(MENU_PAD)
     .rounded(RADIUS)
     .border_1()
     .border_color(t.border)
@@ -162,7 +164,7 @@ const menuBox = (t: Theme) =>
 
 const menuItem = (t: Theme, el: Element) =>
   el
-    .h(32)
+    .h(MENU_ROW_H)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
@@ -175,15 +177,17 @@ const choices = (
   ui: PullListUi,
   kind: "states" | "blockers" | "agents",
   options: readonly { value: string; label: string; mark?: Element }[],
-) =>
-  menuBox(t)
+) => {
+  const hasMarks = options.some((option) => Boolean(option.mark))
+
+  return menuBox(t)
     .id("prs-filter-" + kind)
     .role("menu")
     .child(
       menuItem(t, button("prs-filter-back", "Back to filters").role("menu_item"))
         .text_color(t.muted)
         .on_click((_, cx) => ui.setMenu("filter", cx))
-        .child(svg(icon("chevron-left")).size(INLINE_ICON))
+        .child(iconPlace(svg(icon("chevron-left")).size(INLINE_ICON)))
         .child("Filter"),
     )
     .when(!options.length, (el) =>
@@ -205,7 +209,7 @@ const choices = (
             cx.stop_propagation()
             ui.toggleFilter(kind, value, cx)
           })
-          .when(!!mark, (el) => el.child(mark!))
+          .when(hasMarks, (el) => el.child(iconPlace(mark ?? div())))
           .child(div().flex_1().min_w(0).truncate().child(label))
           .child(
             div()
@@ -217,6 +221,7 @@ const choices = (
           )
       }),
     )
+}
 
 const filterMenu = (t: Theme, ui: PullListUi): Element => {
   if (ui.menu === "status")

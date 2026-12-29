@@ -4,6 +4,7 @@ import { issueTask } from "@vibest/state/start"
 import { Checkbox, Input, Popover, v_flex } from "gpui-base"
 import { div, type Element, svg } from "gpui-kit"
 
+import { iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -11,14 +12,14 @@ import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
+import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, MENU_PAD, MENU_ROW_H, RADIUS } from "../../shared/tokens.ts"
 import type { IssueState } from "./issue-state.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const menu = (t: Theme) =>
   v_flex()
     .w(208)
-    .p(PANEL_INSET)
+    .p(MENU_PAD)
     .rounded(RADIUS)
     .border_1()
     .border_color(t.border)
@@ -30,7 +31,7 @@ const menu = (t: Theme) =>
 
 const item = (t: Theme, row: Element) =>
   row
-    .h(32)
+    .h(MENU_ROW_H)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
@@ -76,7 +77,7 @@ const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
               cx.notify()
             }
           })
-          .child(statusIcon(t, status))
+          .child(iconPlace(statusIcon(t, status, INLINE_ICON)))
           .child(div().flex_1().child(issueLabel(status)))
           .child(
             div()

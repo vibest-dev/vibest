@@ -18,6 +18,7 @@ import {
   CONTROL_INSET_X,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_PAD,
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
@@ -108,13 +109,15 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     )
     .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.dim))
 
+  const hasStart = Boolean(shown?.ref)
+
   const list = v_flex()
     .id("changes-branches")
     .role("menu")
     .w(PICKER_W)
     .max_h(PICKER_MAX_H)
     .overflow_y_scroll()
-    .p(INLINE_GAP_TIGHT)
+    .p(MENU_PAD)
     .gap(2)
     .rounded(RADIUS)
     .border_1()
@@ -124,24 +127,28 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .children(
       ui.options.map((option) =>
         Checkbox.new(`changes-branch-${option.key}`)
+          .h_flex()
           .role("menu_item_radio")
           .checked(option.key === shown?.key)
           .accessibility_label([option.title, option.name].filter(Boolean).join(", "))
           .px(CONTROL_INSET_X)
           .py(INLINE_GAP_TIGHT)
+          .gap(INLINE_GAP)
+          .items_center()
           .rounded(RADIUS)
           .cursor_pointer()
           .when(option.key === shown?.key, (el) => el.bg(t.border))
           .hover((s) => s.bg(t.hover))
           .on_change((_checked, cx) => ui.pickBranch(option.key, cx))
+          .when(hasStart, (el) => el.child(iconPlace(div())))
           .child(branchLabel(t, option)),
       ),
     )
-    .when(!!shown?.ref, (el) =>
+    .when(hasStart, (el) =>
       el.child(menuSeparator(t, "changes-start-separator")).child(
         menuRow(t, "changes-start-agent", "Start an agent on", false, true, shown!.ref!)
           .on_click((_e, cx) => ui.startAgent(shown!.ref!, cx))
-          .child(svg(icon("terminal")).size(INLINE_ICON).flex_none().text_color(t.muted))
+          .child(iconPlace(svg(icon("terminal")).size(INLINE_ICON).flex_none().text_color(t.muted)))
           .child(menuLabel(`Start an agent on ${shown!.ref}`)),
       ),
     )
