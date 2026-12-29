@@ -13,8 +13,15 @@ use vibest_state::pulls::PullState;
 
 use crate::icons;
 use crate::look::or_mono;
-use crate::style::{BORDER_LINE, INLINE_GAP, LIST_ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM};
+use crate::style::{
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM,
+};
 use crate::theme::Palette;
+
+/// How far Rune insets the comment button from the right edge of the line numbers.
+const PLUS_INSET: f32 = 10.0;
+/// Rune's combined left and right padding around a diff code cell (12 + 24).
+const CODE_PAD_X: f32 = 36.0;
 
 /// Only what came and what went has a colour: most files are modified.
 pub fn status_color(status: FileStatus, p: &Palette) -> Color {
@@ -106,16 +113,13 @@ pub fn diff_view(
 ) -> El {
     let state = get(app);
     let view = setup(DiffView::new(get, edit).focusable(true));
-    let minimum = 2.0 * view.annotation_gutter_w(state, 0);
+    let plus_room = k.text_size(16.0) + INLINE_GAP_TIGHT;
+    let minimum = 2.0 * (view.annotation_gutter_w(state, 0) + plus_room);
     let wraps = state.wrap();
-    // Rune places the 16-point comment button ten points inside the gutter, over the code's left inset.
-    let overhang = (k.text_size(16.0) - 10.0).max(0.0);
     let view = view.decorate_row(move |_, meta, mut row| {
         match meta.kind {
             DiffRowKind::Line => {
-                if wraps {
-                    fit_line(&mut row, overhang);
-                }
+                fit_line(&mut row, plus_room, wraps);
                 select_by_numbers(&mut row, edit);
             }
             // The hunk header after the expand buttons stays on one line.
@@ -193,26 +197,37 @@ fn select_to(state: &mut DiffState, row: DiffRowMeta, side: Side) {
 }
 
 /// DiffView caches each visible line and puts a line with comments next to its notes in an extra row.
-fn fit_line(line: &mut El, overhang: f32) {
+fn fit_line(line: &mut El, plus_room: f32, wraps: bool) {
     line.expand_memo();
     for part in &mut line.children {
         match part.key.as_deref() {
-            Some("line") => fit_line(part, overhang),
+            Some("line") => fit_line(part, plus_room, wraps),
             Some("gutter") => {
-                part.set_pr(overhang);
-            }
-            Some("code") => {
-                part.set_pl((12.0 - overhang).max(0.0));
-                if let Some(code) = part
+                part.set_pr(plus_room);
+                if let Some(plus) = part
                     .children
                     .iter_mut()
-                    .find(|child| child.key.as_deref() == Some("text"))
+                    .find(|child| child.key.as_deref() == Some("plus"))
                 {
-                    *code = std::mem::replace(code, el()).wrap_anywhere();
-                    // Rune cached the text shape before the row decorator changed its wrapping.
-                    if let Some(text) = &mut code.text {
-                        text.clear_shape();
+                    plus.set_ml(PLUS_INSET);
+                }
+            }
+            Some("code") => {
+                part.set_pl(INLINE_GAP);
+                if wraps {
+                    if let Some(code) = part
+                        .children
+                        .iter_mut()
+                        .find(|child| child.key.as_deref() == Some("text"))
+                    {
+                        *code = std::mem::replace(code, el()).wrap_anywhere();
+                        // Rune cached the text shape before the row decorator changed its wrapping.
+                        if let Some(text) = &mut code.text {
+                            text.clear_shape();
+                        }
                     }
+                } else {
+                    part.set_pr((CODE_PAD_X - plus_room - INLINE_GAP).max(INLINE_GAP));
                 }
             }
             _ => {}
