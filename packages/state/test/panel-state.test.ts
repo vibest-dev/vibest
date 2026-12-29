@@ -199,17 +199,42 @@ test("Back, active tab click, and keeping clear the sole open list item across s
   }
 })
 
-test("selecting a kept issue, PR, or library tab switches directly to it without touching the list page", () => {
-  const i2 = issueFile("env_1", { issueId: "iss_2", number: 2 })
-  const i3 = issueFile("env_1", { issueId: "iss_3", number: 3 })
+test("selecting or closing a kept issue, PR, or library tab keeps its neighbour as a tab without touching the list page", () => {
+  const cases: readonly (readonly ["issues" | "prs" | "library", PanelFile, PanelFile, PanelFile])[] = [
+    [
+      "issues",
+      issueFile("env_1", { issueId: "iss_2", number: 2 }),
+      issueFile("env_1", { issueId: "iss_3", number: 3 }),
+      issueFile("env_1", { issueId: "iss_4", number: 4 }),
+    ],
+    [
+      "prs",
+      { path: "https://github.com/shop/web/pull/2", on: null, pull: { number: 2, state: "open" } },
+      { path: "https://github.com/shop/web/pull/3", on: null, pull: { number: 3, state: "open" } },
+      { path: "https://github.com/shop/web/pull/4", on: null, pull: { number: 4, state: "open" } },
+    ],
+    [
+      "library",
+      { path: "/repo/a.md", on: null, project: { directory: "/repo", label: "Demo" } },
+      { path: "/repo/b.md", on: null, project: { directory: "/repo", label: "Demo" } },
+      { path: "/repo/c.md", on: null, project: { directory: "/repo", label: "Demo" } },
+    ],
+  ]
 
-  let state = openItem(initial, i2, true)
-  state = openItem(state, i3, false)
-  expect(state.active).toBe("issues")
-  expect(listOpen(state, "issues")).toEqual(i3)
+  for (const [tab, first, second, listed] of cases) {
+    let state = openItem(initial, first, true)
+    state = openItem(state, second, true)
+    state = openItem(state, listed, false)
+    expect(state.active).toBe(tab)
+    expect(listOpen(state, tab)).toEqual(listed)
 
-  const returned = selectItem(state, i2)
-  expect(returned.active).toEqual(i2)
-  expect(listOpen(returned, "issues")).toEqual(i3)
-  expect(returned.files).toEqual([i2])
+    const returned = selectItem(state, second)
+    expect(returned.active).toEqual(second)
+    expect(listOpen(returned, tab)).toEqual(listed)
+
+    const closed = closeItem(returned, second)
+    expect(closed.active).toEqual(first)
+    expect(listOpen(closed, tab)).toEqual(listed)
+    expect(closed.files).toEqual([first])
+  }
 })

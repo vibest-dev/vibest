@@ -268,21 +268,27 @@ describe("vibest-context-menu items", () => {
   })
 
   it("builds file toolbar popup items for Markdown preview/source, code soft-wrap, and local/remote paths", () => {
-    expect(
-      labels(
-        fileToolbarContextItems({
-          fullPath: "/repo/README.md",
-          relPath: "README.md",
-          on: null,
-          isMarkdown: true,
-          mdSource: false,
-          hasEditor: false,
-          softWrap: true,
-          git: true,
-          isMac: true,
-        }),
-      ),
-    ).toEqual(["View source", "Show changes", "---", "Copy relative path", "Copy path", "Reveal in Finder"])
+    const items = fileToolbarContextItems({
+      fullPath: "/repo/README.md",
+      relPath: "README.md",
+      on: null,
+      isMarkdown: true,
+      mdSource: false,
+      hasEditor: false,
+      softWrap: true,
+      git: true,
+      isMac: true,
+    })
+
+    expect(labels(items)).toEqual([
+      "View source",
+      "Show changes",
+      "---",
+      "Copy relative path",
+      "Copy path",
+      "Reveal in Finder",
+    ])
+    expect(items[1]?.kind === "action" && items[1].action).toEqual({ kind: "show-panel-changes" })
 
     expect(
       labels(

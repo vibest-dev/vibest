@@ -56,8 +56,6 @@ const initial: PanelState = {
   mdSource: false,
 }
 
-const EMPTY_LISTS: ListPages = { open: {}, hidden: [] }
-
 export const listOpen = (state: PanelState, tab: ListTab): PanelFile | null => state.lists?.open?.[tab] ?? null
 
 export const listShown = (state: PanelState, tab: ListTab): boolean => !(state.lists?.hidden?.includes(tab) ?? false)
@@ -235,7 +233,9 @@ export const closeItem = (state: PanelState, item: PanelItem): PanelState => {
   if (!sameFile(item, visibleDoc(state))) return rest
   const next = files[Math.min(at, files.length - 1)]
 
-  return openItem(rest, next ?? (item.pull ? "prs" : item.issue ? "issues" : item.project ? "library" : "files"))
+  return next
+    ? selectItem(rest, next)
+    : openItem(rest, item.pull ? "prs" : item.issue ? "issues" : item.project ? "library" : "files")
 }
 
 export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({
@@ -273,5 +273,3 @@ export const withPullStates = (state: PanelState, states: ReadonlyMap<string, Pu
     ...(lists !== undefined && { lists }),
   }
 }
-
-export { EMPTY_LISTS }

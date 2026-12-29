@@ -7,7 +7,7 @@ import { icon, CHROME_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuLabel, menuRow, menuSurface } from "../../shared/menu.ts"
 import { PANEL_ICONS } from "../../shared/panel-icons.ts"
-import { showPanelTab } from "../../shared/panel-tabs.ts"
+import { showPanelChanges, showPanelTab } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 
 interface PanelMenuProps {
@@ -42,7 +42,9 @@ export default class PanelMenu extends View {
     if (tab === undefined) return
 
     this.close()
-    showPanelTab(tab)
+
+    if (tab === "changes") showPanelChanges()
+    else showPanelTab(tab)
   }
 
   render(): Element {

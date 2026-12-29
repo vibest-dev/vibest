@@ -18,6 +18,7 @@ import {
 import type { PanelTab } from "@vibest/state/panel-tabs"
 import { run, setShared, shared, window } from "herdr"
 
+import { type ChangesSignal, type ChangesTarget } from "./changes-target.ts"
 import {
   findNode,
   type PanelMode,
@@ -101,12 +102,7 @@ export const selectPanelFile = (file: PanelFile, key?: string): void => {
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
 }
 
-export interface ChangesTarget {
-  readonly projectKey: string
-  readonly environmentId: string
-  readonly projectId: string
-  readonly directory: string
-}
+export type { ChangesSignal, ChangesTarget }
 
 export const showPanelChanges = (target?: ChangesTarget): void => {
   setShared(SIGNAL.changesTarget, target ? JSON.stringify(target) : "clear")
@@ -115,7 +111,7 @@ export const showPanelChanges = (target?: ChangesTarget): void => {
   if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
 }
 
-export const takeChangesTarget = (): ChangesTarget | "clear" | null => {
+export const takeChangesTarget = (): ChangesSignal => {
   const raw = shared(SIGNAL.changesTarget)
 
   if (!raw) return null

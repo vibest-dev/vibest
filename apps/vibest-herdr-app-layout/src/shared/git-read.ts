@@ -82,7 +82,7 @@ export const commitRange = async (
 
   if (base === "") return null
 
-  const count = Number(await git(cwd, on, ["rev-list", "--count", `${base}..${tip}`, "--"]).catch(() => "0"))
+  const count = Number(await git(cwd, on, ["rev-list", "--count", `${base}..${tip}`, "--"]))
 
   return count > 0 ? { count, range: [base, tip] } : null
 }
@@ -101,7 +101,7 @@ export const readReviewWork = async (cwd: string, on: string | null): Promise<Re
 
   const status = parseStatus(statusRaw)
   const base = compareBase(refs)
-  const range = base === null ? null : await commitRange(cwd, on, base, "HEAD")
+  const range = base === null ? null : await commitRange(cwd, on, base, "HEAD").catch(() => null)
   const against = range ? range.range[0] : "HEAD"
 
   const files = await readChanged(cwd, on, [against], true).catch((): ChangedFile[] => [])
