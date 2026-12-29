@@ -426,7 +426,7 @@ impl Page<'_> {
         let line = step.line().filter(|_| !is_open);
         let line = line.map(|line| {
             text(line)
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(p.muted_foreground)
                 .w_full()
                 .truncate()

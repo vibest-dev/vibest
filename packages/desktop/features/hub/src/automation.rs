@@ -371,6 +371,8 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
             .key(format!("automation-open-{}", key.1))
     });
     row()
+        .w_full()
+        .flex_wrap()
         .gap(INLINE_GAP)
         .children(toggle)
         .child(action("run", "Run now", Step::RunNow, is_blocked || is_done))

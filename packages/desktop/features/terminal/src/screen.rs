@@ -420,6 +420,8 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
             .gap(INLINE_GAP)
             .px(SPACING_2)
             .py(SPACING_1)
+            .shrink()
+            .min_w(0.0)
             .radius(RADIUS_MD);
         chip.fill(p.popover).border(BORDER_LINE, p.border)
     };
@@ -433,7 +435,10 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
         });
         let words = text("Terminal size differs from this pane")
             .font(TEXT_SM)
-            .color(p.foreground);
+            .color(p.foreground)
+            .wrap()
+            .shrink()
+            .min_w(0.0);
         let chip = chip().child(words).child(fit.build(k).key("fit"));
         notes.push(along("size", top).justify_end().child(chip));
     }
