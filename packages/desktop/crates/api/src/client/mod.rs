@@ -22,7 +22,8 @@ use crate::transport::{Body, Request, Response, Transport};
 use crate::types::PageCursor;
 
 pub use event::Events;
-pub use files::Location;
+pub use files::{DirectoryEntry, DirectoryPage, Location};
+pub use project::{CloneStep, ProjectClones, ProjectSuggestion, stream_failure_message};
 
 /// The vibestd that is older than the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
