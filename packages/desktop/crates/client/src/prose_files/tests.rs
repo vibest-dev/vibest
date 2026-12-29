@@ -623,9 +623,26 @@ async fn document_reload_reopen_and_pull_switch_refresh_cached_pictures() {
     assert_ne!(id2, id1);
     assert_eq!(image_reads.load(Ordering::SeqCst), 2);
 
+    // Hide the page (e.g. switch Library -> Issues), overwrite only shot.png while hidden, and return to the page.
+    page.poll(&store, None);
+    shot_version.store(3, Ordering::SeqCst);
+    let version_before = page.preview().version();
+    let reads_before = file_reads.load(Ordering::SeqCst);
+    poll_page_until(&mut page, &store, &item, &woken, |_| {
+        file_reads.load(Ordering::SeqCst) > reads_before
+    })
+    .await;
+    let v_shown = page.preview().pictures_version();
+    assert_eq!(page.preview().version(), version_before);
+    assert_ne!(v_shown, v2);
+    let rev_shown = format!("file:{}#{v_shown}", report.path);
+    let (_, b_shown) = load_image(&mut cache, &store, &scope, &rev_shown, "shot.png", &woken).await;
+    assert_eq!(&b_shown[..], b"PNG_V3");
+    assert_eq!(image_reads.load(Ordering::SeqCst), 3);
+
     // Close the page and reopen report.md in a fresh FilesPage::default(): survives page-counter reset.
     drop(page);
-    shot_version.store(3, Ordering::SeqCst);
+    shot_version.store(4, Ordering::SeqCst);
     let mut reopened = FilesPage::default();
     poll_page_until(&mut reopened, &store, &item, &woken, |page| {
         matches!(page.preview().content(), Content::Text { document: Some(_), .. })
@@ -635,13 +652,14 @@ async fn document_reload_reopen_and_pull_switch_refresh_cached_pictures() {
     let v3 = reopened.preview().pictures_version();
     assert_ne!(v3, v1);
     assert_ne!(v3, v2);
+    assert_ne!(v3, v_shown);
     let rev3 = format!("file:{}#{v3}", report.path);
     let (_, b3) = load_image(&mut cache, &store, &scope, &rev3, "shot.png", &woken).await;
-    assert_eq!(&b3[..], b"PNG_V3");
-    assert_eq!(image_reads.load(Ordering::SeqCst), 3);
+    assert_eq!(&b3[..], b"PNG_V4");
+    assert_eq!(image_reads.load(Ordering::SeqCst), 4);
 
     // Restoring a kept sheet re-reads report.md and refreshes shot.png even when Markdown is unchanged.
-    shot_version.store(4, Ordering::SeqCst);
+    shot_version.store(5, Ordering::SeqCst);
     let sheet = reopened.sheet();
     drop(reopened);
     let mut restored = FilesPage::default();
@@ -655,8 +673,8 @@ async fn document_reload_reopen_and_pull_switch_refresh_cached_pictures() {
     assert_ne!(v4, v3);
     let rev4 = format!("file:{}#{v4}", report.path);
     let (_, b4) = load_image(&mut cache, &store, &scope, &rev4, "shot.png", &woken).await;
-    assert_eq!(&b4[..], b"PNG_V4");
-    assert_eq!(image_reads.load(Ordering::SeqCst), 4);
+    assert_eq!(&b4[..], b"PNG_V5");
+    assert_eq!(image_reads.load(Ordering::SeqCst), 5);
 
     // Selecting PR A -> B -> A resets PullPage::default(), yet Asked::version never collides with earlier A.
     let mut pr_a1 = Asked::<String>::default();
