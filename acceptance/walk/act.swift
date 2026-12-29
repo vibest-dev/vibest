@@ -1,7 +1,8 @@
 // The hand of a person: real events of macOS, which reach the web view as Rune's own do not.
-// act window <pid> | move x y | click x y [cmd] | drag x y x y ... | wheel x y dy times | type text | key code [cmd] [shift] [alt]
+// act window <pid> | move x y | click x y [cmd] | drag x y x y ... | wheel x y dy times | type text | key code [cmd] [shift] [alt] | words picture
 import CoreGraphics
 import Foundation
+import Vision
 
 let args = Array(CommandLine.arguments.dropFirst())
 let source = CGEventSource(stateID: .hidSystemState)
@@ -66,6 +67,11 @@ case "key":
     event.post(tap: .cghidEventTap)
     rest(30)
   }
+case "words":
+  let ask = VNRecognizeTextRequest()
+  ask.usesLanguageCorrection = false
+  try VNImageRequestHandler(url: URL(fileURLWithPath: args[1])).perform([ask])
+  print((ask.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n"))
 default: exit(2)
 }
 rest(60)

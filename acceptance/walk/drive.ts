@@ -93,11 +93,18 @@ const go = async (theme: string) => {
       return at
     })
     await dump("tree")
+    // What stands on the page, read from the screen: the page is not in Rune's tree.
+    const read = async () => {
+      const shot = path.join(dir, "read.png")
+      await run(["screencapture", "-x", "-R", [...inPage(0, 0), at[2], at[3]].join(","), shot])
+      return (await act("words", shot)).replaceAll("\n", " ")
+    }
+    const y = async () => { const said = await read(); return /y (\d+)/.exec(said)?.[1] ?? said }
     await step("name", async () => { await act("click", ...inPage(80, 201)); await Bun.sleep(700); await act("type", "Ann"); await Bun.sleep(300) })
     await step("tab", async () => { await act("key", KEY.tab); await Bun.sleep(500) })
-    await step("typing", async () => { await act("type", "ann@x.org") })
+    await step("typing", async () => { await act("type", "ann@x.org"); await Bun.sleep(200) })
     await step("copy and paste", async () => { await act("key", KEY.a, "cmd"); await act("key", KEY.c, "cmd"); await act("key", KEY.v, "cmd"); await act("key", KEY.v, "cmd") })
-    await step("enter", async () => { await act("key", KEY.enter) })
+    await step("enter", async () => { await act("key", KEY.enter); await Bun.sleep(300); const said = await read(); if (!/Hello Ann, ?ann@x\.organn@x\.org/.test(said)) throw new Error(said); return "both fields" })
     await step("tab out", async () => {
       const seen: Array<string> = []
       for (let i = 0; i < 5; i++) { await act("key", KEY.tab); await Bun.sleep(150); seen.push((await nodes()).find((n) => n.states?.includes("focused"))?.key ?? "-") }
@@ -126,8 +133,10 @@ const go = async (theme: string) => {
     await step("scroll up", async () => { await act("wheel", ...inPage(200, 300), 6, 45); await Bun.sleep(300); return await marks() })
     await step("number", async () => { await press(await find((n) => /-mark-1$/.test(n.key ?? ""), "number 1")); await byKey("page-comment-card") })
     await step("closed", async () => { await act("key", KEY.escape) })
+    const stood = await y()
     await step("sent", async () => { await press(await byKey("page-send")); await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
     await step("answered", async () => { await find((n) => /Answered/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "an answered mark", 60); await Bun.sleep(3000); return await marks() })
+    await step("kept scroll", async () => { const [now, said] = [await y(), await read()]; if (now !== stood || now === "0" || !/10 people/.test(said)) throw new Error(`${stood} ${now} ${said}`); return now })
     film.kill("SIGINT")
     await Promise.race([film.exited, Bun.sleep(8000)])
     film.kill("SIGKILL")
