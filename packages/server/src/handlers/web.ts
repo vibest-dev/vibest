@@ -1,4 +1,5 @@
 import { VibestApi } from "@vibest/protocol/api"
+import { Forbidden } from "@vibest/protocol/errors"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -8,6 +9,16 @@ export const WebHandler = HttpApiBuilder.group(VibestApi, "server.web", (handler
   Effect.gen(function* () {
     const login = yield* WebLogin.Service
 
-    return handlers.handle("web.open", ({ payload }) => Effect.map(login.open(payload.next), (url) => ({ url })))
+    return handlers.handle("web.open", ({ payload }) =>
+      Effect.gen(function* () {
+        if (yield* WebLogin.FromDevice)
+          return yield* new Forbidden({
+            method: "web.open",
+            message: "the web UI opens only on the computer it runs on: run vibest web there",
+          })
+
+        return { url: yield* login.open(payload.next) }
+      }),
+    )
   }),
 )

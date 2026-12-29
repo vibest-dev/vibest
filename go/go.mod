@@ -5,6 +5,7 @@ go 1.27
 require (
 	github.com/spf13/cobra v1.10.2
 	github.com/vibest-dev/vibest/skills v0.0.0
+	rsc.io/qr v0.2.0
 )
 
 require (

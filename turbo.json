@@ -116,6 +116,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/DESIGN.md",
+        "$TURBO_ROOT$/apps/vibest-mobile/src/type-sizes.ts",
         "$TURBO_ROOT$/apps/website/src/tokens.css",
         "$TURBO_ROOT$/apps/vibest-herdr-app-layout/src/themes/*.json",
         "$TURBO_ROOT$/packages/desktop/crates/ui/src/{look,palette,theme,tokens}.rs",

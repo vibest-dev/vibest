@@ -1,8 +1,10 @@
-import { Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { EndpointNotFound } from "@vibest/schema/error"
+import { Effect, Layer, ManagedRuntime, Schema, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { describe, expect, it } from "vitest"
 
-import { LiveEvents, promiseApi, remoteLayer, VibestClient } from "../src/api.ts"
+import { type Heard, LiveEvents, promiseApi, remoteLayer, VibestClient } from "../src/api.ts"
+import { tooOldOf } from "../src/connection-problem.ts"
 
 describe("remote client", () => {
   it("sends every request to the server URL with the bearer token", async () => {
@@ -34,6 +36,33 @@ describe("remote client", () => {
     expect(seen).toEqual([{ url: "http://192.168.1.5:4096/api/environment", auth: "Bearer secret" }])
   })
 
+  it("knows a Vibest that does not have the calls of the chat", async () => {
+    const body = Schema.encodeSync(EndpointNotFound)(new EndpointNotFound({ method: "GET", path: "/api/later" }))
+    const fetch: typeof globalThis.fetch = async () => Response.json(body, { status: 404 })
+
+    const runtime = ManagedRuntime.make(
+      remoteLayer({ url: "http://192.168.1.5:4096", token: "secret" }, { expired: () => undefined }).pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+      ),
+    )
+
+    const api = promiseApi(runtime)
+    const environmentId = "00000000-0000-4000-8000-000000000001"
+    const session = { sessionId: "ses_000000000001TestTestTestTe", environmentId }
+
+    const refusals = await Promise.all(
+      [
+        api.messages(session.sessionId, environmentId),
+        api.inbox(session),
+        api.follow(() => undefined, new AbortController().signal, session),
+      ].map((call) => call.then(() => null, tooOldOf)),
+    )
+
+    await runtime.dispose()
+
+    expect(refusals).toEqual(["host", "host", "host"])
+  })
+
   it("skips a message part and an event it does not know", async () => {
     const environmentId = "00000000-0000-4000-8000-000000000001"
     const text = { type: "text", text: "hello" }
@@ -61,12 +90,15 @@ describe("remote client", () => {
 
     const read = await promiseApi(runtime).messages("ses_000000000001TestTestTestTe", environmentId)
 
-    const heard = (sessionId?: string) =>
+    const heard = (session?: Heard) =>
       runtime.runPromise(
-        Effect.flatMap(LiveEvents, (live) => Stream.runCollect(live.subscribe(sessionId).pipe(Stream.take(1)))),
+        Effect.flatMap(LiveEvents, (live) => Stream.runCollect(live.subscribe(session).pipe(Stream.take(1)))),
       )
 
-    const events = [...(await heard()), ...(await heard("ses_000000000001TestTestTestTe"))]
+    const events = [
+      ...(await heard()),
+      ...(await heard({ sessionId: "ses_000000000001TestTestTestTe", environmentId })),
+    ]
 
     await runtime.dispose()
 

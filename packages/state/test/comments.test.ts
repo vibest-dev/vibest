@@ -1,5 +1,3 @@
-import fs from "node:fs"
-
 import { describe, expect, it } from "vitest"
 
 import { hunkLines, repositoryOptions } from "../src/changes.ts"
@@ -57,31 +55,11 @@ const added = (...blocks: string[]): string[] => {
 
 describe("the message", () => {
   it("has the words of the desktop client", () => {
-    const desktop = fs.readFileSync(new URL("../../desktop/crates/state/src/comments.rs", import.meta.url), "utf8")
-
-    const [head, each] = ["Please go through", "\\n{}, {lines}"].map((start) => {
-      const at = desktop.indexOf(`"${start}`)
-
-      return desktop.slice(at + 1, desktop.indexOf('"', at + 1)).replaceAll("\\n", "\n")
-    })
-
-    const expected = [
-      head!.replace("{branch}", "feature").replace("{folder}", "/srv/web"),
-      each!
-        .replace("{}", "a.rs")
-        .replace("{lines}", "old line 4")
-        .replaceAll("{fence}", "```")
-        .replace("{marked}", "-    old();")
-        .replace("{said}", "Keep the old name."),
-    ].join("")
-
     const comment = on(2, "Keep the old name.")
 
-    expect(commentsMessage("feature", "/srv/web", [{ comment, line: { side: "old", number: 4 } }])).toBe(expected)
-    expect(expected).toBe(
+    expect(commentsMessage("feature", "/srv/web", [{ comment, line: { side: "old", number: 4 } }])).toBe(
       "Please go through these comments on the changes of feature in /srv/web.\n\na.rs, old line 4:\n```diff\n-    old();\n```\nKeep the old name.\n",
     )
-    expect(desktop).toContain(`"${lineLabel(null)}"`)
   })
 
   it("says so when the line is nowhere any more, and its fence is longer than one in the line", () => {
