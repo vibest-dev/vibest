@@ -16,8 +16,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Lint, typecheck, and build website
+      - name: Check design tokens, lint, typecheck, and build website
         run: |
+          pnpm --filter @vibest/ui test
           pnpm --filter @vibest/website lint
           pnpm --filter @vibest/website typecheck
           pnpm --filter @vibest/website build
@@ -26,9 +27,9 @@ jobs:
           mkdir -p /tmp/pw
           npm --prefix /tmp/pw install --no-save playwright
           /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
-      - name: Verify desktop screenshots on page
+      - name: Verify all six product screenshots on page
         run: |
-          cat <<'EOF' > /tmp/check-mac.mjs
+          cat <<'EOF' > /tmp/check-where.mjs
           import fs from "node:fs"
           import http from "node:http"
           import path from "node:path"
@@ -38,7 +39,7 @@ jobs:
           const playwright = require("playwright")
 
           const distDir = path.resolve("apps/website/dist/client")
-          const outDir = "/tmp/website-mac-shots"
+          const outDir = "/tmp/website-where-shots"
           fs.rmSync(outDir, { recursive: true, force: true })
           fs.mkdirSync(outDir, { recursive: true })
 
@@ -71,8 +72,10 @@ jobs:
 
           const browser = await playwright.chromium.launch()
           const results = []
-          const expectedAlt =
+          const expectedMacAlt =
             "The desktop client. The project shop on the left, and a conversation in which you asked for a fast checkout and the agent has started others: Cart, and Payment, which is working."
+          const expectedHerdrAlt =
+            "Vibest in the Herdr app. Your projects are on the left. In the middle you have asked for a fast checkout, the agent has started six agents, and Cart has reported back. On the right are the six agents, each with its issue, its branch and its state."
 
           for (const width of [1440, 390]) {
             for (const scheme of ["light", "dark"]) {
@@ -94,40 +97,64 @@ jobs:
               await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" })
               await page.evaluate(() => document.fonts.ready)
 
+              const herdr = page.locator(".herdr")
+              await herdr.scrollIntoViewIfNeeded()
+              await page.waitForTimeout(100)
+              await herdr.screenshot({ path: path.join(outDir, `herdr-${width}-${scheme}.png`) })
+
               const mac = page.locator(".mac")
               await mac.scrollIntoViewIfNeeded()
               await page.waitForTimeout(100)
+              await mac.screenshot({ path: path.join(outDir, `mac-${width}-${scheme}.png`) })
 
               const info = await page.evaluate(() => {
-                const img = document.querySelector(".mac img")
-                const r = img.getBoundingClientRect()
-                const overflow = document.documentElement.scrollWidth > window.innerWidth
+                const checkImg = (sel) => {
+                  const img = document.querySelector(sel)
+                  const r = img.getBoundingClientRect()
+                  return {
+                    complete: img.complete,
+                    naturalWidth: img.naturalWidth,
+                    naturalHeight: img.naturalHeight,
+                    currentSrc: img.currentSrc,
+                    alt: img.alt,
+                    renderedWidth: Math.round(r.width),
+                    renderedHeight: Math.round(r.height),
+                  }
+                }
                 return {
-                  complete: img.complete,
-                  naturalWidth: img.naturalWidth,
-                  naturalHeight: img.naturalHeight,
-                  currentSrc: img.currentSrc,
-                  alt: img.alt,
-                  renderedWidth: Math.round(r.width),
-                  renderedHeight: Math.round(r.height),
-                  overflow,
+                  herdr: checkImg(".herdr img"),
+                  mac: checkImg(".mac img"),
+                  overflow: document.documentElement.scrollWidth > window.innerWidth,
                 }
               })
 
               if (errors.length > 0) throw new Error(`${width}/${scheme} errors: ${errors.join(", ")}`)
-              if (!info.complete || info.naturalWidth !== 1446 || info.naturalHeight !== 468) {
-                throw new Error(`${width}/${scheme} bad img: ${JSON.stringify(info)}`)
-              }
-              if (info.alt !== expectedAlt) throw new Error(`${width}/${scheme} alt mismatch: ${info.alt}`)
               if (info.overflow) throw new Error(`${width}/${scheme} horizontal overflow`)
-              if (scheme === "dark" && !info.currentSrc.includes("desktop-dark")) {
-                throw new Error(`${width}/${scheme} expected desktop-dark, got ${info.currentSrc}`)
-              }
-              if (scheme === "light" && !info.currentSrc.includes("desktop-light")) {
-                throw new Error(`${width}/${scheme} expected desktop-light, got ${info.currentSrc}`)
-              }
 
-              await mac.screenshot({ path: path.join(outDir, `mac-${width}-${scheme}.png`) })
+              const wantHerdr = width >= 760
+                ? { name: `herdr-app-${scheme}`, w: 2400, h: 1500 }
+                : { name: `herdr-agents-${scheme}`, w: 880, h: 862 }
+              if (
+                !info.herdr.complete ||
+                info.herdr.naturalWidth !== wantHerdr.w ||
+                info.herdr.naturalHeight !== wantHerdr.h ||
+                !info.herdr.currentSrc.includes(wantHerdr.name)
+              ) {
+                throw new Error(`${width}/${scheme} bad herdr img: ${JSON.stringify(info.herdr)}`)
+              }
+              if (info.herdr.alt !== expectedHerdrAlt) throw new Error(`${width}/${scheme} herdr alt mismatch`)
+
+              const wantMac = `desktop-${scheme}`
+              if (
+                !info.mac.complete ||
+                info.mac.naturalWidth !== 1446 ||
+                info.mac.naturalHeight !== 468 ||
+                !info.mac.currentSrc.includes(wantMac)
+              ) {
+                throw new Error(`${width}/${scheme} bad mac img: ${JSON.stringify(info.mac)}`)
+              }
+              if (info.mac.alt !== expectedMacAlt) throw new Error(`${width}/${scheme} mac alt mismatch`)
+
               results.push({ width, scheme, ...info })
               await ctx.close()
             }
@@ -138,11 +165,11 @@ jobs:
           await browser.close()
           server.close()
           EOF
-          node /tmp/check-mac.mjs
-      - name: Upload mac section screenshots
+          node /tmp/check-where.mjs
+      - name: Upload where section screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: website-mac-shots
-          path: /tmp/website-mac-shots
+          name: website-where-shots
+          path: /tmp/website-where-shots
           retention-days: 3
