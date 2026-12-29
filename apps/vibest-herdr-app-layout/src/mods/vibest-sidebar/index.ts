@@ -15,11 +15,13 @@ import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
 import { listReveal, openPlace, type Reveal, revealed, type SidebarScroll, SidebarView } from "./sidebar.ts"
 import Spaces from "./spaces.js"
+import { VibestUpdateFollower } from "./vibest-update.ts"
 
 export default class Sidebar extends View {
   projects: Projects
   spaces: Spaces
   firstStart: FirstStartFollower
+  vibestUpdate: VibestUpdateFollower
   scroll: SidebarScroll
   revealedKey: string | null
   listHeight: number
@@ -43,6 +45,8 @@ export default class Sidebar extends View {
 
       return
     }
+
+    this.vibestUpdate = new VibestUpdateFollower()
 
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
@@ -68,6 +72,12 @@ export default class Sidebar extends View {
       return
     }
 
+    if (name === "open-update") {
+      this.vibestUpdate.openNow(this.projects.feed.state.note, viewState.vibestdVersion.get())
+
+      return
+    }
+
     this.projects.command(name, cx)
   }
 
@@ -84,7 +94,9 @@ export default class Sidebar extends View {
 
       if (!checking()) {
         this.projects.followAdded(groups)
-        this.firstStart.follow(groups, state)
+        this.vibestUpdate.follow(state.note, viewState.vibestdVersion.get())
+
+        if (!this.vibestUpdate.active) this.firstStart.follow(groups, state)
       }
 
       return div()

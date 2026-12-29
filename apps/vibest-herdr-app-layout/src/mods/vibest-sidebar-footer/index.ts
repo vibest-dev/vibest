@@ -5,13 +5,13 @@ import { appHome, exec, readTextFile, run, updates, writeTextFile } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { HIT_BOX, iconButton } from "../../shared/icon-button.ts"
+import { LAYOUT_VERSION } from "../../shared/layout-version.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import { SIDEBAR_INSET, SIDEBAR_PAD } from "../../shared/sidebar-row.ts"
 import { META } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { LAYOUT_VERSION } from "./layout-version.ts"
 import { type ModsUpdate, updateMods, updateOffer } from "./update-mods.ts"
 
 const MODS_BUTTON = new Map<ModsUpdate["step"], string>([

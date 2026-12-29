@@ -117,4 +117,7 @@ export const SIGNAL = {
   homeEnvironment: "vibest.environment.home-environment",
   startAsked: "vibest.environment.start-asked",
   shownTab: "vibest.environment.shown-tab",
+  vibestUpdateOpen: "vibest.update.open",
+  vibestUpdatePutOff: "vibest.update.put-off",
+  vibestUpdateRunning: "vibest.update.running",
 } as const

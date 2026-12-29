@@ -4,7 +4,7 @@ import { hasRepositories } from "@vibest/state/project-groups"
 import { chosenHarness } from "@vibest/state/start"
 import type { VibestHarness } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element, type FocusHandle, View } from "gpui-kit"
-import { checking, closeOverlay, exec, pickFolder, props, run } from "herdr"
+import { checking, closeOverlay, exec, pickFolder, props, run, shared } from "herdr"
 
 import { firstStartNow, inTheMiddle, lastUsedProject } from "../../shared/first-start-now.ts"
 import { type FirstStart } from "../../shared/first-start.ts"
@@ -14,6 +14,7 @@ import { projectGroups } from "../../shared/hc-tabs.ts"
 import { newTop, startRequest, startTop } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { addProject, SharedVibestState } from "../../shared/vibest-source.ts"
+import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { Awaited, type Folder, nothingLeftToSay, offeredHarnesses, projectFirst, startFirst } from "./start.ts"
 import { type ProgramView, VibestProgram } from "./vibest-program.ts"
 import { firstPageView, type PageShown, popupView, terminalBar } from "./view.ts"
@@ -179,9 +180,14 @@ export default class FirstStartView extends View {
       harnesses: { ...offeredHarnesses(list.harnesses), loading: list.loading, failed: list.failed },
       chooseFolder: () => run("vibest-sidebar.add-project"),
       fix: runFix,
+      openUpdate: () => run("vibest-sidebar.open-update"),
     }
 
-    if (!overlay) return firstPageView(t, shown)
+    if (!overlay) {
+      const hiddenBehindDialog = shown.page === "vibest-old" && Boolean(shared(SIGNAL.vibestUpdateOpen))
+
+      return firstPageView(t, hiddenBehindDialog ? { ...shown, page: null } : shown)
+    }
 
     const folder = this.folder ?? this.projectFolder()
     const chosen = chosenHarness(list.harnesses, this.picked)
