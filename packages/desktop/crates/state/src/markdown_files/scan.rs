@@ -144,7 +144,7 @@ fn mark_tables(words: &str, lines: &mut [LineInfo]) {
     }
 }
 
-fn non_code_segments(lines: &[LineInfo]) -> Vec<Range<usize>> {
+pub(super) fn non_code_segments(lines: &[LineInfo]) -> Vec<Range<usize>> {
     let mut segments = Vec::new();
     let mut start: Option<usize> = None;
     let mut end = 0usize;
@@ -556,7 +556,7 @@ fn parse_image_at<'a>(
     None
 }
 
-fn parse_brackets(slice: &str, open: usize) -> Option<(&str, usize)> {
+pub(super) fn parse_brackets(slice: &str, open: usize) -> Option<(&str, usize)> {
     let bytes = slice.as_bytes();
     if bytes.get(open) != Some(&b'[') {
         return None;
@@ -591,7 +591,7 @@ fn parse_brackets(slice: &str, open: usize) -> Option<(&str, usize)> {
     None
 }
 
-fn parse_paren_dest(slice: &str, open: usize) -> Option<(String, usize)> {
+pub(super) fn parse_paren_dest(slice: &str, open: usize) -> Option<(String, usize)> {
     let bytes = slice.as_bytes();
     if bytes.get(open) != Some(&b'(') {
         return None;
@@ -683,11 +683,11 @@ fn unescape_alt(raw: &str) -> String {
     out
 }
 
-fn count_run(bytes: &[u8], start: usize, ch: u8) -> usize {
+pub(super) fn count_run(bytes: &[u8], start: usize, ch: u8) -> usize {
     bytes[start..].iter().take_while(|&&b| b == ch).count()
 }
 
-fn find_closing_backticks(bytes: &[u8], mut i: usize, len: usize, stop_at_blank: bool) -> Option<usize> {
+pub(super) fn find_closing_backticks(bytes: &[u8], mut i: usize, len: usize, stop_at_blank: bool) -> Option<usize> {
     while i < bytes.len() {
         if stop_at_blank && bytes[i] == b'\n' && bytes.get(i + 1) == Some(&b'\n') {
             return None;

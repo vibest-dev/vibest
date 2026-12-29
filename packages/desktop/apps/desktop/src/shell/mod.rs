@@ -95,6 +95,13 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                     vibest_ui::markdown_files::ImageFile::Ready { id, path, bytes }
                 }
             },
+            favicon: |app, host| match app[&PROSE_FILES].lookup_favicon(&app[&STORE], host) {
+                ImageLookup::Loading => vibest_ui::markdown_files::ImageFile::Loading,
+                ImageLookup::Missing => vibest_ui::markdown_files::ImageFile::Missing,
+                ImageLookup::Ready { id, path, bytes } => {
+                    vibest_ui::markdown_files::ImageFile::Ready { id, path, bytes }
+                }
+            },
             code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
             open_picture: |app, scope, path| {
                 let (file, project_key) = app[&PROSE_FILES].picture_file(scope, path);

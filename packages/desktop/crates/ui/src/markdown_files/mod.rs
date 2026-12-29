@@ -1,29 +1,33 @@
-//! Shared Markdown wiring for local pictures (including inside tables), clickable backtick file paths, same-document
-//! `#heading` jumps, and local/external link handling across every Markdown surface.
+//! Shared Markdown wiring for local pictures (including inside tables), clickable file paths (backtick and plain text),
+//! external link favicons, right-click link menu, same-document `#heading` jumps, and local/external link handling.
+
+mod link_menu;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::memo::digest;
-use rune::{Cursor, Image, InlineAlign, InlineBox, SurfaceFit, Tx, el};
-use rune_kit::markdown::{InlineBoxItem, InlineDecorations, InputEdit, InputTransform};
+use rune::{Cursor, Image, InlineAlign, InlineBox, Pixels, PointerPress, SurfaceFit, Tx, el};
+use rune_kit::markdown::{InlineBoxItem, InlineDecorations, InputEdit, InputTransform, TextLink};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
-    Scope, fit_image, heading_anchors, heading_slug, is_external_url, is_line_anchor, resolve_in,
-    same_document_heading, scan_code_paths, scan_images,
+    Scope, favicon_host, find_text_paths, fit_image, heading_anchors, heading_slug, is_external_url, is_line_anchor,
+    resolve_in, same_document_heading, scan_code_paths, scan_favicon_hosts, scan_images, scan_text_paths,
 };
 use vibest_state::panel_tabs::file_name;
 
 use crate::theme::Palette;
 use crate::{messages, prose, tile};
 
+pub(crate) use link_menu::{LINK_MENU, draw as draw_link_menu};
+
 const DECODED_CAP: usize = 64;
 const SENTINEL_START: &str = "\u{E000}\u{2063}";
 const SENTINEL_END: char = '\u{E001}';
 
-/// Result of looking up a local image named in Markdown.
+/// Result of looking up a local image or favicon named in Markdown.
 #[derive(Clone, Debug)]
 pub enum ImageFile {
     Loading,
@@ -36,6 +40,7 @@ pub enum ImageFile {
 pub struct Hooks {
     pub effective_scope: fn(&App, &Scope) -> Option<Scope>,
     pub image: fn(&App, &Scope, &str) -> ImageFile,
+    pub favicon: fn(&App, &str) -> ImageFile,
     pub code_paths: fn(&App, &Scope, &[String]) -> HashSet<String>,
     pub open_picture: fn(&mut App, &Scope, &str),
     pub open_file_link: fn(&mut App, &Scope, &str),
@@ -64,7 +69,7 @@ pub struct Layout {
     pub pane_height: f32,
     /// Key prefix for shown picture buttons (e.g. `chat-named-{id}`).
     pub image_key: String,
-    /// True while text is actively streaming; skips backtick file checks until settled.
+    /// True while text is actively streaming; skips file-existence and favicon lookups until settled.
     pub is_live: bool,
 }
 
@@ -84,8 +89,8 @@ struct TablePicture {
     image: Image,
 }
 
-/// Attaches shared picture loading, table picture boxes, clickable backtick file paths, `#heading` anchor scroll, and
-/// error-reporting links to `drawn`.
+/// Attaches shared picture loading, table picture boxes, clickable file paths, external link favicons, right-click link
+/// menu, `#heading` anchor scroll, and error-reporting links to `drawn`.
 pub fn attach(
     app: &App,
     mut drawn: Markdown,
@@ -108,23 +113,93 @@ pub fn attach(
     if !layout.is_live
         && let Some(hooks) = hooks
     {
-        let candidates = scan_code_paths(words);
-        if !candidates.is_empty() {
-            let existing = (hooks.code_paths)(app, &scope, &candidates);
-            if !existing.is_empty() {
-                let color = k.ext::<Palette>().link;
-                drawn = drawn.code_link(color, move |code| {
-                    let trimmed = code.trim();
-                    existing.contains(trimmed).then(|| trimmed.to_owned())
-                });
-            }
-        }
+        drawn = attach_file_paths(app, drawn, words, &scope, hooks, k);
+        drawn = attach_favicons(app, drawn, words, hooks);
     }
 
     let link_key = (scope.clone(), tag, heading_slugs.clone());
-    drawn.on_link_key(link_key).on_link_tx(move |app: &mut App, link, tx| {
-        handle_link(app, link, &scope, tag, &heading_slugs, tx);
-    })
+    let (scope_menu, slugs_menu) = (scope.clone(), heading_slugs.clone());
+    drawn
+        .on_link_key(link_key.clone())
+        .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
+            handle_link(app, link, &scope, tag, &heading_slugs, tx);
+        })
+        .on_link_secondary_key(link_key)
+        .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
+            link_menu::open(app, press, link.to_owned(), scope_menu.clone(), tag, slugs_menu.clone());
+        })
+}
+
+fn attach_file_paths(app: &App, mut drawn: Markdown, words: &str, scope: &Scope, hooks: Hooks, k: &Kit) -> Markdown {
+    let code_candidates = scan_code_paths(words);
+    let text_candidates = scan_text_paths(words);
+    if code_candidates.is_empty() && text_candidates.is_empty() {
+        return drawn;
+    }
+    let mut all_candidates = Vec::with_capacity(code_candidates.len() + text_candidates.len());
+    let mut seen = HashSet::new();
+    for candidate in code_candidates.iter().chain(&text_candidates) {
+        if seen.insert(candidate.as_str()) {
+            all_candidates.push(candidate.clone());
+        }
+    }
+    let existing = (hooks.code_paths)(app, scope, &all_candidates);
+    if existing.is_empty() {
+        return drawn;
+    }
+    if code_candidates.iter().any(|candidate| existing.contains(candidate)) {
+        let code_existing: HashSet<String> = code_candidates
+            .into_iter()
+            .filter(|candidate| existing.contains(candidate))
+            .collect();
+        let color = k.ext::<Palette>().link;
+        drawn = drawn.code_link(color, move |code| {
+            let trimmed = code.trim();
+            code_existing.contains(trimmed).then(|| trimmed.to_owned())
+        });
+    }
+    let mut text_existing: Vec<String> = text_candidates
+        .into_iter()
+        .filter(|candidate| existing.contains(candidate))
+        .collect();
+    if !text_existing.is_empty() {
+        text_existing.sort();
+        let text_set: HashSet<String> = text_existing.iter().cloned().collect();
+        drawn = drawn.text_links(text_existing, move |run| {
+            find_text_paths(run)
+                .into_iter()
+                .filter(|(_, path)| text_set.contains(path))
+                .map(|(range, path)| TextLink::new(range, path))
+                .collect()
+        });
+    }
+    drawn
+}
+
+fn attach_favicons(app: &App, drawn: Markdown, words: &str, hooks: Hooks) -> Markdown {
+    let hosts = scan_favicon_hosts(words);
+    if hosts.is_empty() {
+        return drawn;
+    }
+    let mut favicons: HashMap<String, Pixels> = HashMap::new();
+    let mut key: Vec<(String, u64)> = Vec::new();
+    for host in hosts {
+        if let ImageFile::Ready { id, bytes, .. } = (hooks.favicon)(app, &host)
+            && let Some(image) = decode(app, id, bytes)
+            && image.is_ready()
+            && image.error().is_none()
+        {
+            favicons.insert(host.clone(), image.pixels());
+            key.push((host, id));
+        }
+    }
+    if favicons.is_empty() {
+        return drawn;
+    }
+    key.sort();
+    drawn
+        .link_favicon_key(key)
+        .link_favicon(move |url| favicons.get(&favicon_host(url)?).cloned())
 }
 
 fn attach_images(
@@ -371,8 +446,8 @@ fn decode(app: &App, id: u64, bytes: Arc<[u8]>) -> Option<Image> {
     Some(image)
 }
 
-fn heading_key(tag: u64, slug: &str) -> String {
-    format!("mdh-{tag:x}-{slug}")
+fn heading_key(tag: (u64, u64), slug: &str) -> String {
+    format!("mdh-{:x}-{:x}-{slug}", tag.0, tag.1)
 }
 
 fn match_heading<'a>(slugs: &'a [String], fragment: &str) -> Option<&'a str> {
@@ -384,7 +459,7 @@ fn match_heading<'a>(slugs: &'a [String], fragment: &str) -> Option<&'a str> {
     slugs.iter().find(|slug| **slug == normalized).map(String::as_str)
 }
 
-fn handle_link(app: &mut App, link: &str, scope: &Scope, tag: u64, heading_slugs: &[String], tx: &mut Tx) {
+fn handle_link(app: &mut App, link: &str, scope: &Scope, tag: (u64, u64), heading_slugs: &[String], tx: &mut Tx) {
     let trimmed = link.trim();
     if let Some(frag) = same_document_heading(scope, trimmed) {
         if let Some(slug) = match_heading(heading_slugs, &frag) {

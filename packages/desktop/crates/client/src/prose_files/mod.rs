@@ -1,6 +1,7 @@
 //! Shared loader and resolver for local pictures and inline-code file paths named in Markdown across documents, notes,
 //! replies, pull requests, workflows, and Hub pages.
 
+mod favicons;
 mod scopes;
 
 use std::cell::RefCell;
@@ -81,6 +82,7 @@ struct State {
     tick: u64,
     folders: HashMap<(String, String), FolderEntry>,
     images: HashMap<(Option<String>, Vec<String>), ImageEntry>,
+    favicons: favicons::Favicons,
     paths: HashMap<(Option<String>, String), PathEntry>,
     path_batches: Vec<PathBatch>,
 }
@@ -152,10 +154,11 @@ impl ProseFiles {
                 .images
                 .values()
                 .any(|entry| matches!(entry, ImageEntry::Loading(job) if job.is_ready()))
+            || state.favicons.has_news()
             || state.path_batches.iter().any(|batch| batch.job.is_ready())
     }
 
-    /// Whether no image read, file existence check, or project-folder lookup is in flight.
+    /// Whether no image read, file existence check, favicon fetch, or project-folder lookup is in flight.
     pub fn ready(&self) -> bool {
         let state = self.state.borrow();
         !state
@@ -166,6 +169,7 @@ impl ProseFiles {
                 .images
                 .values()
                 .any(|entry| matches!(entry, ImageEntry::Loading(_)))
+            && state.favicons.ready()
             && state.path_batches.is_empty()
     }
 
@@ -203,6 +207,8 @@ impl ProseFiles {
                 changed = true;
             }
         }
+
+        changed |= state.favicons.poll(&mut state.next_id, seen);
 
         let mut pending = Vec::with_capacity(state.path_batches.len());
         for mut batch in std::mem::take(&mut state.path_batches) {
@@ -286,6 +292,17 @@ impl ProseFiles {
         });
         state.images.insert(key, ImageEntry::Loading(job));
         ImageLookup::Loading
+    }
+
+    /// Looks up a cached favicon for `host`, fetching it asynchronously via `curl` when missing.
+    pub fn lookup_favicon(&self, store: &Store, host: &str) -> ImageLookup {
+        self.lookup_favicon_with(store.exec(), store.work(), host)
+    }
+
+    fn lookup_favicon_with(&self, exec: &Exec, work: &Work, host: &str) -> ImageLookup {
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        state.favicons.lookup(exec, work, host, &mut state.tick)
     }
 
     /// Returns the subset of `candidates` confirmed to exist as files on disk, checking uncached ones in one batch.
@@ -609,5 +626,45 @@ mod tests {
         let found = files.lookup_code_paths_with(&client, &exec, &work, &scope, &candidates);
         assert!(found.contains("src/main.rs:12"));
         assert!(!found.contains("src/nope.rs"));
+    }
+
+    #[tokio::test]
+    async fn favicons_are_fetched_and_cached_by_host() {
+        let exec = Exec::fake(|command| {
+            let url = command.argv.last().map(String::as_str).unwrap_or_default();
+            if url.contains("domain=example.com") {
+                Output {
+                    code: Some(0),
+                    stdout: b"<svg/>".to_vec(),
+                    ..Output::default()
+                }
+            } else {
+                Output {
+                    code: Some(6),
+                    ..Output::default()
+                }
+            }
+        });
+        let (work, woken) = work();
+        let mut files = ProseFiles::default();
+
+        assert!(matches!(
+            files.lookup_favicon_with(&exec, &work, "example.com"),
+            ImageLookup::Loading
+        ));
+        assert!(matches!(
+            files.lookup_favicon_with(&exec, &work, "offline.invalid"),
+            ImageLookup::Loading
+        ));
+        settle(&mut files, &woken).await;
+
+        let ImageLookup::Ready { bytes, .. } = files.lookup_favicon_with(&exec, &work, "example.com") else {
+            panic!("expected ready favicon");
+        };
+        assert_eq!(&bytes[..], b"<svg/>");
+        assert!(matches!(
+            files.lookup_favicon_with(&exec, &work, "offline.invalid"),
+            ImageLookup::Missing
+        ));
     }
 }
