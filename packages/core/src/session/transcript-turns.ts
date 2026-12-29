@@ -150,21 +150,21 @@ const byText =
   (shownIn: (message: T.Read) => string, formOf: (row: Row) => string): Recognise =>
   (message, rows) => {
     let rest = paragraphs(shownIn(message))
+    const found: Array<{ readonly row: Row; readonly place: number }> = []
 
-    const said = rows.toReversed().filter((row) => {
+    for (const row of rows) {
       const form = paragraphs(formOf(row))
       const place = rest.indexOf(form)
 
-      if (place === -1) return false
-      rest = `${rest.slice(0, place)}\n\n\0\n\n${rest.slice(place + form.length)}`
+      if (place === -1) continue
+      found.push({ row, place })
+      rest = `${rest.slice(0, place)}\n\n${"\0".repeat(Math.max(1, form.length - 4))}\n\n${rest.slice(place + form.length)}`
+    }
 
-      return true
-    })
-
-    return said.toReversed()
+    return found.toSorted((a, b) => a.place - b.place).map(({ row }) => row)
   }
 
-const byId: Recognise = ({ messageIds = [] }, rows) => rows.filter(({ id }) => messageIds.includes(id))
+const byId: Recognise = ({ messageIds = [] }, rows) => messageIds.flatMap((id) => rows.filter((row) => row.id === id))
 
 const RECOGNISED: ReadonlyArray<Recognise> = [
   byText(
