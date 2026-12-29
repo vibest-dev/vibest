@@ -24,6 +24,12 @@ const POPOVER_MAX_H = 420
 
 export const menuSurface = (t: Theme, el: Box): Box => el.role("menu").bg(t.popover).p(MENU_PAD).text_size(BODY)
 
+export const menuBox = (t: Theme, el: Box): Box =>
+  menuSurface(t, el).rounded(CARD_RADIUS).border(1).border_color(t.border).shadow_md()
+
+export const menuItem = (el: Element): Element =>
+  el.h(MENU_ROW_H).px(CONTROL_INSET_X).gap(INLINE_GAP).rounded(MENU_ITEM_RADIUS).items_center()
+
 export const menuRow = (
   t: Theme,
   id: string,
@@ -32,14 +38,9 @@ export const menuRow = (
   enabled: boolean,
   subject?: string,
 ): Element =>
-  button(id, name, subject)
+  menuItem(button(id, name, subject))
     .role("menu_item")
     .disabled(!enabled)
-    .h(MENU_ROW_H)
-    .px(CONTROL_INSET_X)
-    .gap(INLINE_GAP)
-    .rounded(MENU_ITEM_RADIUS)
-    .items_center()
     .flex_none()
     .text_color(enabled ? t.foreground : t.dim)
     .when(active, (el) => el.bg(t.hover))
@@ -99,17 +100,6 @@ export const menuPopover = (
     .trigger(trigger)
     .when(open, (el) =>
       el.content(
-        menuSurface(
-          t,
-          v_flex()
-            .id(`${id}-menu`)
-            .w(width)
-            .max_h(POPOVER_MAX_H)
-            .overflow_y_scroll()
-            .rounded(CARD_RADIUS)
-            .border(1)
-            .border_color(t.border)
-            .shadow_md(),
-        ).children(items),
+        menuBox(t, v_flex().id(`${id}-menu`).w(width).max_h(POPOVER_MAX_H).overflow_y_scroll()).children(items),
       ),
     )

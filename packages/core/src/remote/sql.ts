@@ -27,6 +27,14 @@ export type GuestRow = {
   readonly createdAt: number
 }
 
+export type DeviceRow = {
+  readonly id: Environment.Id
+  readonly publicKey: string
+  readonly name: string
+  readonly createdAt: number
+  readonly usedAt: number
+}
+
 export type RemoteStart = {
   readonly environmentId: Environment.Id
   readonly projectId: string
@@ -174,3 +182,6 @@ export const readEnvironments = (sql: SqlClient.SqlClient, id?: Environment.Id) 
 
 export const readGuests = (sql: SqlClient.SqlClient) =>
   sql<GuestRow>`SELECT environment_id, public_key, name, created_at FROM guest ORDER BY name, environment_id`
+
+export const readDevices = (sql: SqlClient.SqlClient) =>
+  sql<DeviceRow>`SELECT id, public_key, name, created_at, used_at FROM device ORDER BY name, id`

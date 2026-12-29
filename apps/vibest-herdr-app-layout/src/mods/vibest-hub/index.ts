@@ -1,3 +1,4 @@
+import { surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
 import { ago, automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
@@ -18,7 +19,6 @@ import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts
 import { askDetail } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
 import { answerFor, askKey, AttentionSelection } from "../../shared/attention-selection.ts"
-import { surfaceOf } from "../../shared/attention-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.vibest.iroh'
+version = '0.0.1'
+
+android {
+  namespace "dev.vibest.iroh"
+  defaultConfig {
+    versionCode 1
+    versionName '0.0.1'
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+}
+
+dependencies {
+  implementation 'computer.iroh:iroh-android:2.0.0'
+}

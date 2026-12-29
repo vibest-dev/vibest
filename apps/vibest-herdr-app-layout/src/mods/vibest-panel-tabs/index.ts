@@ -241,7 +241,7 @@ export default class PanelTabs extends View {
               .child(title),
           )
           .when(badge > 0, (el) =>
-            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
+            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.muted)),
           ),
       )
       .when(closable && on, (el) => el.child(close()))

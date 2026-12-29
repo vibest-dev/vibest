@@ -19,21 +19,29 @@ Both sides pick a network fetch URL (GitHub CLI default, then `upstream`, then `
 Matching handles different URL forms, case, ports, `www.`, SSH aliases and the SSH-over-443 hosts for GitHub,
 GitLab and Bitbucket. A checkout with no network remote cannot be used for a remote run.
 
-## M25. Adding an environment with an invite code
+## M25. Letting in an environment or a phone with a code
 
-For two machines with no SSH between them. The user runs `vibest environment invite` on B. It prints one command,
-`vibest environment add <B's name> --invite <code>`, and a line saying the code gives control of B. The user runs that command on
+For a phone, and for two environments with no SSH between them. The user runs `vibest environment invite` on B. In a
+terminal it prints a QR code for a phone, then one command for another environment,
+`vibest environment add <B's name> --invite <code>`, and a line saying that it gives control of B. A script reading the
+output gets the command alone. The link in the QR code is `url` in the answer of `vibest api environment.invite`.
+
+For an environment, the user runs that command on
 A and B is added as in M1, connected, over an encrypted peer-to-peer connection ([iroh](https://www.iroh.computer/)):
 direct when the networks allow it, through a relay server otherwise. `vibest environment add <name>` alone asks
 for the code in the terminal, so it stays out of the shell's history; without a terminal it fails. A code given as an SSH
 address is refused, and so are an address and a code together.
 
-- A code works once, within 10 minutes, and only while B's vibestd keeps running. A used, expired or wrong code is refused.
+- It works once, within 10 minutes, and only while B's vibestd keeps running. The code for an environment and the one for
+  a phone end together: using one ends the other. A used, expired or wrong code is refused.
 - It pairs one direction: A reaches B. For the other direction, invite from A as well.
 - Only the user can invite or revoke. An agent's session, a CodeMode script and another environment are refused.
 - `vibest environment ls` on B lists A under `guests`. `vibest environment revoke <environment>` there forgets A, closes its
   connection at once and refuses the next one; A then shows B as `unreachable` and stops trying.
   `vibest environment remove <environment>` on A forgets B only on A.
+- `vibest device ls` on B lists every computer, phone and tablet that came in by a code and whether it is connected, a phone
+  or tablet with the day it was last used. `vibest device remove <device>` ends the access of any of them, as a revoke does.
+  Only the user can run them.
 - After either side restarts, A reconnects by itself and queued messages arrive as in M2.
 - `vibest environment upgrade <environment>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
   SSH only and say what to do instead.
@@ -47,9 +55,34 @@ environment uses a relay outside the list, the connection fails and the error na
 or set the same relays on both machines and pair again. Without `relays` this side dials any relay. The public iroh
 relays and lookup service see both machines' public keys and network addresses, never the content.
 
-vibestd loads iroh and opens its network socket only when it has a guest, a live invite or an environment added by code.
-Checked by `packages/cli/test/integration/server/environment-invite.test.ts` over a fake iroh network; no test in the
-repository contacts a relay.
+### A phone
+
+The Vibest app scans the QR code or takes the pasted link; the phone's own camera opens the link in the app, which asks
+before it uses it. The app connects to B's public key and gives the code and the phone's name. B writes the phone's public
+key down, and from then on that key lets the phone in: there is no account, no token and no other program, and no port is
+open on either side. The phone makes its key pair once, for all its environments, and keeps the secret half in its key
+store. Letting the same phone in again changes its name and keeps its place in the list.
+
+- The phone is in when the app shows B's projects, and when the same link is refused the second time.
+- It stays in over restarts of vibestd and of the phone. 30 days without use end it, as `vibest device remove` does.
+- It acts as the user on B, as the web UI does ([D18](server.md#d18-web-ui-sign-in)), and also reaches the environments
+  that B reaches. It gets no page and no sign-in link of the web UI: that sign-in stays on B, as it would outlive the removal.
+- Removing the environment on the phone ends the phone's own place in B's list. When B does not answer then, the app says
+  that B still lists the phone and how to remove it there.
+- A phone that is removed says that it was signed out, in one sentence, and stays signed out until it scans a new code.
+  When another environment of the phone reaches that one, the phone goes on showing it through there, and says both.
+  Removed while it is offline, it learns that when it connects again. When vibestd was restarted in between and nobody
+  else is left who may connect, vibestd no longer listens, and the phone says that the environment does not answer.
+- The app holds one connection per environment and one event stream in it. It ends the stream when the app goes to the
+  background and connects anew when it is back. A connection without a sign of life for 45 seconds is replaced. While it
+  cannot connect it tries again every 3 seconds, later every 30, and at once when the phone's network is back. It says
+  why in one sentence: the environment is asleep or offline, the phone has no internet, or the versions differ.
+- The chat needs an operation that Vibest has since 0.0.9. An older environment can be opened, and its agents' pages name
+  the version it needs.
+
+vibestd loads iroh and opens its network socket only when it has a guest, a phone, a live invite or an environment added
+by code. Checked by `packages/cli/test/integration/server/environment-invite.test.ts` and `phone.test.ts` over a fake iroh
+network; no test in the repository contacts a relay.
 
 ## M8. A remote execution end sends nothing
 
@@ -294,7 +327,7 @@ the body. The CLI's `--environment` sets that field for `run`. Process-local cal
 `server.stop`, `server.upgrade`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`,
 `experimental.agent.restart` and `experimental.codemode.execute`)
 and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
-`environment.upgrade`, `environment.remove`, `remote.*`) are not forwarded.
+`environment.upgrade`, `environment.remove`, `device.*`, `remote.*`) are not forwarded.
 
 ## M20. A handoff stays in the owning environment
 
