@@ -298,7 +298,8 @@ export default class Start extends View {
         readableLine(`earlier-title-${session.sessionId}`, title, name)
           .flex_1()
           .text_size(BODY)
-          .text_color(t.foreground),
+          .text_color(t.foreground)
+          .tooltip(title),
       )
       .child(
         div()
@@ -592,7 +593,17 @@ export default class Start extends View {
                 el.child(div().flex_none().text_size(META).text_color(t.muted).child(machine!)),
               )
               .when(where !== "", (el) =>
-                el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(where)),
+                el.child(
+                  div()
+                    .id("start-where")
+                    .flex_1()
+                    .min_w(0)
+                    .truncate()
+                    .text_size(META)
+                    .text_color(t.dim)
+                    .tooltip(place!.directory)
+                    .child(where),
+                ),
               ),
           )
           .child(

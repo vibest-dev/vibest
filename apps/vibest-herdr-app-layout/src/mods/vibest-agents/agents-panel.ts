@@ -144,12 +144,13 @@ const agentCard = (
         )
         .child(agentIcon(s.session.harness))
         .child(
-          (s.address ? oneLine(s.session.title) : readableLine("agent-title", s.session.title, name))
+          (s.address ? oneLine(s.session.title).id(`${id}-title`) : readableLine(`${id}-title`, s.session.title, name))
             .flex_initial()
             .min_w(0)
             .text_size(BODY)
             .font_medium()
-            .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted),
+            .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted)
+            .tooltip(s.session.title),
         )
         .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned").flex_none()))
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "").flex_none()))
@@ -157,7 +158,7 @@ const agentCard = (
         .when(!s.away, (el) => el.child(statusText(t, shownStatus(s))))
         .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
-    .when(why !== null, (el) => el.child(cardAttribute(t, why!)))
+    .when(why !== null, (el) => el.child(cardAttribute(t, why!).id(`${id}-failure`).tooltip(why!)))
     .when(placed, (el) =>
       el.child(
         h_flex()
@@ -169,7 +170,7 @@ const agentCard = (
           )
           .children(item.issues.slice(0, line.issues).map((issue) => issueTag(t, issue, name)))
           .when(more > 0, (row) => row.child(cardAttribute(t, `+${more}`).flex_none()))
-          .when(line.branch, (row) => row.child(cardAttribute(t, branch)))
+          .when(line.branch, (row) => row.child(cardAttribute(t, branch).id(`${id}-branch`).tooltip(branch)))
           .when(!s.local, (row) =>
             row.child(
               div()
@@ -211,7 +212,16 @@ const earlierCard = (
         .gap(INLINE_GAP)
         .items_center()
         .child(agentIcon(session.harness))
-        .child(oneLine(title).flex_initial().min_w(0).text_size(BODY).font_medium().text_color(t.muted))
+        .child(
+          oneLine(title)
+            .id(`${id}-title`)
+            .flex_initial()
+            .min_w(0)
+            .text_size(BODY)
+            .font_medium()
+            .text_color(t.muted)
+            .tooltip(title),
+        )
         .child(div().flex_1())
         .child(readable("status", "Ended").flex_none().text_size(META).text_color(t.unknown))
         .child(
