@@ -32,17 +32,18 @@
       "t": 1.2,
       "type": "drag",
       "key": "story-markdown-code-3-frame",
-      "dx": 338,
-      "dy": 0
+      "dx": 340,
+      "dy": 0,
+      "dur": 0.25
     },
     {
-      "t": 2.0,
+      "t": 2.2,
       "type": "tap",
       "key": "story-markdown-code-3"
     }
   ],
   "frames": {
-    "1.6": [
+    "1.8": [
       "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-2-frame/card/scroll-scroll-area/scroll-bar\")) | .rect[2]) == 0",
       "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-3-frame/card\")) | .rect[2]) >= 750",
       "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-3-frame/card/scroll-scroll-area/scroll-bar\")) | .rect[2]) >= 740",

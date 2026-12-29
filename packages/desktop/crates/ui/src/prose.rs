@@ -83,7 +83,10 @@ pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
         .code_frame_key((copied.clone(), k.dark));
     let (code, last, kit) = (format!("{name}-code"), copied.clone(), k.clone());
-    let drawn = drawn.code_frame(move |card, block| {
+    let drawn = drawn.code_frame(move |mut card, block| {
+        if !block.wrapped {
+            clear_corner(&mut card);
+        }
         let name = format!("{code}-{}", block.index);
         with_copy(card, &name, last.as_deref(), block.source, &kit)
     });
@@ -117,6 +120,10 @@ fn width_of(rect: [f32; 4]) -> f32 {
 /// Leaves room at the end of a scrolling code block so its last letter can scroll clear of the copy button, without
 /// narrowing the card or its scroll bar. A block whose lines fit clear of the button does not scroll.
 fn clear_corner(part: &mut El) {
+    if part.key_ref() == Some("scroll-bar") {
+        return;
+    }
+    part.expand_memo();
     if part.key_ref() == Some("scroll") {
         if let Some(content) = part.children.first_mut() {
             content.set_pr(CORNER);
@@ -128,8 +135,7 @@ fn clear_corner(part: &mut El) {
 
 /// A block of code with its button in the upper right corner, which shows while the pointer is on the block. The button
 /// and the code it copies are kept until one of them changes.
-fn with_copy(mut card: El, name: &str, last_copied: Option<&str>, code: &str, k: &Kit) -> El {
-    clear_corner(&mut card);
+fn with_copy(card: El, name: &str, last_copied: Option<&str>, code: &str, k: &Kit) -> El {
     let is_copied = last_copied == Some(name);
     let kept = digest(&("copy-code", name, is_copied, k.dark, k.c.icon_base, k.c.bg_base, code));
     let copy = cached(kept, || {
