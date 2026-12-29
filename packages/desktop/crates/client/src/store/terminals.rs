@@ -340,8 +340,12 @@ impl Store {
 
     pub fn renaming_tab(&self, project: &ProjectKey, key: &RowId) -> Option<Renaming> {
         let tab = self.all_tabs(project).find(|tab| &tab.row == key)?;
+        let title = match key.address() {
+            Some(_) => "Rename terminal",
+            None => "Rename session",
+        };
         Some(Renaming {
-            title: "Rename tab",
+            title,
             now: tab.label().to_string(),
             project: project.clone(),
             key: key.clone(),

@@ -1,5 +1,13 @@
-import { type IssueGroup, issueResults, type IssueRow, type IssueTarget, type IssueText } from "@vibest/state/issues"
+import {
+  type IssueGroup,
+  issueParts,
+  issueResults,
+  type IssueRow,
+  type IssueTarget,
+  type IssueText,
+} from "@vibest/state/issues"
 import { ISSUES_NOT_LOADED, type ProjectBundle } from "@vibest/state/panel-data"
+import type { FileIssue } from "@vibest/state/panel-file"
 import { isClosedIssue, issueLabel } from "@vibest/state/project-focus"
 import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
 import { relativeTime, shownStatus, STATUS_TONE } from "@vibest/state/vibest-model"
@@ -7,17 +15,17 @@ import { h_flex, Input, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { openOverlay } from "herdr"
 
+import { besideLayout, isNarrowList, type PageEdge } from "../../shared/beside.ts"
 import { actionPill, chevron, countedLabel, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, readableLine } from "../../shared/controls.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { showPanelPull } from "../../shared/panel-tabs.ts"
+import { listBackPanel, showPanelPull, toggleListPanel } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
-  CARD_INSET_Y,
   CARD_ROW_HEIGHT,
   CARD_STACK_GAP,
   COLUMN_WIDTH,
@@ -30,10 +38,12 @@ import {
   RADIUS,
   SECTION_GAP,
   TAG_INSET_X,
+  CARD_RADIUS,
 } from "../../shared/tokens.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import { namedChips, startsOnPress } from "./issue-chips.ts"
-import { issueMenu, issueStatus, startAgent, statusFilter } from "./issue-menu.ts"
+import { namedChips } from "./issue-chips.ts"
+import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
+import { issuePageView } from "./issue-page.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
 const highlighted = (t: Theme, text: IssueText, active: number): Element => {
@@ -118,19 +128,22 @@ const chip = (
   })
 }
 
-const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
-  const { issue, title, subtitle, chips, target } = row
+const issueCard = (
+  t: Theme,
+  row: IssueRow,
+  ui: InspectorUi,
+  board: boolean,
+  selectedIssueId: string | null,
+): Element => {
+  const { issue, title, subtitle, chips } = row
   const state = ui.issues
-  const board = ui.issueFilter.view === "board"
   const closed = isClosedIssue(issue.status)
-  const editing = state.editing?.issueId === issue.issueId
+  const editing = state.editing?.issueId === issue.issueId && !state.editingOnPage
   const pointed = board ? hoverOnGround(t) : t.hover
+  const selected = selectedIssueId === issue.issueId
 
   const issueName = `I-${issue.number}`
   const name = controlName(issueName, issue.title)
-
-  const start = startsOnPress(row, state.away) ? () => startAgent(state, issue) : undefined
-  const press = editing ? undefined : target ? (cx: Context) => open(target, ui, cx) : start
 
   const label = v_flex()
     .flex_1()
@@ -139,7 +152,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .text_size(BODY)
     .when(closed, (el) => el.text_color(t.muted))
     .child(
-      (press ? div() : button("title", name).role("label").tab_stop(false))
+      div()
         .when(closed, (el) => el.line_through())
         .child(highlighted(t, title, state.match)),
     )
@@ -171,17 +184,21 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
             )
         : label,
     )
-    .when(!editing && !board && chips.length > 0, (el) => el.child(links))
+    .when(!editing && !board && selectedIssueId === null && chips.length > 0, (el) => el.child(links))
 
   const id = "issue-" + issue.issueId
 
-  const rowControl = press
-    ? button(id, name)
+  const rowControl = editing
+    ? v_flex().id(id).role("group")
+    : button(id, name)
+        .selected(selected)
         .flex_col()
         .items_stretch()
         .cursor_pointer()
-        .on_click((_, cx) => press(cx))
-    : v_flex().id(id).role("group")
+        .on_click((event, cx) => {
+          ui.openListIssue(issue, event.click_count === 2)
+          cx.notify()
+        })
 
   const card = rowControl
     .w_full()
@@ -189,14 +206,15 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .flex_none()
     .justify_center()
     .min_h(subtitle ? 58 : 42)
-    .gap(INLINE_GAP_TIGHT)
+    .gap(2)
     .px(CONTROL_INSET_X)
-    .py(CARD_INSET_Y)
+    .py(board ? CARD_INSET_X : INLINE_GAP_TIGHT)
     .rounded(RADIUS)
     .text_color(t.foreground)
     .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
-    .when(state.marked === issue.issueId, (el) => el.bg(pointed))
-    .hover((el) => el.bg(pointed))
+    .when(selected, (el) => el.bg(hoverFill(t)))
+    .when(!selected && state.marked === issue.issueId, (el) => el.bg(pointed))
+    .hover((el) => el.bg(selected ? hoverFill(t) : pointed))
     .tooltip("I-" + issue.number + " · " + issue.title + " · " + relativeTime(issue.updatedAt, ui.now))
     .child(body)
     .when(board && !editing && chips.length > 0, (el) => el.child(links))
@@ -204,17 +222,14 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
   return issueMenu(t, state, issue, card)
 }
 
-const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
-  const board = ui.issueFilter.view === "board"
-
-  return button("issues-" + g.key, "Toggle", issueLabel(g.status))
+const heading = (t: Theme, g: IssueGroup, ui: InspectorUi, board: boolean): Element =>
+  button("issues-" + g.key, "Toggle", issueLabel(g.status))
     .flex_none()
-    .h(CARD_ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
     .rounded(RADIUS)
-    .when(!board || g.folded, (el) => el.bg(t.hover))
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()
     .on_click((_, cx) => ui.toggleGroup(g.key, cx))
@@ -224,19 +239,24 @@ const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
     .when(board && !g.folded, (el) =>
       el.child(div().flex_1()).child(svg(icon("eye")).size(INLINE_ICON).text_color(t.muted)),
     )
-}
 
-const list = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?: string): Element => {
+const list = (
+  t: Theme,
+  groups: readonly IssueGroup[],
+  ui: InspectorUi,
+  selectedIssueId: string | null,
+  active?: string,
+): Element => {
   const children: Element[] = []
 
   for (const g of groups) {
-    children.push(heading(t, g, ui))
+    children.push(heading(t, g, ui, false))
 
     if (g.folded) continue
 
     for (const row of g.rows) {
       if (active === row.issue.issueId) ui.issues.scroll.scroll_to_item(children.length)
-      children.push(issueCard(t, row, ui))
+      children.push(issueCard(t, row, ui, false, selectedIssueId))
     }
   }
 
@@ -280,9 +300,9 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
           .flex_none()
           .max_h_full()
           .p(CARD_STACK_GAP)
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .bg(t.hover)
-          .child(heading(t, g, ui))
+          .child(heading(t, g, ui, true))
           .child(
             v_flex()
               .id("issues-cards-" + g.status)
@@ -290,7 +310,7 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
               .gap(CARD_STACK_GAP)
               .overflow_y_scrollbar()
               .track_scroll(scroll)
-              .children(g.rows.map((r) => issueCard(t, r, ui))),
+              .children(g.rows.map((r) => issueCard(t, r, ui, true, null))),
           )
       }),
     )
@@ -300,7 +320,7 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
           .w(COLUMN_WIDTH)
           .flex_none()
           .gap(CARD_STACK_GAP)
-          .children(folded.map((g) => heading(t, g, ui))),
+          .children(folded.map((g) => heading(t, g, ui, true))),
       ),
     )
 }
@@ -315,7 +335,7 @@ const newIssue = ({ issues: { projectId, environmentId } }: InspectorUi): void =
   })
 }
 
-const toolbar = (t: Theme, ui: InspectorUi): Element => {
+const toolbar = (t: Theme, ui: InspectorUi, allowBoardToggle: boolean): Element => {
   const state = ui.issues
 
   return h_flex()
@@ -328,11 +348,11 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
         .flex_1()
         .max_w(320)
         .min_w(0)
-        .h(HEADING_HEIGHT)
-        .px(PANEL_INSET)
+        .h(32)
+        .px(12)
         .items_center()
         .gap(INLINE_GAP_TIGHT)
-        .rounded(RADIUS)
+        .rounded(CARD_RADIUS)
         .border_1()
         .border_color(t.border)
         .text_size(META)
@@ -368,30 +388,70 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
     )
     .child(div().flex_grow(1))
     .child(statusFilter(t, state))
-    .child(
-      iconButton(
-        t,
-        "issues-view",
-        ui.issueFilter.view === "board" ? "view-list" : "view-board",
-        ui.issueFilter.view === "board" ? "Show issue list" : "Show issue board",
-        (cx) => ui.toggleIssuesView(cx),
+    .when(allowBoardToggle, (el) =>
+      el.child(
+        iconButton(
+          t,
+          "issues-view",
+          ui.issueFilter.view === "board" ? "view-list" : "view-board",
+          ui.issueFilter.view === "board" ? "Show issue list" : "Show issue board",
+          (cx) => ui.toggleIssuesView(cx),
+        ),
       ),
     )
     .child(iconButton(t, "issues-new", "plus", "New issue", () => newIssue(ui)))
 }
 
-export const issuesBody = (
+export const issueDetailBody = (
   t: Theme,
-  group: ProjectGroup | undefined,
-  member: ProjectMember | null,
+  ref: FileIssue,
   bundle: ProjectBundle | null,
   ui: InspectorUi,
+  edge: PageEdge | null,
 ): Element => {
-  if (!group || !member) return noProject(t)
+  const issue = bundle?.issues.find((each) => each.issueId === ref.issueId) ?? null
+  const state = ui.issues
+
+  const parts = issue
+    ? issueParts(issue, {
+        live: state.details.live,
+        past: state.details.past,
+        headings: state.details.headings,
+        pulls: ui.ready.knownPulls,
+      })
+    : { agents: [], ended: [], files: [], pulls: [], links: [] }
+
+  return issuePageView(t, {
+    ref,
+    issue,
+    loading: bundle?.loading ?? true,
+    loadFailed: bundle?.loadFailed ?? false,
+    state,
+    parts,
+    edge,
+    endedOpen: state.endedOpen.has(ref.issueId),
+    pullMachine: state.pullMachine,
+    now: ui.now,
+    toggleEnded: (cx) => {
+      if (!state.endedOpen.delete(ref.issueId)) state.endedOpen.add(ref.issueId)
+      cx.notify()
+    },
+    openArtifact: ui.openArtifact,
+  })
+}
+
+const issuesListPane = (
+  t: Theme,
+  bundle: ProjectBundle | null,
+  ui: InspectorUi,
+  forcedList: boolean,
+  selectedIssueId: string | null,
+): Element => {
   const state = ui.issues
   const issues = bundle?.issues ?? []
+  const filter = forcedList ? { ...ui.issueFilter, view: "list" as const } : ui.issueFilter
 
-  const { groups, hits } = issueResults(issues, state.details, ui.issueFilter)
+  const { groups, hits } = issueResults(issues, state.details, filter)
 
   state.count = hits.length
 
@@ -402,7 +462,9 @@ export const issuesBody = (
   const body = v_flex()
     .flex_1()
     .min_h(0)
-    .p(PANEL_INSET)
+    .size_full()
+    .px(PANEL_INSET)
+    .pb(PANEL_INSET)
     .gap(CARD_STACK_GAP)
     .text_size(BODY)
     .text_color(t.muted)
@@ -425,9 +487,55 @@ export const issuesBody = (
       .child(actionPill(t, "issues-new", "New issue", "New issue", true, false, () => newIssue(ui)))
   }
 
-  body.child(toolbar(t, ui))
+  body.child(toolbar(t, ui, !forcedList))
 
-  if (!groups.some((g) => g.count)) return body.child(readable("no-hits", "No matching issues"))
+  if (!groups.some((g) => g.count)) return body.child(readable("no-hits", "No matching issues").px(CONTROL_INSET_X))
 
-  return body.child(ui.issueFilter.view === "board" ? board(t, groups, ui, active) : list(t, groups, ui, active))
+  return body.child(
+    !forcedList && filter.view === "board"
+      ? board(t, groups, ui, active)
+      : list(t, groups, ui, selectedIssueId, active),
+  )
+}
+
+export const issuesBody = (
+  t: Theme,
+  group: ProjectGroup | undefined,
+  member: ProjectMember | null,
+  bundle: ProjectBundle | null,
+  ui: InspectorUi,
+): Element => {
+  if (!group || !member) return noProject(t)
+
+  const openRef = ui.openIssue
+
+  if (openRef === null) return issuesListPane(t, bundle, ui, false, null)
+
+  if (isNarrowList(ui.width)) {
+    return issueDetailBody(t, openRef, bundle, ui, {
+      kind: "back",
+      onBack: (cx) => {
+        listBackPanel("issues")
+        cx.notify()
+      },
+    })
+  }
+
+  const shown = ui.issuesListShown
+
+  const detail = issueDetailBody(t, openRef, bundle, ui, {
+    kind: "toggle",
+    shown,
+    onToggle: (cx) => {
+      toggleListPanel("issues")
+      cx.notify()
+    },
+  })
+
+  const side = shown ? issuesListPane(t, bundle, ui, true, openRef.issueId) : null
+
+  return besideLayout("issues-beside", detail, side, ui.width, ui.issues.listWidth, (width, cx) => {
+    ui.issues.listWidth = width
+    cx.notify()
+  })
 }

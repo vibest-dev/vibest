@@ -14,15 +14,7 @@ import { untilTurned } from "../../shared/page-turn.ts"
 import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import {
-  CARD_INSET_Y,
-  CONTROL_INSET_X,
-  INLINE_GAP,
-  INLINE_GAP_TIGHT,
-  MENU_PAD,
-  PANEL_INSET,
-  RADIUS,
-} from "../../shared/tokens.ts"
+import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, MENU_PAD, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
 import { type CommentsUi, commentsView, hasComments, textBox } from "./comments-view.ts"
 import { LIST_MIN_W } from "./list-room.ts"
 import type { ChangeRow, DiffPage, FileRow, GroupRow } from "./rows.ts"
@@ -30,7 +22,7 @@ import type { ChangeRow, DiffPage, FileRow, GroupRow } from "./rows.ts"
 const HEADER_H = 36
 const BRANCH_SHRINK = 1000
 const NO_BASE = "No main or origin/main to compare this branch's commits against"
-const FILE_ROW_H = 26
+const FILE_ROW_H = 28
 const REFUSED_MAX_H = 160
 const PICKER_W = 320
 const PICKER_MAX_H = 360
@@ -73,7 +65,7 @@ export interface ChangesUi {
 }
 
 const statusColor = (t: Theme, status: ChangedFile["status"]): Color =>
-  ({ A: t.ansi2, D: t.ansi1, U: t.ansi1, M: t.blocked })[status]
+  ({ A: t.done, D: t.ansi1, U: t.ansi1, M: t.muted })[status]
 
 const branchLabel = (t: Theme, option: BranchOption): Element =>
   v_flex()
@@ -212,9 +204,9 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
     listRow(`changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title))
       .tooltip(group.title)
       .text_size(META)
-      .child(iconPlace(chevron(!folded).text_color(t.dim)))
+      .child(iconPlace(chevron(!folded).text_color(t.muted)))
       .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
-      .child(div().flex_none().text_color(t.dim).child(String(group.files.length)))
+      .child(div().flex_none().text_color(t.muted).child(String(group.files.length)))
       .child(div().flex_1()),
     add,
     del,
@@ -224,7 +216,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
 const fileRow = (t: Theme, { kind, file: f }: FileRow, isSeen: boolean): Element => {
   const row = listRow(`change-${kind}-${f.path}`, controlName("Show diff for", f.path))
     .tooltip(f.path)
-    .child(iconPlace(div().text_size(META).text_color(statusColor(t, f.status)).child(f.status)))
+    .child(iconPlace(div().text_size(META).font_medium().text_color(statusColor(t, f.status)).child(f.status)))
 
   const seen = isSeen ? svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.muted) : null
 
@@ -240,20 +232,13 @@ const fileHeader = (t: Theme, ui: ChangesUi, { row, version }: DiffPage): Elemen
   return h_flex()
     .h(FILE_ROW_H)
     .flex_none()
-    .px(PANEL_INSET + CONTROL_INSET_X)
+    .px(16)
     .gap(INLINE_GAP)
     .items_center()
     .border_b(1)
     .border_color(t.border)
     .tooltip(file.path)
-    .child(
-      div()
-        .flex_none()
-        .text_size(META)
-        .font_medium()
-        .text_color(statusColor(t, file.status))
-        .child(statusName[file.status]),
-    )
+    .child(div().flex_none().text_size(META).text_color(statusColor(t, file.status)).child(statusName[file.status]))
     .child(div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(file.path))
     .when(version !== null, (el) =>
       el.child(
@@ -291,11 +276,7 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
     if (ui.open === null || !ui.late) return body
 
     return body.child(
-      readable("diff-hint", "Loading this diff…")
-        .px(PANEL_INSET + INLINE_GAP)
-        .py(10)
-        .text_size(BODY)
-        .text_color(t.muted),
+      readable("diff-hint", "Loading this diff…").px(16).py(INLINE_GAP_TIGHT).text_size(BODY).text_color(t.muted),
     )
   }
 
@@ -335,7 +316,7 @@ const commitRefused = (t: Theme, why: string): Element =>
     .max_h(REFUSED_MAX_H)
     .overflow_y_scroll()
     .px(CONTROL_INSET_X)
-    .text_size(BODY)
+    .text_size(META)
     .text_color(t.ansi1)
     .whitespace_normal()
     .child(`Commit failed: ${why}`)
@@ -345,7 +326,7 @@ const foot = (t: Theme, ui: ChangesUi): Element =>
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
     .px(PANEL_INSET)
-    .py(CARD_INSET_Y)
+    .py(INLINE_GAP_TIGHT)
     .border_t(1)
     .border_color(t.border)
     .when(hasComments(ui.comments), (el) => el.child(commentsView(t, ui.comments)))
@@ -375,7 +356,6 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
     .on_size_change((size, cx) => ui.resize(size.width, cx))
     .min_h(0)
     .overflow_hidden()
-    .bg(t.background)
     .text_color(t.foreground)
     .text_size(BODY)
     .child(
@@ -383,7 +363,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .h(HEADER_H)
         .flex_none()
         .px(PANEL_INSET)
-        .gap(INLINE_GAP)
+        .gap(INLINE_GAP_TIGHT)
         .items_center()
         .border_b(1)
         .border_color(t.border)
@@ -409,12 +389,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         }),
     )
     .when(!hasFiles, (el) =>
-      el.child(
-        readable("changes-note", emptyNote(ui))
-          .px(PANEL_INSET + INLINE_GAP)
-          .py(10)
-          .text_color(t.dim),
-      ),
+      el.child(readable("changes-note", emptyNote(ui)).px(16).py(INLINE_GAP).text_color(t.muted)),
     )
     .when(hasFiles && ui.listShown, (el) =>
       el.child(

@@ -82,6 +82,7 @@ icons! {
     VIEW_BOARD "view-board"
     VIEW_LIST "view-list"
     WARNING "warning"
+    WRAP_TEXT "wrap-text"
     WRENCH "wrench"
     X "x"
     ZOOM "zoom"

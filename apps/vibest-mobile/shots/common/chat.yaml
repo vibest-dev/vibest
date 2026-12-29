@@ -1,0 +1,6 @@
+appId: dev.vibest.mobile
+---
+- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/${CHAT}
+- tapOn:
+    text: Open
+    optional: true

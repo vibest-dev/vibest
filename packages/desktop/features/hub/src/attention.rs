@@ -546,7 +546,6 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .shrink()
         .min_h(0.0)
         .px(LIST_X)
-        .pt(HEAD_PAD)
         .pb(PAGE_X)
         .child(list)
         .scroll(ScrollSpec::default());
@@ -649,7 +648,6 @@ fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, k: &Kit) -
         .shrink()
         .min_h(0.0)
         .px(TEXT_X)
-        .pt(HEAD_PAD)
         .pb(room)
         .scroll_margin(room)
         .child(words)

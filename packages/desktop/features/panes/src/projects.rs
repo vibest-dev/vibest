@@ -97,7 +97,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: Bar) -> El {
             tabs::view(app, cx, group, leaf, line, wide, ends).key(format!("panel-header-{}-{id}", group.key));
         let size = (
             (wide - TERMINAL_INSET * 2.).max(0.),
-            (tall - SIZE_BAR - TERMINAL_INSET * 2.).max(0.),
+            (tall - SIZE_BAR - TERMINAL_INSET).max(0.),
         );
         let selected = leaf.cloned();
         let body = if let Some(at) = store.start_at(&group.key, leaf) {
@@ -110,7 +110,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: Bar) -> El {
                     }
                 })
         } else if let Some(key) = &key {
-            split::terminal(app, cx, key, size).padding(TERMINAL_INSET)
+            split::terminal(app, cx, key, size)
+                .px(TERMINAL_INSET)
+                .pb(TERMINAL_INSET)
         } else {
             empty_state(
                 "No conversation is running",

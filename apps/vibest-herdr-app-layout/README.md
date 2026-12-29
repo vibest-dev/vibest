@@ -35,9 +35,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role. The role button shows the default role, which a plugin can still change, or the one you picked, and lists every
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
-- **The right panel**: Overview, Agents and Issues. Overview carries the number of what waits in this project and shows its Attention items below the project's facts. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
+- **The right panel**: Overview, Agents and Issues. Overview carries the number of what waits in this project and shows finished work under Ready to review plus its Attention items below the project's facts. Use **+** to open Notes, Library, Files, Changes (projects with a repository only) or a closed tab. A project with a repository has PRs from the start.
   A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
-  The strip scrolls to keep the selected tab in view. Click a file to open a preview tab, named in italics. Double-click the tab to keep it when you preview another file. Each project
+  The strip scrolls to keep the selected tab in view. Opening an issue, pull request or Library document keeps its list beside it when wide (or shows a back button when narrow); double-click keeps it in a tab of its own. Clicking a repository file opens a preview tab, named in italics; double-click keeps it. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.
@@ -62,8 +62,8 @@ the state vibestd reports; an offline one is left out, and so is an offline mach
 
 **PRs** lists the project's GitHub pull requests in Open, Draft, Merged and Closed groups, read with the project
 machine's GitHub CLI (`gh`) while the tab is visible. Open starts expanded. A row says how far the checks and the review
-are, what blocks the merge and which agent works on the branch. Click a row to open the pull request in a panel tab,
-where Changes shows its diff. Under its branches stands the one next step: "Ready for review", "Fix the failing
+are, what blocks the merge and which agent works on the branch. Click a row to open the pull request beside its list (or full width with a back arrow when narrow), and double-click to keep it in a tab of its own;
+Changes shows its diff. Under its branches stands the one next step: "Ready for review", "Fix the failing
 checks", "Resolve the conflicts", "Address the review" or "Merge", or what it waits for. Merge asks once. "Follow until
 merged" has an agent watch it, and "Start an agent" opens the start page with the pull request as its task. The layout
 changes a pull request only on such a click and never asks for a token. The interface never shows

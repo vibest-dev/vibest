@@ -1,6 +1,5 @@
 import {
   ago,
-  type Creator,
   creatorOf,
   fenced,
   type HubAutomation,
@@ -8,11 +7,13 @@ import {
   outputOf,
   recipientOf,
   runCounts,
+  sessionToOpen,
   STATUS_TEXT,
   targetText,
   triggerWithZone,
 } from "@vibest/state/automations"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { SessionOrStart } from "@vibest/state/project-page"
 import { environmentPlace, isDisconnected, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
@@ -24,7 +25,7 @@ import { part } from "../../shared/part.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import { INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import type { AutomationStep } from "../../shared/vibest-source.ts"
 
 const CODE_MAX = 420
@@ -39,11 +40,10 @@ export interface AutomationView {
   close(cx: Context): void
 }
 
-const autoActions = (t: Theme, view: AutomationView, creator: Creator | null, disconnected: boolean): Element => {
+const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | null, disconnected: boolean): Element => {
   const { automation, group } = view
   const blocked = disconnected || view.busy
   const paused = automation.status === "paused"
-  const opens = creator?.opens ?? null
 
   const toggle: { label: string; step: AutomationStep } = paused
     ? { label: "Resume", step: "resume" }
@@ -81,8 +81,8 @@ const autoActions = (t: Theme, view: AutomationView, creator: Creator | null, di
         actionPill(
           t,
           `automation-open-${automation.automationId}`,
-          controlName("Open the session that created", automation.name),
-          "Open creator session",
+          controlName("Open session for", automation.name),
+          "Open session",
           false,
           false,
           (cx) => openSessionOrStart(group!, opens!, cx),
@@ -100,6 +100,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const id = automation.automationId
   const action = automation.action
   const creator = creatorOf(automation, group, (ref) => view.nameOf(ref))
+  const opens = sessionToOpen(automation, group, creator)
   const recipient = recipientOf(automation)
   const target = targetText(automation, recipient && view.nameOf(recipient), creator)
   const output = outputOf(automation)
@@ -149,7 +150,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
         )
 
   return raisedSurface(t, v_flex().flex_1().min_w(0))
-    .p(CARD_INSET_X * 2)
+    .p(12)
     .gap(SECTION_GAP * 2)
     .child(
       v_flex()
@@ -177,7 +178,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             .text_color(disconnected ? t.dim : t.foreground)
             .child(automation.name),
         )
-        .child(autoActions(t, view, creator, disconnected)),
+        .child(autoActions(t, view, opens, disconnected)),
     )
     .child(part(t, "When", v_flex().gap(2).children(when.map(line))))
     .when(target !== null, (el) => el.child(part(t, "Where", line(target!))))
@@ -201,5 +202,5 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
     .when(creator !== null && creator.opens === null, (el) =>
       el.child(part(t, "Created by", line(`${creator!.name} · can't be opened`))),
     )
-    .child(note(`Created ${ago(automation.createdAt, now)} · ${id}`))
+    .child(note(`Created ${ago(automation.createdAt, now)}`))
 }

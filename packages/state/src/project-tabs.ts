@@ -271,8 +271,13 @@ export const previousProjectTab = (state: ProjectTabsState, projectKey: string):
   return list.entries.find((entry) => entryTabKey(entry) !== list.activeKey) ?? null
 }
 
-export const lastActiveProjectTab = (state: ProjectTabsState, projectKey: string): ProjectTabEntry | null => {
+export const lastActiveProjectTab = (
+  state: ProjectTabsState,
+  projectKey: string,
+  environmentId?: string,
+): ProjectTabEntry | null => {
   const list = projectTabList(state, projectKey)
+  const fits = (entry: ProjectTabEntry): boolean => environmentId === undefined || entry.environmentId === environmentId
 
   if (list.entries.length === 0) return null
 
@@ -281,16 +286,16 @@ export const lastActiveProjectTab = (state: ProjectTabsState, projectKey: string
   if (list.activeKey !== null) {
     const active = byKey.get(list.activeKey)
 
-    if (active) return active
+    if (active && fits(active)) return active
   }
 
   for (const key of list.mru) {
     const match = byKey.get(key)
 
-    if (match) return match
+    if (match && fits(match)) return match
   }
 
-  return list.entries[0] ?? null
+  return list.entries.find(fits) ?? null
 }
 
 export const projectTabAtIndex = (

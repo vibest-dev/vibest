@@ -2,6 +2,10 @@ import { Buffer } from "buffer"
 
 import type { WatchFrame } from "@vibest/state/watch-state"
 
+import { streamFailureMessage } from "./refusal.ts"
+
+export const STREAM_FAILURE_EVENT = "effect/http-api/stream/failure"
+
 const HEAD_END = [13, 10, 13, 10]
 const BLOCK_END = [10, 10]
 
@@ -17,9 +21,32 @@ const find = (bytes: Uint8Array, needle: readonly number[]): number => {
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes.slice()).toString("utf8")
 
-interface Block {
+export interface Block {
   readonly event: string
   readonly body: string
+}
+
+export type CloneBlock =
+  | { readonly kind: "progress"; readonly line: string }
+  | { readonly kind: "done"; readonly projectId: string; readonly directory: string }
+  | { readonly kind: "failure"; readonly message: string }
+
+export const decodeCloneBlock = (block: Block): CloneBlock | null => {
+  if (block.event === STREAM_FAILURE_EVENT) return { kind: "failure", message: streamFailureMessage(block.body) }
+
+  if (block.event !== "message") return null
+
+  const step: { readonly progress?: string; readonly projectId?: string; readonly directory?: string } = JSON.parse(
+    block.body,
+  )
+
+  if (step.progress !== undefined) return { kind: "progress", line: step.progress }
+
+  if (step.projectId !== undefined) {
+    return { kind: "done", projectId: step.projectId, directory: step.directory ?? "" }
+  }
+
+  return null
 }
 
 const blockOf = (text: string): Block | null => {
@@ -96,6 +123,10 @@ export class SseResponse {
 
   messages(bytes: Uint8Array): string[] {
     return this.blocks(bytes).flatMap((block) => (block.event === "message" ? [block.body] : []))
+  }
+
+  errorText(): string {
+    return text(this.pending)
   }
 
   refusal(): Refusal {

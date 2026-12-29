@@ -12,7 +12,8 @@ mod view;
 
 use std::sync::Arc;
 
-use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx};
+use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx, WakeKey};
+use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
@@ -28,6 +29,9 @@ pub use banner::STORIES;
 #[cfg(feature = "tooling")]
 pub use update::STORIES as UPDATE_STORIES;
 pub use view::view;
+
+const MINUTE_WAKE: WakeKey = WakeKey::new(0x7669_6265_6d69_6e73);
+const MINUTE_MS: i64 = 60_000;
 
 /// What belongs to the window and is not drawn.
 struct Frame {
@@ -46,6 +50,8 @@ struct Frame {
     /// The versions of the store and of the person's files that the window last followed.
     store: u64,
     files: Option<u64>,
+    /// The wall-clock minute (`unix_ms / 60_000`) that the window last drew.
+    minute: Option<i64>,
     /// The number on the icon in the Dock.
     badge: usize,
 }
@@ -53,7 +59,8 @@ struct Frame {
 static FRAME: Slot<Frame> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    app.slot(&banner::STARTING)
+    app.slot(&PROSE_FILES)
+        .slot(&banner::STARTING)
         .slot(&reveal::REVEAL)
         .layer(Layer::Dialog, update::draw)
         .on_poll(tick)
@@ -83,6 +90,23 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     app.put(&vibest_ui::recovery::GO_ON, |app, session, wanted| {
         app[&STORE].go_on_at_reset(session, wanted);
     });
+    vibest_ui::markdown_files::join(
+        &mut app,
+        vibest_ui::markdown_files::Hooks {
+            image: |app, scope, revision, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, revision, src),
+            code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
+            open_picture: |app, scope, path| {
+                if let Some((file, project_key)) = app[&PROSE_FILES].picture_file(scope, path) {
+                    app[&STORE].open_file_link(file, project_key);
+                }
+            },
+            open_file_link: |app, scope, link| {
+                let scope = app[&PROSE_FILES].resolved_scope(scope);
+                app[&STORE].open_markdown_link(scope, link.to_owned());
+            },
+            open_pull: |app, url| app[&STORE].open_pull(url),
+        },
+    );
     app.put(&STORE, started.store);
     app.put(&FILES, started.files);
     app.put(
@@ -97,6 +121,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             has_moved: false,
             store: app.version(&STORE),
             files: None,
+            minute: None,
             badge: 0,
         },
     );
@@ -186,10 +211,24 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&STORE].poll();
         hear(app, tx);
     }
+    let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
+    let is_new_minute = follow_minute(app, tx);
     keep(app);
     count_in_dock(app);
-    has_news || is_new
+    has_news || is_new || is_new_minute || prose_news
+}
+
+/// Wakes the window at the next wall-clock minute and asks for one redraw when the minute changes.
+fn follow_minute(app: &mut App, tx: &mut Tx) -> bool {
+    let current = tx.unix_ms().div_euclid(MINUTE_MS);
+    let seen = app[&FRAME].minute;
+    if seen == Some(current) {
+        return false;
+    }
+    app[&FRAME].minute = Some(current);
+    tx.wake_at_unix_key(MINUTE_WAKE, (current + 1).saturating_mul(MINUTE_MS));
+    seen.is_some()
 }
 
 /// Does what the store has to tell.
@@ -251,5 +290,105 @@ fn keep(app: &mut App) {
     if let Some(mut keeper) = frame.keeper.take() {
         keeper.tick(has_changed || has_moved, &app[&STORE], &app[&FRAME].place);
         app[&FRAME].keeper = Some(keeper);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use rune::{Cx, El, Env, Runtime, el};
+    use serde_json::json;
+    use tokio::sync::watch;
+    use vibest_client::cores::Cores;
+    use vibest_client::exec::Exec;
+    use vibest_client::fake::FakeVibestd;
+    use vibest_client::live::Snapshot;
+    use vibest_client::settings::files::Files;
+    use vibest_client::work::Work;
+
+    use super::*;
+
+    static DRAWS: Slot<Cell<usize>> = Slot::new();
+
+    fn count_draws(app: &App, _: &mut Cx<App>) -> El {
+        app[&DRAWS].set(app[&DRAWS].get() + 1);
+        el()
+    }
+
+    fn quiet_app() -> (App, tokio::runtime::Runtime, watch::Sender<Arc<Snapshot>>) {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (snapshots_tx, snapshots) = watch::channel(Arc::new(Snapshot::default()));
+        let work = Work::new(rt.handle().clone(), Arc::new(|| {}));
+        let files = Files::new(None, &work);
+        let vibestd = FakeVibestd::default();
+        let store = Store::new(
+            snapshots,
+            vibestd.client(),
+            Cores::new(|_| None),
+            Exec::played(&json!([])),
+            work,
+        );
+        let mut app = App::new(&[vibest_ui::register, register]);
+        app.put(&DRAWS, Cell::new(0));
+        app.put(&STORE, store);
+        app.put(&FILES, files);
+        app.put(
+            &FRAME,
+            Frame {
+                start_vibest: Arc::new(|_| {}),
+                update_vibest: Arc::new(|_| {}),
+                check_harnesses: Arc::new(|| {}),
+                keeper: None,
+                place: place::first(),
+                has_moved: false,
+                is_first: false,
+                store: app.version(&STORE),
+                files: None,
+                minute: None,
+                badge: 0,
+            },
+        );
+        (app, rt, snapshots_tx)
+    }
+
+    #[test]
+    fn quiet_window_redraws_once_when_the_minute_changes() {
+        let (app, _tokio, _snapshots) = quiet_app();
+        let mut rt = Runtime::new(app, count_draws, (100., 40.), Env::default());
+        rt.poll = Some(tick);
+        // 15 seconds into a minute: next minute boundary is 45 seconds ahead.
+        let start = UNIX_EPOCH + Duration::from_secs(1_768_435_215);
+        rt.set_wall_time(start);
+
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert_eq!(rt.wake_deadline(), Some(45.0));
+
+        // Quiet, same minute: no redraw, wake stays on the minute boundary.
+        rt.frame(20.0);
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert_eq!(rt.wake_deadline(), Some(45.0));
+
+        // Next minute: one redraw, wake moves to the minute after.
+        rt.frame(25.0);
+        assert_eq!(rt.state[&DRAWS].get(), 2);
+        assert_eq!(rt.wake_deadline(), Some(105.0));
+
+        // Still the same minute: no second redraw.
+        rt.frame(10.0);
+        assert_eq!(rt.state[&DRAWS].get(), 2);
+        assert_eq!(rt.wake_deadline(), Some(105.0));
+
+        // Quiet across a 36-minute jump (e.g. sleep/wake): wakes immediately for one redraw.
+        rt.advance_wall_time(Duration::from_secs(36 * 60));
+        assert_eq!(rt.wake_deadline(), Some(55.0));
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 3);
+        assert_eq!(rt.wake_deadline(), Some(105.0));
     }
 }

@@ -25,7 +25,8 @@ appending facts.
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `unresolved_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
   was delivered), `environment` (saved destinations), `guest` (environments an
-  invite code lets connect here), `remote` (incoming peers), `outbox` (return messages and notices), `issue`, `attention`.
+  invite code lets connect here), `device` (phones and tablets one lets connect here), `remote` (incoming peers),
+  `outbox` (return messages and notices), `issue`, `attention`.
 
 ## Rules
 
@@ -311,7 +312,7 @@ manifest round-trips.
    then run vibest upgrade) and never the advice to move it aside.
 2. An empty file gets the current schema directly, a fresh `kv.event_log` UUID, the owner UUID and every known
    migration marker. The 18 baseline IDs from 0.0.2-beta.17 (`BASELINE_MIGRATIONS`) are frozen. The first
-   incremental migration is `20261213000000_environment`; `20261214000000_execution_completed` and `20261222000000_guest` follow. Older binaries that do not recognize a migration
+   incremental migration is `20261213000000_environment`; `20261214000000_execution_completed`, `20261222000000_guest` and `20261227000000_device` follow. Older binaries that do not recognize a migration
    cannot open the upgraded file.
 3. Under the write lock, `open` rechecks the schema and owner. A migrated database must have a matching
    `environment_id`; an unmigrated baseline must not already claim one. A normal reopen does not replay the log.

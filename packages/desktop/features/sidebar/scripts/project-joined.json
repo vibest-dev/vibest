@@ -69,7 +69,8 @@
     "2.8": [
       "any(.elements[]; .key == \"project-github.com/acme/website\" and (.itemSelected | not))",
       "any(.elements[]; .key == \"project-github.com/acme/notebook\" and .itemSelected)",
-      "all(.elements[]; .key != \"split-row-1\")"
+      "all(.elements[]; .key != \"split-row-1\")",
+      "def name_x($id; $label): first(.elements[] | select(.key == $id) | .rect) as $row | first(.elements[] | select(.text == $label and .rect[0] >= $row[0] and .rect[0] < $row[0] + $row[2] and .rect[1] >= $row[1] and .rect[1] < $row[1] + $row[3]) | .rect[0]); name_x(\"project-github.com/acme/website\"; \"website\") - name_x(\"project-github.com/acme/notebook\"; \"notebook\") | . > 0 and . <= 6"
     ],
     "4.8": [
       "any(.elements[]; .key == \"project-github.com/acme/website\" and .itemSelected)",
@@ -86,6 +87,7 @@
     "any(.elements[]; .text == \"Rename session…\")",
     "any(.elements[]; .key == \"tab-menu-separate\")",
     "any(.elements[]; .key == \"tab-menu-pin\")",
-    "any(.elements[]; .key == \"project-menu-archive\")"
+    "any(.elements[]; .key == \"project-menu-archive\")",
+    "[.elements[] | select(.key | IN(\"tab-menu-separate\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-separate\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-archive\"]"
   ]
 }

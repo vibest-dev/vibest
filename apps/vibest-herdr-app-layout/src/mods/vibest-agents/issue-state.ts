@@ -1,6 +1,7 @@
 import { githubRepositories } from "@vibest/state/github-pull"
 import { artifactHeading, IssueDetails, type IssueFilter, revealIssue } from "@vibest/state/issues"
 import type { ProjectBundle } from "@vibest/state/panel-data"
+import type { FileIssue } from "@vibest/state/panel-file"
 import type { PanelState } from "@vibest/state/panel-state"
 import { ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
@@ -10,8 +11,9 @@ import { InputState, ScrollHandle } from "gpui-base"
 import type { AsyncContext, Context } from "gpui-kit"
 import { notify, readTextFile } from "herdr"
 
+import { LIST_DEFAULT } from "../../shared/beside.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
-import { panelShownAt, takePanelIssue, updatePanel } from "../../shared/panel-tabs.ts"
+import { openPanelIssue, panelShownAt, takePanelIssue, updatePanel } from "../../shared/panel-tabs.ts"
 import { linkedSession, updateIssue } from "../../shared/vibest-source.ts"
 
 export class IssueState {
@@ -24,6 +26,9 @@ export class IssueState {
   readonly columns = new Map(ISSUE_ORDER.map((status) => [status, ScrollHandle.new()]))
   menu = ""
   editing: VibestIssue | null = null
+  editingOnPage = false
+  endedOpen = new Set<string>()
+  listWidth = LIST_DEFAULT
   inputFocused = false
   match = 0
   count = 0
@@ -47,7 +52,11 @@ export class IssueState {
       input.on("blur", (_, blurred) => {
         this.inputFocused = false
 
-        if (input === this.rename) this.editing = null
+        if (input === this.rename) {
+          this.editing = null
+          this.editingOnPage = false
+        }
+
         blurred.notify()
       })
     }
@@ -74,6 +83,7 @@ export class IssueState {
 
       if (title !== this.editing.title) this.save(this.editing, { title })
       this.editing = null
+      this.editingOnPage = false
       submitted.notify()
     })
   }
@@ -95,9 +105,10 @@ export class IssueState {
     cx.notify()
   }
 
-  startRename(issue: VibestIssue, cx: Context): void {
+  startRename(issue: VibestIssue, cx: Context, onPage = false): void {
     this.setMenu("", cx)
     this.editing = issue
+    this.editingOnPage = onPage
     this.rename.set_value(issue.title)
     this.rename.set_selected_range({ start: 0, end: issue.title.length })
     this.rename.focus()
@@ -112,6 +123,7 @@ export class IssueState {
     if (!found) return panel.flipped
     const flipped = revealIssue(panel, found.status)
     updatePanel({ flipped }, bundle.memberKey)
+    openPanelIssue(bundle.environmentId, found, false, bundle.memberKey)
     this.search.set_value("")
     this.statuses.clear()
     this.marked = this.pending
@@ -137,6 +149,7 @@ export class IssueState {
     canRead: boolean,
     filter: IssueFilter,
     focused: boolean,
+    openRef: FileIssue | null = null,
   ): void {
     this.pullMachine = githubRepositories(member.project.project.repositories).length ? member.machine : undefined
     this.projectId = member.project.project.projectId
@@ -147,6 +160,8 @@ export class IssueState {
       this.environmentId = bundle.environmentId
       this.menu = ""
       this.editing = null
+      this.editingOnPage = false
+      this.endedOpen.clear()
       this.details = new IssueDetails()
     }
 
@@ -157,12 +172,29 @@ export class IssueState {
     if (!canRead) return
     const { sessions, files } = details.reads(bundle.issues, filter)
 
+    if (openRef !== null) {
+      const shown = bundle.issues.find((each) => each.issueId === openRef.issueId)
+
+      if (shown) {
+        const extra = details.reads([shown], { query: " ", statuses: new Set(), view: "list", flipped: new Set() })
+
+        for (const [key, ref] of extra.sessions) sessions.set(key, ref)
+
+        for (const rel of extra.files) files.add(rel)
+      }
+    }
+
     for (const [key, ref] of sessions) {
       this.cx.spawn(async (task) => {
         const session = await linkedSession(ref).catch((): undefined => undefined)
 
         if (!session) return
-        details.past.set(key, { title: session.title, state: session.state })
+        details.past.set(key, {
+          title: session.title,
+          state: session.state,
+          harness: session.harness,
+          activeAt: session.activeAt ?? session.createdAt,
+        })
         task.notify()
       })
     }

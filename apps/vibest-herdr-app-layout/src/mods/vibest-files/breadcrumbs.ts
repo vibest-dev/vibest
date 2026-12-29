@@ -10,7 +10,7 @@ import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelFile } from "../../shared/panel-tabs.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { RADIUS } from "../../shared/tokens.ts"
+import { RADIUS, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { directory } from "./tree.ts"
 
 interface Menu {
@@ -120,7 +120,7 @@ export class Breadcrumbs {
           }
 
           const trigger = button("crumb-" + index, label)
-            .px(3)
+            .px(INLINE_GAP_TIGHT)
             .py(4)
             .min_w(0)
             .rounded(RADIUS)
@@ -143,7 +143,7 @@ export class Breadcrumbs {
           return h_flex()
             .flex_none()
             .items_center()
-            .when(index > 0, (el) => el.child(svg(icon("chevron-right")).size(INLINE_ICON).text_color(t.dim)))
+            .when(index > 0, (el) => el.child(svg(icon("chevron-right")).size(INLINE_ICON).text_color(t.muted)))
             .child(
               Popover.new("crumb-popup-" + index)
                 .anchor("top_left")

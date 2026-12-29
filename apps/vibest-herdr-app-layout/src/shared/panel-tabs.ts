@@ -1,18 +1,25 @@
 import { githubPull } from "@vibest/state/github-pull"
-import type { PanelFile } from "@vibest/state/panel-file"
+import { issueFile, type ListTab, type PanelFile } from "@vibest/state/panel-file"
 import {
+  clickTab,
   closeItem,
   isInspectorTab,
   keepOnly,
+  listBack,
   openItem,
   type PanelItem,
   type PanelState,
   patchPanel,
   projectPanel,
+  replacePanel,
+  selectItem,
+  toggleList,
 } from "@vibest/state/panel-state"
 import type { PanelTab } from "@vibest/state/panel-tabs"
+import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { run, setShared, shared, window } from "herdr"
 
+import { type ChangesSignal, type ChangesTarget } from "./changes-target.ts"
 import {
   findNode,
   type PanelMode,
@@ -26,16 +33,30 @@ import {
 import { liveLayout } from "./live-layout.ts"
 import { keepsPanelFocus } from "./panel-focus-state.ts"
 import { clearPanelFocus } from "./panel-focus.ts"
-import { panelProject } from "./project-selection.ts"
+import { memberKeyOf, panelProject } from "./project-selection.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
-export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
+const hasRepository = (key: string, member?: ProjectMember | null): boolean =>
+  hasRepositories(
+    member ??
+      panelProject()
+        .groups.flatMap((group) => group.members)
+        .find((each) => memberKeyOf(each) === key) ??
+      null,
+  )
+
+export const readPanel = (key = panelProject().key, member?: ProjectMember | null): PanelState =>
+  projectPanel(viewState.panels.get(), key, () => hasRepository(key, member))
 
 export const panelShownAt = (): number => Number(shared(SIGNAL.panelShownAt) ?? 0)
 
+export const setPanel = (next: PanelState, key = panelProject().key): void => {
+  viewState.panels.setIfChanged(replacePanel(viewState.panels.get(), key, next))
+}
+
 export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
-  viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
+  viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch, () => hasRepository(key)))
 }
 
 export const FILE_CHILD = "files"
@@ -66,13 +87,69 @@ export const togglePanel = (): void => setPanelMode(toggledPanelMode(panelMode(l
 
 const showItem = (item: PanelItem, keep = false, key?: string): void => {
   if (isInspectorTab(item)) setShared(SIGNAL.panelShownAt, String(Date.now()))
-  updatePanel(openItem(readPanel(key), item, keep), key)
+  setPanel(openItem(readPanel(key), item, keep), key)
 
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
 }
 
 export const showPanelTab = (tab: PanelTab): void => showItem(tab)
-export const showPanelFile = (file: PanelFile, keep = false): void => showItem(file, keep)
+
+export const clickPanelTab = (tab: PanelTab, visible = true): void => {
+  if (isInspectorTab(tab)) setShared(SIGNAL.panelShownAt, String(Date.now()))
+  setPanel(clickTab(readPanel(), tab, visible))
+
+  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
+}
+
+export const listBackPanel = (tab: ListTab, key?: string): void => setPanel(listBack(readPanel(key), tab), key)
+
+export const toggleListPanel = (tab: ListTab, key?: string): void => setPanel(toggleList(readPanel(key), tab), key)
+
+export const showPanelFile = (file: PanelFile, keep = false, key?: string): void => showItem(file, keep, key)
+
+export const selectPanelFile = (file: PanelFile, key?: string): void => {
+  setPanel(selectItem(readPanel(key), file), key)
+
+  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
+}
+
+export type { ChangesSignal, ChangesTarget }
+
+export const showPanelChanges = (target?: ChangesTarget): void => {
+  setShared(SIGNAL.changesTarget, target ? JSON.stringify(target) : "clear")
+  showItem("changes")
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+}
+
+export const takeChangesTarget = (): ChangesSignal => {
+  const raw = shared(SIGNAL.changesTarget)
+
+  if (!raw) return null
+
+  setShared(SIGNAL.changesTarget, null)
+
+  if (raw === "clear") return "clear"
+
+  try {
+    const target: ChangesTarget = JSON.parse(String(raw))
+
+    return target
+  } catch {
+    return null
+  }
+}
+
+export const openPanelIssue = (
+  environmentId: string,
+  issue: { readonly issueId: string; readonly number: number },
+  keep = false,
+  key?: string,
+): void => {
+  showItem(issueFile(environmentId, issue), keep, key)
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+}
 
 export const showPanelIssue = (issueId: string, key?: string): void => {
   setShared(SIGNAL.panelIssue, issueId)
@@ -97,8 +174,8 @@ export const showPanelPull = (url: string, on: PanelFile["on"]): void => {
   if (ref) showPanelFile({ path: url, on, pull: { number: Number(ref.number), state: "open" } })
 }
 
-export const closePanelItem = (item: PanelItem): void => updatePanel(closeItem(readPanel(), item))
-export const closeOtherPanelItems = (item: PanelItem): void => updatePanel(keepOnly(readPanel(), item))
+export const closePanelItem = (item: PanelItem): void => setPanel(closeItem(readPanel(), item))
+export const closeOtherPanelItems = (item: PanelItem): void => setPanel(keepOnly(readPanel(), item))
 
 export const closeActivePanelTab = (): boolean => {
   const panel = findNode(liveLayout(), RIGHT_PANEL)

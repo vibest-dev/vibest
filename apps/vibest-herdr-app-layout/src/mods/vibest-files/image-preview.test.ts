@@ -1,7 +1,7 @@
 import type { exec } from "herdr"
 import { expect, it } from "vitest"
 
-import { copyPreview, previewCachePath } from "./image-preview.ts"
+import { copyPreview, previewCachePath } from "../../shared/image-preview.ts"
 
 it("keeps the same path on two machines in two cache files", () => {
   const path = `/${"deep/".repeat(30)}shot.PNG`

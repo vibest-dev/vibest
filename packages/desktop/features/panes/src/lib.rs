@@ -43,8 +43,8 @@ pub struct Terminals {
     /// What a pane shows in a place of this size: its terminal, or the last screen and what helps. Nothing while the
     /// pane shows a conversation; its terminal is only attached then.
     pub view: fn(&App, &mut Cx<App>, &RowId, (f32, f32)) -> El,
-    /// A press or a drag on the room around the terminal, which is this wide.
-    pub press_around: fn(&mut App, &RowId, f32, &mut Drag, &mut Tx),
+    /// A press or a drag on the room around the terminal, which is this wide on the sides and at the top.
+    pub press_around: fn(&mut App, &RowId, (f32, f32), &mut Drag, &mut Tx),
     /// Gives the keyboard to the terminal of a pane, as soon as it is drawn. It asks at once: a button that is pressed
     /// in the same frame asks for its field after it, and the last one gets it.
     pub choose: fn(&mut App, &RowId, &mut Tx),
@@ -225,14 +225,14 @@ fn contents(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> El {
 }
 
 /// The room around the terminal of a pane, below it. A drag that begins there marks from the start of a line.
-fn around(app: &App, pane: &RowId) -> Option<El> {
+fn around(app: &App, pane: &RowId, inset: (f32, f32)) -> Option<El> {
     let terminals = app[&PANES].terminals.filter(|_| !app[&STORE].is_chat(pane))?;
     let pane = pane.clone();
     let room = el().key("around").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
     Some(
         room.a11y_hidden()
             .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
-                (terminals.press_around)(app, &pane, split::TERMINAL_INSET, drag, tx);
+                (terminals.press_around)(app, &pane, inset, drag, tx);
             }),
     )
 }
@@ -341,14 +341,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let entries = match of {
         MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
-        MenuOf::Tab(owner, tab, ..) => {
-            let (mut entries, ends) = tab_menu::entries(app, owner, tab, cx.window_size());
-            if !ends.is_empty() {
-                entries.push(MenuEntry::Separator);
-            }
-            entries.extend(ends);
-            entries
-        }
+        MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab, cx.window_size()),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, pane, cx.window_size()),
         MenuOf::Harness => start::harnesses(app, project, &k),

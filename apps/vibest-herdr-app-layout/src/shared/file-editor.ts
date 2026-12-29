@@ -18,16 +18,18 @@ export interface EditorStateOptions {
   readonly languageOverride?: string
 }
 
-export const markdownView = (id: string, text: string, color: Color, size: number): Element =>
+export const markdownView = (id: string, text: string, color: Color, size: number, top = 16): Element =>
   v_flex()
     .id(`${id}-scroll`)
     .size_full()
     .min_h(0)
     .overflow_y_scrollbar()
-    .px(20)
-    .py(16)
+    .px(16)
+    .pt(top)
+    .pb(16)
     .text_size(size)
     .text_color(color)
+    .line_height("22px")
     .child(TextView.markdown(id, text).selectable(true))
 
 export const isMarkdown = (path: string): boolean => /\.(md|markdown|mdx)$/i.test(path)

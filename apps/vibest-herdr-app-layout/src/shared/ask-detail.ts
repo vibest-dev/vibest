@@ -1,3 +1,4 @@
+import { hasForm, layout } from "@vibest/a2ui/surface"
 import { ago } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -9,12 +10,12 @@ import { type Context, div, type Element } from "gpui-kit"
 
 import { scrolledDetail } from "./agent-questions.ts"
 import { drawnUi, type ShownUi } from "./attention-card.ts"
-import { askKey, showAttentionIssue } from "./attention-selection.ts"
-import { hasForm, layout } from "./attention-ui.ts"
+import { askKey, asksForm, showAttentionIssue } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import { controlName, environmentName } from "./control-name.ts"
 import { button } from "./controls.ts"
 import { harnessVisual } from "./harness-visual.ts"
+import { iconButton } from "./icon-button.ts"
 import type { Inputs } from "./inputs.ts"
 import { showPanelIssue } from "./panel-tabs.ts"
 import { part } from "./part.ts"
@@ -80,6 +81,19 @@ const askerPart = (
   return asked.when(!!context.task, (el) =>
     el.child(part(t, "Working on", prose(`attention-task-${item.attentionId}`, context.task))),
   )
+}
+
+export const dismissOrResolveButton = (t: Theme, item: VibestAttention, onPress: (cx: Context) => void): Element => {
+  const dismiss = asksForm(item)
+  const verb = dismiss ? "Dismiss" : "Resolve"
+
+  return iconButton(
+    t,
+    `attention-resolve-${item.attentionId}`,
+    dismiss ? "x" : "check",
+    controlName(verb, item.summary),
+    onPress,
+  ).tooltip(verb)
 }
 
 export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): Element => {
@@ -318,7 +332,7 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
 
   return v_flex()
     .w_full()
-    .gap(SECTION_GAP)
+    .gap(12)
     .when(taskProse !== null, (el) => el.child(taskProse!))
     .child(parts ? parts.body : fallback)
     .when(closed, (el) =>

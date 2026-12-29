@@ -91,15 +91,25 @@
     {
       "t": 3.6,
       "type": "tap",
-      "key": "tab-menu-stop"
+      "key": "tab-menu-look"
     },
     {
       "t": 4.1,
       "type": "tap",
-      "key": "agents-earlier"
+      "key": "peek-stop"
     },
     {
       "t": 4.6,
+      "type": "tap",
+      "key": "peek-close"
+    },
+    {
+      "t": 5.1,
+      "type": "tap",
+      "key": "agents-earlier"
+    },
+    {
+      "t": 5.6,
       "type": "tap",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
     }

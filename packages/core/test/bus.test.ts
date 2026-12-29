@@ -65,6 +65,7 @@ const story = Effect.gen(function* () {
       yield* emit(EnvironmentEvent.Connected, { environmentId: AWAY }, { at: 150 })
       yield* emit(EnvironmentEvent.GuestAdded, { environmentId: PEER, publicKey: "key", name: "mac" }, { at: 155 })
       yield* emit(EnvironmentEvent.GuestAdded, { environmentId: PEER, publicKey: "key", name: "mac2" }, { at: 156 })
+      yield* emit(EnvironmentEvent.DeviceAdded, { deviceId: AWAY, publicKey: "phone", name: "iPhone" }, { at: 157 })
       yield* emit(EnvironmentEvent.RemoteSeen, { environmentId: PEER, name: "mac" }, { at: 160 })
       yield* emit(EnvironmentEvent.RemoteSeen, { environmentId: PEER, name: "mac2" }, { at: 170 })
       yield* emit(
@@ -386,7 +387,7 @@ describe("projectors", () => {
           createdAt: 300,
           endedAt: null,
           processId: subProcess,
-          activeAt: 332,
+          activeAt: 321,
         },
         {
           id: REMOTE,

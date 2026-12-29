@@ -40,6 +40,8 @@ enum Found {
     /// The folder should be read again.
     Due {
         changed: bool,
+        /// A real filesystem watcher event fired (not a periodic timer tick).
+        disk: bool,
     },
     Listed(String, Result<Vec<FolderEntry>, String>),
 }
@@ -77,6 +79,8 @@ pub struct Folder {
     searched: bool,
     /// A disk event or a change to a known listing or its Git marks in this poll.
     pub(crate) changed: bool,
+    /// A real local disk event or a change to a known listing or its Git marks in this poll.
+    pub(crate) media_changed: bool,
     /// Why the folder cannot be shown.
     problem: Option<String>,
     /// Reads all of it: the marks, and the names when a search asked for them.
@@ -109,6 +113,7 @@ impl Folder {
             files: None,
             searched: false,
             changed: false,
+            media_changed: false,
             problem: None,
             reading: None,
             took: Arc::default(),
@@ -127,10 +132,12 @@ impl Folder {
     /// Takes what was found, and tells whether all of the folder was read again.
     pub fn poll(&mut self) -> bool {
         self.changed = false;
+        self.media_changed = false;
         while let Ok(found) = self.found.try_recv() {
             match found {
-                Found::Due { changed } => {
+                Found::Due { changed, disk } => {
                     self.changed |= changed;
+                    self.media_changed |= disk;
                     if self.reading.is_none() {
                         self.refresh();
                     }
@@ -146,7 +153,9 @@ impl Folder {
             return false;
         };
         self.reading = None;
-        self.changed |= self.marks != marks;
+        let marks_changed = self.marks != marks;
+        self.changed |= marks_changed;
+        self.media_changed |= marks_changed;
         self.marks = marks;
         if self.searched && files.is_some() {
             self.files = files;
@@ -217,11 +226,18 @@ impl Folder {
         let (finds, took) = (self.finds.clone(), self.took.clone());
         self.following = Some(self.work.start(async move {
             let watch = here.and_then(|folder| Watch::new(Path::new(&folder)));
-            finds.send(Found::Due { changed: false });
+            let has_watch = watch.is_some();
+            finds.send(Found::Due {
+                changed: false,
+                disk: false,
+            });
             loop {
                 let took = Duration::from_millis(took.load(Ordering::Relaxed));
                 let changed = due(watch.as_ref(), took).await;
-                finds.send(Found::Due { changed });
+                finds.send(Found::Due {
+                    changed,
+                    disk: has_watch && changed,
+                });
             }
         }));
     }
@@ -268,13 +284,17 @@ impl Folder {
         }
         match listed {
             Ok(entries) => {
-                self.changed |= self.entries.get(&folder).is_some_and(|before| *before != entries);
+                let diff = self.entries.get(&folder).is_some_and(|before| *before != entries);
+                self.changed |= diff;
+                self.media_changed |= diff;
                 self.entries.insert(folder, entries);
             }
             // It is gone since the folder above it was listed.
             Err(_) => {
                 self.open.remove(&folder);
-                self.changed |= self.entries.remove(&folder).is_some();
+                let removed = self.entries.remove(&folder).is_some();
+                self.changed |= removed;
+                self.media_changed |= removed;
             }
         }
     }

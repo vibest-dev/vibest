@@ -131,12 +131,6 @@ impl Store {
             .cloned()
     }
 
-    pub fn put_project(&mut self, project: &ProjectKey, target: &RowId, side: Option<Side>) {
-        if let Some(row) = self.free_row(project) {
-            self.put(Item::Row(row), target, side);
-        }
-    }
-
     pub fn show_item(&mut self, item: Item) {
         self.show_conversation();
         self.show(Page::Item(item));

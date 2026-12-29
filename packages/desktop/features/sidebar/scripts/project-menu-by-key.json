@@ -19,6 +19,11 @@
     {
       "t": 1,
       "type": "key",
+      "name": "ArrowUp"
+    },
+    {
+      "t": 1.2,
+      "type": "key",
       "name": "ArrowRight"
     }
   ],

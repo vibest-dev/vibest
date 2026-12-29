@@ -1,3 +1,4 @@
+import { surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
 import { ago, automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
@@ -15,10 +16,9 @@ import { type AsyncContext, type Context, div, type Element, type FocusHandle, V
 import { checking, notify, run, window } from "herdr"
 
 import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
-import { askDetail } from "../../shared/ask-detail.ts"
+import { askDetail, dismissOrResolveButton } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
-import { answerFor, askKey, AttentionSelection } from "../../shared/attention-selection.ts"
-import { surfaceOf } from "../../shared/attention-ui.ts"
+import { answerFor, askKey, asksForm, AttentionSelection } from "../../shared/attention-selection.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -36,7 +36,7 @@ import { type AskContext, type AskIssue, asks } from "../../shared/shared-asks.t
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, SECTION_GAP } from "../../shared/tokens.ts"
+import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, SECTION_GAP } from "../../shared/tokens.ts"
 import {
   answerSession,
   attentionUi,
@@ -53,10 +53,10 @@ import { viewState } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
-const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
+const PROJECT_TILE = 22
 
 const autoKey = (automation: HubAutomation): string => `${automation.environmentId}:${automation.automationId}`
 
@@ -313,7 +313,7 @@ export default class Hub extends View {
     const facts = [
       ...(closed ? ["Closed elsewhere"] : []),
       ...(disconnected ? ["disconnected"] : []),
-      ...("agent" in item ? [item.agent.session.title] : item.ui ? ["Form"] : []),
+      ...("agent" in item ? [item.agent.session.title] : asksForm(item) ? ["Form"] : []),
       ago(item.updatedAt, Date.now()),
       ...(machine === null ? [] : [machine]),
     ]
@@ -327,8 +327,6 @@ export default class Hub extends View {
       .px(CARD_INSET_X)
       .py(LIST_ROW_Y)
       .rounded(RADIUS)
-      .border(1)
-      .border_color(on ? t.border : CLEAR)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .on_hover((hovered, cx) => {
@@ -345,27 +343,19 @@ export default class Hub extends View {
         v_flex()
           .flex_1()
           .min_w(0)
-          .gap(2)
+          .gap(INLINE_GAP_TIGHT)
           .child(
             div()
               .max_h(LIST_TITLE_MAX)
               .overflow_hidden()
               .text_size(BODY)
-              .text_color(disconnected ? t.dim : t.foreground)
+              .text_color(disconnected ? t.muted : t.foreground)
               .child(oneLine(item.summary)),
           )
           .child(div().truncate().text_size(META).text_color(t.muted).child(facts.join(" · "))),
       )
       .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) =>
-        el.child(
-          iconButton(
-            t,
-            `attention-resolve-${resolve!.attentionId}`,
-            "check",
-            controlName("Resolve", item.summary),
-            (cx) => this.send(resolve!, null, cx),
-          ),
-        ),
+        el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(resolve!, null, cx))),
       )
   }
 
@@ -504,7 +494,7 @@ export default class Hub extends View {
         .flex_1()
         .min_h(0)
         .items_start()
-        .gap(SECTION_GAP * 2)
+        .gap(INLINE_GAP)
         .child(
           v_flex()
             .id("attention-list")
@@ -545,7 +535,7 @@ export default class Hub extends View {
         .flex_1()
         .min_h(0)
         .items_start()
-        .gap(SECTION_GAP * 2)
+        .gap(INLINE_GAP)
         .child(
           v_flex()
             .id("automation-list")
@@ -576,7 +566,8 @@ export default class Hub extends View {
                         return automationRow(t, state, {
                           automation: item,
                           group,
-                          tile: group === null ? null : this.tiles.tile(group, null, t.background),
+                          tile:
+                            group === null ? null : this.tiles.tile(group, null, t.background, undefined, PROJECT_TILE),
                           on,
                           now,
                           choose: (cx) => {
@@ -604,7 +595,7 @@ export default class Hub extends View {
                 autoDetail(t, state, {
                   automation: chosen!,
                   group: chosenGroup,
-                  tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background),
+                  tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, PROJECT_TILE),
                   busy: this.busy.has(autoKey(chosen!)),
                   nameOf: (ref) => this.nameOf(chosenGroup, ref),
                   step: (step, cx) => this.step(step, chosen!, cx),
@@ -657,13 +648,12 @@ export default class Hub extends View {
       .min_h(0)
       .justify_center()
       .px(PAGE_X)
-      .pt(PAGE_TOP)
       .child(
         v_flex()
           .w_full()
           .h_full()
           .gap(SECTION_GAP * 2)
-          .child(blurb)
+          .when(page === "automation", (el) => el.child(blurb))
           .children(page ? this.content(t, page, hubData(), state) : []),
       )
 
@@ -672,14 +662,13 @@ export default class Hub extends View {
 
     return v_flex()
       .size_full()
-      .bg(t.background)
       .child(
         h_flex()
           .flex_none()
           .h(BAR_HEIGHT)
           .pl(inset > 0 ? inset : PAGE_X)
           .pr(EDGE)
-          .pt(BAR_PAD)
+          .py(BAR_PAD)
           .items_center()
           .gap(INLINE_GAP * 2)
           .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))

@@ -4,7 +4,7 @@ import { type Entry, TOTAL } from "@vibest/state/file-tree"
 const DEEPEST = 40
 const CHANGED_LIMIT = 60
 
-export const TREE_ROW_H = 29
+export const TREE_ROW_H = 28
 
 export interface TreeRow {
   readonly path: string

@@ -32,9 +32,8 @@ use vibest_ui::{icons, messages};
 
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
-use crate::named::{name_of, named, picture_in};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
+use crate::rows::{Line, NOW, Row, turn_rows, worked_key, writes_epoch};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
@@ -90,8 +89,7 @@ pub struct Page {
     opened: Option<String>,
     /// What the opened steps say that the list has not, by the part it is read from.
     pub shown: HashMap<String, Shown>,
-    /// The pictures of the lines, by the part each is read from, or as `name_of` has those that the words name; None as
-    /// long as it is being read.
+    /// The pictures of the lines, by the part each is read from; None as long as it is being read.
     pub pictures: HashMap<String, Option<Image>>,
     /// The keys of the lines that were there before the conversation had their words, by the keys they would have now.
     kept: HashMap<String, String>,
@@ -205,19 +203,15 @@ fn show_pictures(app: &mut App, pane: &RowId) -> bool {
         return false;
     };
     let store = &app[&STORE];
-    let folder = store.folder_of(pane).map(|(folder, _)| folder);
-    let unread = page.unread_pictures(folder.as_deref(), |part| store.chat_file(pane, part).is_some());
+    let unread = page.unread_pictures(|part| store.chat_file(pane, part).is_some());
     let is_new = page.take_pictures(|part| picture(app, store.chat_file(pane, part)?.clone()));
     let has_read = store.has_chat_files(pane);
     app[&CHATS].pages.insert(pane.clone(), page);
     if has_read {
         app[&STORE].drop_chat_files(pane);
     }
-    for (part, path) in unread {
-        match path {
-            Some(path) => app[&STORE].read_named_picture(pane, &part, &path),
-            None => app[&STORE].read_chat_part(pane, &part),
-        }
+    for part in unread {
+        app[&STORE].read_chat_part(pane, &part);
     }
     is_new
 }
@@ -237,7 +231,7 @@ impl Page {
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
-        let mut now = written_rows(live, &self.rows);
+        let mut now = written_rows(live, &self.rows, &was);
         now.extend(doing.map(|doing| Row {
             key: NOW.into(),
             is_inside: false,
@@ -310,7 +304,7 @@ impl Page {
         let mut new: Vec<&mut Row> = new.collect();
         for was in was {
             let became = new.iter().position(|row| match (&was.line, &row.line) {
-                (Line::Writes(words), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
+                (Line::Writes(words, _), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
                 (Line::Thinks, Line::Item(Item::Reasoning { .. })) => true,
                 _ => false,
             });
@@ -347,41 +341,30 @@ impl Page {
         unread
     }
 
-    /// The pictures in sight that are still to be read, and the path of each that the words name in this `folder`. Those
-    /// far from there go.
-    pub fn unread_pictures(
-        &mut self,
-        folder: Option<&str>,
-        is_read: impl Fn(&str) -> bool,
-    ) -> HashMap<String, Option<String>> {
+    /// The pictures in sight that are still to be read. Those far from there go.
+    pub fn unread_pictures(&mut self, is_read: impl Fn(&str) -> bool) -> Vec<String> {
         let near = self.sight.start.saturating_sub(AHEAD)..self.sight.end + AHEAD;
-        let near = self.pictures_of(near, folder);
-        self.pictures.retain(|part, _| near.contains_key(part));
-        let mut unread = self.pictures_of(self.sight.clone(), folder);
-        unread.retain(|part, _| !self.pictures.contains_key(part));
-        self.pictures.extend(unread.keys().map(|part| (part.clone(), None)));
-        unread.retain(|part, _| !is_read(part));
-        unread
+        let near = self.pictures_of(near);
+        self.pictures.retain(|part, _| near.contains(part));
+        let mut unread = self.pictures_of(self.sight.clone());
+        unread.retain(|part| !self.pictures.contains_key(part));
+        self.pictures.extend(unread.iter().map(|part| (part.clone(), None)));
+        unread.into_iter().filter(|part| !is_read(part)).collect()
     }
 
     /// The pictures that these lines show.
-    fn pictures_of(&self, lines: Range<usize>, folder: Option<&str>) -> HashMap<String, Option<String>> {
-        let mut pictures = HashMap::new();
+    fn pictures_of(&self, lines: Range<usize>) -> HashSet<String> {
+        let mut pictures = HashSet::new();
         for row in self.rows.iter().skip(lines.start).take(lines.len()) {
             let files = match &row.line {
                 Line::Item(Item::Message(message)) => message.files.as_slice(),
                 Line::Item(Item::Files { files, .. }) => files,
                 Line::Item(Item::Step(step)) => &step.files,
                 Line::Pictures { files, .. } => &files[..shown_in(self.column, files.len())],
-                Line::Item(Item::Text { id, text }) => {
-                    let path = |address: String| Some((name_of(id, &address), Some(picture_in(folder, &address)?)));
-                    pictures.extend(named(text).into_iter().filter_map(path));
-                    continue;
-                }
                 _ => continue,
             };
             let files = files.iter().filter(|file| file.is_picture);
-            pictures.extend(files.map(|file| (file.part.clone(), None)));
+            pictures.extend(files.map(|file| file.part.clone()));
         }
         pictures
     }
@@ -407,12 +390,12 @@ impl Page {
 }
 
 /// The lines of what the agent is writing. What the conversation has already is not said twice.
-fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -> Vec<Row> {
+fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row], was: &[Row]) -> Vec<Row> {
     let lines = live.into_iter().filter_map(|writing| {
         let key = format!("live-{}", writing.id);
         let line = match writing.is_thought {
             true => Line::Thinks,
-            false => Line::Writes(writing.text.clone()),
+            false => Line::Writes(writing.text.clone(), writes_epoch(was, &key, &writing.text)),
         };
         let is_empty = !writing.is_thought && writing.text.trim().is_empty();
         (!is_empty && !rows.iter().any(|row| row.key == key)).then_some(Row {
@@ -502,7 +485,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
                 .is_away
                 .then(|| along_the_end(room, to_end(pane, page.has_new, &k)));
             let above = (height - room + SIDE / 2.0).max(0.0);
-            let lines = el().size(width, above).child(lines(pane, page, column, &k));
+            let lines = el().size(width, above).child(lines(pane, page, column, above, &k));
             el().size(width, height).child(lines).children(to_end)
         }
         (None, None) if app[&STORE].chat(pane).is_none() => opening(column, &p),
@@ -521,7 +504,7 @@ pub fn list_key(pane: &RowId) -> String {
 }
 
 /// The lines of the conversation, of which only those in sight are built.
-fn lines(pane: &RowId, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
+fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Kit>) -> El {
     let [keys, draws, sees, fits, near_top, away] = std::array::from_fn(|_| pane.to_owned());
     let kit = k.clone();
     let lines = col()
@@ -547,6 +530,7 @@ fn lines(pane: &RowId, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
                     pane: &draws,
                     page,
                     width: column,
+                    height,
                     k: &kit,
                     p: &kit.ext::<Palette>(),
                 };
@@ -735,7 +719,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_reads_the_small_pictures_it_has_room_for_and_those_its_words_name() {
+    fn a_page_reads_the_small_pictures_it_has_room_for() {
         let row = |line: Line| Row {
             key: String::new(),
             is_inside: false,
@@ -746,26 +730,15 @@ mod tests {
             groups: vec![],
             files: (0..12).map(file).collect(),
         };
-        let words = Line::Item(Item::Text {
-            id: "a/9".into(),
-            text: "![Now](docs/now.png) ![Web](https://a.b/web.png)".into(),
-        });
         let mut page = Page {
-            rows: vec![row(pictures), row(words)],
-            sight: 0..2,
+            rows: vec![row(pictures)],
+            sight: 0..1,
             column: 292.0,
             ..Page::default()
         };
-        let mut unread = page.unread_pictures(Some("/work"), |_| false);
-        let path = unread.remove("a/9:docs/now.png").flatten();
-        assert_eq!(path.as_deref(), Some("/work/docs/now.png"));
-        let mut unread: Vec<String> = unread.into_keys().collect();
+        let mut unread = page.unread_pictures(|_| false);
         unread.sort_unstable();
-        assert_eq!(
-            unread,
-            ["0", "1"],
-            "beside them stands +10, and nothing is read from the web"
-        );
+        assert_eq!(unread, ["0", "1"], "beside them stands +10");
     }
 
     #[test]
@@ -785,8 +758,8 @@ mod tests {
         let mut unread = |sight: Range<usize>| {
             page.sight = sight;
             let mut unread: Vec<usize> = page
-                .unread_pictures(None, |_| false)
-                .keys()
+                .unread_pictures(|_| false)
+                .iter()
                 .map(|at| at.parse().unwrap())
                 .collect();
             unread.sort_unstable();

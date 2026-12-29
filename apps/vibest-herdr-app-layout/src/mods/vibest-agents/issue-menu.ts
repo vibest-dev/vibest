@@ -8,34 +8,29 @@ import { iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { menuBox, menuItem } from "../../shared/menu.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
-import { BODY } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, MENU_PAD, MENU_ROW_H, RADIUS } from "../../shared/tokens.ts"
+import {
+  HEADING_HEIGHT,
+  INLINE_GAP_TIGHT,
+  RADIUS,
+  MENU_ITEM_RADIUS,
+  TAG_HEIGHT,
+  TAG_INSET_X,
+} from "../../shared/tokens.ts"
 import type { IssueState } from "./issue-state.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const menu = (t: Theme) =>
-  v_flex()
-    .w(208)
-    .p(MENU_PAD)
-    .rounded(RADIUS)
-    .border_1()
-    .border_color(t.border)
-    .shadow_md()
-    .bg(t.popover)
+  menuBox(t, v_flex().w(208))
     .text_color(t.foreground)
-    .text_size(BODY)
     .on_mouse_down("left", (_, cx) => cx.stop_propagation())
 
 const item = (t: Theme, row: Element) =>
-  row
-    .h(MENU_ROW_H)
-    .px(CONTROL_INSET_X)
-    .gap(INLINE_GAP)
-    .items_center()
-    .rounded(RADIUS)
+  menuItem(row)
     .cursor_pointer()
     .hover((el) => el.bg(t.hover))
 
@@ -148,6 +143,26 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
       controlName("Change status for", `I-${issue.number}`),
       "Change status: " + issueLabel(issue.status),
     ).child(statusIcon(t, issue.status)),
+    () => statusMenu(t, state, issue),
+  )
+
+export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue) =>
+  clickPopover(
+    `page-${changeId(issue)}`,
+    state,
+    button("issue-page-status", controlName("Change status:", issueLabel(issue.status)))
+      .h(TAG_HEIGHT)
+      .px(TAG_INSET_X)
+      .gap(INLINE_GAP_TIGHT)
+      .items_center()
+      .rounded(MENU_ITEM_RADIUS)
+      .bg(t.hover)
+      .hover((el) => el.bg(hoverOnGround(t)))
+      .cursor_pointer()
+      .tooltip("Change status")
+      .child(statusIcon(t, issue.status, INLINE_ICON))
+      .child(div().text_size(META).font_medium().text_color(t.foreground).child(issueLabel(issue.status)))
+      .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.muted)),
     () => statusMenu(t, state, issue),
   )
 

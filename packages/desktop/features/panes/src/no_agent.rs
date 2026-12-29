@@ -1,9 +1,8 @@
 //! What is shown when no coding agent is installed on this Mac: the message and clickable install pages for each
 //! supported coding agent.
 
-use rune::{El, Tx, col, text};
+use rune::{El, col, text};
 use rune_kit::{Kit, Markdown};
-use vibest_kernel::App;
 use vibest_state::Watched;
 use vibest_state::harness::{Availability, harness_view};
 use vibest_ui::style::{INLINE_GAP_TIGHT, TEXT_SM, TEXT_SM_MEDIUM, markdown_look};
@@ -39,7 +38,9 @@ pub fn notice(key: &'static str, k: &Kit) -> El {
     let links = Markdown::new(INSTALL_LINKS)
         .key(format!("{key}-links"))
         .style(style)
-        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
+        .link_help(|url| (!url.is_empty()).then(|| url.to_owned()))
+        .link_help_key(())
+        .on_link_tx(vibest_ui::prose::open_url)
         .build(k);
     col()
         .key(key)

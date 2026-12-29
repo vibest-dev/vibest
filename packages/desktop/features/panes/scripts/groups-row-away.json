@@ -1,13 +1,20 @@
 {
   "fixture": "../state/fixtures/machines.json",
   "answers": {
-    "POST /api/session/ses_000000000006FixtureFixture/stop": {
+    "POST /api/session/ses_000000000006FixtureFixture/archive": {
       "sessionId": "ses_000000000006FixtureFixture",
-      "environmentId": "00000000-0000-4000-8000-000000000001"
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "processes": "exited",
+      "pane": "closed",
+      "workspace": "none",
+      "worktree": "none",
+      "path": "/work",
+      "branches": [],
+      "reasons": []
     }
   },
   "after": {
-    "POST /api/session/ses_000000000006FixtureFixture/stop": [
+    "POST /api/session/ses_000000000006FixtureFixture/archive": [
       {
         "type": "environment.updated",
         "data": {
@@ -37,10 +44,15 @@
     {
       "t": 1.1,
       "type": "tap",
-      "key": "tab-menu-stop"
+      "key": "tab-menu-archive"
     },
     {
-      "t": 1.8,
+      "t": 1.6,
+      "type": "tap",
+      "key": "question-yes"
+    },
+    {
+      "t": 2.3,
       "type": "move",
       "key": "session-row-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture"
     }

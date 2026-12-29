@@ -1,74 +1,36 @@
-//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes/comments.rs at 09dd61352; changed: only
-//! what is said and seen of a branch, and the message as one job.
-//!
 //! The comments on the shown changes, which go to an agent in one message, and the files the person has seen.
+//! Reviews themselves live in `Store` (`"reviews"` in state.json), shared with pull requests and documents.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
-use serde_json::json;
-use vibest_api::Target as At;
-use vibest_api::types::SessionSendInput;
 use vibest_state::changes::{GroupKind, Selection, kept_selection};
-use vibest_state::comments::{Comment, Lines, Place, Review, Seen, message, version};
+use vibest_state::comments::{Comment, Lines, Place, Review, Seen, Subject, message, version};
+use vibest_state::identity::RowId;
 use vibest_state::model::Session;
 
 use super::{ChangesPage, Patches};
 use crate::changes::{Read, read};
 use crate::store::Store;
-use crate::work::Job;
-
-/// The name of the reviews in state.json.
-const KEPT: &str = "reviews";
-
-/// By `Read::key`.
-pub(super) type Reviews = BTreeMap<String, Review>;
-/// The branch a message was about, and the comments in it.
-type Sent = (String, Vec<Comment>);
 
 #[derive(Default)]
 pub(super) struct Comments {
-    /// None until the store said which there were at the last start.
-    pub reviews: Option<Reviews>,
-    is_unkept: bool,
-    /// The one of the review on screen; empty without one.
-    branch: String,
+    /// The `Read::key` of the review on screen; empty without one.
+    pub(super) branch: String,
     /// Where the lines of its comments are, by number; without those whose lines changed.
-    places: HashMap<u64, Place>,
-    turn: u64,
-    pub sending: Option<Job<Result<Sent, String>>>,
+    pub(super) places: HashMap<u64, Place>,
+    pub(super) sent_turn: u64,
 }
 
 impl Comments {
-    pub fn load(&mut self, store: &Store) {
-        self.reviews.get_or_insert_with(|| store.kept(KEPT).unwrap_or_default());
-    }
-
-    fn of(&self, branch: &str) -> Option<&Review> {
-        self.reviews.as_ref()?.get(branch)
-    }
-
-    pub fn change(&mut self, branch: &str, change: impl FnOnce(&mut Review)) {
-        let reviews = self.reviews.get_or_insert_default();
-        change(reviews.entry(branch.into()).or_default());
-        reviews.retain(|_, review| !review.is_empty());
-        self.is_unkept = true;
-    }
-
-    fn change_shown(&mut self, change: impl FnOnce(&mut Review)) {
-        self.change(&self.branch.clone(), change);
-    }
-
     pub fn leave(&mut self) {
-        self.follow(String::new(), &HashMap::new());
+        self.branch.clear();
+        self.places.clear();
     }
 
     /// Goes to the review of this branch, and finds the lines of its comments in these patches.
-    pub fn follow(&mut self, branch: String, patches: &Patches) {
-        if self.branch != branch {
-            self.branch = branch;
-            self.turn += 1;
-        }
-        let review = self.of(&self.branch).into_iter();
+    pub fn follow(&mut self, store: &Store, branch: String, patches: &Patches) {
+        self.branch = branch;
+        let review = store.review(&self.branch).into_iter();
         let places = review.flat_map(Review::all);
         self.places = places
             .filter_map(|comment| Some((comment.id, place(comment, patches)?)))
@@ -76,15 +38,15 @@ impl Comments {
     }
 
     /// Whether the review of this branch is about a file that has no patch here.
-    pub fn misses(&self, read: &Read, patches: &Patches) -> bool {
-        let files = reviewed(self.of(&read.key()), read);
+    pub fn misses(&self, store: &Store, read: &Read, patches: &Patches) -> bool {
+        let files = reviewed(store.review(&read.key()), read);
         files.iter().any(|file| !patches.contains_key(file))
     }
 
     /// Takes the mark from the files that are not what the person saw any more. The same change keeps it in the group it
     /// moved to, as when it is staged. What is not committed is in the folder alone, so a branch that is read without one
     /// tells nothing about it.
-    pub fn forget_seen(&mut self, read: &Read, patches: &Patches) {
+    pub fn forget_seen(&self, store: &mut Store, read: &Read, patches: &Patches) {
         let folder = read.branch.reference.is_none();
         let now = |seen: &Seen| {
             let same = |patch: &String| version(patch) == seen.version;
@@ -99,28 +61,22 @@ impl Comments {
                 version: seen.version.clone(),
             })
         };
-        let Some(review) = self.of(&self.branch) else { return };
+        let Some(review) = store.review(&self.branch) else {
+            return;
+        };
         let seen: Vec<Seen> = review.seen.iter().filter_map(now).collect();
         if seen != review.seen {
-            self.change_shown(|review| review.seen = seen);
+            store.change_review(&self.branch, |review| review.seen = seen);
         }
     }
 
-    /// Puts a comment into the editor. What was being written is kept first.
-    fn write(&mut self, comment: Comment) {
-        self.keep_writing();
-        self.change_shown(|review| review.writing = Some(comment));
-        self.turn += 1;
-    }
-
-    fn keep_writing(&mut self) {
-        if self.of(&self.branch).is_none_or(|review| review.writing.is_none()) {
-            return;
+    pub(super) fn keep_writing(&mut self, store: &mut Store) {
+        let new = store.keep_writing_comment(&self.branch);
+        if let Some(place) = self.places.remove(&0)
+            && let Some(id) = new
+        {
+            self.places.insert(id, place);
         }
-        let mut new = None;
-        self.change_shown(|review| new = review.keep_writing());
-        let place = self.places.remove(&0);
-        self.places.extend(new.zip(place));
     }
 }
 
@@ -129,9 +85,13 @@ pub(super) fn reviewed(review: Option<&Review>, read: &Read) -> HashSet<Selectio
     let Some(review) = review else {
         return HashSet::new();
     };
-    let commented = review.all().map(|comment| &comment.file);
-    let about = commented.chain(review.seen.iter().map(|seen| &seen.file));
-    let about: HashSet<&str> = about.map(|file| file.path.as_str()).collect();
+    let commented = review
+        .all()
+        .filter_map(|comment| comment.line_anchor())
+        .map(|line| line.path.as_str());
+    let about: HashSet<&str> = commented
+        .chain(review.seen.iter().map(|seen| seen.file.path.as_str()))
+        .collect();
     let files = read.groups.iter().flat_map(|group| {
         group.files.iter().map(|file| Selection {
             group: group.kind,
@@ -145,24 +105,24 @@ pub(super) fn reviewed(review: Option<&Review>, read: &Read) -> HashSet<Selectio
 }
 
 fn place(comment: &Comment, patches: &Patches) -> Option<Place> {
-    let of_file = patches.iter().filter(|(file, _)| file.path == comment.file.path);
+    let of_file = patches.iter().filter(|(file, _)| file.path == comment.path());
     comment.place(of_file.map(|(file, patch)| (file.group, patch.as_str())).collect())
 }
 
 impl ChangesPage {
+    /// The review key of the shown branch.
+    pub fn review_key(&self) -> &str {
+        &self.comments.branch
+    }
+
     /// What is said about the branch on screen, and what was seen of it.
-    pub fn review(&self) -> Option<&Review> {
-        self.comments.of(&self.comments.branch)
+    pub fn review<'a>(&self, store: &'a Store) -> Option<&'a Review> {
+        store.review(&self.comments.branch)
     }
 
     /// The comment in the editor.
-    pub fn writing(&self) -> Option<&Comment> {
-        self.review()?.writing.as_ref()
-    }
-
-    /// Another number each time the editor gets another comment.
-    pub fn turn(&self) -> u64 {
-        self.comments.turn
+    pub fn writing<'a>(&self, store: &'a Store) -> Option<&'a Comment> {
+        self.review(store)?.writing.as_ref()
     }
 
     /// Where the lines of a comment are now. None when they changed.
@@ -170,89 +130,99 @@ impl ChangesPage {
         self.comments.places.get(&comment.id)
     }
 
+    pub fn places(&self) -> &HashMap<u64, Place> {
+        &self.comments.places
+    }
+
     /// How many comments a file has.
-    pub fn comments_on(&self, file: &Selection) -> usize {
-        let comments = self.review().into_iter().flat_map(|review| &review.comments);
-        let group = |comment: &Comment| self.place(comment).map_or(comment.file.group, |place| place.group);
+    pub fn comments_on(&self, store: &Store, file: &Selection) -> usize {
+        let comments = self.review(store).into_iter().flat_map(|review| &review.comments);
+        let group = |comment: &Comment| {
+            self.place(comment)
+                .and_then(Place::lines)
+                .and_then(|(group, _)| group)
+                .or_else(|| comment.line_anchor().and_then(|line| line.group))
+        };
         comments
-            .filter(|comment| comment.file.path == file.path && group(comment) == file.group)
+            .filter(|comment| comment.path() == file.path && group(comment) == Some(file.group))
             .count()
     }
 
-    pub fn is_seen(&self, file: &Selection) -> bool {
-        self.review()
+    pub fn is_seen(&self, store: &Store, file: &Selection) -> bool {
+        self.review(store)
             .is_some_and(|review| review.seen.iter().any(|seen| seen.file == *file))
     }
 
     /// Marks the file on screen as seen, as it is there, or takes the mark away.
-    pub fn toggle_seen(&mut self) {
+    pub fn toggle_seen(&mut self, store: &mut Store) {
         let Some(file) = self.shown.clone().filter(|_| !self.patch.is_empty()) else {
             return;
         };
-        let (seen, version) = (self.is_seen(&file), version(&self.patch));
-        self.comments.change_shown(|review| match seen {
+        let (seen, version) = (self.is_seen(store, &file), version(&self.patch));
+        store.change_review(&self.comments.branch, |review| match seen {
             true => review.seen.retain(|seen| seen.file != file),
             false => review.seen.push(Seen { file, version }),
         });
     }
 
     /// Opens the editor at these lines of the file on screen.
-    pub fn write_on(&mut self, lines: Lines) {
+    pub fn write_on(&mut self, store: &mut Store, lines: Lines) {
         let comment = self
             .shown
             .clone()
             .and_then(|file| Comment::on(file, lines, &self.patch));
         let Some(comment) = comment else { return };
-        let place = Place {
-            group: comment.file.group,
-            lines: comment.lines,
+        let Some(anchor) = comment.line_anchor() else { return };
+        let place = Place::Lines {
+            group: anchor.group,
+            lines: anchor.lines,
         };
-        self.comments.write(comment);
+        self.comments.keep_writing(store);
+        store.write_comment(&self.comments.branch, comment);
         self.comments.places.insert(0, place);
     }
 
     /// Opens the editor with a comment, at its lines.
-    pub fn edit_comment(&mut self, store: &Store, number: u64) {
-        self.comments.keep_writing();
-        if let Some(comment) = self.review().and_then(|review| review.get(number)).cloned() {
-            self.comments.write(comment);
-            self.show_comment(store, number);
-        }
+    pub fn edit_comment(&mut self, store: &mut Store, number: u64) {
+        self.comments.keep_writing(store);
+        store.edit_comment(&self.comments.branch, number);
+        self.show_comment(store, number);
     }
 
     /// The text in the editor, as far as it is written.
-    pub fn keep_words(&mut self, words: &str) {
-        if self.writing().is_some_and(|comment| comment.text != words) {
-            self.comments.change_shown(|review| {
-                if let Some(comment) = &mut review.writing {
-                    comment.text = words.into();
-                }
-            });
-        }
+    pub fn keep_words(&self, store: &mut Store, words: &str) {
+        store.keep_comment_words(&self.comments.branch, words);
     }
 
     /// Takes the comment out of the editor into the list.
-    pub fn keep_writing(&mut self) {
-        self.comments.keep_writing();
+    pub fn keep_writing(&mut self, store: &mut Store) {
+        self.comments.keep_writing(store);
     }
 
-    pub fn stop_writing(&mut self) {
-        self.comments.change_shown(|review| review.writing = None);
+    pub fn stop_writing(&self, store: &mut Store) {
+        store.stop_writing_comment(&self.comments.branch);
     }
 
-    pub fn remove_comment(&mut self, number: u64) {
-        self.comments.change_shown(|review| review.remove(number));
+    pub fn remove_comment(&self, store: &mut Store, number: u64) {
+        store.remove_comment(&self.comments.branch, number);
     }
 
     /// Opens the file of a comment.
     pub fn show_comment(&mut self, store: &Store, number: u64) {
-        let comment = self.review().and_then(|review| review.get(number));
+        let comment = self.review(store).and_then(|review| review.get(number));
         let Some((read, comment)) = self.read.as_ref().zip(comment) else {
             return;
         };
+        let Some(anchor) = comment.line_anchor() else { return };
+        let group = self
+            .place(comment)
+            .and_then(Place::lines)
+            .and_then(|(group, _)| group)
+            .or(anchor.group)
+            .unwrap_or(GroupKind::Unstaged);
         let file = Selection {
-            group: self.place(comment).map_or(comment.file.group, |place| place.group),
-            path: comment.file.path.clone(),
+            group,
+            path: anchor.path.clone(),
         };
         let found = kept_selection(&read.groups, Some(&file)).filter(|found| found.path == file.path);
         if found.is_some() && found != self.open {
@@ -262,62 +232,56 @@ impl ChangesPage {
         }
     }
 
-    /// The session that gets the comments: the chosen one. When none was ever chosen, one that works in the open worktree,
-    /// first the one of the open conversation, and without any the open conversation. None when the chosen one is gone.
+    /// The session that gets the comments: the chosen one, else the worker of the open worktree, else the open conversation.
     pub fn agent<'a>(&self, store: &'a Store) -> Option<&'a Session> {
-        if let Some(chosen) = self.review().and_then(|review| review.agent.as_ref()) {
-            let mut sessions = store.group().into_iter().flat_map(|group| &group.sessions);
-            return sessions.find(|session| session.key() == *chosen);
-        }
-        self.worker(store).or(store.session())
+        store.comment_agent(&self.comments.branch, self.worker(store).or(store.session()))
     }
 
-    pub fn choose_agent(&mut self, session: vibest_state::identity::RowId) {
-        self.comments.change_shown(|review| review.agent = Some(session));
+    pub fn choose_agent(&self, store: &mut Store, session: RowId) {
+        store.choose_comment_agent(&self.comments.branch, session);
     }
 
-    pub fn is_sending(&self) -> bool {
-        self.comments.sending.is_some()
+    pub fn is_sending(&self, store: &Store) -> bool {
+        store.is_sending_comments(&self.comments.branch)
     }
 
     /// Sends the comments that are new or were edited since the last time.
-    pub fn send_comments(&mut self, store: &Store) {
-        self.keep_writing();
-        let (Some(target), Some(review), Some(agent)) = (self.target.clone(), self.review(), self.agent(store)) else {
+    /// Refuses to send while another comment is still open in the editor.
+    pub fn send_comments(&mut self, store: &mut Store) {
+        let (Some(target), Some(review), Some(agent)) = (
+            self.target.clone(),
+            self.review(store).cloned(),
+            self.agent(store).cloned(),
+        ) else {
             return;
         };
-        let (review, went) = (review.clone(), review.unsent());
-        if went.is_empty() || self.is_sending() {
+        if review.writing.is_some() {
             return;
         }
-        let (to, session) = (At::environment(agent.environment_id()), agent.id().to_string());
-        let (exec, client) = (store.exec().clone(), store.client().clone());
+        let went = review.unsent();
+        if went.is_empty() || self.is_sending(store) {
+            return;
+        }
+        let exec = store.exec().clone();
         let branch = self.comments.branch.clone();
-        self.comments.sending = Some(store.work().start(async move {
+        let send_branch = branch.clone();
+        store.send_comments(branch, &agent, async move {
             // Once more, so that the message names the lines as they are now.
             let read = read(&exec, &target).await?;
-            if read.key() != branch {
+            if read.key() != send_branch {
                 return Err("Another branch is checked out now".into());
             }
             let patches = read.patches(&exec, reviewed(Some(&review), &read)).await?;
-            let placed: Vec<_> = went.iter().map(|comment| (comment, place(comment, &patches))).collect();
-            let text = message(&read.branch.name, &read.branch.path, &placed);
-            let input = serde_json::from_value::<SessionSendInput>(json!({ "text": text }));
-            let input = input.map_err(|error| error.to_string())?;
-            let sent = client.session_send(&to, &session, &input).await;
-            sent.map_err(|error| error.message())?;
-            Ok((branch, went))
-        }));
-    }
-
-    /// Whether the store does not have what was said and seen since `keep`.
-    pub fn is_unkept(&self) -> bool {
-        self.comments.is_unkept
-    }
-
-    /// Lets the store keep what is said and seen over a restart.
-    pub fn keep(&mut self, store: &mut Store) {
-        self.comments.is_unkept = false;
-        store.keep(KEPT, &self.comments.reviews);
+            let placed: Vec<_> = went.iter().map(|comment| place(comment, &patches)).collect();
+            let refs: Vec<_> = went.iter().zip(placed.iter().map(Option::as_ref)).collect();
+            let text = message(
+                Subject::Branch {
+                    branch: &read.branch.name,
+                    folder: &read.branch.path,
+                },
+                &refs,
+            );
+            Ok((went, text))
+        });
     }
 }

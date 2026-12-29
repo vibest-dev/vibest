@@ -196,7 +196,7 @@ describe.each([
     const { settle } = openWindow()
 
     settle(mine("t1"), ["mine", ...tabs], "t1")
-    expect(settle(mine("t1"), tabs, null, "Reconnecting to vibest…")).toBe("waiting")
+    expect(settle(mine("t1"), tabs, null, "Reconnecting…")).toBe("waiting")
     expect(settle(mine("t1"), [...tabs, "mine"], "t1")).toBe("mine")
   })
 })
@@ -204,7 +204,7 @@ describe.each([
 it("stays on its project and conversation when agents of two projects restart before vibestd is listed again", () => {
   const listed = (address: (projectId: string) => string | null): VibestState => ({
     ...mockState(1),
-    note: "Reconnecting to vibest…",
+    note: "Reconnecting…",
     projects: ["bakery", "shop"].map((projectId) => projectOf({ projectId, directory: `/${projectId}` })),
     sessions: ["bakery", "shop"].map((projectId) => ({
       ...sessionOf({ projectId, sessionId: projectId, title: projectId, address: "old" }),
@@ -217,8 +217,8 @@ it("stays on its project and conversation when agents of two projects restart be
   const shown = { projectKey: gone[0]!.key, spaceId: "bakery", tabId: "tab", session, terminal: "old" }
   const shopOnly = [{ id: "shop", active: true, tabs: [{ id: "shop-tab" }] }]
 
-  expect(leftProject(shown, gone, shopOnly, "shop-tab", "Reconnecting to vibest…")).toBe(gone[0])
-  expect(leftProject({ ...shown, session: null }, gone, shopOnly, "shop-tab", "Reconnecting to vibest…")).toBeNull()
+  expect(leftProject(shown, gone, shopOnly, "shop-tab", "Reconnecting…")).toBe(gone[0])
+  expect(leftProject({ ...shown, session: null }, gone, shopOnly, "shop-tab", "Reconnecting…")).toBeNull()
 
   const back = projectGroups(listed((projectId) => `new-${projectId}`))
 
@@ -238,7 +238,7 @@ it("opens the project after its last plain terminal closed, but not under Attent
 
   expect(closed(false, "")).toBe("start form")
   expect(closed(true, "")).toBe("Attention")
-  expect(closed(false, "Reconnecting to vibest…")).toBe("nothing")
+  expect(closed(false, "Reconnecting…")).toBe("nothing")
 })
 
 it("opens the project when Attention is left after its last plain terminal closed", () => {
@@ -324,7 +324,7 @@ describe("a restart that is over before the window draws again", () => {
   const held = { child: "start", page: { key: base.key, session: { sessionId: "mine" } } }
 
   it("holds the conversation, whichever tab Herdr went to", () => {
-    const back = { groups: groups("t3"), note: "Reconnecting to vibest…" }
+    const back = { groups: groups("t3"), note: "Reconnecting…" }
 
     expect(follow(opened(), { ...back, spaces: [plain(true), shop(false)] })).toMatchObject(held)
     expect(follow(opened(), { ...back, tab: "other", spaces: [shop(true)] })).toMatchObject(held)

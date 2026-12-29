@@ -4,7 +4,7 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
 import type { StartPlace } from "./session-ui.ts"
-import { MENU_ROW_H } from "./tokens.ts"
+import { MENU_PAD, MENU_ROW_H } from "./tokens.ts"
 
 export interface ContextPlace extends EnvironmentPlace {
   readonly projectId: string
@@ -23,7 +23,7 @@ export type ContextMenuAction =
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
-  | { readonly kind: "show-panel-tab"; readonly tab: PanelTab }
+  | { readonly kind: "show-panel-changes" }
   | { readonly kind: "files-toggle-md" }
   | { readonly kind: "files-toggle-wrap" }
   | { readonly kind: "archive-project"; readonly projectKey: string }
@@ -57,7 +57,7 @@ export type ContextMenuItem = ContextMenuActionItem | ContextMenuSeparator
 
 const CONTEXT_ROW_H = MENU_ROW_H
 const SEPARATOR_H = 9
-const MENU_PAD_Y = 12
+const MENU_PAD_Y = 2 * MENU_PAD + 2
 
 export const contextMenuHeight = (items: readonly ContextMenuItem[]): number => {
   let height = MENU_PAD_Y
@@ -474,7 +474,7 @@ export const fileToolbarContextItems = (input: FileToolbarContextInput): Context
       id: "file-toolbar-show-changes",
       label: "Show changes",
       icon: "git-compare",
-      action: { kind: "show-panel-tab", tab: "changes" },
+      action: { kind: "show-panel-changes" },
     })
   }
 

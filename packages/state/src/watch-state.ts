@@ -65,7 +65,7 @@ export interface Details {
 
 export interface Lists extends Rows, Details {}
 
-export const RECONNECTING = "Reconnecting to vibest…"
+export const RECONNECTING = "Reconnecting…"
 
 export const RECENT_ISSUES = 100
 
@@ -96,6 +96,9 @@ const branchOf = (git: WireStatus["git"]): string =>
     .filter((branch) => branch !== "")
     .join(", ")
 
+const publishedOf = (git: WireStatus["git"]): boolean | undefined =>
+  git?.type === "known" ? git.saved && git.pushed : undefined
+
 const UNOBSERVED: Pick<VibestSession, "status" | "branch"> = {
   status: "unknown",
   branch: "",
@@ -112,12 +115,14 @@ const session = (
   address: null,
   status: before?.status ?? UNOBSERVED.status,
   branch: before?.branch ?? UNOBSERVED.branch,
+  published: before?.published,
 })
 
 const observed = (s: VibestSession, status: WireStatus): VibestSession => ({
   ...s,
   status: status.status,
   branch: branchOf(status.git),
+  published: publishedOf(status.git),
 })
 
 const matching =
@@ -347,17 +352,19 @@ export class ListOrder {
   held = new Map<string, { readonly id: number; readonly events: Item[]; shown: boolean }>()
   count = 0
 
+  begin(environmentId: string): ListRead {
+    this.count += 1
+    this.held.set(environmentId, { id: this.count, events: [], shown: false })
+
+    return { environmentId, id: this.count }
+  }
+
   arrive(event: Item): Arrival {
     const where = event.environmentId
 
     if (!where) throw new Error("Missing event source environment ID")
 
-    if (event.type === "server.connected") {
-      this.count += 1
-      this.held.set(where, { id: this.count, events: [], shown: false })
-
-      return { apply: [], read: { environmentId: where, id: this.count } }
-    }
+    if (event.type === "server.connected") return { apply: [], read: this.begin(where) }
 
     if (event.type === "environment.removed" || event.type === "environment.updated") {
       if (event.type === "environment.removed") this.held.delete(event.data.environmentId)

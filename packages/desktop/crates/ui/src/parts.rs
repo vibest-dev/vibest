@@ -114,7 +114,7 @@ impl Bar {
         let row = row()
             .w_full()
             .h(SIZE_BAR)
-            .pt(BAR_PAD)
+            .py(BAR_PAD)
             .px(EDGE)
             .gap(INLINE_GAP_TIGHT)
             .center_y();
@@ -167,7 +167,7 @@ pub fn bar() -> El {
 
 /// Left inset of a bar that starts without a button box, matching how far centring puts `height` from the top.
 pub fn bar_lead(height: f32) -> f32 {
-    BAR_PAD + (SIZE_BAR - BAR_PAD - height) / 2.0
+    (SIZE_BAR - height) / 2.0
 }
 
 /// What a menu says in place of its rows, such as that they are being read. It is a row too, which does nothing: in a menu
@@ -587,17 +587,18 @@ pub fn unread_tone(is_away: bool, p: &Palette) -> Color {
 pub fn pane_text(words: &str, tone: Color) -> El {
     col()
         .px(SPACING_4)
-        .py(EDGE)
+        .pb(EDGE)
         .child(selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::bar_lead;
-    use crate::style::{BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TEXT_SM};
+    use crate::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM};
 
     #[test]
     fn bar_lead_matches_vertical_centring() {
+        assert_eq!(bar_lead(TAB_HEIGHT), BAR_PAD);
         assert_eq!(bar_lead(BUTTON_ICON_XS_SIZE), EDGE);
         assert_eq!(bar_lead(SIZE_TILE_SM), 11.0);
         assert_eq!(bar_lead(TEXT_SM.line_height), 10.0);

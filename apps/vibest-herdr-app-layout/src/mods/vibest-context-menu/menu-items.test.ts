@@ -215,7 +215,7 @@ describe("vibest-context-menu items", () => {
   it("calculates exact height and navigates action items while skipping separators", () => {
     const items = projectContextItems({ group, closableCount: 0, isMac: false })
 
-    expect(contextMenuHeight(items)).toBe(12 + 4 * 30 + 2 * 9)
+    expect(contextMenuHeight(items)).toBe(10 + 4 * 28 + 2 * 9)
     expect(firstActionIndex(items)).toBe(0)
     expect(nextContextIndex(items, null, "down")).toBe(0)
     expect(nextContextIndex(items, null, "up")).toBe(5)
@@ -268,21 +268,27 @@ describe("vibest-context-menu items", () => {
   })
 
   it("builds file toolbar popup items for Markdown preview/source, code soft-wrap, and local/remote paths", () => {
-    expect(
-      labels(
-        fileToolbarContextItems({
-          fullPath: "/repo/README.md",
-          relPath: "README.md",
-          on: null,
-          isMarkdown: true,
-          mdSource: false,
-          hasEditor: false,
-          softWrap: true,
-          git: true,
-          isMac: true,
-        }),
-      ),
-    ).toEqual(["View source", "Show changes", "---", "Copy relative path", "Copy path", "Reveal in Finder"])
+    const items = fileToolbarContextItems({
+      fullPath: "/repo/README.md",
+      relPath: "README.md",
+      on: null,
+      isMarkdown: true,
+      mdSource: false,
+      hasEditor: false,
+      softWrap: true,
+      git: true,
+      isMac: true,
+    })
+
+    expect(labels(items)).toEqual([
+      "View source",
+      "Show changes",
+      "---",
+      "Copy relative path",
+      "Copy path",
+      "Reveal in Finder",
+    ])
+    expect(items[1]?.kind === "action" && items[1].action).toEqual({ kind: "show-panel-changes" })
 
     expect(
       labels(

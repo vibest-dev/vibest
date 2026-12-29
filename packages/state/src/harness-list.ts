@@ -17,8 +17,14 @@ const fixOf = (status: HarnessInfo["status"]) => {
 
 const harnessOf = (info: HarnessInfo): VibestHarness => {
   const fix = fixOf(info.status)
+  const { switchModel } = info
 
-  return { id: info.harnessId, availability: info.status.type, ...(fix !== undefined && { fix }) }
+  return {
+    id: info.harnessId,
+    availability: info.status.type,
+    ...(fix !== undefined && { fix }),
+    ...(switchModel != null && { switchModel }),
+  }
 }
 
 const upsert = (harnesses: readonly VibestHarness[], next: VibestHarness): VibestHarness[] =>

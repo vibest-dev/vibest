@@ -33,13 +33,15 @@ import {
   SIDEBAR_INSET,
   SIDEBAR_PAD,
   SIDEBAR_RADIUS,
+  sidebarSelectedFill,
   SIDEBAR_ROW,
+  sidebarGroupFill,
   sidebarHover,
   sidebarRow,
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { hoverOnGround, isLight, rowText, type Theme } from "../../shared/theme-colors.ts"
+import { hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
@@ -68,7 +70,6 @@ const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const PLACE_MAX = 88
 const LINK_ROW = 44
-const HARNESS_TILE = 16
 const FRAME_BORDER = 1
 const FRAME_LEFT = 16
 const FRAME_END = 3
@@ -113,7 +114,7 @@ export class ProjectsView {
   }
 
   title(text: string, on: boolean, strong = on): Element {
-    const ink = on ? sidebarSelectedInk(this.t) : strong || isLight(this.t) ? this.t.foreground : rowText(this.t)
+    const ink = on ? sidebarSelectedInk(this.t) : strong || isLight(this.t) ? this.t.foreground : this.t.muted
 
     return div().flex_1().min_w(0).truncate().text_size(BODY).text_color(ink).child(text)
   }
@@ -146,7 +147,7 @@ export class ProjectsView {
   tile(row: MemberRow): Element {
     return toolTile(
       row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
-      HARNESS_TILE,
+      SIDEBAR_TILE,
     )
   }
 
@@ -344,7 +345,7 @@ export class ProjectsView {
       .child(this.starts(g))
   }
 
-  frame(framed: boolean, afterFrame: boolean, row: Element): Element {
+  frame(framed: boolean, row: Element): Element {
     const t = this.t
 
     if (!framed) return row
@@ -352,17 +353,16 @@ export class ProjectsView {
     return v_flex()
       .flex_none()
       .mx(SIDEBAR_INSET)
-      .when(!afterFrame, (el) => el.mt(FRAME_SPACE))
       .rounded_t(SIDEBAR_RADIUS)
       .border_t(FRAME_BORDER)
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
-      .when(!isLight(t), (el) => el.bg(t.hover))
+      .bg(sidebarGroupFill(t))
       .child(row)
   }
 
-  project(line: Named<ProjectRow>, afterFrame: boolean): Element {
+  project(line: Named<ProjectRow>): Element {
     const t = this.t
     const ui = this.ui
     const { group: g, index, fold, framed, active: on } = line
@@ -385,7 +385,7 @@ export class ProjectsView {
         ui.closeCard(cx)
         openProjectContextMenu(g, line.loneAgent)
       })
-      .child(this.mark(g, null, on ? t.selected : t.chrome))
+      .child(this.mark(g, null, on ? sidebarSelectedFill(t) : t.chrome))
       .child(
         fold === null
           ? title
@@ -401,7 +401,6 @@ export class ProjectsView {
     const withCard = (trigger: Element): Element =>
       this.frame(
         framed,
-        afterFrame,
         this.withCard(id, trigger, () =>
           line.folded.length > 0 ? this.foldedList(g, line.folded) : this.card(g, line.loneAgent),
         ),
@@ -451,7 +450,7 @@ export class ProjectsView {
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
-      .when(!isLight(t), (el) => el.bg(t.hover))
+      .bg(sidebarGroupFill(t))
       .when(last, (el) =>
         el
           .pb(FRAME_END - FRAME_BORDER)
@@ -581,8 +580,7 @@ export class ProjectsView {
     const groups = new Map(projects.flatMap((row) => (row.kind === "project" ? [[row.group.key, row.group]] : [])))
 
     const rows = named.map((row, at) => {
-      if (row.kind === "project")
-        return this.project(row, at > pinned.length && (named[at - 1]?.kind ?? "project") !== "project")
+      if (row.kind === "project") return this.project(row)
 
       if (at < pinned.length) return this.line(row, groups.get(row.projectKey) ?? null)
 

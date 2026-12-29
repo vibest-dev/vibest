@@ -16,7 +16,7 @@ The icons of the interface, each on a square of 24 with a line of 2.1, which is 
   `panel-right` PanelRight, `pin` Pin, `pin-off` PinOff, `plus` Add01, `pull-request` GitPullRequest,
   `pull-request-closed` GitPullRequestClosed, `pull-request-draft` GitPullRequestDraft, `refresh-cw` RefreshCw,
   `search` Search01, `server` ServerStack01, `settings` Settings01, `split-down` RowsTwo,
-  `split-right` SquareSplitHorizontal, `square` Stop, `square-pen` PencilEdit02, `status-backlog` CircleDashed,
+  `split-right` ColumnsTwo, `square` Stop, `square-pen` PencilEdit02, `status-backlog` CircleDashed,
   `status-blocked` AlertCircle, `status-canceled` CancelCircle, `status-done` CheckmarkCircle02,
   `status-in_progress` Loading03, `status-in_review` CircleDot, `status-todo` Circle, `terminal` ComputerTerminal01,
   `unfold` UnfoldMore, `unzoom` ArrowShrink02, `view-board` Kanban, `view-list` LeftToRightListBullet,

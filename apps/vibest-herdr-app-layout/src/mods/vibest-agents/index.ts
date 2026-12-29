@@ -1,25 +1,52 @@
 import { EARLIER_PAGE, endedAgentsUnder } from "@vibest/state/earlier"
+import { githubRepositories } from "@vibest/state/github-pull"
 import { isNarrowed } from "@vibest/state/issues"
 import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "@vibest/state/panel-data"
-import { isInspectorTab } from "@vibest/state/panel-state"
+import { issueFile, type PanelFile } from "@vibest/state/panel-file"
+import { isInspectorTab, listOpen, listShown, visibleDoc } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
-import { openIssueCount, projectRows } from "@vibest/state/project-focus"
-import { fullName, hasRepositories, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
-import { sameSession, sessionKey, type SessionRef } from "@vibest/state/vibest-model"
+import { openIssueCount, projectRows, type VibestIssue } from "@vibest/state/project-focus"
+import {
+  activeProjectMember,
+  fullName,
+  hasRepositories,
+  type ProjectGroup,
+  type ProjectMember,
+} from "@vibest/state/project-groups"
+import { EMPTY_READY, readyToReview, seenStamp, sessionNeeds } from "@vibest/state/review"
+import {
+  isDisconnected,
+  sameSession,
+  sessionKey,
+  type SessionRef,
+  type VibestSession,
+} from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
-import { checking, nextCommand, notify, panes, settings, terminals } from "herdr"
+import {
+  type AsyncContext,
+  type Context,
+  type Element,
+  type FocusHandle,
+  type KeyEvent,
+  type MouseButtonEvent,
+  View,
+} from "gpui-kit"
+import { checking, exec, nextCommand, notify, panes, settings, terminals } from "herdr"
 
-import { readWorkContext } from "../../shared/git-read.ts"
-import { INLINE_ICON } from "../../shared/icon-button.ts"
+import { RecentListOpen } from "../../shared/beside.ts"
+import { readReviewWork, readWorkContext } from "../../shared/git-read.ts"
+import type { GitHubPlace } from "../../shared/github.ts"
+import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
+  openPanelIssue,
   panelShownAt,
   panelShows,
   readPanel,
-  updatePanel,
+  showPanelChanges,
   showPanelFile,
+  updatePanel,
 } from "../../shared/panel-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
@@ -27,7 +54,13 @@ import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { launch, projectSnapshot, projectStoppedSessions, SharedVibestState } from "../../shared/vibest-source.ts"
+import {
+  launch,
+  markSeen,
+  projectSnapshot,
+  projectStoppedSessions,
+  SharedVibestState,
+} from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { WorkContextState } from "./context.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
@@ -35,6 +68,8 @@ import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
 import { OverviewAttention } from "./overview-attention.ts"
 import { ProjectReads } from "./project-reads.ts"
+import { githubPullReader, pullsDemand, ReviewPulls } from "./review-pulls.ts"
+import { ReviewWork } from "./review-work.ts"
 import { inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
@@ -64,6 +99,13 @@ export default class Agents extends View {
   earlierShown: number
   earlierTop: string | null
   openingEarlier: SessionRef | null
+  reviewWork: ReviewWork
+  reviewPulls: ReviewPulls
+  recentOpen: RecentListOpen
+  activeListTab: "issues" | "library" | null
+  markedSeen: Map<string, string>
+  unfoldedReady: Set<string>
+  hoveredReady: string | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -92,6 +134,13 @@ export default class Agents extends View {
     this.earlierShown = 0
     this.earlierTop = null
     this.openingEarlier = null
+    this.reviewWork = new ReviewWork(readReviewWork)
+    this.reviewPulls = new ReviewPulls(githubPullReader(exec))
+    this.recentOpen = new RecentListOpen()
+    this.activeListTab = null
+    this.markedSeen = new Map()
+    this.unfoldedReady = new Set()
+    this.hoveredReady = null
 
     if (checking()) return
 
@@ -119,13 +168,16 @@ export default class Agents extends View {
     this.overviewAttention.close()
     this.overviewScroll.release()
     this.issues.close()
-    this.library.list.close()
+    this.library.close()
     this.handle.release()
   }
 
   onKeyDown(e: KeyEvent, cx: Context): void {
+    this.recentOpen.clearPress()
+
     if (e.key === "escape" && this.issues.editing) {
       this.issues.editing = null
+      this.issues.editingOnPage = false
       this.handle.focus()
       cx.stop_propagation()
       cx.notify()
@@ -195,17 +247,46 @@ export default class Agents extends View {
     })
   }
 
+  openListItem(tab: "issues" | "library", file: PanelFile, keep: boolean): void {
+    if (keep) this.recentOpen.clear()
+    else this.recentOpen.record(tab, file)
+
+    showPanelFile(file, keep)
+  }
+
+  onMouseDown(e: MouseButtonEvent, cx: Context): boolean {
+    const kept = this.recentOpen.take(this.activeListTab, e.position)
+
+    if (kept !== null) {
+      showPanelFile(kept, true)
+      cx.notify()
+
+      return true
+    }
+
+    this.recentOpen.notePress(e.position)
+    this.handle.focus()
+    setPanelFocus("agents", true)
+    cx.notify()
+
+    return false
+  }
+
   render(): Element {
     const state = this.feed.state
     const { chosen, member, key: nextKey, groups, sessions } = panelProject(state)
-    const panel = readPanel(nextKey)
+    const panel = readPanel(nextKey, member)
     const tab = panel.active
+    const keptIssue = visibleDoc(panel)?.issue ?? null
+    const openIssue = listOpen(panel, "issues")?.issue ?? null
+    const openLibraryDoc = listOpen(panel, "library")
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
     const inspector = isInspectorTab(tab) ? tab : this.tab
     const shownAt = panelShownAt()
     const opened = this.tab !== inspector || shownAt !== this.seenShown
     this.tab = inspector
     this.seenShown = shownAt
+    this.activeListTab = keptIssue === null && (this.tab === "issues" || this.tab === "library") ? this.tab : null
 
     this.activeMember = member
 
@@ -227,11 +308,11 @@ export default class Agents extends View {
 
     if (bundle !== null) this.reads.bundles.set(nextKey, bundle)
 
-    const showing = this.tab === "issues" && panelShows("agents")
+    const showingIssues = (keptIssue !== null || this.tab === "issues") && panelShows("agents")
 
-    const folds = !checking() && showing && bundle ? this.issues.follow(bundle, panel) : panel.flipped
+    const folds = !checking() && showingIssues && bundle ? this.issues.follow(bundle, panel) : panel.flipped
 
-    if (!showing) this.issues.marked = null
+    if (!showingIssues) this.issues.marked = null
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
     const { statuses } = this.issues
     const narrowed = this.tab === "issues" && isNarrowed({ query, statuses })
@@ -280,12 +361,12 @@ export default class Agents extends View {
     if (!checking()) {
       const focused =
         this.handle.is_focused() ||
-        this.library.list.focused ||
+        this.library.focused ||
         this.issues.inputFocused ||
         this.overviewAttention.inputFocused
 
-      if (showing && bundle && member) {
-        this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
+      if (showingIssues && bundle && member) {
+        this.issues.sync(member, bundle, state, canRead, issueFilter, focused, keptIssue ?? openIssue)
       }
 
       setPanelFocus("agents", focused)
@@ -294,7 +375,7 @@ export default class Agents extends View {
       if (panel.badges.issues !== issues) updatePanel({ badges: { ...panel.badges, issues } }, nextKey)
     }
 
-    const overviewShown = this.tab === "overview" && panelShows("agents")
+    const overviewShown = keptIssue === null && this.tab === "overview" && panelShows("agents")
 
     if (overviewShown) {
       if (!checking() && chosen) this.tiles.find([chosen.group])
@@ -315,12 +396,111 @@ export default class Agents extends View {
       )
     } else if (!checking()) {
       this.overviewAttention.leave()
+      this.reviewWork.leave()
     }
 
-    this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, flipped, this.cx)
+    this.pruneMarkedSeen(sessions)
+
+    const ready =
+      overviewShown && chosen && bundle && !bundle.loading
+        ? readyToReview(chosen.group.sessions, bundle.issues, this.feed.replies, (s) => this.isMarkedSeen(s))
+        : EMPTY_READY
+
+    const changesMemberOf = (s: VibestSession): ProjectMember | null => {
+      const place = activeProjectMember(chosen?.group, s)
+
+      if (
+        !place ||
+        !hasRepositories(place) ||
+        isDisconnected(state, place.environmentId) ||
+        place.machine === undefined
+      )
+        return null
+
+      return place
+    }
+
+    const activeIssueRef = keptIssue ?? openIssue
+
+    const activeIssue =
+      showingIssues && bundle && activeIssueRef
+        ? (bundle.issues.find((each) => each.issueId === activeIssueRef.issueId) ?? null)
+        : null
+
+    const demand =
+      !checking() && chosen
+        ? pullsDemand({
+            overviewShown,
+            showingIssues,
+            projectKey: nextKey,
+            ready,
+            activeIssue,
+            bundleLoadedAt: bundle?.loadedAt ?? 0,
+          })
+        : null
+
+    const repos =
+      (overviewShown || demand !== null) && member ? githubRepositories(member.project.project.repositories) : []
+
+    const pullMachine =
+      repos.length > 0 && member && !isDisconnected(state, member.environmentId) ? member.machine : undefined
+
+    const ghPlace: GitHubPlace | null =
+      demand !== null && member && pullMachine !== undefined && repos.length > 0
+        ? {
+            on: pullMachine,
+            cwd: member.project.project.directory,
+            owners: sessions
+              .filter((s) => s.session.environmentId === member.environmentId)
+              .map((s) => ({
+                sessionId: s.session.sessionId,
+                directory: s.session.directory,
+                title: s.session.title,
+              })),
+            repositories: repos,
+          }
+        : null
+
+    if (!checking()) {
+      if (overviewShown && chosen) {
+        const shownReady = ready.agents.flatMap((agent) =>
+          this.unfoldedReady.has(sessionKey(agent.session.session))
+            ? [agent.session, ...agent.children.map((child) => child.session)]
+            : [agent.session],
+        )
+
+        this.reviewWork.sync(shownReady, (s) => changesMemberOf(s)?.machine, this.cx)
+      }
+
+      this.reviewPulls.follow(nextKey, demand, ghPlace, this.cx)
+    }
+
+    const onDocFocus = (focused: boolean): void => {
+      setPanelFocus("agents", focused || this.handle.is_focused() || this.library.focused)
+    }
+
+    const openArtifact = (rel: string): void => {
+      const folder = bundle?.info
+
+      if (folder && chosen && member && member.machine !== undefined)
+        showPanelFile(
+          { ...artifactFile(folder, rel, member.machine, fullName(chosen.group)), shownAt: Date.now() },
+          false,
+        )
+    }
+
+    this.library.follow(
+      keptIssue === null && tab === "library" ? bundle?.info?.directory : undefined,
+      member?.machine,
+      flipped,
+      openLibraryDoc,
+      nextKey,
+      this.cx,
+      onDocFocus,
+    )
 
     const theme = themeColors()
-    const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, INLINE_ICON) : null
+    const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, CHROME_ICON) : null
 
     const ui: InspectorUi = {
       tab: this.tab,
@@ -348,18 +528,60 @@ export default class Agents extends View {
       overviewAttention: this.overviewAttention,
       overviewScroll: this.overviewScroll,
       overviewVisible: overviewShown,
+      ready: {
+        ready,
+        knownPulls: this.reviewPulls.rows(nextKey),
+        pullMachine,
+        now: this.now,
+        hovered: this.hoveredReady,
+        unfolded: this.unfoldedReady,
+        workOf: (s) => this.reviewWork.said(s, changesMemberOf(s)?.machine),
+        hasChanges: (s) => changesMemberOf(s) !== null,
+        openChanges: (s) => {
+          const place = changesMemberOf(s)
+
+          if (chosen && place) {
+            showPanelChanges({
+              projectKey: chosen.group.key,
+              environmentId: place.environmentId,
+              projectId: place.project.project.projectId,
+              directory: s.session.directory,
+            })
+          }
+        },
+        hover: (key, cx) => {
+          if (key === this.hoveredReady) return
+          this.hoveredReady = key
+          cx.notify()
+        },
+        toggleHelpers: (key, cx) => {
+          if (!this.unfoldedReady.delete(key)) this.unfoldedReady.add(key)
+          cx.notify()
+        },
+        dismiss: (list, cx) => this.dismissReady(list, cx),
+        openIssue: (issue: VibestIssue) => {
+          if (member) openPanelIssue(member.environmentId, issue)
+        },
+        openArtifact,
+      },
       issueFilter,
       issues: this.issues,
+      openIssue,
+      keptIssue,
+      issuesListShown: listShown(panel, "issues"),
+      openLibraryDoc,
+      libraryListShown: listShown(panel, "library"),
+      onDocFocus,
+      openListIssue: (issue, keep) => {
+        if (member) this.openListItem("issues", issueFile(member.environmentId, issue), keep)
+      },
+      openListDoc: (file, keep) => this.openListItem("library", file, keep),
+      onMouseDown: (e, cx) => this.onMouseDown(e, cx),
       toggleIssuesView: (cx) => {
         updatePanel({ issuesView: panel.issuesView === "board" ? "list" : "board" })
         cx.notify()
       },
       handle: this.handle,
-      focusPanel: (cx) => {
-        this.handle.focus()
-        setPanelFocus("agents", true)
-        cx.notify()
-      },
       onKeyDown: (e, cx) => this.onKeyDown(e, cx),
       width: this.width,
       resize: (width, cx) => {
@@ -376,17 +598,52 @@ export default class Agents extends View {
 
         cx.notify()
       },
-      openArtifact: (rel) => {
-        const folder = bundle?.info
-
-        if (folder && chosen && member && member.machine !== undefined)
-          showPanelFile(
-            { ...artifactFile(folder, rel, member.machine, fullName(chosen.group)), shownAt: Date.now() },
-            true,
-          )
-      },
+      openArtifact,
     }
 
     return inspectorView(theme, chosen, member, bundle, state, this.now, ui)
+  }
+
+  private pruneMarkedSeen(sessions: readonly VibestSession[]): void {
+    if (this.markedSeen.size === 0) return
+
+    const byKey = new Map(sessions.map((s) => [sessionKey(s.session), s]))
+
+    for (const [key, stamp] of this.markedSeen) {
+      const live = byKey.get(key)
+
+      if (!live || sessionNeeds(live) !== "look" || seenStamp(live) !== stamp) this.markedSeen.delete(key)
+    }
+  }
+
+  private isMarkedSeen(session: VibestSession): boolean {
+    return this.markedSeen.get(sessionKey(session.session)) === seenStamp(session)
+  }
+
+  private dismissReady(sessions: readonly VibestSession[], cx: Context): void {
+    for (const s of sessions) {
+      if (sessionNeeds(s) !== "look") continue
+
+      const key = sessionKey(s.session)
+      const stamp = seenStamp(s)
+
+      if (this.markedSeen.get(key) === stamp) continue
+
+      this.markedSeen.set(key, stamp)
+
+      if (s.session.needs !== "look") continue
+
+      this.cx.spawn(async (task) => {
+        try {
+          await markSeen(s.session)
+        } catch {
+          if (this.markedSeen.get(key) === stamp) this.markedSeen.delete(key)
+          notify({ title: "Couldn't mark as seen", level: "error" })
+          task.notify()
+        }
+      })
+    }
+
+    cx.notify()
   }
 }

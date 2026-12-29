@@ -3,13 +3,13 @@ import http from "node:http"
 import { Cause, Effect, Predicate, Queue, Stream } from "effect"
 import { HttpClient, HttpClientError } from "effect/http"
 
-import { encodeBody, buildStreamResponse, requestHeadersRecord } from "./unix-http.ts"
+import { encodeBody, buildStreamResponse, type HttpConnector, requestHeadersRecord } from "./unix-http.ts"
 
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304])
 
 const textEncoder = new TextEncoder()
 
-export const nodeUnixHttpClient = (socketPath: string): HttpClient.HttpClient =>
+export const nodeUnixHttpClient = (address: HttpConnector.Address): HttpClient.HttpClient =>
   HttpClient.make((request, url, signal) =>
     Effect.flatMap(encodeBody(request), (bodyBytes) =>
       Effect.gen(function* () {
@@ -24,7 +24,7 @@ export const nodeUnixHttpClient = (socketPath: string): HttpClient.HttpClient =>
 
             const req = http.request(
               {
-                socketPath,
+                ...(Predicate.isString(address) ? { socketPath: address } : address),
                 method: request.method,
                 path: `${url.pathname}${url.search}`,
                 headers,

@@ -3,28 +3,37 @@
   "events": [
     {
       "t": 0.6,
-      "type": "secondary-click",
+      "type": "tap",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture"
     },
     {
       "t": 1.1,
-      "type": "tap",
-      "key": "tab-menu-put-away"
+      "menu": "palette.open"
     },
     {
       "t": 1.6,
+      "type": "type",
+      "text": "put away"
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 2.6,
       "type": "drag",
       "key": "project-h/idle",
       "to": "project-h/quiet",
       "dur": 0.3
     },
     {
-      "t": 2.4,
+      "t": 3.4,
       "type": "secondary-click",
       "key": "split-row-1"
     },
     {
-      "t": 2.9,
+      "t": 3.9,
       "type": "tap",
       "key": "tab-menu-separate"
     }

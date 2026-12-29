@@ -112,6 +112,7 @@ describe("pull request list", () => {
     ])
     expect(rows[0]).toMatchObject({
       url: pull.url,
+      branch: "fix/cart",
       additions: 13,
       deletions: 5,
       blockers: ["checks", "conflicts", "changes"],

@@ -115,6 +115,8 @@
     "any(.elements[]; .key == \"automation-output-aut_000000000001FixtureFixture\")",
     "any(.elements[]; .key == \"automation-state-aut_000000000001FixtureFixture\")",
     "any(.elements[]; .text == \"Every 5 minutes · UTC\")",
-    "any(.elements[]; .text == \"3 successful runs\")"
+    "any(.elements[]; .text == \"3 successful runs\")",
+    "any(.elements[]; (.text // \"\") | startswith(\"Created \"))",
+    "all(.elements[]; (.text // \"\") | contains(\"aut_\") | not)"
   ]
 }

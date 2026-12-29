@@ -9,12 +9,12 @@
     {
       "t": 0.6,
       "type": "secondary-click",
-      "key": "project-h/focus"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "project-menu-right"
+      "key": "tab-menu-open-right"
     }
   ],
   "expect": [

@@ -56,10 +56,6 @@ enum Following {
 pub enum News {
     /// A commit was made, with this message.
     Committed(String),
-    /// The comments went to the agent.
-    Sent,
-    /// Why they did not.
-    NotSent(String),
     /// The whole of the open file, or why it could not be read.
     Whole(Result<String, String>),
 }
@@ -125,19 +121,24 @@ impl ChangesPage {
             || self.whole.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.asking.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.committing.as_ref().is_some_and(Job::is_ready)
-            || self.comments.sending.as_ref().is_some_and(Job::is_ready)
+            || self.comments.sent_turn != store.review_sent_turn()
             || self.finding.as_ref().is_some_and(Job::is_ready)
             || self.errands_over != store.errands_over()
             || self.asked != wanted(store)
     }
 
     /// Takes what came.
-    pub fn poll(&mut self, store: &Store) -> Vec<News> {
-        self.comments.load(store);
+    pub fn poll(&mut self, store: &mut Store) -> Vec<News> {
         let wanted = wanted(store);
         if self.asked != wanted {
             self.asked.clone_from(&wanted);
             self.locate(store, wanted);
+        }
+        if self.comments.sent_turn != store.review_sent_turn() {
+            self.comments.sent_turn = store.review_sent_turn();
+            if self.following.is_some() {
+                self.refresh(store);
+            }
         }
         if let Some(pull) = self.finding.as_mut().and_then(Job::take) {
             self.finding = None;
@@ -167,7 +168,7 @@ impl ChangesPage {
         {
             if let (Ok(patch), Some(read), Some(open)) = (&patch, &self.read, &self.open) {
                 let patches = HashMap::from([(open.clone(), patch.clone())]);
-                self.comments.forget_seen(read, &patches);
+                self.comments.forget_seen(store, read, &patches);
             }
             self.loading = Some(Loading::Read(patch));
         }
@@ -184,17 +185,6 @@ impl ChangesPage {
             match done {
                 Ok(message) => news.push(News::Committed(message)),
                 Err(why) => self.refused = Some(why),
-            }
-        }
-        if let Some(sent) = self.comments.sending.as_mut().and_then(Job::take) {
-            self.comments.sending = None;
-            self.refresh(store);
-            match sent {
-                Ok((branch, went)) => {
-                    self.comments.change(&branch, |review| review.sent(&went));
-                    news.push(News::Sent);
-                }
-                Err(why) => news.push(News::NotSent(why)),
             }
         }
         if let Some((patch, job)) = &mut self.whole
@@ -315,7 +305,7 @@ impl ChangesPage {
             return;
         };
         let (exec, open, closed) = (store.exec().clone(), self.open.clone(), self.closed);
-        let reviews = self.comments.reviews.clone().unwrap_or_default();
+        let reviews = store.reviews().clone();
         self.following = Some(Following::Reading(store.work().start(async move {
             let start = Instant::now();
             let said = async {
@@ -334,10 +324,10 @@ impl ChangesPage {
         })));
     }
 
-    fn found(&mut self, store: &Store, found: Found) {
+    fn found(&mut self, store: &mut Store, found: Found) {
         match found.said {
             // The person said something about another file while git was asked.
-            Ok((read, patches)) if self.comments.misses(&read, &patches) => {
+            Ok((read, patches)) if self.comments.misses(store, &read, &patches) => {
                 self.follow(store, found.watched);
                 return;
             }
@@ -363,14 +353,14 @@ impl ChangesPage {
         })));
     }
 
-    fn show(&mut self, store: &Store, read: Read, mut patches: Patches) {
+    fn show(&mut self, store: &mut Store, read: Read, mut patches: Patches) {
         let before = self.read.as_ref().map(|before| &before.branch.path);
         if before.is_some_and(|before| *before != read.branch.path) {
             self.refused = None;
         }
         self.open = kept_selection(&read.groups, self.open.as_ref()).filter(|_| !self.closed);
-        self.comments.follow(read.key(), &patches);
-        self.comments.forget_seen(&read, &patches);
+        self.comments.follow(store, read.key(), &patches);
+        self.comments.forget_seen(store, &read, &patches);
         self.read = Some(read);
         match self.open.as_ref().map(|open| patches.remove(open)) {
             Some(Some(patch)) => {

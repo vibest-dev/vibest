@@ -1,7 +1,7 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "answers": {
-    "POST /api/session/ses_000000000018FixtureFixture/stop": {
+    "POST /api/session/ses_000000000017FixtureFixture/stop": {
       "_tag": "SessionNotFoundError",
       "message": "it ended"
     }
@@ -9,17 +9,28 @@
   "events": [
     {
       "t": 0.6,
-      "menu": "panel.toggle"
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
     },
     {
       "t": 1.1,
-      "type": "secondary-click",
-      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
+      "type": "tap",
+      "key": "tab-agents"
     },
     {
       "t": 1.6,
+      "type": "secondary-click",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
+    },
+    {
+      "t": 2.1,
       "type": "tap",
-      "key": "tab-menu-stop"
+      "key": "tab-menu-look"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "peek-stop"
     }
   ],
   "expect": ["any(.elements[]; .text == \"Couldn't stop the session\")", "any(.elements[]; .text == \"it ended\")"]

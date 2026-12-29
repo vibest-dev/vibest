@@ -15,7 +15,9 @@ export type Tokens = ReadonlyMap<string, Token>
 const OPENING = "---\n"
 const MARK = /^(?:ours|(?:ours, )?(?:(follows)(?: (\S+))?|(differs)(?: from (\S+))?: .+))$/
 
+const PHONE = "apps/vibest-mobile/src/type-sizes.ts"
 const DESKTOP = "packages/desktop/crates/ui"
+const LAYOUT_THEMES = "apps/vibest-herdr-app-layout/src/themes"
 const WEBSITE_TOKENS = "apps/website/src/tokens.css"
 
 const GENERATED =
@@ -266,6 +268,17 @@ const themeFile = (all: Tokens, mode: "light" | "dark") => {
   return `${JSON.stringify(theme, null, 2)}\n`
 }
 
+const phoneSizes = (design: string) => {
+  const styles: Readonly<Record<string, Token["fields"]>> = frontMatter(design).toJS().phone
+
+  const lines = Object.entries(styles).map(
+    ([name, { fontSize = "", fontWeight, lineHeight = "" }]) =>
+      `  ${name}: { fontSize: ${Number.parseFloat(fontSize)}, lineHeight: ${Number.parseFloat(lineHeight)}, fontWeight: "${fontWeight}" },\n`,
+  )
+
+  return `export const sizes = {\n${lines.join("")}} as const\n`
+}
+
 const websiteTokens = (all: Tokens) => {
   const dark = Object.fromEntries(
     [...all.values()].flatMap(({ path: [group, of, name, ...rest], text }) =>
@@ -321,10 +334,13 @@ export const render = (design: string) => {
   const all = tokens(design)
 
   return [
+    [PHONE, phoneSizes(design)],
     [`${DESKTOP}/src/tokens.rs`, sizes(all)],
     [`${DESKTOP}/src/palette.rs`, palette(all)],
     [`${DESKTOP}/assets/themes/vibest-light.json`, themeFile(all, "light")],
     [`${DESKTOP}/assets/themes/vibest-dark.json`, themeFile(all, "dark")],
+    [`${LAYOUT_THEMES}/vibest-light.json`, themeFile(all, "light")],
+    [`${LAYOUT_THEMES}/vibest-dark.json`, themeFile(all, "dark")],
     [WEBSITE_TOKENS, websiteTokens(all)],
   ] as const
 }

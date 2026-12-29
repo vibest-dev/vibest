@@ -6,9 +6,11 @@
 use rune::{Cx, El, Tx, col, text};
 use rune_kit::KitCx as _;
 use vibest_client::notes::Notes;
+use vibest_client::prose_files::scope_notes;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_data::{LOADING, NO_PROJECT};
+use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::parts::{empty_state, pane_text};
 use vibest_ui::prose::{markdown, selectable};
 use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_SM};
@@ -53,11 +55,34 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let failed = has_failed.then(|| {
         let failed = text(LOAD_FAILED).font(TEXT_SM).color(tone);
-        col().px(SPACING_4).pt(SPACING_2).child(selectable(failed))
+        col().px(SPACING_4).child(selectable(failed))
     });
-    let words = markdown(app, &format!("notes-{project_id}"), words, &k).build(&k);
-    let page = col().label("Notes").padding(SPACING_4).child(words);
+    let [room_w, room_h] = cx.layout_size("notes-room").unwrap_or([760.0, 640.0]);
+    let md_key = format!("notes-{project_id}");
+    let words = markdown_files::attach(
+        app,
+        markdown(app, &md_key, words, &k),
+        &md_key,
+        words,
+        scope_notes(&app[&STORE]),
+        Layout {
+            text_width: (room_w - 2.0 * SPACING_4).max(160.0),
+            pane_height: room_h,
+            image_key: format!("notes-img-{project_id}"),
+            revision: format!("notes:{project_id}#{}", notes.version()),
+            is_live: false,
+        },
+        &k,
+    )
+    .build(&k);
+    let page = col()
+        .label("Notes")
+        .px(SPACING_4)
+        .pt(SPACING_2)
+        .pb(SPACING_4)
+        .child(words);
     col()
+        .key("notes-room")
         .w_full()
         .grow(1.0)
         .shrink()

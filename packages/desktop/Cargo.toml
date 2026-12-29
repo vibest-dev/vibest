@@ -32,6 +32,7 @@ rune-objc = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d9918
 ] }
 rune-font = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
 rune-core = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false }
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
 anyhow = "1"
 base64 = "0.22"

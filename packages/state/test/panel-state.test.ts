@@ -1,13 +1,21 @@
 import { expect, test } from "vitest"
 
-import type { PanelFile } from "../src/panel-file.ts"
+import { issueFile, type PanelFile } from "../src/panel-file.ts"
 import {
+  clickTab,
   closeItem,
   keepOnly,
+  listBack,
+  listOpen,
+  listShown,
+  normalizePanels,
   openItem,
   panelChild,
   patchPanel,
   projectPanel,
+  replacePanel,
+  selectItem,
+  toggleList,
   visibleFile,
   withPullStates,
 } from "../src/panel-state.ts"
@@ -17,41 +25,49 @@ const a: PanelFile = { path: "/repo/a.md", on: null }
 const b: PanelFile = { path: "/repo/b.md", on: null }
 const c = { path: "/repo/b.md", on: "mini" }
 
-test("a pull request tab shows in the PRs child and closes back to the PR list", () => {
+test("a pull request opens inside the PRs tab and keeps as its own tab on double-click", () => {
   const pull: PanelFile = {
     path: "https://github.com/shop/web/pull/25",
     on: null,
     pull: { number: 25, state: "merged" },
   }
 
-  const panel = openItem(openItem(initial, "prs"), pull)
+  const inList = openItem(initial, pull)
+  expect(inList.active).toBe("prs")
+  expect(panelChild(inList.active)).toBe("prs")
+  expect(listOpen(inList, "prs")).toEqual(pull)
+  expect(inList.files).toEqual([])
+  expect(listOpen(clickTab(inList, "prs", true), "prs")).toBeNull()
 
-  expect(panelChild(panel.active)).toBe("prs")
-  expect(visibleFile(panel)).toBeNull()
-  expect(closeItem(panel, pull).active).toBe("prs")
+  const kept = openItem(inList, pull, true)
+  expect(kept.active).toEqual(pull)
+  expect(listOpen(kept, "prs")).toBeNull()
+  expect(panelChild(kept.active)).toBe("prs")
+  expect(visibleFile(kept)).toBeNull()
+  expect(closeItem(kept, pull).active).toBe("prs")
 })
 
-test("a refresh updates open pull request tabs without changing preview or selection", () => {
+test("a refresh updates pull request states in both the PRs list page and kept tabs", () => {
   const kept: PanelFile = { path: "https://github.com/shop/web/pull/25", on: null, pull: { number: 25, state: "open" } }
 
-  const preview: PanelFile = {
+  const beside: PanelFile = {
     path: "https://github.com/shop/web/pull/26",
     on: null,
     pull: { number: 26, state: "open" },
   }
 
-  const panel = openItem(openItem(openItem(initial, kept), kept, true), preview)
+  const panel = openItem(openItem(initial, kept, true), beside)
 
   const states = new Map([
     [kept.path, "merged" as const],
-    [preview.path, "closed" as const],
+    [beside.path, "closed" as const],
   ])
 
   const next = withPullStates(panel, states)
 
-  expect(next.files.map((f) => f.pull?.state)).toEqual(["merged", "closed"])
-  expect(next.preview?.pull?.state).toBe("closed")
-  expect(next.active).toEqual(next.preview)
+  expect(next.files.map((f) => f.pull?.state)).toEqual(["merged"])
+  expect(listOpen(next, "prs")?.pull?.state).toBe("closed")
+  expect(next.active).toBe("prs")
   expect(withPullStates(next, states)).toBe(next)
 })
 
@@ -103,12 +119,122 @@ test("reopening a linked document refreshes and keeps the existing preview", () 
   expect(openItem(state, b).files).toHaveLength(2)
 })
 
-test("a Library file uses the viewer and returns to the library when closed", () => {
+test("a Library file opens inside Library, hides and shows its list, and keeps as a viewer tab on double-click", () => {
   const file = { ...a, project: { directory: "/repo", label: "Demo" } }
-  const state = openItem(openItem(initial, "library"), file)
-  expect(panelChild(state.active)).toBe("files")
-  const back = closeItem(state, file)
+  const opened = openItem(initial, file)
+  expect(opened.active).toBe("library")
+  expect(panelChild(opened.active)).toBe("agents")
+  expect(listOpen(opened, "library")).toEqual(file)
+  expect(listShown(opened, "library")).toBe(true)
+
+  const hidden = toggleList(opened, "library")
+  expect(listShown(hidden, "library")).toBe(false)
+  expect(listOpen(listBack(hidden, "library"), "library")).toBeNull()
+
+  const kept = openItem(opened, file, true)
+  expect(kept.active).toEqual(file)
+  expect(panelChild(kept.active)).toBe("files")
+  expect(listOpen(kept, "library")).toBeNull()
+  const back = closeItem(kept, file)
   expect(back.active).toBe("library")
   expect(panelChild(back.active)).toBe("agents")
   expect(closeItem(back, "library").active).toBe("issues")
+})
+
+test("an issue opens inside Issues, returns on active tab click, and keeps in agents child on double-click", () => {
+  const file = issueFile("env_1", { issueId: "iss_1", number: 7 })
+  const opened = openItem(initial, file)
+  expect(opened.active).toBe("issues")
+  expect(listOpen(opened, "issues")).toEqual(file)
+  expect(clickTab(opened, "issues", false)).toEqual(opened)
+  expect(listOpen(clickTab(opened, "issues", true), "issues")).toBeNull()
+
+  const kept = openItem(opened, file, true)
+  expect(kept.active).toEqual(file)
+  expect(panelChild(kept.active)).toBe("agents")
+  expect(visibleFile(kept)).toBeNull()
+  expect(closeItem(kept, file).active).toBe("issues")
+})
+
+test("stored preview tabs of issues, PRs, and library documents migrate once on decode", () => {
+  const doc: PanelFile = { path: "/repo/plan.md", on: null, project: { directory: "/repo", label: "Demo" } }
+  const saved = { ...initial, open: ["overview", "agents", "issues"] as const, files: [doc], preview: doc, active: doc }
+  const migrated = projectPanel(normalizePanels({ a: saved }), "a")
+
+  expect(migrated.preview).toBeNull()
+  expect(migrated.files).toEqual([])
+  expect(migrated.active).toBe("library")
+  expect(migrated.open).toContain("library")
+  expect(listOpen(migrated, "library")).toEqual(doc)
+})
+
+test("Back, active tab click, and keeping clear the sole open list item across stored JSON round trips", () => {
+  const items: readonly (readonly ["issues" | "prs" | "library", PanelFile])[] = [
+    ["issues", issueFile("env_1", { issueId: "iss_1", number: 7 })],
+    ["prs", { path: "https://github.com/shop/web/pull/25", on: null, pull: { number: 25, state: "open" } }],
+    ["library", { path: "/repo/plan.md", on: null, project: { directory: "/repo", label: "Demo" } }],
+  ]
+
+  const persist = (panels: Record<string, ReturnType<typeof projectPanel>>) =>
+    normalizePanels(JSON.parse(JSON.stringify(panels)))
+
+  for (const [tab, file] of items) {
+    let panels = persist(replacePanel({}, "a", openItem(projectPanel({}, "a"), file)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toEqual(file)
+
+    panels = persist(replacePanel(panels, "a", listBack(projectPanel(panels, "a"), tab)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+
+    panels = persist(patchPanel(panels, "a", listBack(openItem(projectPanel(panels, "a"), file), tab)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+
+    panels = persist(replacePanel(panels, "a", openItem(projectPanel(panels, "a"), file)))
+    panels = persist(replacePanel(panels, "a", clickTab(projectPanel(panels, "a"), tab, true)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+
+    panels = persist(replacePanel(panels, "a", openItem(projectPanel(panels, "a"), file)))
+    panels = persist(replacePanel(panels, "a", openItem(projectPanel(panels, "a"), file, true)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+    expect(projectPanel(panels, "a").active).toEqual(file)
+  }
+})
+
+test("selecting or closing a kept issue, PR, or library tab keeps its neighbour as a tab without touching the list page", () => {
+  const cases: readonly (readonly ["issues" | "prs" | "library", PanelFile, PanelFile, PanelFile])[] = [
+    [
+      "issues",
+      issueFile("env_1", { issueId: "iss_2", number: 2 }),
+      issueFile("env_1", { issueId: "iss_3", number: 3 }),
+      issueFile("env_1", { issueId: "iss_4", number: 4 }),
+    ],
+    [
+      "prs",
+      { path: "https://github.com/shop/web/pull/2", on: null, pull: { number: 2, state: "open" } },
+      { path: "https://github.com/shop/web/pull/3", on: null, pull: { number: 3, state: "open" } },
+      { path: "https://github.com/shop/web/pull/4", on: null, pull: { number: 4, state: "open" } },
+    ],
+    [
+      "library",
+      { path: "/repo/a.md", on: null, project: { directory: "/repo", label: "Demo" } },
+      { path: "/repo/b.md", on: null, project: { directory: "/repo", label: "Demo" } },
+      { path: "/repo/c.md", on: null, project: { directory: "/repo", label: "Demo" } },
+    ],
+  ]
+
+  for (const [tab, first, second, listed] of cases) {
+    let state = openItem(initial, first, true)
+    state = openItem(state, second, true)
+    state = openItem(state, listed, false)
+    expect(state.active).toBe(tab)
+    expect(listOpen(state, tab)).toEqual(listed)
+
+    const returned = selectItem(state, second)
+    expect(returned.active).toEqual(second)
+    expect(listOpen(returned, tab)).toEqual(listed)
+
+    const closed = closeItem(returned, second)
+    expect(closed.active).toEqual(first)
+    expect(listOpen(closed, tab)).toEqual(listed)
+    expect(closed.files).toEqual([first])
+  }
 })

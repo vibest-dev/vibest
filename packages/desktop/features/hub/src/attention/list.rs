@@ -16,7 +16,7 @@ use vibest_ui::style::{INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SIZE_ICON, SPACI
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use super::{ATTENTION, HEAD_PAD, Known, ROW_GAP, TITLE, agent, is_closed, resolve, sending, waiting_key};
+use super::{ATTENTION, HEAD_PAD, Known, ROW_GAP, TITLE, agent, asks_form, is_closed, resolve, sending, waiting_key};
 
 const ROW_PAD: f32 = SPACING_2;
 
@@ -27,6 +27,7 @@ pub(super) struct RowInfo<'a> {
     pub full_summary: String,
     pub asker: Option<&'a Session>,
     pub project_id: Option<String>,
+    pub has_form: bool,
     pub is_named: bool,
     pub is_away: bool,
     pub is_closed: bool,
@@ -38,7 +39,7 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
     let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
     let is_closed = is_closed(app, &key);
-    let (summary, full_summary, asker, project_id, is_named) = match waiting {
+    let (summary, full_summary, asker, project_id, has_form, is_named) = match waiting {
         Waiting::Item(OpenAsk { ask, group }) => {
             let info = ask.info;
             let full = info.summary.to_string();
@@ -47,6 +48,7 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
                 full,
                 asker(group, info, on),
                 Some(info.project_id.to_string()),
+                asks_form(info),
                 false,
             )
         }
@@ -59,6 +61,7 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
                 full,
                 Some(*session),
                 None,
+                false,
                 asked.names_agent && before.is_none(),
             )
         }
@@ -69,6 +72,7 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
         full_summary,
         asker,
         project_id,
+        has_form,
         is_named,
         is_away,
         is_closed,
@@ -119,7 +123,7 @@ pub(super) fn row_facts(
         .children(info.is_closed.then(|| fact("closed elsewhere")))
 }
 
-/// Dismisses an open attention item. An agent waits until it is answered in its terminal.
+/// Dismisses or resolves an open attention item. An agent waits until it is answered in its terminal.
 pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, is_on: bool, k: &Kit) -> Option<El> {
     let project_id = info
         .project_id
@@ -128,8 +132,12 @@ pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, is_on: bool, k: &Kit
         .clone();
     let key = info.key.clone();
     let name = format!("resolve-{}", key.1);
+    let (glyph, label) = match info.has_form {
+        true => (&icons::X, "Dismiss"),
+        false => (&icons::CHECK, "Resolve"),
+    };
     Some(
-        icon_button(&icons::CHECK, "Resolve", false)
+        icon_button(glyph, label, false)
             .on_press(move |app: &mut App| resolve(app, &key, &project_id, None))
             .build(k)
             .key(name)

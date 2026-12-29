@@ -20,16 +20,14 @@ export const notesBody = (t: Theme, member: ProjectMember | null, bundle: Projec
       .flex_1()
       .min_h(0)
       .when(bundle.loadFailed, (el) =>
-        el.child(
-          readable("notes-failed", LOAD_FAILED).px(PANEL_INSET).pt(PANEL_INSET).text_size(BODY).text_color(t.muted),
-        ),
+        el.child(readable("notes-failed", LOAD_FAILED).px(PANEL_INSET).text_size(BODY).text_color(t.muted)),
       )
       .child(
         button("notes", bundle.notes)
           .role("label")
           .tab_stop(false)
           .size_full()
-          .child(markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground, BODY)),
+          .child(markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground, BODY, 10)),
       )
   }
 

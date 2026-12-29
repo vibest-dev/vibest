@@ -1,0 +1,125 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.4,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 1,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 1.2,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.8,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 2,
+      "type": "secondary-click",
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
+    },
+    {
+      "t": 2.6,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 2.8,
+      "type": "secondary-click",
+      "key": "project-github.com/acme/notebook"
+    },
+    {
+      "t": 3.4,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 3.8,
+      "type": "secondary-click",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 4.4,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 4.8,
+      "type": "tap",
+      "key": "terminal-t1",
+      "button": "secondary"
+    }
+  ],
+  "frames": {
+    "0.8": [
+      "all(.elements[]; .key != \"tab-menu-open-right\" and .key != \"tab-menu-open-below\" and .key != \"tab-menu-put-away\" and .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-stop\")",
+      "[.elements[] | select(.key | IN(\"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-archive\"]"
+    ],
+    "1.6": [
+      "any(.elements[]; .text == \"Open to the right\")",
+      "any(.elements[]; .text == \"Open below\")",
+      "any(.elements[]; .text == \"Rename…\")",
+      "any(.elements[]; .text == \"Pin\")",
+      "any(.elements[]; .text == \"Archive\")",
+      "all(.elements[]; .key != \"tab-menu-put-away\" and .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-stop\")",
+      "[.elements[] | select(.key | IN(\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-archive\"]"
+    ],
+    "2.4": [
+      "any(.elements[]; .text == \"Open to the right\")",
+      "any(.elements[]; .text == \"Open below\")",
+      "any(.elements[]; .text == \"Rename…\")",
+      "any(.elements[]; .text == \"Pin\")",
+      "any(.elements[]; .text == \"Close terminal\")",
+      "all(.elements[]; .key != \"tab-menu-put-away\" and .key != \"tab-menu-archive\")",
+      "[.elements[] | select(.key | IN(\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-close\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-close\"]"
+    ],
+    "3.2": [
+      "any(.elements[]; .text == \"Open to the right\")",
+      "any(.elements[]; .text == \"Open below\")",
+      "any(.elements[]; .text == \"Rename session…\")",
+      "any(.elements[]; .text == \"Pin\")",
+      "any(.elements[]; .text == \"Color\")",
+      "any(.elements[]; .text == \"Open in Finder\")",
+      "any(.elements[]; .text == \"Archive session\")",
+      "any(.elements[]; .text == \"Archive project\")",
+      "all(.elements[]; .key != \"project-menu-new\" and .key != \"project-menu-copy\" and .key != \"tab-menu-put-away\" and .key != \"tab-menu-stop\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-copy-id\")",
+      "[.elements[] | select(.key | IN(\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-finder\", \"tab-menu-archive\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-finder\", \"tab-menu-archive\", \"project-menu-archive\"]"
+    ],
+    "4.2": [
+      "any(.elements[]; .text == \"Start with a task…\")",
+      "any(.elements[]; .text == \"Color\")",
+      "any(.elements[]; .text == \"Open in Finder\")",
+      "any(.elements[]; .text == \"Archive project\")",
+      "all(.elements[]; .key != \"project-menu-copy\" and .key != \"project-menu-right\" and .key != \"project-menu-below\" and .key != \"tab-menu-open-right\" and .key != \"tab-menu-open-below\")",
+      "[.elements[] | select(.key | IN(\"project-menu-new\", \"project-menu-color\", \"project-menu-finder\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"project-menu-new\", \"project-menu-color\", \"project-menu-finder\", \"project-menu-archive\"]"
+    ],
+    "5.2": [
+      "any(.elements[]; .text == \"Copy\")",
+      "any(.elements[]; .text == \"Paste\")",
+      "any(.elements[]; .text == \"Select All\")",
+      "any(.elements[]; .text == \"Find…\")",
+      "any(.elements[]; .text == \"Split right\")",
+      "any(.elements[]; .text == \"Split down\")",
+      "all(.elements[]; .text != \"Rename tab\" and .text != \"Close tab\" and .text != \"Zoom pane\" and .text != \"Send right-clicks to app\" and .text != \"Use this menu again\")",
+      "[.elements[] | select(.key | IN(\"terminal.copy\", \"terminal.paste\", \"terminal.select-all\", \"terminal.find\", \"pane.split-right\", \"pane.split-down\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"terminal.copy\", \"terminal.paste\", \"terminal.select-all\", \"terminal.find\", \"pane.split-right\", \"pane.split-down\"]"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .text == \"Copy\")",
+    "any(.elements[]; .text == \"Paste\")",
+    "any(.elements[]; .text == \"Select All\")",
+    "any(.elements[]; .text == \"Find…\")",
+    "any(.elements[]; .text == \"Split right\")",
+    "any(.elements[]; .text == \"Split down\")",
+    "all(.elements[]; .text != \"Rename tab\" and .text != \"Close tab\" and .text != \"Zoom pane\" and .text != \"Send right-clicks to app\" and .text != \"Use this menu again\")",
+    "[.elements[] | select(.key | IN(\"terminal.copy\", \"terminal.paste\", \"terminal.select-all\", \"terminal.find\", \"pane.split-right\", \"pane.split-down\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"terminal.copy\", \"terminal.paste\", \"terminal.select-all\", \"terminal.find\", \"pane.split-right\", \"pane.split-down\"]"
+  ]
+}

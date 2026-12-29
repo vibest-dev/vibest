@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod comments;
 mod contents;
 mod empty;
 mod find;
@@ -14,6 +15,9 @@ mod path;
 mod preview;
 mod tree;
 
+use std::collections::HashMap;
+use std::ops::Range;
+
 use rune::{Color, Cx, El, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
@@ -22,9 +26,11 @@ use vibest_client::panel_pages::{Frame, PageId, Pages};
 use vibest_client::preview::{Content, Preview};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
+use vibest_state::comments::Place;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
+use vibest_ui::comments::CommentBox;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
@@ -47,6 +53,11 @@ pub(crate) struct Files {
     arriving: Option<Arriving>,
     menu: MenuState,
     menu_of: Option<MenuOf>,
+    comments: CommentBox,
+    places: HashMap<u64, Place>,
+    data_version: u64,
+    selection: Option<comments::SavedSelection>,
+    suppressed_selection: Option<(String, Range<usize>)>,
     tree_width: ListWidth,
     tree_alone: bool,
 }
@@ -67,6 +78,9 @@ impl Frame<Sheet> for Files {
         self.page.put(page);
         self.preview = shown;
         self.tree_alone = false;
+        self.data_version += 1;
+        self.selection = None;
+        self.suppressed_selection = None;
     }
 }
 
@@ -77,9 +91,10 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
-        .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_code))
+        .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
-        .layer(Layer::Menu, path::menu);
+        .layer(Layer::Menu, path::menu)
+        .layer(Layer::Menu, comments::agents);
 }
 
 /// Lets the page follow the store. What is on screen follows the page.
@@ -98,6 +113,11 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     files.preview.follow(&page, arrived.and_then(|arrived| arrived.image));
     files.tree.follow(&page);
     files.page = page;
+    if is_behind {
+        files.data_version += 1;
+        files.selection = None;
+        comments::sync(app, id);
+    }
     said
 }
 
@@ -133,6 +153,12 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         changed |= decode(app, id);
         if app[&PAGE].shown(id).is_none() {
+            CommentBox::flush_in(
+                app,
+                &STORE,
+                move |app| &app[&PAGE][id].comments,
+                move |app| &mut app[&PAGE][id].comments,
+            );
             continue;
         }
         if let Some(file) = app[&PAGE][id].page.file().cloned()
@@ -142,6 +168,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             app[&PAGE][id].preview.mark(lines);
         }
         changed |= preview::poll(app, id, tx);
+        changed |= comments::poll(app, id, tx);
     }
     changed
 }
