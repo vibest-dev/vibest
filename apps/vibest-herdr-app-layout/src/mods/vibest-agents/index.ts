@@ -1,20 +1,30 @@
 import { EARLIER_PAGE, endedAgentsUnder } from "@vibest/state/earlier"
+import { githubRepositories } from "@vibest/state/github-pull"
 import { isNarrowed } from "@vibest/state/issues"
 import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
-import { openIssueCount, projectRows } from "@vibest/state/project-focus"
+import { openIssueCount, projectRows, type VibestIssue } from "@vibest/state/project-focus"
 import { fullName, hasRepositories, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
-import { sameSession, sessionKey, type SessionRef } from "@vibest/state/vibest-model"
+import { EMPTY_READY, readyToReview, reviewPullsKey, seenStamp, sessionNeeds } from "@vibest/state/review"
+import {
+  isDisconnected,
+  sameSession,
+  sessionKey,
+  type SessionRef,
+  type VibestSession,
+} from "@vibest/state/vibest-model"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
-import { checking, nextCommand, notify, panes, settings, terminals } from "herdr"
+import { checking, exec, nextCommand, notify, panes, settings, terminals } from "herdr"
 
-import { readWorkContext } from "../../shared/git-read.ts"
+import { readReviewWork, readWorkContext } from "../../shared/git-read.ts"
+import type { GitHubPlace } from "../../shared/github.ts"
 import { INLINE_ICON } from "../../shared/icon-button.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
+  openPanelIssue,
   panelShownAt,
   panelShows,
   readPanel,
@@ -27,7 +37,13 @@ import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { launch, projectSnapshot, projectStoppedSessions, SharedVibestState } from "../../shared/vibest-source.ts"
+import {
+  launch,
+  markSeen,
+  projectSnapshot,
+  projectStoppedSessions,
+  SharedVibestState,
+} from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { WorkContextState } from "./context.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
@@ -35,6 +51,8 @@ import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
 import { OverviewAttention } from "./overview-attention.ts"
 import { ProjectReads } from "./project-reads.ts"
+import { githubPullReader, ReviewPulls } from "./review-pulls.ts"
+import { ReviewWork } from "./review-work.ts"
 import { inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
@@ -64,6 +82,11 @@ export default class Agents extends View {
   earlierShown: number
   earlierTop: string | null
   openingEarlier: SessionRef | null
+  reviewWork: ReviewWork
+  reviewPulls: ReviewPulls
+  markedSeen: Map<string, string>
+  unfoldedReady: Set<string>
+  hoveredReady: string | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -92,6 +115,11 @@ export default class Agents extends View {
     this.earlierShown = 0
     this.earlierTop = null
     this.openingEarlier = null
+    this.reviewWork = new ReviewWork(readReviewWork)
+    this.reviewPulls = new ReviewPulls(githubPullReader(exec))
+    this.markedSeen = new Map()
+    this.unfoldedReady = new Set()
+    this.hoveredReady = null
 
     if (checking()) return
 
@@ -315,6 +343,56 @@ export default class Agents extends View {
       )
     } else if (!checking()) {
       this.overviewAttention.leave()
+      this.reviewWork.leave()
+      this.reviewPulls.leave(nextKey)
+    }
+
+    this.pruneMarkedSeen(sessions)
+
+    const ready =
+      chosen && bundle && !bundle.loading
+        ? readyToReview(chosen.group.sessions, bundle.issues, this.feed.replies, (s) => this.isMarkedSeen(s))
+        : EMPTY_READY
+
+    const memberOf = (s: VibestSession): ProjectMember | undefined =>
+      chosen?.group.members.find((each) => each.environmentId === s.session.environmentId)
+
+    const machineOf = (s: VibestSession): string | null | undefined => {
+      const place = memberOf(s)
+
+      return place && !isDisconnected(state, place.environmentId) ? place.machine : undefined
+    }
+
+    const repos = member ? githubRepositories(member.project.project.repositories) : []
+
+    const pullMachine =
+      repos.length > 0 && member && !isDisconnected(state, member.environmentId) ? member.machine : undefined
+
+    const ghPlace: GitHubPlace | null =
+      member && pullMachine !== undefined && repos.length > 0
+        ? {
+            on: pullMachine,
+            cwd: member.project.project.directory,
+            owners: sessions
+              .filter((s) => s.session.environmentId === member.environmentId)
+              .map((s) => ({
+                sessionId: s.session.sessionId,
+                directory: s.session.directory,
+                title: s.session.title,
+              })),
+            repositories: repos,
+          }
+        : null
+
+    if (!checking() && overviewShown && chosen) {
+      const shownReady = ready.agents.flatMap((agent) =>
+        this.unfoldedReady.has(sessionKey(agent.session.session))
+          ? [agent.session, ...agent.children.map((child) => child.session)]
+          : [agent.session],
+      )
+
+      this.reviewWork.sync(shownReady, machineOf, this.cx)
+      this.reviewPulls.syncOnce(nextKey, reviewPullsKey(chosen.group.key, ready), ghPlace, this.cx)
     }
 
     this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, flipped, this.cx)
@@ -348,6 +426,42 @@ export default class Agents extends View {
       overviewAttention: this.overviewAttention,
       overviewScroll: this.overviewScroll,
       overviewVisible: overviewShown,
+      ready: {
+        ready,
+        knownPulls: this.reviewPulls.rows(nextKey),
+        pullMachine,
+        now: this.now,
+        hovered: this.hoveredReady,
+        unfolded: this.unfoldedReady,
+        workOf: (s) => this.reviewWork.said(s, machineOf(s)),
+        hasChanges: (s) => {
+          const place = memberOf(s)
+
+          return Boolean(place && hasRepositories(place) && machineOf(s) !== undefined)
+        },
+        hover: (key, cx) => {
+          if (key === this.hoveredReady) return
+          this.hoveredReady = key
+          cx.notify()
+        },
+        toggleHelpers: (key, cx) => {
+          if (!this.unfoldedReady.delete(key)) this.unfoldedReady.add(key)
+          cx.notify()
+        },
+        dismiss: (list, cx) => this.dismissReady(list, cx),
+        openIssue: (issue: VibestIssue) => {
+          if (member) openPanelIssue(member.environmentId, issue)
+        },
+        openArtifact: (rel) => {
+          const folder = bundle?.info
+
+          if (folder && chosen && member && member.machine !== undefined)
+            showPanelFile(
+              { ...artifactFile(folder, rel, member.machine, fullName(chosen.group)), shownAt: Date.now() },
+              false,
+            )
+        },
+      },
       issueFilter,
       issues: this.issues,
       toggleIssuesView: (cx) => {
@@ -382,11 +496,54 @@ export default class Agents extends View {
         if (folder && chosen && member && member.machine !== undefined)
           showPanelFile(
             { ...artifactFile(folder, rel, member.machine, fullName(chosen.group)), shownAt: Date.now() },
-            true,
+            false,
           )
       },
     }
 
     return inspectorView(theme, chosen, member, bundle, state, this.now, ui)
+  }
+
+  private pruneMarkedSeen(sessions: readonly VibestSession[]): void {
+    if (this.markedSeen.size === 0) return
+
+    const byKey = new Map(sessions.map((s) => [sessionKey(s.session), s]))
+
+    for (const [key, stamp] of this.markedSeen) {
+      const live = byKey.get(key)
+
+      if (!live || sessionNeeds(live) !== "look" || seenStamp(live) !== stamp) this.markedSeen.delete(key)
+    }
+  }
+
+  private isMarkedSeen(session: VibestSession): boolean {
+    return this.markedSeen.get(sessionKey(session.session)) === seenStamp(session)
+  }
+
+  private dismissReady(sessions: readonly VibestSession[], cx: Context): void {
+    for (const s of sessions) {
+      if (sessionNeeds(s) !== "look") continue
+
+      const key = sessionKey(s.session)
+      const stamp = seenStamp(s)
+
+      if (this.markedSeen.get(key) === stamp) continue
+
+      this.markedSeen.set(key, stamp)
+
+      if (s.session.needs !== "look") continue
+
+      this.cx.spawn(async (task) => {
+        try {
+          await markSeen(s.session)
+        } catch {
+          if (this.markedSeen.get(key) === stamp) this.markedSeen.delete(key)
+          notify({ title: "Couldn't mark as seen", level: "error" })
+          task.notify()
+        }
+      })
+    }
+
+    cx.notify()
   }
 }

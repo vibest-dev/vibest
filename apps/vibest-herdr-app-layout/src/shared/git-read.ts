@@ -1,4 +1,4 @@
-import { changeTotals, parseStatus, type WorkContext } from "@vibest/state/branch"
+import { type ChangeTotals, changeTotals, parseStatus, type WorkContext } from "@vibest/state/branch"
 import { type ChangedFile, changedFiles, lineCounts, type Untracked } from "@vibest/state/changed-files"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { exec } from "herdr"
@@ -61,4 +61,36 @@ export const readWorkContext = async (cwd: string, on: string | null): Promise<W
     base === null ? 0 : Number(await git(cwd, on, ["rev-list", "--count", `${base}..HEAD`, "--"]).catch(() => "0"))
 
   return { ...parseStatus(status), ...changeTotals(changed), base, commits: commits || 0 }
+}
+
+export interface ReviewWorkSummary {
+  readonly branch: string | null
+  readonly base: string | null
+  readonly totals: ChangeTotals
+}
+
+export const readReviewWork = async (cwd: string, on: string | null): Promise<ReviewWorkSummary> => {
+  const [statusRaw, refs] = await Promise.all([
+    git(cwd, on, ["status", "--porcelain=v2", "--branch"]),
+    git(cwd, on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
+  ])
+
+  const status = parseStatus(statusRaw)
+  const base = compareBase(refs)
+  let against = "HEAD"
+
+  if (base !== null) {
+    const merged = await git(cwd, on, ["merge-base", base, "HEAD"]).catch(() => "")
+    const from = merged.trim()
+
+    if (from !== "") {
+      const count = Number(await git(cwd, on, ["rev-list", "--count", `${from}..HEAD`, "--"]).catch(() => "0"))
+
+      if (count > 0) against = from
+    }
+  }
+
+  const files = await readChanged(cwd, on, [against], true).catch((): ChangedFile[] => [])
+
+  return { branch: status.branch, base, totals: changeTotals(files) }
 }

@@ -11,6 +11,7 @@ import type { WorkContextState } from "./context.ts"
 import type { IssueState } from "./issue-state.ts"
 import type { Library } from "./library.ts"
 import type { OverviewAttention } from "./overview-attention.ts"
+import type { ReadyUi } from "./ready-panel.ts"
 
 export type ListedSession = VibestSession["session"]
 
@@ -30,6 +31,7 @@ export interface InspectorUi {
   readonly overviewAttention: OverviewAttention
   readonly overviewScroll: ScrollHandle
   readonly overviewVisible: boolean
+  readonly ready: ReadyUi
   readonly now: number
   readonly issueFilter: IssueFilter
   readonly issues: IssueState

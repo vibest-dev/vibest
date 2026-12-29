@@ -1,14 +1,17 @@
 import { githubPull } from "@vibest/state/github-pull"
-import type { PanelFile } from "@vibest/state/panel-file"
+import { issueFile, type ListTab, type PanelFile } from "@vibest/state/panel-file"
 import {
+  clickTab,
   closeItem,
   isInspectorTab,
   keepOnly,
+  listBack,
   openItem,
   type PanelItem,
   type PanelState,
   patchPanel,
   projectPanel,
+  toggleList,
 } from "@vibest/state/panel-state"
 import type { PanelTab } from "@vibest/state/panel-tabs"
 import { run, setShared, shared, window } from "herdr"
@@ -72,7 +75,47 @@ const showItem = (item: PanelItem, keep = false, key?: string): void => {
 }
 
 export const showPanelTab = (tab: PanelTab): void => showItem(tab)
-export const showPanelFile = (file: PanelFile, keep = false): void => showItem(file, keep)
+
+export const clickPanelTab = (tab: PanelTab, visible = true): void => {
+  if (isInspectorTab(tab)) setShared(SIGNAL.panelShownAt, String(Date.now()))
+  updatePanel(clickTab(readPanel(), tab, visible))
+
+  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
+}
+
+export const listBackPanel = (tab: ListTab, key?: string): void => updatePanel(listBack(readPanel(key), tab), key)
+
+export const toggleListPanel = (tab: ListTab, key?: string): void => updatePanel(toggleList(readPanel(key), tab), key)
+
+export const showPanelFile = (file: PanelFile, keep = false, key?: string): void => showItem(file, keep, key)
+
+export const showPanelChanges = (folder?: string): void => {
+  if (folder) setShared(SIGNAL.changesFolder, folder)
+  showItem("changes")
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+}
+
+export const takeChangesFolder = (): string | null => {
+  const folder = shared(SIGNAL.changesFolder)
+
+  if (!folder) return null
+
+  setShared(SIGNAL.changesFolder, null)
+
+  return String(folder)
+}
+
+export const openPanelIssue = (
+  environmentId: string,
+  issue: { readonly issueId: string; readonly number: number },
+  keep = false,
+  key?: string,
+): void => {
+  showItem(issueFile(environmentId, issue), keep, key)
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+}
 
 export const showPanelIssue = (issueId: string, key?: string): void => {
   setShared(SIGNAL.panelIssue, issueId)

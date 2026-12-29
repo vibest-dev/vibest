@@ -39,7 +39,7 @@ import { git, READ, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { LATE_MS } from "../../shared/page-turn.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
+import { panelShows, readPanel, showPanelPull, takeChangesFolder, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
@@ -739,7 +739,12 @@ export default class Changes extends View {
 
   render(): Element {
     if (!checking()) {
-      this.follow(worktreePlace(this.feed.state))
+      const place = worktreePlace(this.feed.state)
+      const requested = place !== null && panelShows(CHILD) ? takeChangesFolder() : null
+
+      if (requested !== null && place !== null) this.picks.set(place.project, requested)
+
+      this.follow(place)
       setPanelFocus(CHILD, this.rowList.focused || this.writing)
 
       if (this.errands.someEnded(this.feed.state)) this.readAgain()
