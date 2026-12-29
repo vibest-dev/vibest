@@ -172,7 +172,7 @@ shortest.
   its fixture: what git, gh and other programs write, what vibestd answers to a call, the events that a call brings, the
   terminals that herdr-core lists, and what the program in the terminal of an address wrote. An answer of herdr-core stands
   in `answers` too: `"terminal.run": { "afterMs": 500, "result": {} }`. `{ "answers": {} }` in place of an event has the
-  call change what is answered from then on.
+  call change what is answered from then on. What comes `after` `vibest upgrade` is what the updated vibestd answers.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - `restart` in a script holds the `events` after the client was quit and opened again with what it kept. `expect` is asked

@@ -361,10 +361,7 @@ async fn tells_whether_the_app_or_vibest_is_too_old_from_protocol_numbers() {
     let (mut snapshots, wake) = follow(&vibestd, NEVER);
     until(&mut snapshots, |s| s.problem == Some(Problem::AppTooOld)).await;
     wake.notify_one();
-    until(&mut snapshots, |s| {
-        s.problem == Some(Problem::VibestTooOld { can_update: false })
-    })
-    .await;
+    until(&mut snapshots, |s| s.problem == Some(Problem::VibestTooOld)).await;
     wake.notify_one();
     let refused = until(&mut snapshots, |s| matches!(s.problem, Some(Problem::Refused { .. }))).await;
     assert_eq!(

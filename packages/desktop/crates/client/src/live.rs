@@ -14,8 +14,7 @@ use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use vibest_api::types::{
-    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, HarnessInfo, IssueInfo, ServerInfo,
-    SessionInfo,
+    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, HarnessInfo, IssueInfo, SessionInfo,
 };
 use vibest_api::{Client, Error, Events, ProtocolOlder, Target};
 use vibest_state::Watched;
@@ -27,7 +26,7 @@ use vibest_state::watch::{
     sessions_read, statuses_read, with_inventory,
 };
 
-use crate::bundled::{InstallKind, Probe, VibestHost, can_update_vibest, is_older};
+use crate::bundled::{LocalVibest, Probe, VibestHost, is_older};
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
@@ -47,9 +46,8 @@ pub enum Problem {
     NotRunning,
     /// `ProtocolRejected` with the app's protocol lower than vibestd's.
     AppTooOld,
-    /// Local Vibest is older than the app (either `ProtocolRejected` or a lower version while connected).
-    /// `can_update` is true only when it was installed by `install.sh` and this app carries a bundle.
-    VibestTooOld { can_update: bool },
+    /// `ProtocolRejected` with vibestd's protocol lower than the app's.
+    VibestTooOld,
     /// vibestd refused the call for another reason.
     Refused { message: String, action: Option<String> },
 }
@@ -64,6 +62,8 @@ pub struct Snapshot {
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
     pub problem: Option<Problem>,
+    /// Vibest on this computer is older than the app. They may still understand each other: then `problem` says nothing.
+    pub is_vibest_older: bool,
 }
 
 impl Snapshot {
@@ -84,6 +84,7 @@ impl Default for Snapshot {
             issues: HashMap::new(),
             automations: HashMap::new(),
             problem: None,
+            is_vibest_older: false,
         }
     }
 }
@@ -113,7 +114,7 @@ fn problem_of(error: &Error) -> Option<Problem> {
         Error::Api {
             protocol_older: Some(ProtocolOlder::Server),
             ..
-        } => Some(Problem::VibestTooOld { can_update: false }),
+        } => Some(Problem::VibestTooOld),
         Error::Api { message, action, .. } => Some(Problem::Refused {
             message: message.clone(),
             action: action.clone(),
@@ -345,7 +346,7 @@ impl Live {
                     Duration::ZERO
                 }
                 Err(error) => {
-                    self.snapshot.problem = self.classify_problem(&error).await;
+                    self.refused(&error);
                     Duration::ZERO
                 }
             };
@@ -359,28 +360,27 @@ impl Live {
         }
     }
 
-    /// Handles a connection failure on startup: installs bundled Vibest silently when absent, or offers Update when an
-    /// `install.sh` copy is older than the bundle. Returns `true` when first-start setup succeeded and the loop should
-    /// reconnect at once.
+    /// Handles a connection failure on startup: installs bundled Vibest silently when absent, or tells when the one that
+    /// is there is older than the app. Returns `true` when first-start setup succeeded and the loop should reconnect at
+    /// once.
     async fn handle_not_running(&mut self) -> bool {
         let Some(host) = self.host.clone() else {
             self.snapshot.problem = Some(Problem::NotRunning);
             return false;
         };
         if self.checked_first_start {
-            if !matches!(self.snapshot.problem, Some(Problem::VibestTooOld { .. })) {
+            if self.snapshot.problem != Some(Problem::VibestTooOld) {
                 self.snapshot.problem = Some(Problem::NotRunning);
             }
             return false;
         }
         self.checked_first_start = true;
-        let bundled = host.bundled_version().map(str::to_string);
         let probe_host = host.clone();
         let installed = tokio::task::spawn_blocking(move || probe_host.probe_installed())
             .await
             .unwrap_or(Probe::Unknown);
-        match (installed, bundled) {
-            (Probe::Missing, Some(_)) => {
+        match installed {
+            Probe::Missing if host.bundled_version().is_some() => {
                 self.snapshot.problem = Some(Problem::SettingUp);
                 self.snapshot.state.note.clear();
                 self.send();
@@ -398,56 +398,37 @@ impl Live {
                     }
                 }
             }
-            (Probe::Installed(local), Some(bundled))
-                if local.kind == InstallKind::InstallSh
-                    && local.version.as_deref().is_some_and(|v| is_older(v, &bundled)) =>
-            {
-                self.snapshot.problem = Some(Problem::VibestTooOld { can_update: true });
-                false
-            }
-            _ => {
+            installed => {
+                self.snapshot.is_vibest_older = matches!(
+                    installed,
+                    Probe::Installed(LocalVibest { version: Some(version), .. }) if is_older(&version, self.app_version())
+                );
                 self.snapshot.problem = Some(Problem::NotRunning);
                 false
             }
         }
     }
 
-    async fn classify_problem(&self, error: &Error) -> Option<Problem> {
-        let problem = problem_of(error)?;
-        if !matches!(problem, Problem::VibestTooOld { .. }) {
-            return Some(problem);
+    /// Takes why vibestd refused.
+    fn refused(&mut self, error: &Error) {
+        self.snapshot.problem = problem_of(error);
+        match self.snapshot.problem {
+            Some(Problem::VibestTooOld) => self.snapshot.is_vibest_older = true,
+            Some(Problem::AppTooOld) => self.snapshot.is_vibest_older = false,
+            _ => {}
         }
-        let can_update = self.can_update_running(None).await;
-        Some(Problem::VibestTooOld { can_update })
+        // Who refuses is installed: when it stops, such as for its update, nothing is set up.
+        self.checked_first_start = true;
     }
 
-    async fn can_update_running(&self, ping: Option<&ServerInfo>) -> bool {
-        let Some(host) = self.host.clone() else {
-            return false;
-        };
-        if host.bundled_version().is_none() {
-            return false;
-        }
-        let command = match ping {
-            Some(ping) => ping.command.clone(),
-            None => self.client.server_ping().await.ok().and_then(|ping| ping.command),
-        };
-        tokio::task::spawn_blocking(move || {
-            let installed = host.probe_installed();
-            can_update_vibest(host.bundled_version(), command.as_deref(), &installed)
-        })
-        .await
-        .unwrap_or(false)
+    fn app_version(&self) -> &str {
+        let bundled = self.host.as_deref().and_then(|host| host.bundled_version());
+        bundled.unwrap_or(vibest_api::APP_VERSION)
     }
 
-    async fn outdated_connected_problem(&self) -> Option<Problem> {
-        let bundled = self.host.as_deref()?.bundled_version()?;
-        let ping = self.client.server_ping().await.ok()?;
-        if !is_older(&ping.version, bundled) {
-            return None;
-        }
-        let can_update = self.can_update_running(Some(&ping)).await;
-        Some(Problem::VibestTooOld { can_update })
+    async fn is_vibestd_older(&self) -> bool {
+        let ping = self.client.server_ping().await;
+        ping.is_ok_and(|ping| is_older(&ping.version, self.app_version()))
     }
 
     async fn follow(&mut self, mut events: Events) {
@@ -475,12 +456,13 @@ impl Live {
                             Ok(inventory) => {
                                 let state = &mut self.snapshot.state;
                                 with_inventory(state, inventory.environment_id.as_str(), &inventory.data);
-                                self.snapshot.problem = self.outdated_connected_problem().await;
+                                self.snapshot.problem = None;
+                                self.snapshot.is_vibest_older = self.is_vibestd_older().await;
                                 self.checked_first_start = true;
                                 ready = true;
                             }
                             Err(error) => {
-                                self.snapshot.problem = self.classify_problem(&error).await;
+                                self.refused(&error);
                                 return;
                             }
                         }

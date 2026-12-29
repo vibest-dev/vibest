@@ -58,6 +58,7 @@ fn scenes() -> &'static [stories::Story] {
     [
         stories::STORIES,
         shell::STORIES,
+        shell::UPDATE_STORIES,
         finder::STORIES,
         vibest_feature_project::STORIES,
         vibest_feature_project::WORKFLOW_STORIES,

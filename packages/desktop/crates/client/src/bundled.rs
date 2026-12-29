@@ -2,10 +2,12 @@
 //!
 //! A published `Vibest.app` carries `Contents/Resources/vibest/` with `install.sh`, `SHA256SUMS`, the platform CLI
 //! archive (`vibest-darwin-arm64.tar.gz`), and `version`. First start runs `install.sh --from` and `vibest server start`
-//! with no network; Update runs `install.sh --from`, `vibest server stop` (leaving running agents in herdr-core), and
-//! `vibest server start` — only when the existing installation came from `install.sh`.
+//! with no network. Update does the same over a Vibest that came from `install.sh`, with a `vibest server stop` in
+//! between (running agents stay in herdr-core). Any other one is updated by `vibest upgrade`, which knows how npm, pnpm
+//! and bun do it: [`update_steps`].
 
 use std::cmp::Ordering;
+use std::ffi::OsString;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -73,6 +75,7 @@ pub const FIND_VIBEST_CMD: &str = r#"/bin/sh -c 'printf "vibest-bin[%s]" "$(comm
 /// What was found about Vibest installed on this Mac.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalVibest {
+    pub binary: PathBuf,
     pub kind: InstallKind,
     pub version: Option<String>,
 }
@@ -94,14 +97,13 @@ pub enum FindBinary {
     Unknown,
 }
 
-/// What clicking Update should do for an `install.sh` installation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UpdatePlan {
-    /// Install the bundled version via `install.sh --from`, then stop and start `vibestd`.
-    InstallAndRestart,
-    /// The installed CLI is already as new as or newer than the bundle: install nothing, only stop and start `vibestd`
-    /// with the installed binary so the running service catches up without downgrading.
-    RestartOnly,
+/// One command of an update.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// A program and its arguments.
+    Program(Vec<OsString>),
+    /// A line for the person's login shell, whose `PATH` has `vibest`, node and the package managers.
+    Shell(String),
 }
 
 /// Host operations for checking, installing, and updating Vibest on this Mac. Injected in tests so unit tests never
@@ -113,14 +115,15 @@ pub trait VibestHost: Send + Sync {
     fn probe_installed(&self) -> Probe;
     /// Installs the bundled CLI via `install.sh --from` and starts `vibestd`.
     fn install_and_start(&self) -> Result<(), String>;
-    /// Updates an `install.sh` installation (or restarts with it when already as new as or newer than the bundle)
-    /// without interrupting running agents.
+    /// Brings Vibest to the version of the app the way it was installed, never to an older one, and restarts `vibestd`
+    /// without interrupting running agents. An error is one short sentence.
     fn update_and_restart(&self) -> Result<(), String>;
 }
 
 /// Real host implementation used by the live desktop client.
 pub struct SystemHost {
     bundled: Option<BundledVibest>,
+    /// Runs a line in the person's login shell and answers all that it wrote as errors.
     shell: fn(&str) -> Result<String, String>,
 }
 
@@ -139,33 +142,13 @@ impl SystemHost {
         parse_find_binary((self.shell)(FIND_VIBEST_CMD), local.as_deref())
     }
 
-    fn probe_with_binary(&self) -> (Probe, Option<PathBuf>) {
-        match self.find_binary() {
-            FindBinary::Found(binary) => {
-                let kind = install_kind_of_path(&binary);
-                let version = probe_binary_version(&binary);
-                (Probe::Installed(LocalVibest { kind, version }), Some(binary))
-            }
-            FindBinary::Missing => (Probe::Missing, None),
-            FindBinary::Unknown => (Probe::Unknown, None),
-        }
-    }
-
-    fn run_install_sh(&self, bundled: &BundledVibest) -> Result<(), String> {
-        let mut command = Command::new("/bin/sh");
-        command
-            .arg(bundled.dir.join("install.sh"))
-            .arg("--from")
-            .arg(&bundled.dir);
-        run_logged(&mut command)
-    }
-
-    fn run_vibest(&self, binary: &Path, args: &[&str]) -> Result<(), String> {
+    fn run(&self, steps: &[Step]) -> Result<(), String> {
         let home = std::env::var("HOME").unwrap_or_default();
         let path = path_with_local_bin(&std::env::var("PATH").unwrap_or_default(), &home);
-        let mut command = Command::new(binary);
-        command.args(args).env("PATH", path);
-        run_logged(&mut command)
+        steps.iter().try_for_each(|step| match step {
+            Step::Program(argv) => run_logged(Command::new(&argv[0]).args(&argv[1..]).env("PATH", &path)),
+            Step::Shell(line) => (self.shell)(line).map(drop),
+        })
     }
 }
 
@@ -175,7 +158,15 @@ impl VibestHost for SystemHost {
     }
 
     fn probe_installed(&self) -> Probe {
-        self.probe_with_binary().0
+        match self.find_binary() {
+            FindBinary::Found(binary) => Probe::Installed(LocalVibest {
+                kind: install_kind_of_path(&binary),
+                version: probe_binary_version(&binary),
+                binary,
+            }),
+            FindBinary::Missing => Probe::Missing,
+            FindBinary::Unknown => Probe::Unknown,
+        }
     }
 
     fn install_and_start(&self) -> Result<(), String> {
@@ -183,34 +174,79 @@ impl VibestHost for SystemHost {
             .bundled
             .as_ref()
             .ok_or_else(|| "This app does not carry a bundled Vibest.".to_string())?;
-        self.run_install_sh(bundled)?;
-        let bin = self.local_bin()?;
-        self.run_vibest(&bin, &["server", "start"])
+        self.run(&[install_step(&bundled.dir), server_step(&self.local_bin()?, "start")])
     }
 
     fn update_and_restart(&self) -> Result<(), String> {
-        let bundled = self
-            .bundled
-            .as_ref()
-            .ok_or_else(|| "This app does not carry a bundled Vibest.".to_string())?;
-        let (probe, binary) = self.probe_with_binary();
-        match plan_update(&bundled.version, &probe)? {
-            UpdatePlan::InstallAndRestart => {
-                self.run_install_sh(bundled)?;
-                let bin = self.local_bin()?;
-                self.run_vibest(&bin, &["server", "stop"])?;
-                self.run_vibest(&bin, &["server", "start"])
-            }
-            UpdatePlan::RestartOnly => {
-                let bin = match binary {
-                    Some(bin) => bin,
-                    None => self.local_bin()?,
-                };
-                self.run_vibest(&bin, &["server", "stop"])?;
-                self.run_vibest(&bin, &["server", "start"])
-            }
-        }
+        let steps = update_steps(self.bundled.as_ref(), &self.probe_installed(), &self.local_bin()?);
+        self.run(&steps).map_err(|said| short_reason(&said))
     }
+}
+
+fn install_step(bundle: &Path) -> Step {
+    let script = bundle.join("install.sh");
+    Step::Program(vec!["/bin/sh".into(), script.into(), "--from".into(), bundle.into()])
+}
+
+fn server_step(vibest: &Path, verb: &str) -> Step {
+    Step::Program(vec![vibest.into(), "server".into(), verb.into()])
+}
+
+/// What Update runs, one after the other. A Vibest of `install.sh` gets the one in the bundle, unless it is as new
+/// already and only `vibestd` is behind. Every other one, and that of an app without a bundle, is updated by
+/// `vibest upgrade`: it finds the installer that owns it, installs nothing older, and with no terminal to ask on leaves
+/// the agents as they are. It does not start a `vibestd` that was stopped.
+pub fn update_steps(bundled: Option<&BundledVibest>, installed: &Probe, local_bin: &Path) -> Vec<Step> {
+    if let Some(bundled) = bundled
+        && let Probe::Installed(LocalVibest {
+            binary,
+            kind: InstallKind::InstallSh,
+            version: Some(version),
+        }) = installed
+    {
+        return match is_older(version, &bundled.version) {
+            true => vec![
+                install_step(&bundled.dir),
+                server_step(local_bin, "stop"),
+                server_step(local_bin, "start"),
+            ],
+            false => vec![server_step(binary, "stop"), server_step(binary, "start")],
+        };
+    }
+    let version = bundled.map_or(vibest_api::APP_VERSION, |bundled| &bundled.version);
+    vec![
+        Step::Shell(format!("vibest upgrade --to {version}")),
+        Step::Shell("vibest server start".into()),
+    ]
+}
+
+/// Why a command failed, in one short sentence out of all that it wrote. `vibest upgrade` puts what npm, pnpm or bun
+/// wrote on lines of its own, of which npm's first ones are only codes and paths.
+pub fn short_reason(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    let tagged = lines.iter().position(|line| line.starts_with("UpgradeFailed: "));
+    let (first, rest) = match tagged {
+        Some(at) => (lines[at], &lines[at + 1..]),
+        None => (lines.last().copied().unwrap_or_default(), &lines[lines.len()..]),
+    };
+    let of_installer = rest
+        .iter()
+        .take_while(|line| !line.starts_with("(exit "))
+        .find_map(|line| {
+            let npm = line.strip_prefix("npm error ").or(line.strip_prefix("npm ERR! "));
+            let says_why = match npm {
+                Some(words) => !["code ", "syscall ", "errno ", "path ", "dest "]
+                    .iter()
+                    .any(|detail| words.starts_with(detail)),
+                None => line.contains("ERR_") || line.to_lowercase().contains("error"),
+            };
+            says_why.then_some(npm.unwrap_or(line))
+        });
+    let line = of_installer.unwrap_or(first);
+    let words = line.split_once(": ").filter(|(tag, _)| !tag.contains(' '));
+    let words = words.map_or(line, |(_, words)| words);
+    let sentence = words.split(". ").next().unwrap_or_default();
+    sentence.trim_end_matches(['.', ':']).to_string()
 }
 
 /// Parses the output of [`FIND_VIBEST_CMD`] and checks the `$HOME/.local/bin/vibest` fallback.
@@ -225,53 +261,6 @@ pub fn parse_find_binary(shell_result: Result<String, String>, local_bin: Option
             None => fallback().map_or(FindBinary::Unknown, FindBinary::Found),
         },
         Err(_) => fallback().map_or(FindBinary::Unknown, FindBinary::Found),
-    }
-}
-
-/// Whether the app may offer the one-click Update button when the running `vibestd` is older than the app.
-/// Checks both the running service command (when reported) and the installed CLI on disk.
-pub fn can_update_vibest(bundled: Option<&str>, running_command: Option<&[String]>, installed: &Probe) -> bool {
-    if bundled.is_none() {
-        return false;
-    }
-    if let Some(argv) = running_command
-        && !argv.is_empty()
-        && install_kind_of_command(argv) != InstallKind::InstallSh
-    {
-        return false;
-    }
-    matches!(
-        installed,
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some(_),
-        })
-    )
-}
-
-/// Decides whether Update should install from the bundle or only restart `vibestd` using the already-installed binary.
-pub fn plan_update(bundled_version: &str, installed: &Probe) -> Result<UpdatePlan, String> {
-    match installed {
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some(installed_version),
-        }) => {
-            if is_older(installed_version, bundled_version) {
-                Ok(UpdatePlan::InstallAndRestart)
-            } else {
-                Ok(UpdatePlan::RestartOnly)
-            }
-        }
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: None,
-        }) => Err("Could not read the version of the installed Vibest.".into()),
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::Other,
-            ..
-        }) => Err("Vibest was not installed by install.sh; run `vibest upgrade` in a terminal.".into()),
-        Probe::Missing => Err("Vibest is not installed; restart the app to set it up.".into()),
-        Probe::Unknown => Err("Could not check the Vibest installation on this Mac.".into()),
     }
 }
 
@@ -291,14 +280,6 @@ pub fn path_with_local_bin(path: &str, home: &str) -> String {
         .ok()
         .and_then(|joined| joined.into_string().ok())
         .unwrap_or_else(|| format!("{path}:{home}/.local/bin"))
-}
-
-/// Classifies a `ServerInfo.command` argv the same way `go/update/method.go` does.
-pub fn install_kind_of_command(command: &[String]) -> InstallKind {
-    if command.len() != 1 {
-        return InstallKind::Other;
-    }
-    install_kind_of_path(Path::new(&command[0]))
 }
 
 /// Classifies a `vibest` binary path (following symlinks when present on disk), matching `go/update/method.go`.
@@ -494,6 +475,11 @@ fn run_logged(command: &mut Command) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    const INSTALL_SH: &str = "/Users/alice/.local/share/vibest/versions/0.0.9/bin/vibest";
+    const NPM: &str = "/opt/homebrew/lib/node_modules/@vibest/cli/bin/vibest";
+    const PNPM: &str = "/Users/alice/Library/pnpm/global/5/.pnpm/@vibest+cli@0.0.9/node_modules/@vibest/cli/bin/vibest";
+    const BUN: &str = "/Users/alice/.bun/install/global/node_modules/@vibest/cli/bin/vibest";
+
     #[test]
     fn compares_semver_versions_including_betas() {
         assert!(is_older("0.0.9", "0.0.10"));
@@ -518,28 +504,11 @@ mod tests {
 
     #[test]
     fn distinguishes_install_sh_from_package_managers_and_dev_checkouts() {
-        assert_eq!(
-            install_kind_of_command(&["/Users/alice/.local/share/vibest/versions/0.0.9/bin/vibest".into()]),
-            InstallKind::InstallSh
-        );
-        assert_eq!(
-            install_kind_of_command(&["/opt/homebrew/lib/node_modules/@vibest/cli/bin/vibest".into()]),
-            InstallKind::Other
-        );
-        assert_eq!(
-            install_kind_of_command(&[
-                "/Users/alice/Library/pnpm/global/5/.pnpm/@vibest+cli@0.0.9/node_modules/@vibest/cli/bin/vibest".into()
-            ]),
-            InstallKind::Other
-        );
-        assert_eq!(
-            install_kind_of_command(&["/Users/alice/.bun/install/global/node_modules/@vibest/cli/bin/vibest".into()]),
-            InstallKind::Other
-        );
-        assert_eq!(
-            install_kind_of_command(&["bun".into(), "/work/vibest/packages/cli/src/index.ts".into()]),
-            InstallKind::Other
-        );
+        let kind = |path: &str| install_kind_of_path(Path::new(path));
+        assert_eq!(kind(INSTALL_SH), InstallKind::InstallSh);
+        for other in [NPM, PNPM, BUN, "/work/vibest/packages/cli/dist/bin/vibest"] {
+            assert_eq!(kind(other), InstallKind::Other, "{other}");
+        }
     }
 
     #[test]
@@ -585,64 +554,100 @@ mod tests {
         );
     }
 
+    fn installed(path: &str, version: &str) -> Probe {
+        Probe::Installed(LocalVibest {
+            binary: path.into(),
+            kind: install_kind_of_path(Path::new(path)),
+            version: parse_semver(version).map(|_| version.into()),
+        })
+    }
+
+    /// What Update runs, a program as one line.
+    fn runs(bundled: Option<&str>, installed: &Probe) -> Vec<String> {
+        let bundled = bundled.map(|version| BundledVibest {
+            dir: "/app/vibest".into(),
+            version: version.into(),
+        });
+        let steps = update_steps(bundled.as_ref(), installed, Path::new("/home/.local/bin/vibest"));
+        let lines = steps.into_iter().map(|step| match step {
+            Step::Program(argv) => argv.join(" ".as_ref()).into_string().unwrap(),
+            Step::Shell(line) => format!("$SHELL: {line}"),
+        });
+        lines.collect()
+    }
+
     #[test]
-    fn update_restarts_without_installing_when_installed_is_as_new_or_newer_than_bundle() {
-        let running_install_sh = vec!["/Users/alice/.local/share/vibest/versions/0.0.9/bin/vibest".into()];
-        let running_npm = vec!["/opt/homebrew/lib/node_modules/@vibest/cli/bin/vibest".into()];
-
-        let installed_newer = Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.11".into()),
-        });
-        assert!(can_update_vibest(
-            Some("0.0.10"),
-            Some(&running_install_sh),
-            &installed_newer
-        ));
-        assert_eq!(plan_update("0.0.10", &installed_newer), Ok(UpdatePlan::RestartOnly));
-
-        let installed_same = Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.10".into()),
-        });
-        assert!(can_update_vibest(
-            Some("0.0.10"),
-            Some(&running_install_sh),
-            &installed_same
-        ));
-        assert_eq!(plan_update("0.0.10", &installed_same), Ok(UpdatePlan::RestartOnly));
-
-        let installed_older = Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.9".into()),
-        });
-        assert!(can_update_vibest(
-            Some("0.0.10"),
-            Some(&running_install_sh),
-            &installed_older
-        ));
+    fn update_puts_the_bundle_over_an_older_vibest_of_install_sh() {
         assert_eq!(
-            plan_update("0.0.10", &installed_older),
-            Ok(UpdatePlan::InstallAndRestart)
+            runs(Some("0.0.10"), &installed(INSTALL_SH, "0.0.9")),
+            [
+                "/bin/sh /app/vibest/install.sh --from /app/vibest",
+                "/home/.local/bin/vibest server stop",
+                "/home/.local/bin/vibest server start",
+            ]
         );
+    }
 
-        // An npm running service or npm installed CLI never offers the install.sh Update button.
-        assert!(!can_update_vibest(Some("0.0.10"), Some(&running_npm), &installed_newer));
-        let installed_npm = Probe::Installed(LocalVibest {
-            kind: InstallKind::Other,
-            version: Some("0.0.11".into()),
-        });
-        assert!(!can_update_vibest(
-            Some("0.0.10"),
-            Some(&running_install_sh),
-            &installed_npm
-        ));
-        assert!(plan_update("0.0.10", &installed_npm).is_err());
-        assert!(!can_update_vibest(
-            Some("0.0.10"),
-            Some(&running_install_sh),
-            &Probe::Unknown
-        ));
+    #[test]
+    fn update_only_restarts_when_the_installed_vibest_is_as_new_as_the_app() {
+        for version in ["0.0.10", "0.0.11"] {
+            let restart = ["stop", "start"].map(|verb| format!("{INSTALL_SH} server {verb}"));
+            assert_eq!(runs(Some("0.0.10"), &installed(INSTALL_SH, version)), restart);
+        }
+    }
+
+    #[test]
+    fn update_leaves_other_installs_and_an_app_without_a_bundle_to_vibest_upgrade() {
+        let upgrade = |version: &str| {
+            [
+                format!("$SHELL: vibest upgrade --to {version}"),
+                "$SHELL: vibest server start".into(),
+            ]
+        };
+        for path in [NPM, PNPM, BUN] {
+            assert_eq!(
+                runs(Some("0.0.10"), &installed(path, "0.0.9")),
+                upgrade("0.0.10"),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            runs(None, &installed(INSTALL_SH, "0.0.1")),
+            upgrade(vibest_api::APP_VERSION)
+        );
+        assert_eq!(runs(Some("0.0.10"), &Probe::Unknown), upgrade("0.0.10"));
+    }
+
+    #[test]
+    fn a_failure_is_told_in_one_sentence() {
+        let upgrade = |wrote: &str| {
+            format!(
+                "zsh: a word of a startup file\nUpgradeFailed: The command npm install -g @vibest/cli@0.0.12 failed:\n{wrote}\n(exit 1)\n. The vibest at {NPM} reports 0.0.11, and vibestd was not stopped. Once that is fixed, run vibest upgrade again\n"
+            )
+        };
+        let npm = "npm error code EACCES\nnpm error syscall mkdir\nnpm error path /usr/local/lib\nnpm error errno -13\nnpm error Error: EACCES: permission denied, mkdir '/usr/local/lib'\nnpm error     at async mkdir";
+        for (said, reason) in [
+            (upgrade(npm), "EACCES: permission denied, mkdir '/usr/local/lib'"),
+            (
+                upgrade("npm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\nnpm error network request to https://registry.npmjs.org/@vibest%2fcli failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org"),
+                "network request to https://registry.npmjs.org/@vibest%2fcli failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org",
+            ),
+            (
+                upgrade("bun add v1.3.4\nerror: @vibest/cli@0.0.12 failed to resolve"),
+                "@vibest/cli@0.0.12 failed to resolve",
+            ),
+            (
+                "UpgradeFailed: The new vibest 0.0.12 cannot take over: it could not be fetched (404 Not Found). Nothing was installed: vibest 0.0.11 stays".into(),
+                "The new vibest 0.0.12 cannot take over: it could not be fetched (404 Not Found)",
+            ),
+            (
+                "vibest: could not replace /home/.local/bin/vibest; it is unchanged\n".into(),
+                "could not replace /home/.local/bin/vibest; it is unchanged",
+            ),
+            (String::new(), ""),
+        ] {
+            assert_eq!(short_reason(&said), reason);
+        }
     }
 
     #[test]
