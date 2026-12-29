@@ -191,4 +191,51 @@ describe("unreachable environment error texts", () => {
       yield* check("")
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
+
+  it.effect("missing session says here and hints --environment on session commands, but not on --resume", () =>
+    Effect.gen(function* () {
+      const { a, asEntry } = yield* twoMachines()
+      const missingId = "ses_deadbeef"
+
+      const wantAction =
+        "Run vibest ls --stopped and use a listed session id; for another computer add --environment <name>."
+
+      const got = yield* Effect.flip(
+        asEntry(a.raw["server.session"]["session.get"]({ params: { sessionId: missingId } })),
+      )
+
+      assert.strictEqual(got._tag, "SessionNotFound")
+      assert.strictEqual(got.message, `No session ${missingId} here`)
+      assert.strictEqual(got.action, wantAction)
+
+      const sent = yield* Effect.flip(
+        asEntry(
+          a.raw["server.session"]["session.send"]({
+            headers: {},
+            params: { sessionId: missingId },
+            payload: { text: "hi" },
+          }),
+        ),
+      )
+
+      assert.strictEqual(sent._tag, "SessionNotFound")
+      assert.strictEqual(sent.message, `No session ${missingId} here`)
+      assert.strictEqual(sent.action, wantAction)
+
+      const resumed = yield* Effect.flip(
+        a.cli(
+          a.raw["server.session"]["session.attach"]({
+            payload: { callerEnv: {}, sessionId: missingId, harnessSession: "continue" },
+          }),
+        ),
+      )
+
+      assert.strictEqual(resumed._tag, "SessionNotFound")
+      assert.strictEqual(
+        resumed.message,
+        `no session ${missingId} in this project; vibest ls --stopped lists its sessions`,
+      )
+      assert.strictEqual(resumed.action, "")
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
 })

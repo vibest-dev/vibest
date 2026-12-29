@@ -470,7 +470,7 @@ describe("vibest run --environment and remote sessions", () => {
       )
 
       assert.strictEqual(missing._tag, "SessionNotFound")
-      assert.strictEqual(missing.message, "no session ses_deadbeef")
+      assert.strictEqual(missing.message, "No session ses_deadbeef here")
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
       yield* until(

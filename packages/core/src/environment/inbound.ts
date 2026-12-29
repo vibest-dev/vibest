@@ -78,7 +78,7 @@ const make = Effect.gen(function* () {
       const id = yield* sessionStore.resolveSession(ref)
       const row = yield* sessionStore.getSession(id)
 
-      if (row === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
+      if (row === undefined) return yield* new SessionNotFound({ sessionId: id, message: `No session ${id} here` })
 
       if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 

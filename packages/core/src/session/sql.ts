@@ -904,6 +904,6 @@ export const requireSession = <A, E, R>(
 ) =>
   Effect.flatMap(store.getSession(id), (session) =>
     session === undefined
-      ? Effect.fail(new SessionNotFound({ sessionId: id, message: `no session ${id}` }))
+      ? Effect.fail(new SessionNotFound({ sessionId: id, message: `No session ${id} here` }))
       : Effect.succeed(session),
   )

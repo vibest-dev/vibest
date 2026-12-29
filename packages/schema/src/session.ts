@@ -329,7 +329,9 @@ export class SessionNotFound extends GuidedError<SessionNotFound>()(
     message: Schema.String,
   },
   404,
-  () => ({ action: "Run `vibest ls --stopped` and use a listed session id." }),
+  () => ({
+    action: "Run vibest ls --stopped and use a listed session id; for another computer add --environment <name>.",
+  }),
 ) {}
 
 export class AmbiguousSession extends GuidedError<AmbiguousSession>()(

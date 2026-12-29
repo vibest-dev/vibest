@@ -71,7 +71,7 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
           message:
             input === "ses" || input === "ses_"
               ? `${input}: a session id (ses_…) or a unique prefix of one`
-              : `no session ${input}`,
+              : `No session ${input} here`,
         })
 
       const rows = yield* sql<{
@@ -81,7 +81,8 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
         Effect.orDie,
       )
 
-      if (rows.length === 0) return yield* new SessionNotFound({ sessionId: input, message: `no session ${input}` })
+      if (rows.length === 0)
+        return yield* new SessionNotFound({ sessionId: input, message: `No session ${input} here` })
 
       if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
 

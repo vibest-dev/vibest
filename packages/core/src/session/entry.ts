@@ -142,6 +142,7 @@ const make = Effect.gen(function* () {
     new SessionNotFound({
       sessionId,
       message: `no session ${sessionId} in this project; vibest ls --stopped lists its sessions`,
+      action: "",
     })
 
   const resumable = (projectId: Project.Id, sessionId: string) =>
@@ -153,6 +154,7 @@ const make = Effect.gen(function* () {
               new SessionNotFound({
                 sessionId,
                 message: `${sessionId} matches more than one session (${e.matches.join(", ")}); give more of its id`,
+                action: "",
               }),
             ),
           SessionNotFound: () => Effect.fail(notInProject(sessionId)),
@@ -169,10 +171,11 @@ const make = Effect.gen(function* () {
         return yield* new SessionNotFound({
           sessionId: id,
           message: `${id} belongs to the project in ${elsewhere ?? row.projectId}; run vibest --resume ${id} there`,
+          action: "",
         })
       }
 
-      if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
+      if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived`, action: "" })
 
       return row
     })

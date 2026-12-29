@@ -134,7 +134,7 @@ func TestASessionIsLookedForHereThenOnTheConnectedComputers(t *testing.T) {
 		t.Errorf("body %s", linked.requests[4].Body)
 	}
 	nowhere := callEndpoint(t, []string{"session", "link", firstSessionID, secondSessionID}, nil, known, missing, missing)
-	if nowhere.out.Code != 1 || !strings.HasPrefix(nowhere.out.Stderr, "SessionNotFound: no session "+firstSessionID+" here or on a connected computer\n") || len(nowhere.requests) != 3 {
+	if nowhere.out.Code != 1 || nowhere.out.Stderr != "SessionNotFound: No session "+firstSessionID+" here or on a connected computer\nNext: Run vibest ls --stopped and use a listed session id.\n" || len(nowhere.requests) != 3 {
 		t.Errorf("%+v", nowhere)
 	}
 }
