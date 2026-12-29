@@ -136,20 +136,25 @@ export interface IssueFilter {
   readonly flipped: ReadonlySet<string>
 }
 
-const issueFold = (
-  status: VibestIssueStatus,
-  empty: boolean,
-  filter: Pick<IssueFilter, "view" | "flipped" | "query">,
-) => {
+export const isNarrowed = ({ query, statuses }: Pick<IssueFilter, "query" | "statuses">): boolean =>
+  query.trim() !== "" || statuses.size > 0
+
+const issueFold = (status: VibestIssueStatus, empty: boolean, filter: IssueFilter) => {
   const key = filter.view === "board" ? "column-" + status : status
-  const folded = empty || (!filter.query.trim() && isClosedIssue(status))
+  const folded = empty || (!isNarrowed(filter) && isClosedIssue(status))
 
   return { key, folded: folded !== filter.flipped.has(key) }
 }
 
 export const revealIssue = (panel: PanelState, status: VibestIssueStatus): string[] => {
   const flipped = new Set(panel.flipped)
-  const { key, folded } = issueFold(status, false, { view: panel.issuesView, query: "", flipped })
+
+  const { key, folded } = issueFold(status, false, {
+    view: panel.issuesView,
+    query: "",
+    statuses: new Set(),
+    flipped,
+  })
 
   if (folded && !flipped.delete(key)) flipped.add(key)
 

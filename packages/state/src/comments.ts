@@ -25,9 +25,15 @@ export interface FileDiff {
   readonly lines: readonly string[]
 }
 
+export interface Seen {
+  readonly file: Selection
+  readonly version: string
+}
+
 export interface Review {
   readonly comments: readonly Comment[]
   readonly writing: { readonly comment: Comment; readonly before: Comment | null } | null
+  readonly seen: readonly Seen[]
 }
 
 export interface Reviewed {
@@ -35,7 +41,7 @@ export interface Reviewed {
   readonly name: string
 }
 
-export const NO_REVIEW: Review = { comments: [], writing: null }
+export const NO_REVIEW: Review = { comments: [], writing: null, seen: [] }
 
 const lineOn = (row: DiffRow | undefined, side: Line["side"]): Line | null => {
   const number = side === "old" ? row?.before : row?.after
@@ -157,13 +163,16 @@ const inOrder = (a: Comment, b: Comment): number => {
   return a.line.number - b.line.number
 }
 
-export const keepWriting = ({ comments, writing }: Review): Review => {
-  if (writing === null) return { comments, writing }
+export const keepWriting = (review: Review): Review => {
+  const { comments, writing } = review
+
+  if (writing === null) return review
 
   const text = writing.comment.text.trim()
   const others = comments.filter((comment) => comment !== writing.before)
 
   return {
+    ...review,
     comments: text === "" ? others : [...others, { ...writing.comment, text }].sort(inOrder),
     writing: null,
   }
@@ -185,4 +194,42 @@ export const cancelWriting = (review: Review): Review => ({ ...review, writing: 
 export const withoutSent = (review: Review, sent: readonly Comment[]): Review => ({
   ...review,
   comments: review.comments.filter((comment) => !sent.includes(comment)),
+})
+
+export const newFileVersion = (hash: string): string => `${"0".repeat(hash.length)}..${hash}`
+
+export const diffVersion = (diff: string): string => {
+  const [above = ""] = diff.split(/^@@/m, 1)
+
+  return /^index ([\da-f]+\.\.[\da-f]+)/m.exec(above)?.[1] ?? above
+}
+
+export const diffVersions = (diff: string, group: GroupKind, paths: readonly string[]): Seen[] =>
+  diff.split(/^(?=diff --git )/m).flatMap((part) => {
+    const path = paths.find((each) => part.startsWith(`diff --git a/${each} b/${each}\n`))
+
+    return path === undefined ? [] : [{ file: { group, path }, version: diffVersion(part) }]
+  })
+
+const isSameFile = (a: Selection, b: Selection): boolean => a.group === b.group && a.path === b.path
+
+export const isSeen = ({ seen }: Review, file: Selection): boolean => seen.some((mark) => isSameFile(mark.file, file))
+
+export const toggleSeen = (review: Review, file: Selection, version: string): Review => ({
+  ...review,
+  seen: isSeen(review, file)
+    ? review.seen.filter((mark) => !isSameFile(mark.file, file))
+    : [...review.seen, { file, version }],
+})
+
+export const followSeen = (review: Review, judged: readonly Seen[], now: readonly Seen[]): Review => ({
+  ...review,
+  seen: review.seen.flatMap((mark) => {
+    if (!judged.includes(mark)) return [mark]
+
+    const same = now.filter(({ file, version }) => file.path === mark.file.path && version === mark.version)
+    const kept = same.find(({ file }) => file.group === mark.file.group) ?? same[0]
+
+    return kept === undefined ? [] : [kept]
+  }),
 })

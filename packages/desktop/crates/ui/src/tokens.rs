@@ -44,6 +44,7 @@ pub const OPACITY_SCRIM: f32 = 0.32;
 pub const OPACITY_TINT_LIGHT: f32 = 0.08;
 pub const OPACITY_TINT_DARK: f32 = 0.16;
 pub const OPACITY_SIDEBAR_ACTIVE_DARK: f32 = 0.12;
+pub const OPACITY_SIDEBAR_HOVER_LIGHT: f32 = 0.67;
 pub const PANE_GAP: f32 = SPACING_1_5;
 pub const PANE_HANDLE: f32 = SPACING_2;
 pub const PANE_ROUNDED: f32 = 12.0;
@@ -145,6 +146,16 @@ pub fn shadow_control() -> Shadow {
         y: 1.0,
         blur: 2.0,
         color: Color::srgba(0x0000000d),
+        ..Shadow::default()
+    }
+}
+
+pub fn shadow_row() -> Shadow {
+    Shadow {
+        x: 0.0,
+        y: 1.0,
+        blur: 4.0,
+        color: Color::srgba(0x0000002e),
         ..Shadow::default()
     }
 }

@@ -51,6 +51,8 @@ const frame = ({ event, body }: Block): WatchFrame => {
 export interface Refusal {
   readonly tag: string
   readonly version: string
+  readonly protocol: number
+  readonly generation: number | null
 }
 
 export class SseResponse {
@@ -98,11 +100,16 @@ export class SseResponse {
 
   refusal(): Refusal {
     try {
-      const { _tag, version } = JSON.parse(text(this.pending))
+      const { _tag, version, protocol, generation } = JSON.parse(text(this.pending))
 
-      return { tag: String(_tag ?? ""), version: String(version ?? "") }
+      return {
+        tag: String(_tag ?? ""),
+        version: String(version ?? ""),
+        protocol: Number(protocol ?? 0),
+        generation: generation === undefined || generation === null ? null : Number(generation),
+      }
     } catch {
-      return { tag: "", version: "" }
+      return { tag: "", version: "", protocol: 0, generation: null }
     }
   }
 }

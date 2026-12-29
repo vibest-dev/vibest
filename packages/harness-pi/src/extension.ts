@@ -250,6 +250,9 @@ const turnReports = Effect.fn("turnReports")(function* (
 
 type TurnReports = Effect.Success<ReturnType<typeof turnReports>>
 
+const isPlaceholderModel = (model: NonNullable<ExtensionContext["model"]>) =>
+  model.provider === "unknown" && model.id === "unknown" && model.api === "unknown"
+
 const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
   const pi = yield* Pi
   const layout = yield* Layout
@@ -257,9 +260,10 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
 
   const factsOf = (ctx: ExtensionContext) =>
     Effect.gen(function* () {
-      const { model } = ctx
+      const model = ctx.model !== undefined && !isPlaceholderModel(ctx.model) ? ctx.model : undefined
       const usage = ctx.getContextUsage()
       const commands = yield* pi.commands
+      const thinkingLevel = ctx.thinkingLevel ?? (yield* pi.thinkingLevel)
 
       const measured = usage?.tokens ?? null
 
@@ -268,7 +272,7 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
           model: {
             providerId: model.provider,
             id: model.id,
-            variant: model.reasoning === true ? (ctx.thinkingLevel ?? null) : null,
+            variant: model.reasoning === true ? thinkingLevel : null,
           },
         }),
         usage: usage === undefined || measured === null ? null : { window: { measured, limit: usage.contextWindow } },

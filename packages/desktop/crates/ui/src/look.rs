@@ -387,10 +387,16 @@ fn kit(p: &Palette) -> Kit {
     k
 }
 
+/// The grey inside a pane. In the light it is not that of the sidebar, which is darker.
+pub fn quiet_ground(is_dark: bool, p: &Palette) -> Color {
+    if is_dark { p.sidebar } else { p.canvas }
+}
+
 fn colors(k: &mut Kit, p: &Palette) {
     let tint = tint(k.dark);
+    let quiet = quiet_ground(k.dark, p);
     let c = &mut k.c;
-    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, p.sidebar, p.background, p.card);
+    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, quiet, p.background, p.card);
     (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.ring);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
     (c.surface_hover, c.surface_raised_hover) = (p.accent, p.accent);

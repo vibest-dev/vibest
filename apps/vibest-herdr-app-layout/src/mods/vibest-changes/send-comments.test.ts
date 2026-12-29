@@ -9,7 +9,7 @@ import {
 } from "@vibest/state/comments"
 import { expect, it } from "vitest"
 
-import { type FileRow, rowLines } from "./rows.ts"
+import { type FileRow, rowText } from "./rows.ts"
 import { sendRefusal } from "./send-comments.ts"
 
 const row: FileRow = {
@@ -17,8 +17,10 @@ const row: FileRow = {
   file: { path: "new.txt", status: "A", add: 1, del: 0, binary: false, fresh: true },
 }
 
+const nothing = () => Promise.resolve("")
+
 const reading = (readFile: () => Promise<string | null>) => async () => [
-  { group: row.kind, lines: await rowLines(row, readFile, () => Promise.resolve("")) },
+  { group: row.kind, lines: (await rowText(row, { file: readFile, hash: nothing, diff: nothing })).lines },
 ]
 
 const sending = async (readFile: () => Promise<string | null>, refuses = false) => {
@@ -31,7 +33,7 @@ const sending = async (readFile: () => Promise<string | null>, refuses = false) 
     if (refuses) throw new Error("409 raw words")
 
     sent.push(message)
-    left = withoutSent({ comments: written, writing: null }, written).comments
+    left = withoutSent({ ...NO_REVIEW, comments: written }, written).comments
   })
 
   return { refused, sent: sent.length, left: left.length }

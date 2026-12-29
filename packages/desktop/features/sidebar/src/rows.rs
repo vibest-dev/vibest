@@ -5,7 +5,7 @@ use super::{
     projects::{open_menu, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Kit, over};
+use rune_kit::Kit;
 use std::rc::Rc;
 use vibest_client::store::sidebar::{Row, Section, item_key, project_key};
 use vibest_client::store::{Page, STORE, Store};
@@ -14,7 +14,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{environment_place, loudest};
 use vibest_state::splits::Item;
-use vibest_ui::parts::{sidebar_row, sidebar_selected, status_word};
+use vibest_ui::parts::{sidebar_row, sidebar_selected, sidebar_selected_ink, status_word};
 use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
@@ -175,14 +175,21 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
     if grouped {
         let top = if first { RADIUS_LG } else { 0. };
         let bottom = if last { RADIUS_LG } else { 0. };
-        frame = frame.corners([top, top, bottom, bottom]).fill(p.accent).border_sides(
+        // In the light a fill would take from the rows in it what tells them apart from their ground.
+        let edge = if k.dark {
+            frame = frame.fill(p.accent);
+            p.border.alpha(OPACITY_TINT_LIGHT)
+        } else {
+            p.border
+        };
+        frame = frame.corners([top, top, bottom, bottom]).border_sides(
             [
                 if first { BORDER_LINE } else { 0. },
                 BORDER_LINE,
                 if last { BORDER_LINE } else { 0. },
                 BORDER_LINE,
             ],
-            p.border.alpha(OPACITY_TINT_LIGHT),
+            edge,
         );
         if !first {
             frame = frame.pl(SPACING_4).pr(INSET);
@@ -207,7 +214,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     let group = store.group_of(&project)?;
     let id = project_key(&project);
     let asked = project.clone();
-    let mut line = sidebar_row(&p)
+    let mut line = sidebar_row(k)
         .key(id.clone())
         .label(group.full_name())
         .child(tile(app, group, SIZE_TILE_SM))
@@ -215,6 +222,13 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     let clicked = project.clone();
     let empty = !framed && alone.is_none() && hidden.is_empty();
     let active = store.group().is_some_and(|g| g.key == project);
+    let without_row = empty && store.sidebar_item().is_none();
+    let is_current = active && (alone.is_some() || without_row || (!framed && store.start().is_some()));
+    let ink = if is_current {
+        sidebar_selected_ink(k)
+    } else {
+        p.foreground
+    };
     let source = if let Some(item @ Item::Row(row)) = alone {
         if let Some(field) = (rows.field)(app, row, k) {
             return Some(line.child(field));
@@ -223,7 +237,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
         let rename = (project.clone(), row.clone());
         let label = store.item_entry(item)?.1.label();
         line = line
-            .child(name(&group.label, &p).grow(1.))
+            .child(name(&group.label, &p).color(ink).grow(1.))
             .label(format!("{} · {label}", group.label))
             .children(status_word(store.item_status(item), &p))
             .on_press(move |app: &mut App| app[&STORE].select_tab(&clicked, &chosen))
@@ -231,7 +245,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
         Moved::Item(item.clone())
     } else if empty {
         line = line
-            .child(name(&group.label, &p).grow(1.))
+            .child(name(&group.label, &p).color(ink).grow(1.))
             .on_press(move |app: &mut App| {
                 if app[&STORE].group_rows(&clicked).is_empty() {
                     app[&STORE].open_start(&clicked, None);
@@ -252,7 +266,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
             .shrink()
             .min_w(0.)
             .gap(INLINE_GAP_TIGHT)
-            .child(name(&group.label, &p))
+            .child(name(&group.label, &p).color(ink))
             .children(
                 group
                     .machine
@@ -267,8 +281,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
             .on_press(move |app: &mut App| toggle(app, &clicked));
         Moved::Project(project.clone())
     };
-    let without_row = empty && store.sidebar_item().is_none();
-    if active && (alone.is_some() || without_row || (!framed && store.start().is_some())) {
+    if is_current {
         line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
     }
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
@@ -319,22 +332,14 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         used.as_ref() == Some(item)
     };
     let why = store.why_still(row);
-    // On this fill `dim` is too faint, and a ring in the colour of a card is a white line.
-    let on_grey = selected && !k.dark;
-    let ink = if why.is_some() && !on_grey {
-        p.dim
-    } else if selected && why.is_none() {
-        p.foreground
-    } else {
-        p.muted_foreground
+    let ink = match (k.dark, why.is_some()) {
+        (true, true) => p.dim,
+        (false, true) => p.muted_foreground,
+        _ if selected => sidebar_selected_ink(k),
+        (true, false) => p.muted_foreground,
+        (false, false) => p.foreground,
     };
-    let ring = if on_grey {
-        over(p.selected, p.sidebar)
-    } else if selected {
-        p.card
-    } else {
-        p.sidebar
-    };
+    let ring = if selected { p.card } else { p.sidebar };
     let (icons, title) = if matches!(kind, Line::Row(Row::Mixed(_))) {
         let projects = store.item_projects(item);
         let names = projects
@@ -376,7 +381,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
             .hover_fill(p.accent)
             .press_fill(p.selected)
     } else {
-        sidebar_row(&p)
+        sidebar_row(k)
     }
     .key(kind.id())
     .child(icons);
