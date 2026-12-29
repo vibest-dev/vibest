@@ -8,9 +8,8 @@ import { useHome } from "../use-home.ts"
 
 export function StartScreen() {
   const router = useRouter()
-  const { state, home, loading } = useHome()
+  const { state, home } = useHome()
   const waiting = waitingIn(home)
-  const calm = state.note === "" && !loading && state.sessions.length > 0 ? "Nothing needs you" : "No agent open"
 
   const facts = [
     { count: home.working.length, says: "working" },
@@ -24,7 +23,7 @@ export function StartScreen() {
       <EmptyState
         icon={waiting === 0 ? ICONS.chats : ICONS.attention}
         text={facts === "" ? undefined : facts}
-        title={waiting === 0 ? calm : needYou(waiting)}
+        title={waiting === 0 ? "No agent open" : needYou(waiting)}
       >
         {state.projects.length === 0 ? null : (
           <Button icon={ICONS.add} onPress={() => router.push(newAgentHref())}>

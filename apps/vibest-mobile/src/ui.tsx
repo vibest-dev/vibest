@@ -21,6 +21,7 @@ import { seenAgo } from "./computer-state.ts"
 import { useComputers } from "./computers.ts"
 import { press, success, tap } from "./haptics.ts"
 import { Icon, type IconName, ICONS } from "./icon.tsx"
+import { useNow } from "./now.ts"
 import { IOS } from "./platform.ts"
 import { CONNECT } from "./routes.ts"
 import type { TypeKind } from "./theme-types.ts"
@@ -223,6 +224,7 @@ function AfterAWhile({ children }: { children: ReactNode }) {
 export function StaleBanner({ environmentId }: { environmentId?: string }) {
   const router = useRouter()
   const { lastAnswer } = useComputers()
+  const now = useNow()
 
   const down = useLive((state) => {
     if (environmentId !== undefined)
@@ -234,7 +236,7 @@ export function StaleBanner({ environmentId }: { environmentId?: string }) {
   if (down === undefined) return null
 
   const seen = lastAnswer(down.environmentId)
-  const old = seen === null ? "" : `Showing what was last seen ${seenAgo(seen, Date.now())}.`
+  const old = seen === null ? "" : `Showing what was last seen ${seenAgo(seen, now)}.`
 
   if (down.status === "connecting")
     return (

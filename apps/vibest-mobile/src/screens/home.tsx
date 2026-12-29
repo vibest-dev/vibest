@@ -13,7 +13,7 @@ import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref, SETTINGS } from "../routes.ts"
 import { useSearch } from "../search.ts"
-import { Button, Callout, EmptyState, MARK_ROW_INSET, Screen, Section, StaleBanner, useSome } from "../ui.tsx"
+import { Button, EmptyState, MARK_ROW_INSET, Screen, Section, StaleBanner, useSome } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 import { AskRow } from "./attention.tsx"
 import { ADD_PROJECT } from "./projects.tsx"
@@ -27,13 +27,12 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
   const rows = (lines: readonly AgentLine[], old = false) =>
     lines.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old={old} />)
 
-  const nothing = state.sessions.length === 0
   const asked = home.needsYou.length + home.loose.length > 0
-  const calm = state.note === "" && !loading && !asked
+  const empty = state.note === "" && !loading && !asked && state.sessions.length === 0
 
   return (
     <>
-      {calm && nothing ? (
+      {empty ? (
         <EmptyState
           icon={ICONS.agents}
           text={
@@ -50,7 +49,6 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
           )}
         </EmptyState>
       ) : null}
-      {calm && !nothing ? <Callout icon={ICONS.answered} title="Nothing needs you" tone="done" /> : null}
       {asked ? (
         <Section inset={MARK_ROW_INSET} title="Needs you">
           {home.loose.map((item) => (

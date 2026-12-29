@@ -4,7 +4,7 @@ import type { Api, LaunchRequest, VibestAutomation } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks, demoAutomations, demoHarnesses } from "@vibest/app-api/demo-data"
 import type { LastSeen } from "@vibest/app-api/fleet"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Banner } from "../src/banner.tsx"
 import { DRAFTS } from "../src/chat/drafts.ts"
@@ -19,6 +19,7 @@ import { NewAgentOnIssue, NewAgentScreen } from "../src/screens/new-agent.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
+import { StaleBanner } from "../src/ui.tsx"
 import { search, went } from "./expo-router.tsx"
 import { mount } from "./harness.tsx"
 
@@ -43,6 +44,7 @@ const inOrder = (names: readonly (string | RegExp)[]) => {
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
 
   const apps = mounted.splice(0)
 
@@ -602,6 +604,17 @@ describe("phone app", () => {
     expect(await screen.findByText("MacBook Pro does not answer. It may be asleep or off.")).toBeTruthy()
     expect(screen.getByText("Last seen 3h ago")).toBeTruthy()
     expect(screen.getByText("notes")).toBeTruthy()
+  })
+
+  it("counts on how long ago a computer that is away was last seen", async () => {
+    const app = open()
+
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] })
+    app.show(<StaleBanner environmentId={DEMO_LAPTOP} />)
+    expect(await screen.findByText("Showing what was last seen 3h ago.")).toBeTruthy()
+
+    act(() => vi.advanceTimersByTime(3_600_000))
+    expect(screen.getByText("Showing what was last seen 4h ago.")).toBeTruthy()
   })
 
   it("reads older messages when the person scrolls up", async () => {
