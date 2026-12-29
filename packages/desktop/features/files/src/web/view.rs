@@ -55,11 +55,12 @@ pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette
         live.page.wear(worn.is_dark, worn.zoom);
         live.worn.replace(Some(worn));
     }
+    // shortcut: Rune rounds the wrong corners of a new view until its size changes, until that is mended there.
+    let short = if live.is_settled { 0.0 } else { 1.0 };
     let page = col()
         .key(id.key("page-host"))
         .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
+        .size(size[0], (size[1] - short).max(0.0))
         .native_view_under(&live.slot);
     // While comments are written, the pointer is the layer's.
     let page = if live.tool.is_some() { page.inert() } else { page };

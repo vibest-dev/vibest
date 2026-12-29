@@ -77,6 +77,8 @@ struct Live {
     worn: RefCell<Option<Worn>>,
     /// It is there, so that where it is scrolled to is where the person left it.
     is_loaded: bool,
+    /// It was there once.
+    is_settled: bool,
     problem: Option<String>,
     /// What a press or a drag on the page draws; None while the page has the pointer.
     tool: Option<Tool>,
@@ -204,6 +206,7 @@ fn follow(app: &mut App, id: Target) -> bool {
             page,
             worn: RefCell::new(None),
             is_loaded: false,
+            is_settled: false,
             problem: None,
             tool: None,
             over: None,
@@ -236,7 +239,7 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
         }
         if live.files.have_changed() {
             live.is_loaded = false;
-            live.page.open(folder_of(&live.file.path).1);
+            live.page.reload();
         }
         let notes = webs.notes.entry(key(&live.file)).or_default();
         for event in live.page.take_events() {
@@ -321,6 +324,7 @@ impl Live {
 
     fn loaded(&mut self, notes: &Notes) {
         self.is_loaded = true;
+        self.is_settled = true;
         self.over = None;
         let marks = notes.marks.iter().filter_map(|mark| {
             let path = &mark.about.as_ref()?.path;
