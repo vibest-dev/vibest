@@ -6,10 +6,11 @@ type Box = ReturnType<typeof div>
 
 const isLightBackground = (t: Theme): boolean => Number.parseInt(t.background.slice(1, 3), 16) > 127
 
-export const SIDEBAR_ROW = 36
+export const SIDEBAR_ROW = 32
+export const SIDEBAR_SUB_ROW = 28
 export const SIDEBAR_RADIUS = 10
 export const SIDEBAR_INSET = 0
-export const SIDEBAR_PAD = 9
+export const SIDEBAR_PAD = 8
 export const SIDEBAR_GAP = 4
 export const SIDEBAR_HEADER = SIDEBAR_ROW
 export const SIDEBAR_CARD_RADIUS = 12

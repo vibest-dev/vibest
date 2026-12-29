@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { chosenColor } from "./src/shared/chosen-color.ts"
 import { findNode, type LayoutNode, RIGHT_PANEL } from "./src/shared/layout-tree.ts"
 import { PANE_CARD, PANE_SPLIT } from "./src/shared/tokens.ts"
 
@@ -43,7 +44,12 @@ it("frames the terminal and right panel like the space card, with a draggable ga
   const layout: LayoutNode = JSON.parse(files["./src/layouts/vibest.json"]!)
   const project = findNode(layout, "project-view")
 
-  expect(layout).toMatchObject(PANE_SPLIT)
+  expect(layout).toMatchObject({ divider: PANE_SPLIT.divider, gap: 0, padding: [0, 4] })
+  expect(findNode(layout, "sidebar")).toMatchObject({ size: { px: 260 }, padding: [0, 2] })
+
+  for (const view of ["project-view", "space-view", "first-view", "hub-view"])
+    expect(findNode(layout, view)).toHaveProperty("padding", [6, 2])
+
   expect(project).toMatchObject(PANE_SPLIT)
   expect(project).not.toHaveProperty("border")
   expect(findNode(project, "workspace-main")).toMatchObject(PANE_CARD)
@@ -76,9 +82,23 @@ it("gives the light theme the darker sidebar chrome and 4.5:1 status tones from 
     canvas: "#fafafa",
     chrome: "#f4f4f4",
     border: "#00000014",
-    blocked: "#ba3e0c",
-    done: "#007650",
+    blocked: "#bb4d00",
+    done: "#007a55",
   })
+})
+
+it("gives a chosen row the colour that Vibest's themes give it", () => {
+  const themes = import.meta.glob(["./src/themes/vibest-{light,dark}.json"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  })
+
+  for (const mode of ["light", "dark"]) {
+    const { colors } = JSON.parse(themes[`./src/themes/vibest-${mode}.json`]!)
+
+    expect(chosenColor("#123456", "#123456", mode === "light")).toBe(colors.selected)
+  }
 })
 
 it("uses only the shared text sizes from DESIGN.md in every view", () => {

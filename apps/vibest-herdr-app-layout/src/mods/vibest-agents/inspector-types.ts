@@ -8,6 +8,7 @@ import type { VibestSession } from "@vibest/state/vibest-model"
 import type { ScrollHandle } from "gpui-base"
 import type { Context, Element, FocusHandle, KeyEvent, MouseButtonEvent } from "gpui-kit"
 
+import type { ChangesTarget } from "../../shared/changes-target.ts"
 import type { WorkContextState } from "./context.ts"
 import type { IssueState } from "./issue-state.ts"
 import type { Library } from "./library.ts"
@@ -24,6 +25,7 @@ export interface InspectorUi {
   toggleEarlier(cx: Context): void
   moreEarlier(cx: Context): void
   openEarlier(session: ListedSession): void
+  changesTargetOf(session: VibestSession): ChangesTarget | null
   readonly library: Library
   readonly work: WorkContextState
   readonly attention: readonly VibestAttention[]
@@ -45,7 +47,8 @@ export interface InspectorUi {
   openListIssue(issue: { readonly issueId: string; readonly number: number }, keep: boolean): void
   openListDoc(file: PanelFile, keep: boolean): void
   onMouseDown(event: MouseButtonEvent, cx: Context): boolean
-  toggleIssuesView(cx: Context): void
+  toggleIssuesView(columns: number, cx: Context): void
+  readonly issueColumns: number
   readonly flipped: ReadonlySet<string>
   readonly handle: FocusHandle
   onKeyDown(e: KeyEvent, cx: Context): void

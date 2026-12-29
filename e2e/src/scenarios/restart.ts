@@ -12,6 +12,7 @@ import {
   fakeAnthropic,
   holdsSlowMessageModel,
   piDir,
+  startsNoQuiet,
   text,
   usageLimitedModel,
 } from "../fake-model.ts"
@@ -90,7 +91,21 @@ export const idleReopenedThenAsked = async (
     120_000,
   )
   expect(continueRows(w, id) === 0, `the idle session ${id} was sent the continue message`)
-  await send(["send", id, "--", ask("woken")])
+  const message = startsNoQuiet(ask("woken"))
+  await send(["send", id, "--", message])
+  await until(
+    `the reopened session ${id} answered its message`,
+    () =>
+      rows(
+        w,
+        `SELECT e.id FROM inbox i
+         JOIN execution e ON e.session_id = i.recipient_session_id AND e.id = i.recipient_execution_id
+         WHERE i.recipient_session_id = ? AND i.sender_type = 'user' AND i.text = ? AND e.outcome = 'completed'`,
+        id,
+        message,
+      ).length > 0,
+    120_000,
+  )
 }
 
 const ensureRuntime = (args: ReadonlyArray<string>): ReadonlyArray<string> => {
@@ -438,7 +453,7 @@ const checks: ReadonlyArray<Check> = [
 
         await w.stopServer()
         await ok(["server", "start"])
-        await w.entry({ cwd: repo, session, processEnv: env })
+        await w.entry({ cwd: repo, session, processEnv: { ...env, PI_CODING_AGENT_DIR: agentDir } })
 
         const id = (
           JSON.parse(

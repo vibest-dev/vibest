@@ -1,21 +1,34 @@
 import type { ChangedFile } from "@vibest/state/changed-files"
 import type { BranchOption, GroupKind } from "@vibest/state/changes"
-import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, type TextareaState, v_flex } from "gpui-base"
+import {
+  Checkbox,
+  h_flex,
+  h_resizable,
+  Popover,
+  resizable_panel,
+  Textarea,
+  type TextareaState,
+  v_flex,
+} from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron, iconPlace } from "../../shared/card.ts"
 import { fileLine, lineCounts } from "../../shared/changed-file.ts"
+import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
 import { type DiffLines, diffView } from "../../shared/diff-view.ts"
-import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import { untilTurned } from "../../shared/page-turn.ts"
 import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
-  CARD_INSET_Y,
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
+  CARD_RADIUS,
+  CLEAR,
   CONTROL_INSET_X,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
@@ -23,14 +36,13 @@ import {
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
-import { type CommentsUi, commentsView, hasComments, textBox } from "./comments-view.ts"
 import { LIST_MIN_W } from "./list-room.ts"
 import type { ChangeRow, DiffPage, FileRow, GroupRow } from "./rows.ts"
 
 const HEADER_H = 36
 const BRANCH_SHRINK = 1000
 const NO_BASE = "No main or origin/main to compare this branch's commits against"
-const FILE_ROW_H = 26
+const FILE_ROW_H = 28
 const REFUSED_MAX_H = 160
 const PICKER_W = 320
 const PICKER_MAX_H = 360
@@ -72,8 +84,11 @@ export interface ChangesUi {
   readonly refresh: (cx: Context) => void
 }
 
-const statusColor = (t: Theme, status: ChangedFile["status"]): Color =>
-  ({ A: t.ansi2, D: t.ansi1, U: t.ansi1, M: t.blocked })[status]
+const statusColor = (t: Theme, status: ChangedFile["status"]): Color => {
+  const red = destructiveColor(t)
+
+  return { A: t.done, D: red, U: red, M: t.muted }[status]
+}
 
 const branchLabel = (t: Theme, option: BranchOption): Element =>
   v_flex()
@@ -94,9 +109,9 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
 
   const named = (el: Element): Element =>
     el
-      .h(HIT_BOX)
+      .h(BUTTON_SM_HEIGHT)
       .min_w(0)
-      .px(CONTROL_INSET_X)
+      .px(BUTTON_SM_PAD_X)
       .gap(INLINE_GAP_TIGHT)
       .items_center()
       .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
@@ -117,7 +132,7 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     )
 
   const trigger = named(button("changes-branch", "Choose branch or worktree"))
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
@@ -212,10 +227,16 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
     listRow(`changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title))
       .tooltip(group.title)
       .text_size(META)
-      .child(iconPlace(chevron(!folded).text_color(t.dim)))
-      .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
-      .child(div().flex_none().text_color(t.dim).child(String(group.files.length)))
-      .child(div().flex_1()),
+      .child(iconPlace(chevron(!folded).text_color(t.muted)))
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(INLINE_GAP_TIGHT)
+          .items_center()
+          .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
+          .child(div().flex_none().text_color(t.muted).child(String(group.files.length))),
+      ),
     add,
     del,
   )
@@ -224,7 +245,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
 const fileRow = (t: Theme, { kind, file: f }: FileRow, isSeen: boolean): Element => {
   const row = listRow(`change-${kind}-${f.path}`, controlName("Show diff for", f.path))
     .tooltip(f.path)
-    .child(iconPlace(div().text_size(META).text_color(statusColor(t, f.status)).child(f.status)))
+    .child(iconPlace(div().text_size(META).font_medium().text_color(statusColor(t, f.status)).child(f.status)))
 
   const seen = isSeen ? svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.muted) : null
 
@@ -240,24 +261,17 @@ const fileHeader = (t: Theme, ui: ChangesUi, { row, version }: DiffPage): Elemen
   return h_flex()
     .h(FILE_ROW_H)
     .flex_none()
-    .px(PANEL_INSET + CONTROL_INSET_X)
+    .px(16)
     .gap(INLINE_GAP)
     .items_center()
     .border_b(1)
     .border_color(t.border)
     .tooltip(file.path)
-    .child(
-      div()
-        .flex_none()
-        .text_size(META)
-        .font_medium()
-        .text_color(statusColor(t, file.status))
-        .child(statusName[file.status]),
-    )
+    .child(div().flex_none().text_size(META).text_color(statusColor(t, file.status)).child(statusName[file.status]))
     .child(div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(file.path))
     .when(version !== null, (el) =>
       el.child(
-        iconButton(t, "changes-seen", "circle-check", "Seen", ui.toggleSeen, { on: isSeen })
+        inlineIconButton(t, "changes-seen", "circle-check", "Seen", ui.toggleSeen, { on: isSeen })
           .selected(isSeen)
           .tooltip("Seen"),
       ),
@@ -288,15 +302,11 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
   const { page } = ui
 
   if (page === null) {
-    if (ui.open === null || !ui.late) return body
+    if (ui.open !== null && !ui.late) return body
 
-    return body.child(
-      readable("diff-hint", "Loading this diff…")
-        .px(PANEL_INSET + INLINE_GAP)
-        .py(10)
-        .text_size(BODY)
-        .text_color(t.muted),
-    )
+    const hint = ui.open === null ? "Select a file to see its changes" : "Loading this diff…"
+
+    return body.child(readable("diff-hint", hint).px(16).py(INLINE_GAP_TIGHT).text_size(BODY).text_color(t.muted))
   }
 
   return body
@@ -312,11 +322,33 @@ const commitLabel = (ui: ChangesUi): string => {
   return ui.toCommit?.staged ? `Commit ${ui.toCommit.count} staged` : `Commit all ${ui.toCommit?.count}`
 }
 
+const commitField = (t: Theme, state: TextareaState): Element =>
+  h_flex()
+    .flex_1()
+    .min_w(0)
+    .min_h(32)
+    .px(12)
+    .items_center()
+    .rounded(CARD_RADIUS)
+    .border_1()
+    .border_color(t.input)
+    .bg(t.background)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .child(
+      Textarea.new(state)
+        .accessibility_label("Commit message")
+        .w_full()
+        .border_0()
+        .bg(CLEAR)
+        .text_size(BODY)
+        .text_color(t.foreground),
+    )
+
 const commitBox = (t: Theme, ui: ChangesUi): Element =>
   h_flex()
     .gap(INLINE_GAP)
     .items_center()
-    .child(textBox(t, ui.message, "Commit message"))
+    .child(commitField(t, ui.message))
     .child(
       actionPill(
         t,
@@ -335,8 +367,8 @@ const commitRefused = (t: Theme, why: string): Element =>
     .max_h(REFUSED_MAX_H)
     .overflow_y_scroll()
     .px(CONTROL_INSET_X)
-    .text_size(BODY)
-    .text_color(t.ansi1)
+    .text_size(META)
+    .text_color(destructiveColor(t))
     .whitespace_normal()
     .child(`Commit failed: ${why}`)
 
@@ -345,7 +377,7 @@ const foot = (t: Theme, ui: ChangesUi): Element =>
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
     .px(PANEL_INSET)
-    .py(CARD_INSET_Y)
+    .py(INLINE_GAP_TIGHT)
     .border_t(1)
     .border_color(t.border)
     .when(hasComments(ui.comments), (el) => el.child(commentsView(t, ui.comments)))
@@ -382,7 +414,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .h(HEADER_H)
         .flex_none()
         .px(PANEL_INSET)
-        .gap(INLINE_GAP)
+        .gap(INLINE_GAP_TIGHT)
         .items_center()
         .border_b(1)
         .border_color(t.border)
@@ -408,12 +440,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         }),
     )
     .when(!hasFiles, (el) =>
-      el.child(
-        readable("changes-note", emptyNote(ui))
-          .px(PANEL_INSET + INLINE_GAP)
-          .py(10)
-          .text_color(t.dim),
-      ),
+      el.child(readable("changes-note", emptyNote(ui)).px(16).py(INLINE_GAP).text_color(t.muted)),
     )
     .when(hasFiles && ui.listShown, (el) =>
       el.child(

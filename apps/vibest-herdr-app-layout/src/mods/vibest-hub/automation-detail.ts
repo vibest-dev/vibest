@@ -18,14 +18,14 @@ import { environmentPlace, isDisconnected, type SessionRef, type VibestState } f
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
-import { actionPill } from "../../shared/card.ts"
+import { actionPill, pageCard } from "../../shared/card.ts"
 import { controlName, environmentName } from "../../shared/control-name.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { inlineIconButton } from "../../shared/icon-button.ts"
 import { part } from "../../shared/part.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import { INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
 import type { AutomationStep } from "../../shared/vibest-source.ts"
 
 const CODE_MAX = 420
@@ -149,8 +149,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             ),
         )
 
-  return raisedSurface(t, v_flex().flex_1().min_w(0))
-    .p(CARD_INSET_X * 2)
+  return pageCard(t, v_flex().flex_1().min_w(0))
     .gap(SECTION_GAP * 2)
     .child(
       v_flex()
@@ -169,7 +168,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
                 .truncate()
                 .child(`${group?.label ?? "Unknown project"} · ${machine} · ${status}`),
             )
-            .child(iconButton(t, "automation-close", "x", "Close details", (cx) => view.close(cx))),
+            .child(inlineIconButton(t, "automation-close", "x", "Close details", (cx) => view.close(cx))),
         )
         .child(
           div()

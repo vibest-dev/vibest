@@ -1,7 +1,36 @@
 import type { Color } from "gpui-kit"
 import { theme } from "herdr"
 
-import { chosenColor } from "./chosen-color.ts"
+import {
+  agentStatusColor,
+  alertColors,
+  type AlertTone,
+  chosenColor,
+  controlBorderColor,
+  destructiveColor,
+  destructiveFill,
+  isLight,
+  pressedColor,
+  pullToneColor,
+  successIconColor,
+  tintBg,
+  warningIconColor,
+} from "./chosen-color.ts"
+
+export {
+  agentStatusColor,
+  alertColors,
+  type AlertTone,
+  controlBorderColor,
+  destructiveColor,
+  destructiveFill,
+  isLight,
+  pressedColor,
+  pullToneColor,
+  successIconColor,
+  tintBg,
+  warningIconColor,
+}
 
 export const THEME_COLORS = [
   "background",
@@ -51,8 +80,6 @@ export type Theme = { readonly [K in (typeof THEME_COLORS)[number]]: Color } & {
 
 export const isTheme = (colors: { readonly [key: string]: Color }): colors is Theme =>
   THEME_COLORS.every((key) => colors[key] !== undefined)
-
-export const isLight = (t: Theme): boolean => Number.parseInt(t.background.slice(1, 3), 16) > 127
 
 export const hoverOnGround = (t: Theme): Color => `${t.foreground}0f`
 

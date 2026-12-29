@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
+use rune_markdown::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 use super::html::{HtmlEdit, apply_html_edits, html_edits, map_point_end, map_point_start};
 use super::{ImageRef, Slugger, has_url_scheme, reads_as_path};
@@ -276,4 +276,46 @@ fn flush_plain(run: &mut String, seen: &mut HashSet<String>, out: &mut Vec<Strin
 fn line_start(words: &str, offset: usize) -> usize {
     let prefix = &words[..offset.min(words.len())];
     prefix.rfind(['\n', '\r']).map_or(0, |nl| nl + 1)
+}
+
+/// Byte ranges of top-level closed fenced code blocks in `words`, parsed with `rune-markdown`.
+pub fn closed_fences(words: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut container_depth = 0usize;
+    for (event, range) in Parser::new_ext(words, OPTIONS).into_offset_iter() {
+        match event {
+            Event::Start(Tag::BlockQuote(_) | Tag::List(_) | Tag::FootnoteDefinition(_) | Tag::Table(_)) => {
+                container_depth += 1;
+            }
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::FootnoteDefinition | TagEnd::Table) => {
+                container_depth = container_depth.saturating_sub(1);
+            }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) if container_depth == 0 => {
+                let full = line_start(words, range.start)..range.end;
+                out.extend(is_closed_fence(&words[full.clone()]).then_some(full));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn strip_up_to_three_spaces(line: &str) -> &str {
+    let spaces = line.bytes().take(3).take_while(|&b| b == b' ').count();
+    &line[spaces..]
+}
+
+fn is_closed_fence(block: &str) -> bool {
+    let trimmed = block.trim_end_matches(['\r', '\n']);
+    let Some((open, rest)) = trimmed.split_once('\n') else {
+        return false;
+    };
+    let open = strip_up_to_three_spaces(open.trim_end_matches('\r'));
+    let Some(&ch) = open.as_bytes().first().filter(|&&b| b == b'`' || b == b'~') else {
+        return false;
+    };
+    let n = open.bytes().take_while(|&b| b == ch).count();
+    let close = strip_up_to_three_spaces(rest.rsplit('\n').next().unwrap_or("").trim_end_matches('\r'));
+    let m = close.bytes().take_while(|&b| b == ch).count();
+    n >= 3 && m >= n && close[m..].bytes().all(|b| b == b' ' || b == b'\t')
 }

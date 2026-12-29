@@ -271,6 +271,42 @@ func TestDetectsShadowedAndUnreadableVibestBinariesOnPath(t *testing.T) {
 	}
 }
 
+func TestVersionFolderOfSameInstallDoesNotWarnAgainstItsBinLink(t *testing.T) {
+	temp, err := filepath.EvalSymlinks(testkit.TempDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	share, bin, other := temp+"/.local/share/vibest", temp+"/.local/bin", temp+"/other"
+	oldDir := share + "/versions/0.0.11/bin"
+	newDir := share + "/versions/0.0.12/bin"
+	testkit.WriteExecutable(t, oldDir+"/vibest", "#!/bin/sh\necho 'vibest v0.0.11'\n")
+	testkit.WriteExecutable(t, newDir+"/vibest", "#!/bin/sh\necho 'vibest v0.0.12'\n")
+	testkit.Symlink(t, newDir+"/vibest", bin+"/vibest")
+	testkit.WriteExecutable(t, other+"/vibest", "#!/bin/sh\necho 'vibest v0.0.9'\n")
+
+	if findings := ExtraVibestsInPath(oldDir + ":" + bin); len(findings) != 0 {
+		t.Fatalf("same install version folder before bin: %#v", findings)
+	}
+	if findings := ExtraVibestsInPath(bin + ":" + oldDir); len(findings) != 0 {
+		t.Fatalf("same install version folder after bin: %#v", findings)
+	}
+
+	findings := ExtraVibestsInPath(strings.Join([]string{oldDir, bin, other}, ":"))
+	want := []Finding{
+		{Mark: MarkNote, Text: bin + "/vibest 0.0.12 runs as vibest; 1 more on PATH"},
+		{Mark: MarkProblem, Text: other + "/vibest 0.0.9 is also on PATH, behind the first", Fix: "rm " + other + "/vibest"},
+	}
+	if !reflect.DeepEqual(findings, want) {
+		t.Fatalf("with genuine extra install: findings = %#v", findings)
+	}
+
+	separateOld := temp + "/elsewhere/share/vibest/versions/0.0.11/bin"
+	testkit.WriteExecutable(t, separateOld+"/vibest", "#!/bin/sh\necho 'vibest v0.0.11'\n")
+	if findings := ExtraVibestsInPath(separateOld + ":" + bin); len(findings) != 2 {
+		t.Fatalf("separate install share dir must still warn: %#v", findings)
+	}
+}
+
 func TestAnotherNpmVibestOnPathComesWithACommandThatRemovesIt(t *testing.T) {
 	temp, err := filepath.EvalSymlinks(testkit.TempDir(t))
 	if err != nil {

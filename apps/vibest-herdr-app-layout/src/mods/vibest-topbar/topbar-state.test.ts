@@ -1,5 +1,5 @@
 import { LOCAL, MINI, mockState, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { activateProjectTab, EMPTY_PROJECT_TABS } from "@vibest/state/project-tabs"
+import { activateProjectTab, EMPTY_PROJECT_TABS, renameProjectTab, sessionTabKey } from "@vibest/state/project-tabs"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
@@ -57,6 +57,30 @@ describe("topbarState", () => {
     const helper = makeSession({ sessionId: "ses_sub", parentSessionId: "ses_1", title: "Worker" })
 
     expect(topbarState(input({ focused: helper })).title?.text).toBe("Worker")
+  })
+
+  it("shows a renamed session's custom name in the top bar while helpers keep their own titles", () => {
+    const base = activateProjectTab(EMPTY_PROJECT_TABS, "proj-vibest", {
+      kind: "session",
+      environmentId: LOCAL,
+      sessionId: "ses_1",
+      title: "Main thread",
+      topLevel: true,
+      running: true,
+    })
+
+    const projectTabs = renameProjectTab(
+      base,
+      "proj-vibest",
+      sessionTabKey({ environmentId: LOCAL, sessionId: "ses_1" }),
+      "Release check",
+    )
+
+    expect(topbarState(input({ projectTabs })).title?.text).toBe("Release check")
+
+    const helper = makeSession({ sessionId: "ses_sub", parentSessionId: "ses_1", title: "Worker" })
+
+    expect(topbarState(input({ projectTabs, focused: helper })).title?.text).toBe("Worker")
   })
 
   it("names the selected conversation from its stored tab while no session is known for the terminal", () => {

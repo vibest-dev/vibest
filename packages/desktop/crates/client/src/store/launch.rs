@@ -193,6 +193,21 @@ impl Store {
         self.derive_project();
     }
 
+    /// Opens the start page of `project` on `environment_id` with a task.
+    pub fn open_start_in(
+        &mut self,
+        project: ProjectKey,
+        environment_id: &str,
+        name: String,
+        words: String,
+        issue: Option<IssueRef>,
+    ) {
+        self.open_start(&project, Some(environment_id));
+        if let Some(start) = self.start_mut(&project) {
+            start.task = Some(Task { name, words, issue });
+        }
+    }
+
     /// Opens the start page of the project on screen with a task: for a pull request, a branch or an issue, whose machine
     /// it starts on.
     pub fn open_start_with(&mut self, name: String, words: String, issue: Option<IssueRef>) {
@@ -202,10 +217,17 @@ impl Store {
         let here = &data.member.place.environment_id;
         let on = issue.as_ref().map_or(here, |at| &at.environment_id).clone();
         let project = group.key.clone();
-        self.open_start(&project, Some(&on));
-        if let Some(start) = self.start_mut(&project) {
-            start.task = Some(Task { name, words, issue });
-        }
+        self.open_start_in(project, &on, name, words, issue);
+    }
+
+    pub fn shown_start_fields(&self) -> Vec<vibest_state::identity::Field> {
+        self.starts
+            .iter()
+            .filter(|start| start.open)
+            .map(|start| vibest_state::identity::Field::Start {
+                project: start.request.key.clone(),
+            })
+            .collect()
     }
 
     /// Closes the start page: the last tab shows again. A project without one keeps its empty page, beside Overview.

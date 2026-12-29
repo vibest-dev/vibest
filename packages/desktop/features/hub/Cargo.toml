@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 rune.workspace = true
-rune-kit = { workspace = true, features = ["markdown"] }
+rune-kit = { workspace = true, features = ["markdown", "menu"] }
 serde_json.workspace = true
 vibest-api.workspace = true
 vibest-client.workspace = true

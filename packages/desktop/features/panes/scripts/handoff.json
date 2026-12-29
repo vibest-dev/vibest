@@ -120,7 +120,7 @@
     { "t": 2.1, "type": "tap", "key": "handoff-broken" }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"handoff-dialog\") | .rect)[2] == 400",
+    "first(.elements[] | select(.key == \"handoff-dialog\") | .rect)[2] == 512",
     "any(.elements[]; .key == \"handoff-pi\" and (.disabled | not))",
     "any(.elements[]; .key == \"handoff-claude\" and .disabled)",
     "any(.elements[]; .text == \"Not signed in\")",

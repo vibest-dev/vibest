@@ -9,46 +9,45 @@ import {
   sessionKey,
   shownStatus,
   statusLabel,
-  STATUS_TONE,
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { div, type Element } from "gpui-kit"
+import { div, type Element, svg } from "gpui-kit"
 
 import { offlineLine } from "../../shared/away-line.ts"
-import { actionPill, card, chevron } from "../../shared/card.ts"
+import { actionPill, card, chevron, countedLabel, emptyState, iconPlace } from "../../shared/card.ts"
 import { openAgentRowMenu } from "../../shared/context-menu.ts"
 import { sessionName } from "../../shared/control-name.ts"
-import { button, readable, readableLine, oneLine } from "../../shared/controls.ts"
+import { button, oneLine, readable, readableLine } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { icon, inlineIconButton } from "../../shared/icon-button.ts"
 import { CARD_BORDER } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { isLight, type Theme } from "../../shared/theme-colors.ts"
+import { agentStatusColor, isLight, type Theme, tintBg } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
   CARD_STACK_GAP,
+  HEADING_HEIGHT,
   hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
   PANEL_INSET,
   RADIUS,
-  RADIUS_SMALL,
-  ROW_HEIGHT,
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
-import { statusIcon } from "./panel-parts.ts"
+import { noProject, statusIcon } from "./panel-parts.ts"
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
-  readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
+  readable("status", statusLabel(status)).flex_none().text_size(META).text_color(agentStatusColor(t, status))
 
-const AGENT_TILE = 20
+const AGENT_TILE = 18
 const TAG_ICON = 12
 const DEPTH_INSET = 16
 const LETTER_WIDTH = META * 0.6
@@ -69,9 +68,11 @@ const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
     .px(TAG_INSET_X)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .rounded(RADIUS_SMALL)
-    .bg(t.hover)
+    .rounded(MENU_ITEM_RADIUS)
+    .bg(tintBg(t, t.muted))
     .text_size(META)
+    .font_medium()
+    .text_color(t.muted)
     .cursor_pointer()
     .hover((el) => el.bg(hoverFill(t)))
     .on_click((_e, cx) => {
@@ -121,7 +122,7 @@ const agentCard = (
   return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null, isLight(t) ? t.foreground : t.muted)
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation()
-      openAgentRowMenu(s)
+      openAgentRowMenu(s, group, ui.changesTargetOf(s))
     })
     .ml(item.depth * DEPTH_INSET)
     .text_color(t.muted)
@@ -142,16 +143,18 @@ const agentCard = (
         )
         .when(item.under > 0, (el) =>
           el.child(
-            iconButton(
+            inlineIconButton(
               t,
               id + "-fold",
               item.folded ? "chevron-right" : "chevron-down",
               item.folded ? "Show the agents under it" : "Hide the agents under it",
               (cx) => ui.toggleGroup(sessionKey(s.session), cx),
-            ),
+            ).size(18),
           ),
         )
-        .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned").flex_none()))
+        .when(item.pinned, (el) =>
+          el.child(svg(icon("pin")).size(TAG_ICON).flex_none().text_color(t.muted).tooltip("Pinned")),
+        )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "").flex_none()))
         .child(div().flex_1())
         .when(!s.away, (el) => el.child(statusText(t, shownStatus(s))))
@@ -159,7 +162,7 @@ const agentCard = (
     )
     .when(why !== null, (el) =>
       el.child(
-        div().id(`${id}-failure`).min_w(0).truncate().text_size(BODY).text_color(t.muted).tooltip(why!).child(why!),
+        div().id(`${id}-failure`).min_w(0).truncate().text_size(META).text_color(t.muted).tooltip(why!).child(why!),
       ),
     )
     .when(placed, (el) =>
@@ -176,16 +179,19 @@ const agentCard = (
           .when(line.branch, (row) => row.child(cardAttribute(t, branch).id(`${id}-branch`).tooltip(branch)))
           .when(!s.local, (row) =>
             row.child(
-              div()
+              h_flex()
                 .flex_initial()
                 .min_w(0)
-                .truncate()
+                .h(TAG_HEIGHT)
+                .items_center()
                 .when(line.branch, (el) => el.flex_none())
                 .px(TAG_INSET_X)
-                .rounded(RADIUS_SMALL)
-                .bg(t.hover)
+                .rounded(MENU_ITEM_RADIUS)
+                .bg(tintBg(t, t.muted))
                 .text_size(META)
-                .child(machine),
+                .font_medium()
+                .text_color(t.muted)
+                .child(div().min_w(0).truncate().child(machine)),
             ),
           ),
       ),
@@ -234,15 +240,18 @@ const earlierCard = (
           .gap(INLINE_GAP)
           .items_center()
           .child(
-            div()
+            h_flex()
               .flex_initial()
               .min_w(0)
-              .truncate()
+              .h(TAG_HEIGHT)
+              .items_center()
               .px(TAG_INSET_X)
-              .rounded(RADIUS_SMALL)
-              .bg(t.hover)
+              .rounded(MENU_ITEM_RADIUS)
+              .bg(tintBg(t, t.muted))
               .text_size(META)
-              .child(machine),
+              .font_medium()
+              .text_color(t.muted)
+              .child(div().min_w(0).truncate().child(machine)),
           ),
       ),
     )
@@ -261,7 +270,7 @@ const earlierSection = (
 
   const heading = button("agents-earlier", `Earlier ${ui.earlier.length}`)
     .w_full()
-    .h(ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .px(CARD_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
@@ -269,9 +278,8 @@ const earlierSection = (
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.toggleEarlier(cx))
-    .child(chevron(open).text_color(t.muted))
-    .child(div().text_size(META).font_medium().text_color(t.muted).child("Earlier"))
-    .child(div().text_size(META).text_color(t.muted).child(String(ui.earlier.length)))
+    .child(iconPlace(chevron(open).text_color(t.muted)))
+    .child(countedLabel(t, "Earlier", String(ui.earlier.length)))
 
   if (!open) return heading
 
@@ -297,8 +305,19 @@ export const agentsBody = (
   ui: InspectorUi,
 ): Element => {
   const group = shown?.group
+
+  if (!group) return noProject(t)
+
   const cards = ui.agents
   const offline = projectOfflineEnvironments(group, state.environments)
+
+  if (cards.length === 0 && ui.earlier.length === 0 && offline.length === 0) {
+    const [title, about] = shown?.top
+      ? ["No agents yet", "Agents that this conversation starts show up here."]
+      : ["No conversation open", "Open a conversation to see its agents."]
+
+    return emptyState(t, "agents-empty", title, about)
+  }
 
   return v_flex()
     .id("agents-list")
@@ -309,16 +328,13 @@ export const agentsBody = (
     .pb(PANEL_INSET)
     .gap(CARD_STACK_GAP)
     .overflow_y_scrollbar()
-    .when(cards.length === 0 && ui.earlier.length === 0, (el) =>
-      el.child(
-        readable(
-          "agents-empty",
-          group ? "Ask your agent to start others. They appear here." : "No vibest projects yet.",
-        )
-          .text_size(BODY)
-          .text_color(t.muted),
-      ),
-    )
+    .when(cards.length === 0 && ui.earlier.length === 0, (el) => {
+      const [title, about] = shown?.top
+        ? ["No agents yet", "Agents that this conversation starts show up here."]
+        : ["No conversation open", "Open a conversation to see its agents."]
+
+      return el.child(emptyState(t, "agents-empty", title, about))
+    })
     .children(cards.map((item) => agentCard(t, item, now, group, ui)))
     .when(ui.earlier.length > 0, (el) => el.child(earlierSection(t, state, now, group, ui)))
     .children(

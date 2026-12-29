@@ -12,6 +12,9 @@ mod filter;
 mod list;
 mod next;
 mod page;
+mod standalone;
+
+pub use self::standalone::{sync as sync_standalone, view as view_standalone};
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -25,6 +28,7 @@ use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, shows_pulls, watch
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::comments::{Line, Place, shown_lines, split_file_patches};
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
@@ -78,8 +82,56 @@ impl Default for Pulls {
 
 pub(crate) static PULLS: Slot<Pages<Pulls>> = Slot::new();
 
+#[derive(Clone, Copy)]
+pub(crate) enum Target {
+    Page(PageId),
+    Slot(usize),
+}
+
+impl Target {
+    pub(crate) fn key(self, name: &str) -> String {
+        match self {
+            Self::Page(id) => id.key(name),
+            Self::Slot(slot) => format!("{name}-hub-{slot}"),
+        }
+    }
+
+    pub(crate) fn pulls(self, app: &App) -> &Pulls {
+        match self {
+            Self::Page(id) => &app[&PULLS][id],
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].pulls,
+        }
+    }
+
+    pub(crate) fn pulls_mut(self, app: &mut App) -> &mut Pulls {
+        match self {
+            Self::Page(id) => &mut app[&PULLS][id],
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].pulls,
+        }
+    }
+
+    pub(crate) fn project_env(self, app: &App) -> Option<(ProjectKey, String)> {
+        match self {
+            Self::Page(id) => {
+                let env_id = app[&PULLS][id].page.pull_environment_id()?;
+                Some((app[&PULLS].project(id).clone(), env_id.to_owned()))
+            }
+            Self::Slot(slot) => {
+                let entry = &app[&standalone::SLOTS][slot];
+                entry.project.clone().zip(entry.environment_id.clone())
+            }
+        }
+    }
+
+    pub(crate) fn notice_tone(self, app: &App, notice: &str, p: &Palette) -> Color {
+        let on = self.pulls(app).page.on();
+        unread_tone(is_no_failure(notice, on) || app[&STORE].is_away(on), p)
+    }
+}
+
 pub fn register(app: &mut Builder) {
     app.slot(&PULLS)
+        .slot(&standalone::SLOTS)
         .on_poll(poll)
         .layer(Layer::Menu, filter::menu)
         .layer(Layer::Menu, card::view)
@@ -88,9 +140,13 @@ pub fn register(app: &mut Builder) {
 
 /// Lets the page follow the store. The search and the diff on screen follow the page.
 fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &Store) -> T) -> T {
-    let mut page = std::mem::take(&mut app[&PULLS][id].page);
+    with_target(app, Target::Page(id), change)
+}
+
+pub(crate) fn with_target<T>(app: &mut App, target: Target, change: impl FnOnce(&mut PullsPage, &Store) -> T) -> T {
+    let mut page = std::mem::take(&mut target.pulls_mut(app).page);
     let said = change(&mut page, &app[&STORE]);
-    let pulls = &mut app[&PULLS][id];
+    let pulls = target.pulls_mut(app);
     pulls.page = page;
     pulls.data_version += 1;
     let patch = match pulls.page.page().map(|page| &page.patch) {
@@ -117,7 +173,7 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &
         pulls.file_lines = Rc::new(file_lines);
         pulls.patch = patch.into();
     }
-    if patch_changed {
+    if patch_changed && let Target::Page(id) = target {
         comments::sync(app, id);
     }
     said
@@ -166,6 +222,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         changed |= comments::poll(app, id, tx);
     }
+    changed |= standalone::poll(app, tx);
     changed
 }
 
@@ -178,6 +235,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let is_tab = *item == PanelItem::Tab(PanelTab::Prs);
     let room = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let shown = match (page.project(), page.pull()) {
+        (None, Some(pull)) if page.has_pull_target() => room()
+            .key("prs-kept")
+            .child(page::view(app, cx, id, pull, None, &k, &p)),
         (None, _) => room().key("prs-empty").px(EDGE).pb(EDGE).child(note(
             &no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()),
             p.muted_foreground,
@@ -240,10 +300,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     at_once(page)
 }
 
-/// The colour of why GitHub gave no answer.
-fn notice_tone(app: &App, notice: &str, p: &Palette) -> Color {
-    let place = app[&STORE].project_place();
-    let on = place.as_ref().and_then(|place| place.place.on.as_deref());
+/// The colour of why GitHub gave no answer for the project's pull request list.
+fn list_notice_tone(app: &App, id: PageId, notice: &str, p: &Palette) -> Color {
+    let on = app[&PULLS][id]
+        .page
+        .project()
+        .and_then(|(_, github)| github.on.as_deref());
     unread_tone(is_no_failure(notice, on) || app[&STORE].is_away(on), p)
 }
 

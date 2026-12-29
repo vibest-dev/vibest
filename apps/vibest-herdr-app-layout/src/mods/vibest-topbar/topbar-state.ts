@@ -1,4 +1,4 @@
-import { entryTabKey, projectTabList, type ProjectTabsState } from "@vibest/state/project-tabs"
+import { entryTabKey, projectTabList, type ProjectTabsState, sessionTabLabel } from "@vibest/state/project-tabs"
 import {
   type EnvironmentPlace,
   environmentPlace,
@@ -61,7 +61,12 @@ const topbarTitle = (input: TopbarStateInput): TopbarTitle | null => {
 
   const live = input.focused ?? input.state.sessions.find((s) => sameSession(s.session, shown))
   const harness = live ? harnessVisual(live.session.harness, []) : null
-  const text = live?.session.title || shown.title || shown.sessionId
+  const named = list.entries.find((item) => sameSession(item, shown))
+
+  const text = named
+    ? sessionTabLabel(named, live?.session.title)
+    : live?.session.title || shown.title || shown.sessionId
+
   const { label } = environmentPlace(input.state, shown.environmentId)
 
   const { environmentId, sessionId } = shown

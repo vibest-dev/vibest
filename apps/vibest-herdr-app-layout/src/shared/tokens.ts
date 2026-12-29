@@ -10,13 +10,19 @@ export const RADIUS_SMALL = 4
 export const MENU_ITEM_RADIUS = 6
 export const CARD_RADIUS = 10
 export const PANE_RADIUS = 12
+export const ALERT_RADIUS = 14
+export const PAGE_CARD_RADIUS = 16
 export const CLEAR = "#00000000"
 
-export const PANEL_INSET = 6
+export const PANEL_INSET = 8
 export const CARD_INSET_X = 8
 export const CARD_INSET_Y = 6
 export const CONTROL_INSET_X = 8
-export const TAG_INSET_X = 6
+export const BUTTON_SM_PAD_X = 10
+export const TAG_INSET_X = 4
+export const ALERT_PAD_X = 14
+export const ALERT_PAD_Y = 12
+export const PAGE_CARD_PAD = 24
 
 export const SECTION_GAP = 8
 export const CARD_STACK_GAP = 4
@@ -25,14 +31,27 @@ export const INLINE_GAP = 8
 export const INLINE_GAP_TIGHT = 4
 
 export const ROW_HEIGHT = 24
+export const BUTTON_SM_HEIGHT = 28
+export const BUTTON_HEIGHT = 32
+export const BUTTON_ICON_XS = 24
+export const BUTTON_ICON_SM = 28
+export const BUTTON_ICON_LG = 32
 export const TAB_HEIGHT = 28
+export const TAB_CLOSE_SIZE = 20
 export const MENU_ROW_H = 28
 export const MENU_PAD = 4
 export const HEADING_HEIGHT = 28
 export const TOOLBAR_HEIGHT = 36
 export const CARD_ROW_HEIGHT = 36
-export const TAG_HEIGHT = 20
-export const COLUMN_WIDTH = 220
+export const TAG_HEIGHT = 18
+export const SEGMENTED_ITEM_H = 26
+export const SEGMENTED_FORM_ITEM_H = 30
+export const SEGMENTED_FORM_PAD_X = 10
+
+export const DIALOG_WIDTH = 512
+export const DIALOG_SMALL_WIDTH = 384
+export const COMMAND_DIALOG_WIDTH = 576
+export const DIALOG_PAD = 24
 
 export const PANE_GAP = 6
 export const PANE_DIVIDER = 2

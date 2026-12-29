@@ -15,22 +15,25 @@ use serde_json::Value;
 use vibest_api::types::AttentionUiMessages;
 use vibest_api::{Error, Target};
 use vibest_client::a2ui::{
-    Blocked, Button, Choice, Data, Dock, Drawn, Surface, TextField, chosen, fields_of, layout, set_at, split,
-    surface_of,
+    Blocked, Button, Choice, Data, Dock, Drawn, FormParts, Surface, TextField, chosen, fields_of, layout, parts,
+    set_at, surface_of,
 };
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_ui::parts::{pill, refused, segmented};
-use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{pill, refused, segmented_form};
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INPUT_PADDING, PANEL_CARD_ROUNDED, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
+use crate::attention::words;
 use crate::attention::{ATTENTION, Typed, answer_bar, resolve, sending};
 use crate::{PART_GAP, prose};
 
-/// The lines a long field shows, and how many it grows to before it scrolls.
-const LINES: usize = 5;
-const MAX_LINES: usize = 12;
+/// The lines a long body field shows, and how many it grows to before it scrolls.
+const LINES: usize = 3;
+const MAX_LINES: usize = 6;
+/// How many lines the reply field in the answer bar grows to before it scrolls.
+const DOCK_MAX_LINES: usize = 4;
 /// Up to four choices with no more letters than this stand in one control.
 const SHORT_WORDS: usize = 32;
 
@@ -72,10 +75,6 @@ impl Form {
         matches!(self, Self::Reading(job) if job.is_ready())
     }
 
-    pub fn is_reading(&self) -> bool {
-        matches!(self, Self::Reading(_))
-    }
-
     /// Whether it is drawn, or still read.
     pub fn is_there(&self) -> bool {
         matches!(self, Self::Reading(_) | Self::Filled(_))
@@ -104,6 +103,14 @@ impl Form {
         match self {
             Self::Filled(filled) => Some(&mut filled.fields.get_mut(id)?.text),
             _ => None,
+        }
+    }
+
+    /// Raw Markdown strings of all Text components in tree order, for evidence extraction.
+    pub fn raw_texts(&self) -> Vec<String> {
+        match self {
+            Self::Filled(filled) => filled.surface.raw_texts(&filled.data),
+            _ => vec![],
         }
     }
 }
@@ -138,9 +145,16 @@ impl Filled {
     }
 }
 
-/// The form of the item that is shown: its text, and the answer that floats over the end of it. None where the summary
-/// stands alone. One of an item that is open no more says so, and sends nothing. So does one whose machine is away, for
-/// which `away` says why; what is written in it stays, and can be gone on with.
+/// A rendered form separated into its leading words, its whole controls, and its bottom answer bar.
+pub(crate) struct FormView {
+    pub words: Option<El>,
+    pub words_cut: bool,
+    pub controls: Vec<El>,
+    pub answer: Option<El>,
+}
+
+/// The form of the item that is shown: its leading words (cut to four lines unless expanded), its whole controls, and
+/// its bottom answer bar. None where the summary stands alone.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn view(
     app: &App,
@@ -149,17 +163,26 @@ pub(crate) fn view(
     project_id: &str,
     is_kept: bool,
     away: Option<&str>,
-    inline: bool,
+    expanded: bool,
+    words_width: f32,
     k: &Kit,
-) -> Option<(El, Option<El>)> {
+) -> Option<FormView> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
         None | Some(Form::Failed(_)) if away.is_some() => None,
-        None | Some(Form::Reading(_)) => {
-            Some((text("Loading the form…").font(TEXT_SM).color(p.muted_foreground), None))
-        }
+        None | Some(Form::Reading(_)) => Some(FormView {
+            words: Some(text("Loading the form…").font(TEXT_SM).color(p.muted_foreground)),
+            words_cut: false,
+            controls: vec![],
+            answer: None,
+        }),
         Some(Form::Summary) => None,
-        Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
+        Some(Form::Failed(why)) => Some(FormView {
+            words: Some(failure(ask, why, k)),
+            words_cut: false,
+            controls: vec![],
+            answer: None,
+        }),
         Some(Form::Filled(filled)) => {
             let is_sending = sending(app, ask);
             let ui = Ui {
@@ -172,21 +195,28 @@ pub(crate) fn view(
                 is_sending,
                 is_closed: is_kept && !is_sending,
                 away,
-                inline,
                 k,
             };
-            let (form, dock) = split(filled.drawn());
+            let FormParts { words, controls, dock } = parts(filled.drawn());
+            let cut = words::view(&ask.1, &words, words_width, expanded, &|node| ui.node(node));
+            let (words, words_cut) = match cut {
+                Some(cut) => (cut.el, cut.is_cut),
+                None => (None, false),
+            };
+            let controls = controls.iter().map(|node| ui.node(node)).collect();
             // Without its buttons only the field of an answer is left.
             let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
             let dock = dock.map(|dock| ui.dock(&dock));
             let stopped = ui.why_stopped().map(|why| {
-                let words = match inline {
-                    true => ui.reason(why).w_full(),
-                    false => ui.reason(why).w_full().padding(INPUT_PADDING),
-                };
-                answer_bar(Some(words), vec![], false, None, inline, k)
+                let words = ui.reason(why).w_full();
+                answer_bar(Some(words), vec![], false, None, k)
             });
-            Some((ui.node(&form), dock.or(stopped)))
+            Some(FormView {
+                words,
+                words_cut,
+                controls,
+                answer: dock.or(stopped),
+            })
         }
     }
 }
@@ -285,8 +315,6 @@ struct Ui<'a> {
     is_closed: bool,
     /// Why its machine takes no answer now. The buttons are gone until it does.
     away: Option<&'a str>,
-    /// Drawn flat inside an Overview card rather than floating over a scrolling page column.
-    inline: bool,
     k: &'a Kit,
 }
 
@@ -328,20 +356,15 @@ impl Ui<'_> {
             let area = self
                 .area(field)?
                 .placeholder(words.collect::<Vec<_>>().join(" · "))
-                .auto_grow(1, MAX_LINES)
+                .auto_grow(1, DOCK_MAX_LINES)
                 .invalid(is_wrong)
                 .plain();
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
-        let size = if self.inline {
-            ControlSize::Regular
-        } else {
-            ControlSize::Large
-        };
         let buttons = buttons.iter().filter(|_| self.away.is_none());
-        let buttons = buttons.map(|button| self.button(button, size));
+        let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
-        answer_bar(field, buttons.collect(), is_wrong, typed, self.inline, self.k)
+        answer_bar(field, buttons.collect(), is_wrong, typed, self.k)
     }
 
     /// A button that answers. One whose condition is not met says so when it is pressed.
@@ -427,9 +450,9 @@ impl Ui<'_> {
             }
             Drawn::Card { grow, child } => grown(col(), *grow)
                 .padding(SPACING_3)
-                .radius(CARD_ROUNDED)
+                .radius(PANEL_CARD_ROUNDED)
                 .border(BORDER_LINE, p.border)
-                .fill(if self.inline { p.background } else { p.card })
+                .fill(p.card)
                 .child(self.node(child)),
             Drawn::Divider => el().w_full().h(BORDER_LINE).fill(p.border),
             Drawn::Text {
@@ -511,7 +534,7 @@ impl Ui<'_> {
                                 pick(app);
                             }
                         });
-                        row().child(segmented(control, k))
+                        row().child(segmented_form(control, k))
                     }
                     (true, _) => {
                         let chips = each.map(|(name, each)| {

@@ -37,7 +37,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
-    "any(.elements[]; .key == \"attention-open-body-ses_000000000029FixtureFixture\")",
+    "any(.elements[]; .key == \"question-pane-ses_000000000029FixtureFixture\")",
     "all(.elements[]; .key != \"message-1\")"
   ]
 }

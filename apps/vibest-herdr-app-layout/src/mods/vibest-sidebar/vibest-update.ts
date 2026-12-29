@@ -1,10 +1,11 @@
 import { closeOverlay, openOverlay } from "herdr"
 
 import { LAYOUT_VERSION } from "../../shared/layout-version.ts"
+import { DIALOG_WIDTH } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { VibestUpdateController } from "./vibest-update-controller.ts"
 
-export const UPDATE_DIALOG_WIDTH = 420
+export const UPDATE_DIALOG_WIDTH = DIALOG_WIDTH
 
 export const openVibestUpdateDialog = (token?: string): string =>
   openOverlay({

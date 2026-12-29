@@ -26,7 +26,7 @@ import {
 } from "herdr"
 
 import { button } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, INLINE_HIT_BOX, INLINE_ICON } from "../../shared/icon-button.ts"
 import {
   chooseKind,
   chosenKinds,
@@ -594,7 +594,7 @@ export default class Spaces {
                   .flex()
                   .items_center()
                   .justify_center()
-                  .rounded(RADIUS)
+                  .rounded(SIDEBAR_RADIUS)
                   .hover((s) => s.bg(t.hover).text_color(t.foreground))
                   .cursor_pointer()
                   .on_click((_e, cx) => {
@@ -625,7 +625,7 @@ export default class Spaces {
             Object.keys(KIND_LABELS).map((kind) =>
               button(`machine-icon-${m ?? "local"}-${kind}`, `${KIND_LABELS[kind]} icon for`, m ?? "This computer")
                 .flex_none()
-                .size(HIT_BOX)
+                .size(INLINE_HIT_BOX)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -908,7 +908,7 @@ export default class Spaces {
           .flex()
           .items_center()
           .justify_center()
-          .rounded(RADIUS)
+          .rounded(SIDEBAR_RADIUS)
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .cursor_pointer()
           .on_click(() => (showTabs(), run("space.new")))

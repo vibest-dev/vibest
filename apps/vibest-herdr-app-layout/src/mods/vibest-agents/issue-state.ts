@@ -1,8 +1,8 @@
 import { githubRepositories } from "@vibest/state/github-pull"
-import { artifactHeading, IssueDetails, type IssueFilter, revealIssue } from "@vibest/state/issues"
+import { artifactHeading, bringColumn, IssueDetails, type IssueFilter, revealIssue } from "@vibest/state/issues"
 import type { ProjectBundle } from "@vibest/state/panel-data"
 import type { FileIssue } from "@vibest/state/panel-file"
-import type { PanelState } from "@vibest/state/panel-state"
+import type { IssuesView, PanelState } from "@vibest/state/panel-state"
 import { ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -29,6 +29,10 @@ export class IssueState {
   editingOnPage = false
   endedOpen = new Set<string>()
   listWidth = LIST_DEFAULT
+  first = 0
+  hereView: IssuesView | null = null
+  readonly more = new Map<VibestIssueStatus, number>()
+  hoveredIssueId: string | null = null
   inputFocused = false
   match = 0
   count = 0
@@ -65,6 +69,7 @@ export class IssueState {
       this.marked = null
       this.searchFolds.clear()
       this.match = 0
+      this.first = 0
       this.reveal = true
       changed.notify()
     })
@@ -102,6 +107,22 @@ export class IssueState {
     this.menu = id
     this.statusSearch.set_value("")
     this.filterSearch.set_value("")
+    cx.notify()
+  }
+
+  setHovered(issueId: string | null, cx: Context): void {
+    if (this.hoveredIssueId === issueId) return
+    this.hoveredIssueId = issueId
+    cx.notify()
+  }
+
+  showMore(status: VibestIssueStatus, cx: Context): void {
+    this.more.set(status, (this.more.get(status) ?? 0) + 1)
+    cx.notify()
+  }
+
+  bring(at: number, columns: number, cx: Context): void {
+    this.first = bringColumn(this.first, at, columns)
     cx.notify()
   }
 
@@ -162,6 +183,9 @@ export class IssueState {
       this.editing = null
       this.editingOnPage = false
       this.endedOpen.clear()
+      this.more.clear()
+      this.first = 0
+      this.hoveredIssueId = null
       this.details = new IssueDetails()
     }
 

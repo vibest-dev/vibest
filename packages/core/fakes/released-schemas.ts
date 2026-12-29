@@ -326,6 +326,44 @@ const GUEST_TABLES = [
   ) STRICT`,
 ]
 
+const WORKFLOW_TABLES = [
+  `ALTER TABLE session ADD COLUMN needs_look INTEGER NOT NULL DEFAULT 0`,
+  `CREATE TABLE workflow_run (
+    id                 TEXT PRIMARY KEY,
+    creator_session_id TEXT NOT NULL,
+    code               TEXT NOT NULL,
+    status             TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'stopped')),
+    output             TEXT,
+    error              TEXT,
+    time_created       INTEGER NOT NULL,
+    time_updated       INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE workflow_step (
+    id              TEXT PRIMARY KEY,
+    workflow_run_id TEXT NOT NULL,
+    key             TEXT NOT NULL,
+    session_id      TEXT,
+    output_schema   TEXT,
+    status          TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'stopped')),
+    output          TEXT,
+    error           TEXT,
+    time_created    INTEGER NOT NULL,
+    time_updated    INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE UNIQUE INDEX workflow_step_key ON workflow_step (workflow_run_id, key)`,
+  `CREATE INDEX workflow_step_session ON workflow_step (session_id)`,
+]
+
+const DEVICE_TABLES = [
+  `CREATE TABLE device (
+    id         TEXT PRIMARY KEY,
+    public_key TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    used_at    INTEGER NOT NULL
+  ) STRICT`,
+]
+
 const AUTOMATION_TABLES = [
   `CREATE TABLE automation (
     id               TEXT PRIMARY KEY,
@@ -376,6 +414,42 @@ export const RELEASED = {
   "0.0.5": {
     tables: [...LOG_TABLES, ...sharedTables(COMPLETED), ...ENVIRONMENT_TABLES, ...GUEST_TABLES, ...AUTOMATION_TABLES],
     migrations: ["20261213000000_environment", "20261214000000_execution_completed", "20261222000000_guest"],
+  },
+  "0.0.7": {
+    tables: [
+      ...LOG_TABLES,
+      ...sharedTables(COMPLETED),
+      ...ENVIRONMENT_TABLES,
+      ...GUEST_TABLES,
+      ...WORKFLOW_TABLES,
+      ...AUTOMATION_TABLES,
+    ],
+    migrations: [
+      "20261213000000_environment",
+      "20261214000000_execution_completed",
+      "20261222000000_guest",
+      "20261223000000_session_needs_look",
+      "20261225000000_workflow",
+    ],
+  },
+  "0.0.12": {
+    tables: [
+      ...LOG_TABLES,
+      ...sharedTables(COMPLETED),
+      ...ENVIRONMENT_TABLES,
+      ...GUEST_TABLES,
+      ...WORKFLOW_TABLES,
+      ...DEVICE_TABLES,
+      ...AUTOMATION_TABLES,
+    ],
+    migrations: [
+      "20261213000000_environment",
+      "20261214000000_execution_completed",
+      "20261222000000_guest",
+      "20261223000000_session_needs_look",
+      "20261225000000_workflow",
+      "20261227000000_device",
+    ],
   },
 } as const
 

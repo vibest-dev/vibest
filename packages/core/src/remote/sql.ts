@@ -16,8 +16,6 @@ export type EnvironmentRow = {
   readonly name: Environment.Name
   readonly address: Environment.Address
   readonly environmentId: Environment.Id
-  readonly connectedAt: number
-  readonly createdAt: number
 }
 
 export type GuestRow = {
@@ -63,6 +61,11 @@ export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, 
     : sql`EXISTS (SELECT 1 FROM session o WHERE o.id = ${session} AND (o.project_id = ${scope.project}
         OR (o.origin_environment_id = ${scope.remote} AND o.origin_project_id = ${scope.project})))`
 
+export const saidHello = (sql: SqlClient.SqlClient, id: string) =>
+  sql`SELECT 1 FROM environment WHERE environment_id = ${id} AND calls_me IS NOT NULL`.pipe(
+    Effect.map((rows) => rows.length > 0),
+  )
+
 export const queueForRemote = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
@@ -81,7 +84,7 @@ export const queueForRemote = (
   Effect.gen(function* () {
     if (recipientSession === null) return false
 
-    if ((yield* sql`SELECT 1 FROM remote WHERE id = ${remote}`).length === 0) return false
+    if (!(yield* saidHello(sql, remote))) return false
 
     if (
       row.type === "send" &&
@@ -125,10 +128,6 @@ export const sessionActorOf = (sql: SqlClient.SqlClient, sessionId: string, envi
     })),
   )
 
-export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
-  sql<{ name: string }>`SELECT name FROM environment WHERE environment_id = ${id}
-    UNION ALL SELECT name FROM remote WHERE id = ${id}`.pipe(Effect.map((rows) => rows[0]?.name))
-
 const structured = (sql: SqlClient.SqlClient) => structuredOutboxItem(sql, sql`o.environment_id`, sql`o.seq`, sql`o.id`)
 
 export const deliverableOutbox = (sql: SqlClient.SqlClient, local: Environment.Id, remote: string) => sql`
@@ -167,21 +166,31 @@ export const remoteTransfer = (sql: SqlClient.SqlClient, source: Environment.Id,
     ),
   )
 
+type AddedRow = Omit<EnvironmentRow, "address"> &
+  (
+    | { readonly ssh: string; readonly relay: null; readonly publicKey: string | null }
+    | { readonly ssh: null; readonly relay: string; readonly publicKey: string }
+  )
+
 export const readEnvironments = (sql: SqlClient.SqlClient, id?: Environment.Id) =>
-  sql<
-    Omit<EnvironmentRow, "address"> & { readonly target: string; readonly publicKey: string | null }
-  >`SELECT name, target, public_key, environment_id, connected_at, created_at FROM environment
-    WHERE ${id === undefined ? sql`1` : sql`environment_id = ${id}`} ORDER BY name,environment_id`.pipe(
+  sql<AddedRow>`SELECT name, environment_id, public_key, ssh, relay FROM environment
+    WHERE coalesce(ssh, relay) IS NOT NULL AND ${id === undefined ? sql`1` : sql`environment_id = ${id}`}
+    ORDER BY name, environment_id`.pipe(
     Effect.map((rows) =>
-      rows.map(({ target, publicKey, ...row }): EnvironmentRow => ({
-        ...row,
-        address: publicKey === null ? { type: "ssh", destination: target } : { type: "iroh", publicKey, relay: target },
+      rows.map((row): EnvironmentRow => ({
+        name: row.name,
+        environmentId: row.environmentId,
+        address:
+          row.ssh === null
+            ? { type: "iroh", publicKey: row.publicKey, relay: row.relay }
+            : { type: "ssh", destination: row.ssh },
       })),
     ),
   )
 
 export const readGuests = (sql: SqlClient.SqlClient) =>
-  sql<GuestRow>`SELECT environment_id, public_key, name, created_at FROM guest ORDER BY name, environment_id`
+  sql<GuestRow>`SELECT environment_id, public_key, name, admitted_at AS created_at FROM environment
+    WHERE admitted_at IS NOT NULL ORDER BY name, environment_id`
 
 export const readDevices = (sql: SqlClient.SqlClient) =>
   sql<DeviceRow>`SELECT id, public_key, name, created_at, used_at FROM device ORDER BY name, id`

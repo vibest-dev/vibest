@@ -161,19 +161,19 @@ fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
 
 fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, store: &Store, alone: bool, p: &Palette) -> El {
     let is_open = page.open() == Some(selection);
-    let toggles = |selection: &Selection| {
+    let opens = |selection: &Selection| {
         let selection = selection.clone();
         move |app: &mut App| {
             if alone {
                 app[&STORE].change_panel(|panel| panel.changes_list_hidden = true);
             }
-            if !alone || !is_open {
+            if !is_open {
                 with_page(app, |page, store| {
                     if alone {
                         // The list stands until the file can be drawn: there is no diff beside it.
                         page.leave_patch();
                     }
-                    page.toggle(store, selection.clone());
+                    page.select(store, selection.clone());
                 });
             }
         }
@@ -181,6 +181,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, store: &S
     let count = page.comments_on(store, selection);
     let comments = (count > 0).then(|| {
         row()
+            .key(format!("comments-{:?}-{}", selection.group, selection.path))
             .center_y()
             .gap(INLINE_GAP_TIGHT)
             .child(icon(&icons::SQUARE_PEN, SIZE_ICON_SM).color(p.muted_foreground))
@@ -205,7 +206,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, store: &S
         .children(comments)
         .children(seen)
         .children(line_counts(file.stat.add, file.stat.del, p))
-        .on_press(toggles(selection))
+        .on_press(opens(selection))
         // The second click of two at once is about the same file.
-        .on_double_press(toggles(selection))
+        .on_double_press(opens(selection))
 }

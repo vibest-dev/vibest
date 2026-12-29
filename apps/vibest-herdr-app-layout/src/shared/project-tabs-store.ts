@@ -5,12 +5,10 @@ import {
   closeProjectTab,
   type CloseProjectTabResult,
   entryTabKey,
-  type LiveProjectSession,
   type ProjectTabEntry,
   projectTabList,
   projectTabsEqual,
   type ProjectTabsState,
-  pruneProjectTabs,
   type SessionTabEntry,
 } from "@vibest/state/project-tabs"
 import { runningInHc, sameSession, type VibestSession } from "@vibest/state/vibest-model"
@@ -23,6 +21,7 @@ import {
   resolveFocusedVibestSession,
   resolveSessionInFront,
 } from "./focus-target.ts"
+import { type LiveProjectTabsInput, projectLiveTabs, renameLiveProjectTab } from "./live-tabs.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -81,6 +80,22 @@ export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabE
   if (!projectTabsEqual(before, next)) writeProjectTabs(next)
 
   writeSyncState({ pendingUntil: Date.now() + PENDING_MS, observedFullKey: fullKeyOf(projectKey, entryTabKey(entry)) })
+
+  return next
+}
+
+export const renameSessionTab = (
+  input: LiveProjectTabsInput,
+  projectKey: string,
+  key: string,
+  name: string | null,
+): ProjectTabsState => {
+  const before = readProjectTabs()
+  const next = renameLiveProjectTab(before, input, projectKey, key, name)
+
+  if (next === null) return before
+
+  if (!projectTabsEqual(before, next)) writeProjectTabs(next)
 
   return next
 }
@@ -146,11 +161,7 @@ export const sessionInFront = (
 ): FocusedVibestSession | null =>
   heldSession(groups) ?? resolveSessionInFront(groups, sessions, allPanes, activeFocus())
 
-export interface LiveProjectTabsInput {
-  readonly groups: readonly ProjectGroup[]
-  readonly pendingEnvironments: ReadonlySet<string> | null
-  readonly downEnvironments: ReadonlySet<string>
-}
+export type { LiveProjectTabsInput }
 
 export interface SyncProjectTabsInput extends LiveProjectTabsInput {
   readonly sessions: readonly VibestSession[]
@@ -166,28 +177,8 @@ export interface SyncedProjectTabs {
 const sameSync = (a: SyncState, b: SyncState): boolean =>
   a.pendingUntil === b.pendingUntil && a.observedFullKey === b.observedFullKey
 
-export const liveProjectTabs = (input: LiveProjectTabsInput): ProjectTabsState => {
-  const liveSessions: LiveProjectSession[] = []
-
-  for (const group of input.groups) {
-    for (const session of group.sessions) {
-      liveSessions.push({
-        projectKey: group.key,
-        environmentId: session.session.environmentId,
-        sessionId: session.session.sessionId,
-        title: session.session.title,
-        isTop: session.parent === null,
-        running: runningInHc(session),
-        parentId: session.parent,
-        parentEnvironmentId: session.parentEnvironmentId,
-      })
-    }
-  }
-
-  const { pendingEnvironments, downEnvironments } = input
-
-  return pruneProjectTabs(readProjectTabs(), { sessions: liveSessions, pendingEnvironments, downEnvironments })
-}
+export const liveProjectTabs = (input: LiveProjectTabsInput): ProjectTabsState =>
+  projectLiveTabs(readProjectTabs(), input)
 
 export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs => {
   const before = readProjectTabs()

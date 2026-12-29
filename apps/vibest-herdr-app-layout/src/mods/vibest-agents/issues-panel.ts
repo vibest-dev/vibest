@@ -1,131 +1,240 @@
+import { ago } from "@vibest/state/automations"
+import { PULL_LABELS } from "@vibest/state/github-pull"
 import {
+  boardColumns,
+  type FoundIn,
+  type IssueFound,
   type IssueGroup,
   issueParts,
+  type IssuePull,
   issueResults,
   type IssueRow,
-  type IssueTarget,
   type IssueText,
+  openGroupIndex,
+  pullStateOf,
 } from "@vibest/state/issues"
 import { ISSUES_NOT_LOADED, type ProjectBundle } from "@vibest/state/panel-data"
 import type { FileIssue } from "@vibest/state/panel-file"
-import { isClosedIssue, issueLabel } from "@vibest/state/project-focus"
-import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
-import { relativeTime, shownStatus, STATUS_TONE } from "@vibest/state/vibest-model"
+import { isClosedIssue, issueLabel, waitsForYou } from "@vibest/state/project-focus"
+import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
+import { relativeTime, sessionKey, shownStatus, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { h_flex, Input, v_flex } from "gpui-base"
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { div, type Element, svg } from "gpui-kit"
 import { openOverlay } from "herdr"
 
 import { besideLayout, isNarrowList, type PageEdge } from "../../shared/beside.ts"
-import { actionPill, chevron, countedLabel, iconPlace } from "../../shared/card.ts"
+import { actionPill, chevron, countedLabel, emptyState, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
-import { button, readable, readableLine } from "../../shared/controls.ts"
-import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { button, readable } from "../../shared/controls.ts"
+import { icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
+import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { listBackPanel, showPanelPull, toggleListPanel } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
-import { BODY, META, TITLE } from "../../shared/text-size.ts"
-import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
+import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
+import { agentStatusColor, pullToneColor, type Theme, warningIconColor } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
-  CARD_INSET_Y,
+  CARD_RADIUS,
   CARD_ROW_HEIGHT,
   CARD_STACK_GAP,
-  COLUMN_WIDTH,
   CONTROL_INSET_X,
+  DIALOG_SMALL_WIDTH,
   HEADING_HEIGHT,
-  hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
   PANEL_INSET,
   RADIUS,
+  raisedSurface,
+  ROW_HEIGHT,
   SECTION_GAP,
-  TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import { namedChips } from "./issue-chips.ts"
-import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
+import { issueMenu, issueStatus, startAgent, statusFilter } from "./issue-menu.ts"
 import { issuePageView } from "./issue-page.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
-const highlighted = (t: Theme, text: IssueText, active: number): Element => {
-  if (!text.matches.length) return div().min_w(0).truncate().child(text.value)
+const WIDE = 4
+const COLUMN_MAX = 400
+const AGE_WIDTH = 28
+
+const FOUND_ICONS: Record<FoundIn, string> = {
+  file: "file-text",
+  pull: "pull-request",
+  agent: "layers",
+}
+
+const highlighted = (t: Theme, text: IssueText, isCurrent: boolean, wrap = false): Element => {
+  if (!text.matches.length) {
+    return wrap ? div().w_full().whitespace_normal().child(text.value) : div().min_w(0).truncate().child(text.value)
+  }
+
   const parts: Element[] = []
   let from = 0
 
-  for (const { start, end, index } of text.matches) {
-    if (start > from) parts.push(div().min_w(0).truncate().child(text.value.slice(from, start)))
+  for (const { start, end } of text.matches) {
+    if (start > from) parts.push(div().flex_initial().min_w(0).child(text.value.slice(from, start)))
     parts.push(
       div()
         .flex_none()
-        .bg(t.selection)
-        .when(index === active, (el) => el.bg(t.accent).text_color(t.accent_foreground))
+        .bg(isCurrent ? t.accent : t.selection)
+        .when(isCurrent, (el) => el.text_color(t.accent_foreground))
         .child(text.value.slice(start, end)),
     )
     from = end
   }
 
+  if (from < text.value.length) parts.push(div().flex_initial().min_w(0).child(text.value.slice(from)))
+
   return h_flex()
     .min_w(0)
-    .overflow_hidden()
+    .when(wrap, (el) => el.w_full().flex_wrap())
+    .when(!wrap, (el) => el.overflow_hidden())
     .children(parts)
-    .child(div().min_w(0).truncate().child(text.value.slice(from)))
 }
 
-const open = (target: IssueTarget, ui: InspectorUi, cx: Context): void => {
-  switch (target.type) {
-    case "file":
-      return ui.openArtifact(target.rel)
-    case "pr":
-      if (ui.issues.pullMachine !== undefined) return showPanelPull(target.url, ui.issues.pullMachine)
+const changedAgo = (updatedAt: number, now: number): string => {
+  const words = ago(updatedAt, now)
 
-      return cx.open_url(target.url)
-    case "url":
-      return cx.open_url(target.url)
-    case "session":
-      if (target.session) peekSession(target.session)
-  }
+  return words === "now" ? "just now" : words
 }
 
-const chip = (
-  t: Theme,
-  id: string,
-  { label, target, note, controlName: name }: ReturnType<typeof namedChips>[number],
-  ui: InspectorUi,
-): Element => {
-  const enabled = note !== undefined || target.type !== "session" || target.session?.address != null
+const agentLine = (t: Theme, issueId: string, s: VibestSession): Element => {
+  const status = shownStatus(s)
+  const waits = waitsForYou(status)
+  const tone = agentStatusColor(t, status)
+  const word = waits ? STATUS_LABEL[status] : null
+  const title = s.session.title || s.session.sessionId
 
-  const mark =
-    target.type === "session"
-      ? div()
-          .size(6)
-          .rounded_full()
-          .flex_none()
-          .bg(target.session ? t[STATUS_TONE[shownStatus(target.session)]] : t.dim)
-      : svg(icon(target.type === "pr" ? "pull-request" : "file-text"))
-          .size(INLINE_ICON)
-          .flex_none()
-
-  const link = button(id, name)
-    .disabled(!enabled)
-    .h(HIT_BOX)
-    .px(TAG_INSET_X)
-    .gap(INLINE_GAP_TIGHT)
-    .items_center()
-    .min_w(0)
-    .max_w_full()
+  const mark = div()
+    .size(6)
     .rounded_full()
-    .border_1()
-    .border_color(t.border)
+    .flex_none()
+    .bg(waits ? warningIconColor() : tone)
+
+  const base =
+    s.address !== null
+      ? button(`issue-agent-${issueId}-${sessionKey(s.session)}`, title)
+          .cursor_pointer()
+          .hover((el) => el.text_color(t.foreground))
+          .on_click((_e, cx) => {
+            cx.stop_propagation()
+            peekSession(s)
+          })
+      : h_flex().id(`issue-agent-${issueId}-${sessionKey(s.session)}`)
+
+  return base
+    .h(BODY_LINE_PX)
+    .max_w_full()
+    .min_w(0)
+    .items_center()
+    .gap(INLINE_GAP_TIGHT)
     .text_size(META)
     .text_color(t.muted)
-    .tooltip(note ? label.value + " · " + note : label.value)
-    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(hoverOnGround(t)).text_color(t.foreground)))
+    .tooltip(`${title} · ${STATUS_LABEL[status] ?? "Idle"}`)
     .child(mark)
-    .child(highlighted(t, label, ui.issues.match))
+    .child(div().flex_initial().min_w(0).truncate().child(title))
+    .when(word !== null, (el) => el.child(div().flex_none().text_color(tone).child(word!)))
+}
 
-  return link.on_click((_, cx) => {
-    cx.stop_propagation()
-    open(target, ui, cx)
-  })
+const pullLink = (t: Theme, issueId: string, pull: IssuePull, ui: InspectorUi): Element => {
+  const state = pullStateOf(pull)
+  const iconName = state ? PULL_ICONS[state] : "pull-request"
+  const tone = state ? pullToneColor(t, state) : t.muted
+  const label = state ? `#${pull.number} ${PULL_LABELS[state]}` : `#${pull.number}`
+  const title = pull.known?.title ?? pull.url
+
+  return button(`issue-pull-${issueId}`, label)
+    .h(BODY_LINE_PX)
+    .items_center()
+    .gap(INLINE_GAP_TIGHT)
+    .text_size(META)
+    .text_color(t.muted)
+    .cursor_pointer()
+    .hover((el) => el.text_color(t.foreground))
+    .tooltip(title)
+    .on_click((_e, cx) => {
+      cx.stop_propagation()
+
+      if (ui.issues.pullMachine !== undefined) showPanelPull(pull.url, ui.issues.pullMachine)
+      else cx.open_url(pull.url)
+    })
+    .child(svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(tone))
+    .child(label)
+}
+
+const factsRow = (t: Theme, row: IssueRow, ui: InspectorUi): Element | null => {
+  const fact = (words: string): Element => div().flex_none().text_size(META).text_color(t.muted).child(words)
+
+  const countWord = (count: number, one: string): Element | null =>
+    count === 0 ? null : fact(count === 1 ? `1 ${one}` : `${count} ${one}s`)
+
+  const items: Element[] = []
+  const files = countWord(row.files, "file")
+  const links = countWord(row.links, "link")
+
+  if (files !== null) items.push(files)
+
+  if (links !== null) items.push(links)
+
+  if (row.pull !== null) {
+    items.push(
+      h_flex()
+        .items_center()
+        .gap(INLINE_GAP_TIGHT)
+        .child(pullLink(t, row.issue.issueId, row.pull, ui))
+        .when(row.morePulls > 0, (el) => el.child(fact(`+${row.morePulls}`))),
+    )
+  }
+
+  if (items.length === 0) return null
+
+  return h_flex().min_h(BODY_LINE_PX).flex_wrap().gap_x(12).gap_y(2).items_center().children(items)
+}
+
+const foundLine = (t: Theme, found: IssueFound, isCurrent: boolean): Element =>
+  h_flex()
+    .id("issue-found")
+    .w_full()
+    .py(2)
+    .gap(INLINE_GAP_TIGHT)
+    .items_start()
+    .text_size(META)
+    .text_color(t.muted)
+    .child(svg(icon(FOUND_ICONS[found.place])).size(INLINE_ICON).flex_none().text_color(t.muted))
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .child(highlighted(t, found.text, isCurrent, true)),
+    )
+    .when(found.more > 0, (el) => el.child(div().flex_none().child(`+${found.more}`)))
+
+const startHoverButton = (t: Theme, row: IssueRow, ui: InspectorUi, board: boolean): Element => {
+  const { issue } = row
+  const inset = board ? CARD_STACK_GAP : 2
+
+  return div()
+    .absolute()
+    .bottom(inset)
+    .right(inset)
+    .rounded(CARD_RADIUS)
+    .bg(t.surface)
+    .child(
+      actionPill(
+        t,
+        `issue-start-${issue.issueId}`,
+        `Start an agent on I-${issue.number}`,
+        h_flex()
+          .items_center()
+          .gap(INLINE_GAP_TIGHT)
+          .child(svg(icon("plus")).size(INLINE_ICON).flex_none())
+          .child("Start an agent"),
+        false,
+        false,
+        () => startAgent(ui.issues, issue),
+      ),
+    )
 }
 
 const issueCard = (
@@ -133,133 +242,276 @@ const issueCard = (
   row: IssueRow,
   ui: InspectorUi,
   board: boolean,
+  withAge: boolean,
+  currentIssueId: string | null,
   selectedIssueId: string | null,
 ): Element => {
-  const { issue, title, subtitle, chips } = row
+  const { issue, number, title, found, wantsAgent } = row
   const state = ui.issues
   const closed = isClosedIssue(issue.status)
   const editing = state.editing?.issueId === issue.issueId && !state.editingOnPage
-  const pointed = board ? hoverOnGround(t) : t.hover
+  const isCurrent = currentIssueId === issue.issueId
   const selected = selectedIssueId === issue.issueId
-
+  const hovered = state.hoveredIssueId === issue.issueId
   const issueName = `I-${issue.number}`
   const name = controlName(issueName, issue.title)
+  const age = relativeTime(issue.updatedAt, ui.now)
+  const about = `I-${issue.number} · ${issue.title} · changed ${changedAgo(issue.updatedAt, ui.now)}`
 
-  const label = v_flex()
-    .flex_1()
-    .min_w(0)
-    .justify_center()
-    .text_size(BODY)
-    .when(closed, (el) => el.text_color(t.muted))
-    .child(
-      div()
-        .when(closed, (el) => el.line_through())
-        .child(highlighted(t, title, state.match)),
-    )
-    .when(!!subtitle, (el) => el.child(readableLine("subtitle", subtitle).text_size(META).text_color(t.muted)))
+  const titleEl = editing
+    ? div()
+        .flex_1()
+        .min_w(0)
+        .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+        .child(
+          Input.new(state.rename)
+            .accessibility_label(controlName("Rename", issueName))
+            .h(HEADING_HEIGHT)
+            .text_size(BODY)
+            .text_color(t.foreground),
+        )
+    : div()
+        .w_full()
+        .text_size(BODY)
+        .line_height(BODY_LINE)
+        .text_color(closed ? t.muted : t.foreground)
+        .max_h(BODY_LINE_PX * 3)
+        .overflow_hidden()
+        .child(highlighted(t, title, isCurrent, true))
 
-  const links = h_flex()
-    .min_w(0)
-    .flex_wrap()
-    .gap(INLINE_GAP_TIGHT)
-    .when(!board, (el) => el.max_w_3_5().justify_end())
-    .children(namedChips(row).map((link, i) => chip(t, "issue-chip-" + issue.issueId + "-" + i, link, ui)))
+  const numberEl = div()
+    .flex_none()
+    .text_size(META)
+    .text_color(t.muted)
+    .child(highlighted(t, number, isCurrent))
 
-  const body = h_flex()
-    .items_center()
-    .gap(INLINE_GAP_TIGHT)
-    .child(issueStatus(t, state, issue))
-    .child(
-      editing
-        ? div()
-            .flex_1()
-            .min_w(0)
-            .on_mouse_down("left", (_, cx) => cx.stop_propagation())
-            .child(
-              Input.new(state.rename)
-                .accessibility_label(controlName("Rename", issueName))
-                .h(HEADING_HEIGHT)
-                .text_size(BODY)
-                .text_color(t.foreground),
-            )
-        : label,
-    )
-    .when(!editing && !board && selectedIssueId === null && chips.length > 0, (el) => el.child(links))
+  const ageEl = div().flex_none().text_size(META).text_color(t.muted).child(age)
 
-  const id = "issue-" + issue.issueId
+  const agents = [
+    ...row.agents.map((s) => agentLine(t, issue.issueId, s)),
+    ...(row.moreAgents > 0
+      ? [div().flex_none().text_size(META).text_color(t.muted).child(`${row.moreAgents} more`)]
+      : []),
+  ]
 
-  const rowControl = editing
+  const facts = factsRow(t, row, ui)
+  const id = `issue-${issue.issueId}`
+
+  const base = editing
     ? v_flex().id(id).role("group")
     : button(id, name)
         .selected(selected)
-        .flex_col()
-        .items_stretch()
         .cursor_pointer()
         .on_click((event, cx) => {
           ui.openListIssue(issue, event.click_count === 2)
           cx.notify()
         })
 
-  const card = rowControl
-    .w_full()
-    .min_w(0)
-    .flex_none()
-    .justify_center()
-    .min_h(subtitle ? 58 : 42)
-    .gap(INLINE_GAP_TIGHT)
-    .px(CONTROL_INSET_X)
-    .py(CARD_INSET_Y)
-    .rounded(RADIUS)
-    .text_color(t.foreground)
-    .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
-    .when(selected, (el) => el.bg(hoverFill(t)))
-    .when(!selected && state.marked === issue.issueId, (el) => el.bg(pointed))
-    .hover((el) => el.bg(selected ? hoverFill(t) : pointed))
-    .tooltip("I-" + issue.number + " · " + issue.title + " · " + relativeTime(issue.updatedAt, ui.now))
-    .child(body)
-    .when(board && !editing && chips.length > 0, (el) => el.child(links))
+  const showStart = wantsAgent && !editing && !state.away && hovered
 
-  return issueMenu(t, state, issue, card)
+  const drawn = board
+    ? raisedSurface(t, base.flex_col().items_stretch())
+        .relative()
+        .w_full()
+        .min_w(0)
+        .flex_none()
+        .rounded(MENU_ITEM_RADIUS)
+        .p(CARD_INSET_X)
+        .gap(2)
+        .when(selected || isCurrent, (el) => el.bg(t.selected))
+        .hover((el) => el.bg(selected || isCurrent ? t.selected : t.hover))
+        .child(
+          h_flex()
+            .w_full()
+            .h(BODY_LINE_PX)
+            .items_center()
+            .gap(INLINE_GAP)
+            .child(issueStatus(t, state, issue))
+            .child(numberEl)
+            .child(div().flex_1())
+            .child(ageEl),
+        )
+        .child(titleEl)
+        .children(agents)
+        .when(facts !== null, (el) => el.child(facts!))
+        .when(found !== null, (el) => el.child(foundLine(t, found!, isCurrent)))
+    : base
+        .flex_row()
+        .items_start()
+        .relative()
+        .w_full()
+        .min_w(0)
+        .flex_none()
+        .px(CONTROL_INSET_X)
+        .py(CARD_STACK_GAP)
+        .gap(INLINE_GAP)
+        .rounded(RADIUS)
+        .when(selected || isCurrent, (el) => el.bg(t.selected))
+        .hover((el) => el.bg(selected || isCurrent ? t.selected : t.hover))
+        .child(issueStatus(t, state, issue))
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .gap(2)
+            .child(titleEl)
+            .when(agents.length > 0 || facts !== null, (el) =>
+              el.child(
+                h_flex()
+                  .w_full()
+                  .flex_wrap()
+                  .gap_x(12)
+                  .gap_y(2)
+                  .items_center()
+                  .children(agents)
+                  .when(facts !== null, (rowEl) => rowEl.child(facts!)),
+              ),
+            )
+            .when(found !== null, (el) => el.child(foundLine(t, found!, isCurrent))),
+        )
+        .child(
+          h_flex()
+            .flex_none()
+            .h(BODY_LINE_PX)
+            .items_center()
+            .gap(INLINE_GAP_TIGHT)
+            .child(numberEl)
+            .when(withAge, (el) => el.child(div().w(AGE_WIDTH).text_right().child(ageEl))),
+        )
+
+  const interactive = drawn
+    .tooltip(about)
+    .on_hover((over, cx) => {
+      if (wantsAgent) state.setHovered(over ? issue.issueId : hovered ? null : state.hoveredIssueId, cx)
+    })
+    .when(showStart, (el) => el.child(startHoverButton(t, row, ui, board)))
+
+  return issueMenu(t, state, issue, interactive)
 }
 
 const heading = (t: Theme, g: IssueGroup, ui: InspectorUi, board: boolean): Element =>
-  button("issues-" + g.key, "Toggle", issueLabel(g.status))
+  button("issues-" + g.key, board ? "Put this column away" : "Toggle", issueLabel(g.status))
+    .w_full()
     .flex_none()
-    .h(CARD_ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
-    .rounded(RADIUS)
-    .when(!board || g.folded, (el) => el.bg(t.hover))
-    .hover((s) => s.bg(hoverFill(t)))
+    .rounded(board ? MENU_ITEM_RADIUS : RADIUS)
+    .hover((s) => s.bg(t.hover))
     .cursor_pointer()
+    .when(board, (el) => el.tooltip("Put this column away"))
     .on_click((_, cx) => ui.toggleGroup(g.key, cx))
-    .when(!board, (el) => el.child(iconPlace(chevron(!g.folded).text_color(t.dim))))
+    .when(!board, (el) => el.child(iconPlace(chevron(!g.folded).text_color(t.muted))))
     .child(iconPlace(statusIcon(t, g.status, INLINE_ICON)))
     .child(countedLabel(t, issueLabel(g.status), String(g.count)))
-    .when(board && !g.folded, (el) =>
-      el.child(div().flex_1()).child(svg(icon("eye")).size(INLINE_ICON).text_color(t.muted)),
+    .when(board, (el) =>
+      el.child(div().flex_1()).child(svg(icon("eye")).size(INLINE_ICON).flex_none().text_color(t.muted)),
     )
+
+const awayCounter = (
+  t: Theme,
+  g: IssueGroup,
+  groups: readonly IssueGroup[],
+  ui: InspectorUi,
+  columns: number,
+): Element => {
+  const label = issueLabel(g.status)
+
+  return button(`issues-${g.key}`, `${label} ${g.count}`)
+    .flex_none()
+    .h(ROW_HEIGHT)
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .rounded(RADIUS)
+    .cursor_pointer()
+    .tooltip("Show this column")
+    .text_color(t.muted)
+    .hover((el) => el.bg(t.hover).text_color(t.foreground))
+    .on_click((_, cx) => {
+      if (g.folded) ui.toggleGroup(g.key, cx)
+
+      const nextGroups = g.folded
+        ? groups.map((each) => (each.key === g.key ? { ...each, folded: false } : each))
+        : groups
+
+      const at = openGroupIndex(nextGroups, g.status)
+
+      if (at !== null) ui.issues.bring(at, columns, cx)
+    })
+    .child(statusIcon(t, g.status, INLINE_ICON))
+    .child(div().text_size(META).font_medium().child(label))
+    .child(div().text_size(META).text_color(t.muted).child(String(g.count)))
+}
+
+const groupRows = (
+  t: Theme,
+  g: IssueGroup,
+  ui: InspectorUi,
+  board: boolean,
+  withAge: boolean,
+  currentIssueId: string | null,
+  selectedIssueId: string | null,
+): Element[] => {
+  const rows = g.rows.map((r) => issueCard(t, r, ui, board, withAge, currentIssueId, selectedIssueId))
+
+  if (!g.folded && g.rows.length < g.count) {
+    rows.push(
+      h_flex()
+        .px(CONTROL_INSET_X)
+        .py(CARD_STACK_GAP)
+        .child(
+          actionPill(t, `issues-more-${g.status}`, "Show more", "Show more", false, false, (cx) =>
+            ui.issues.showMore(g.status, cx),
+          ),
+        ),
+    )
+  }
+
+  return rows
+}
 
 const list = (
   t: Theme,
   groups: readonly IssueGroup[],
   ui: InspectorUi,
+  withAge: boolean,
+  currentIssueId: string | null,
   selectedIssueId: string | null,
   active?: string,
 ): Element => {
-  const children: Element[] = []
+  const rows: Element[] = []
+  let revealAt: number | null = null
 
-  for (const g of groups) {
-    children.push(heading(t, g, ui, false))
+  groups.forEach((g, groupIndex) => {
+    const title = heading(t, g, ui, false)
 
-    if (g.folded) continue
+    rows.push(groupIndex > 0 ? title.mt(SECTION_GAP - 2) : title)
 
-    for (const row of g.rows) {
-      if (active === row.issue.issueId) ui.issues.scroll.scroll_to_item(children.length)
-      children.push(issueCard(t, row, ui, false, selectedIssueId))
+    if (g.folded) return
+
+    for (const r of g.rows) {
+      if (active !== undefined && r.issue.issueId === active) revealAt = rows.length
+
+      rows.push(issueCard(t, r, ui, false, withAge, currentIssueId, selectedIssueId))
     }
-  }
+
+    if (g.rows.length < g.count) {
+      rows.push(
+        h_flex()
+          .px(CONTROL_INSET_X)
+          .py(CARD_STACK_GAP)
+          .child(
+            actionPill(t, `issues-more-${g.status}`, "Show more", "Show more", false, false, (cx) =>
+              ui.issues.showMore(g.status, cx),
+            ),
+          ),
+      )
+    }
+  })
+
+  if (revealAt !== null) ui.issues.scroll.scroll_to_item(revealAt)
 
   return v_flex()
     .id("issues-list")
@@ -267,140 +519,154 @@ const list = (
     .flex_1()
     .min_h(0)
     .gap(2)
+    .pb(SECTION_GAP)
     .overflow_y_scrollbar()
     .track_scroll(ui.issues.scroll)
-    .children(children)
+    .children(rows)
 }
 
-const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?: string): Element => {
-  const folded = groups.filter((g) => g.folded)
-  const visible = groups.filter((g) => !g.folded)
-
-  return h_flex()
+const board = (
+  t: Theme,
+  visible: readonly IssueGroup[],
+  ui: InspectorUi,
+  currentIssueId: string | null,
+  active?: string,
+): Element =>
+  h_flex()
     .id("issues-board")
     .role("group")
+    .w_full()
     .flex_1()
     .min_h(0)
     .min_w(0)
-    .overflow_scrollbar()
-    .track_scroll(ui.issues.scroll)
     .gap(SECTION_GAP)
     .items_start()
     .children(
-      visible.map((g, index) => {
+      visible.map((g) => {
         const scroll = ui.issues.columns.get(g.status)!
-        const at = g.rows.findIndex((r) => r.issue.issueId === active)
+        const at = active === undefined ? -1 : g.rows.findIndex((r) => r.issue.issueId === active)
 
-        if (at >= 0) {
-          ui.issues.scroll.scroll_to_item(index)
-          scroll.scroll_to_item(at)
-        }
+        if (at >= 0) scroll.scroll_to_item(at)
 
         return v_flex()
-          .w(COLUMN_WIDTH + 48)
-          .flex_none()
+          .id(`issues-open-${g.status}`)
+          .flex_1()
+          .flex_basis(0)
+          .min_w(0)
+          .max_w(COLUMN_MAX)
           .max_h_full()
           .p(CARD_STACK_GAP)
-          .rounded(RADIUS)
+          .gap(CARD_STACK_GAP)
+          .rounded(CARD_RADIUS)
           .bg(t.hover)
           .child(heading(t, g, ui, true))
           .child(
             v_flex()
-              .id("issues-cards-" + g.status)
+              .id(`issues-cards-${g.status}`)
+              .w_full()
               .min_h(0)
               .gap(CARD_STACK_GAP)
               .overflow_y_scrollbar()
               .track_scroll(scroll)
-              .children(g.rows.map((r) => issueCard(t, r, ui, true, null))),
+              .children(groupRows(t, g, ui, true, true, currentIssueId, null)),
           )
       }),
     )
-    .when(folded.length > 0, (el) =>
-      el.child(
-        v_flex()
-          .w(COLUMN_WIDTH)
-          .flex_none()
-          .gap(CARD_STACK_GAP)
-          .children(folded.map((g) => heading(t, g, ui, true))),
-      ),
-    )
-}
 
 const newIssue = ({ issues: { projectId, environmentId } }: InspectorUi): void => {
   openOverlay({
     mod: "vibest-new-issue",
     kind: "dialog",
-    width: 360,
-    height: 112,
+    width: DIALOG_SMALL_WIDTH,
+    height: 164,
     props: { projectId, environmentId },
   })
 }
 
-const toolbar = (t: Theme, ui: InspectorUi, allowBoardToggle: boolean): Element => {
+const toolbar = (
+  t: Theme,
+  ui: InspectorUi,
+  columns: number,
+  isBoard: boolean,
+  allowBoardToggle: boolean,
+  awayBeside: Element | null,
+): Element => {
   const state = ui.issues
 
   return h_flex()
+    .id("issues-toolbar")
     .flex_none()
+    .w_full()
     .h(CARD_ROW_HEIGHT)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .child(
       h_flex()
         .flex_1()
-        .max_w(320)
         .min_w(0)
-        .h(HEADING_HEIGHT)
-        .px(PANEL_INSET)
         .items_center()
         .gap(INLINE_GAP_TIGHT)
-        .rounded(RADIUS)
-        .border_1()
-        .border_color(t.border)
-        .text_size(META)
-        .text_color(t.muted)
-        .on_mouse_down("left", (_, cx) => cx.stop_propagation())
         .child(
-          button("issues-search", "Search issues")
-            .size(INLINE_ICON)
-            .flex_none()
-            .on_click(() => state.search.focus())
-            .child(svg(icon("search")).size(INLINE_ICON)),
-        )
-        .child(
-          Input.new(state.search)
-            .accessibility_label("Search issues")
+          h_flex()
             .flex_1()
+            .max_w(320)
             .min_w(0)
-            .h_full()
-            .text_size(BODY)
-            .text_color(t.foreground),
-        )
-        .when(state.search.value() !== "", (el) =>
-          el
-            .child(readable("match-count", state.count ? state.match + 1 + " of " + state.count : "0 of 0").flex_none())
+            .h(32)
+            .px(12)
+            .items_center()
+            .gap(INLINE_GAP_TIGHT)
+            .rounded(CARD_RADIUS)
+            .border_1()
+            .border_color(t.input)
+            .bg(t.background)
+            .text_size(META)
+            .text_color(t.muted)
+            .on_mouse_down("left", (_, cx) => cx.stop_propagation())
             .child(
-              iconButton(t, "issues-clear", "x", "Clear issue search", (cx) => {
-                state.search.set_value("")
-                state.search.focus()
-                cx.notify()
-              }),
+              button("issues-search", "Search issues")
+                .size(INLINE_ICON)
+                .flex_none()
+                .on_click(() => state.search.focus())
+                .child(svg(icon("search")).size(INLINE_ICON)),
+            )
+            .child(
+              Input.new(state.search)
+                .accessibility_label("Search issues")
+                .flex_1()
+                .min_w(0)
+                .h_full()
+                .text_size(BODY)
+                .text_color(t.foreground),
+            )
+            .when(state.search.value() !== "", (el) =>
+              el
+                .child(
+                  readable("match-count", state.count ? `${state.match + 1} of ${state.count}` : "0 of 0").flex_none(),
+                )
+                .child(
+                  inlineIconButton(t, "issues-clear", "x", "Clear issue search", (cx) => {
+                    state.search.set_value("")
+                    state.search.focus()
+                    cx.notify()
+                  }),
+                ),
             ),
-        ),
+        )
+        .when(awayBeside !== null, (el) => el.child(awayBeside!)),
     )
-    .child(div().flex_grow(1))
     .child(statusFilter(t, state))
     .when(allowBoardToggle, (el) =>
       el.child(
         iconButton(
           t,
           "issues-view",
-          ui.issueFilter.view === "board" ? "view-list" : "view-board",
-          ui.issueFilter.view === "board" ? "Show issue list" : "Show issue board",
-          (cx) => ui.toggleIssuesView(cx),
-        ),
+          isBoard ? "view-list" : "view-board",
+          isBoard ? "Show issue list" : "Show issue board",
+          (cx) => ui.toggleIssuesView(columns, cx),
+        ).tooltip(isBoard ? "Show issue list" : "Show issue board"),
       ),
     )
-    .child(iconButton(t, "issues-new", "plus", "New issue", () => newIssue(ui)))
+    .child(iconButton(t, "issues-new", "plus", "New issue", () => newIssue(ui)).tooltip("New issue"))
 }
 
 export const issueDetailBody = (
@@ -450,14 +716,35 @@ const issuesListPane = (
 ): Element => {
   const state = ui.issues
   const issues = bundle?.issues ?? []
+  const columns = forcedList ? 1 : ui.issueColumns
   const filter = forcedList ? { ...ui.issueFilter, view: "list" as const } : ui.issueFilter
+  const isBoard = !forcedList && filter.view === "board"
 
-  const { groups, hits } = issueResults(issues, state.details, filter)
+  const links = {
+    live: state.details.live,
+    past: state.details.past,
+    headings: state.details.headings,
+    pulls: ui.ready.knownPulls,
+  }
+
+  const { groups, hits } = issueResults(issues, links, filter)
 
   state.count = hits.length
 
   if (state.match >= state.count) state.match = 0
-  const active = state.reveal ? (state.marked ?? hits[state.match]?.issueId) : undefined
+  const currentIssueId = hits[state.match]?.issueId ?? null
+  const active = state.reveal ? (state.marked ?? currentIssueId ?? undefined) : undefined
+
+  if (state.reveal && isBoard && currentIssueId !== null) {
+    const matchIssue = hits[state.match]
+
+    if (matchIssue !== undefined) {
+      const at = openGroupIndex(groups, matchIssue.status)
+
+      if (at !== null) state.first = Math.min(at, Math.max(Math.max(0, at + 1 - Math.max(1, columns)), state.first))
+    }
+  }
+
   state.reveal = false
 
   const body = v_flex()
@@ -476,26 +763,42 @@ const issuesListPane = (
 
     if (!bundle?.loadedAt) return body.child(readable("loading", "Loading issues…"))
 
-    return body
-      .items_center()
-      .justify_center()
-      .child(readable("empty", "Nothing to track yet").text_size(TITLE).font_semibold().text_color(t.foreground))
-      .child(
-        readable("empty-help", "Ask your agent to create an issue and track its progress here.")
-          .px(CARD_INSET_X)
-          .text_center(),
-      )
-      .child(actionPill(t, "issues-new", "New issue", "New issue", true, false, () => newIssue(ui)))
+    return body.child(
+      emptyState(
+        t,
+        "issues-empty",
+        "Nothing to track yet",
+        "Ask your agent to create an issue and track its progress here.",
+        actionPill(t, "issues-new", "New issue", "New issue", true, false, () => newIssue(ui)),
+      ),
+    )
   }
 
-  body.child(toolbar(t, ui, !forcedList))
+  const slice = isBoard ? boardColumns(groups, state.first, columns) : { visible: [], away: [] }
 
-  if (!groups.some((g) => g.count)) return body.child(readable("no-hits", "No matching issues"))
+  const awayBar =
+    slice.away.length > 0
+      ? h_flex()
+          .id("issues-away")
+          .accessibility_label("Columns out of sight")
+          .flex_wrap()
+          .gap(INLINE_GAP_TIGHT)
+          .children(slice.away.map((g) => awayCounter(t, g, groups, ui, columns)))
+      : null
+
+  const awayBeside = columns >= WIDE ? awayBar : null
+  const awayBelow = columns < WIDE ? awayBar : null
+
+  body.child(toolbar(t, ui, columns, isBoard, !forcedList && columns > 1, awayBeside))
+
+  if (awayBelow !== null) body.child(awayBelow)
+
+  if (groups.length === 0) return body.child(readable("no-hits", "No matching issues").px(CONTROL_INSET_X))
 
   return body.child(
-    !forcedList && filter.view === "board"
-      ? board(t, groups, ui, active)
-      : list(t, groups, ui, selectedIssueId, active),
+    isBoard
+      ? board(t, slice.visible, ui, currentIssueId, active)
+      : list(t, groups, ui, columns > 1, currentIssueId, selectedIssueId, active),
   )
 }
 

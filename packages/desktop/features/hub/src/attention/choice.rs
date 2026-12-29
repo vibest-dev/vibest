@@ -7,12 +7,11 @@ use vibest_api::types::AttentionInfo;
 use vibest_client::store::{AskKey, Page, Store, ask_key};
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::panel_tabs::PanelTab;
 
 use super::agent;
 use crate::form::Form;
 
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Place {
     Page,
     Overview(ProjectKey),
@@ -23,7 +22,7 @@ impl Place {
         if *store.page() == Page::Attention {
             return Some(Self::Page);
         }
-        let project = store.group().filter(|_| store.shows(PanelTab::Overview))?;
+        let project = store.group().filter(|_| store.panel_visible())?;
         Some(Self::Overview(project.key.clone()))
     }
 
@@ -53,10 +52,16 @@ impl Place {
 
 #[derive(Default)]
 pub(super) struct Choice {
-    /// What stands beside the list, or in its place.
+    /// What stands in the question pane.
     pub key: Option<AskKey>,
-    /// Whether the person opened it. Where there is no room for both, the list stands there otherwise.
+    /// The specific question or active agent request that owns opened evidence.
+    pub evidence_key: Option<EvidenceKey>,
+    /// Whether the question pane is open.
     pub is_open: bool,
+    /// Where `key` stood in the list, so the next waiting item takes the same place when it closes.
+    pub index: usize,
+    /// Whether the person explicitly put the question pane away on the page Attention.
+    pub dismissed: bool,
 }
 
 /// An item or an agent that was shown, as it was when it last waited.
@@ -143,6 +148,28 @@ impl Known {
 
 pub(super) fn key_of(ask: &OpenAsk) -> AskKey {
     ask_key(ask.ask.environment_id, ask.ask.info)
+}
+
+/// Identifies the specific attention item or active agent request that owns opened evidence.
+pub(super) type EvidenceKey = (String, String, Option<String>);
+
+pub(super) fn item_evidence_key(ask: &AskKey) -> EvidenceKey {
+    (ask.0.clone(), ask.1.clone(), None)
+}
+
+/// An agent's evidence is keyed by its session and currently active request id so answering one request clears its
+/// opened evidence before the agent's next request takes its place.
+pub(super) fn evidence_key(store: &Store, waiting: &Waiting) -> EvidenceKey {
+    match waiting {
+        Waiting::Item(ask) => {
+            let (env, id) = key_of(ask);
+            (env, id, None)
+        }
+        Waiting::Agent { session, .. } => {
+            let request_id = store.still_asked(&session.key()).first().map(|ask| ask.id().to_owned());
+            (session.environment_id().into(), session.id().into(), request_id)
+        }
+    }
 }
 
 /// An agent goes by its session, whose id is never that of an item.

@@ -12,7 +12,7 @@ use vibest_client::preview::Content;
 use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::markdown_files::DocumentSearch;
-use vibest_ui::parts::icon_button;
+use vibest_ui::parts::inline_icon_button;
 use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -248,11 +248,11 @@ pub fn view(id: PageId, find: &Find, is_code: bool, k: &Kit, p: &Palette) -> El 
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, id, event, tx))
         .build(k)
         .key(FIELD);
-    let back = icon_button(&icons::CHEVRON_LEFT, "Previous match", false)
+    let back = inline_icon_button(&icons::CHEVRON_LEFT, "Previous match", false)
         .on_press(move |app: &mut App, tx: &mut Tx| step(app, id, -1, tx));
-    let on = icon_button(&icons::CHEVRON_RIGHT, "Next match", false)
+    let on = inline_icon_button(&icons::CHEVRON_RIGHT, "Next match", false)
         .on_press(move |app: &mut App, tx: &mut Tx| step(app, id, 1, tx));
-    let away = icon_button(&icons::X, "Close", false).on_press(move |app: &mut App| close(app, id));
+    let away = inline_icon_button(&icons::X, "Close", false).on_press(move |app: &mut App| close(app, id));
     row()
         .w_full()
         .h(SIZE_TOOLBAR)
