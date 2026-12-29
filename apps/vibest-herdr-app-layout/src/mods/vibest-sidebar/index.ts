@@ -53,6 +53,10 @@ export default class Sidebar extends View {
     })
   }
 
+  close(): void {
+    this.projects.release()
+  }
+
   command(name: string, cx: Context): void {
     if (name === "switch" || name === "switch-back") {
       const by = name === "switch" ? 1 : -1

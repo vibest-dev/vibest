@@ -1,6 +1,7 @@
 import { confirmTitle, nameList } from "@vibest/state/confirm-text"
 import { isPinnedTab, PANEL_LABELS } from "@vibest/state/panel-tabs"
 import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
+import { withProjectColor } from "@vibest/state/project-mark"
 import {
   archiveNote,
   archivePrompt,
@@ -23,6 +24,7 @@ import type { ChangesTarget } from "./changes-target.ts"
 import {
   agentRowContextItems,
   type AgentRowInput,
+  CONTEXT_MENU_WIDTH,
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
@@ -59,12 +61,12 @@ import {
 } from "./session-ui.ts"
 import { archiveSession, stopSession, VibestdError } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
+import { viewState } from "./view-state.ts"
 
 const CONTEXT_ACTION_KEY = SIGNAL.contextAction
 const FILES_ACTION_KEY = SIGNAL.filesAction
 const STOP_PENDING_KEY = SIGNAL.stopPending
 const ARCHIVE_PENDING_KEY = SIGNAL.archivePending
-const MENU_WIDTH = 210
 
 const openContextMenu = (items: readonly ContextMenuItem[], subject: string): void => {
   if (items.length === 0) return
@@ -72,7 +74,7 @@ const openContextMenu = (items: readonly ContextMenuItem[], subject: string): vo
   openMenu({
     mod: "vibest-context-menu",
     kind: "popup",
-    width: MENU_WIDTH,
+    width: CONTEXT_MENU_WIDTH,
     height: contextMenuHeight(items),
     at: "pointer",
     props: { items, subject },
@@ -94,6 +96,7 @@ const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] =>
 
 export const openProjectContextMenu = (group: ProjectGroup, loneAgent: SessionRow | null): void => {
   const isMac = window()?.platform === "macos"
+  const color = viewState.projectMarks.get()[group.key]?.color ?? null
 
   const soleSession =
     loneAgent === null
@@ -102,12 +105,13 @@ export const openProjectContextMenu = (group: ProjectGroup, loneAgent: SessionRo
           key: loneAgent.key,
           environmentId: loneAgent.environmentId,
           sessionId: loneAgent.sessionId,
+          title: loneAgent.title,
           running: loneAgent.entry.running,
           closable: loneAgent.closable,
           terminal: sessionTerminal(loneAgent.sessionId),
         }
 
-  openContextMenu(projectContextItems({ group, isMac, soleSession }), projectName(group))
+  openContextMenu(projectContextItems({ group, isMac, color, soleSession }), projectName(group))
 }
 
 export const openAgentRowMenu = (
@@ -307,6 +311,23 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
     case "archive-project":
       run(`vibest-sidebar.archive:${action.projectKey}`)
+
+      return
+
+    case "set-project-color": {
+      const before = viewState.projectMarks.get()
+      const next = withProjectColor(before, action.projectKey, action.color)
+
+      if (next !== before) viewState.projectMarks.set(next)
+
+      return
+    }
+
+    case "rename-session":
+      setShared(
+        SIGNAL.renameSession,
+        JSON.stringify({ projectKey: action.projectKey, tabKey: action.tabKey, now: action.now }),
+      )
 
       return
 

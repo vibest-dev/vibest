@@ -192,8 +192,8 @@ Request IDs, commands, file contents and unsent answers stay in memory. The feed
 
 Which rows the sidebar has, what a folded project keeps and which status it shows is one pure function, `sidebarRows` in
 `packages/state/src/sidebar-rows.ts`. It works from the project's stored tabs, brought up to date with the same function
-as the top bar's (`liveProjectTabs`), and the sidebar never writes them. The folded projects are stored as a list of
-project keys in `vibest.folded-projects`; without it every project is open.
+as the top bar's (`liveProjectTabs`), writing them only when the person renames a session in the sidebar. The folded
+projects are stored as a list of project keys in `vibest.folded-projects`; without it every project is open.
 
 The sidebar follows the desktop client's measures, not the spacing of the other mods. They are in
 [sidebar-row.ts](src/shared/sidebar-row.ts), for the Attention and Automation rows, the projects and the spaces alike.

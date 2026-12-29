@@ -14,9 +14,11 @@ import {
   projectTabAtIndex,
   projectTabList,
   pruneProjectTabs,
+  renameProjectTab,
   serializeProjectTabs,
   type SessionTabEntry,
   sessionTabKey,
+  sessionTabLabel,
 } from "../src/project-tabs.ts"
 import { applyEvent, emptyState, pendingEnvironments, withInventory } from "../src/watch-state.ts"
 
@@ -364,5 +366,54 @@ describe("project-tabs", () => {
     expect(lastActiveProjectTab(state, "proj-a", LOCAL)?.sessionId).toBe("l1")
     expect(lastActiveProjectTab(state, "proj-a", MINI)?.sessionId).toBe("m2")
     expect(lastActiveProjectTab(state, "proj-a", "env_other")).toBeNull()
+  })
+
+  it("renames a session tab, preserves the custom name across refresh and serialization, and clears it when blank", () => {
+    const key = sessionTabKey({ environmentId: LOCAL, sessionId: "s1" })
+    let state = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", session("s1", "Server title"))
+
+    state = renameProjectTab(state, "proj-a", key, "  Release prep  ")
+    expect(projectTabList(state, "proj-a").entries[0]).toMatchObject({ title: "Server title", name: "Release prep" })
+    expect(sessionTabLabel(projectTabList(state, "proj-a").entries[0]!, "Updated title")).toBe("Release prep")
+
+    const reactivated = activateProjectTab(state, "proj-a", session("s1", "Updated title"))
+
+    expect(projectTabList(reactivated, "proj-a").entries[0]).toMatchObject({
+      title: "Updated title",
+      name: "Release prep",
+    })
+
+    const pruned = pruneProjectTabs(reactivated, {
+      sessions: [
+        {
+          projectKey: "proj-a",
+          environmentId: LOCAL,
+          sessionId: "s1",
+          title: "Server title 2",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+      ],
+      pendingEnvironments: new Set(),
+      downEnvironments: new Set(),
+    })
+
+    expect(projectTabList(pruned, "proj-a").entries[0]).toMatchObject({
+      title: "Server title 2",
+      name: "Release prep",
+    })
+
+    const restored = parseProjectTabs(serializeProjectTabs(pruned))
+
+    expect(projectTabList(restored, "proj-a").entries[0]).toMatchObject({
+      title: "Server title 2",
+      name: "Release prep",
+    })
+
+    const cleared = renameProjectTab(restored, "proj-a", key, "   ")
+
+    expect(projectTabList(cleared, "proj-a").entries[0]?.name).toBeUndefined()
+    expect(sessionTabLabel(projectTabList(cleared, "proj-a").entries[0]!, "Server title 2")).toBe("Server title 2")
   })
 })
