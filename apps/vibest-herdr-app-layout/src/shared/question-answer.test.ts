@@ -3,10 +3,10 @@ import { MINI, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { emptyState } from "@vibest/state/watch-state"
 import { expect, it, vi } from "vitest"
 
-import { readRequests } from "../../shared/hub-data.ts"
-import { VibestdError } from "../../shared/refusal.ts"
 import { askKey, AttentionSelection } from "./attention-selection.ts"
+import { readRequests } from "./hub-data.ts"
 import { fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
+import { VibestdError } from "./refusal.ts"
 
 const ref = { environmentId: MINI, sessionId: "ses_1", requestId: "r1", createdAt: 10 }
 const permission: Request = { id: "r1", title: "Check", action: "command", detail: "ls", facts: [], always: null }

@@ -188,6 +188,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let diff = diff::view(app, &k, &p).key("changes-diff");
         let list = has_list(app).then(|| list::view(changes, rows, false, &k));
         beside(
+            cx,
             Side::Right,
             diff,
             list,
@@ -209,7 +210,7 @@ fn header(app: &App, k: &Kit, p: &Palette) -> El {
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh changes", false)
         .on_press(|app: &mut App| with_page(app, ChangesPage::refresh));
     let toggle = changes.page.shown().map(|_| {
-        list_button(has_list(app))
+        list_button(has_list(app), "files")
             .on_press(|app: &mut App| {
                 app[&STORE].change_panel(|panel| panel.changes_list_hidden = !panel.changes_list_hidden);
             })

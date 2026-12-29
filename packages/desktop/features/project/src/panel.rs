@@ -90,7 +90,7 @@ pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
         return Some(mounted(workflow_page::view(app, cx, at), &at.run_id));
     }
     let (page, name) = match (item.page(), item.file().and_then(|file| file.issue.as_ref())) {
-        (_, Some(at)) => (issue_page::view(app, cx, at), at.issue_id.as_str()),
+        (_, Some(at)) => (issue_page::view(app, cx, at, None), format!("file-{}", at.issue_id)),
         (tab, None) => {
             let page = match tab {
                 PanelTab::Overview => overview::view(app, cx),
@@ -101,10 +101,10 @@ pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
                     return None;
                 }
             };
-            (page, tab.label())
+            (page, tab.label().into())
         }
     };
-    Some(mounted(page, name))
+    Some(mounted(page, &name))
 }
 
 fn mounted(page: El, name: &str) -> El {
@@ -504,7 +504,7 @@ fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: 
     let card = row()
         .label(label.about.as_str())
         .help(label.about.as_str())
-        .on_press(move |app: &mut App| app[&STORE].open_item(shown.clone(), false))
+        .on_press(move |app: &mut App| app[&STORE].click_panel_tab(shown.clone()))
         .on_double_press(move |app: &mut App| app[&STORE].open_item(kept.clone(), true))
         .on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
             app[&TABS].open_menu(MenuOf::Tab(clicked.clone(), press.x, press.y));
@@ -559,7 +559,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
         let strip = named(STRIP, id);
         row.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             match item.clone() {
-                Some(item) => app[&STORE].open_item(item, false),
+                Some(item) => app[&STORE].click_panel_tab(item),
                 None => app[&STORE].set_panel_mode(PanelMode::Chat),
             }
             // The page that is open already can be out of sight too.

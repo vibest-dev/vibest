@@ -36,6 +36,8 @@ pub enum Outcome {
     Done,
     /// The person said something more, and it goes on below that.
     Continued,
+    /// Interrupted while waiting on a question that has no result.
+    Asked,
     Failed,
     Stopped,
 }
@@ -138,6 +140,8 @@ pub struct Step {
 pub enum StepState {
     Running,
     Done,
+    /// Its turn ended while this question had no result.
+    Asked,
     Failed,
     /// Its turn was over first.
     Stopped,
@@ -200,6 +204,17 @@ pub fn turns(messages: &[VibestUiMessage], works: bool) -> Vec<Turn> {
         if let Some(step) = last.filter(|step| step.state == StepState::Failed && step.exit_code.is_none()) {
             step.state = StepState::Stopped;
         }
+        if let Some(step) = open_question(turn) {
+            step.state = StepState::Asked;
+            if let Some(Card::Questions { asked, .. }) = &mut step.card {
+                for question in asked {
+                    if question.chosen.as_ref().is_some_and(Vec::is_empty) {
+                        question.chosen = None;
+                    }
+                }
+            }
+            turn.outcome = Outcome::Asked;
+        }
     }
     // vibestd says when a turn is over that it knows; any other goes on as long as the agent works. What was sent from
     // here stands below the turn that goes on, and does not end it.
@@ -223,6 +238,27 @@ pub fn turns(messages: &[VibestUiMessage], works: bool) -> Vec<Turn> {
         }
     }
     turns.into_iter().flat_map(parts).collect()
+}
+
+/// The last step of an interrupted turn when it is a question with no result.
+fn open_question(turn: &mut Turn) -> Option<&mut Step> {
+    let Item::Step(step) = turn
+        .items
+        .iter_mut()
+        .rev()
+        .find(|item| !matches!(item, Item::Note { .. }))?
+    else {
+        return None;
+    };
+    if step.is_own || step.exit_code.is_some() || !matches!(step.state, StepState::Stopped | StepState::Done) {
+        return None;
+    }
+    match &step.card {
+        Some(card @ Card::Questions { asked, response: None }) if !asked.is_empty() && card.answer().is_none() => {
+            Some(step)
+        }
+        _ => None,
+    }
 }
 
 /// A message the person sent while the agent worked starts a part of its own, so that an answer stands under what it

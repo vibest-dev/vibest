@@ -4,7 +4,7 @@ import { type Context, div, type Element, type FocusHandle, type KeyEvent, type 
 
 import { controlName } from "../../shared/control-name.ts"
 import { readable } from "../../shared/controls.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 
@@ -22,7 +22,6 @@ export interface SwitcherUi {
 
 const CARD_W = 200
 const PICKED_W = 236
-const REPLY_LINE = 18
 const REPLY_LINES = 3
 const GAP = 16
 const SLIDE = { duration: 160, easing: "ease-out" } as const
@@ -68,7 +67,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
         .text_color(picked ? t.foreground : t.muted)
         .child(card.label),
     )
-    .child(div().truncate().text_size(META).text_color(t.dim).child(card.machine))
+    .child(div().truncate().text_size(META).text_color(t.muted).child(card.machine))
     .child(counts(t, card))
     .when(card.latest !== null, (el) =>
       el.child(
@@ -83,11 +82,11 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
       el.child(
         div()
           .flex_none()
-          .max_h(REPLY_LINE * REPLY_LINES)
+          .max_h(BODY_LINE_PX * REPLY_LINES)
           .overflow_hidden()
-          .text_size(META)
-          .line_height(`${REPLY_LINE}px`)
-          .text_color(t.dim)
+          .text_size(BODY)
+          .line_height(BODY_LINE)
+          .text_color(t.muted)
           .child(card.reply ?? ""),
       ),
     )

@@ -1,0 +1,79 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project/suggestion": {
+      "data": [{ "directory": "/work/kiln" }, { "directory": "/work/birdsong" }],
+      "cursor": {}
+    },
+    "GET /api/fs/directory": {
+      "data": [{ "name": "code", "repository": false }],
+      "cursor": {},
+      "directory": "/home/mira",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2F": {
+      "data": [{ "name": "work", "repository": false }],
+      "cursor": {},
+      "directory": "/",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork": {
+      "data": [
+        { "name": "birdsong", "repository": true },
+        { "name": "cards", "repository": true },
+        { "name": "kiln", "repository": true }
+      ],
+      "cursor": {},
+      "directory": "/work",
+      "userHome": "/home/mira"
+    },
+    "POST /api/project/location": {
+      "projectId": "prj_000000000091FixtureFixture",
+      "directory": "/work/kiln",
+      "archivedAt": null,
+      "repositories": [{ "path": "/work/kiln", "identity": "h/kiln" }]
+    }
+  },
+  "after": {
+    "POST /api/project/location": [
+      {
+        "type": "project.updated",
+        "data": {
+          "project": {
+            "projectId": "prj_000000000091FixtureFixture",
+            "directory": "/work/kiln",
+            "archivedAt": null,
+            "repositories": [{ "path": "/work/kiln", "identity": "h/kiln" }]
+          }
+        },
+        "eventId": "evt_0000000000f1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "add-project"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "chooser-row-t:/work/kiln"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "folder-chooser-go"
+    }
+  ],
+  "frames": {
+    "0.9": [
+      "any(.elements[]; .key == \"chooser-row-t:/work/kiln\" and .itemSelected)",
+      "any(.elements[]; .key == \"folder-chooser-go\" and ((.label // \"\") | contains(\"Add kiln\")))"
+    ]
+  },
+  "expect": ["all(.elements[]; .key != \"folder-chooser-input\")", "any(.elements[]; .key == \"project-h/kiln\")"]
+}

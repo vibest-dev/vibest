@@ -565,6 +565,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let top = bar.gap(PART_GAP).child(title).child(spacer()).children(open);
     let body = match shown {
         Some(shown) => beside(
+            cx,
             Side::Left,
             shown,
             Some(list),

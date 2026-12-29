@@ -24,7 +24,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
-use vibest_ui::beside::{ListWidth, Side, beside, list_button, narrow};
+use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
@@ -121,7 +121,7 @@ fn decode(app: &mut App, id: PageId) -> bool {
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    for id in Pages::sync(app, &PAGE, PanelTab::Files) {
+    for id in Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]) {
         let item = app[&PAGE].shown(id);
         if app[&PAGE][id].page.has_news(&app[&STORE], item) {
             let item = item.cloned();
@@ -181,6 +181,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
         beside(
+            cx,
             Side::Right,
             shown,
             tree,
@@ -200,6 +201,105 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .child(toolbar(app, id, has_tree, narrow, &k, &p))
             .child(page),
     )
+}
+
+/// A document shown inside Library, with back arrow when narrow and list toggle when wide.
+pub(crate) fn document_view(
+    app: &App,
+    id: PageId,
+    cx: &mut Cx<App>,
+    edge: Option<PageEdge>,
+    k: &Kit,
+    p: &Palette,
+) -> El {
+    let files = &app[&PAGE][id];
+    let back = (edge == Some(PageEdge::Back)).then(|| {
+        back_button()
+            .on_press(|app: &mut App| {
+                app[&STORE].change_panel(|panel| panel.lists.back(PanelTab::Library));
+            })
+            .build(k)
+            .key("library-back")
+    });
+    let toggle = match edge {
+        Some(PageEdge::ListToggle(shown)) => Some(
+            list_button(shown, "list")
+                .on_press(|app: &mut App| {
+                    app[&STORE].change_panel(|panel| panel.lists.toggle_list(PanelTab::Library));
+                })
+                .build(k)
+                .key("library-toggle-list"),
+        ),
+        _ => None,
+    };
+    let left = if back.is_some() { EDGE } else { SPACING_4 };
+    let title = match files.page.file() {
+        Some(_) => path::view(id, &files.page, k, p),
+        None => row().grow(1.0),
+    };
+    let machine = files.page.file().and_then(|file| file.on.as_deref());
+    let bar = row()
+        .w_full()
+        .h(SIZE_TOOLBAR)
+        .pl(left)
+        .pr(EDGE)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
+        .children(back)
+        .child(title)
+        .children(machine.map(|machine| machine_label(machine, p)))
+        .children(markdown_mode(app, id, k))
+        .children(files.page.file().map(|_| actions_button(id, files, k)))
+        .children(toggle);
+    at_once(
+        col()
+            .key(id.key("files"))
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(bar)
+            .child(preview::view(app, id, cx, k, p)),
+    )
+}
+
+fn machine_label(machine: &str, p: &Palette) -> El {
+    text(machine)
+        .font(TEXT_XS)
+        .color(p.muted_foreground)
+        .truncate()
+        .max_w(MACHINE)
+}
+
+fn actions_button(id: PageId, files: &Files, k: &Kit) -> El {
+    Menu::new(id.key(menu::ACTIONS))
+        .trigger(
+            icon_button(&icons::ELLIPSIS, "File actions", false)
+                .build(k)
+                .key("files-more-actions"),
+        )
+        .open(files.menu.is_open() && files.menu_of == Some(MenuOf::Actions))
+        .on_toggle(move |app: &mut App| menu::toggle_actions(&mut app[&PAGE][id]))
+        .build_trigger(k)
+}
+
+fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
+    let is_document = matches!(
+        app[&PAGE][id].page.preview().content(),
+        Content::Text { document: Some(_), .. }
+    );
+    let is_source = app[&PAGE].place(&app[&STORE], id).options.md_source;
+    let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(is_source)))
+        .key(id.key("files-md"))
+        .segment_key(0, "files-md-Preview")
+        .segment_key(1, "files-md-Source")
+        .label("View")
+        .fit()
+        .on_pick(|app: &mut App, at, _: &mut Tx| {
+            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
+        });
+    is_document.then(|| segmented(modes, k))
 }
 
 fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {
@@ -225,17 +325,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
         }
     };
     let actions = match file {
-        Some(_) => {
-            let actions = Menu::new(id.key(menu::ACTIONS))
-                .trigger(
-                    icon_button(&icons::ELLIPSIS, "File actions", false)
-                        .build(k)
-                        .key("files-more-actions"),
-                )
-                .open(files.menu.is_open() && files.menu_of == Some(MenuOf::Actions))
-                .on_toggle(move |app: &mut App| menu::toggle_actions(&mut app[&PAGE][id]));
-            Some(actions.build_trigger(k))
-        }
+        Some(_) => Some(actions_button(id, files, k)),
         None => app[&STORE].has_repositories().then(|| {
             icon_button(&icons::GIT_COMPARE, "Show changes", false)
                 .on_press(|app: &mut App| app[&STORE].show_changes())
@@ -247,7 +337,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
         .on_press(move |app: &mut App, tx: &mut Tx| tree::search(app, id, tx))
         .build(k);
     let toggle = file.map(|_| {
-        list_button(has_tree)
+        list_button(has_tree, "files")
             .on_press(move |app: &mut App| {
                 if narrow {
                     app[&PAGE][id].tree_alone = !has_tree;
@@ -258,18 +348,6 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
             .build(k)
             .key("files-toggle-tree")
     });
-    let is_document = matches!(files.page.preview().content(), Content::Text { document: Some(_), .. });
-    let is_source = app[&PAGE].place(&app[&STORE], id).options.md_source;
-    // Markdown as formatted text or as it is written.
-    let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(is_source)))
-        .key(id.key("files-md"))
-        .segment_key(0, "files-md-Preview")
-        .segment_key(1, "files-md-Source")
-        .label("View")
-        .fit()
-        .on_pick(|app: &mut App, at, _: &mut Tx| {
-            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
-        });
     row()
         .w_full()
         .h(SIZE_TOOLBAR)
@@ -279,14 +357,8 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
         .center_y()
         .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(title)
-        .children(machine.map(|machine| {
-            text(machine)
-                .font(TEXT_XS)
-                .color(p.muted_foreground)
-                .truncate()
-                .max_w(MACHINE)
-        }))
-        .children(is_document.then(|| segmented(modes, k)))
+        .children(machine.map(|machine| machine_label(machine, p)))
+        .children(markdown_mode(app, id, k))
         .children(actions)
         .child(search.key("files-search"))
         .children(toggle)

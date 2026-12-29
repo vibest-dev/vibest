@@ -1,10 +1,10 @@
 import { h_flex, TextView, v_flex } from "gpui-base"
 import type { Element } from "gpui-kit"
 
-import { actionPill } from "../../shared/card.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
-import { INLINE_GAP } from "../../shared/tokens.ts"
+import { actionPill } from "./card.ts"
 import { codeBlocks, plainSource } from "./markdown-text.ts"
+import type { Theme } from "./theme-colors.ts"
+import { INLINE_GAP } from "./tokens.ts"
 
 interface Body {
   readonly text: string

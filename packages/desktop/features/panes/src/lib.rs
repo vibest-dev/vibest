@@ -33,7 +33,7 @@ use peek::Looked;
 pub use peek::{close as close_look, look_into};
 pub use projects::view;
 use tab_menu::Stopping;
-pub use tab_menu::entries as row_entries;
+pub use tab_menu::of_sole as row_entries;
 pub use tabs::{add_session, app_of, edit_row, editor, open_row_menu};
 
 /// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty

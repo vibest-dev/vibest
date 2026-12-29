@@ -46,6 +46,7 @@ pub mod notes;
 pub mod panel_pages;
 pub mod preview;
 pub mod pulls_page;
+pub mod review_work;
 pub mod saved;
 pub mod settings;
 pub mod sound;

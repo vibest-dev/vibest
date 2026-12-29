@@ -9,7 +9,7 @@ import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -117,7 +117,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
             .gap(INLINE_GAP)
             .overflow_hidden()
             .text_size(META)
-            .child(div().min_w(0).truncate().text_color(t.dim).child(about))
+            .child(div().min_w(0).truncate().text_color(t.muted).child(about))
             .children(states.map(({ label, color }) => div().flex_none().text_color(color).child(label))),
         ),
     )
@@ -127,7 +127,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
         .flex_none()
         .min_w(36)
         .text_size(META)
-        .text_color(t.dim)
+        .text_color(t.muted)
         .text_right()
         .child(relativeTime(pull.updatedAt, ui.now)),
     )
@@ -259,7 +259,12 @@ const filterMenu = (t: Theme, ui: PullListUi): Element => {
     .id("prs-filter")
     .role("menu")
     .child(
-      readable("prs-filter-title", "Filter").px(CONTROL_INSET_X).py(CARD_INSET_Y).text_size(META).text_color(t.muted),
+      readable("prs-filter-title", "Filter")
+        .px(CONTROL_INSET_X)
+        .py(CARD_INSET_Y)
+        .text_size(META)
+        .font_medium()
+        .text_color(t.muted),
     )
     .child(section("status", "Status", ui.states.size))
     .child(section("blockers", "Blockers", ui.blockers.size))
@@ -368,7 +373,7 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
     return body
       .items_center()
       .justify_center()
-      .child(readable("prs-empty", "No pull requests yet").font_semibold().text_color(t.foreground))
+      .child(readable("prs-empty", "No pull requests yet").text_size(TITLE).font_semibold().text_color(t.foreground))
       .child(
         readable("prs-empty-help", "Pull requests opened on GitHub for this project show up here.")
           .px(CARD_INSET_X)
@@ -386,13 +391,13 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
 
   return body
     .child(toolbar(t, ui))
-    .when(!!ui.notice, (el) => el.child(readable("prs-note", ui.notice).px(CONTROL_INSET_X).text_size(META)))
+    .when(!!ui.notice, (el) => el.child(readable("prs-note", ui.notice).px(CONTROL_INSET_X).text_size(BODY)))
     .child(
       rows.length
         ? v_flex().id("prs-list").role("list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(rows)
         : readable("prs-no-hits", "No matching pull requests").px(CONTROL_INSET_X),
     )
     .when(!!ui.searched, (el) =>
-      el.child(readable("prs-searched", ui.searched).px(CONTROL_INSET_X).text_size(META).text_color(t.dim)),
+      el.child(readable("prs-searched", ui.searched).px(CONTROL_INSET_X).text_size(BODY).text_color(t.muted)),
     )
 }

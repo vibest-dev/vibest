@@ -1,0 +1,107 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project/suggestion": {
+      "data": [{ "directory": "/work/kiln" }],
+      "cursor": {}
+    },
+    "GET /api/fs/directory": {
+      "data": [{ "name": "code", "repository": false }],
+      "cursor": {},
+      "directory": "/home/mira",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2F": {
+      "data": [{ "name": "work", "repository": false }],
+      "cursor": {},
+      "directory": "/",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork": {
+      "data": [{ "name": "cards", "repository": true }],
+      "cursor": {},
+      "directory": "/work",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fhome%2Fmira%2Fcode": {
+      "data": [{ "name": "clients", "repository": false }],
+      "cursor": {},
+      "directory": "/home/mira/code",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fhome%2Fmira%2Fcode%2Fclients": {
+      "data": [{ "name": "northwind", "repository": false }],
+      "cursor": {},
+      "directory": "/home/mira/code/clients",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fhome%2Fmira%2Fcode%2Fclients%2Fnorthwind": {
+      "data": [{ "name": "port-reader", "repository": true }],
+      "cursor": {},
+      "directory": "/home/mira/code/clients/northwind",
+      "userHome": "/home/mira"
+    },
+    "POST /api/project/location": {
+      "projectId": "prj_000000000093FixtureFixture",
+      "directory": "/home/mira/code/clients/northwind/port-reader",
+      "archivedAt": null,
+      "repositories": [
+        {
+          "path": "/home/mira/code/clients/northwind/port-reader",
+          "identity": "h/port-reader"
+        }
+      ]
+    }
+  },
+  "after": {
+    "POST /api/project/location": [
+      {
+        "type": "project.updated",
+        "data": {
+          "project": {
+            "projectId": "prj_000000000093FixtureFixture",
+            "directory": "/home/mira/code/clients/northwind/port-reader",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/home/mira/code/clients/northwind/port-reader",
+                "identity": "h/port-reader"
+              }
+            ]
+          }
+        },
+        "eventId": "evt_0000000000f3FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "add-project"
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "~/code/clients/northwind/port"
+    },
+    {
+      "t": 2.4,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "frames": {
+    "2.1": [
+      "all(.elements[]; .key != \"chooser-row-t:/work/kiln\")",
+      "any(.elements[]; .key == \"chooser-row-h:/home/mira/code/clients/northwind/port-reader\" and .itemSelected)",
+      "any(.elements[]; .key == \"folder-chooser-go\" and ((.label // \"\") | contains(\"Add port-reader\")))"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"folder-chooser-input\")",
+    "any(.elements[]; .key == \"project-h/port-reader\")"
+  ]
+}

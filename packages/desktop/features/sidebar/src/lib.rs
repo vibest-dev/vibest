@@ -6,11 +6,14 @@
 
 #![forbid(unsafe_code)]
 
+mod chooser;
 mod drag;
 mod machines;
 mod pins;
 mod projects;
 mod rows;
+
+pub use chooser::STORIES;
 
 use std::ops::Range;
 
@@ -18,7 +21,6 @@ use rune::{Color, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row
 use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
 use vibest_client::store::sidebar::SidebarRows;
 use vibest_client::store::{Page, STORE, Store};
-use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
@@ -61,9 +63,8 @@ struct Sidebar {
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.
     list_menu: Option<PointerPress>,
-    adding: Option<Job<projects::Added>>,
-    /// The project that was just added, until the lists have it.
-    added: Option<String>,
+    /// The environment and project id that were just added, until the lists have it.
+    added: Option<(String, String)>,
     archiving: Vec<projects::Archiving>,
     /// The project that the list was last scrolled to.
     shown: Option<String>,
@@ -73,10 +74,13 @@ static SIDEBAR: Slot<Sidebar> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&SIDEBAR)
+        .slot(&chooser::CHOOSER)
         .layer(Layer::Menu, projects::draw_card)
         .layer(Layer::Menu, projects::draw_menu)
         .layer(Layer::Menu, draw_list_menu)
-        .on_poll(projects::tick);
+        .layer(Layer::Dialog, chooser::draw)
+        .on_poll(projects::tick)
+        .on_poll(chooser::tick);
     projects::register(app);
 }
 
@@ -225,7 +229,7 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
 /// The heading of the projects, with what the client says about its connection and the button that adds one.
 fn heading(note: &str, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let add = icon_button(&icons::PLUS, "Add project", false).on_press(projects::add);
+    let add = icon_button(&icons::PLUS, "Add project", false).on_press(chooser::open);
     list_line()
         .h(ROW)
         .pl(PAD)
