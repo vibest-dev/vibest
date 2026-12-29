@@ -10,11 +10,14 @@ use vibest_client::live::now;
 use vibest_client::review_work::ReviewWork;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
+use vibest_state::branch::ChangeTotals;
 use vibest_state::identity::RowId;
 use vibest_state::model::{Session, relative_time};
 use vibest_state::panel_tabs::{IssueRef, file_name};
 use vibest_state::pulls::PullRow;
-use vibest_state::review::{ReadyAgent, ReadyChild, ReadyToReview, ReviewPull, agent_pull, issue_pulls};
+use vibest_state::review::{
+    ReadyAgent, ReadyChild, ReadyToReview, ReviewDocument, ReviewPull, agent_pull, issue_pulls,
+};
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::parts::{chevron, file_glyph, icon_button, ringed, section_label, status_icon};
 use vibest_ui::style::{
@@ -171,14 +174,7 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
     if store.has_changes_of(s)
         && let Some(totals) = work.map(|work| work.totals).filter(|totals| totals.files > 0)
     {
-        let count = many(totals.files, "file");
-        let session = s.clone();
-        parts.push(
-            part(format!("ready-changes-{}", s.widget()), count.as_str(), p)
-                .child(part_text(count, p))
-                .children(line_counts(totals.add, totals.del, p))
-                .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session)),
-        );
+        parts.push(changes_part(format!("ready-changes-{}", s.widget()), s, totals, p));
     }
     let pull = agent_pull(
         &s.branch,
@@ -191,31 +187,21 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
         parts.push(pull_part(format!("ready-pull-{}", s.widget()), &pull, p));
     }
     for doc in &agent.documents {
-        let name = file_name(doc.path);
-        let at = IssueRef::of(environment_id, doc.issue);
-        let path = doc.path.to_string();
-        parts.push(
-            part(format!("ready-doc-{}-{}", s.widget(), doc.path), name, p)
-                .help(doc.path)
-                .child(file_glyph(doc.path, p))
-                .child(part_text(name, p))
-                .on_press(move |app: &mut App| app[&STORE].open_artifact(&at, &path)),
-        );
+        parts.push(doc_part(
+            format!("ready-doc-{}-{}", s.widget(), doc.path),
+            environment_id,
+            doc,
+            p,
+        ));
     }
     for issue in &agent.issues {
-        let name = format!("I-{}", issue.number);
-        let at = IssueRef::of(environment_id, issue);
-        parts.push(
-            part(
-                format!("ready-issue-{}-{}", s.widget(), issue.issue_id.as_str()),
-                name.as_str(),
-                p,
-            )
-            .help(issue.title.as_str())
-            .child(status_icon(issue.status, SIZE_ICON_SM, p))
-            .child(part_text(name, p))
-            .on_press(move |app: &mut App| app[&STORE].show_issue(&at)),
-        );
+        parts.push(issue_part(
+            format!("ready-issue-{}-{}", s.widget(), issue.issue_id.as_str()),
+            environment_id,
+            issue,
+            true,
+            p,
+        ));
     }
     let is_open = app[&UNFOLDED].contains(&s.key());
     if !agent.children.is_empty() {
@@ -354,7 +340,6 @@ fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], p
     } else {
         issue.title.to_string()
     };
-    let open_title = at.clone();
     let words = ringed(
         col()
             .key(format!("ready-issue-open-{}", issue.issue_id.as_str()))
@@ -369,20 +354,16 @@ fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], p
                     .wrap_anywhere()
                     .w_full(),
             )
-            .on_press(move |app: &mut App| app[&STORE].show_issue(&open_title)),
+            .on_press(move |app: &mut App| app[&STORE].show_issue(&at)),
         p,
     );
-    let number = format!("I-{}", issue.number);
-    let open_number = at;
-    let mut parts = vec![
-        part(
-            format!("ready-issue-number-{}", issue.issue_id.as_str()),
-            number.as_str(),
-            p,
-        )
-        .child(part_text(number, p))
-        .on_press(move |app: &mut App| app[&STORE].show_issue(&open_number)),
-    ];
+    let mut parts = vec![issue_part(
+        format!("ready-issue-number-{}", issue.issue_id.as_str()),
+        environment_id,
+        issue,
+        false,
+        p,
+    )];
     for pull in issue_pulls(issue, known_pulls) {
         parts.push(pull_part(
             format!("ready-issue-pull-{}-{}", issue.issue_id.as_str(), pull.number),
@@ -409,6 +390,37 @@ fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], p
         .transition(motion::fade())
         .child(lead)
         .child(body)
+}
+
+fn changes_part(key: String, session: &Session, totals: ChangeTotals, p: &Palette) -> El {
+    let count = many(totals.files, "file");
+    let session = session.clone();
+    part(key, count.as_str(), p)
+        .child(part_text(count, p))
+        .children(line_counts(totals.add, totals.del, p))
+        .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session))
+}
+
+fn doc_part(key: String, environment_id: &str, doc: &ReviewDocument, p: &Palette) -> El {
+    let name = file_name(doc.path);
+    let at = IssueRef::of(environment_id, doc.issue);
+    let path = doc.path.to_string();
+    part(key, name, p)
+        .help(doc.path)
+        .child(file_glyph(doc.path, p))
+        .child(part_text(name, p))
+        .on_press(move |app: &mut App| app[&STORE].open_artifact(&at, &path))
+}
+
+fn issue_part(key: String, environment_id: &str, issue: &IssueInfo, with_icon: bool, p: &Palette) -> El {
+    let name = format!("I-{}", issue.number);
+    let at = IssueRef::of(environment_id, issue);
+    let mark = with_icon.then(|| status_icon(issue.status, SIZE_ICON_SM, p));
+    part(key, name.as_str(), p)
+        .help(issue.title.as_str())
+        .children(mark)
+        .child(part_text(name, p))
+        .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
 fn pull_part(key: String, pull: &ReviewPull, p: &Palette) -> El {
@@ -446,7 +458,7 @@ fn part(key: String, label: impl Into<String>, p: &Palette) -> El {
 }
 
 fn part_text(words: impl Into<String>, p: &Palette) -> El {
-    text(words)
+    text(words.into())
         .font(TEXT_XS)
         .color(p.muted_foreground)
         .group_color(p.foreground)

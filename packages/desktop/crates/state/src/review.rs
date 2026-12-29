@@ -451,7 +451,7 @@ mod tests {
         assert_eq!(review.agents[0].documents.len(), 1);
         assert_eq!(review.agents[0].documents[0].path, "discounts.md");
         assert_eq!(review.agents[0].issues.len(), 1);
-        assert_eq!(review.agents[0].issues[0].number, 9);
+        assert_eq!(review.agents[0].issues[0].number.get(), 9);
         assert_eq!(
             review.agents[1].reply.as_deref(),
             Some("“Red cup” finds four cups now.")
@@ -556,11 +556,11 @@ mod tests {
 
         let all = [&checkout, &helper, &looked];
         let review = ready_to_review(all, &issues, &[], |_| false);
-        let numbers: Vec<_> = review.issues.iter().map(|i| i.number).collect();
+        let numbers: Vec<_> = review.issues.iter().map(|i| i.number.get()).collect();
         assert_eq!(numbers, [7, 6]);
 
         let after_seen = ready_to_review(all, &issues, &[], |s| s.id() == sid(1) || s.id() == sid(2));
-        let numbers: Vec<_> = after_seen.issues.iter().map(|i| i.number).collect();
+        let numbers: Vec<_> = after_seen.issues.iter().map(|i| i.number.get()).collect();
         assert_eq!(numbers, [9, 10, 7, 6]);
     }
 
