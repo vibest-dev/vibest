@@ -9,6 +9,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\" and .label == \"Resolve\")",
     "any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000022FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000023FixtureFixture\")",

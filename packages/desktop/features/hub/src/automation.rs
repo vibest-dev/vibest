@@ -18,8 +18,8 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
     AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
-    has_failed, next_run, output_of, recipient_of, run_counts, status_text, target_text, trigger_label,
-    trigger_with_zone,
+    has_failed, next_run, output_of, recipient_of, run_counts, session_to_open, status_text, target_text,
+    trigger_label, trigger_with_zone,
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
@@ -371,10 +371,10 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .child(part("Last run", last, &p))
         .children(saved)
         .children(creator)
-        .child(note(format!("Created {created} · {id}"), &p).wrap_anywhere().w_full())
+        .child(note(format!("Created {created}"), &p).wrap_anywhere().w_full())
 }
 
-/// What a person can do with it, and the way to the session that created it.
+/// What a person can do with it, and the way to its target or creator session.
 fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k: &Kit) -> El {
     let key: Key = (environment_id.into(), info.automation_id.to_string());
     let is_blocked = is_away || is_sent(app, &key);
@@ -394,8 +394,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
     };
     let is_done = info.status == AutomationStatus::Done;
     let group = project_of(app[&STORE].groups(), environment_id, &info.project_id);
-    let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
-    let open = creator.map(|session| {
+    let open = session_to_open(info, environment_id, group).map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
         pill("Open session", false)
             .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
