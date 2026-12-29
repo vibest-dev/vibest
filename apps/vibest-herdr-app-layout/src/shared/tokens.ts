@@ -31,8 +31,13 @@ export const TAG_HEIGHT = 20
 export const COLUMN_WIDTH = 220
 
 export const PANE_GAP = 6
+export const PANE_DIVIDER = 2
 export const PANE_CARD = { radius: RADIUS, border: { width: CARD_BORDER, color: "border" } } as const
-export const PANE_SPLIT = { gap: PANE_GAP, divider: { width: 2, color: CLEAR, hover: "muted" } } as const
+
+export const PANE_SPLIT = {
+  gap: PANE_GAP - PANE_DIVIDER,
+  divider: { width: PANE_DIVIDER, color: CLEAR, hover: "muted" },
+} as const
 
 export const panelDivider = (t: Theme, el: Box, edge: "bottom" | "left" = "bottom"): Box =>
   (edge === "left" ? el.border_l(1) : el.border_b(1)).border_color(t.border)

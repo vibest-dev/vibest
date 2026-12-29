@@ -43,6 +43,7 @@ it("frames the terminal and right panel like the space card, with a draggable ga
   const layout: LayoutNode = JSON.parse(files["./src/layouts/vibest.json"]!)
   const project = findNode(layout, "project-view")
 
+  expect(layout).toMatchObject(PANE_SPLIT)
   expect(project).toMatchObject(PANE_SPLIT)
   expect(project).not.toHaveProperty("border")
   expect(findNode(project, "workspace-main")).toMatchObject(PANE_CARD)
