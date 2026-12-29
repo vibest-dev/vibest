@@ -58,10 +58,12 @@ struct CachedIndex {
     seen: u64,
 }
 
+type WordsKey = ((u64, u64), usize);
+
 #[derive(Default)]
 struct IndexCacheState {
     tick: u64,
-    entries: HashMap<((u64, u64), usize), CachedIndex>,
+    entries: HashMap<WordsKey, CachedIndex>,
 }
 
 #[derive(Default)]
@@ -244,7 +246,7 @@ fn attach_inner(
     drawn
 }
 
-fn cached_index(app: &App, words: &str) -> (((u64, u64), usize), Arc<DocumentIndex>) {
+fn cached_index(app: &App, words: &str) -> (WordsKey, Arc<DocumentIndex>) {
     let key = (digest(&words), words.len());
     let mut cache = app[&INDEX_CACHE].state.borrow_mut();
     cache.tick += 1;
@@ -336,7 +338,7 @@ fn attach_images(
     app: &App,
     mut drawn: Markdown,
     words: &str,
-    words_key: ((u64, u64), usize),
+    words_key: WordsKey,
     refs: &[ImageRef],
     scope: &Scope,
     layout: &Layout,
