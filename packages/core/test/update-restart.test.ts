@@ -156,6 +156,17 @@ describe("Update.restart", () => {
       const next = yield* store.startExecution(CHILD, nextTurnAt)
       yield* store.closeExecution(CHILD, next.execution, "completed")
       assert.strictEqual((yield* store.getSession(CHILD))?.lastActiveAt, nextTurnAt)
+
+      yield* store.stopProcess(CHILD, { type: "plugin", plugin: "vibest.idle-stop" })
+      yield* TestClock.adjust("2 hours")
+      const manualAt = yield* Clock.currentTimeMillis
+      yield* store.startRoot(
+        project,
+        PULLING_PI.id,
+        { runtime: "herdr", target: { id: "w1:p3" } },
+        { agent: "general", targetSessionId: CHILD },
+      )
+      assert.strictEqual((yield* store.getSession(CHILD))?.lastActiveAt, manualAt)
     }).pipe(Effect.provide(layer)),
   )
 })

@@ -121,6 +121,15 @@ export const layer = Layer.effectDiscard(
         ),
       )
 
+      const touch =
+        data.candidate === true
+          ? Effect.void
+          : data.terminal === undefined
+            ? Effect.asVoid(sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`)
+            : Effect.asVoid(sql`UPDATE session SET process_id = ${data.processId},
+                active_at = max(coalesce(active_at, 0), ${event.created})
+              WHERE id = ${data.sessionId}`)
+
       return Effect.andThen(
         live,
         Effect.andThen(
@@ -129,9 +138,7 @@ export const layer = Layer.effectDiscard(
             VALUES (${data.processId}, ${data.sessionId}, ${data.harness}, ${data.provider ?? null}, ${data.model ?? null},
               ${data.routing === undefined ? null : JSON.stringify(data.routing)}, ${data.harnessSessionId ?? null}, ${data.runtime},
               ${data.terminal === undefined ? null : canonicalTarget(data.terminal)}, ${data.pid ?? null}, ${event.created}, ${data.terminal === undefined ? null : event.created})`,
-          data.candidate === true
-            ? Effect.void
-            : Effect.asVoid(sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`),
+          touch,
         ),
       )
     })
