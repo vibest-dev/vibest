@@ -21,7 +21,7 @@ import {
 import { button, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
-import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
@@ -33,11 +33,12 @@ import {
   SIDEBAR_INSET,
   SIDEBAR_PAD,
   SIDEBAR_RADIUS,
-  sidebarSelectedFill,
   SIDEBAR_ROW,
+  SIDEBAR_SUB_ROW,
   sidebarGroupFill,
   sidebarHover,
   sidebarRow,
+  sidebarSelectedFill,
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -477,7 +478,12 @@ export class ProjectsView {
     return this.withCard(
       id,
       this.filled(
-        line.when(framed, (el) => el.mx(0).pr(SIDEBAR_PAD - FRAME_END)),
+        line.when(framed, (el) =>
+          el
+            .h(SIDEBAR_SUB_ROW)
+            .mx(0)
+            .pr(SIDEBAR_PAD - FRAME_END),
+        ),
         row,
       ),
       () => this.rowCard(row, pinnedFrom),
@@ -573,7 +579,7 @@ export class ProjectsView {
       )
       .when(row.upgrade !== null, (el) =>
         el.child(
-          iconButton(
+          inlineIconButton(
             t,
             `machine-upgrade-${row.environmentId}`,
             "mods/vibest-sidebar/upgrade.svg",

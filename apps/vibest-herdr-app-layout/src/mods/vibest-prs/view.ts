@@ -11,7 +11,7 @@ import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../share
 import { menuBox, menuItem } from "../../shared/menu.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { destructiveColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, pressedColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
   CARD_ROW_HEIGHT,
@@ -26,8 +26,8 @@ import {
   CARD_RADIUS,
 } from "../../shared/tokens.ts"
 
-export const pullIcon = (t: Theme, state: PullState) =>
-  svg(icon(PULL_ICONS[state])).size(INLINE_ICON).flex_none().text_color(pullToneColor(t, state))
+export const pullIcon = (t: Theme, state: PullState, size = INLINE_ICON) =>
+  svg(icon(PULL_ICONS[state])).size(size).flex_none().text_color(pullToneColor(t, state))
 
 export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
   h_flex()
@@ -272,9 +272,9 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
     .items_center()
     .justify_center()
     .cursor_pointer()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .tooltip("Filter")
-    .when(filtered, (el) => el.bg(t.selected))
+    .when(filtered, (el) => el.bg(pressedColor(t)))
     .hover((el) => el.bg(t.hover))
     .on_mouse_down("left", (_, cx) => cx.stop_propagation())
     .on_click((_, cx) => {

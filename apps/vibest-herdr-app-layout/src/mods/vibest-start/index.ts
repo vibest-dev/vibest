@@ -40,8 +40,12 @@ import {
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
+  ALERT_RADIUS,
+  BUTTON_ICON_LG,
+  BUTTON_SM_PAD_X,
   CARD_INSET_X,
   CARD_INSET_Y,
+  CARD_RADIUS,
   CLEAR,
   CONTROL_INSET_X,
   INLINE_GAP,
@@ -57,7 +61,6 @@ import { chosenRole, type Role } from "./roles.ts"
 const WIDTH = 720
 const MENU_WIDTH = 260
 const ROLE_MENU_WIDTH = 360
-const SEND_ICON = 14
 const INPUT_ROWS = 3
 const INPUT_MAX_ROWS = 12
 const SAY_STARTING_MS = 500
@@ -428,10 +431,11 @@ export default class Start extends View {
   }
 
   sendButton(t: Theme, enabled: boolean): Element {
-    return actionPill(t, "start-send", "Send", svg(icon("arrow-up")).size(SEND_ICON), true, !enabled, (cx) =>
+    return actionPill(t, "start-send", "Send", svg(icon("arrow-up")).size(CHROME_ICON), true, !enabled, (cx) =>
       this.send(cx),
     )
-      .w(ROW_HEIGHT)
+      .size(BUTTON_ICON_LG)
+      .rounded(CARD_RADIUS)
       .px(0)
   }
 
@@ -548,7 +552,7 @@ export default class Start extends View {
     const where = place === null ? "" : machine === null ? shortPath(place.directory, home()) : place.directory
 
     const toolbar = h_flex()
-      .ml(-CONTROL_INSET_X)
+      .ml(-BUTTON_SM_PAD_X)
       .flex_wrap()
       .gap(INLINE_GAP)
       .items_center()
@@ -608,7 +612,7 @@ export default class Start extends View {
               .py(CARD_INSET_Y)
               .gap(INLINE_GAP)
               .items_end()
-              .rounded(RADIUS)
+              .rounded(ALERT_RADIUS)
               .border(1)
               .border_color(t.border)
               .bg(t.background)

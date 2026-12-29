@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest"
 
-import { agentStatusColor, destructiveColor, pullToneColor, tintBg } from "./chosen-color.ts"
+import {
+  agentStatusColor,
+  alertColors,
+  controlBorderColor,
+  destructiveColor,
+  destructiveFill,
+  pressedColor,
+  pullToneColor,
+  successIconColor,
+  tintBg,
+  warningIconColor,
+} from "./chosen-color.ts"
 import type { Theme } from "./theme-colors.ts"
 
 const sample = (background: `#${string}`): Theme => ({
@@ -88,5 +99,18 @@ describe("theme colors", () => {
     expect(pullToneColor(dark, "closed")).toBe("#ff6467")
     expect(pullToneColor(light, "merged")).toBe(light.ansi5)
     expect(pullToneColor(light, "draft")).toBe(light.muted)
+    expect(destructiveFill(light)).toBe("#fb2c36")
+    expect(destructiveFill(dark)).toBe("#fb414a")
+    expect(warningIconColor()).toBe("#fe9a00")
+    expect(successIconColor()).toBe("#00bc7d")
+    expect(pressedColor(light)).toBe("#00000010")
+    expect(pressedColor(dark)).toBe("#ffffff0d")
+    expect(controlBorderColor(light)).toBe("#8f8f8f")
+    expect(controlBorderColor(dark)).toBe("#737373")
+    expect(alertColors(light, "default")).toEqual({ border: light.border, bg: "#00000000" })
+    expect(alertColors(dark, "default")).toEqual({ border: dark.border, bg: "#ffffff06" })
+    expect(alertColors(light, "warning")).toEqual({ border: "#fe9a0052", bg: "#fe9a000a" })
+    expect(alertColors(light, "error")).toEqual({ border: "#fb2c3652", bg: "#fb2c360a" })
+    expect(alertColors(dark, "error")).toEqual({ border: "#fb414a52", bg: "#fb414a0a" })
   })
 })

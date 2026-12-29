@@ -15,7 +15,7 @@ import { actionPill } from "./card.ts"
 import { controlName, environmentName } from "./control-name.ts"
 import { button } from "./controls.ts"
 import { harnessVisual } from "./harness-visual.ts"
-import { iconButton } from "./icon-button.ts"
+import { inlineIconButton } from "./icon-button.ts"
 import type { Inputs } from "./inputs.ts"
 import { showPanelIssue } from "./panel-tabs.ts"
 import { part } from "./part.ts"
@@ -86,7 +86,7 @@ export const dismissOrResolveButton = (t: Theme, item: VibestAttention, onPress:
   const dismiss = asksForm(item)
   const verb = dismiss ? "Dismiss" : "Resolve"
 
-  return iconButton(
+  return inlineIconButton(
     t,
     `attention-resolve-${item.attentionId}`,
     dismiss ? "x" : "check",

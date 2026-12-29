@@ -2,7 +2,7 @@ import { fileVisual } from "@vibest/state/file-meta"
 import { h_flex } from "gpui-base"
 import { type Element, svg } from "gpui-kit"
 
-import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
+import { BADGE_ICON, CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
 import { META } from "./text-size.ts"
 import { type Theme, tintBg } from "./theme-colors.ts"
 import { MENU_ITEM_RADIUS, TAG_HEIGHT, TAG_INSET_X } from "./tokens.ts"
@@ -37,8 +37,8 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
 
   if (visual.kind === "badge" && visual.badge !== null) {
     return h_flex()
-      .min_w(compact ? 26 : 31)
-      .h(compact ? 18 : TAG_HEIGHT)
+      .min_w(compact ? 24 : 28)
+      .h(TAG_HEIGHT)
       .px(compact ? 3 : TAG_INSET_X)
       .flex_none()
       .items_center()
@@ -53,8 +53,8 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
 
   if (visual.kind === "image") {
     return h_flex()
-      .min_w(compact ? 26 : 31)
-      .h(compact ? 18 : TAG_HEIGHT)
+      .min_w(compact ? 24 : 28)
+      .h(TAG_HEIGHT)
       .px(compact ? 3 : TAG_INSET_X)
       .flex_none()
       .items_center()
@@ -68,10 +68,10 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
   }
 
   return h_flex()
-    .w(compact ? 26 : 31)
-    .h(compact ? 18 : TAG_HEIGHT)
+    .w(compact ? 24 : 28)
+    .h(TAG_HEIGHT)
     .flex_none()
     .items_center()
     .justify_center()
-    .child(svg(icon("file")).size(INLINE_ICON).flex_none().text_color(color))
+    .child(svg(icon("file")).size(BADGE_ICON).flex_none().text_color(color))
 }

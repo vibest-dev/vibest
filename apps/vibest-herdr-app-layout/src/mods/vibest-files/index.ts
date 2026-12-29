@@ -28,7 +28,7 @@ import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
-import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -47,13 +47,14 @@ import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
   CARD_RADIUS,
   CONTROL_INSET_X,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   panelDivider,
   RADIUS,
-  ROW_HEIGHT,
 } from "../../shared/tokens.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesMark } from "./hit-rows.ts"
@@ -537,14 +538,14 @@ export default class Files extends View {
                     .text_color(t.foreground),
                 )
                 .child(
-                  tool(t, "files-filter-clear", "x", "Close search", (cx) => {
+                  inlineIconButton(t, "files-filter-clear", "x", "Close search", (cx) => {
                     this.filterInput.set_value("")
                     this.filter = ""
                     this.searching = false
 
                     if (this.contents) this.searchIn(false)
                     cx.notify()
-                  }),
+                  }).tooltip("Close search"),
                 ),
             ),
           )
@@ -634,10 +635,10 @@ export default class Files extends View {
             )
             .child(
               button("files-empty-open-changes", "Open diff")
-                .h(ROW_HEIGHT)
-                .px(CONTROL_INSET_X)
+                .h(BUTTON_SM_HEIGHT)
+                .px(BUTTON_SM_PAD_X)
                 .items_center()
-                .rounded(RADIUS)
+                .rounded(CARD_RADIUS)
                 .text_size(BODY)
                 .font_medium()
                 .text_color(t.foreground)

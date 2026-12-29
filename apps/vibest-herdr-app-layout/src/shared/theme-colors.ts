@@ -1,9 +1,36 @@
 import type { Color } from "gpui-kit"
 import { theme } from "herdr"
 
-import { agentStatusColor, chosenColor, destructiveColor, isLight, pullToneColor, tintBg } from "./chosen-color.ts"
+import {
+  agentStatusColor,
+  alertColors,
+  type AlertTone,
+  chosenColor,
+  controlBorderColor,
+  destructiveColor,
+  destructiveFill,
+  isLight,
+  pressedColor,
+  pullToneColor,
+  successIconColor,
+  tintBg,
+  warningIconColor,
+} from "./chosen-color.ts"
 
-export { agentStatusColor, destructiveColor, isLight, pullToneColor, tintBg }
+export {
+  agentStatusColor,
+  alertColors,
+  type AlertTone,
+  controlBorderColor,
+  destructiveColor,
+  destructiveFill,
+  isLight,
+  pressedColor,
+  pullToneColor,
+  successIconColor,
+  tintBg,
+  warningIconColor,
+}
 
 export const THEME_COLORS = [
   "background",

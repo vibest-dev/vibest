@@ -18,16 +18,23 @@ import { noAgentLinks, noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { BODY, META, META_LINE, monoFont, TITLE } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import { thisComputer } from "../../shared/this-computer.ts"
-import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
+import {
+  BUTTON_HEIGHT,
+  CARD_INSET_X,
+  DIALOG_PAD,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  RADIUS,
+  raisedSurface,
+} from "../../shared/tokens.ts"
 import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
 import { updateTitle } from "../../shared/vibest-update.ts"
 import { INSTALL_LINE } from "./install-line.ts"
 import type { Folder, Offered } from "./start.ts"
 
-const BUTTON_HEIGHT = 32
 const FIELD_HEIGHT = 38
 const ROW = 32
-const POPUP_INSET = 20
+const POPUP_INSET = DIALOG_PAD
 const FOUND_WIDTH = 360
 const LINE_WIDTH = 520
 const WORDS_WIDTH = 400
@@ -367,7 +374,6 @@ export const terminalBar = (t: Theme, title: string, dismiss: Click): Element =>
     .pr(INLINE_GAP_TIGHT)
     .gap(INLINE_GAP)
     .items_center()
-    .bg(t.background)
     .text_size(BODY)
     .text_color(t.foreground)
     .child(div().flex_1().min_w(0).truncate().child(title))

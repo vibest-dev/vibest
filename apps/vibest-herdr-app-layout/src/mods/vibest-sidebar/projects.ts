@@ -35,6 +35,7 @@ import {
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
+import { COMMAND_DIALOG_WIDTH, DIALOG_WIDTH } from "../../shared/tokens.ts"
 import { archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -207,7 +208,7 @@ export class Projects implements ProjectsUi {
     openOverlay({
       mod: "vibest-add-project",
       kind: "dialog",
-      width: 640,
+      width: COMMAND_DIALOG_WIDTH,
       height: 656,
     })
   }
@@ -307,7 +308,7 @@ export class Projects implements ProjectsUi {
           openOverlay({
             mod: "confirm",
             kind: "dialog",
-            width: 420,
+            width: DIALOG_WIDTH,
             height: 185,
             props: {
               title: confirmTitle("Archive", fullName(group)),

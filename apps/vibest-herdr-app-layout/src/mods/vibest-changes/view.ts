@@ -18,13 +18,15 @@ import { type CommentsUi, commentsView, hasComments } from "../../shared/comment
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
 import { type DiffLines, diffView } from "../../shared/diff-view.ts"
-import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import { untilTurned } from "../../shared/page-turn.ts"
 import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
   CARD_RADIUS,
   CLEAR,
   CONTROL_INSET_X,
@@ -107,9 +109,9 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
 
   const named = (el: Element): Element =>
     el
-      .h(HIT_BOX)
+      .h(BUTTON_SM_HEIGHT)
       .min_w(0)
-      .px(CONTROL_INSET_X)
+      .px(BUTTON_SM_PAD_X)
       .gap(INLINE_GAP_TIGHT)
       .items_center()
       .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
@@ -130,7 +132,7 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     )
 
   const trigger = named(button("changes-branch", "Choose branch or worktree"))
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
@@ -269,7 +271,7 @@ const fileHeader = (t: Theme, ui: ChangesUi, { row, version }: DiffPage): Elemen
     .child(div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(file.path))
     .when(version !== null, (el) =>
       el.child(
-        iconButton(t, "changes-seen", "circle-check", "Seen", ui.toggleSeen, { on: isSeen })
+        inlineIconButton(t, "changes-seen", "circle-check", "Seen", ui.toggleSeen, { on: isSeen })
           .selected(isSeen)
           .tooltip("Seen"),
       ),

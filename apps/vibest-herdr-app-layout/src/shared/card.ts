@@ -4,8 +4,13 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { button } from "./controls.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
 import { BODY, BODY_LINE, META, TITLE } from "./text-size.ts"
-import { isLight, type Theme, tintBg } from "./theme-colors.ts"
+import { alertColors, type AlertTone, isLight, type Theme, tintBg } from "./theme-colors.ts"
 import {
+  ALERT_PAD_X,
+  ALERT_PAD_Y,
+  ALERT_RADIUS,
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
   CARD_INSET_X,
   CARD_RADIUS,
   CONTROL_INSET_X,
@@ -13,9 +18,13 @@ import {
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   MENU_ITEM_RADIUS,
+  PAGE_CARD_PAD,
+  PAGE_CARD_RADIUS,
   RADIUS,
   raisedSurface,
-  ROW_HEIGHT,
+  SEGMENTED_FORM_ITEM_H,
+  SEGMENTED_FORM_PAD_X,
+  SEGMENTED_ITEM_H,
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "./tokens.ts"
@@ -111,19 +120,34 @@ export const tintedBadge = (
     .child(label)
     .when(trail !== null, (el) => el.child(trail!))
 
+export const pageCard = (t: Theme, el: Box): Box =>
+  el.rounded(PAGE_CARD_RADIUS).border(1).border_color(t.border).bg(t.surface).p(PAGE_CARD_PAD)
+
+export const alertFrame = (t: Theme, el: Box, tone: AlertTone = "default"): Box => {
+  const colors = alertColors(t, tone)
+
+  return el.rounded(ALERT_RADIUS).border(1).border_color(colors.border).bg(colors.bg)
+}
+
+export const alertSurface = (t: Theme, el: Box, tone: AlertTone = "default"): Box =>
+  alertFrame(t, el, tone).px(ALERT_PAD_X).py(ALERT_PAD_Y)
+
 export const segmentedControl = (
   t: Theme,
   idPrefix: string,
   items: readonly string[],
   activeIndex: number,
   onPick: (index: number, cx: Context) => void,
+  { form = false }: { readonly form?: boolean } = {},
 ): Box => {
   const lit = isLight(t)
+  const itemHeight = form ? SEGMENTED_FORM_ITEM_H : SEGMENTED_ITEM_H
+  const padX = form ? SEGMENTED_FORM_PAD_X : CONTROL_INSET_X
 
   return h_flex()
     .id(idPrefix)
     .flex_none()
-    .h(ROW_HEIGHT + 4)
+    .h(itemHeight + 4)
     .p(2)
     .gap(2)
     .items_center()
@@ -135,8 +159,8 @@ export const segmentedControl = (
 
         return button(`${idPrefix}-${label}`, label)
           .selected(active)
-          .h(ROW_HEIGHT)
-          .px(CONTROL_INSET_X)
+          .h(itemHeight)
+          .px(padX)
           .rounded(RADIUS)
           .items_center()
           .text_size(BODY)
@@ -166,11 +190,11 @@ export const actionPill = (
 ): Element =>
   button(id, name)
     .disabled(disabled)
-    .h(ROW_HEIGHT)
-    .px(CONTROL_INSET_X)
+    .h(BUTTON_SM_HEIGHT)
+    .px(BUTTON_SM_PAD_X)
     .items_center()
     .justify_center()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .flex_none()
     .border(1)
     .border_color(primary && !disabled ? t.solid : t.border)
