@@ -94,7 +94,8 @@
   const places = () => {
     waits = false;
     const marks = [...kept].map(([number, { el }]) => ({ number, rect: el?.isConnected ? rectOf(el) : null }));
-    const said = { at: [scrollX, scrollY], marks };
+    const root = D.scrollingElement ?? D.documentElement;
+    const said = { at: [scrollX, scrollY], view: [root.clientWidth, root.clientHeight], marks };
     const words = JSON.stringify(said);
     if (words === last) return;
     last = words;

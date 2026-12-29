@@ -65,7 +65,8 @@ pub fn message(path: &str, html: &str, comments: &[Noted<'_>]) -> String {
         }
         head.extend(comment.picture.clone());
         text += &format!("\n{}:\n", head.join(", "));
-        if !about.text.is_empty() {
+        // The words of the whole page would say nothing.
+        if !about.text.is_empty() && !["html", "body"].contains(&about.tag.as_str()) {
             text += &format!("> {}\n", cut(&about.text));
         }
         text += &format!("{}\n", comment.said);
@@ -149,6 +150,7 @@ mod tests {
             picture: Some(picture.into()),
             said,
         };
+        let page = about("body", "body", 0, 1, "No card needed to start. Solo $0 Team $10");
         let gone = Noted {
             is_gone: true,
             ..noted(Shape::Pen, &lead, "comment-3.png", "Shorter.")
@@ -157,6 +159,7 @@ mod tests {
             noted(Shape::Point, &team, "comment-1.png", "Say how many people it is for."),
             noted(Shape::Arrow, &lead, "comment-2.png", "Say how long the trial is."),
             gone,
+            noted(Shape::Pen, &page, "comment-4.png", "Leave this out."),
         ];
         assert_eq!(
             message("/work/artifacts/pricing/index.html", PAGE, &comments),
@@ -173,6 +176,9 @@ Say how long the trial is.
 index.html, this part has changed since, comment-3.png:
 > No card needed to start.
 Shorter.
+
+index.html, free line at body, comment-4.png:
+Leave this out.
 "
         );
     }

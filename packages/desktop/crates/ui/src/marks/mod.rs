@@ -229,7 +229,14 @@ pub fn badge_rect(mark: &Mark, placement: Placement) -> Option<[f32; 4]> {
     let anchor = mark.shape.anchor()?;
     let [vx, vy] = placement.page_to_view(anchor);
     let half = SIZE_TILE / 2.0;
-    Some([vx - half, vy - half, SIZE_TILE, SIZE_TILE])
+    // Wholly inside while its place is.
+    let [vw, vh] = placement.viewport;
+    let is_inside = (0.0..=vw).contains(&vx) && (0.0..=vh).contains(&vy);
+    let inside = |at: f32, room: f32| match is_inside {
+        true => (at - half).min(room - SIZE_TILE).max(0.0),
+        false => at - half,
+    };
+    Some([inside(vx, vw), inside(vy, vh), SIZE_TILE, SIZE_TILE])
 }
 
 /// Whether any part of `mark` (its shape or its badge) lies inside `placement.viewport`.

@@ -162,6 +162,25 @@ fn hit_badge_and_hit_mark_respect_shapes_zoom_and_topmost_order() {
 }
 
 #[test]
+fn a_number_at_the_edge_is_wholly_inside() {
+    let placement = Placement::viewport([600.0, 400.0]);
+    let place = |at| {
+        let shape = MarkShape::Point { at };
+        let mark = Mark {
+            number: 1,
+            shape,
+            state: MarkState::Written,
+        };
+        badge_rect(&mark, placement).map(|[x, y, ..]| [x, y])
+    };
+    assert_eq!(place([600.0, 0.0]), Some([600.0 - SIZE_TILE, 0.0]));
+    assert_eq!(
+        place([300.0, -5.0]),
+        Some([300.0 - SIZE_TILE / 2.0, -5.0 - SIZE_TILE / 2.0])
+    );
+}
+
+#[test]
 fn card_place_prefers_right_flips_left_and_clamps_to_viewport() {
     let placement = Placement::new([0.0, 0.0], 1.0, [500.0, 400.0]);
     let card_size = [200.0, 90.0];
