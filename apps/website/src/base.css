@@ -110,7 +110,7 @@ a:focus-visible {
   border-radius: var(--radius-pane);
   background: var(--background);
   box-shadow:
-    0 0 0 var(--border-pane) var(--pane-border),
+    0 0 0 var(--border-line) var(--pane-border),
     var(--shadow-pane);
 }
 

@@ -7,7 +7,7 @@
 }
 
 .sidebar,
-.outline {
+.docs .outline {
   position: sticky;
   top: 16px;
   font-size: 14px;
@@ -23,7 +23,7 @@
   gap: 2px;
 }
 
-.page {
+.sidebar .page {
   display: flex;
   align-items: center;
   min-height: 36px;
@@ -33,39 +33,39 @@
   text-decoration: none;
 }
 
-.page:hover {
+.sidebar .page:hover {
   background: var(--accent);
   color: var(--foreground);
 }
 
-.page[aria-current] {
+.sidebar .page[aria-current] {
   background: var(--selected);
   color: var(--foreground);
 }
 
-.outline {
+.docs .outline {
   padding-top: 8px;
   color: var(--muted-foreground);
 }
 
-.outline p {
+.docs .outline p {
   margin-bottom: 4px;
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
 }
 
-.outline a {
+.docs .outline a {
   display: block;
   padding: 4px 0;
   text-decoration: none;
 }
 
-.outline a:hover {
+.docs .outline a:hover {
   color: var(--foreground);
 }
 
-.outline .level-3 {
+.docs .outline .level-3 {
   padding-left: 12px;
 }
 
@@ -184,10 +184,6 @@
   overflow-wrap: anywhere;
 }
 
-.doc pre.shiki {
-  background-color: var(--canvas) !important;
-}
-
 .doc table {
   display: block;
   overflow-x: auto;
@@ -252,7 +248,7 @@
     grid-template-columns: 208px minmax(0, 1fr);
   }
 
-  .outline {
+  .docs .outline {
     display: none;
   }
 }

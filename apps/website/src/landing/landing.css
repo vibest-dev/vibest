@@ -1,31 +1,31 @@
-.landing h1,
-.landing h2 {
+:where(.landing) h1,
+:where(.landing) h2 {
   letter-spacing: -0.045em;
   text-wrap: balance;
 }
 
-.landing h1 {
+:where(.landing) h1 {
   font-size: 96px;
   line-height: 0.96;
 }
 
-.landing h2 {
+:where(.landing) h2 {
   font-size: 56px;
   line-height: 1.04;
 }
 
-.landing h3 {
+:where(.landing) h3 {
   font-size: 20px;
   line-height: 28px;
   letter-spacing: -0.01em;
 }
 
-.landing > section {
+:where(.landing) > section {
   position: relative;
   padding: 48px 0;
 }
 
-.landing p {
+:where(.landing) p {
   max-width: 34em;
   text-wrap: pretty;
 }
@@ -381,7 +381,7 @@ i.mail {
   border-radius: var(--radius-2xl);
   background: var(--canvas);
   box-shadow:
-    0 0 0 var(--border-pane) var(--pane-border),
+    0 0 0 var(--border-line) var(--pane-border),
     var(--shadow-pane);
 }
 
@@ -444,7 +444,7 @@ i.mail {
   color: var(--foreground);
 }
 
-.landing em {
+:where(.landing) em {
   margin-left: auto;
   font-size: 14px;
   font-style: normal;
@@ -1110,7 +1110,7 @@ i.mail {
   margin-top: 24px;
 }
 
-.landing figure {
+:where(.landing) figure {
   margin: 0;
 }
 
@@ -1147,7 +1147,7 @@ i.mail {
   font-size: 14px;
 }
 
-.landing figcaption {
+:where(.landing) figcaption {
   margin-top: 16px;
   color: var(--muted-foreground);
   font-size: 14px;
@@ -1217,7 +1217,7 @@ i.mail {
   height: auto;
   border-radius: var(--radius-2xl);
   box-shadow:
-    0 0 0 var(--border-pane) var(--pane-border),
+    0 0 0 var(--border-line) var(--pane-border),
     var(--shadow-pane);
 }
 
@@ -1263,7 +1263,7 @@ i.mail {
   width: 723px;
   height: auto;
   border-radius: var(--radius-2xl) 0 0 0;
-  box-shadow: 0 0 0 var(--border-pane) var(--pane-border);
+  box-shadow: 0 0 0 var(--border-line) var(--pane-border);
 }
 
 .asked dl {
@@ -1393,23 +1393,23 @@ html:not(.ready) .copy {
   visibility: hidden;
 }
 
-.get details {
+:where(.get) details {
   margin-top: 12px;
   color: var(--muted-foreground);
   font-size: 14px;
   line-height: 20px;
 }
 
-.get summary {
+:where(.get) summary {
   width: fit-content;
   cursor: pointer;
 }
 
-.get summary:hover {
+:where(.get) summary:hover {
   color: var(--foreground);
 }
 
-.get details dl {
+:where(.get) details dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 16px;
@@ -1417,7 +1417,7 @@ html:not(.ready) .copy {
   margin-top: 12px;
 }
 
-.get details dd {
+:where(.get) details dd {
   margin: 0;
   padding: 6px 10px;
   border-radius: var(--radius-md);
@@ -1481,11 +1481,11 @@ html:not(.ready) .copy {
 }
 
 @media (max-width: 1199px) {
-  .landing h1 {
+  :where(.landing) h1 {
     font-size: clamp(56px, 7.6vw, 96px);
   }
 
-  .landing h2,
+  :where(.landing) h2,
   .end h2 {
     font-size: clamp(40px, 4.7vw, 56px);
   }
@@ -1570,7 +1570,7 @@ html:not(.ready) .copy {
 }
 
 @media (max-width: 959px) {
-  .landing > section {
+  :where(.landing) > section {
     padding: 40px 0;
   }
 
@@ -1782,11 +1782,11 @@ html:not(.ready) .copy {
     margin-top: 4px;
   }
 
-  .get details dl {
+  :where(.get) details dl {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .get details dt {
+  :where(.get) details dt {
     margin-top: 8px;
   }
 }
