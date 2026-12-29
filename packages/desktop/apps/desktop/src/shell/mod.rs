@@ -131,6 +131,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     );
     panes::join(&mut app, vibest_feature_panes::look_into);
     vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
+    let window = reveal::hear_wheel(window, &app);
     window
         .keymap(app.keymap())
         .init(move || app)
