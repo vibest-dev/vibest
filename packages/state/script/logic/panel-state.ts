@@ -40,7 +40,7 @@ const files = openItem(empty, "files")
 const previewed = openItem(files, a)
 const kept = openItem(files, a, true)
 const both = openItem(kept, b)
-const pulls = openItem(openItem(empty, "prs"), pull)
+const pulls = openItem(openItem(empty, "prs"), pull, true)
 
 export const panelState = () => [
   saved("a project the panel never showed starts on Overview", { panels: {}, project: "a" }),
@@ -61,7 +61,7 @@ export const panelState = () => [
   close("closing a file shows the file that takes its place", { panel: both, item: b }),
   close("closing the last file goes back to Files", { panel: kept, item: a }),
   close("closing the last document of the library goes back to Library", {
-    panel: openItem(openItem(empty, "library"), linked),
+    panel: openItem(openItem(empty, "library"), linked, true),
     item: linked,
   }),
   close("closing the last pull request goes back to PRs", { panel: pulls, item: pull }),

@@ -1,7 +1,14 @@
 import { expect, it } from "vitest"
 
 import { issueOf, LOCAL, MINI, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
-import { artifactHeading, IssueDetails, type IssueFilter, type IssueLinks, issueResults } from "../src/issues.ts"
+import {
+  artifactHeading,
+  IssueDetails,
+  type IssueFilter,
+  type IssueLinks,
+  issueParts,
+  issueResults,
+} from "../src/issues.ts"
 import { openIssueCount } from "../src/project-focus.ts"
 import { sessionKey, type VibestSession } from "../src/vibest-model.ts"
 import { emptyState } from "../src/watch-state.ts"
@@ -287,4 +294,55 @@ it("refreshes visible headings and their search hits on reselect or focus, not r
   details.headings.set("note.md", artifactHeading("# Ready"))
   expect(issueResults(issues, details, { ...filter, query: "Draft" }).hits).toEqual([])
   expect(issueResults(issues, details, { ...filter, query: "Ready" }).hits).toEqual([issues[0]])
+})
+
+it("splits an issue into live agents, ended agents, files, pull requests, and links", () => {
+  const live = makeSession({ sessionId: "ses_live", title: "Live", status: "working", activeAt: 2000 })
+  const stopped = makeSession({ sessionId: "ses_old", title: "Old", state: "stopped", activeAt: 1500 })
+
+  const linked = issueOf(9, "in_review", {
+    sessions: [
+      { environmentId: LOCAL, sessionId: "ses_live" },
+      { environmentId: LOCAL, sessionId: "ses_old" },
+    ],
+    artifacts: ["artifacts/spec.md", "https://github.com/shop/web/pull/42", "https://example.com/design"],
+  })
+
+  const parts = issueParts(linked, {
+    live: new Map([[sessionKey(live.session), live]]),
+    past: new Map([[sessionKey(stopped.session), { title: "Old", state: "stopped", harness: "pi", activeAt: 1500 }]]),
+    headings: new Map([["spec.md", "Checkout spec"]]),
+    pulls: [
+      {
+        url: "https://github.com/shop/web/pull/42",
+        repository: "shop/web",
+        number: 42,
+        title: "Ship checkout",
+        state: "open",
+        branch: "feat/checkout",
+        additions: 5,
+        deletions: 1,
+        updatedAt: 3000,
+        blockers: [],
+        progress: [],
+        agent: null,
+      },
+    ],
+  })
+
+  expect(parts.agents.map((a) => a.session.sessionId)).toEqual(["ses_live"])
+  expect(parts.ended).toEqual([
+    {
+      environmentId: LOCAL,
+      sessionId: "ses_old",
+      title: "Old",
+      harness: "pi",
+      activeAt: 1500,
+      isArchived: false,
+      isListed: false,
+    },
+  ])
+  expect(parts.files).toEqual([{ path: "spec.md", title: "Checkout spec" }])
+  expect(parts.pulls.map((p) => [p.number, p.known?.title])).toEqual([[42, "Ship checkout"]])
+  expect(parts.links).toEqual(["https://example.com/design"])
 })

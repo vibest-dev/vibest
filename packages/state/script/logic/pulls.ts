@@ -67,7 +67,7 @@ const openList = pullRows(JSON.stringify(openReply), repos, owners, "open", NO_P
 const list = pullRows(JSON.stringify(mergedReply), repos, owners, "merged", openList)
 
 const withoutProgress = ({ rows, totals }: PullList) => ({
-  rows: rows.map((row) => ({ ...row, progress: undefined })),
+  rows: rows.map((row) => ({ ...row, branch: undefined, progress: undefined })),
   totals,
 })
 
