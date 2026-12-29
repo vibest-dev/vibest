@@ -86,10 +86,12 @@ jobs:
 
   # Whether the desktop job has anything to check. The paths are what that job reads: its workspace (a new Ghostty commit
   # is a change of packages/desktop/vendor/ghostty), .gitmodules, the API document its types are generated from, the oldest
-  # herdr-core it accepts, the fixtures its tests replay, and this workflow, which defines it and its Zig version. A file
-  # outside packages/desktop that the Rust side starts to read is added here. A pull request is compared with the branch it
-  # merges into. A push to main is compared with the last main commit whose CI passed, not with the push before it: a
-  # newer push cancels the running one, and its desktop changes would then never be checked on main.
+  # herdr-core it accepts, the fixtures its tests replay, and this workflow, which defines it and its Zig version. Theme
+  # files under crates/ui/assets/themes/*.json (checked by @vibest/ui's design.test.ts) and *.md below packages/desktop
+  # do not start it. A file outside packages/desktop that the Rust side starts to read is added here. A pull request is
+  # compared with the branch it merges into. A push to main is compared with the last main commit whose CI passed, not
+  # with the push before it: a newer push cancels the running one, and its desktop changes would then never be checked on
+  # main.
   changes:
     if: >-
       github.event_name != 'pull_request' ||
@@ -122,6 +124,8 @@ jobs:
           fi
           files=$(git diff --name-only "$base" HEAD -- \
             packages/desktop \
+            ':(glob,exclude)packages/desktop/crates/ui/assets/themes/*.json' \
+            ':(exclude)packages/desktop/*.md' \
             .gitmodules \
             packages/protocol/openapi.json \
             packages/herdr-core-sdk/schema/hc-version.json \

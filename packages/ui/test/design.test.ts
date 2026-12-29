@@ -3,10 +3,72 @@ import path from "node:path"
 
 import { expect, it } from "vitest"
 
-import { render, tokens } from "../script/design.ts"
+import { render, tokens, type Tokens } from "../script/design.ts"
 
 const ROOT = path.join(import.meta.dirname, "../../..")
+const THEMES_DIR = "packages/desktop/crates/ui/assets/themes"
+const HEX = /^#[\da-f]{6}(?:[\da-f]{2})?$/i
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8")
+
+const parseHex = (color: string) => {
+  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})([\da-f]{2})?$/i.exec(color)
+
+  if (!match) throw new Error(`${color} is not #rrggbb or #rrggbbaa`)
+
+  return {
+    r: Number.parseInt(match[1] ?? "0", 16),
+    g: Number.parseInt(match[2] ?? "0", 16),
+    b: Number.parseInt(match[3] ?? "0", 16),
+    a: match[4] ? Number.parseInt(match[4], 16) / 255 : 1,
+  }
+}
+
+const linearChannel = (byte: number) => {
+  const channel = byte / 255
+
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+}
+
+const luminance = (r: number, g: number, b: number) =>
+  0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b)
+
+const contrast = (textHex: string, surfaceHex: string, cover: number, behindHex: string) => {
+  const text = parseHex(textHex)
+  const surface = parseHex(surfaceHex)
+  const behind = parseHex(behindHex)
+  const mix = (over: number, under: number) => Math.round(over * cover + under * (1 - cover))
+  const textLum = luminance(text.r, text.g, text.b)
+
+  const groundLum = luminance(mix(surface.r, behind.r), mix(surface.g, behind.g), mix(surface.b, behind.b))
+
+  return (Math.max(textLum, groundLum) + 0.05) / (Math.min(textLum, groundLum) + 0.05)
+}
+
+const paletteColor = (all: Tokens, mode: "light" | "dark", name: string) => {
+  const token = all.get(`colors.${mode}.${name}`)
+
+  if (!token) throw new Error(`colors.${mode}.${name} is missing from DESIGN.md`)
+
+  return token.text
+}
+
+const frameCover = () => {
+  const look = read("packages/desktop/crates/ui/src/look.rs")
+  const match = /^pub const FRAME_COVER: f32 = ([0-9.]+);$/m.exec(look)
+
+  if (!match?.[1]) throw new Error("FRAME_COVER is missing from look.rs")
+
+  return Number.parseFloat(match[1])
+}
+
+interface ThemeFile {
+  background?: string
+  foreground?: string
+  selection?: string
+  cursor?: string
+  ansi?: readonly string[]
+  colors?: Readonly<Record<string, string>>
+}
 
 it.each(render(read("DESIGN.md")))(
   "%s holds the values of DESIGN.md (pnpm --filter @vibest/ui design rewrites it)",
@@ -27,4 +89,105 @@ it("the table of text sizes in DESIGN.md has every style with its values, and no
   )
 
   expect([...written].toSorted()).toStrictEqual(held.toSorted())
+})
+
+it("secondary text and unchecked controls stand out", () => {
+  const all = tokens(read("DESIGN.md"))
+
+  for (const mode of ["light", "dark"] as const) {
+    const color = (name: string) => paletteColor(all, mode, name)
+    const grounds = [color("background"), color("card"), color("canvas")]
+    const selected = color("selected")
+    const selectedAlpha = parseHex(selected).a
+
+    for (const ground of grounds) {
+      expect(contrast(color("dim"), ground, 1, ground), `${mode} dim on ${ground}`).toBeGreaterThanOrEqual(4.5)
+    }
+
+    for (const name of ["muted_foreground", "blocked"] as const) {
+      const text = color(name)
+
+      for (const ground of grounds) {
+        expect(contrast(text, ground, 1, ground), `${mode} ${name} on ${ground}`).toBeGreaterThanOrEqual(4.5)
+
+        expect(
+          contrast(text, selected, selectedAlpha, ground),
+          `${mode} ${name} on selected over ${ground}`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  }
+
+  const lightBg = paletteColor(all, "light", "background")
+  const darkBg = paletteColor(all, "dark", "background")
+  const darkSelected = paletteColor(all, "dark", "selected")
+
+  expect(
+    contrast(paletteColor(all, "light", "ring"), lightBg, 1, lightBg),
+    "light ring on background",
+  ).toBeGreaterThanOrEqual(3)
+
+  expect(
+    contrast(paletteColor(all, "dark", "ring"), darkSelected, parseHex(darkSelected).a, darkBg),
+    "dark ring on selected",
+  ).toBeGreaterThanOrEqual(3)
+})
+
+it("text on the frame is readable", () => {
+  const all = tokens(read("DESIGN.md"))
+  const cover = frameCover()
+
+  for (const mode of ["light", "dark"] as const) {
+    const color = (name: string) => paletteColor(all, mode, name)
+    const sidebar = color("sidebar")
+
+    for (const behind of ["#ffffff", "#000000"]) {
+      expect(
+        contrast(color("foreground"), sidebar, cover, behind),
+        `${mode} foreground over ${behind}`,
+      ).toBeGreaterThanOrEqual(7)
+
+      expect(
+        contrast(color("muted_foreground"), sidebar, cover, behind),
+        `${mode} muted_foreground over ${behind}`,
+      ).toBeGreaterThanOrEqual(3)
+    }
+  }
+})
+
+it("every desktop theme file uses valid keys and hex colours", () => {
+  const canonical = JSON.parse(read(`${THEMES_DIR}/vibest-light.json`)) as ThemeFile
+  const allowedTop = new Set(Object.keys(canonical))
+  const allowedColors = new Set(Object.keys(canonical.colors ?? {}))
+
+  const files = fs
+    .readdirSync(path.join(ROOT, THEMES_DIR))
+    .filter((file) => file.endsWith(".json"))
+    .toSorted()
+
+  expect(files.length).toBeGreaterThan(0)
+
+  for (const file of files) {
+    const parsed = JSON.parse(read(`${THEMES_DIR}/${file}`)) as ThemeFile
+
+    for (const [key, value] of Object.entries(parsed)) {
+      expect(allowedTop.has(key), `${file}: unexpected key ${key}`).toBe(true)
+
+      if (key === "ansi") {
+        expect(Array.isArray(value), `${file}: ansi must be an array`).toBe(true)
+        expect(value).toHaveLength(16)
+
+        for (const swatch of parsed.ansi ?? []) {
+          expect(swatch, `${file}: ansi`).toEqual(expect.stringMatching(HEX))
+        }
+      } else if (key === "colors") {
+        for (const [colorKey, colorValue] of Object.entries(parsed.colors ?? {})) {
+          expect(allowedColors.has(colorKey), `${file}: unexpected colors.${colorKey}`).toBe(true)
+          expect(colorValue, `${file}: colors.${colorKey}`).toEqual(expect.stringMatching(HEX))
+        }
+      } else {
+        expect(value, `${file}: ${key}`).toEqual(expect.stringMatching(HEX))
+      }
+    }
+  }
 })
