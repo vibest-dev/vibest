@@ -1,0 +1,98 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["files", "/work/src"],
+      "stdout": "f\u0000main.rs\u0000"
+    },
+    {
+      "words": ["files", "/work/src/main.rs"],
+      "stdout": "fn main() {}\n"
+    },
+    {
+      "words": ["files", "/work/README.md"],
+      "stdout": "# Release checklist\n\nThis long introductory paragraph wraps across more than one line inside the code pane so the empty continuation rows in the gutter and the right margin stay visible.\n\n- Prepare the desktop release notes\n  - Collect merged pull requests and summarize every visible improvement for readers across the desktop client, file viewer, and terminal panes\n    - Check right-aligned line numbers in light and dark themes\n    - Confirm wrapped lines keep a clean margin along the right edge\n  - Verify links to documentation and design notes\n- Check the file viewer before tagging\n  - Open a long Markdown file in Source mode\n    - Fold a nested list item and open it again\n    - Scroll past line one hundred to compare two and three digits\n  - Confirm plain text and source files open cleanly from Files and Library\n\n## Section 1: Workspace checks\n\n- Confirm clean branch state\n  - Fetch origin main before cutting a branch\n    - Keep commits scoped to the task\n    - Run formatters and linters locally\n  - Check that no unrelated files are staged\n\n## Section 2: Gutter layout\n\n- Measure line-number spacing\n  - Keep one through three digits inside forty-four points so the code starts close to the left edge without losing readability\n    - Align single and double digits against the right edge of the digit lane\n    - Place the folding disclosure arrow cleanly between the digits and the code\n  - Widen only by the width of further digits above nine hundred ninety-nine lines\n\n## Section 3: Theme parity\n\n- Inspect light and dark themes\n  - Leave no dividing border between the gutter and the code text\n    - Keep the gutter background flush with the pane ground in dark mode\n    - Preserve scroll bar contrast along the trailing edge\n  - Verify selection and find highlights stay legible\n\n## Section 4: Folding behavior\n\n- Exercise nested indentation folds\n  - Collapse outer sections and expand them again\n    - Keep nested child fold arrows hidden while their parent is collapsed\n    - Restore original source line numbers after a collapsed block\n  - Ensure jumping to a folded line opens its enclosing folds\n\n## Section 5: Wrapping checks\n\n- Verify soft wrap and horizontal scroll\n  - Wrap long Markdown paragraphs and nested bullet descriptions cleanly without clipping characters against the right border or the scroll bar\n    - Leave continuation rows blank in the line-number column\n    - Keep fold disclosure arrows aligned with the first visual row of their header\n  - Toggle soft wrap off to confirm horizontal scrolling preserves the gutter\n\n## Section 6: File sources\n\n- Open files from every entry point\n  - Open source files from the Files tree\n    - Switch between Markdown preview and source mode\n    - Switch back to a previously scrolled file and keep its scroll offset\n  - Open files from Library and from conversation attachments\n\n## Section 7: Keyboard and focus\n\n- Check keyboard interactions\n  - Open Find in file with the command shortcut\n    - Step forward and backward through matches\n    - Close the find bar with Escape\n  - Navigate fold buttons cleanly with Tab and Enter\n\n## Section 8: Capture review\n\n- Review hosted Linux captures\n  - Check both light and dark screenshots at the top of the file\n    - Confirm zero overflow warnings in the element tree\n    - Confirm every interactive control keeps an accessible name\n  - Check both light and dark screenshots past line one hundred\n\n## Section 9: Diff separation\n\n- Leave diff views untouched\n  - Confirm Changes keeps its split and unified diff gutters\n    - Check comment buttons stay aligned on wrapped diff lines\n    - Check hunk expansion controls work as before\n  - Confirm Pull Requests diff views keep their existing look\n\n## Section 10: Search and marks\n\n- Check line marks from search and links\n  - Jump to a line from file search results\n    - Confirm the matched line highlight starts cleanly at the code edge\n    - Confirm folded blocks open automatically before scrolling\n  - Return to an open file without losing the scroll position\n\n## Section 11: Hundred-line boundary\n\n- Check two-digit and three-digit alignment side by side\n  - Compare lines ninety-eight and ninety-nine directly above lines one hundred and one hundred one so right alignment is unmistakable in every capture\n    - Verify the folding arrow beside line one hundred sits neatly between the digits and the text without touching either side\n    - Verify wrapped prose lines past line one hundred keep the same trailing margin along the right edge of the code pane\n  - Confirm the column begins forty-four points from the edge across the whole file\n- Finish the release walkthrough\n  - Archive temporary scratch notes once merged\n    - Leave the owner checkout untouched\n    - Keep future regressions covered by this script\n  - Ready for review\n"
+    },
+    {
+      "words": ["files", "/work/data.bin"],
+      "stdout": "a\u0000b"
+    },
+    {
+      "words": ["files", "/work/logo.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 60\" width=\"80\" height=\"60\"><rect width=\"80\" height=\"60\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"40\" cy=\"30\" r=\"16\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["files", "/work/notes.txt"],
+      "stdout": "To do\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": " M src/main.rs\u0000?? notes.txt\u0000"
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "README.md\u0000data.bin\u0000logo.svg\u0000notes.txt\u0000src/main.rs\u0000"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "README.md",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "files-md-Source",
+      "wait_s": 2
+    },
+    {
+      "t": 3.0,
+      "type": "wheel",
+      "key": "file-code",
+      "dy": -6000,
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "2.8": [
+      "first(.elements[] | select(.key == \"file-code\")) as $code | ($code.path + \"/\") as $in | first(.elements[] | select(.key == \"gutter\" and (.path | startswith($in)))) as $gutter | first(.elements[] | select(.key == \"gutter-numbers\" and (.path | startswith($in)))) as $nums | first(.elements[] | select(.key == \"code-pane\" and (.path | startswith($in)))) as $pane | first(.elements[] | select(.key == \"input\" and (.path | startswith($in)))) as $input | $gutter.rect[2] <= 44.5 and ($input.rect[0] - $code.rect[0]) <= 44.5 and ($gutter.fill | endswith(\"00\")) and (($gutter.borderColor // \"00\") | endswith(\"00\")) and (($pane.rect[0] + $pane.rect[2]) - ($input.rect[0] + $input.rect[2])) >= 15.5 and ($nums.text | contains(\"\\n\\n\")) and ($nums.text | contains(\"\\n100\\n\")) and any(.elements[]; (.path | startswith($in)) and ((.key // \"\") | startswith(\"fold-\")) and .rect[0] >= $nums.rect[0] + $nums.rect[2] - 0.5 and .rect[0] + .rect[2] <= $input.rect[0] + 0.5)"
+    ],
+    "3.8": [
+      "first(.elements[] | select(.key == \"file-code\")) as $code | ($code.path + \"/\") as $in | first(.elements[] | select(.key == \"gutter\" and (.path | startswith($in)))) as $gutter | first(.elements[] | select(.key == \"gutter-numbers\" and (.path | startswith($in)))) as $nums | first(.elements[] | select(.key == \"code-pane\" and (.path | startswith($in)))) as $pane | first(.elements[] | select(.key == \"input\" and (.path | startswith($in)))) as $input | $gutter.rect[2] <= 44.5 and ($input.rect[0] - $code.rect[0]) <= 44.5 and any(.elements[]; (.path | startswith($in)) and .key == \"fold-102\" and .rect[1] > 0 and .rect[1] < 760)"
+    ]
+  },
+  "expect": [
+    "first(.elements[] | select(.key == \"file-code\")) as $code | ($code.path + \"/\") as $in | first(.elements[] | select(.key == \"gutter\" and (.path | startswith($in)))) as $gutter | first(.elements[] | select(.key == \"gutter-numbers\" and (.path | startswith($in)))) as $nums | first(.elements[] | select(.key == \"code-pane\" and (.path | startswith($in)))) as $pane | first(.elements[] | select(.key == \"input\" and (.path | startswith($in)))) as $input | $gutter.rect[2] <= 44.5 and ($input.rect[0] - $code.rect[0]) <= 44.5 and ($gutter.fill | endswith(\"00\")) and (($gutter.borderColor // \"00\") | endswith(\"00\")) and (($pane.rect[0] + $pane.rect[2]) - ($input.rect[0] + $input.rect[2])) >= 15.5"
+  ]
+}

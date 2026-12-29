@@ -1,6 +1,8 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router"
 import { pages } from "virtual:docs"
 
+import { canonical } from "../site"
+
 export const Route = createFileRoute("/$page")({
   loader: async ({ params }) => {
     const page = pages.find((candidate) => candidate.page === params.page)
@@ -9,7 +11,10 @@ export const Route = createFileRoute("/$page")({
 
     return (await page.load()).default
   },
-  head: ({ loaderData }) => ({ meta: [{ title: loaderData ? `${loaderData.title} | Vibest` : "Vibest" }] }),
+  head: ({ loaderData, params }) => ({
+    meta: [{ title: loaderData ? `${loaderData.title} | Vibest` : "Vibest" }],
+    links: loaderData ? [canonical(`/${params.page}`)] : [],
+  }),
   component: () => {
     const doc = Route.useLoaderData()
 
