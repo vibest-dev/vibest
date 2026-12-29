@@ -39,21 +39,38 @@ pub fn register(app: &mut Builder) {
     conversation::register(app);
 }
 
-/// Scrolls an open chat conversation to its last reply, or to the bottom if not laid out yet.
-pub fn show_last_reply(app: &mut App, pane: &RowId, tx: &mut Tx) {
+/// Scrolls a session that is in chat view to its last reply once its conversation is laid out.
+/// Sessions in terminal view stay as they are.
+pub fn show_last_reply(app: &mut App, pane: &RowId, _: &mut Tx) {
     if !app[&STORE].is_chat(pane) {
         return;
     }
-    let target = app[&conversation::CHATS].pages.get(pane).and_then(|page| {
-        page.rows
-            .iter()
-            .rev()
-            .find(|row| matches!(row.line, rows::Line::Item(turns::Item::Text { .. })))
-            .map(|row| row.key.clone())
-    });
+    conversation::page_of(app, pane).to_last_reply = true;
+    app[&conversation::CHATS].seen = None;
+}
+
+/// Runs a pending [`show_last_reply`] once the conversation's rows are laid out.
+pub(crate) fn show_pending_reply(app: &mut App, pane: &RowId, tx: &mut Tx) -> bool {
+    if app[&STORE].chat(pane).is_none() {
+        return false;
+    }
+    let Some(page) = app[&conversation::CHATS].pages.get_mut(pane) else {
+        return false;
+    };
+    if !page.to_last_reply {
+        return false;
+    }
+    page.to_last_reply = false;
+    let target = page
+        .rows
+        .iter()
+        .rev()
+        .find(|row| matches!(row.line, rows::Line::Item(turns::Item::Text { .. })))
+        .map(|row| row.key.clone());
     let list = conversation::list_key(pane);
     match target {
         Some(key) => tx.scroll_into_view_in(list, key),
         None => tx.scroll_to_bottom(list.as_str()),
     }
+    true
 }

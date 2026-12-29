@@ -2,12 +2,17 @@
 //!
 //! What the person has in front of them: a session that finishes there is looked at, and makes no message.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash as _, Hasher as _};
+
 use vibest_api::types::{SessionAck, SessionNeeds};
 use vibest_api::{Error, Target};
 use vibest_state::focus::needs;
 use vibest_state::identity::RowId;
 use vibest_state::issues::has_pull;
 use vibest_state::model::{Session, millis};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_state::pulls::github_pull;
 use vibest_state::review::{ReadyToReview, ready_to_review};
 
 use super::Store;
@@ -62,18 +67,26 @@ impl Store {
             .is_some_and(|stamp| *stamp == seen_stamp(session))
     }
 
-    /// Marks one or more finished sessions as seen without opening them, hiding them right away.
+    /// Marks one or more finished sessions as seen, hiding them right away and telling vibestd for
+    /// each session whose `needs` is `Look`.
     pub fn mark_seen(&mut self, sessions: Vec<(String, String)>) {
         for (environment_id, session_id) in sessions {
             let key = RowId::session(&environment_id, &session_id);
             let Some(session) = self.session_at(&key) else {
                 continue;
             };
+            if needs(session) != Some(SessionNeeds::Look) {
+                continue;
+            }
             let stamp = seen_stamp(session);
             if self.marked_seen.get(&key) == Some(&stamp) {
                 continue;
             }
+            let ask_server = session.session.needs == Some(Some(SessionNeeds::Look));
             self.marked_seen.insert(key.clone(), stamp);
+            if !ask_server {
+                continue;
+            }
             let client = self.client().clone();
             let target = Target::environment(&environment_id);
             let id = session_id.clone();
@@ -100,12 +113,49 @@ impl Store {
         })
     }
 
-    /// Whether Overview has Ready-to-review rows that can show pull requests from GitHub.
-    pub fn shows_review_pulls(&self) -> bool {
-        if !self.project_place().is_some_and(|place| !place.github.is_empty()) {
-            return false;
+    /// A fingerprint of the Ready-to-review rows while Overview shows and at least one shown row has
+    /// a linked pull request on GitHub; None when no pull request is linked or Overview is hidden.
+    pub fn review_pulls_key(&self) -> Option<u64> {
+        if !self.shows(PanelTab::Overview) || !self.project_place().is_some_and(|place| !place.github.is_empty()) {
+            return None;
         }
         let ready = self.ready_to_review();
-        !ready.agents.is_empty() || ready.issues.iter().any(|issue| has_pull(issue))
+        let has_linked = ready
+            .agents
+            .iter()
+            .any(|agent| agent.issues.iter().any(|issue| has_pull(issue)))
+            || ready.issues.iter().any(|issue| has_pull(issue));
+        if !has_linked {
+            return None;
+        }
+        let mut hasher = DefaultHasher::new();
+        self.group()?.key.hash(&mut hasher);
+        for agent in &ready.agents {
+            agent.session.key().hash(&mut hasher);
+            seen_stamp(agent.session).hash(&mut hasher);
+            for issue in &agent.issues {
+                issue.issue_id.as_str().hash(&mut hasher);
+                for artifact in &issue.artifacts {
+                    if github_pull(artifact).is_some() {
+                        artifact.as_str().hash(&mut hasher);
+                    }
+                }
+            }
+        }
+        0u8.hash(&mut hasher);
+        for issue in &ready.issues {
+            issue.issue_id.as_str().hash(&mut hasher);
+            for artifact in &issue.artifacts {
+                if github_pull(artifact).is_some() {
+                    artifact.as_str().hash(&mut hasher);
+                }
+            }
+        }
+        Some(hasher.finish())
+    }
+
+    /// Whether Overview has Ready-to-review rows with a linked pull request on GitHub.
+    pub fn shows_review_pulls(&self) -> bool {
+        self.review_pulls_key().is_some()
     }
 }

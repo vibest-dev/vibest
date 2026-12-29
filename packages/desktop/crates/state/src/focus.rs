@@ -109,7 +109,6 @@ pub struct FocusItem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Focus {
     pub status: AgentStatus,
-    pub to_review: Vec<FocusItem>,
     pub working: Vec<FocusItem>,
 }
 
@@ -151,13 +150,13 @@ pub struct Attention<'a> {
     pub environment_id: &'a str,
 }
 
-/// What the Overview says first: what waits for the person, what is in review, who is working.
+/// What the Overview says of who is working.
 pub fn working_among(focus: &Focus, agents: &[AgentCard]) -> usize {
     let listed = |item: &&FocusItem| agents.iter().any(|agent| agent.session.widget() == item.id);
     focus.working.iter().filter(listed).count()
 }
 
-pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention]) -> Focus {
+pub fn focus_of(cards: &AgentCards, attention: &[Attention]) -> Focus {
     let all: Vec<&AgentCard> = cards.active.iter().chain(&cards.finished).collect();
     let open: Vec<&Attention> = attention
         .iter()
@@ -173,30 +172,12 @@ pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention
     let working_quietly = |card: &&AgentCard| {
         shown_status(&card.session) == AgentStatus::Working && !open.iter().any(|ask| asks(card, ask))
     };
-    let to_review: Vec<FocusItem> = issues
-        .iter()
-        .filter(|issue| issue.status == IssueStatus::InReview)
-        .map(|issue| FocusItem {
-            id: issue.issue_id.to_string(),
-            title: format!("I-{} {}", issue.number, issue.title.as_str()),
-            detail: "In review".into(),
-            kind: FocusKind::Issue,
-            session: all
-                .iter()
-                .find(|card| card.issues.iter().any(|each| each.issue_id == issue.issue_id))
-                .map(|card| card.session.clone()),
-        })
-        .collect();
     let working: Vec<FocusItem> = all
         .into_iter()
         .filter(working_quietly)
         .map(|card| agent_item(card, card.session.session.title.clone()))
         .collect();
-    Focus {
-        status,
-        to_review,
-        working,
-    }
+    Focus { status, working }
 }
 
 /// An open attention item and the project group it belongs to.

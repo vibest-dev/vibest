@@ -1,9 +1,10 @@
-//! The "Ready to review" section of Overview: one row per finished agent the person has not looked at
-//! yet, with its last reply, results and folded helpers, followed by remaining in-review issues.
+//! The "Ready to review" section of Overview: one row per finished person-started agent the person
+//! has not looked at yet, with its last reply, results and folded helpers, followed by remaining
+//! in-review issues without a person-started agent.
 
 use std::collections::HashSet;
 
-use rune::{El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::Kit;
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
@@ -12,13 +13,12 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::ChangeTotals;
 use vibest_state::identity::RowId;
+use vibest_state::issues::{IssuePull, issue_pulls};
 use vibest_state::model::{Session, relative_time};
-use vibest_state::panel_tabs::{IssueRef, file_name};
+use vibest_state::panel_tabs::{IssueRef, PanelTab, file_name};
 use vibest_state::pulls::PullRow;
-use vibest_state::review::{
-    ReadyAgent, ReadyChild, ReadyToReview, ReviewDocument, ReviewPull, agent_pull, issue_pulls,
-};
-use vibest_ui::changed::{line_counts, pull_icon};
+use vibest_state::review::{ReadyAgent, ReadyChild, ReadyToReview, ReviewDocument, agent_pull};
+use vibest_ui::changed::line_counts;
 use vibest_ui::parts::{chevron, file_glyph, icon_button, ringed, section_label, status_icon};
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, BUTTON_XS_HEIGHT, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_SM, SIZE_ICON,
@@ -28,34 +28,55 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
 
 use crate::agents::can_open;
-use crate::issue_card::open_link;
+use crate::issue_card::{open_link, pull_mark};
 use crate::{pulls, show_last_reply};
 
+#[derive(Default)]
+pub(crate) struct Unfolded {
+    keys: HashSet<RowId>,
+    version: u64,
+    /// The `(store_version, unfolded_version)` last polled while Overview showed; None while hidden.
+    seen: Option<(u64, u64)>,
+}
+
 pub(crate) static REVIEW_WORK: Slot<ReviewWork> = Slot::new();
-pub(crate) static UNFOLDED: Slot<HashSet<RowId>> = Slot::new();
+pub(crate) static UNFOLDED: Slot<Unfolded> = Slot::new();
 
 pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    let has_news = {
+    if !app[&STORE].shows(PanelTab::Overview) {
+        if app[&UNFOLDED].seen.is_some() {
+            app[&UNFOLDED].seen = None;
+        }
+        if app[&REVIEW_WORK].is_reading() {
+            app[&REVIEW_WORK].cancel();
+        }
+        return false;
+    }
+    let finished = app[&REVIEW_WORK].has_finished();
+    let now = (app.version(&STORE), app[&UNFOLDED].version);
+    if !finished && app[&UNFOLDED].seen == Some(now) {
+        return false;
+    }
+    app[&UNFOLDED].seen = Some(now);
+    let mut work = std::mem::take(&mut app[&REVIEW_WORK]);
+    let updated = {
         let store = &app[&STORE];
         let ready = store.ready_to_review();
-        let shown = shown_sessions(&ready, &app[&UNFOLDED]);
-        app[&REVIEW_WORK].has_news(store, &shown)
-    };
-    if has_news {
-        let owner = app[&STORE].group().map(|group| group.key.clone());
-        if vibest_ui::reading::is_scrolled(app, owner, "overview") {
-            tx.keep_on_screen("overview-needs-you");
-        }
-        let mut work = std::mem::take(&mut app[&REVIEW_WORK]);
-        {
-            let store = &app[&STORE];
-            let ready = store.ready_to_review();
-            let shown = shown_sessions(&ready, &app[&UNFOLDED]);
+        let shown = shown_sessions(&ready, &app[&UNFOLDED].keys);
+        let needs = finished || work.has_news(store, &shown);
+        if needs {
+            if finished {
+                let owner = store.group().map(|group| group.key.clone());
+                if vibest_ui::reading::is_scrolled(app, owner, "overview") {
+                    tx.keep_on_screen("overview-needs-you");
+                }
+            }
             work.poll(store, &shown);
         }
-        app[&REVIEW_WORK] = work;
-    }
-    has_news
+        finished
+    };
+    app[&REVIEW_WORK] = work;
+    updated
 }
 
 fn shown_sessions<'a>(ready: &ReadyToReview<'a>, unfolded: &HashSet<RowId>) -> Vec<&'a Session> {
@@ -71,9 +92,29 @@ fn shown_sessions<'a>(ready: &ReadyToReview<'a>, unfolded: &HashSet<RowId>) -> V
 
 fn toggle(app: &mut App, key: &RowId) {
     let unfolded = &mut app[&UNFOLDED];
-    if !unfolded.remove(key) {
-        unfolded.insert(key.clone());
+    if !unfolded.keys.remove(key) {
+        unfolded.keys.insert(key.clone());
     }
+    unfolded.version += 1;
+}
+
+/// Marks an agent row and all helpers folded under it as seen so the whole group leaves at once.
+fn dismiss(app: &mut App, group: &[(String, String)]) {
+    app[&STORE].mark_seen(group.to_vec());
+}
+
+fn group_sessions(agent: &ReadyAgent) -> Vec<(String, String)> {
+    let mut seen = vec![(
+        agent.session.environment_id().to_string(),
+        agent.session.id().to_string(),
+    )];
+    seen.extend(agent.children.iter().map(|child| {
+        (
+            child.session.environment_id().to_string(),
+            child.session.id().to_string(),
+        )
+    }));
+    seen
 }
 
 fn open_agent(app: &mut App, environment_id: &str, session_id: &str, tx: &mut Tx) {
@@ -119,6 +160,7 @@ pub(crate) fn section(app: &App, k: &Kit, p: &Palette) -> Option<El> {
 fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &[PullRow], k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
     let s = agent.session;
+    let group = group_sessions(agent);
     let lead = row().w(SIZE_TILE_SM).h(TEXT_SM.line_height).center().child(apps::tile(
         apps::row_of(&s.session.harness),
         SIZE_TILE_SM,
@@ -161,11 +203,15 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
             s.session.title.as_str()
         };
         let (env, id) = (s.environment_id().to_string(), s.id().to_string());
+        let seen = group.clone();
         ringed(words, p)
             .key(format!("ready-open-{}", s.widget()))
             .label(label)
             .focusable(true)
-            .on_press(move |app: &mut App, tx: &mut Tx| open_agent(app, &env, &id, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                dismiss(app, &seen);
+                open_agent(app, &env, &id, tx);
+            })
     } else {
         words
     };
@@ -204,7 +250,7 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
             p,
         ));
     }
-    let is_open = app[&UNFOLDED].contains(&s.key());
+    let is_open = app[&UNFOLDED].keys.contains(&s.key());
     if !agent.children.is_empty() {
         let label = many(agent.children.len(), "agent");
         let key = s.key();
@@ -224,16 +270,9 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
             .children(agent.children.iter().map(|child| child_row(app, child, k, p)))
     });
 
-    let mut seen = vec![(s.environment_id().to_string(), s.id().to_string())];
-    seen.extend(agent.children.iter().map(|child| {
-        (
-            child.session.environment_id().to_string(),
-            child.session.id().to_string(),
-        )
-    }));
     let check = icon_button(&icons::CHECK, "Mark as seen", false)
         .side(BUTTON_ICON_XS_SIZE)
-        .on_press(move |app: &mut App| app[&STORE].mark_seen(seen.clone()))
+        .on_press(move |app: &mut App| dismiss(app, &group))
         .build(k)
         .key(format!("ready-seen-{}", s.widget()))
         .label("Mark as seen");
@@ -415,19 +454,16 @@ fn issue_part(key: String, environment_id: &str, issue: &IssueInfo, with_icon: b
         .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
-fn pull_part(key: String, pull: &ReviewPull, p: &Palette) -> El {
-    let name = match pull.state {
+fn pull_part(key: String, pull: &IssuePull, p: &Palette) -> El {
+    let name = match pull.state() {
         Some(state) => format!("#{} {}", pull.number, state.label()),
         None => format!("#{}", pull.number),
     };
-    let mark = match pull.state {
-        Some(state) => pull_icon(state, p),
-        None => icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(p.muted_foreground),
-    };
+    let title = pull.known.map_or(pull.url, |known| known.title.as_str());
     let url = pull.url.to_string();
     part(key, name.as_str(), p)
-        .help(pull.title.unwrap_or(pull.url))
-        .child(mark)
+        .help(title)
+        .child(pull_mark(pull, p))
         .child(part_text(name, p))
         .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &url, tx))
 }

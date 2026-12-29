@@ -1,8 +1,19 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
+  "state": {
+    "chats": [
+      {
+        "type": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000002FixtureFixture"
+      }
+    ]
+  },
   "terminals": {
     "t1": "\u001b[1m> Delivery\u001b[0m\r\n",
-    "t2": "\u001b[1m> Checkout\u001b[0m\r\n\r\n⏺ Discounts now come off before free delivery is counted.\r\n"
+    "t2": "\u001b[1m> Checkout\u001b[0m\r\n\r\n⏺ Discounts now come off before free delivery is counted.\r\n",
+    "t3": "\u001b[1m> Cart totals\u001b[0m\r\n\r\n⏺ Percent counts first, then the fixed codes.\r\n",
+    "t4": "\u001b[1m> Colour search\u001b[0m\r\n\r\n⏺ “Red cup” finds four cups now.\r\n"
   },
   "answers": {
     "GET /api/session 00000000-0000-4000-8000-000000000001": {
@@ -55,13 +66,75 @@
           "execution": {
             "executionId": 2,
             "outcome": "completed",
-            "summary": "Discounts now come off before free delivery is counted.",
+            "summary": "Discounts now come off before free delivery is counted. A cart of €27 with a €5 code pays for its delivery again.",
             "endedAt": 1799999280000
           },
           "state": "running",
           "needs": "look",
           "createdAt": 1799997000000,
           "activeAt": 1799999280000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000003FixtureFixture",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": "ses_000000000002FixtureFixture",
+          "title": "Cart totals",
+          "agent": "general",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop/worktrees/cart-totals",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t3"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "Percent counts first, then the fixed codes.",
+            "endedAt": 1799998200000
+          },
+          "state": "running",
+          "needs": "look",
+          "createdAt": 1799997600000,
+          "activeAt": 1799998200000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000004FixtureFixture",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": null,
+          "title": "Colour search",
+          "agent": "general",
+          "harness": "grok",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop/worktrees/colour-search",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t4"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "“Red cup” finds four cups now.",
+            "endedAt": 1799997540000
+          },
+          "state": "running",
+          "needs": "look",
+          "createdAt": 1799997200000,
+          "activeAt": 1799997540000
         }
       ],
       "cursor": {}
@@ -84,6 +157,24 @@
           "saved": true,
           "why": ""
         }
+      },
+      "ses_000000000003FixtureFixture": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000003FixtureFixture",
+        "status": "done",
+        "git": null
+      },
+      "ses_000000000004FixtureFixture": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000004FixtureFixture",
+        "status": "done",
+        "git": {
+          "type": "known",
+          "branch": "feat/colour-search",
+          "pushed": true,
+          "saved": true,
+          "why": ""
+        }
       }
     },
     "GET /api/issue 00000000-0000-4000-8000-000000000001": {
@@ -98,6 +189,10 @@
             {
               "environmentId": "00000000-0000-4000-8000-000000000001",
               "sessionId": "ses_000000000002FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000003FixtureFixture"
             }
           ],
           "artifacts": ["artifacts/discounts.md", "https://github.com/me/shop/pull/40"],
@@ -114,54 +209,135 @@
       "memory": "/home/me/shop/memory",
       "artifacts": "/home/me/shop/artifacts"
     },
-    "POST /api/session/ses_000000000002FixtureFixture/mark-seen": {
-      "sessionId": "ses_000000000002FixtureFixture"
-    }
-  },
-  "after": {
-    "POST /api/session/ses_000000000002FixtureFixture/mark-seen": [
-      {
-        "type": "session.updated",
-        "eventId": "evt_000000000009FixtureFixture",
-        "createdAt": 1800000000000,
-        "environmentId": "00000000-0000-4000-8000-000000000001",
-        "data": {
-          "session": {
-            "environmentId": "00000000-0000-4000-8000-000000000001",
-            "sessionId": "ses_000000000002FixtureFixture",
-            "projectId": "prj_2ab7c0000001ShopShopShopSh",
-            "parentSessionId": null,
-            "title": "Checkout",
-            "agent": "general",
+    "GET /api/experimental/session/ses_000000000002FixtureFixture/message": {
+      "data": [
+        {
+          "id": "m2:200",
+          "role": "assistant",
+          "metadata": {
             "harness": "pi",
-            "provider": null,
-            "model": null,
-            "runtime": "hc",
-            "directory": "/home/me/shop/worktrees/discounts",
-            "terminal": {
-              "runtime": "hc",
-              "target": {
-                "address": "t2"
+            "time": 1799999280000,
+            "executionId": 2
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Discounts now come off before free delivery is counted. A cart of €27 with a €5 code pays for its delivery again."
+            }
+          ]
+        },
+        {
+          "id": "m2:100",
+          "role": "user",
+          "metadata": {
+            "harness": "pi",
+            "time": 1799999100000,
+            "executionId": 2,
+            "delivered": [
+              {
+                "messageId": 2,
+                "text": "A cart of €27 with a €5 code still gets free delivery."
               }
-            },
-            "to": [],
-            "task": null,
-            "execution": {
-              "executionId": 2,
-              "outcome": "completed",
-              "summary": "Discounts now come off before free delivery is counted.",
-              "endedAt": 1799999280000
-            },
-            "state": "running",
-            "needs": null,
-            "createdAt": 1799997000000,
-            "activeAt": 1799999280000
-          }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "A cart of €27 with a €5 code still gets free delivery."
+            }
+          ]
+        },
+        {
+          "id": "m1:200",
+          "role": "assistant",
+          "metadata": {
+            "harness": "pi",
+            "time": 1799997500000,
+            "executionId": 1
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "First pass: found where the cart subtotal is computed before checking the €25 threshold."
+            }
+          ]
+        },
+        {
+          "id": "m1:100",
+          "role": "user",
+          "metadata": {
+            "harness": "pi",
+            "time": 1799997100000,
+            "executionId": 1,
+            "delivered": [
+              {
+                "messageId": 1,
+                "text": "Check how delivery thresholds interact with coupon codes."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Check how delivery thresholds interact with coupon codes."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_000000000002FixtureFixture/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000002FixtureFixture/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000002FixtureFixture/form": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000002FixtureFixture/context/usage": {
+      "data": {
+        "window": {
+          "measured": 12000,
+          "limit": 200000
         }
       }
-    ]
+    },
+    "GET /api/harness/pi/model": {
+      "data": []
+    },
+    "POST /api/session/ses_000000000002FixtureFixture/mark-seen": {
+      "sessionId": "ses_000000000002FixtureFixture"
+    },
+    "POST /api/session/ses_000000000003FixtureFixture/mark-seen": {
+      "sessionId": "ses_000000000003FixtureFixture"
+    },
+    "POST /api/session/ses_000000000004FixtureFixture/mark-seen": {
+      "sessionId": "ses_000000000004FixtureFixture"
+    }
   },
   "programs": [
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":1,\"nodes\":[{\"number\":40,\"title\":\"Take discounts off before delivery is counted\",\"url\":\"https://github.com/me/shop/pull/40\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":29,\"deletions\":3,\"updatedAt\":\"2026-12-29T12:00:00Z\",\"headRefName\":\"feat/discounts\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}}]}}}}"
+    },
+    {
+      "words": ["gh", "states: MERGED"],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": ["gh", "states: CLOSED"],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
     {
       "words": ["files", "/home/me/shop/artifacts/discounts.md"],
       "stdout": "# How discounts are counted\n\nFree delivery starts at €25.\n"
@@ -170,6 +346,11 @@
       "words": ["status"],
       "in": "/home/me/shop/worktrees/discounts",
       "stdout": "# branch.oid bbbbbbbbbb\n# branch.head feat/discounts\n"
+    },
+    {
+      "words": ["status"],
+      "in": "/home/me/shop/worktrees/colour-search",
+      "stdout": "# branch.oid cccccccccc\n# branch.head feat/colour-search\n"
     },
     {
       "words": ["for-each-ref"],
@@ -248,6 +429,12 @@
     {
       "t": 4.2,
       "type": "tap",
+      "key": "ready-open-00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 5.0,
+      "type": "tap",
       "key": "ready-open-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
       "wait_s": 2
     }
@@ -259,11 +446,18 @@
     ],
     "1.8": ["any(.elements[]; .key == \"tab-file-:https://github.com/me/shop/pull/40\" and .itemSelected)"],
     "2.7": ["any(.elements[]; .key == \"tab-file-:iss_000000000009FixtureFixture\" and .itemSelected)"],
-    "3.6": ["any(.elements[]; .key == \"tab-changes\" and .itemSelected)"]
+    "3.6": ["any(.elements[]; .key == \"tab-changes\" and .itemSelected)"],
+    "4.7": [
+      "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .role == \"terminal\")",
+      "all(.elements[]; .key != \"ready-agent-00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")"
+    ]
   },
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\" and .itemSelected)",
-    "any(.elements[]; .text == \"feat/discounts\")"
+    "all(.elements[]; .role != \"terminal\")",
+    "any(.elements[]; (.text // \"\") | contains(\"A cart of €27 with a €5 code pays for its delivery again.\"))",
+    "all(.elements[]; .key != \"overview-to-review\")"
   ]
 }

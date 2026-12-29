@@ -63,9 +63,24 @@ fn targets(store: &Store, shown: &[&Session]) -> HashMap<Folder, Stamp> {
 }
 
 impl ReviewWork {
+    /// Whether any git read has finished and is ready to be taken.
+    pub fn has_finished(&self) -> bool {
+        self.reading.values().any(|(_, job)| job.is_ready())
+    }
+
+    /// Whether any git read is currently in flight.
+    pub fn is_reading(&self) -> bool {
+        !self.reading.is_empty()
+    }
+
+    /// Drops in-flight git reads when Overview leaves the screen.
+    pub fn cancel(&mut self) {
+        self.reading.clear();
+    }
+
     /// Whether `poll` has finished jobs to take or shown folders whose session changed.
     pub fn has_news(&self, store: &Store, shown: &[&Session]) -> bool {
-        if self.reading.values().any(|(_, job)| job.is_ready()) {
+        if self.has_finished() {
             return true;
         }
         let wanted = targets(store, shown);

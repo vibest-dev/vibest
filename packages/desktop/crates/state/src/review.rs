@@ -1,30 +1,24 @@
-//! What Overview lists under "Ready to review": finished agents the person has not looked at yet,
-//! with helpers folded under the agent that started them, followed by in-review issues not already covered.
+//! What Overview lists under "Ready to review": finished agents the person started and has not
+//! looked at yet, with their helpers folded under them, followed by in-review issues with no
+//! person-started agent linked.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-use vibest_api::types::{IssueInfo, IssueStatus, SessionNeeds};
+use vibest_api::types::{IssueInfo, IssueStatus, SessionExecutionOutcome, SessionNeeds};
 
 use crate::focus::{is_closed_issue, needs};
 use crate::groups::by_creation;
 use crate::identity::RowId;
+use crate::issues::{IssuePull, issue_pulls};
 use crate::model::{Session, SessionReply, is_busy, millis, shown_status};
 use crate::panel_data::artifact_rel_path;
-use crate::pulls::{PullRow, PullState, github_pull};
+use crate::pulls::{PullRow, PullState};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReviewDocument<'a> {
     pub issue: &'a IssueInfo,
     pub path: &'a str,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReviewPull<'a> {
-    pub url: &'a str,
-    pub number: u64,
-    pub state: Option<PullState>,
-    pub title: Option<&'a str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,8 +48,24 @@ impl ReadyToReview<'_> {
     }
 }
 
-/// The rows of "Ready to review" for one project: unlooked-at finished agents (newest first, with
-/// helpers from the same list folded under their starter), then in-review issues not already shown.
+/// Whether a helper has finished cleanly and can fold under its listed starter. Helpers whose live
+/// starter read their reply have `needs == None` with `Completed` outcome.
+fn is_finished_helper(session: &Session) -> bool {
+    if session.away || is_busy(shown_status(session)) || needs(session) == Some(SessionNeeds::Answer) {
+        return false;
+    }
+    needs(session) == Some(SessionNeeds::Look)
+        || session
+            .session
+            .execution
+            .as_ref()
+            .is_some_and(|last| last.outcome == Some(SessionExecutionOutcome::Completed))
+}
+
+/// The rows of "Ready to review" for one project:
+/// - Finished unlooked-at agents started by the person, newest first, with their finished helpers
+///   folded under them (helpers never have a row of their own).
+/// - In-review issues with no agent started by the person linked to them.
 pub fn ready_to_review<'a>(
     sessions: impl IntoIterator<Item = &'a Session>,
     issues: &'a [IssueInfo],
@@ -64,21 +74,31 @@ pub fn ready_to_review<'a>(
 ) -> ReadyToReview<'a> {
     let all: Vec<&'a Session> = sessions.into_iter().collect();
     let by_key: HashMap<RowId, &'a Session> = all.iter().map(|s| (s.key(), *s)).collect();
-    let ready: Vec<&'a Session> = all
-        .into_iter()
-        .filter(|s| !s.away && needs(s) == Some(SessionNeeds::Look) && !is_busy(shown_status(s)) && !is_seen(s))
-        .collect();
-    let ready_keys: HashSet<RowId> = ready.iter().map(|s| s.key()).collect();
 
-    let mut tops: Vec<&'a Session> = vec![];
+    let mut tops: Vec<&'a Session> = all
+        .iter()
+        .copied()
+        .filter(|s| {
+            !s.is_helper()
+                && !s.away
+                && needs(s) == Some(SessionNeeds::Look)
+                && !is_busy(shown_status(s))
+                && !is_seen(s)
+        })
+        .collect();
+    tops.sort_by(|a, b| b.active_at().total_cmp(&a.active_at()).then_with(|| a.id().cmp(b.id())));
+    let top_keys: HashSet<RowId> = tops.iter().map(|s| s.key()).collect();
+
     let mut children_by_parent: HashMap<RowId, Vec<&'a Session>> = HashMap::new();
-    for session in ready {
-        match ready_ancestor(session, &by_key, &ready_keys) {
-            Some(parent) => children_by_parent.entry(parent).or_default().push(session),
-            None => tops.push(session),
+    for session in all
+        .iter()
+        .copied()
+        .filter(|s| s.is_helper() && is_finished_helper(s) && !is_seen(s))
+    {
+        if let Some(parent) = starter_in(session, &by_key, &top_keys) {
+            children_by_parent.entry(parent).or_default().push(session);
         }
     }
-    tops.sort_by(|a, b| b.active_at().total_cmp(&a.active_at()).then_with(|| a.id().cmp(b.id())));
 
     let agents = tops
         .into_iter()
@@ -123,15 +143,16 @@ pub fn ready_to_review<'a>(
         })
         .collect();
 
+    let has_own_agent = |issue: &IssueInfo| {
+        issue.sessions.iter().any(|r| {
+            by_key
+                .get(&RowId::session(&r.environment_id, &r.session_id))
+                .is_none_or(|s| !s.is_helper())
+        })
+    };
     let mut remaining: Vec<&'a IssueInfo> = issues
         .iter()
-        .filter(|issue| issue.status == IssueStatus::InReview)
-        .filter(|issue| {
-            !issue
-                .sessions
-                .iter()
-                .any(|r| ready_keys.contains(&RowId::session(&r.environment_id, &r.session_id)))
-        })
+        .filter(|issue| issue.status == IssueStatus::InReview && !has_own_agent(issue))
         .collect();
     remaining.sort_by(|a, b| {
         millis(&b.updated_at)
@@ -145,29 +166,28 @@ pub fn ready_to_review<'a>(
     }
 }
 
-/// The top-most starter of `session` that is also in `ready_keys`.
-fn ready_ancestor<'a>(
+/// The listed starter of `session` in `top_keys`, walking through intermediate helpers.
+fn starter_in<'a>(
     session: &'a Session,
     by_key: &HashMap<RowId, &'a Session>,
-    ready_keys: &HashSet<RowId>,
+    top_keys: &HashSet<RowId>,
 ) -> Option<RowId> {
     let mut visited = HashSet::from([session.key()]);
     let mut current = session;
-    let mut top = None;
     while let Some((env, id)) = current.started_by() {
         let key = RowId::session(env, id);
         if !visited.insert(key.clone()) {
             break;
         }
-        if ready_keys.contains(&key) {
-            top = Some(key.clone());
+        if top_keys.contains(&key) {
+            return Some(key);
         }
         let Some(&starter) = by_key.get(&key) else {
             break;
         };
         current = starter;
     }
-    top
+    None
 }
 
 fn reply_sentence(session: &Session, replies: &[SessionReply]) -> Option<String> {
@@ -231,10 +251,6 @@ fn is_closing(ch: char) -> bool {
     matches!(ch, '"' | '\'' | '”' | '’' | ')' | ']' | '」' | '』' | '）' | '】')
 }
 
-fn is_open_pull(state: Option<PullState>) -> bool {
-    matches!(state, Some(PullState::Open | PullState::Draft))
-}
-
 /// The pull request of an agent: first the one on its non-base branch, else one linked on its issues.
 pub fn agent_pull<'a>(
     session_branch: &str,
@@ -242,8 +258,9 @@ pub fn agent_pull<'a>(
     base: Option<&str>,
     issues: &[&'a IssueInfo],
     pulls: &'a [PullRow],
-) -> Option<ReviewPull<'a>> {
+) -> Option<IssuePull<'a>> {
     let is_base = |branch: &str| base.map_or(matches!(branch, "main" | "master"), |base| branch == base);
+    let is_open = |state: PullState| matches!(state, PullState::Open | PullState::Draft);
     let candidates = worktree_branch
         .into_iter()
         .chain(session_branch.split(','))
@@ -253,40 +270,19 @@ pub fn agent_pull<'a>(
         let best = pulls
             .iter()
             .filter(|row| row.branch == branch)
-            .max_by_key(|row| (is_open_pull(Some(row.state)), row.updated_at, row.number));
+            .max_by_key(|row| (is_open(row.state), row.updated_at, row.number));
         if let Some(row) = best {
-            return Some(ReviewPull {
+            return Some(IssuePull {
                 url: &row.url,
                 number: row.number,
-                state: Some(row.state),
-                title: Some(&row.title),
+                known: Some(row),
             });
         }
     }
     issues
         .iter()
         .flat_map(|issue| issue_pulls(issue, pulls))
-        .max_by_key(|pull| (is_open_pull(pull.state), pull.state.is_some(), pull.number))
-}
-
-/// All pull requests linked on an issue, with their state and title when GitHub told of them.
-pub fn issue_pulls<'a>(issue: &'a IssueInfo, pulls: &'a [PullRow]) -> Vec<ReviewPull<'a>> {
-    issue
-        .artifacts
-        .iter()
-        .filter_map(|reference| {
-            let pull = github_pull(reference)?;
-            let known = pulls
-                .iter()
-                .find(|row| row.number == pull.number && row.repository.eq_ignore_ascii_case(&pull.repository));
-            Some(ReviewPull {
-                url: reference.as_str(),
-                number: pull.number,
-                state: known.map(|row| row.state),
-                title: known.map(|row| row.title.as_str()),
-            })
-        })
-        .collect()
+        .max_by_key(|pull| (pull.is_open(), pull.known.is_some(), pull.number))
 }
 
 #[cfg(test)]
@@ -390,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn rule_1_lists_finished_unseen_agents_newest_first_without_failures() {
+    fn rule_a_lists_finished_unseen_person_started_agents_newest_first() {
         let checkout = session(
             1,
             "Checkout",
@@ -473,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn rule_2_folds_helpers_under_their_starter_in_the_same_list() {
+    fn rule_a_helpers_only_fold_under_listed_starter_and_never_get_own_row() {
         let checkout = session(
             1,
             "Checkout",
@@ -487,7 +483,7 @@ mod tests {
             2,
             "Cart totals",
             Some(1),
-            Some("look"),
+            None,
             Some("completed"),
             "Percent first.",
             (110, 700),
@@ -510,32 +506,87 @@ mod tests {
             "Looks right.",
             (130, 850),
         );
-        let idle_parent = session(5, "Old lead", None, None, Some("completed"), "Earlier.", (50, 500));
-        let standalone_helper = session(
+        let failed_kid = session(
+            11,
+            "Failed kid",
+            Some(1),
+            Some("look"),
+            Some("failed"),
+            "Boom.",
+            (135, 860),
+        );
+        let mut working_kid = session(
+            12,
+            "Busy kid",
+            Some(1),
+            None,
+            Some("completed"),
+            "Still running.",
+            (136, 870),
+        );
+        working_kid.status = AgentStatus::Working;
+
+        let looked_parent = session(5, "Looked lead", None, None, Some("completed"), "Earlier.", (50, 500));
+        let helper_of_looked = session(
             6,
-            "Solo helper",
+            "Helper of looked",
             Some(5),
             Some("look"),
             Some("completed"),
-            "Finished alone.",
+            "Done.",
             (140, 750),
         );
+        let mut working_parent = session(7, "Working lead", None, None, None, "", (60, 550));
+        working_parent.status = AgentStatus::Working;
+        let helper_of_working = session(
+            8,
+            "Helper of working",
+            Some(7),
+            Some("look"),
+            Some("completed"),
+            "Done.",
+            (150, 760),
+        );
+        let helper_of_archived = session(
+            9,
+            "Helper of archived",
+            Some(99),
+            Some("look"),
+            Some("completed"),
+            "Done.",
+            (160, 770),
+        );
 
-        let all = [&checkout, &totals, &tests, &page, &idle_parent, &standalone_helper];
+        let all = [
+            &checkout,
+            &totals,
+            &tests,
+            &page,
+            &failed_kid,
+            &working_kid,
+            &looked_parent,
+            &helper_of_looked,
+            &working_parent,
+            &helper_of_working,
+            &helper_of_archived,
+        ];
         let review = ready_to_review(all, &[], &[], |_| false);
         let tops: Vec<_> = review.agents.iter().map(|a| a.session.session.title.as_str()).collect();
-        assert_eq!(tops, ["Checkout", "Solo helper"]);
+        assert_eq!(tops, ["Checkout"]);
         let kids: Vec<_> = review.agents[0]
             .children
             .iter()
             .map(|c| c.session.session.title.as_str())
             .collect();
         assert_eq!(kids, ["Cart totals", "Discount tests", "Cart page check"]);
-        assert!(review.agents[1].children.is_empty());
+
+        // Looking at Checkout removes the whole group and none of its helpers come back on their own.
+        let after_look = ready_to_review(all, &[], &[], |s| s.id() == sid(1));
+        assert!(after_look.agents.is_empty());
     }
 
     #[test]
-    fn rule_3_keeps_uncovered_in_review_issues_without_duplicating_covered_ones() {
+    fn rule_c_only_lists_in_review_issues_without_a_person_started_agent() {
         let checkout = session(
             1,
             "Checkout",
@@ -557,7 +608,8 @@ mod tests {
         let looked = session(3, "Earlier", None, None, Some("completed"), "Seen.", (90, 800));
         let issues = [
             issue(9, "Take discounts off", "in_review", 900, &[1], &[]),
-            issue(10, "Helper issue", "in_review", 880, &[2], &[]),
+            issue(10, "Helper-only issue", "in_review", 880, &[2], &[]),
+            issue(8, "Archived agent issue", "in_review", 850, &[99], &[]),
             issue(
                 6,
                 "Say when an order will arrive",
@@ -573,11 +625,12 @@ mod tests {
         let all = [&checkout, &helper, &looked];
         let review = ready_to_review(all, &issues, &[], |_| false);
         let numbers: Vec<_> = review.issues.iter().map(|i| i.number.get()).collect();
-        assert_eq!(numbers, [7, 6]);
+        assert_eq!(numbers, [10, 6]);
 
+        // Looking at Checkout does not bring I-9 back as an issue row.
         let after_seen = ready_to_review(all, &issues, &[], |s| s.id() == sid(1) || s.id() == sid(2));
         let numbers: Vec<_> = after_seen.issues.iter().map(|i| i.number.get()).collect();
-        assert_eq!(numbers, [9, 10, 7, 6]);
+        assert_eq!(numbers, [10, 6]);
     }
 
     #[test]
@@ -618,10 +671,10 @@ mod tests {
             &["https://github.com/me/shop/pull/38"],
         );
         let found = agent_pull("", Some("feat/discounts"), Some("main"), &[&i9], &pulls).unwrap();
-        assert_eq!((found.number, found.state), (40, Some(PullState::Open)));
+        assert_eq!((found.number, found.state()), (40, Some(PullState::Open)));
 
         let fallback = agent_pull("main", Some("main"), Some("main"), &[&i9], &pulls).unwrap();
-        assert_eq!((fallback.number, fallback.state), (38, Some(PullState::Merged)));
+        assert_eq!((fallback.number, fallback.state()), (38, Some(PullState::Merged)));
 
         let none = agent_pull("main", Some("main"), Some("main"), &[], &pulls);
         assert_eq!(none, None);
