@@ -63,12 +63,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
-            . "$HOME/.agents-env"
             adb shell settings put system show_touches 1
-            adb push trial/walk/delivery.md /sdcard/Download/delivery.md
-            adb shell content call --uri content://media/ --method scan_volume --arg external_primary
             OUT=$PWD/walk-out APK=kit/vibest.apk STEPS=home MAESTRO_CLI_NO_ANALYTICS=1 node trial/proof.mjs android direct
-            OUT=$PWD/walk-out node trial/seed-heavy.mjs || true
+            sh -c '. "$HOME/.agents-env"; OUT="$PWD/walk-out" node trial/seed-heavy.mjs' || true
       - if: always() && steps.phone.outcome != 'skipped'
         name: Extract 4fps sheets and exact frame timestamps on runner
         run: |
