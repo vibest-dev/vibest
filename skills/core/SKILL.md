@@ -26,7 +26,7 @@ vibest runs coding agents (sessions) in terminal panes and carries messages betw
 - Issues: `vibest issue create`, `update`, `ls`, `get <n>`
 - Ask the user: `vibest attention open '<summary>'`
 - Harnesses, models, agents: `vibest harness ls`, `harness models <harness>`, `agent ls`
-- Another environment or a phone: `vibest environment --help`
+- Another computer: `vibest environment --help`
 - MCP, automations, workflows: `vibest mcp`, `automation`, `workflow`
 - Everything else: `vibest api`, `vibest api --search '<words>'`
 
