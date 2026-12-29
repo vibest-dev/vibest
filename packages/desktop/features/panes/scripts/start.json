@@ -39,6 +39,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"start-page-github.com/acme/vibest\")",
-    "any(.elements[]; .text == \"Starting Pi…\")"
+    "any(.elements[]; .text == \"Starting Pi…\")",
+    "first(.elements[] | select(.key == \"terminal-panel-github.com/acme/vibest-0\") | .rect) as $pane | first(.elements[] | select(.key == \"start-heading-github.com/acme/vibest\") | .rect) | (.[0] - $pane[0] - 10 | fabs) < 0.1 and (.[1] - $pane[1] - 10 | fabs) < 0.1"
   ]
 }

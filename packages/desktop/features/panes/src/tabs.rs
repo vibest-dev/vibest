@@ -11,7 +11,7 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::icon_button;
+use vibest_ui::parts::{Bar, icon_button};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM,
@@ -51,7 +51,7 @@ pub fn view(
     cx: &mut Cx<App>,
     group: &ProjectGroup,
     leaf: Option<&RowId>,
-    bar: El,
+    bar: Bar,
     wide: f32,
     ends: Vec<El>,
 ) -> El {
@@ -118,7 +118,13 @@ pub fn view(
                 app[&PANES].open_menu(MenuOf::StartTab(at.x, at.y))
             })
     };
-    bar.gap(INLINE_GAP_TIGHT)
+    let lead = if tab.is_some() {
+        SIZE_TILE_SM
+    } else {
+        TEXT_SM.line_height
+    };
+    bar.bare(lead)
+        .gap(INLINE_GAP_TIGHT)
         .child(at_once(moves(title)))
         .children(tab.and_then(|tab| switch(app, &tab.key(), &k)).map(at_once))
         .children(ends.into_iter().map(at_once))

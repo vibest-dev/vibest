@@ -91,16 +91,74 @@ pub fn pane(k: &Kit, contents: El) -> El {
         .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_ROUNDED))
 }
 
+/// A bar at the top of a pane or sheet, padded with `EDGE` at its sides for a button. When it starts at its own left
+/// edge (not past the sidebar toggle) with a bare icon or bare text instead, [`Bar::bare`] widens the left edge to
+/// match how far centring puts that item from the top.
+pub struct Bar {
+    row: El,
+    at_edge: bool,
+}
+
+impl Bar {
+    /// A bar at the top of a sheet, without window drag.
+    pub fn sheet() -> Self {
+        let row = row()
+            .w_full()
+            .h(SIZE_BAR)
+            .pt(BAR_PAD)
+            .px(EDGE)
+            .gap(INLINE_GAP_TIGHT)
+            .center_y();
+        Self { row, at_edge: true }
+    }
+
+    /// A bar at the top of a pane. It moves the window, and a double press on it zooms the window.
+    pub fn pane() -> Self {
+        Self {
+            row: Self::sheet().row.window_drag(),
+            at_edge: true,
+        }
+    }
+
+    /// Leaves room on the left for the traffic lights and the button that hides the sidebar.
+    pub fn beside_toggle(self, cx: &Cx<App>) -> Self {
+        Self {
+            row: self.row.pl(beside_toggle(cx)),
+            at_edge: false,
+        }
+    }
+
+    /// Widens the right side, such as to clear the button that hides the panel.
+    pub fn pr(self, pad: f32) -> Self {
+        Self {
+            row: self.row.pr(pad),
+            at_edge: self.at_edge,
+        }
+    }
+
+    /// Starts the bar without a button box: an item of `height` stands as far from the left as centring puts it from
+    /// the top, unless the bar already stands past the sidebar toggle.
+    pub fn bare(self, height: f32) -> El {
+        match self.at_edge {
+            true => self.row.pl(bar_lead(height)),
+            false => self.row,
+        }
+    }
+
+    /// Uses the bar with `EDGE` on the left, for one that starts with a button or tab box.
+    pub fn into_el(self) -> El {
+        self.row
+    }
+}
+
 /// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
 pub fn bar() -> El {
-    row()
-        .w_full()
-        .h(SIZE_BAR)
-        .pt(BAR_PAD)
-        .px(EDGE)
-        .gap(INLINE_GAP_TIGHT)
-        .center_y()
-        .window_drag()
+    Bar::pane().into_el()
+}
+
+/// Left inset of a bar that starts without a button box, matching how far centring puts `height` from the top.
+pub fn bar_lead(height: f32) -> f32 {
+    BAR_PAD + (SIZE_BAR - BAR_PAD - height) / 2.0
 }
 
 /// What a menu says in place of its rows, such as that they are being read. It is a row too, which does nothing: in a menu
@@ -506,4 +564,17 @@ pub fn pane_text(words: &str, tone: Color) -> El {
         .px(SPACING_4)
         .py(EDGE)
         .child(selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bar_lead;
+    use crate::style::{BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TEXT_SM};
+
+    #[test]
+    fn bar_lead_matches_vertical_centring() {
+        assert_eq!(bar_lead(BUTTON_ICON_XS_SIZE), EDGE);
+        assert_eq!(bar_lead(SIZE_TILE_SM), 11.0);
+        assert_eq!(bar_lead(TEXT_SM.line_height), 10.0);
+    }
 }
