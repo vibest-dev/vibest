@@ -362,7 +362,7 @@ The steps of `spacing`, and nothing between them.
 
 - There is one gap in the window, `pane.gap`, `1.5`: around it, between panes, and on both sides of the rows and cards of the
   sidebar. The resize handle spans `2` across the gap. While the sidebar floats it has an edge of its own, and its rows stand
-  `0.5` inside that. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
+  `1.5` inside that too. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
 - `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
   icon or a box and its words, and between cards side by side; `4` between parts, `6` between groups of a page. Buttons with
   words that have no room go to the next line whole.
