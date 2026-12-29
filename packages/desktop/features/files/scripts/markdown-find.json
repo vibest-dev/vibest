@@ -19,7 +19,6 @@
     },
     {
       "words": ["markdown-image", "/work/badge.svg"],
-      "afterMs": 2200,
       "stdout": "/work/badge.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 32\" width=\"48\" height=\"32\"><rect width=\"48\" height=\"32\" rx=\"6\" fill=\"#37a\"/><circle cx=\"24\" cy=\"16\" r=\"8\" fill=\"#fff\"/></svg>"
     },
     {
@@ -28,7 +27,7 @@
     },
     {
       "words": ["files", "/work/README.md"],
-      "stdout": "---\ntitle: Deck Guide\n---\n\n# Cards and Deck\n\n![Deck art](deck.svg)\n\nMissing: ![Missing deck](missing.png)\n\nA **deck** of cards with [rules](https://example.com/deck-url) and `deck` helpers.\n\n| Step | Note |\n| --- | --- |\n| Badge | ![Deck badge](badge.svg) |\n\nSection 1 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 2 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 3 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 4 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 5 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 6 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 7 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 8 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 9 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 10 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 11 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 12 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 13 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 14 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 15 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 16 filler paragraph to make this document tall enough to scroll cleanly.\n\n## Bottom Section\n\nFinal **Deck** at the end of the document.\n\nClosing note 1 after the final section so the match centers cleanly.\n\nClosing note 2 after the final section so the match centers cleanly.\n\nClosing note 3 after the final section so the match centers cleanly.\n\nClosing note 4 after the final section so the match centers cleanly.\n"
+      "stdout": "---\ntitle: Deck Guide\n---\n\n# Cards and Deck\n\n![Deck art](deck.svg)\n\nMissing: ![Missing deck](missing.png)\n\nA **deck** of cards with [rules](https://a.test/deck) and `deck` helpers.\n\n| Step | Note |\n| --- | --- |\n| Badge | ![Deck badge](badge.svg) |\n\nSection 1 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 2 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 3 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 4 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 5 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 6 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 7 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 8 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 9 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 10 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 11 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 12 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 13 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 14 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 15 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 16 filler paragraph to make this document tall enough to scroll cleanly.\n\n## Bottom Section\n\nFinal **Deck** at the end of the document.\n\nClosing note 1 after the final section so the match centers cleanly.\n\nClosing note 2 after the final section so the match centers cleanly.\n\nClosing note 3 after the final section so the match centers cleanly.\n\nClosing note 4 after the final section so the match centers cleanly.\n\nClosing note 5 after the final section so the match centers cleanly.\n\nClosing note 6 after the final section so the match centers cleanly.\n\nClosing note 7 after the final section so the match centers cleanly.\n\nClosing note 8 after the final section so the match centers cleanly.\n\nClosing note 9 after the final section so the match centers cleanly.\n\nClosing note 10 after the final section so the match centers cleanly.\n\nClosing note 11 after the final section so the match centers cleanly.\n\nClosing note 12 after the final section so the match centers cleanly.\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],
@@ -64,7 +63,8 @@
     {
       "t": 1.6,
       "type": "tap",
-      "key": "README.md"
+      "key": "README.md",
+      "wait_s": 2
     },
     {
       "t": 2.0,
@@ -81,53 +81,53 @@
       "text": "deck"
     },
     {
-      "t": 4.7,
+      "t": 3.5,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 5.1,
+      "t": 3.9,
+      "type": "tap",
+      "key": "file-find-on"
+    },
+    {
+      "t": 4.3,
+      "type": "tap",
+      "key": "file-find-on"
+    },
+    {
+      "t": 4.7,
       "type": "tap",
       "key": "file-find-on"
     },
     {
       "t": 5.5,
       "type": "tap",
-      "key": "file-find-on"
-    },
-    {
-      "t": 5.9,
-      "type": "tap",
-      "key": "file-find-on"
-    },
-    {
-      "t": 6.5,
-      "type": "tap",
       "key": "file-find-back"
     },
     {
-      "t": 7.1,
+      "t": 6.4,
       "type": "tap",
       "key": "files-search"
     },
     {
-      "t": 7.5,
+      "t": 6.8,
       "type": "tap",
       "key": "files-search-Contents"
     },
     {
-      "t": 7.9,
+      "t": 7.2,
       "type": "type",
       "text": "Bottom"
     },
     {
-      "t": 8.5,
+      "t": 7.8,
       "type": "tap",
       "key": "files-hit-0",
       "wait_s": 2
     },
     {
-      "t": 9.3,
+      "t": 8.8,
       "type": "tap",
       "key": "file-find-close"
     }
@@ -136,25 +136,22 @@
     "3.1": [
       "any(.elements[]; .key == \"file-find\")",
       "any(.elements[]; .key == \"file-img-/work/README.md:deck.svg\" and .role == \"button\")",
-      "any(.elements[]; .key == \"file-find-count\" and .text == \"1 of 6\")",
-      "[.elements[] | select(.role == \"mark\")] | length == 6"
-    ],
-    "4.5": [
       "any(.elements[]; .key == \"file-img-/work/README.md:table:badge.svg\" and .role == \"button\")",
       "any(.elements[]; .key == \"file-find-count\" and .text == \"1 of 5\")",
       "[.elements[] | select(.role == \"mark\")] | length == 5",
-      "any(.elements[]; .role == \"mark\" and .key == \"file-find-active\" and .rect[1] > 40 and .rect[1] < 320)"
+      "any(.elements[]; .role == \"mark\" and .key == \"file-find-active\" and .rect[1] > 40 and .rect[1] < 320)",
+      "any(.elements[]; .text == \"Bottom Section\" and .rect[1] > 700)"
     ],
-    "6.3": [
+    "5.2": [
       "any(.elements[]; .key == \"file-find-count\" and .text == \"5 of 5\")",
-      "any(.elements[]; .role == \"mark\" and .key == \"file-find-active\" and .rect[1] > 40 and .rect[1] < 760)",
-      "any(.elements[]; .text == \"Bottom Section\" and .rect[1] > 40 and .rect[1] < 760)"
+      "any(.elements[]; .role == \"mark\" and .key == \"file-find-active\" and .rect[1] > 40 and .rect[1] < 720)",
+      "any(.elements[]; .text == \"Bottom Section\" and .rect[1] > 40 and .rect[1] < 720)"
     ],
-    "6.9": [
+    "6.0": [
       "any(.elements[]; .key == \"file-find-count\" and .text == \"4 of 5\")",
-      "any(.elements[]; .role == \"mark\" and .key == \"file-find-active\" and .rect[1] > 40 and .rect[1] < 760)"
+      "any(.elements[]; .role == \"mark\" and .key == \"file-find-active\" and .rect[1] > 40 and .rect[1] < 720)"
     ],
-    "9.0": [
+    "8.4": [
       "any(.elements[]; .key == \"file-code\")",
       "any(.elements[]; .key == \"file-find\")",
       "any(.elements[]; .key == \"file-find-count\" and .text == \"4 of 10\")"

@@ -212,7 +212,7 @@ fn step(app: &mut App, id: PageId, by: isize, tx: &mut Tx) {
             shown.go_to(line);
         }
     } else {
-        tx.scroll_center_in_instant(id.key(preview::ROOM), preview::ACTIVE_MATCH);
+        tx.scroll_center_in_instant(shown.document_scroll(), preview::ACTIVE_MATCH);
     }
 }
 

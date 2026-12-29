@@ -35,7 +35,7 @@ use crate::{PAGE, PageId};
 
 const CODE: &str = "file-code";
 /// Where every file of the page is drawn, whatever it holds.
-pub(crate) const ROOM: &str = "file-room";
+const ROOM: &str = "file-room";
 /// Key of the active search match highlight inside a drawn Markdown document.
 pub(crate) const ACTIVE_MATCH: &str = "file-find-active";
 /// How far from the top a line stands that the page goes to: the lines before it say where it is.
@@ -70,6 +70,11 @@ impl Shown {
     /// The code scrolls inside what has the scroll bar.
     fn code_scroll(&self) -> String {
         format!("{}/{CODE}/scroll-scroll-area/scroll", self.sheet())
+    }
+
+    /// The drawn Markdown document scrolls inside what has the scroll bar.
+    pub(crate) fn document_scroll(&self) -> String {
+        format!("{}-scroll", self.sheet())
     }
 
     pub(crate) fn version(&self) -> u64 {
@@ -281,12 +286,9 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(selectable(words.build(k)));
-            k.scroll_bar(vibest_ui::reading::remember(
-                page,
-                "files",
-                &format!("{}-scroll", files.preview.sheet()),
-            ))
-            .key("file-document")
+            let scroll = files.preview.document_scroll();
+            k.scroll_bar(vibest_ui::reading::remember(page, "files", &scroll))
+                .key("file-document")
         }
         Content::Text { .. } => code(app, id, cx, k, p),
     }
