@@ -317,9 +317,9 @@ export class DocViewer {
     if (!this.reviews) return []
 
     const { comments, writing } = this.reviews.review
-    const base = (t.accent ?? t.ansi4).slice(0, 7)
-    const savedColor = `${base}24`
-    const activeColor = `${base}48`
+    const base = (t.accent ?? t.ansi4).slice(1, 7)
+    const savedColor = `#${base}24` as const
+    const activeColor = `#${base}48` as const
     const writingId = writing?.id ?? null
     const highlights: MarkdownHighlight[] = []
 

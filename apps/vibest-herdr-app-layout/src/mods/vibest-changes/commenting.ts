@@ -8,6 +8,7 @@ import {
   type Review,
   type Seen,
 } from "@vibest/state/comments"
+import type { TextareaState } from "gpui-base"
 import type { Element } from "gpui-kit"
 
 import { commentCard, type CommentsUi } from "../../shared/comments-ui.ts"
@@ -34,12 +35,20 @@ export class Commenting {
   private shown: ShownFile | null = null
   private readonly places = new Map<string, Placed>()
 
-  constructor(typing: (on: boolean) => void) {
-    this.controller = new ReviewController(typing, reviews)
+  constructor(typing: (on: boolean) => void, words?: TextareaState) {
+    this.controller = new ReviewController(typing, reviews, words)
   }
 
   get review(): Review {
     return this.controller.review
+  }
+
+  get copied(): boolean {
+    return this.controller.copied
+  }
+
+  set copied(value: boolean) {
+    this.controller.copied = value
   }
 
   get sending(): boolean {
@@ -48,6 +57,10 @@ export class Commenting {
 
   set sending(value: boolean) {
     this.controller.sending = value
+  }
+
+  keep(): readonly Comment[] {
+    return this.controller.keep()
   }
 
   release(): void {

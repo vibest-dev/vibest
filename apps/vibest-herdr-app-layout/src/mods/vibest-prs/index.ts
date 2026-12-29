@@ -229,9 +229,11 @@ export default class PullRequests extends View {
   private placeInFiles(comment: Comment, files: readonly PullFilePatch[], loaded: boolean): LinePlace | null {
     if (comment.anchor.kind !== "line") return null
 
-    if (!loaded) return { kind: "line", group: null, line: comment.anchor.line, row: -1 }
+    const { path, line } = comment.anchor
 
-    const file = files.find((each) => each.path === comment.anchor.path)
+    if (!loaded) return { kind: "line", group: null, line, row: -1 }
+
+    const file = files.find((each) => each.path === path)
 
     return file ? commentPlaceInDiff(comment, file.lines) : null
   }
@@ -242,7 +244,8 @@ export default class PullRequests extends View {
   ): { readonly row: number; readonly place: LinePlace } | null {
     if (comment.anchor.kind !== "line") return null
 
-    const file = files.find((each) => each.path === comment.anchor.path)
+    const { path } = comment.anchor
+    const file = files.find((each) => each.path === path)
 
     if (!file) return null
 

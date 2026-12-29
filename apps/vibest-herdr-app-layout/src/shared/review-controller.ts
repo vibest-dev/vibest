@@ -52,9 +52,9 @@ export class ReviewController {
   private copyOverride: string | null = null
   private activeKey: string | null = null
 
-  constructor(typing: (on: boolean) => void, store: Map<string, Review> = new Map()) {
+  constructor(typing: (on: boolean) => void, store: Map<string, Review> = new Map(), words?: TextareaState) {
     this.store = store
-    this.words = TextareaState.new({ placeholder: "What is wrong here?", rows: 2 })
+    this.words = words ?? TextareaState.new({ placeholder: "What is wrong here?", rows: 2 })
     this.words.set_auto_grow(2, WORDS_ROWS)
     this.words.on("change", (_e, changed) => {
       if (this.activeKey !== null) this.store.set(this.activeKey, writeText(this.review, this.words.value()))
