@@ -5,7 +5,8 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use rune::{Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, Tx, col, text};
+use rune::text::advance;
+use rune::{Color, Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, TextStyle, Tx, col, text};
 use rune_kit::Kit;
 use rune_kit::code_editor::{
     CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
@@ -23,7 +24,7 @@ use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
 use vibest_ui::prose::{markdown, selectable};
-use vibest_ui::style::{EDGE, SPACING_4, TEXT_SM};
+use vibest_ui::style::{EDGE, SIZE_ICON_SM, SPACING_1, SPACING_2, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
@@ -297,11 +298,15 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .marked
                 .as_ref()
                 .map(|mark| range_of(&shown.code.text, &mark.lines()));
+            let style = code_font(&settings.terminal_font, settings.terminal_font_size as f32);
+            let gutter = gutter_width(line_digits(&shown.code.text), style);
             let code = CodeEditor::new(&shown.code)
                 .key(CODE)
                 .label(label)
                 .language(language(path))
-                .style(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+                .style(style)
+                .gutter_width(gutter)
+                .padding(SPACING_2, SPACING_2)
                 .read_only(true)
                 .plain()
                 .wrap(!shown.is_unwrapped)
@@ -321,7 +326,9 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 })
                 .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.code);
             let (layout, scroll) = (shown.layout.clone(), shown.code_scroll());
-            code.build(k).on_mount(move |_: &mut App, tx| {
+            let mut built = code.build(k);
+            narrow_gutter(&mut built, gutter, p.background.alpha(0.0));
+            built.on_mount(move |_: &mut App, tx| {
                 let [x, y] = layout.scroll_offset();
                 if x != 0. || y != 0. {
                     tx.scroll_to_instant(scroll.as_str(), x, y);
@@ -394,6 +401,54 @@ fn folds(text: &str) -> Vec<FoldRange> {
     folds
 }
 
+fn line_digits(text: &str) -> usize {
+    let lines = text.bytes().filter(|&b| b == b'\n').count() + 1;
+    (lines.ilog10() as usize + 1).max(3)
+}
+
+fn gutter_width(digits: usize, style: TextStyle) -> f32 {
+    const EIGHTS: &str = "88888888888888888888";
+    let sample = &EIGHTS[..digits.clamp(1, EIGHTS.len())];
+    SPACING_1 + advance(sample, style).ceil() + SIZE_ICON_SM
+}
+
+/// Makes up for two Rune faults: fixed gutter/pane padding and unwrapped line numbers that stay left-aligned.
+fn narrow_gutter(part: &mut El, gutter: f32, clear: Color) {
+    match part.key_ref() {
+        Some("gutter") => {
+            part.set_fill(clear)
+                .set_border(0.0, clear)
+                .set_pl(SPACING_1)
+                .set_pr(SIZE_ICON_SM);
+            for child in &mut part.children {
+                match child.key_ref() {
+                    Some("gutter-numbers") => {
+                        child.set_wrap();
+                    }
+                    Some(key) if key.starts_with("fold-") => {
+                        child.set_w(SIZE_ICON_SM);
+                        child.set_right_frac(0.0);
+                    }
+                    Some(key) if key.starts_with("gutter-line-") => {
+                        child.set_left_frac(SPACING_1 / gutter);
+                        child.set_right_frac(SIZE_ICON_SM / gutter);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Some("code-pane") => {
+            part.set_pl(0.0);
+            part.set_pr(SPACING_4);
+        }
+        _ => {
+            for child in &mut part.children {
+                narrow_gutter(child, gutter, clear);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,5 +497,14 @@ mod tests {
             .collect();
         folds.sort_unstable();
         assert_eq!(folds, [(0, 4), (1, 2), (6, 7)]);
+    }
+
+    #[test]
+    fn line_digits_stays_at_three_through_999_and_grows_above() {
+        assert_eq!(line_digits(""), 3);
+        assert_eq!(line_digits("one\ntwo"), 3);
+        assert_eq!(line_digits(&"\n".repeat(998)), 3);
+        assert_eq!(line_digits(&"\n".repeat(999)), 4);
+        assert_eq!(line_digits(&"\n".repeat(9999)), 5);
     }
 }

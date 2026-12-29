@@ -8,7 +8,7 @@
 
 mod playing;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use vibest_state::identity::{ProjectKey, RowId};
 
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
-use vibest_client::pulls_page::{Patch, PullsPage, Section};
+use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
 use vibest_client::store::Page;
 use vibest_state::finish::{ChangesNext, PullNext};
 use vibest_state::panel_state::PanelItem;
@@ -171,7 +171,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     let mut pulls = PullsPage::default();
     let item = Some(store.panel().focused().active());
     until(&woken, || {
-        pulls.poll(&store, item);
+        pulls.poll(&store, item, PullsWatch::Live);
         matches!(pulls.page().and_then(|page| page.next.as_ref()), Some(PullNext::Do(act)) if act.label == "Merge")
     })
     .await;
@@ -180,7 +180,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     };
     pulls.act(&store, merge.clone());
     until(&woken, || {
-        assert!(!pulls.poll(&store, item).regroup);
+        assert!(!pulls.poll(&store, item, PullsWatch::Live).regroup);
         !pulls.page().unwrap().is_acting()
     })
     .await;
@@ -193,7 +193,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     pulls.act(&store, merge);
     until(&woken, || {
         // The tab shows it at once.
-        let update = pulls.poll(&store, item);
+        let update = pulls.poll(&store, item, PullsWatch::Live);
         update.regroup && update.states.get(PULL) == Some(&PullState::Merged)
     })
     .await;
@@ -235,7 +235,7 @@ async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_t
         Some((list.notice.clone(), numbers))
     };
     until(&woken, || {
-        pulls.poll(&store, item);
+        pulls.poll(&store, item, PullsWatch::Live);
         said(&pulls).is_some()
     })
     .await;
@@ -244,11 +244,125 @@ async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_t
     is_back.store(true, Ordering::Relaxed);
     pulls.refresh(&store);
     until(&woken, || {
-        pulls.poll(&store, item);
+        pulls.poll(&store, item, PullsWatch::Live);
         said(&pulls).is_some()
     })
     .await;
     assert_eq!(said(&pulls), Some((String::new(), vec![14])));
+    assert!(pulls.is_resting(), "the PRs page refreshes on a timer");
+}
+
+#[tokio::test]
+async fn overview_reads_pulls_once_without_a_timer_and_again_only_on_change_or_return() {
+    let opens = Arc::new(AtomicUsize::new(0));
+    let worktrees = Arc::new(AtomicUsize::new(0));
+    let count = opens.clone();
+    let tree_count = worktrees.clone();
+    let exec = Exec::fake(move |command| {
+        if asks(command, "states: OPEN") {
+            count.fetch_add(1, Ordering::Relaxed);
+            let pull = json!({ "number": 14, "title": "Wait longer", "url": PULL, "state": "OPEN", "isDraft": false,
+                "additions": 1, "deletions": 1, "updatedAt": "2026-02-03T12:00:00Z", "headRefName": "fix/retry",
+                "mergeable": "MERGEABLE", "reviewDecision": null, "commits": { "nodes": [] } });
+            replied(&json!({ "pullRequests": { "totalCount": 1, "nodes": [pull] } }))
+        } else if is(command, "worktree") {
+            tree_count.fetch_add(1, Ordering::Relaxed);
+            tree()
+        } else {
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        }
+    });
+    let vibestd = vibestd();
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
+    assert_eq!(
+        store.review_pulls_key(),
+        None,
+        "no pull request linked on Overview: no read"
+    );
+
+    let tab = vibest_state::panel_state::PanelItem::Tab(PanelTab::Prs);
+    let mut pulls = PullsPage::default();
+    macro_rules! finish {
+        ($watch:expr) => {{
+            let before = pulls.list().and_then(|list| list.list.at);
+            until(&woken, || {
+                pulls.poll(&store, Some(&tab), $watch);
+                pulls.list().and_then(|list| list.list.at) != before
+            })
+            .await;
+        }};
+    }
+
+    finish!(PullsWatch::Once(1));
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (1, 1)
+    );
+    assert!(!pulls.is_resting(), "Overview never starts a refresh timer");
+    assert!(!pulls.has_news(&store, Some(&tab), PullsWatch::Once(1)));
+
+    // Unrelated live session activity changes GitHub.owners, which must not trigger another read.
+    let owners_before = store.project_place().unwrap().place.owners;
+    vibestd.say(&[json!({
+        "type": "session.updated",
+        "eventId": "evt_000000000098FixtureFixture",
+        "createdAt": 1800000001000i64,
+        "environmentId": LOCAL,
+        "data": {
+            "session": {
+                "environmentId": LOCAL,
+                "sessionId": ID,
+                "projectId": "prj_2ab7c0000001ShopShopShopSh",
+                "parentSessionId": null,
+                "title": "Fix the retry test (renamed)",
+                "agent": "general",
+                "harness": "claude",
+                "provider": null,
+                "model": "claude-opus-5-6",
+                "variant": "high",
+                "runtime": "hc",
+                "directory": SHOP,
+                "terminal": { "runtime": "hc", "target": { "address": "t1" } },
+                "to": [],
+                "task": null,
+                "execution": null,
+                "state": "running",
+                "createdAt": 1799996400000i64,
+                "activeAt": 1800000001000i64
+            }
+        }
+    })]);
+    until(&woken, || {
+        store.poll();
+        store.project_place().unwrap().place.owners != owners_before
+    })
+    .await;
+    assert!(!pulls.has_news(&store, Some(&tab), PullsWatch::Once(1)));
+    pulls.poll(&store, Some(&tab), PullsWatch::Once(1));
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (1, 1)
+    );
+    assert!(!pulls.is_resting());
+
+    // Rows changed: read once again, still no timer.
+    finish!(PullsWatch::Once(2));
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (2, 2)
+    );
+    assert!(!pulls.is_resting());
+
+    // Leave Overview, then come back with the same rows: read once on return, still no timer.
+    pulls.poll(&store, None, PullsWatch::Once(2));
+    assert!(!pulls.is_resting());
+    finish!(PullsWatch::Once(2));
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (3, 3)
+    );
+    assert!(!pulls.is_resting());
 }
 
 #[tokio::test]
@@ -315,7 +429,7 @@ async fn an_action_finishes_after_selecting_another_pull_request_in_the_list() {
     let mut pulls = PullsPage::default();
     let prs = PanelItem::Tab(PanelTab::Prs);
     until(&woken, || {
-        pulls.poll(&store, Some(&prs));
+        pulls.poll(&store, Some(&prs), PullsWatch::Live);
         matches!(pulls.page().and_then(|page| page.next.as_ref()), Some(PullNext::Do(act)) if act.label == "Merge")
     })
     .await;
@@ -328,7 +442,7 @@ async fn an_action_finishes_after_selecting_another_pull_request_in_the_list() {
     assert!(store.open_pull(OTHER_PULL));
     let mut refused = vec![];
     until(&woken, || {
-        let update = pulls.poll(&store, Some(&prs));
+        let update = pulls.poll(&store, Some(&prs), PullsWatch::Live);
         refused.extend(update.refused);
         !refused.is_empty()
     })
@@ -344,7 +458,7 @@ async fn an_action_finishes_after_selecting_another_pull_request_in_the_list() {
     // and a retry succeeds after switching away.
     assert!(store.open_pull(PULL));
     until(&woken, || {
-        pulls.poll(&store, Some(&prs));
+        pulls.poll(&store, Some(&prs), PullsWatch::Live);
         pulls.page().is_some_and(|page| {
             page.detail.value.is_some() && matches!(page.next.as_ref(), Some(PullNext::Do(act)) if act.label == "Merge")
         })
@@ -359,7 +473,7 @@ async fn an_action_finishes_after_selecting_another_pull_request_in_the_list() {
     assert!(store.open_pull(OTHER_PULL));
     let mut saw_merged = false;
     until(&woken, || {
-        let update = pulls.poll(&store, Some(&prs));
+        let update = pulls.poll(&store, Some(&prs), PullsWatch::Live);
         if update.regroup && update.states.get(PULL) == Some(&PullState::Merged) {
             saw_merged = true;
         }
@@ -399,7 +513,7 @@ async fn a_hidden_open_pull_request_does_not_ask_github_while_the_list_loads_for
     let mut pulls = PullsPage::default();
     let prs = PanelItem::Tab(PanelTab::Prs);
     until(&woken, || {
-        pulls.poll(&store, Some(&prs));
+        pulls.poll(&store, Some(&prs), PullsWatch::Live);
         pulls.list().is_some_and(|list| list.list.at.is_some())
     })
     .await;
@@ -446,10 +560,10 @@ async fn returning_to_changes_reads_a_diff_invalidated_while_hidden() {
     assert!(store.open_pull(PULL));
     let mut pulls = PullsPage::default();
     let prs = PanelItem::Tab(PanelTab::Prs);
-    pulls.poll(&store, Some(&prs));
+    pulls.poll(&store, Some(&prs), PullsWatch::Live);
     pulls.show_section(&store, Section::Changes);
     until(&woken, || {
-        pulls.poll(&store, Some(&prs));
+        pulls.poll(&store, Some(&prs), PullsWatch::Live);
         pulls.page().is_some_and(|page| {
             page.detail.value.is_some() && matches!(&page.patch, Patch::Read(diff) if diff.contains("+before"))
         })
@@ -461,7 +575,7 @@ async fn returning_to_changes_reads_a_diff_invalidated_while_hidden() {
     pulls.refresh_page(&store);
     store.show_tab(PanelTab::Issues);
     until(&woken, || {
-        pulls.poll(&store, Some(&prs));
+        pulls.poll(&store, Some(&prs), PullsWatch::Live);
         matches!(pulls.page().map(|page| &page.patch), Some(Patch::Unread))
     })
     .await;
@@ -469,7 +583,7 @@ async fn returning_to_changes_reads_a_diff_invalidated_while_hidden() {
     // Returning to PRs reads the invalidated diff at once instead of waiting for the next refresh.
     store.show_tab(PanelTab::Prs);
     until(&woken, || {
-        pulls.poll(&store, Some(&prs));
+        pulls.poll(&store, Some(&prs), PullsWatch::Live);
         matches!(
             pulls.page().map(|page| &page.patch),
             Some(Patch::Read(diff)) if diff.contains("+after")
