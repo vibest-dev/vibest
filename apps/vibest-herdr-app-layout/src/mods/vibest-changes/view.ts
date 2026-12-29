@@ -65,7 +65,7 @@ export interface ChangesUi {
 }
 
 const statusColor = (t: Theme, status: ChangedFile["status"]): Color =>
-  ({ A: t.ansi2, D: t.ansi1, U: t.ansi1, M: t.muted })[status]
+  ({ A: t.done, D: t.ansi1, U: t.ansi1, M: t.muted })[status]
 
 const branchLabel = (t: Theme, option: BranchOption): Element =>
   v_flex()

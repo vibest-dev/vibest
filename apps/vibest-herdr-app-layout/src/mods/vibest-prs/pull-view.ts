@@ -398,7 +398,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .gap(INLINE_GAP_TIGHT)
         .items_center()
         .child(
-          iconButton(t, "pull-copy-link", "copy", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
+          iconButton(t, "pull-copy-link", "files", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
             "Copy link",
           ),
         )
