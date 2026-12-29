@@ -91,7 +91,9 @@ const go = async (theme: string) => {
       return at
     })
     await dump("tree")
-    await step("typing", async () => { await act("click", ...inPage(80, 162)); await act("type", "Ann"); await act("key", KEY.tab); await act("type", "ann@x.org") })
+    await step("name", async () => { await act("click", ...inPage(80, 162)); await Bun.sleep(700); await act("type", "Ann"); await Bun.sleep(300) })
+    await step("tab", async () => { await act("key", KEY.tab); await Bun.sleep(500) })
+    await step("typing", async () => { await act("type", "ann@x.org") })
     await step("copy and paste", async () => { await act("key", KEY.a, "cmd"); await act("key", KEY.c, "cmd"); await act("key", KEY.v, "cmd"); await act("key", KEY.v, "cmd") })
     await step("enter", async () => { await act("key", KEY.enter) })
     await step("tab out", async () => {
@@ -101,6 +103,7 @@ const go = async (theme: string) => {
     })
     await step("scroll", async () => { await act("wheel", ...inPage(200, 300), -20, 15) })
     await step("scroll back", async () => { await act("wheel", ...inPage(200, 300), 30, 15) })
+    const film = Bun.spawn(["screencapture", "-v", "-R", frame.join(","), path.join(dir, "film.mov")], { stdin: "pipe", stdout: "ignore", stderr: Bun.file(path.join(dir, "film.log")) })
     await step("over", async () => { await button(); await act("move", ...inPage(260, 260)); await act("move", ...inPage(264, 266)); await Bun.sleep(500) })
     const words = async (text: string) => { await byKey("page-comment-card"); await act("type", text); await picture("written"); await press(await byKey("page-comment-keep")) }
     await step("point", async () => { await act("click", ...inPage(264, 266)); await words("Say how many people it is for.") })
@@ -122,6 +125,10 @@ const go = async (theme: string) => {
     await step("closed", async () => { await act("key", KEY.escape) })
     await step("sent", async () => { await press(await byKey("page-send")); await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
     await step("answered", async () => { await find((n) => /Answered/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "an answered mark", 60); await Bun.sleep(3000); return await marks() })
+    film.kill("SIGINT")
+    await Promise.race([film.exited, Bun.sleep(8000)])
+    film.kill("SIGKILL")
+    await fs.cp(path.join(work, "vibest/projects"), path.join(dir, "sent"), { recursive: true, filter: (from) => !/\.(png|sock)$/.test(from) ? true : /comment-/.test(from) }).catch((error) => log(String(error)))
     await step("link", async () => { await act("wheel", ...inPage(200, 300), 40, 10); await act("click", ...inPage(88, 44)); await Bun.sleep(1500) })
     await fs.copyFile(path.join(work, "asked.txt"), path.join(dir, "asked.txt")).catch(() => {})
   } catch (error) {
