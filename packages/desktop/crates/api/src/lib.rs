@@ -11,7 +11,10 @@ pub mod manual;
 pub mod sse;
 pub mod transport;
 
-pub use client::{Client, Error, Events, Location, Older, ProtocolOlder, Target};
+pub use client::{
+    Client, CloneStep, DirectoryEntry, DirectoryPage, Error, Events, Location, Older, ProjectClones, ProjectSuggestion,
+    ProtocolOlder, Target, stream_failure_message,
+};
 pub use transport::{Body, Request, Response, Sending, Socket, Transport, home};
 
 /// Every schema of openapi.json's components.schemas, plus `Event` (an event stream item) and `SessionArchiveAnswer`.

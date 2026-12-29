@@ -1,10 +1,12 @@
-//! Files, by their path in a session's worktree, a project's repository or a project's vibest folder; and the worktrees.
+//! Files, by their path in a session's worktree, a project's repository or a project's vibest folder; folders of a
+//! computer; and the worktrees.
 
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use hyper::Method;
 
 use super::{Client, Error, Target, encode};
+pub use crate::types::{DirectoryEntry, DirectoryPage};
 use crate::types::{FileEntry, WorktreePageDataItem};
 
 /// Where a path starts.
@@ -47,5 +49,14 @@ impl Client {
     pub async fn fs_find(&self, target: &Target, location: &Location, query: &str) -> Result<Vec<FileEntry>, Error> {
         self.list("/api/fs/find", &[location.query(), ("query", query)], target)
             .await
+    }
+
+    /// The folders inside `directory` (or the computer's home folder when `None`).
+    pub async fn fs_directory(&self, target: &Target, directory: Option<&str>) -> Result<DirectoryPage, Error> {
+        let path = match directory {
+            Some(dir) => format!("/api/fs/directory?directory={}", encode(dir)),
+            None => "/api/fs/directory".into(),
+        };
+        self.get(path, target).await
     }
 }

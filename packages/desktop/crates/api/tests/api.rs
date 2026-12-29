@@ -376,3 +376,117 @@ async fn streams_events_until_the_stream_ends_and_subscribes_again() {
     }
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn lists_folders_suggestions_and_clones_a_repository() {
+    let (client, seen) = fake(|method, path| match (method, path) {
+        ("GET", "/api/fs/directory") => (
+            200,
+            "application/json",
+            serde_json::json!({
+                "data": [{ "name": "code", "repository": false }, { "name": ".dotfiles", "repository": true }],
+                "cursor": {},
+                "directory": "/Users/mira",
+                "userHome": "/Users/mira",
+            })
+            .to_string(),
+        ),
+        ("GET", "/api/fs/directory?directory=%2FUsers%2Fmira%2Fcode") => (
+            200,
+            "application/json",
+            serde_json::json!({
+                "data": [{ "name": "kiln", "repository": true }],
+                "cursor": {},
+                "directory": "/Users/mira/code",
+                "userHome": "/Users/mira",
+            })
+            .to_string(),
+        ),
+        ("GET", "/api/fs/directory?directory=%2FUsers%2Fmira%2FDocuments") => (
+            403,
+            "application/json",
+            serde_json::json!({
+                "_tag": "DirectoryUnreadable",
+                "message": "permission denied",
+            })
+            .to_string(),
+        ),
+        ("GET", "/api/project/suggestion") => (
+            200,
+            "application/json",
+            serde_json::json!({
+                "data": [{ "directory": "/Users/mira/code/kiln" }],
+                "cursor": {},
+            })
+            .to_string(),
+        ),
+        ("POST", "/api/project/clone") => (
+            200,
+            "text/event-stream",
+            "data: {\"progress\":\"Receiving objects: 42%\"}\n\ndata: {\"projectId\":\"prj_000000000001TestTestTestTe\",\"directory\":\"/Users/mira/code/tern\"}\n\n".into(),
+        ),
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    let target = Target::environment("981fde06-f4b0-4c6f-be1b-ee0aa9d668cc");
+    let home = client.fs_directory(&target, None).await.unwrap();
+    assert_eq!(home.user_home, "/Users/mira");
+    assert_eq!(home.data.len(), 2);
+    let code = client.fs_directory(&target, Some("/Users/mira/code")).await.unwrap();
+    assert!(code.data[0].repository);
+    let denied = client
+        .fs_directory(&target, Some("/Users/mira/Documents"))
+        .await
+        .unwrap_err();
+    assert!(matches!(denied, Error::Api { status: 403, ref tag, .. } if tag == "DirectoryUnreadable"));
+    let suggestions = client.project_suggestion(&target).await.unwrap();
+    assert_eq!(suggestions[0].directory, "/Users/mira/code/kiln");
+    let input = ProjectCloneInput {
+        url: "git@git.example.com:mira/tern.git".into(),
+        directory: Some("/Users/mira/code/tern".into()),
+    };
+    let mut clones = client.project_clone(&target, &input).await.unwrap();
+    assert_eq!(
+        clones.next().await.unwrap().unwrap(),
+        vibest_api::CloneStep::Progress {
+            progress: "Receiving objects: 42%".into()
+        }
+    );
+    assert_eq!(
+        clones.next().await.unwrap().unwrap(),
+        vibest_api::CloneStep::Cloned {
+            project_id: "prj_000000000001TestTestTestTe".into(),
+            directory: "/Users/mira/code/tern".into(),
+        }
+    );
+    assert!(clones.next().await.is_none());
+    assert_eq!(
+        seen.lock().unwrap()[4].headers["vibest-environment-id"],
+        "981fde06-f4b0-4c6f-be1b-ee0aa9d668cc"
+    );
+}
+
+#[tokio::test]
+async fn decodes_project_clone_stream_failure() {
+    let (client, _) = fake(|_, _| {
+        (
+            200,
+            "text/event-stream",
+            "data: {\"progress\":\"Cloning into '/tmp/tern'...\"}\n\nevent: effect/http-api/stream/failure\ndata: [{\"_tag\":\"Fail\",\"error\":{\"_tag\":\"ProjectCloneFailed\",\"message\":\"git clone git@example.com:mira/tern.git: fatal: repository not found\"}}]\n\n".into(),
+        )
+    })
+    .await;
+    let input = ProjectCloneInput {
+        url: "git@example.com:mira/tern.git".into(),
+        directory: None,
+    };
+    let mut clones = client.project_clone(&Target::default(), &input).await.unwrap();
+    assert!(matches!(
+        clones.next().await,
+        Some(Ok(vibest_api::CloneStep::Progress { .. }))
+    ));
+    assert!(matches!(
+        clones.next().await,
+        Some(Err(Error::Stream(message))) if message == "git clone git@example.com:mira/tern.git: fatal: repository not found"
+    ));
+}

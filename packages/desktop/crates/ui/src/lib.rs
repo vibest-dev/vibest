@@ -31,6 +31,7 @@ pub mod tab_row;
 pub mod theme;
 pub mod tile;
 mod tokens;
+pub mod tree;
 
 use vibest_kernel::{Builder, Layer};
 
