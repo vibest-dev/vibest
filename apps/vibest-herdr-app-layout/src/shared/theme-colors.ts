@@ -1,6 +1,8 @@
 import type { Color } from "gpui-kit"
 import { theme } from "herdr"
 
+import { chosenColor } from "./chosen-color.ts"
+
 export const THEME_COLORS = [
   "background",
   "surface",
@@ -69,5 +71,5 @@ export const themeColors = (): Theme => {
 
   if (!isTheme(colors)) throw new Error("unreachable: every theme color was filled")
 
-  return colors
+  return { ...colors, selected: chosenColor(colors.background, colors.selected, isLight(colors)) }
 }
