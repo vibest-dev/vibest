@@ -102,6 +102,19 @@ describe("a phone", () => {
             .status,
           200,
         )
+
+        const opened = yield* mine.execute(
+          HttpClientRequest.post(`${PIPE_BASE}/api/web`).pipe(
+            HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+            HttpClientRequest.bodyJsonUnsafe({ next: "/" }),
+          ),
+        )
+
+        assert.strictEqual(opened.status, 403)
+        const web = yield* (yield* asCli(raw, repo))["server.web"]["web.open"]({ payload: { next: "/" } })
+        const entered = yield* call(mine, web.url.slice(info.url.length))
+        assert.strictEqual(entered.status, 401)
+        assert.notProperty(entered.headers, "set-cookie")
         const events = yield* call(mine, "/api/event")
         const listening = yield* Effect.forkChild(Stream.runDrain(events.stream).pipe(Effect.exit))
 

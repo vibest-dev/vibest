@@ -84,6 +84,7 @@ const listener = Layer.unwrap(
     const guests = yield* Guests.Service
     const assets = yield* WebAssets.Service
     const token = Hex.encode(yield* random.randomBytes(32))
+    const deviceToken = Hex.encode(yield* random.randomBytes(32))
     let closing = false
     let host = ""
     let cookie = ""
@@ -101,12 +102,15 @@ const listener = Layer.unwrap(
           const read = (name: string) => Option.getOrUndefined(Headers.get(request.headers, name))
           const url = new URL(`http://127.0.0.1${request.url}`)
 
+          const sent = bearerToken(read(AUTHORIZATION_HEADER))
+          const fromDevice = sameToken(deviceToken, sent)
+
           const admitted = Web.admission({
             method: request.method,
             path: url.pathname,
             host,
             read,
-            bearer: sameToken(token, bearerToken(read(AUTHORIZATION_HEADER))),
+            bearer: fromDevice || sameToken(token, sent),
             cookie: webLogin.admits(request.cookies[cookie]),
           })
 
@@ -151,6 +155,7 @@ const listener = Layer.unwrap(
               HttpServerRequest.HttpServerRequest,
               request.modify({ headers: Headers.fromInput(kept) }),
             ),
+            Effect.provideService(WebLogin.FromDevice, fromDevice),
           )
         }),
       { global: true },
@@ -181,7 +186,7 @@ const listener = Layer.unwrap(
         host = `127.0.0.1:${port}`
         cookie = Web.cookieName(port)
         yield* webLogin.listen(`http://${host}`)
-        yield* guests.listen({ port, token })
+        yield* guests.listen({ port, token: deviceToken })
 
         return {
           url: `http://127.0.0.1:${port}`,

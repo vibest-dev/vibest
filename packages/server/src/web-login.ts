@@ -18,6 +18,8 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/server/WebLogin") {}
 
+export const FromDevice = Context.Reference<boolean>("@vibest/server/FromDevice", { defaultValue: () => false })
+
 const textEncoder = new TextEncoder()
 
 export const sameToken = (expected: string, candidate: string | undefined): boolean => {

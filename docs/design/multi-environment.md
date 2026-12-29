@@ -126,9 +126,10 @@ the access of any peer, and cannot pose as B's user, as a session or as another 
 A phone uses the same two ALPNs. It sends its secret and its name, and B adds a row to `device` with an id of its
 own; the phone keeps its secret key and B's public key and relays. An environment is a Vibest that does work, a device is
 what its user holds, so the table that has the key decides where a request goes: a device's goes to vibestd's own
-listener on `127.0.0.1` with the bearer of `vibestd.json`, without the `authorization`, `cookie` and `origin` headers the
-phone sent, so it is a `Tcp` caller like the web UI. A device that was not used for 30 days is removed when the devices
-are read; its last use is written at most once a day.
+listener on `127.0.0.1` with a bearer that only vibestd knows, without the `authorization`, `cookie` and `origin` headers
+the phone sent, so it is a `Tcp` caller like the web UI. By that bearer the listener refuses it `web.open` and
+`/auth/enter`: a browser's cookie lasts as long as vibestd, so it would outlive the revoke of the device. A device that
+was not used for 30 days is removed when the devices are read; its last use is written at most once a day.
 
 `Guests` (`packages/server/src/environment/guests.ts`) owns invites, the accept loop and the live connections. It accepts
 from its start while there is a guest or a device, else from the first invite, and then until vibestd stops, so that one

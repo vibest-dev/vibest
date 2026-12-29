@@ -73,9 +73,9 @@ const make = Effect.gen(function* () {
   const devices = Effect.gen(function* () {
     const since = (yield* Clock.currentTimeMillis) - Duration.toMillis(DEVICE_IDLE)
 
-    for (const device of yield* remoteStore.devices) if (device.usedAt <= since) yield* remove(device.id)
-
-    return yield* remoteStore.devices
+    return yield* Effect.filter(yield* remoteStore.devices, ({ id, usedAt }) =>
+      usedAt > since ? Effect.succeed(true) : Effect.as(remove(id), false),
+    )
   })
 
   const access = Effect.fnUntraced(function* (publicKey: string) {
