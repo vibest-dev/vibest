@@ -12,6 +12,8 @@ jobs:
   walk:
     strategy:
       fail-fast: false
+      # One waits for a Mac at a time: a job is given up after 15 minutes in the queue.
+      max-parallel: 1
       matrix:
         job: [walk, app]
     runs-on: macos-15
