@@ -123,32 +123,36 @@ pub fn copy_selected(_: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     copies
 }
 
-/// The Markdown dialect shared by documents (Files, Library, pull requests, notes, Attention, workflow). `html_as_text`
-/// stays off so raw HTML blocks and comments stay invisible as on GitHub, and `hard_breaks` stays off.
+/// The Markdown dialect shared by documents and chat. `html_as_text` stays on everywhere so words inside HTML blocks
+/// such as `<div>…</div>` or `<p align="center">…</p>` (and `<column>` placeholders in chat) are never dropped;
+/// `hard_breaks` stays off so single newlines follow CommonMark.
 pub fn markdown_dialect() -> Dialect {
     Dialect::new()
         .alerts(true)
         .footnotes(true)
         .html_breaks(true)
+        .html_as_text(true)
         .autolink_code(true)
         .details(true)
 }
 
-/// Markdown for documents. `name` is its unique key, and its code, diff and details controls go by it.
+/// Markdown for settled documents. `name` is its unique key, and its code, diff and details controls go by it.
 pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
-    markdown_with(app, name, words, markdown_dialect(), false, k)
+    markdown_with(app, name, words, false, k)
 }
 
-/// Markdown for conversations, where agents write `<column>` and similar placeholders as words (`html_as_text(true)`).
+/// Markdown for conversations, where a live reply (`is_live`) skips whole-text probes and lets Rune call handlers on
+/// demand.
 pub fn chat_markdown(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> Markdown {
-    markdown_with(app, name, words, markdown_dialect().html_as_text(true), is_live, k)
+    markdown_with(app, name, words, is_live, k)
 }
 
-fn markdown_with(app: &App, name: &str, words: &str, dialect: Dialect, is_live: bool, k: &Kit) -> Markdown {
+fn markdown_with(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> Markdown {
     let copied = last_copied(app).filter(|copied| copied.strip_prefix(name).is_some_and(|rest| rest.starts_with('-')));
-    let has_fence = words.contains("```") || words.contains("~~~");
+    let dialect = markdown_dialect();
+    let has_fence = !is_live && (words.contains("```") || words.contains("~~~"));
     let mut style = markdown_look(k);
-    if (has_fence || words.contains('|'))
+    if (is_live || has_fence || words.contains('|'))
         && let Some(width) = layout_with(name, width_of).filter(|&width| width > 0.0)
     {
         style = style.text_width(width);
@@ -170,9 +174,9 @@ fn markdown_with(app: &App, name: &str, words: &str, dialect: Dialect, is_live: 
         Some(indices) => drawn.code_wrap(move |index, _| indices.binary_search(&index).is_ok()),
         None => drawn,
     };
-    // Attach the interactive `<details>` handler only when the document has one, so documents without `<details>` keep
-    // whole-document memoization in Rune.
-    let drawn = match words.contains('<') && contains_ascii_ignore_case(words, b"<details") {
+    // Live replies skip whole-text scans and attach interactive handlers directly; settled documents check for
+    // candidates so documents without `<details>` or diff fences keep whole-document memoization in Rune.
+    let drawn = match is_live || (words.contains('<') && contains_ascii_ignore_case(words, b"<details")) {
         true => {
             let overrides = app[&DETAILS].get(name);
             let doc = name.to_string();
@@ -196,8 +200,8 @@ fn markdown_with(app: &App, name: &str, words: &str, dialect: Dialect, is_live: 
         let wrap = show_wrap.then(|| wrap_button(&doc, &key, block.index, block.wrapped, &kit));
         with_copy(card, &key, last.as_deref(), block.source, wrap, &kit)
     });
-    // Rune keeps the words as they were drawn only without this frame.
-    if !has_fence || !has_diff(words, dialect, is_live) {
+    // Rune keeps settled words as they were drawn only without this frame.
+    if !is_live && (!has_fence || !has_diff(words, dialect)) {
         return drawn;
     }
     let (diff, kit) = (format!("{name}-diff"), k.clone());
@@ -215,14 +219,11 @@ fn contains_ascii_ignore_case(words: &str, needle: &[u8]) -> bool {
         .any(|window| window.eq_ignore_ascii_case(needle))
 }
 
-/// Whether `words` contains a real `diff`/`patch` fence, using Rune's shared parse cache on settled documents so no
-/// custom fence scanner is needed and live streaming never runs a settled parse per letter.
-fn has_diff(words: &str, dialect: Dialect, is_live: bool) -> bool {
+/// Whether settled `words` contain a real `diff`/`patch` fence, using Rune's shared parse cache so no custom fence
+/// scanner is needed.
+fn has_diff(words: &str, dialect: Dialect) -> bool {
     if !contains_ascii_ignore_case(words, b"diff") && !contains_ascii_ignore_case(words, b"patch") {
         return false;
-    }
-    if is_live {
-        return true;
     }
     blocks_have_diff(&parse_cached_with(words, dialect))
 }
@@ -319,7 +320,7 @@ mod tests {
             "> ```patch\n> +line\n> ```",
             "1. ```diff\n   -old\n   +new\n   ```",
         ] {
-            assert!(has_diff(words, dialect, false), "{words}");
+            assert!(has_diff(words, dialect), "{words}");
         }
         for words in [
             "A different diff, to dispatch a patch.",
@@ -328,25 +329,24 @@ mod tests {
             "````md\n```diff\n-a\n```\n````",
             "```diff-stat\n1 file changed\n```",
         ] {
-            assert!(!has_diff(words, dialect, false), "{words}");
+            assert!(!has_diff(words, dialect), "{words}");
         }
     }
 
     #[test]
-    fn documents_hide_raw_html_while_chat_draws_it_as_text() {
-        let src = "<!-- secret -->\n\nReplace <column> with **width**.";
-        let doc = parse_cached_with(src, markdown_dialect());
-        assert_eq!(doc.len(), 1);
-        let Block::Para(doc_para) = &doc[0] else {
-            panic!("expected paragraph");
-        };
-        assert_eq!(doc_para.text, "Replace  with width.");
-
-        let chat = parse_cached_with(src, markdown_dialect().html_as_text(true));
-        let has_placeholder = chat
-            .iter()
-            .any(|block| matches!(block, Block::Para(para) if para.text.contains("<column>")));
-        assert!(has_placeholder);
+    fn shared_dialect_preserves_html_block_and_inline_text() {
+        let src = "<div>\nReadme intro.\n</div>\n\nReplace <column> with **width**.";
+        let blocks = parse_cached_with(src, markdown_dialect());
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Para(para) if para.text.contains("Readme intro.")))
+        );
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Para(para) if para.text.contains("<column>")))
+        );
     }
 
     #[test]
