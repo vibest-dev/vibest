@@ -3,6 +3,7 @@ import {
   creatorOf,
   fenced,
   type HubAutomation,
+  lastRunText,
   nextRun,
   outputOf,
   recipientOf,
@@ -127,10 +128,8 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
     automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,
   ].filter((part) => part !== null)
 
-  const lastRun =
-    automation.lastRunAt === undefined
-      ? "Hasn't run yet"
-      : `${ago(automation.lastRunAt, now)}${automation.lastOutcome ? ` · ${automation.lastOutcome}` : ""}`
+  const lastRun = lastRunText(automation, now)
+  const hasCounts = automation.runCount > 0 || automation.failures > 0
 
   const whatItDoes =
     action.type === "prompt"
@@ -189,7 +188,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
         v_flex()
           .gap(INLINE_GAP)
           .child(line(lastRun))
-          .child(note(runCounts(automation)))
+          .when(hasCounts, (el) => el.child(note(runCounts(automation))))
           .when(output !== null, (el) => el.child(block(`automation-output-${id}`, output!))),
       ),
     )

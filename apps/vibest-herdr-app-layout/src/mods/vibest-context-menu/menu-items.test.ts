@@ -144,7 +144,7 @@ describe("vibest-context-menu items", () => {
     })
   })
 
-  it("combines one-line project menu with Rename session…, Pin, Color, Finder or Copy path, and Archives", () => {
+  it("orders one-line project menu with layout session actions between Pin and Color and archives together", () => {
     const macOneLine = projectContextItems({
       group,
       isMac: true,
@@ -162,12 +162,13 @@ describe("vibest-context-menu items", () => {
     expect(labels(macOneLine)).toEqual([
       "Rename session…",
       "Pin",
-      "Color",
-      "Open in Finder",
       "---",
       "Hand off…",
       "Stop session",
       "Copy session ID",
+      "---",
+      "Color",
+      "Open in Finder",
       "---",
       "Archive session",
       "Archive project",
@@ -196,17 +197,18 @@ describe("vibest-context-menu items", () => {
     expect(labels(remoteOneLine)).toEqual([
       "Rename session…",
       "Pin",
-      "Color",
-      "Copy path",
       "---",
       "Hand off…",
       "Stop session",
       "Copy session ID",
       "---",
+      "Color",
+      "Copy path",
+      "---",
       "Archive session",
       "Archive project",
     ])
-    expect(remoteOneLine[3]).toMatchObject({
+    expect(remoteOneLine[8]).toMatchObject({
       kind: "action",
       icon: "folder",
       action: { kind: "copy-text", text: "/remote/vibest" },
@@ -229,10 +231,11 @@ describe("vibest-context-menu items", () => {
 
     expect(labels(linuxStopped)).toEqual([
       "Rename session…",
-      "Color",
-      "Copy path",
       "---",
       "Copy session ID",
+      "---",
+      "Color",
+      "Copy path",
       "---",
       "Archive session",
       "Close session",

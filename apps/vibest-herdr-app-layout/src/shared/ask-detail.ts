@@ -179,7 +179,7 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): At
                   .child(
                     away ??
                       (item.sessionId === null
-                        ? "No session asked this, so there is no one to answer. Resolve it when it is done."
+                        ? "No agent asked this, so there is no one to answer. Resolve it when it is done."
                         : "No form for this one. Answer in the session, in your own words."),
                   ),
               )
@@ -334,7 +334,7 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
                 .child(
                   away ??
                     (item.sessionId === null
-                      ? "No session asked this, so there is no one to answer. Resolve it when it is done."
+                      ? "No agent asked this, so there is no one to answer. Resolve it when it is done."
                       : "No form for this one. Answer in the session, in your own words."),
                 ),
             )

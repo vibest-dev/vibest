@@ -14,7 +14,7 @@ import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking, home, knownAgents, type Program, props } from "herdr"
 
-import { actionPill } from "../../shared/card.ts"
+import { actionPill, iconPlace } from "../../shared/card.ts"
 import { controlName, environmentName, otherComputer } from "../../shared/control-name.ts"
 import { readableLine } from "../../shared/controls.ts"
 import { runFix } from "../../shared/harness-fix.ts"
@@ -42,6 +42,7 @@ import { destructiveColor, type Theme, themeColors } from "../../shared/theme-co
 import {
   ALERT_RADIUS,
   BUTTON_ICON_LG,
+  BUTTON_SM_HEIGHT,
   BUTTON_SM_PAD_X,
   CARD_INSET_X,
   CARD_INSET_Y,
@@ -56,7 +57,7 @@ import {
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { agentRoles, projectEarlier, SharedVibestState } from "../../shared/vibest-source.ts"
-import { chosenRole, type Role } from "./roles.ts"
+import { chosenRole, isSoleHarness, isSoleRole, type Role } from "./roles.ts"
 
 const WIDTH = 720
 const MENU_WIDTH = 260
@@ -327,8 +328,28 @@ export default class Start extends View {
     )
   }
 
+  fixedChoice(t: Theme, id: string, label: string, leading?: Element): Element {
+    return h_flex()
+      .id(id)
+      .accessibility_label(label)
+      .h(BUTTON_SM_HEIGHT)
+      .px(BUTTON_SM_PAD_X)
+      .gap(INLINE_GAP_TIGHT)
+      .flex_none()
+      .items_center()
+      .text_size(BODY)
+      .font_medium()
+      .text_color(t.muted)
+      .when(leading !== undefined, (el) => el.child(leading!))
+      .child(label)
+  }
+
   harnessPicker(t: Theme, harnesses: readonly VibestHarness[], chosen: VibestHarness | null, local: boolean): Element {
     const visual = chosen === null ? null : harnessVisual(chosen.id, this.known)
+
+    if (visual !== null && isSoleHarness(harnesses, chosen)) {
+      return this.fixedChoice(t, "start-harness", visual.label, toolTile(visual.icon, CHROME_ICON))
+    }
 
     const trigger = selectButton(
       t,
@@ -340,9 +361,13 @@ export default class Start extends View {
         : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
     )
 
-    const items = harnesses.map((harness) => {
+    const listed = harnesses.filter((harness) => harness.availability !== "missing")
+    const offered = listed.length > 0 ? listed : harnesses
+
+    const items = offered.map((harness) => {
       const look = harnessVisual(harness.id, this.known)
       const fix = local ? harnessFixLabel(harness) : undefined
+      const selected = harness.id === chosen?.id
 
       const problem =
         fix === undefined ? harnessProblem(harness.availability) : `${harnessProblem(harness.availability)} · ${fix}`
@@ -351,37 +376,46 @@ export default class Start extends View {
         t,
         `start-harness-${harness.id}`,
         fix === undefined ? controlName("Select", look.label) : controlName(fix, look.label),
-        harness.id === chosen?.id,
+        selected,
         usable(harness) || fix !== undefined,
       )
         .on_click((_e, cx) => (fix === undefined ? this.pickHarness(harness.id, cx) : this.runFix(harness, cx)))
         .child(harnessRowIcon(look.icon, usable(harness)))
         .child(menuLabel(look.label))
         .when(problem !== "", (el) => el.child(menuHint(t, problem)))
+        .when(selected, (el) =>
+          el.child(iconPlace(svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.foreground))),
+        )
     })
 
     return this.picker(t, "harness", trigger, items)
   }
 
   rolePicker(t: Theme, chosen: Role): Element {
+    if (isSoleRole(this.roles, chosen)) return this.fixedChoice(t, "start-role", chosen.agentId)
+
     const trigger = selectButton(t, "start-role", controlName("Choose role", chosen.agentId), this.menu === "role", [
       div().child(chosen.agentId),
     ])
 
-    const items = this.roles.map(({ agentId, description }) =>
-      describedMenuRow(
-        t,
-        menuRow(t, `start-role-${agentId}`, controlName("Select", agentId), agentId === chosen.agentId, true),
-        agentId,
-        description,
-      ).on_click((_e, cx) => this.pickRole(agentId, cx)),
-    )
+    const items = this.roles.map(({ agentId, description }) => {
+      const selected = agentId === chosen.agentId
+
+      return menuRow(t, `start-role-${agentId}`, controlName("Select", agentId), selected, true)
+        .h_auto()
+        .py(INLINE_GAP_TIGHT)
+        .on_click((_e, cx) => this.pickRole(agentId, cx))
+        .child(describedMenuRow(t, div().flex_1().min_w(0), agentId, description).py(0))
+        .when(selected, (el) =>
+          el.child(iconPlace(svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.foreground))),
+        )
+    })
 
     return this.picker(t, "role", trigger, items, ROLE_MENU_WIDTH)
   }
 
   placePicker(t: Theme, places: readonly EnvironmentPlace[], place: EnvironmentPlace): Element {
-    const icon = (each: EnvironmentPlace) =>
+    const placeIcon = (each: EnvironmentPlace) =>
       svg(machineIcon(each.machine === undefined ? each.environmentId : each.machine))
         .size(INLINE_ICON)
         .flex_none()
@@ -391,21 +425,26 @@ export default class Start extends View {
       "start-place",
       controlName("Choose environment", environmentName(place)),
       this.menu === "place",
-      [icon(place), div().child(environmentName(place))],
+      [placeIcon(place), div().child(environmentName(place))],
     )
 
-    const items = places.map((each) =>
-      menuRow(
+    const items = places.map((each) => {
+      const selected = each.environmentId === place.environmentId
+
+      return menuRow(
         t,
         `start-place-${each.environmentId}`,
         controlName("Use environment", environmentName(each)),
-        each.environmentId === place.environmentId,
+        selected,
         true,
       )
         .on_click((_e, cx) => this.pickPlace(each.environmentId, cx))
-        .child(icon(each))
-        .child(menuLabel(environmentName(each))),
-    )
+        .child(placeIcon(each))
+        .child(menuLabel(environmentName(each)))
+        .when(selected, (el) =>
+          el.child(iconPlace(svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.foreground))),
+        )
+    })
 
     return this.picker(t, "place", trigger, items)
   }
