@@ -119,6 +119,7 @@ describe("automation detail text", () => {
 
   it("leaves out a section with nothing in it", () => {
     expect(automationSections([automation({})], 0).map((s) => s.title)).toEqual(["Active"])
+    expect(STATUS_TEXT.get("done")).toBe("Finished")
   })
 
   it("says when an active one runs next, when another last ran, and that a run failed", () => {
