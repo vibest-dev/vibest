@@ -281,6 +281,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         words: None,
         parts: parts.collect(),
         yes: Some(yes.build(&k).key("machine-yes")),
+        no: Some("Cancel"),
         is_alert: false,
         close,
     };

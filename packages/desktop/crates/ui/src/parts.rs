@@ -235,11 +235,16 @@ const WAVE: &[(f32, f32)] = &[(0.0, 1.0), (0.25, 0.6), (0.5, 0.2), (0.75, 0.6), 
 /// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
 /// Each is an element of its own: macOS itself moves a `.dot_cycle(..)`, with every picture of the display.
 pub fn working_mark(p: &Palette) -> El {
+    working_mark_in(p.working)
+}
+
+/// The working mark in `ink`: on a button that of its words, as the colour of what works is hard to see there.
+pub fn working_mark_in(ink: Color) -> El {
     let dot = |row: u8, column: u8| {
         el().absolute(3.0 * f32::from(column), 3.0 * f32::from(row))
             .size(2.0, 2.0)
             .radius(1.0)
-            .fill(p.working)
+            .fill(ink)
             .cycle(Cycle {
                 period: TURN,
                 phase: f32::from(row + column) / 5.0,

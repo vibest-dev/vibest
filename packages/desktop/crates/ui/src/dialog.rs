@@ -15,9 +15,9 @@ use crate::style::{
 };
 use crate::theme::Palette;
 
-/// What asks the person something over the window. Beside its own buttons it always has Cancel.
+/// What asks the person something over the window.
 pub struct Dialog<'a> {
-    /// Its key. That of Cancel is this one with `-no`.
+    /// Its key. That of the button `no` is this one with `-no`.
     pub key: &'static str,
     pub title: &'a str,
     /// A sentence under the title.
@@ -26,9 +26,11 @@ pub struct Dialog<'a> {
     pub parts: Vec<El>,
     /// The button that does what the dialog is for, unless its parts do.
     pub yes: Option<El>,
+    /// The button that closes it, such as "Cancel". Without one the person cannot close it.
+    pub no: Option<&'a str>,
     /// Whether a press beside it leaves it open.
     pub is_alert: bool,
-    /// What Cancel and Escape do.
+    /// What the button `no` and Escape do.
     pub close: fn(&mut App),
 }
 
@@ -49,15 +51,17 @@ impl Dialog<'_> {
             |words: &str, style: TextStyle, tone: Color| text(words).font(style).color(tone).wrap_anywhere().w_full();
         let words = self.words.map(|words| line(words, TEXT_SM, p.muted_foreground));
         let title = line(self.title, DIALOG_POPUP_TITLE, p.foreground);
-        let no = large("Cancel").variant(ButtonVariant::Ghost).on_press(close);
-        let no = no.build(k).key(format!("{key}-no"));
-        // The keyboard starts on a button when there is only this one.
-        let no = if self.yes.is_none() { no.autofocus() } else { no };
+        let no = self.no.map(|no| {
+            let no = large(no).variant(ButtonVariant::Ghost).on_press(close);
+            let no = no.build(k).key(format!("{key}-no"));
+            // The keyboard starts on a button when there is only this one.
+            if self.yes.is_none() { no.autofocus() } else { no }
+        });
         let buttons = row()
             .w_full()
             .justify_end()
             .gap(INLINE_GAP)
-            .child(no)
+            .children(no)
             .children(self.yes);
         let body = col()
             .w_full()
@@ -82,6 +86,7 @@ impl Dialog<'_> {
             .scrim(el().fill(k.c.scrim).transition(motion::fade()))
             .layer_box(col().items_center().pt(DIALOG_POPUP_TOP))
             .on_close(close)
+            .close_disabled(self.no.is_none())
             .content(sheet)
             .build(over);
     }
@@ -222,6 +227,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         words: asked.text.as_deref(),
         parts: Vec::from_iter(field),
         yes: Some(yes.key("question-yes")),
+        no: Some("Cancel"),
         is_alert: true,
         close: cancel,
     };

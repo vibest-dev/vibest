@@ -286,6 +286,7 @@ fn dialog(words: Option<&str>, programs: Vec<El>, cx: &Cx<App>, over: &mut Vec<E
         words,
         parts: Vec::from_iter(programs),
         yes: None,
+        no: Some("Cancel"),
         is_alert: false,
         close,
     };
