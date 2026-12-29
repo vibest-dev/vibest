@@ -70,21 +70,19 @@
   };
   const at = (x, y) => D.elementFromPoint(x, y) ?? D.documentElement;
 
-  // The largest element in a box, else the smallest one around it.
+  // The element that covers most of a box and least beside it: nobody draws one exactly.
   const inBox = ([x, y, w, h]) => {
-    const slack = 4;
-    const holds = (o, i) =>
-      i[0] >= o[0] - slack && i[1] >= o[1] - slack && i[0] + i[2] <= o[0] + o[2] + slack && i[1] + i[3] <= o[1] + o[3] + slack;
     let best = null;
-    let size = 0;
+    let most = 0;
     for (const el of D.body?.querySelectorAll("*") ?? []) {
       const r = rectOf(el);
-      if (r[2] * r[3] > size && holds([x, y, w, h], r)) [best, size] = [el, r[2] * r[3]];
+      const wide = Math.min(x + w, r[0] + r[2]) - Math.max(x, r[0]);
+      const high = Math.min(y + h, r[1] + r[3]) - Math.max(y, r[1]);
+      const both = Math.max(0, wide) * Math.max(0, high);
+      const share = both / (w * h + r[2] * r[3] - both);
+      if (share > most) [best, most] = [el, share];
     }
-    if (best) return best;
-    let el = at(x + w / 2, y + h / 2);
-    while (el.parentElement && !holds(rectOf(el), [x, y, w, h])) el = el.parentElement;
-    return el;
+    return best ?? at(x + w / 2, y + h / 2);
   };
 
   // The elements with a comment, by its number.
