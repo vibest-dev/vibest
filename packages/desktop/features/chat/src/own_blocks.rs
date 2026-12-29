@@ -262,4 +262,18 @@ mod tests {
             ])
         );
     }
+
+    #[test]
+    fn indented_fence_starts_at_its_line_so_markdown_strips_the_indent() {
+        let raw = "Try this:\n  ```rs\n  let x = 1;\n  ```";
+        let fence = "  ```rs\n  let x = 1;\n  ```";
+        assert_eq!(
+            parse(raw),
+            Some(vec![Segment::Plain("Try this:"), Segment::Fence(fence)])
+        );
+        assert_eq!(
+            rune_kit::markdown::parse(fence),
+            vec![rune_kit::markdown::Block::Code("let x = 1;".into())]
+        );
+    }
 }
