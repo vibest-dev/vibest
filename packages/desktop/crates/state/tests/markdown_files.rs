@@ -68,7 +68,11 @@ fn paths_resolve_relative_to_document_and_project_and_stay_within_roots() {
     let roots = ["/work", "/home/me/.vibest/projects/prj_1"];
     assert_eq!(
         resolve_in(Some("/work/docs"), &roots, "img.png"),
-        ["/work/docs/img.png"]
+        [
+            "/work/docs/img.png",
+            "/work/img.png",
+            "/home/me/.vibest/projects/prj_1/img.png",
+        ]
     );
     assert_eq!(
         resolve_in(Some("/work/docs"), &roots, "../logo.svg"),
