@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { COMMIT, MB, REPOSITORY, repoStack, ssh, twoMachines } from "@vibest/cli/fakes/machines-fakes"
+import { COMMIT, MB, type Net, REPOSITORY, repoStack, ssh, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
@@ -167,6 +167,50 @@ describe("error texts for computers and sessions", () => {
       if (Predicate.isTagged(blankLink, "EnvironmentUnavailable")) {
         assert.strictEqual(blankLink.message, `still connecting to ${blankId}`)
         assert.strictEqual(blankLink.action, `Run it again once vibest environment ls shows ${blankId} as connected.`)
+      }
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("a call that breaks while under way keeps the write-effect line with the computer name", () =>
+    Effect.gen(function* () {
+      const cutOnce = { net: undefined as Net | undefined, done: false }
+
+      const { net, a, b, asEntry } = yield* twoMachines({
+        b: {
+          sessionStore: (store) => ({
+            ...store,
+            insertSession: (...args) =>
+              store
+                .insertSession(...args)
+                .pipe(
+                  Effect.tap(() =>
+                    cutOnce.done || cutOnce.net === undefined
+                      ? Effect.void
+                      : Effect.sync(() => (cutOnce.done = true)).pipe(Effect.andThen(cutOnce.net.cutAll("b-host"))),
+                  ),
+                ),
+          }),
+        },
+      })
+
+      cutOnce.net = net
+
+      const lost = yield* Effect.flip(
+        asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", environmentId: b.id, prompt: "x", callerEnv: {} },
+          }),
+        ),
+      )
+
+      assert.isTrue(cutOnce.done)
+      assert.isTrue(Predicate.isTagged(lost, "EnvironmentUnavailable"))
+
+      if (Predicate.isTagged(lost, "EnvironmentUnavailable")) {
+        assert.strictEqual(
+          lost.action,
+          `The call may already have reached ${MB}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
+        )
       }
     }).pipe(Effect.scoped, Effect.provide(services)),
   )

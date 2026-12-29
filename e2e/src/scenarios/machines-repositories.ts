@@ -76,7 +76,7 @@ const checks: ReadonlyArray<Check> = [
         const a = await twoRepositories(w)
         s = await setup(w, { aProject: a.combo })
         await s.okA(["environment", "add", "mb", "b-host"])
-        await s.refusedByB("mlack", `has no checkout of ${ADMIN} beside the project's other repositories`)
+        await s.refusedByB("mlack", `has no checkout of ${ADMIN}`, "vibest project add")
 
         const work = path.join(s.b, "work")
         await fs.mkdir(work)
@@ -416,13 +416,7 @@ const checks: ReadonlyArray<Check> = [
         expect(added.code === 0, `B: vibest project add in ${second}: ${added.stderr}${added.stdout}`)
         const secondId = (JSON.parse(added.stdout) as { projectId: string }).projectId
         await s.okA(["environment", "add", "mb", "b-host"])
-        await s.refusedByB(
-          "mtwo",
-          "has several projects for",
-          `${secondId} (`,
-          "shop-two)",
-          "Pass --project <id>, then run it again; no session was started.",
-        )
+        await s.refusedByB("mtwo", "has several projects for", `${secondId} (`, "shop-two)", "pass --project")
 
         const chosen = JSON.parse(
           await w.okViaEntry(

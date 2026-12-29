@@ -65,7 +65,7 @@ export const connectedAction = (environment: string) =>
   `Run it again once vibest environment ls shows ${environment} as connected.`
 
 export const inFlightAction = (environment: string) =>
-  `The call may already have reached ${environment}; check its effect there before retrying a write.`
+  `The call may already have reached ${environment}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`
 
 export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>()(
   "EnvironmentUnavailable",

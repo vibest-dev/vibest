@@ -99,7 +99,7 @@ for 10 minutes of disuse and requests an immediate reconnect.
 
 `vibest run --environment <environment> -- <prompt>` from a project of several repositories (a folder of git repositories) starts the session in B's
 one project that holds exactly those repositories, in one worktree with A's folder names, each repository detached at
-A's commit. B lacking one of the repositories refuses naming it; B lacking a commit
+A's commit. B lacking one of the repositories refuses naming it and `vibest project add`; B lacking a commit
 refuses naming the checkout and the commit; several such projects on B are listed and refused; nothing is started on
 B for a refused run, and A handles the refusal as in M17. A reads the folder at each run, so a repository cloned beside a running project is included. Folder
 names that would collide on B's file system are refused. A single-repository project runs as in M1, at A's commit

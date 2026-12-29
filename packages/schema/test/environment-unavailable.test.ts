@@ -39,7 +39,7 @@ describe("EnvironmentUnavailable", () => {
     assert.notInclude(connected.action, "nothing was sent")
     assert.strictEqual(
       connected.action,
-      `The call may already have reached ${environmentId}; check its effect there before retrying a write.`,
+      `The call may already have reached ${environmentId}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
     )
 
     for (const status of ["connecting", "unreachable"] as const) {

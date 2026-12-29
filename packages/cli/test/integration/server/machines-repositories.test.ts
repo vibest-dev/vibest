@@ -123,7 +123,7 @@ describe("Inbound.run for a project of several repositories", () => {
 
         assert.include(
           lacking.refused,
-          "has no checkout of https://example.com/o/z beside the project's other repositories",
+          "has no checkout of https://example.com/o/z: clone it there beside the project's other repositories and run vibest project add in that folder",
         )
         assert.strictEqual(lacking.action, "")
 
@@ -136,9 +136,9 @@ describe("Inbound.run for a project of several repositories", () => {
         const several = yield* syncWanted(wanted)
         assert.include(
           several.refused,
-          `several projects for ${y}, ${x}: ${first.id} (${first.dir}), ${second.id} (${second.dir})`,
+          `several projects for ${y}, ${x}: ${first.id} (${first.dir}), ${second.id} (${second.dir}); pass --project <id> to choose one`,
         )
-        assert.strictEqual(several.action, "Pass --project <id>, then run it again; no session was started.")
+        assert.strictEqual(several.action, "")
         assert.isUndefined((yield* syncWanted(wanted, second.id.slice(0, 20))).refused)
         assert.strictEqual(b.runs.at(-1)!.root, second.dir)
 
@@ -231,8 +231,8 @@ describe("Inbound.run for a project of several repositories", () => {
         const ambiguous = yield* parentProject(both, ["https://host/o/y"])
         const several = yield* ambiguous.synced
         assert.include(several.refused, `several projects for ${x}: ${own.id} (${plain}), `)
-        assert.include(several.refused, `(${ambiguous.parent})`)
-        assert.strictEqual(several.action, "Pass --project <id>, then run it again; no session was started.")
+        assert.include(several.refused, `(${ambiguous.parent}); pass --project <id> to choose one`)
+        assert.strictEqual(several.action, "")
         assert.lengthOf(both.runs, 0)
 
         const b = yield* inboundOn

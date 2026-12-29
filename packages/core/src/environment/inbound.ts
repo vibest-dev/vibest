@@ -161,7 +161,7 @@ const make = Effect.gen(function* () {
             action: `Run vibest project clone ${shellQuote(lacking[0]!.repository)} --environment ${shellQuote(who)}, then run it again; no session was started.`,
           })
         : new NoProject({
-            message: `${who} has no checkout of ${repositoriesNamed(lacking)} beside the project's other repositories`,
+            message: `${who} has no checkout of ${repositoriesNamed(lacking)}: clone ${lacking.length === 1 ? "it" : "them"} there beside the project's other repositories and run vibest project add in that folder`,
           })
 
     const pairedIn = (own: ReadonlyArray<Checkout>) => {
@@ -230,8 +230,7 @@ const make = Effect.gen(function* () {
 
     if (legacy !== undefined && candidates.length > 1)
       return yield* new NoProject({
-        message: `${who} has several projects for ${legacy.repository}: ${shown(candidates)}`,
-        action: "Pass --project <id>, then run it again; no session was started.",
+        message: `${who} has several projects for ${legacy.repository}: ${shown(candidates)}; pass --project <id> to choose one`,
       })
     const found = holding(candidates)
 
@@ -247,8 +246,7 @@ const make = Effect.gen(function* () {
 
     if (found.length > 1)
       return yield* new NoProject({
-        message: `${who} has several projects for ${repositoriesNamed(wanted)}: ${shown(found)}`,
-        action: "Pass --project <id>, then run it again; no session was started.",
+        message: `${who} has several projects for ${repositoriesNamed(wanted)}: ${shown(found)}; pass --project <id> to choose one`,
       })
     const target = found[0]!
 
