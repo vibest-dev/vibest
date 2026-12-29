@@ -1,5 +1,4 @@
 import {
-  type Diff,
   diffOf,
   diffRows,
   type FileGroup,
@@ -10,11 +9,21 @@ import {
   nextTarget,
   type RepositoryBranches,
   repositoryOptions,
+  type Selection,
   shownBranch,
   shownLines,
   type Target,
 } from "@vibest/state/changes"
-import { type Comment, type FileDiff, lineLabel, reviewed, reviewKey } from "@vibest/state/comments"
+import {
+  type Comment,
+  diffVersions,
+  type FileDiff,
+  lineLabel,
+  newFileVersion,
+  reviewed,
+  reviewKey,
+  type Seen,
+} from "@vibest/state/comments"
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
@@ -28,6 +37,7 @@ import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } f
 import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
 import { git, READ, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
+import { LATE_MS } from "../../shared/page-turn.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
@@ -36,11 +46,20 @@ import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import { Commenting } from "./commenting.ts"
+import { Commenting, seenIn } from "./commenting.ts"
 import type { CommentsUi } from "./comments-view.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
-import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile, rowLines } from "./rows.ts"
+import {
+  type ChangeRow,
+  changeRowKey,
+  changeRows,
+  type DiffPage,
+  type FileRow,
+  keptFile,
+  type RowText,
+  rowText,
+} from "./rows.ts"
 import { sendRefusal } from "./send-comments.ts"
 import { changesView } from "./view.ts"
 
@@ -50,6 +69,16 @@ const TICK_MS = 1000
 const WATCH_MS = 2000
 const PULL_MS = 60_000
 const MESSAGE_ROWS = 8
+
+const PATCH = [
+  "--no-ext-diff",
+  "--no-textconv",
+  "--no-color",
+  "--full-index",
+  "--no-renames",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+]
 
 interface Watched {
   readonly path: string
@@ -75,6 +104,8 @@ interface Asked {
   pull: BranchPull | null
 }
 
+const selection = ({ kind, file }: FileRow): Selection => ({ group: kind, path: file.path })
+
 export default class Changes extends View {
   cx: AsyncContext
   feed: SharedVibestState
@@ -91,7 +122,8 @@ export default class Changes extends View {
   writing = false
   open: FileRow | null = null
   base: string | null = null
-  diff: Diff = diffOf([])
+  page: DiffPage | null = null
+  late = false
   commenting: Commenting
   folded = new Set<GroupKind>()
   loading = false
@@ -165,7 +197,7 @@ export default class Changes extends View {
     this.commenting.show(null)
     this.setGroups([])
     this.open = null
-    this.setLines([])
+    this.show(null)
     this.loading = false
     this.error = null
     this.refused = null
@@ -227,23 +259,32 @@ export default class Changes extends View {
             : "0",
         ])
 
+        const groups = fileGroups(
+          staged,
+          unstaged,
+          commits === null || base === null ? null : { count: commits.count, base, files: committed },
+        )
+
+        const shown = { key: branch.key, ...where, commits: commits?.range ?? null, unpushed: unpushed.trim() !== "0" }
+
+        const judged = seenIn(reviewKey(place.environmentId, lists, branch.key)).filter(
+          ({ file }) => working || file.group === "commits",
+        )
+
+        const now = await this.versions(shown, groups, judged)
+
         if (this.target !== target) return
 
         this.lists = lists
-        this.shown = { key: branch.key, ...where, commits: commits?.range ?? null, unpushed: unpushed.trim() !== "0" }
+        this.shown = shown
         this.commenting.show(this.reviewKey())
-        this.setGroups(
-          fileGroups(
-            staged,
-            unstaged,
-            commits === null || base === null ? null : { count: commits.count, base, files: committed },
-          ),
-        )
+        this.commenting.followSeen(judged, now)
+        this.setGroups(groups)
         this.base = base
         this.findPull()
         this.open = keptFile(this.groups, this.open)
 
-        if (this.open === null) this.setLines([])
+        if (this.open === null) this.show(null)
         else await this.load(this.open, target)
 
         this.error = null
@@ -272,27 +313,52 @@ export default class Changes extends View {
     return count > 0 ? { count, range: [base, tip] } : null
   }
 
-  against(group: GroupKind): readonly string[] {
-    if (group === "staged") return ["--cached"]
+  readDiff({ path, on, commits }: Shown, group: GroupKind, files: readonly string[]): Promise<string> {
+    const byGroup: Readonly<Record<GroupKind, readonly string[]>> = {
+      staged: ["--cached"],
+      unstaged: [],
+      commits: commits ?? [],
+    }
 
-    return group === "commits" ? (this.shown?.commits ?? []) : []
+    return git(path, on, ["-c", "core.quotepath=false", "diff", ...byGroup[group], ...PATCH, "--", ...files])
   }
 
-  readLines({ path, on }: Shown, row: FileRow): Promise<string[]> {
-    return rowLines(
-      row,
-      () => readTextFile(`${path}/${row.file.path}`, { on }),
-      () =>
-        git(path, on, [
-          "diff",
-          ...this.against(row.kind),
-          "--no-ext-diff",
-          "--no-textconv",
-          "--no-color",
-          "--",
-          row.file.path,
-        ]),
-    )
+  readText(shown: Shown, row: FileRow): Promise<RowText> {
+    const { path, on } = shown
+
+    return rowText(row, {
+      file: () => readTextFile(`${path}/${row.file.path}`, { on }),
+      hash: () => git(path, on, ["hash-object", "--", row.file.path]),
+      diff: () => this.readDiff(shown, row.kind, [row.file.path]),
+    })
+  }
+
+  async versions(shown: Shown, groups: readonly FileGroup[], seen: readonly Seen[]): Promise<Seen[]> {
+    const paths = new Set(seen.map(({ file }) => file.path))
+
+    const read = groups.map(async ({ kind, files }) => {
+      const asked = files.filter((file) => paths.has(file.path))
+      const fresh = asked.filter((file) => file.fresh).map((file) => file.path)
+      const changed = asked.filter((file) => !file.fresh).map((file) => file.path)
+
+      const [hashes, diff] = await Promise.all([
+        fresh.length === 0 ? "" : git(shown.path, shown.on, ["hash-object", "--", ...fresh]),
+        changed.length === 0 ? "" : this.readDiff(shown, kind, changed),
+      ])
+
+      const lines = hashes.split("\n")
+
+      return [
+        ...fresh.flatMap((path, i) => {
+          const hash = lines[i]?.trim() ?? ""
+
+          return hash === "" ? [] : [{ file: { group: kind, path }, version: newFileVersion(hash) }]
+        }),
+        ...diffVersions(diff, kind, changed),
+      ]
+    })
+
+    return (await Promise.all(read)).flat()
   }
 
   fileDiffs(shown: Shown, path: string): Promise<FileDiff[]> {
@@ -300,19 +366,19 @@ export default class Changes extends View {
       files.filter((file) => file.path === path).map((file) => ({ kind, file })),
     )
 
-    return Promise.all(rows.map(async (row) => ({ group: row.kind, lines: await this.readLines(shown, row) })))
+    return Promise.all(rows.map(async (row) => ({ group: row.kind, lines: (await this.readText(shown, row)).lines })))
   }
 
   async load(open: FileRow, target: Target): Promise<void> {
     if (this.shown === null) return
 
-    const lines = await this.readLines(this.shown, open).catch((error) => {
-      if (open.file.fresh) return shownLines(newFileLines(null))
+    const text = await this.readText(this.shown, open).catch((error): RowText => {
+      if (open.file.fresh) return { lines: shownLines(newFileLines(null)), version: null }
 
       throw error
     })
 
-    if (this.target === target && this.open === open) this.setLines(lines)
+    if (this.target === target && this.open === open) this.show(open, text)
   }
 
   watch(path: string, on: string | null): void {
@@ -343,9 +409,19 @@ export default class Changes extends View {
     this.watched = null
   }
 
-  setLines(lines: readonly string[]): void {
-    this.commenting.look(this.open && { file: { group: this.open.kind, path: this.open.file.path }, lines })
-    this.diff = diffOf(diffRows(lines))
+  show(row: FileRow | null, { lines, version }: RowText = { lines: [], version: null }): void {
+    this.late = false
+    this.page = row && { row, diff: diffOf(diffRows(lines)), version }
+    this.commenting.look(row && { file: selection(row), lines })
+  }
+
+  toggleSeen(cx: Context): void {
+    const { page } = this
+
+    if (page === null || page.version === null) return
+
+    this.commenting.toggleSeen(selection(page.row), page.version)
+    cx.notify()
   }
 
   loadOwners(place: Place): void {
@@ -392,11 +468,16 @@ export default class Changes extends View {
     if (target === null || (this.open !== null && changeRowKey(this.open) === changeRowKey(open))) return
 
     this.open = open
-    this.setLines([])
+    this.cx.timer.after(LATE_MS, (later) => {
+      if (this.open !== open || this.page?.row === open) return
+
+      this.late = true
+      later.notify()
+    })
     this.cx.spawn(async (task) => {
       await this.load(open, target).catch(() => {
         if (this.target === target && this.open === open)
-          this.setLines(["Cannot preview this diff (too large or unreadable)"])
+          this.show(open, { lines: ["Cannot preview this diff (too large or unreadable)"], version: null })
       })
       task.notify()
     })
@@ -686,7 +767,10 @@ export default class Changes extends View {
       rowList: this.rowList,
       noBase: this.shown !== null && this.base === null,
       open: this.open,
-      diff: this.diff,
+      page: this.page,
+      late: this.late,
+      isSeen: (row) => this.commenting.isSeen(selection(row)),
+      toggleSeen: (cx) => this.toggleSeen(cx),
       lines: {
         ...this.commenting.marks(),
         press: (index, cx) => {

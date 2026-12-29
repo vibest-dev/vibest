@@ -123,6 +123,7 @@ export const agentDetail = (
   draft: QuestionAnswer | undefined,
   isClosed: boolean,
   status: Read["status"],
+  isBeside: boolean,
   bodies: ShownBodies,
   inputs: Inputs,
   answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
@@ -298,17 +299,18 @@ export const agentDetail = (
     )
   else if (status === "loading") dock.child(small("Reading the request…"))
 
-  actions.child(
-    actionPill(
-      t,
-      "attention-answer-open-" + key,
-      "Open session",
-      "Open session",
-      false,
-      !group || !agent.address,
-      (cx) => openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx),
-    ),
-  )
+  if (!isBeside)
+    actions.child(
+      actionPill(
+        t,
+        "attention-answer-open-" + key,
+        "Open session",
+        "Open session",
+        false,
+        !group || !agent.address,
+        (cx) => openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx),
+      ),
+    )
 
   return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
     .p(CARD_INSET_X * 2)

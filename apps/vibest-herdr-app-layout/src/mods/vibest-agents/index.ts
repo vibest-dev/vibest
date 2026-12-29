@@ -1,3 +1,4 @@
+import { isNarrowed } from "@vibest/state/issues"
 import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
@@ -154,8 +155,10 @@ export default class Agents extends View {
 
     if (!showing) this.issues.marked = null
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
-    const flipped = query ? this.issues.searchFolds : new Set(folds)
-    const issueFilter = { query, flipped, view: panel.issuesView, statuses: this.issues.statuses }
+    const { statuses } = this.issues
+    const narrowed = this.tab === "issues" && isNarrowed({ query, statuses })
+    const flipped = narrowed ? this.issues.searchFolds : new Set(folds)
+    const issueFilter = { query, flipped, view: panel.issuesView, statuses }
 
     const agents =
       this.tab === "agents"
@@ -233,7 +236,7 @@ export default class Agents extends View {
       toggleGroup: (status, cx) => {
         if (!flipped.delete(status)) flipped.add(status)
 
-        if (!query) updatePanel({ flipped: [...flipped] })
+        if (!narrowed) updatePanel({ flipped: [...flipped] })
 
         cx.notify()
       },

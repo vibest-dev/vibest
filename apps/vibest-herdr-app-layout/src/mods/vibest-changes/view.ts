@@ -1,5 +1,5 @@
 import type { ChangedFile } from "@vibest/state/changed-files"
-import type { BranchOption, Diff, GroupKind } from "@vibest/state/changes"
+import type { BranchOption, GroupKind } from "@vibest/state/changes"
 import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, type TextareaState, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
@@ -10,6 +10,7 @@ import { button, oneLine, readable } from "../../shared/controls.ts"
 import { type DiffLines, diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
+import { untilTurned } from "../../shared/page-turn.ts"
 import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -23,7 +24,7 @@ import {
 } from "../../shared/tokens.ts"
 import { type CommentsUi, commentsView, hasComments, textBox } from "./comments-view.ts"
 import { LIST_MIN_W } from "./list-room.ts"
-import type { ChangeRow, FileRow, GroupRow } from "./rows.ts"
+import type { ChangeRow, DiffPage, FileRow, GroupRow } from "./rows.ts"
 
 const HEADER_H = 36
 const BRANCH_SHRINK = 1000
@@ -42,7 +43,10 @@ export interface ChangesUi {
   readonly folded: ReadonlySet<GroupKind>
   readonly noBase: boolean
   readonly open: FileRow | null
-  readonly diff: Diff
+  readonly page: DiffPage | null
+  readonly late: boolean
+  readonly isSeen: (row: FileRow) => boolean
+  readonly toggleSeen: (cx: Context) => void
   readonly lines: DiffLines
   readonly comments: CommentsUi
   readonly listShown: boolean
@@ -87,25 +91,35 @@ const branchLabel = (t: Theme, option: BranchOption): Element =>
 const picker = (t: Theme, ui: ChangesUi): Element => {
   const shown = ui.shown
 
-  const trigger = button("changes-branch", "Choose branch or worktree")
-    .h(HIT_BOX)
-    .min_w(0)
-    .px(CONTROL_INSET_X)
-    .gap(INLINE_GAP_TIGHT)
-    .items_center()
+  const named = (el: Element): Element =>
+    el
+      .h(HIT_BOX)
+      .min_w(0)
+      .px(CONTROL_INSET_X)
+      .gap(INLINE_GAP_TIGHT)
+      .items_center()
+      .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
+      .child(
+        oneLine(shown === null ? "Branch" : (shown.title ?? shown.name))
+          .text_size(BODY)
+          .font_medium(),
+      )
+      .when(shown?.title != null, (row) =>
+        row.child(oneLine(shown!.name).flex_shrink(BRANCH_SHRINK).text_size(META).text_color(t.dim)),
+      )
+
+  if (shown !== null && shown.ref === null && ui.options.length === 1)
+    return named(
+      h_flex()
+        .id("changes-branch")
+        .accessibility_label(shown.title ?? shown.name),
+    )
+
+  const trigger = named(button("changes-branch", "Choose branch or worktree"))
     .rounded(RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
-    .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
-    .child(
-      oneLine(shown === null ? "Branch" : (shown.title ?? shown.name))
-        .text_size(BODY)
-        .font_medium(),
-    )
-    .when(shown?.title != null, (el) =>
-      el.child(oneLine(shown!.name).flex_shrink(BRANCH_SHRINK).text_size(META).text_color(t.dim)),
-    )
     .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.dim))
 
   const list = v_flex()
@@ -200,18 +214,23 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
   )
 }
 
-const fileRow = (t: Theme, { kind, file: f }: FileRow): Element => {
+const fileRow = (t: Theme, { kind, file: f }: FileRow, isSeen: boolean): Element => {
   const row = listRow(`change-${kind}-${f.path}`, controlName("Show diff for", f.path))
     .tooltip(f.path)
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
 
-  return fileLine(t, row, f.path, f.add, f.del)
+  const seen = isSeen ? svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.muted) : null
+
+  return fileLine(t, row, f.path, f.add, f.del, seen)
 }
 
 const statusName = { A: "Added", M: "Modified", D: "Deleted", U: "Unmerged" } as const
 
-const fileHeader = (t: Theme, file: ChangedFile): Element =>
-  h_flex()
+const fileHeader = (t: Theme, ui: ChangesUi, { row, version }: DiffPage): Element => {
+  const { file } = row
+  const isSeen = ui.isSeen(row)
+
+  return h_flex()
     .h(FILE_ROW_H)
     .flex_none()
     .px(PANEL_INSET + CONTROL_INSET_X)
@@ -222,7 +241,15 @@ const fileHeader = (t: Theme, file: ChangedFile): Element =>
     .text_size(META)
     .tooltip(file.path)
     .child(div().flex_none().text_color(statusColor(t, file.status)).child(statusName[file.status]))
-    .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
+    .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
+    .when(version !== null, (el) =>
+      el.child(
+        iconButton(t, "changes-seen", "circle-check", "Seen", ui.toggleSeen, { on: isSeen })
+          .selected(isSeen)
+          .tooltip("Seen"),
+      ),
+    )
+}
 
 const fileList = (t: Theme, ui: ChangesUi): Element =>
   v_flex()
@@ -234,7 +261,7 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
         label: "Changed files",
         rows: ui.rows,
         height: FILE_ROW_H,
-        draw: (row) => ("group" in row ? groupHeader(t, ui, row) : fileRow(t, row)),
+        draw: (row) => ("group" in row ? groupHeader(t, ui, row) : fileRow(t, row, ui.isSeen(row))),
         isOpen: (row) => "file" in row && ui.open?.kind === row.kind && ui.open.file.path === row.file.path,
         activate: (row, cx) => ("group" in row ? ui.toggleGroup(row.group.kind, cx) : ui.pickFile(row, cx)),
       }),
@@ -244,13 +271,26 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
     )
 
 const openDiff = (t: Theme, ui: ChangesUi): Element => {
-  const file = ui.open?.file
+  const body = v_flex().size_full().min_w(0)
+  const { page } = ui
 
-  return v_flex()
-    .size_full()
-    .min_w(0)
-    .when(file !== undefined, (el) => el.child(fileHeader(t, file!)))
-    .child(diffView(t, `changes-diff-${ui.open?.kind}-${file?.path}`, ui.diff, ui.lines))
+  if (page === null) {
+    if (ui.open === null || !ui.late) return body
+
+    return body.child(
+      readable("diff-hint", "Loading this diff…")
+        .px(PANEL_INSET + INLINE_GAP)
+        .py(10)
+        .text_size(META)
+        .text_color(t.dim),
+    )
+  }
+
+  return body
+    .child(fileHeader(t, ui, page))
+    .child(
+      untilTurned(diffView(t, `changes-diff-${page.row.kind}-${page.row.file.path}`, page.diff, ui.lines), ui.late),
+    )
 }
 
 const commitLabel = (ui: ChangesUi): string => {
