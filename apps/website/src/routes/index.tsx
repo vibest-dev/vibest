@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { Landing } from "../landing/Landing"
 
-const title = "Vibest: run projects, not sessions"
+const title = "Vibest. Run projects, not sessions."
 
 export const Route = createFileRoute("/")({
   head: () => ({

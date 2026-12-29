@@ -32,6 +32,8 @@ const ALLOWED: &[(&str, &str)] = &[
     ("features/terminal/src/rows.rs", "Color::srgb_u8"),
     // The person's own font of the terminal.
     ("features/terminal/src/metrics.rs", "TextStyle::new"),
+    ("features/terminal/src/metrics.rs", "TextStyle {"),
+    ("features/terminal/src/rows.rs", "TextStyle {"),
     // In place of a project's colour that cannot be read, which does not happen.
     ("features/sidebar/src/projects.rs", "Color::BLACK"),
 ];

@@ -5,6 +5,18 @@ Cloudflare. The documentation pages are the files of `docs/` in the repository r
 names, rendered at build time. A link in them to any other repository file goes to GitHub. Every page is prerendered, so
 no server renders anything.
 
+## Design tokens
+
+`src/tokens.css` is generated from `DESIGN.md` at the repository root:
+
+```sh
+pnpm --filter @vibest/ui design
+```
+
+It writes the colours (light and dark), radii, shadows, border widths and font names. Do not edit `src/tokens.css` by
+hand; `@vibest/ui`'s design test checks that it matches `DESIGN.md`. Headline sizes, layout spacing and the five coding
+agent colours for the V stay in `src/base.css`, `src/docs.css` and `src/landing/landing.css`.
+
 ## Develop
 
 ```sh
@@ -17,11 +29,12 @@ npx wrangler@4.177.0 dev                # in apps/website, after a build: the si
 
 ## Landing page
 
-`src/landing`. The five scenes show the shop of the picture on the first screen: its agents, issues and branches. The
-model names in `Scenes.tsx` change with new models.
+`src/landing`. The page is built around the V mark and a single example (speeding up a shop's checkout) that plays step
+by step. `src/landing/Install.tsx` holds the copyable command lines and the curl/npm/Bun switcher.
 
-The pictures are WebP files in `src/landing/media`. `public/card.jpg` is the exception: programs that show a link to the
-site ask for it by its address, and not all of them read WebP.
+The screenshots are WebP files in `src/landing/media` (`herdr-app-{light,dark}.webp`, `herdr-agents-{light,dark}.webp`,
+`desktop-{light,dark}.webp`). `public/card.jpg` is the exception: programs that show a link to the site ask for it by
+its address, and not all of them read WebP.
 
 ## Cloudflare
 

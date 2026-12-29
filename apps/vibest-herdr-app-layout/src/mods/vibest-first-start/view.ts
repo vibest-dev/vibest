@@ -19,7 +19,9 @@ import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { thisComputer } from "../../shared/this-computer.ts"
 import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
-import { INSTALL_LINE, UPGRADE_LINE } from "./install-line.ts"
+import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
+import { updateTitle } from "../../shared/vibest-update.ts"
+import { INSTALL_LINE } from "./install-line.ts"
 import type { Folder, Offered } from "./start.ts"
 
 const BUTTON_HEIGHT = 32
@@ -56,6 +58,7 @@ export interface PageShown {
   readonly harnesses: HarnessesShown
   readonly chooseFolder: Click
   readonly fix: (harness: VibestHarness, cx: Context) => void
+  readonly openUpdate: Click
 }
 
 export interface PopupShown extends PageShown {
@@ -193,11 +196,14 @@ const pageContent = (t: Theme, shown: PageShown): Element[] => {
 
   if (page === "vibest-old")
     return [
-      ...words(t, `Vibest on ${thisComputer()} is too old`, "Update it, then the layout connects by itself."),
-      div().mt(INLINE_GAP).child(lineCard(t, UPGRADE_LINE)),
+      ...words(t, updateTitle(thisComputer()), "Update it, then the layout connects by itself."),
       div()
         .mt(INLINE_GAP)
-        .child(copyButton(t, program, UPGRADE_LINE)),
+        .child(bigButton(t, "vibest-open-update", "Update", true, false, shown.openUpdate)),
+      div().mt(INLINE_GAP).child(lineCard(t, UPGRADE_COMMAND)),
+      div()
+        .mt(INLINE_GAP)
+        .child(copyButton(t, program, UPGRADE_COMMAND)),
     ]
 
   return []
