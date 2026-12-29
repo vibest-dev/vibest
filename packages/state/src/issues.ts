@@ -1,7 +1,9 @@
-import { githubPull } from "./github-pull.ts"
+import { githubPull, type PullState } from "./github-pull.ts"
 import { artifactRelPath } from "./panel-data.ts"
+import { fileName } from "./panel-file.ts"
 import type { IssuesView, PanelState } from "./panel-state.ts"
-import { isClosedIssue, ISSUE_ORDER, type VibestIssue, type VibestIssueStatus } from "./project-focus.ts"
+import { isClosedIssue, ISSUE_ORDER, type VibestIssue, type VibestIssueStatus, waitsForYou } from "./project-focus.ts"
+import type { PullRow } from "./pulls.ts"
 import {
   loudest,
   sessionKey,
@@ -45,12 +47,146 @@ export interface IssueGroup {
   readonly rows: readonly IssueRow[]
 }
 
-export type PastSession = Pick<VibestSession["session"], "title" | "state">
+export type PastSession = Pick<VibestSession["session"], "title" | "state"> & {
+  readonly harness?: string
+  readonly activeAt?: number
+}
 
 export interface IssueLinks {
   readonly live: ReadonlyMap<string, VibestSession>
   readonly past: ReadonlyMap<string, PastSession | null>
   readonly headings: ReadonlyMap<string, string>
+  readonly pulls?: readonly PullRow[]
+}
+
+export interface IssuePull {
+  readonly url: string
+  readonly number: number
+  readonly known: PullRow | null
+}
+
+export const pullStateOf = (pull: IssuePull): PullState | null => pull.known?.state ?? null
+
+export const isOpenPull = (pull: IssuePull): boolean => {
+  const state = pullStateOf(pull)
+
+  return state === "open" || state === "draft"
+}
+
+export const hasPull = (issue: Pick<VibestIssue, "artifacts">): boolean =>
+  issue.artifacts.some((reference) => githubPull(reference) !== null)
+
+export const pullOf = (reference: string, pulls: readonly PullRow[]): IssuePull | null => {
+  const parsed = githubPull(reference)
+
+  if (parsed === null) return null
+
+  const number = Number(parsed.number)
+  const repo = parsed.repository.toLowerCase()
+  const known = pulls.find((row) => row.number === number && row.repository.toLowerCase() === repo) ?? null
+
+  return { url: reference, number, known }
+}
+
+export const issuePulls = (issue: Pick<VibestIssue, "artifacts">, pulls: readonly PullRow[]): IssuePull[] =>
+  issue.artifacts.flatMap((reference) => {
+    const pull = pullOf(reference, pulls)
+
+    return pull === null ? [] : [pull]
+  })
+
+export interface IssueFile {
+  readonly path: string
+  readonly title: string
+}
+
+export interface EndedAgent {
+  readonly environmentId: string
+  readonly sessionId: string
+  readonly title: string
+  readonly harness: string
+  readonly activeAt: number | null
+  readonly isArchived: boolean
+}
+
+export interface IssueParts {
+  readonly agents: readonly VibestSession[]
+  readonly ended: readonly EndedAgent[]
+  readonly files: readonly IssueFile[]
+  readonly pulls: readonly IssuePull[]
+  readonly links: readonly string[]
+}
+
+const agentRank = (status: VibestSession["status"]): number => {
+  if (waitsForYou(status)) return 0
+
+  if (status === "done") return 1
+
+  return status === "working" ? 2 : 3
+}
+
+export const issueParts = (issue: VibestIssue, links: IssueLinks): IssueParts => {
+  const pulls = links.pulls ?? []
+  const files: IssueFile[] = []
+  const linkedPulls: IssuePull[] = []
+  const externalLinks: string[] = []
+
+  for (const reference of issue.artifacts) {
+    const rel = artifactRelPath(reference)
+
+    if (rel !== null) {
+      const heading = links.headings.get(rel)
+      files.push({ path: rel, title: heading && heading !== "" ? heading : fileName(rel) })
+    } else {
+      const pull = pullOf(reference, pulls)
+
+      if (pull !== null) linkedPulls.push(pull)
+      else externalLinks.push(reference)
+    }
+  }
+
+  const agents: VibestSession[] = []
+  const ended: EndedAgent[] = []
+
+  for (const ref of issue.sessions) {
+    const key = sessionKey(ref)
+    const live = links.live.get(key)
+
+    if (live !== undefined) {
+      agents.push(live)
+      continue
+    }
+
+    const past = links.past.get(key)
+
+    if (past !== undefined && past !== null) {
+      ended.push({
+        environmentId: ref.environmentId,
+        sessionId: ref.sessionId,
+        title: past.title,
+        harness: past.harness ?? "",
+        activeAt: past.activeAt ?? null,
+        isArchived: past.state === "archived",
+      })
+    } else {
+      ended.push({
+        environmentId: ref.environmentId,
+        sessionId: ref.sessionId,
+        title: "",
+        harness: "",
+        activeAt: null,
+        isArchived: false,
+      })
+    }
+  }
+
+  agents.sort(
+    (a, b) =>
+      agentRank(shownStatus(a)) - agentRank(shownStatus(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0),
+  )
+  ended.sort((a, b) => (b.activeAt ?? -1) - (a.activeAt ?? -1))
+
+  return { agents, ended, files, pulls: linkedPulls, links: externalLinks }
 }
 
 export const artifactHeading = (text: string): string =>

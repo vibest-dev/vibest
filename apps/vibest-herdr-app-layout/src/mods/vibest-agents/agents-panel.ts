@@ -307,7 +307,6 @@ export const agentsBody = (
     .min_h(0)
     .p(PANEL_INSET)
     .gap(CARD_STACK_GAP)
-    .on_size_change((size, cx) => ui.resize(size.width, cx))
     .overflow_y_scrollbar()
     .when(cards.length === 0 && ui.earlier.length === 0, (el) =>
       el.child(

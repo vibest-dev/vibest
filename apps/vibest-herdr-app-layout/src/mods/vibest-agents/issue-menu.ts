@@ -10,9 +10,17 @@ import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
-import { BODY } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, MENU_PAD, MENU_ROW_H, RADIUS } from "../../shared/tokens.ts"
+import {
+  CONTROL_INSET_X,
+  HEADING_HEIGHT,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  MENU_PAD,
+  MENU_ROW_H,
+  RADIUS,
+} from "../../shared/tokens.ts"
 import type { IssueState } from "./issue-state.ts"
 import { statusIcon } from "./panel-parts.ts"
 
@@ -148,6 +156,26 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
       controlName("Change status for", `I-${issue.number}`),
       "Change status: " + issueLabel(issue.status),
     ).child(statusIcon(t, issue.status)),
+    () => statusMenu(t, state, issue),
+  )
+
+export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue) =>
+  clickPopover(
+    `page-${changeId(issue)}`,
+    state,
+    button("issue-page-status", controlName("Change status:", issueLabel(issue.status)))
+      .h(HEADING_HEIGHT)
+      .px(CONTROL_INSET_X)
+      .gap(INLINE_GAP_TIGHT)
+      .items_center()
+      .rounded_full()
+      .bg(t.hover)
+      .hover((el) => el.bg(hoverOnGround(t)))
+      .cursor_pointer()
+      .tooltip("Change status")
+      .child(statusIcon(t, issue.status, INLINE_ICON))
+      .child(div().text_size(META).font_medium().text_color(t.foreground).child(issueLabel(issue.status)))
+      .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.muted)),
     () => statusMenu(t, state, issue),
   )
 

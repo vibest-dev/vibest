@@ -34,6 +34,7 @@ import {
   SIDEBAR_PAD,
   SIDEBAR_RADIUS,
   SIDEBAR_ROW,
+  sidebarGroupFill,
   sidebarHover,
   sidebarRow,
   sidebarSelectedInk,
@@ -358,7 +359,7 @@ export class ProjectsView {
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
-      .when(!isLight(t), (el) => el.bg(t.hover))
+      .bg(sidebarGroupFill(t))
       .child(row)
   }
 
@@ -451,7 +452,7 @@ export class ProjectsView {
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
-      .when(!isLight(t), (el) => el.bg(t.hover))
+      .bg(sidebarGroupFill(t))
       .when(last, (el) =>
         el
           .pb(FRAME_END - FRAME_BORDER)

@@ -16,6 +16,8 @@ export const SIDEBAR_CARD_RADIUS = 12
 
 export const sidebarHover = (t: Theme): Color => (isLightBackground(t) ? `${t.background}ab` : t.hover)
 
+export const sidebarGroupFill = (t: Theme): Color => (isLightBackground(t) ? "#0000000b" : t.hover)
+
 export const sidebarSelectedFill = (t: Theme): Color => (isLightBackground(t) ? t.background : "#ffffff1f")
 
 export const sidebarSelectedInk = (t: Theme): Color => (isLightBackground(t) ? "#000000" : t.foreground)

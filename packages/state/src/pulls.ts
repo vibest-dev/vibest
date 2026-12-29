@@ -50,6 +50,7 @@ export interface PullRow {
   readonly number: number
   readonly title: string
   readonly state: PullState
+  readonly branch: string
   readonly additions: number
   readonly deletions: number
   readonly updatedAt: number
@@ -159,6 +160,7 @@ export const pullRows = (
       number: pull.number,
       title: pull.title,
       state: pullState(pull.state, pull.isDraft),
+      branch: pull.headRefName,
       additions: pull.additions,
       deletions: pull.deletions,
       updatedAt: Date.parse(pull.updatedAt),
