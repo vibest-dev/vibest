@@ -1,11 +1,18 @@
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
-import { ago, automationSections, type HubAutomation } from "@vibest/state/automations"
+import { ago, automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
 import { NO_PROJECT } from "@vibest/state/panel-data"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { lastActiveProjectTab } from "@vibest/state/project-tabs"
-import { environmentPlace, cannotWatch, isDisconnected, sessionKey, type VibestState } from "@vibest/state/vibest-model"
+import {
+  environmentPlace,
+  cannotWatch,
+  isDisconnected,
+  sessionKey,
+  type SessionRef,
+  type VibestState,
+} from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, notify, props, run, window } from "herdr"
@@ -118,6 +125,7 @@ export default class Hub extends View {
   selectedAutomation: string | null
   hovered: string | null
   opened: Set<string>
+  names: Map<string, string | null>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
@@ -136,6 +144,7 @@ export default class Hub extends View {
     this.selectedAutomation = null
     this.hovered = null
     this.opened = new Set()
+    this.names = new Map()
 
     if (checking()) return
 
@@ -175,6 +184,25 @@ export default class Hub extends View {
     if (this.panel && this.selection.selected === key) this.selection.selected = null
 
     asks.redraw()
+  }
+
+  nameOf(group: ProjectGroup | null, ref: SessionRef): string | null {
+    const running = runningName(group, ref)
+    const key = sessionKey(ref)
+
+    if (running !== null || checking() || this.names.has(key)) return running ?? this.names.get(key) ?? null
+
+    this.names.set(key, null)
+    this.cx.spawn(async (task) => {
+      const session = await linkedSession(ref).catch((): undefined => undefined)
+
+      if (!session) return
+
+      this.names.set(key, titleOf(session))
+      task.notify()
+    })
+
+    return null
   }
 
   step(step: AutomationStep, automation: HubAutomation, cx: Context): void {
@@ -861,6 +889,7 @@ export default class Hub extends View {
                   group: chosenGroup,
                   tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background),
                   busy: this.busy.has(autoKey(chosen!)),
+                  nameOf: (ref) => this.nameOf(chosenGroup, ref),
                   step: (step, cx) => this.step(step, chosen!, cx),
                   close: (cx) => {
                     this.selectedAutomation = null
