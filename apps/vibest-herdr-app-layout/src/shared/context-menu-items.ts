@@ -12,7 +12,6 @@ export interface ContextPlace extends EnvironmentPlace {
 }
 
 export type ContextMenuAction =
-  | { readonly kind: "open-new-menu"; readonly projectKey: string }
   | { readonly kind: "start-task"; readonly projectKey: string; readonly environmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
@@ -112,9 +111,9 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     {
       kind: "action",
       id: "project-new-session",
-      label: "New session…",
-      icon: "plus",
-      action: { kind: "open-new-menu", projectKey: group.key },
+      label: "Start with a task…",
+      icon: "square-pen",
+      action: { kind: "start-task", projectKey: group.key, environmentId: null },
     },
   ]
 

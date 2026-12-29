@@ -423,6 +423,7 @@ export const openProjectNewMenu = (
   group: ProjectGroup,
   defaultEnvironmentId?: string | null,
   at: MenuAnchor = "pointer",
+  agentsOnly = false,
 ): void => {
   const shown = projectPageKey() === null ? spaces().find((s) => s.active) : undefined
 
@@ -437,8 +438,24 @@ export const openProjectNewMenu = (
       label: fullName(group),
       places: startPlaces(group),
       environmentId: newWorkMember(group, shown, defaultEnvironmentId).environmentId,
+      agentsOnly,
     },
   })
+}
+
+export const startProjectTerminal = (cx: AsyncContext, group: ProjectGroup): void => {
+  const shown = projectPageKey() === null ? spaces().find((s) => s.active) : undefined
+  const member = newWorkMember(group, shown)
+  const place = startPlaces(group).find((each) => each.environmentId === member.environmentId)
+
+  if (place) requestNewTerminal(cx, group.key, place)
+}
+
+export const startProjectTask = (group: ProjectGroup, cx: Context): void => {
+  const shown = projectPageKey() === null ? spaces().find((s) => s.active) : undefined
+  const member = newWorkMember(group, shown)
+
+  openSessionOrStart(group, { session: null, environmentId: member.environmentId, fresh: true }, cx)
 }
 
 export const openSpaceNewMenu = (at: MenuAnchor = "pointer"): void => {

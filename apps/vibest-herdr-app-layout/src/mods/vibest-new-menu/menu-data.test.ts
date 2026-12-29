@@ -72,9 +72,15 @@ describe("menu-data", () => {
   })
 
   it("calculates exact height for all harnesses without scrolling and caps cleanly within 540px", () => {
-    expect(menuHeight(3, false)).toBe(197)
-    expect(menuHeight(6, true)).toBe(330)
-    expect(menuHeight(20, true)).toBe(540)
+    const full = { showTerminal: true, showHeading: true, showTask: true }
+
+    expect(menuHeight(3, { hasMachinePicker: false, ...full })).toBe(197)
+    expect(menuHeight(6, { hasMachinePicker: true, ...full })).toBe(330)
+    expect(menuHeight(20, { hasMachinePicker: true, ...full })).toBe(540)
+    expect(menuHeight(3, { hasMachinePicker: false, showTerminal: false, showHeading: false, showTask: false })).toBe(
+      104,
+    )
+    expect(menuHeight(3, { hasMachinePicker: true, showTerminal: false, showHeading: true, showTask: false })).toBe(171)
     expect(spaceMenuHeight(3, true)).toBe(257)
     expect(spaceMenuHeight(3, false)).toBe(197)
     expect(spaceMenuHeight(20, true)).toBe(540)

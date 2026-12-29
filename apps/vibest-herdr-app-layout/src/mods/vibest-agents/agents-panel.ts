@@ -1,4 +1,5 @@
 import type { AgentStatus } from "@vibest/schema/session"
+import { lastSpoke } from "@vibest/state/earlier"
 import { agentLine, type PanelAgent, projectOfflineEnvironments } from "@vibest/state/panel-data"
 import { type VibestIssue, failureLine, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -15,7 +16,7 @@ import { h_flex, v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import { offlineLine } from "../../shared/away-line.ts"
-import { card } from "../../shared/card.ts"
+import { actionPill, card, chevron } from "../../shared/card.ts"
 import { openAgentRowMenu } from "../../shared/context-menu.ts"
 import { sessionName } from "../../shared/control-name.ts"
 import { button, readable, readableLine, oneLine } from "../../shared/controls.ts"
@@ -34,12 +35,14 @@ import {
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   PANEL_INSET,
+  RADIUS,
   RADIUS_SMALL,
+  ROW_HEIGHT,
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
-import type { InspectorUi } from "./inspector-types.ts"
+import type { InspectorUi, ListedSession } from "./inspector-types.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
@@ -130,12 +133,13 @@ const agentCard = (
         .items_center()
         .child(agentIcon(s.session.harness))
         .child(
-          (s.address ? oneLine(s.session.title) : readableLine("agent-title", s.session.title, name))
+          (s.address ? oneLine(s.session.title).id(`${id}-title`) : readableLine(`${id}-title`, s.session.title, name))
             .flex_initial()
             .min_w(0)
             .text_size(BODY)
             .font_medium()
-            .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted),
+            .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted)
+            .tooltip(s.session.title),
         )
         .when(item.under > 0, (el) =>
           el.child(
@@ -154,7 +158,7 @@ const agentCard = (
         .when(!s.away, (el) => el.child(statusText(t, shownStatus(s))))
         .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
-    .when(why !== null, (el) => el.child(cardAttribute(t, why!)))
+    .when(why !== null, (el) => el.child(cardAttribute(t, why!).id(`${id}-failure`).tooltip(why!)))
     .when(placed, (el) =>
       el.child(
         h_flex()
@@ -166,7 +170,7 @@ const agentCard = (
           )
           .children(item.issues.slice(0, line.issues).map((issue) => issueTag(t, issue, name)))
           .when(more > 0, (row) => row.child(cardAttribute(t, `+${more}`).flex_none()))
-          .when(line.branch, (row) => row.child(cardAttribute(t, branch)))
+          .when(line.branch, (row) => row.child(cardAttribute(t, branch).id(`${id}-branch`).tooltip(branch)))
           .when(!s.local, (row) =>
             row.child(
               div()
@@ -181,6 +185,110 @@ const agentCard = (
                 .child(machine),
             ),
           ),
+      ),
+    )
+}
+
+const earlierCard = (
+  t: Theme,
+  session: ListedSession,
+  now: number,
+  state: VibestState,
+  group: ProjectGroup | undefined,
+  ui: InspectorUi,
+): Element => {
+  const id = `agent-${sessionKey(session)}`
+  const place = group?.members.find((m) => m.environmentId === session.environmentId)?.label
+  const title = session.title || session.sessionId
+  const name = sessionName(session, place)
+  const local = session.environmentId === state.localEnvironmentId
+  const machine = place ?? session.environmentId
+
+  return card(t, id, `Open agent ${name}`, () => ui.openEarlier(session), isLight(t) ? t.foreground : t.muted)
+    .text_color(t.muted)
+    .gap(CARD_PART_GAP)
+    .child(
+      h_flex()
+        .gap(INLINE_GAP)
+        .items_center()
+        .child(agentIcon(session.harness))
+        .child(
+          oneLine(title)
+            .id(`${id}-title`)
+            .flex_initial()
+            .min_w(0)
+            .text_size(BODY)
+            .font_medium()
+            .text_color(t.muted)
+            .tooltip(title),
+        )
+        .child(div().flex_1())
+        .child(readable("status", "Ended").flex_none().text_size(META).text_color(t.unknown))
+        .child(
+          div()
+            .flex_none()
+            .text_size(META)
+            .text_color(t.dim)
+            .child(relativeTime(lastSpoke(session), now)),
+        ),
+    )
+    .when(!local, (el) =>
+      el.child(
+        h_flex()
+          .gap(INLINE_GAP)
+          .items_center()
+          .child(
+            div()
+              .flex_initial()
+              .min_w(0)
+              .truncate()
+              .px(TAG_INSET_X)
+              .rounded(RADIUS_SMALL)
+              .bg(t.hover)
+              .text_size(META)
+              .child(machine),
+          ),
+      ),
+    )
+}
+
+const earlierSection = (
+  t: Theme,
+  state: VibestState,
+  now: number,
+  group: ProjectGroup | undefined,
+  ui: InspectorUi,
+): Element => {
+  const open = ui.earlierShown > 0
+  const shown = open ? ui.earlier.slice(0, ui.earlierShown) : []
+  const more = open && ui.earlier.length > ui.earlierShown
+
+  const heading = button("agents-earlier", `Earlier ${ui.earlier.length}`)
+    .w_full()
+    .h(ROW_HEIGHT)
+    .px(CARD_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => ui.toggleEarlier(cx))
+    .child(chevron(open).text_color(t.muted))
+    .child(div().text_size(META).font_medium().text_color(t.muted).child("Earlier"))
+    .child(div().text_size(META).text_color(t.dim).child(String(ui.earlier.length)))
+
+  if (!open) return heading
+
+  return v_flex()
+    .w_full()
+    .gap(CARD_STACK_GAP)
+    .child(heading)
+    .children(shown.map((session) => earlierCard(t, session, now, state, group, ui)))
+    .when(more, (el) =>
+      el.child(
+        h_flex().child(
+          actionPill(t, "agents-more", "Show more", "Show more", false, false, (cx) => ui.moreEarlier(cx)),
+        ),
       ),
     )
 }
@@ -205,7 +313,7 @@ export const agentsBody = (
     .gap(CARD_STACK_GAP)
     .on_size_change((size, cx) => ui.resize(size.width, cx))
     .overflow_y_scrollbar()
-    .when(cards.length === 0, (el) =>
+    .when(cards.length === 0 && ui.earlier.length === 0, (el) =>
       el.child(
         readable(
           "agents-empty",
@@ -216,6 +324,7 @@ export const agentsBody = (
       ),
     )
     .children(cards.map((item) => agentCard(t, item, now, group, ui)))
+    .when(ui.earlier.length > 0, (el) => el.child(earlierSection(t, state, now, group, ui)))
     .children(
       offline.map((m) =>
         div()
