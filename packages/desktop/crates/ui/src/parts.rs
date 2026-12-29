@@ -25,10 +25,10 @@ use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
     BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_HOVER_LIGHT,
-    PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
-    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
+    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT,
+    OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT,
+    SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
 
@@ -72,6 +72,16 @@ pub fn sidebar_selected(line: El, k: &Kit) -> El {
     }
 }
 
+/// The fill of an open project group: a low-opacity black over the sidebar in the light (#E9E9E9 on #F4F4F4), and the
+/// dark surface tint in the dark.
+pub fn sidebar_group_fill(k: &Kit) -> Color {
+    if k.dark {
+        k.ext::<Palette>().accent
+    } else {
+        Color::BLACK.alpha(OPACITY_SIDEBAR_GROUP_LIGHT)
+    }
+}
+
 /// Between two traffic lights.
 pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
 
@@ -90,16 +100,74 @@ pub fn pane(k: &Kit, contents: El) -> El {
         .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_ROUNDED))
 }
 
+/// A bar at the top of a pane or sheet, padded with `EDGE` at its sides for a button. When it starts at its own left
+/// edge (not past the sidebar toggle) with a bare icon or bare text instead, [`Bar::bare`] widens the left edge to
+/// match how far centring puts that item from the top.
+pub struct Bar {
+    row: El,
+    at_edge: bool,
+}
+
+impl Bar {
+    /// A bar at the top of a sheet, without window drag.
+    pub fn sheet() -> Self {
+        let row = row()
+            .w_full()
+            .h(SIZE_BAR)
+            .pt(BAR_PAD)
+            .px(EDGE)
+            .gap(INLINE_GAP_TIGHT)
+            .center_y();
+        Self { row, at_edge: true }
+    }
+
+    /// A bar at the top of a pane. It moves the window, and a double press on it zooms the window.
+    pub fn pane() -> Self {
+        Self {
+            row: Self::sheet().row.window_drag(),
+            at_edge: true,
+        }
+    }
+
+    /// Leaves room on the left for the traffic lights and the button that hides the sidebar.
+    pub fn beside_toggle(self, cx: &Cx<App>) -> Self {
+        Self {
+            row: self.row.pl(beside_toggle(cx)),
+            at_edge: false,
+        }
+    }
+
+    /// Widens the right side, such as to clear the button that hides the panel.
+    pub fn pr(self, pad: f32) -> Self {
+        Self {
+            row: self.row.pr(pad),
+            at_edge: self.at_edge,
+        }
+    }
+
+    /// Starts the bar without a button box: an item of `height` stands as far from the left as centring puts it from
+    /// the top, unless the bar already stands past the sidebar toggle.
+    pub fn bare(self, height: f32) -> El {
+        match self.at_edge {
+            true => self.row.pl(bar_lead(height)),
+            false => self.row,
+        }
+    }
+
+    /// Uses the bar with `EDGE` on the left, for one that starts with a button or tab box.
+    pub fn into_el(self) -> El {
+        self.row
+    }
+}
+
 /// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
 pub fn bar() -> El {
-    row()
-        .w_full()
-        .h(SIZE_BAR)
-        .pt(BAR_PAD)
-        .px(EDGE)
-        .gap(INLINE_GAP_TIGHT)
-        .center_y()
-        .window_drag()
+    Bar::pane().into_el()
+}
+
+/// Left inset of a bar that starts without a button box, matching how far centring puts `height` from the top.
+pub fn bar_lead(height: f32) -> f32 {
+    BAR_PAD + (SIZE_BAR - BAR_PAD - height) / 2.0
 }
 
 /// What a menu says in place of its rows, such as that they are being read. It is a row too, which does nothing: in a menu
@@ -521,4 +589,17 @@ pub fn pane_text(words: &str, tone: Color) -> El {
         .px(SPACING_4)
         .py(EDGE)
         .child(selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bar_lead;
+    use crate::style::{BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TEXT_SM};
+
+    #[test]
+    fn bar_lead_matches_vertical_centring() {
+        assert_eq!(bar_lead(BUTTON_ICON_XS_SIZE), EDGE);
+        assert_eq!(bar_lead(SIZE_TILE_SM), 11.0);
+        assert_eq!(bar_lead(TEXT_SM.line_height), 10.0);
+    }
 }

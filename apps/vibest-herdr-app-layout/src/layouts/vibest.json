@@ -207,14 +207,6 @@
                               "content": {
                                 "mod": "vibest-agents"
                               }
-                            },
-                            {
-                              "id": "attention",
-                              "type": "block",
-                              "content": {
-                                "mod": "vibest-hub",
-                                "props": { "panel": true }
-                              }
                             }
                           ]
                         }

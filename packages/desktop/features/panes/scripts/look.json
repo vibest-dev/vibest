@@ -22,6 +22,12 @@
       "key": "tab-menu-look"
     }
   ],
+  "frames": {
+    "3.1": [
+      "first(.elements[] | select(.key == \"peek-dialog\") | .rect) as $card | first(.elements[] | select(.key == \"-pi\" and (.path | contains(\"peek-dialog\"))) | .rect) | (.[0] - $card[0] - 11 | fabs) < 0.1 and (.[1] - $card[1] - 11 | fabs) < 0.1",
+      "first(.elements[] | select(.key == \"terminal-panel-h/cards-0\") | .rect) as $pane | first(.elements[] | select(.key == \"-pi\" and (.path | contains(\"panel-header-\"))) | .rect) | (.[0] - $pane[0] - 11 | fabs) < 0.1 and (.[1] - $pane[1] - 11 | fabs) < 0.1"
+    ]
+  },
   "expect": [
     "any(.elements[]; .key == \"peek-close\")",
     "any(.elements[]; .key == \"peek-stop\")",

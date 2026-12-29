@@ -48,10 +48,12 @@ const initial: PanelState = {
   mdSource: false,
 }
 
+const validActive = (item: PanelItem): PanelItem => (isPanelTab(item) || Object(item) === item ? item : "overview")
+
 export const projectPanel = (panels: Panels, key: string): PanelState => {
   const saved = panels[key]
 
-  return saved ? { ...initial, ...saved, open: openTabs(saved.open) } : initial
+  return saved ? { ...initial, ...saved, active: validActive(saved.active), open: openTabs(saved.open) } : initial
 }
 
 export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelState>) => ({
@@ -68,7 +70,7 @@ export const visibleFile = (state: PanelState): PanelFile | null => {
 }
 
 export const isInspectorTab = (item: PanelItem): item is InspectorTab =>
-  isPanelTab(item) && item !== "attention" && item !== "files" && item !== "changes" && item !== "prs"
+  isPanelTab(item) && item !== "files" && item !== "changes" && item !== "prs"
 
 export const panelChild = (active: PanelItem): string =>
   isInspectorTab(active) ? "agents" : isPanelTab(active) ? active : active.pull ? "prs" : "files"

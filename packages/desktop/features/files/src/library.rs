@@ -11,10 +11,13 @@ use vibest_client::library_page::LibraryPage;
 use vibest_client::preview::is_markdown;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Slot};
+use vibest_state::file_meta::relative_file_path;
 use vibest_state::library::{
     LibraryColumn, LibraryEntry, LibrarySort, file_size, folder_key, library_rows, modified_date, recent_files,
 };
-use vibest_state::panel_tabs::file_name;
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
+use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, keeps_on_double, narrow_list, open_list_item};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
@@ -25,18 +28,23 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::open_file;
+use crate::PAGE;
 
 const CARD: f32 = 168.0;
 const CARD_PAGE: f32 = 144.0;
 /// How many lines of a document fit its card.
 const CARD_LINES: usize = 6;
+const SIDE_WIDTH: f32 = 280.0;
+const PAGE_KEY: &str = "library-page";
 
 pub struct Library {
     page: LibraryPage,
     sort: LibrarySort,
     /// The keys of the open folders.
     open: HashSet<String>,
+    list_width: ListWidth,
+    /// Path whose ancestor folders were last expanded.
+    revealed: Option<String>,
 }
 
 impl Default for Library {
@@ -48,6 +56,8 @@ impl Default for Library {
                 descending: false,
             },
             open: HashSet::new(),
+            list_width: ListWidth::of(SIDE_WIDTH),
+            revealed: None,
         }
     }
 }
@@ -61,36 +71,104 @@ fn with_page(app: &mut App, change: impl FnOnce(&mut LibraryPage, &Store)) {
 }
 
 pub fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
-    let has_news = app[&LIBRARY].page.has_news(&app[&STORE]);
-    if has_news {
+    let mut changed = false;
+    if app[&LIBRARY].page.has_news(&app[&STORE]) {
         with_page(app, LibraryPage::poll);
+        changed = true;
     }
-    has_news
+    let open = app[&STORE].panel().lists.open(PanelTab::Library).cloned();
+    let path = open.as_ref().map(|file| file.path.clone());
+    if app[&LIBRARY].revealed != path {
+        app[&LIBRARY].revealed = path;
+        if let Some(file) = open.as_ref()
+            && let Some(relative) = relative_file_path(file, None)
+        {
+            let mut prefix = String::new();
+            for part in relative.split('/').take(relative.matches('/').count()) {
+                if !prefix.is_empty() {
+                    prefix.push('/');
+                }
+                prefix.push_str(part);
+                app[&LIBRARY].open.insert(folder_key(&prefix));
+            }
+        }
+        changed = true;
+    }
+    changed
 }
 
-fn open(app: &mut App, path: &str) {
+fn open(app: &mut App, path: &str, tx: &mut Tx) {
     if let Some(file) = app[&LIBRARY].page.file(path) {
-        open_file(app, file);
+        open_list_item(app, PanelTab::Library, file, tx, |app, file, _| {
+            app[&STORE].open_item(PanelItem::File(file), false);
+        });
     }
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
+    let outer = keeps_on_double(
+        col().key(PAGE_KEY).w_full().grow(1.0).shrink().min_h(0.0),
+        PanelTab::Library,
+        |app, file, _| app[&STORE].keep_list_item(PanelTab::Library, file),
+    );
+    let open_doc = app[&STORE].panel().lists.open(PanelTab::Library);
+    let Some(doc) = open_doc else {
+        let full = col()
+            .key("library-full")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(list_view(app, cx, false, None, &k, &p));
+        return at_once(outer.child(at_once(full)));
+    };
+    let Some(id) = app[&PAGE].id(&PanelItem::Tab(PanelTab::Library)) else {
+        return at_once(outer);
+    };
+    let shown = if narrow_list(cx, PAGE_KEY) {
+        col()
+            .key("library-narrow")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(crate::document_view(app, id, cx, Some(PageEdge::Back), &k, &p))
+    } else {
+        let list_shown = app[&STORE].panel().lists.list_shown(PanelTab::Library);
+        let shown = crate::document_view(app, id, cx, Some(PageEdge::ListToggle(list_shown)), &k, &p);
+        let side = list_shown.then(|| list_view(app, cx, true, Some(doc), &k, &p));
+        beside(
+            cx,
+            Side::Right,
+            shown,
+            side,
+            "library-list-edge",
+            app[&LIBRARY].list_width,
+            |app| &mut app[&LIBRARY].list_width,
+        )
+    };
+    at_once(outer.child(at_once(shown)))
+}
+
+fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>, k: &Kit, p: &Palette) -> El {
     let library = &app[&LIBRARY];
     let entries = library.page.entries();
-    let refresh = icon_button(&icons::REFRESH_CW, "Refresh library", false)
-        .on_press(|app: &mut App| with_page(app, LibraryPage::refresh));
-    let title = row()
-        .w_full()
-        .pl(LIST_ROW_PADDING)
-        .center_y()
-        .justify_between()
-        .child(text("Recent files").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-        .child(refresh.build(&k).key("library-refresh"));
+    let title = (!small).then(|| {
+        let refresh = icon_button(&icons::REFRESH_CW, "Refresh library", false)
+            .on_press(|app: &mut App| with_page(app, LibraryPage::refresh));
+        row()
+            .w_full()
+            .pl(LIST_ROW_PADDING)
+            .center_y()
+            .justify_between()
+            .child(text("Recent files").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
+            .child(refresh.build(k).key("library-refresh"))
+    });
     let message = library.page.message();
     let tone = match library.page.has_failed() {
-        true => unread_tone(app[&STORE].is_away(library.page.on()), &p),
+        true => unread_tone(app[&STORE].is_away(library.page.on()), p),
         false => p.muted_foreground,
     };
     let message = (!message.is_empty()).then(|| {
@@ -98,22 +176,25 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let words = vibest_ui::prose::selectable(words).key("library-message");
         col().w_full().px(LIST_ROW_PADDING).child(words)
     });
-    let cards: Vec<El> = recent_files(entries)
-        .into_iter()
-        .map(|entry| card(&library.page, entry, &k))
-        .collect();
-    let cards = (!cards.is_empty()).then(|| {
-        row()
-            .key("library-recent")
-            .w_full()
-            .gap(GAP)
-            .pb(INLINE_GAP)
-            .scroll_x()
-            .children(cards)
+    let cards = (!small).then(|| {
+        let cards: Vec<El> = recent_files(entries)
+            .into_iter()
+            .map(|entry| card(&library.page, entry, k))
+            .collect();
+        (!cards.is_empty()).then(|| {
+            row()
+                .key("library-recent")
+                .w_full()
+                .gap(GAP)
+                .pb(INLINE_GAP)
+                .scroll_x()
+                .children(cards)
+        })
     });
+    let with_size = !small || drawn_width(cx, "library-list-edge", library.list_width) >= 380.0;
     let rows: Vec<El> = library_rows(entries, &library.open, library.sort)
         .into_iter()
-        .map(|entry| listed(library, entry, &k))
+        .map(|entry| listed(library, entry, open_doc, with_size, k))
         .collect();
     let list = (!rows.is_empty()).then(|| {
         let head = row()
@@ -121,10 +202,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .h(LIST_ROW_HEIGHT)
             .px(LIST_ROW_PADDING)
             .center_y()
-            .child(row().grow(1.0).child(heading(library, LibraryColumn::Name, &p)))
+            .child(row().grow(1.0).child(heading(library, LibraryColumn::Name, p)))
             .child(columns(
-                heading(library, LibraryColumn::Size, &p),
-                heading(library, LibraryColumn::Modified, &p),
+                with_size.then(|| heading(library, LibraryColumn::Size, p)),
+                heading(library, LibraryColumn::Modified, p),
             ));
         col().w_full().child(head).children(rows)
     });
@@ -136,9 +217,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .padding(EDGE)
         .gap(SPACING_3)
         .scroll(ScrollSpec { stick_bottom: false })
-        .child(title)
+        .children(title)
         .children(message)
-        .children(cards)
+        .children(cards.flatten())
         .children(list);
     let project = app[&STORE].group().map(|group| group.key.clone());
     // Another page of the panel is there at once.
@@ -164,10 +245,10 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
     let about = format!("{kind} · {}", modified_date(entry.modified));
     let path = entry.path.clone();
     dragged(col(), library, &entry.path)
-        .key(format!("recent-{path}"))
+        .key(format!("recent-{}", entry.path))
         .label(name)
         .focusable(true)
-        .help(path.as_str())
+        .help(entry.path.as_str())
         .w(CARD)
         .padding(CARD_PADDING)
         .gap(INLINE_GAP)
@@ -178,7 +259,7 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
         .child(page)
         .child(text(name).font(TEXT_SM).color(p.foreground).truncate().w_full())
         .child(text(about).font(TEXT_XS).color(p.muted_foreground).truncate().w_full())
-        .on_press(move |app: &mut App| open(app, &path))
+        .on_press(move |app: &mut App, tx: &mut Tx| open(app, &path, tx))
 }
 
 fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
@@ -208,7 +289,7 @@ fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
         })
 }
 
-fn listed(library: &Library, entry: &LibraryEntry, k: &Kit) -> El {
+fn listed(library: &Library, entry: &LibraryEntry, open_doc: Option<&PanelFile>, with_size: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let key = folder_key(&entry.path);
     let depth = entry.path.matches('/').count() as f32;
@@ -219,10 +300,14 @@ fn listed(library: &Library, entry: &LibraryEntry, k: &Kit) -> El {
         file_size(entry.size)
     };
     let is_open = library.open.contains(&key);
-    let row = dragged(list_row(false, &p), &library.page, &entry.path)
+    let is_selected =
+        !entry.dir && open_doc.is_some_and(|doc| relative_file_path(doc, None) == Some(entry.path.as_str()));
+    let row = dragged(list_row(is_selected, &p), &library.page, &entry.path)
         .key(key.clone())
         .label(file_name(&entry.path))
         .focusable(true)
+        .a11y_selected(is_selected)
+        .focus_selected(is_selected)
         .help(entry.path.as_str())
         .pl(LIST_ROW_PADDING + depth * SPACING_4);
     let (path, is_folder) = (entry.path.clone(), entry.dir);
@@ -233,10 +318,13 @@ fn listed(library: &Library, entry: &LibraryEntry, k: &Kit) -> El {
     };
     let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
     row.child(name.truncate().grow(1.0).shrink().min_w(0.0))
-        .child(columns(words(size), words(modified_date(entry.modified))))
-        .on_press(move |app: &mut App| {
+        .child(columns(
+            with_size.then(|| words(size)),
+            words(modified_date(entry.modified)),
+        ))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if !is_folder {
-                return open(app, &path);
+                return open(app, &path, tx);
             }
             let folders = &mut app[&LIBRARY].open;
             if !folders.remove(&key) {
@@ -253,9 +341,9 @@ fn dragged(row: El, library: &LibraryPage, path: &str) -> El {
     }
 }
 
-/// The two columns on the right.
-fn columns(size: El, modified: El) -> El {
+/// The columns on the right.
+fn columns(size: Option<El>, modified: El) -> El {
     row()
-        .child(row().w(76.0).child(size))
+        .children(size.map(|size| row().w(76.0).child(size)))
         .child(row().w(80.0).justify_end().child(modified))
 }

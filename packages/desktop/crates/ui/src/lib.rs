@@ -16,6 +16,7 @@ pub mod hover;
 pub mod icons;
 pub mod lines;
 pub mod look;
+mod markdown_story;
 pub mod messages;
 pub mod motion;
 mod palette;
@@ -31,6 +32,7 @@ pub mod tab_row;
 pub mod theme;
 pub mod tile;
 mod tokens;
+pub mod tree;
 
 use vibest_kernel::{Builder, Layer};
 
@@ -45,6 +47,7 @@ pub fn register(app: &mut Builder) {
         .slot(&feedback::COPIED)
         .slot(&split::OVER)
         .slot(&reading::POSITIONS)
+        .slot(&beside::OPENED)
         .slot(&tab_row::ROWS)
         .slot(&hover::CARD)
         .on_poll(hover::poll)

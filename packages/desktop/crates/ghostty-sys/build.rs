@@ -44,6 +44,9 @@ fn main() {
     println!("cargo:rerun-if-env-changed=ZIG");
 
     let zig = std::env::var("ZIG").unwrap_or_else(|_| "zig".into());
+    let zig_cache = std::env::var_os("ZIG_LOCAL_CACHE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| out.join("zig-cache"));
     let status = Command::new(&zig)
         .current_dir(&src)
         // Only the static library is linked. Ghostty builds the xcframework whenever it finds
@@ -58,7 +61,7 @@ fn main() {
         .arg("--prefix")
         .arg(out.join("zig-out"))
         .arg("--cache-dir")
-        .arg(out.join("zig-cache"))
+        .arg(&zig_cache)
         .status()
         .unwrap_or_else(|e| panic!("cannot run {zig:?} (Zig 0.16 required): {e}"));
     assert!(status.success(), "zig build of libghostty-vt failed: {status}");

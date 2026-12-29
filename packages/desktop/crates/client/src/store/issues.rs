@@ -106,7 +106,7 @@ impl Store {
         let open = move |store: &mut Self, folder: Result<ProjectFolder, Error>| match folder {
             Ok(folder) => {
                 let file = artifact_file(&folder, &path, machine.as_deref(), &label);
-                store.open_item(PanelItem::File(file), true);
+                store.open_item(PanelItem::File(file), false);
             }
             Err(error) => store.fail(failed, error.message()),
         };

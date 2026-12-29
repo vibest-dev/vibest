@@ -70,6 +70,7 @@ var EndpointExperimentalWorkflowRun = Endpoint{ID: "experimental.workflow.run", 
 var EndpointExperimentalWorkflowSubmit = Endpoint{ID: "experimental.workflow.submit", Method: "POST", Path: "/api/experimental/workflow/submit", SSE: false, JSON: false}
 var EndpointExperimentalWorkflowGet = Endpoint{ID: "experimental.workflow.get", Method: "GET", Path: "/api/experimental/workflow/{workflowRunId}", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowStop = Endpoint{ID: "experimental.workflow.stop", Method: "POST", Path: "/api/experimental/workflow/{workflowRunId}/stop", SSE: false, JSON: true}
+var EndpointFsDirectoryList = Endpoint{ID: "fs.directory.list", Method: "GET", Path: "/api/fs/directory", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
 var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read", SSE: false, JSON: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
@@ -113,6 +114,7 @@ var EndpointProjectSearch = Endpoint{ID: "project.search", Method: "GET", Path: 
 var EndpointProjectLocate = Endpoint{ID: "project.locate", Method: "GET", Path: "/api/project/location", SSE: false, JSON: true}
 var EndpointProjectAdd = Endpoint{ID: "project.add", Method: "POST", Path: "/api/project/location", SSE: false, JSON: true}
 var EndpointProjectMove = Endpoint{ID: "project.move", Method: "PATCH", Path: "/api/project/location", SSE: false, JSON: true}
+var EndpointProjectSuggestionList = Endpoint{ID: "project.suggestion.list", Method: "GET", Path: "/api/project/suggestion", SSE: false, JSON: true}
 var EndpointProjectArchive = Endpoint{ID: "project.archive", Method: "POST", Path: "/api/project/{projectId}/archive", SSE: false, JSON: true}
 var EndpointRemoteAck = Endpoint{ID: "remote.ack", Method: "POST", Path: "/api/remote/ack", SSE: false, JSON: false}
 var EndpointRemoteHello = Endpoint{ID: "remote.hello", Method: "POST", Path: "/api/remote/hello", SSE: false, JSON: true}
@@ -213,6 +215,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalWorkflowSubmit,
 	EndpointExperimentalWorkflowGet,
 	EndpointExperimentalWorkflowStop,
+	EndpointFsDirectoryList,
 	EndpointFsFind,
 	EndpointFsRead,
 	EndpointHarnessList,
@@ -256,6 +259,7 @@ var AllEndpoints = []Endpoint{
 	EndpointProjectLocate,
 	EndpointProjectAdd,
 	EndpointProjectMove,
+	EndpointProjectSuggestionList,
 	EndpointProjectArchive,
 	EndpointRemoteAck,
 	EndpointRemoteHello,
@@ -345,6 +349,7 @@ var RouteExperimentalWorkflowList = Route[ExperimentalWorkflowListResponse]{Endp
 var RouteExperimentalWorkflowRun = Route[ExperimentalWorkflowRunResponse]{EndpointExperimentalWorkflowRun}
 var RouteExperimentalWorkflowGet = Route[ExperimentalWorkflowGetResponse]{EndpointExperimentalWorkflowGet}
 var RouteExperimentalWorkflowStop = Route[ExperimentalWorkflowStopResponse]{EndpointExperimentalWorkflowStop}
+var RouteFsDirectoryList = Route[FsDirectoryListResponse]{EndpointFsDirectoryList}
 var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
 var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
 var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
@@ -378,6 +383,7 @@ var RouteProjectSearch = Route[ProjectSearchResponse]{EndpointProjectSearch}
 var RouteProjectLocate = Route[ProjectLocateResponse]{EndpointProjectLocate}
 var RouteProjectAdd = Route[ProjectAddResponse]{EndpointProjectAdd}
 var RouteProjectMove = Route[ProjectMoveResponse]{EndpointProjectMove}
+var RouteProjectSuggestionList = Route[ProjectSuggestionListResponse]{EndpointProjectSuggestionList}
 var RouteProjectArchive = Route[ProjectArchiveResponse]{EndpointProjectArchive}
 var RouteRemoteHello = Route[RemoteHelloResponse]{EndpointRemoteHello}
 var RouteRemoteLink = Route[RemoteLinkResponse]{EndpointRemoteLink}
@@ -514,6 +520,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalWorkflowGet.Decode(data)
 	case "experimental.workflow.stop":
 		return true, RouteExperimentalWorkflowStop.Decode(data)
+	case "fs.directory.list":
+		return true, RouteFsDirectoryList.Decode(data)
 	case "fs.find":
 		return true, RouteFsFind.Decode(data)
 	case "harness.list":
@@ -580,6 +588,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteProjectAdd.Decode(data)
 	case "project.move":
 		return true, RouteProjectMove.Decode(data)
+	case "project.suggestion.list":
+		return true, RouteProjectSuggestionList.Decode(data)
 	case "project.archive":
 		return true, RouteProjectArchive.Decode(data)
 	case "remote.hello":
@@ -1885,6 +1895,50 @@ type DebugHeapDumpInput struct {
 }
 
 func (v DebugHeapDumpInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DirectoryEntry struct {
+	Name       string `json:"name"`
+	Repository bool   `json:"repository"`
+}
+
+func (v DirectoryEntry) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DirectoryNotFoundEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	Directory string         `json:"directory"`
+}
+
+func (v DirectoryNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DirectoryPage struct {
+	Data      []DirectoryEntry `json:"data"`
+	Cursor    PageCursor       `json:"cursor"`
+	Directory string           `json:"directory"`
+	UserHome  string           `json:"userHome"`
+}
+
+func (v DirectoryPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DirectoryUnreadableEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	Directory string         `json:"directory"`
+}
+
+func (v DirectoryUnreadableEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -6065,6 +6119,23 @@ type ProjectSearchPage struct {
 }
 
 func (v ProjectSearchPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ProjectSuggestion struct {
+	Directory string `json:"directory"`
+}
+
+func (v ProjectSuggestion) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ProjectSuggestionPage struct {
+	Data   []ProjectSuggestion `json:"data"`
+	Cursor PageCursor          `json:"cursor"`
+}
+
+func (v ProjectSuggestionPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -10960,6 +11031,16 @@ type ExperimentalWorkflowGetResponse = WorkflowRun
 
 type ExperimentalWorkflowStopResponse = WorkflowRun
 
+type FsDirectoryListQuery struct {
+	Directory *string `json:"directory,omitzero"`
+}
+
+func (v FsDirectoryListQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type FsDirectoryListResponse = DirectoryPage
+
 type FsFindQueryType string
 
 const FsFindQueryTypeFile FsFindQueryType = "file"
@@ -11345,6 +11426,8 @@ type ProjectAddResponse = ProjectInfo
 type ProjectMoveRequest = ProjectMoveInput
 
 type ProjectMoveResponse = ProjectMoved
+
+type ProjectSuggestionListResponse = ProjectSuggestionPage
 
 type ProjectArchiveRequest = ProjectArchiveInput
 

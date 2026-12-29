@@ -111,7 +111,7 @@ pub fn project_data(
         loading: read.is_none() && problem.is_none(),
         problem,
         open_issues: open_issue_count(&issues),
-        focus: focus_of(&cards, &issues, &attention_of(snapshot, member)),
+        focus: focus_of(&cards, &attention_of(snapshot, member)),
         agents: steady_agents(&under, &issues),
         earlier,
         issues,

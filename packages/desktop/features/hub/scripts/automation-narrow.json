@@ -57,15 +57,16 @@
   ],
   "frames": {
     "0.9": [
+      "first(.elements[] | select(.key == \"automation-detail-column\") | .rect[2]) >= 215",
       "first(.elements[] | select(.key == \"automation-list-column\") | .rect[1]) as $list | first(.elements[] | select(.key == \"automation-detail-column\") | .rect[1]) as $detail | ($list - $detail | fabs) < 0.5"
     ],
     "1.6": [
-      "(first(.elements[] | select(.key == \"automation-list-column\") | .rect[2]) - 240 | fabs) < 1",
+      "(first(.elements[] | select(.key == \"automation-list-column\") | .rect[2]) - 198 | fabs) < 1",
       "first(.elements[] | select(.key == \"automation-list-column\") | .rect[1]) as $list | first(.elements[] | select(.key == \"automation-detail-column\") | .rect[1]) as $detail | ($list - $detail | fabs) < 0.5"
     ]
   },
   "expect": [
-    "(first(.elements[] | select(.key == \"automation-list-column\") | .rect[2]) - 240 | fabs) < 1",
+    "(first(.elements[] | select(.key == \"automation-list-column\") | .rect[2]) - 198 | fabs) < 1",
     "first(.elements[] | select(.key == \"automation-list-column\") | .rect[1]) as $list | first(.elements[] | select(.key == \"automation-detail-column\") | .rect[1]) as $detail | ($list - $detail | fabs) < 0.5"
   ]
 }

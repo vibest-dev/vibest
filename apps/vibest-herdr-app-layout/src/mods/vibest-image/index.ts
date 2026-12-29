@@ -18,7 +18,7 @@ import { closeOverlay, props, settings } from "herdr"
 
 import { button } from "../../shared/controls.ts"
 import { iconButton } from "../../shared/icon-button.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS_SMALL } from "../../shared/tokens.ts"
 
@@ -137,11 +137,12 @@ export default class ImageView extends View {
       .child(iconButton(t, "image-zoom-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, cx)))
       .child(
         button("image-fit", "Fit the window")
-          .w(52)
+          .w(60)
           .flex_none()
           .justify_center()
           .rounded(RADIUS_SMALL)
-          .text_size(META)
+          .text_size(BODY)
+          .font_medium()
           .text_color(t.muted)
           .cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
