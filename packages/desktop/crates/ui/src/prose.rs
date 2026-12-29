@@ -83,6 +83,27 @@ pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
     app[&MATH].changed()
 }
 
+/// Runs `build` inside Rune's scoped math-readiness collector for `key` when `words` may contain math, so
+/// [`math_version`] advances only when a formula drawn by this document finishes rendering.
+pub fn collect_math<R>(key: &str, words: &str, build: impl FnOnce() -> R) -> R {
+    if rune_kit::math::may_have_math(words) {
+        rune_kit::math::collect(key, build)
+    } else {
+        build()
+    }
+}
+
+/// Readiness version for math drawn under `key` via [`collect_math`]. Returns `0` for documents without math and
+/// advances only when a pending formula drawn by this document finishes rendering (never on keystrokes or unrelated
+/// documents).
+pub(crate) fn math_version(key: &str, words: &str) -> u64 {
+    if rune_kit::math::may_have_math(words) {
+        rune_kit::math::version(key)
+    } else {
+        0
+    }
+}
+
 /// A text or drawn Markdown that can be selected. The keyboard stays where it is: a field that gets it back would take
 /// the selection away.
 pub fn selectable(words: El) -> El {
