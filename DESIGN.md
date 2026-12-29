@@ -125,6 +125,14 @@ typography:
   sm_mono: { fontFamily: JetBrains Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # differs: the font of the Herdr app
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
+phone: # ours
+  title: { fontSize: 20px, fontWeight: 600, lineHeight: 25px }
+  text: { fontSize: 17px, fontWeight: 400, lineHeight: 22px }
+  label: { fontSize: 17px, fontWeight: 500, lineHeight: 22px }
+  prose: { fontSize: 17px, fontWeight: 400, lineHeight: 24px }
+  code: { fontSize: 15px, fontWeight: 400, lineHeight: 20px }
+  small: { fontSize: 15px, fontWeight: 400, lineHeight: 20px }
+  group: { fontSize: 15px, fontWeight: 500, lineHeight: 20px }
 rounded:
   xs: 4px # follows checkbox.rounded
   sm: 6px # follows
@@ -285,10 +293,12 @@ components:
 # Vibest design
 
 The one place for the look of Vibest. Every value stands once, above; those of text stand again in the table under Typography,
-and a test compares them. The desktop client reads them; the Herdr layout, the web page and the phone app are to follow.
+and a test compares them. The desktop client reads them, and the phone app those of its text; the Herdr layout, the web page
+and the rest of the phone app are to follow.
 
 - To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
-  desktop client (`tokens.rs`, `palette.rs`) and Vibest's two theme files. Never change those by hand: a test compares them.
+  desktop client (`tokens.rs`, `palette.rs`), Vibest's two theme files, and the text sizes of the phone app
+  (`type-sizes.ts`). Never change those by hand: a test compares them.
 - The remark after a value says where it stands with [coss ui](https://coss.com/ui): `follows` has coss ui's value, `differs`
   has its own for the reason given, `ours` has no counterpart. The counterpart has the same name, or the one the remark names.
   Follow, unless there is a reason.
@@ -365,6 +375,23 @@ on never changes the answer, and the name of a thing is the strongest word of it
 - A heading that says a state has its colour: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
 - Words that find no room get fewer, or an icon with a tooltip; they do not get smaller.
 - A weight does not mark what is chosen: a name would change its width. Two weights in a line at most.
+
+### On the phone
+
+The phone app asks the same questions and has the same ranks, in the system's font and in sizes of its own, `phone` above. They
+are larger because a phone is read at arm's length, where 14 is small: iOS sets text at 17, and 20 and 15 stand to it as 16 and
+12 stand to 14.
+
+| Size | For                            | Styles                                                                    |
+| ---- | ------------------------------ | ------------------------------------------------------------------------- |
+| 20   | Title                          | `title`                                                                   |
+| 17   | Text, Label, Several lines     | `text`, `label`, `prose`                                                  |
+| 15   | Explanation, Fact, Group, Code | `small` and `group`, both in the grey unless a state has a colour; `code` |
+
+- `code` is as small as a fact, also inside a sentence: at 17 too little of a line would stand on a phone.
+- All follow the text size the reader has set in the phone. Where there is no room a view limits how far, but never stops it.
+- What the system draws keeps the system's sizes: the bar with the title of a page, the bar of tabs, the switch on iOS. In that
+  bar the name of an agent is `label`.
 
 ## Layout
 

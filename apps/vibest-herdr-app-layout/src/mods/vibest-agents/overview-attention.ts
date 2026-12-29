@@ -1,3 +1,4 @@
+import { surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import { issueUpdate, oneLine } from "@vibest/state/attention"
 import { ago } from "@vibest/state/automations"
@@ -17,16 +18,14 @@ import { type AsyncContext, type Context, div, type Element, svg } from "gpui-ki
 import { checking, notify, panes } from "herdr"
 
 import { agentInlineBody } from "../../shared/agent-questions.ts"
-import { askInlineBody } from "../../shared/ask-detail.ts"
+import { askInlineBody, dismissOrResolveButton } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
-import { answerFor, askKey, asksForm, showAttentionIssue } from "../../shared/attention-selection.ts"
-import { surfaceOf } from "../../shared/attention-ui.ts"
+import { answerFor, askKey, showAttentionIssue } from "../../shared/attention-selection.ts"
 import { chevron, sectionLabel } from "../../shared/card.ts"
-import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubView } from "../../shared/hub-data.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { Inputs } from "../../shared/inputs.ts"
 import { panelMode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -462,20 +461,9 @@ export class OverviewAttention {
               .flex_none()
               .items_center()
               .gap(INLINE_GAP_TIGHT)
-              .when(resolve !== null && (isOpen || this.hovered === key) && !busy && !disconnected, (el) => {
-                const dismiss = asksForm(resolve!)
-                const verb = dismiss ? "Dismiss" : "Resolve"
-
-                return el.child(
-                  iconButton(
-                    t,
-                    `attention-resolve-${resolve!.attentionId}`,
-                    dismiss ? "x" : "check",
-                    controlName(verb, item.summary),
-                    (cx) => this.send(group.key, resolve!, null, cx),
-                  ).tooltip(verb),
-                )
-              })
+              .when(resolve !== null && (isOpen || this.hovered === key) && !busy && !disconnected, (el) =>
+                el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(group.key, resolve!, null, cx))),
+              )
               .child(chevron(isOpen).text_color(t.dim)),
           ),
       )

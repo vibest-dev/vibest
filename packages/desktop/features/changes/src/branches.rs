@@ -5,7 +5,6 @@
 
 use rune::{Cx, El, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
-use vibest_client::changes_page::ChangesPage;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::start::branch_task;
@@ -63,7 +62,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
             let opens = !app[&CHANGES].branches.is_open();
             app[&CHANGES].branches = MenuState::with_open(opens);
             if opens {
-                with_page(app, ChangesPage::ask_owners);
+                with_page(app, |page, store| page.ask_owners(store));
             }
         })
         .build_trigger(k)

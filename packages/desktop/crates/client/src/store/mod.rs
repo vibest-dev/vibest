@@ -26,6 +26,7 @@ mod pins;
 mod project;
 mod project_colors;
 mod projects;
+mod reviews;
 mod seen;
 pub mod sidebar;
 mod start_page;
@@ -75,6 +76,7 @@ use launch::Task;
 pub use needs::Next;
 pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
+pub use reviews::{doc_review_key, pull_review_key};
 pub use seen::PaneId;
 pub use terminals::{Closing, Renaming};
 pub use update::VibestUpdate;
@@ -231,6 +233,7 @@ pub struct Store {
     replies: HashMap<(Field, String), bool>,
     /// What the views keep in state.json, by name.
     kept: Saved,
+    reviews: reviews::Reviews,
     recovery: saved::Recovery,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<(RowId, chat::Reading)>,
@@ -319,6 +322,7 @@ impl Store {
             pictures: HashMap::new(),
             marked_seen: HashMap::new(),
             kept: Saved::new(),
+            reviews: reviews::Reviews::default(),
             recovery: saved::Recovery::default(),
             replies: HashMap::new(),
             chats: vec![],
@@ -432,6 +436,7 @@ impl Store {
         read(&mut saved, "chats", &mut self.views);
         read(&mut saved, "start", &mut self.chosen);
         read(&mut saved, "inventory", &mut self.inventory);
+        self.reviews.restore(&mut saved);
         saved.retain(|name, _| {
             !matches!(
                 name.as_str(),
@@ -463,6 +468,7 @@ impl Store {
         if let Some(page) = &self.last_work {
             saved.insert("lastWork".into(), json!(page));
         }
+        self.reviews.save(&mut saved);
         if let Value::Object(own) = own {
             saved.extend(own);
         }

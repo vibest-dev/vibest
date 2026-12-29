@@ -193,6 +193,12 @@
       }
     },
     {
+      "files": ["packages/a2ui/src/surface.ts"],
+      "rules": {
+        "anti-slop/no-runtime-typeof": ["error", { "allowInTypeGuards": true }]
+      }
+    },
+    {
       "files": ["packages/ui/src/**"],
       "rules": {
         "vibest/event-reads": "off"

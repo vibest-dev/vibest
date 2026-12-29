@@ -1,3 +1,4 @@
+import { surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
 import { ago, automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
@@ -15,10 +16,9 @@ import { type AsyncContext, type Context, div, type Element, type FocusHandle, V
 import { checking, notify, run, window } from "herdr"
 
 import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
-import { askDetail } from "../../shared/ask-detail.ts"
+import { askDetail, dismissOrResolveButton } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
 import { answerFor, askKey, asksForm, AttentionSelection } from "../../shared/attention-selection.ts"
-import { surfaceOf } from "../../shared/attention-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -355,20 +355,9 @@ export default class Hub extends View {
           )
           .child(div().truncate().text_size(META).text_color(t.muted).child(facts.join(" · "))),
       )
-      .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) => {
-        const dismiss = asksForm(resolve!)
-        const verb = dismiss ? "Dismiss" : "Resolve"
-
-        return el.child(
-          iconButton(
-            t,
-            `attention-resolve-${resolve!.attentionId}`,
-            dismiss ? "x" : "check",
-            controlName(verb, item.summary),
-            (cx) => this.send(resolve!, null, cx),
-          ).tooltip(verb),
-        )
-      })
+      .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) =>
+        el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(resolve!, null, cx))),
+      )
   }
 
   sectionList<T extends { readonly environmentId: string; readonly projectId: string }>(

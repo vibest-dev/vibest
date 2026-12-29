@@ -17,7 +17,7 @@ import { LATE_MS, untilTurned } from "./page-turn.ts"
 import { readPanel, updatePanel } from "./panel-tabs.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP_TIGHT, PANEL_INSET } from "./tokens.ts"
+import { CONTROL_INSET_X, INLINE_GAP_TIGHT, PANEL_INSET, TOOLBAR_HEIGHT } from "./tokens.ts"
 
 const emptyLoaded = (message = ""): Loaded => ({
   state: null,
@@ -283,9 +283,8 @@ export class DocViewer {
 
     const header = h_flex()
       .flex_none()
-      .h(HEADING_HEIGHT + PANEL_INSET)
+      .h(TOOLBAR_HEIGHT)
       .px(PANEL_INSET)
-      .pb(PANEL_INSET)
       .gap(INLINE_GAP_TIGHT)
       .items_center()
       .border_b(1)

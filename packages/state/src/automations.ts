@@ -173,15 +173,20 @@ export const creatorOf = (
 export const recipientOf = ({ target, environmentId }: HubAutomation): SessionRef | null =>
   target?.type === "send" ? { environmentId, sessionId: target.sessionId } : null
 
-export const sessionToOpen = (automation: HubAutomation, group: ProjectGroup | null): SessionOrStart | null => {
+export const sessionToOpen = (
+  automation: HubAutomation,
+  group: ProjectGroup | null,
+  creator?: Creator | null,
+): SessionOrStart | null => {
   const recipient = recipientOf(automation)
 
-  const sessionId =
-    recipient !== null ? recipient.sessionId : automation.actor.type === "session" ? automation.actor.sessionId : null
+  if (recipient === null) {
+    return creator !== undefined ? (creator?.opens ?? null) : (creatorOf(automation, group)?.opens ?? null)
+  }
 
-  if (sessionId === null || group === null) return null
+  if (group === null) return null
 
-  const target = attentionTarget(group, { ...automation, sessionId })
+  const target = attentionTarget(group, { ...automation, sessionId: recipient.sessionId })
 
   return target?.session ? target : null
 }

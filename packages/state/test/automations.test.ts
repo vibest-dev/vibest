@@ -174,27 +174,27 @@ describe("automation detail text", () => {
     )
   })
 
+  const session = (address: string | null): VibestSession => ({
+    session: {
+      sessionId: "ses_1",
+      environmentId: "env_local",
+      projectId: "prj_1",
+      title: "Triage bugs",
+    } as VibestSession["session"],
+    local: true,
+    parent: null,
+    address,
+    status: "idle",
+    branch: "",
+  })
+
+  const web = (address: string | null): ProjectGroup => ({
+    ...group("web", "Web", "env_local", "prj_1"),
+    sessions: [session(address)],
+  })
+
   it("opens the creator only while it has a terminal, and still names it after", () => {
     const made = automation({ actor: { type: "session", environmentId: "env_local", sessionId: "ses_1" } })
-
-    const session = (address: string | null): VibestSession => ({
-      session: {
-        sessionId: "ses_1",
-        environmentId: "env_local",
-        projectId: "prj_1",
-        title: "Triage bugs",
-      } as VibestSession["session"],
-      local: true,
-      parent: null,
-      address,
-      status: "idle",
-      branch: "",
-    })
-
-    const web = (address: string | null): ProjectGroup => ({
-      ...group("web", "Web", "env_local", "prj_1"),
-      sessions: [session(address)],
-    })
 
     expect(creatorOf(made, web("term_1"))?.opens?.session?.address).toBe("term_1")
     expect(creatorOf(made, web(null))).toEqual({ name: "Triage bugs", opens: null })
@@ -246,6 +246,10 @@ describe("automation detail text", () => {
       "ses_creator",
     )
     expect(sessionToOpen(automation({ actor: bySession, target: toTarget }), null)).toBeNull()
+
+    const precomputed = creatorOf(automation({ actor: bySession }), web)
+
+    expect(sessionToOpen(automation({ actor: bySession }), null, precomputed)).toBe(precomputed?.opens)
   })
 
   it("fences code with a fence longer than any backticks inside it", () => {

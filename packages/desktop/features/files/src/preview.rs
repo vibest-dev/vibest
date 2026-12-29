@@ -6,11 +6,12 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
-use rune::{Color, Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextStyle, Tx, col, text};
+use rune::{Color, Cx, El, Image, LineFill, ScrollSpec, SelectionChange, TextEdit, TextStyle, Tx, col, text};
 use rune_kit::Kit;
 use rune_kit::code_editor::{
     CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
 };
+use rune_kit::markdown::{Highlight, Rendered};
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
@@ -21,6 +22,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
@@ -30,6 +32,7 @@ use vibest_ui::style::{EDGE, SIZE_ICON_SM, SPACING_1, SPACING_2, SPACING_4, TEXT
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
+use crate::comments;
 use crate::find::{self, Find};
 use crate::{PAGE, PageId};
 
@@ -79,6 +82,11 @@ impl Shown {
 
     pub(crate) fn version(&self) -> u64 {
         self.version
+    }
+
+    /// Rendered projection of the drawn Markdown document, shared by inline comments and document find.
+    pub(crate) fn rendered(&self) -> Rendered {
+        self.find.rendered()
     }
 
     pub fn is_behind(&self, page: &FilesPage) -> bool {
@@ -228,10 +236,12 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
     let bar = (find.is_open && is_text(app, id)).then(|| find::view(id, find, is_code(app, id), k, p));
     col()
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .shrink()
         .min_h(0.0)
         .children(bar)
         .child(part().key(id.key(ROOM)).child(sheet))
+        .children(comments::bar(app, id, k, p))
 }
 
 fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
@@ -252,7 +262,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             ..
         } if !is_code(app, id) => {
             let path = files.page.file().map_or("", |file| file.path.as_str());
-            let md_key = id.key(&format!("file-{path}"));
+            let md_key = id.key(&format!("md-{}", files.preview.sheet()));
             let [room_w, room_h] = cx.layout_size(&id.key(ROOM)).unwrap_or([760.0, 640.0]);
             let scope = files
                 .page
@@ -267,25 +277,34 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
                 is_live: false,
             };
             let drawn = markdown(app, &md_key, document, k);
-            let mut words = if files.preview.find.is_open {
-                files.preview.find.prepare_markdown(document, |search| {
-                    markdown_files::attach_with_search(app, drawn, &md_key, document, scope, layout, k, search)
-                })
-            } else {
-                markdown_files::attach(app, drawn, &md_key, document, scope, layout, k)
-            };
+            let mut words = files.preview.find.prepare_markdown(document, |search| {
+                markdown_files::attach_with_search(app, drawn, &md_key, document, scope, layout, k, search)
+            });
+            let review = files.page.review_key().and_then(|key| app[&STORE].review(&key));
+            let mut highlights: Vec<(Vec<Range<usize>>, Highlight)> = doc_highlights(review, &files.places, p)
+                .into_iter()
+                .map(|(range, look)| (vec![range], look))
+                .collect();
             if files.preview.find.is_open {
-                let highlights = files.preview.find.markdown_highlights(p);
-                if !highlights.is_empty() {
-                    words = words.highlights(highlights);
-                }
+                highlights.extend(files.preview.find.markdown_highlights(p));
             }
+            if !highlights.is_empty() {
+                words = words.highlights(highlights);
+            }
+            let mut built = words.build(k);
+            let (notes, _) = comments::notes(app, id, document, k);
+            insert_doc_notes(&mut built, notes);
+            let md_key_sel = md_key.clone();
+            let doc_el =
+                selectable(built).on_selection_change(move |app: &mut App, change: &SelectionChange, tx: &mut Tx| {
+                    comments::on_selection(app, id, &md_key_sel, change, tx);
+                });
             let page = col()
                 .w_full()
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(selectable(words.build(k)));
+                .child(doc_el);
             let scroll = files.preview.document_scroll();
             k.scroll_bar(vibest_ui::reading::remember(page, "files", &scroll))
                 .key("file-document")
