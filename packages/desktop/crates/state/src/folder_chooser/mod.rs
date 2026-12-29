@@ -37,15 +37,6 @@ impl HostOption {
     pub fn within_sentence(&self) -> &str {
         if self.is_local { HERE_WITHIN } else { &self.label }
     }
-
-    /// Whether this computer is known to run macOS.
-    pub fn is_mac(&self) -> bool {
-        if self.is_local {
-            cfg!(target_os = "macos")
-        } else {
-            matches!(self.kind, EnvironmentInfoKind::MacMini | EnvironmentInfoKind::MacStudio)
-        }
-    }
 }
 
 /// Every computer known to vibestd: this computer first, then the linked ones.
@@ -240,7 +231,6 @@ pub struct ChooserState {
     pub host_id: String,
     pub host_label: String,
     pub is_local: bool,
-    pub is_mac: bool,
     pub force_url: bool,
     pub mark: Option<String>,
     pub say: Option<String>,
@@ -274,12 +264,16 @@ impl ChooserState {
         if self.is_local { HERE_WITHIN } else { &self.host_label }
     }
 
+    /// Whether the chosen computer is this Mac.
+    pub fn is_local_mac(&self) -> bool {
+        self.is_local && cfg!(target_os = "macos")
+    }
+
     /// Switches to `host`, initializing its cache and returning what needs to be fetched.
     pub fn begin_host(&mut self, host: &HostOption, last_project_dir: Option<&str>, text: &str) -> FetchPlan {
         self.host_id = host.environment_id.clone();
         self.host_label = host.label.clone();
         self.is_local = host.is_local;
-        self.is_mac = host.is_mac();
         self.say = None;
         self.mark = None;
         self.follow_single = None;

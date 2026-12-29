@@ -187,7 +187,7 @@ impl ChooserState {
             return vec![];
         };
         self.say = None;
-        let parsed = parse_typed_path(text, &home, self.is_mac);
+        let parsed = parse_typed_path(text, &home, self.is_local_mac());
         let prefix = parsed.prefix;
         let mut at = parsed.start;
 
@@ -316,7 +316,7 @@ impl ChooserState {
             return None;
         }
         let home = self.home()?.to_owned();
-        let parsed = parse_typed_path(text, &home, self.is_mac);
+        let parsed = parse_typed_path(text, &home, self.is_local_mac());
         if parsed.rest.is_empty() {
             return None;
         }

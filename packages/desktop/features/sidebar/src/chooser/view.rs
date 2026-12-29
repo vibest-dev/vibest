@@ -538,32 +538,17 @@ fn folder_note(chooser: &Chooser, key: &str, depth: u32, note: &FolderNote, p: &
             .wrap()
             .w_full(),
         FolderNote::Reading => {
-            let words = if chooser.state.is_mac {
-                if chooser.state.is_local {
-                    "Reading… macOS may be asking you whether Vibest may read it.".to_owned()
-                } else {
-                    format!(
-                        "Reading… {} may be asking whether Vibest may read it.",
-                        chooser.state.there()
-                    )
-                }
+            let words = if chooser.state.is_local_mac() {
+                "Reading… macOS may be asking you whether Vibest may read it."
             } else {
-                "Reading…".to_owned()
+                "Reading…"
             };
             text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full()
         }
         FolderNote::Unreadable => {
             let lead = "Vibest may not read this folder.";
-            if chooser.state.is_mac {
-                let rest = if chooser.state.is_local {
-                    " Allow it in System Settings, Privacy & Security, Files and Folders.".to_owned()
-                } else {
-                    format!(
-                        " Allow it in System Settings, Privacy & Security, Files and Folders on {}.",
-                        chooser.state.there()
-                    )
-                };
-                let all = format!("{lead}{rest}");
+            if chooser.state.is_local_mac() {
+                let all = format!("{lead} Allow it in System Settings, Privacy & Security, Files and Folders.");
                 let span = Span::new(0, lead.len())
                     .color(p.destructive_foreground)
                     .weight(TEXT_XS_MEDIUM.weight);

@@ -242,22 +242,30 @@ fn typed_path_and_tab_use_canonical_case_spelling() {
 }
 
 #[test]
-fn host_is_mac_only_when_known_to_be_mac() {
-    let remote = |kind| HostOption {
-        environment_id: "env-remote".into(),
-        label: "remote".into(),
-        is_local: false,
-        kind,
-        offline: None,
-    };
-    assert!(remote(EnvironmentInfoKind::MacMini).is_mac());
-    assert!(remote(EnvironmentInfoKind::MacStudio).is_mac());
-    assert!(!remote(EnvironmentInfoKind::Linux).is_mac());
-    assert!(!remote(EnvironmentInfoKind::Cloud).is_mac());
-    assert!(!remote(EnvironmentInfoKind::Server).is_mac());
-    assert!(!remote(EnvironmentInfoKind::Laptop).is_mac());
-    assert!(!remote(EnvironmentInfoKind::Desktop).is_mac());
-    assert_eq!(local_host().is_mac(), cfg!(target_os = "macos"));
+fn local_mac_only_for_this_computer_on_macos() {
+    let mut chooser = ChooserState::default();
+    chooser.begin_host(&local_host(), None, "");
+    assert_eq!(chooser.is_local_mac(), cfg!(target_os = "macos"));
+
+    for kind in [
+        EnvironmentInfoKind::MacMini,
+        EnvironmentInfoKind::MacStudio,
+        EnvironmentInfoKind::Linux,
+        EnvironmentInfoKind::Cloud,
+        EnvironmentInfoKind::Server,
+        EnvironmentInfoKind::Laptop,
+        EnvironmentInfoKind::Desktop,
+    ] {
+        let remote = HostOption {
+            environment_id: "env-remote".into(),
+            label: "remote".into(),
+            is_local: false,
+            kind,
+            offline: None,
+        };
+        chooser.begin_host(&remote, None, "");
+        assert!(!chooser.is_local_mac());
+    }
 }
 
 #[test]
