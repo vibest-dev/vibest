@@ -195,6 +195,7 @@ export class DocViewer {
 
     if (state === null) return
 
+    this.pendingSelection = null
     this.lastEditorRange = { start: Math.min(range.start, range.end), end: Math.max(range.start, range.end) }
     state.set_selected_range(range)
 
@@ -356,7 +357,6 @@ export class DocViewer {
 
     if (offsets === null) return
 
-    this.pendingSelection = null
     this.selectEditorRange(offsets, !switchedToSource)
 
     if (switchedToSource) {
