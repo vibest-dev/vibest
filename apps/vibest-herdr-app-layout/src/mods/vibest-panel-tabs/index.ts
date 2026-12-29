@@ -435,7 +435,9 @@ export default class PanelTabs extends View {
         ).tooltip(fullLabel),
       )
       .child(
-        iconButton(t, "panel-right", "panel-right", "Hide panel", () => setPanelMode("hidden")).tooltip("Hide panel"),
+        iconButton(t, "panel-right", "panel-right-shown", "Hide panel", () => setPanelMode("hidden")).tooltip(
+          "Hide panel",
+        ),
       )
   }
 }
