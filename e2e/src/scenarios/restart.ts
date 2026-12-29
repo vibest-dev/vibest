@@ -453,7 +453,7 @@ const checks: ReadonlyArray<Check> = [
 
         await w.stopServer()
         await ok(["server", "start"])
-        await w.entry({ cwd: repo, session, processEnv: env })
+        await w.entry({ cwd: repo, session, processEnv: { ...env, PI_CODING_AGENT_DIR: agentDir } })
 
         const id = (
           JSON.parse(
