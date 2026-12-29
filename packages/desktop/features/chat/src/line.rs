@@ -7,7 +7,7 @@ use std::rc::Rc;
 use vibest_state::identity::RowId;
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
+use rune_kit::{Button, ButtonVariant, Kit, Markdown, ScrollBarStyle};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -134,7 +134,7 @@ impl Drawing<'_> {
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(BORDER_LINE).fill(p.border);
-                let note = selectable(text(note.as_str()).font(TEXT_XS).color(p.muted_foreground));
+                let note = selectable(text(note.as_str()).font(TEXT_SM).color(p.muted_foreground));
                 let note = row().w_full().gap(SPACING_3).center_y().child(rule()).child(note);
                 note.px(CONTROL_INSET_X).py(SPACING_3).child(rule())
             }
@@ -196,7 +196,7 @@ impl Drawing<'_> {
             .center_y()
             .radius(LIST_ROW_ROUNDED)
             .child(row().w(SIZE_ICON).center().child(glyph))
-            .child(strip.words.shrink().min_w(0.0));
+            .child(strip.words.key("words").shrink().min_w(0.0));
         let line = match strip.opens {
             true => {
                 let is_open = self.is_open(strip.key);
@@ -266,15 +266,16 @@ impl Drawing<'_> {
         Some(text(time).font(TEXT_XS).color(self.p.muted_foreground))
     }
 
-    /// A message of another agent: who sent it leads to that session.
+    /// A message of an agent: who sent it leads to that session, but not from a reminder that this one set for itself.
     fn agents_message(&self, key: &str, message: &Message, (machine, id): (&str, &str), title: &str) -> El {
         let p = self.p;
         let mut sessions = self.app[&STORE].snapshot().state.sessions.iter();
         let session = sessions.find(|session| session.is(machine, id));
         let harness = session.map_or("", |session| session.session.harness.as_str());
-        let name = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
+        let name = single_line(title).font(TEXT_SM_MEDIUM).color(p.foreground);
+        let is_own = *self.pane == RowId::session(machine, id);
         let name = match session {
-            Some(session) => {
+            Some(session) if !is_own => {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
                 row()
                     .key(format!("chat-sender-{key}"))
@@ -285,15 +286,15 @@ impl Drawing<'_> {
                     .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
                     .child(name)
             }
-            None => name,
+            _ => name,
         };
-        let to_whom = text("to this agent").font(TEXT_SM).color(p.muted_foreground);
+        let to_whom = (!is_own).then(|| text("to this agent").font(TEXT_XS).color(p.muted_foreground));
         let head = row()
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
             .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
-            .child(keeps_first(name, [to_whom]).gap(INLINE_GAP).grow(1.0))
+            .child(keeps_first(name, to_whom).gap(INLINE_GAP).grow(1.0))
             .children(self.time(message));
         let card = framed(col(), p)
             .w_full()
@@ -346,7 +347,6 @@ impl Drawing<'_> {
             let (pane, of) = (self.pane.to_owned(), key.to_owned());
             Button::new(if is_open { "Show less" } else { "Show all" })
                 .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Small)
                 .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
                 .build(self.k)
                 .key(head_key(key))
@@ -439,6 +439,7 @@ pub fn keeps_first(first: El, words: impl IntoIterator<Item = El>) -> El {
     row()
         .h(TEXT_SM.line_height)
         .flex_wrap()
+        .center_y()
         .clip_y()
         .shrink()
         .child(first.shrink())
@@ -476,6 +477,11 @@ pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, tone: Color, is
         .scroll_wide(true)
         .wrap_anywhere(true)
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
+}
+
+/// One line of text whose whole words show under the pointer when it is cut.
+pub fn single_line(words: &str) -> El {
+    text(words).truncate().help_when_truncated(words)
 }
 
 /// A text as it was written. A path that is longer than a line breaks.

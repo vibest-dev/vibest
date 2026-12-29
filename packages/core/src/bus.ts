@@ -80,6 +80,13 @@ export const DrainReleased = Event.ephemeral({
   schema: {},
 })
 
+export const InboxDue = Event.ephemeral({
+  type: "inbox.due",
+  schema: {
+    sessionId: Session.Id,
+  },
+})
+
 export const SessionChanged = Event.ephemeral({
   type: "session.changed",
   schema: {
@@ -128,6 +135,7 @@ export const EphemeralDefinitions = Event.inventory(
   TerminalExited,
   RuntimeChanged,
   DrainReleased,
+  InboxDue,
   SessionChanged,
   SessionGitChanged,
   SessionReported,

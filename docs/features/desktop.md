@@ -36,8 +36,24 @@ The client asks each computer for Earlier without downloading its archived agent
 The sessions of a computer are there as soon as it has listed them. “Needs you” for a question in a terminal and the
 branch of each come a moment later, when git has answered for every worktree.
 
-Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
-window catches up by itself: it asks again at once, then every three seconds.
+A bundled `Vibest.app` carries the matching Vibest CLI release (`vibest-darwin-arm64.tar.gz`, `SHA256SUMS` and
+`install.sh`). On first start with no Vibest on this Mac, the app shows “Setting up Vibest…”, installs into `~/.local`
+with `install.sh --from` (no click, no network, no changes to `~/.zshrc` or other shell files), starts `vibestd`, and
+opens the home page; agents and terminals opened inside the app find `vibest` on their `PATH`. When Vibest is already
+installed and as new as the app or newer, it is left untouched (and if `vibestd` is stopped, the window offers to start
+it). When Vibest on this Mac is older than the app, one dialog over the window says “Vibest on this Mac is older than
+the app.”, and its button “Update” brings Vibest to the version of the app the way it was installed: an `install.sh`
+installation gets the release in the bundle, an npm, pnpm or bun installation, and any installation when the app carries
+no bundle, is updated with `vibest upgrade`. No second copy is installed, and an older version never replaces a newer
+one. Running agents go on, `vibestd` is stopped and started, the button reads “Updating…”, and the dialog goes away once
+the app is connected to the new `vibestd`. While the two versions still understand each other, “Later” puts the dialog
+away until the app starts the next time; when `vibestd` refuses the app, the dialog stays until the update is done. When
+an update fails, the dialog says why in one sentence, offers “Update” again and shows `vibest upgrade` to copy. When the
+app is older than `vibestd`, a banner over the page shows “This app is too old” and tells you to update the app. When no
+coding agent is installed on this Mac, the home page and start page show “No coding agent found on this Mac” with
+clickable links to install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is
+installed. When the connection drops, what was read stays, and the window catches up by itself: it asks again at once,
+then every three seconds.
 
 ## Sidebar
 
@@ -74,7 +90,7 @@ colour, or archives it on every machine it is on. With live sessions it asks fir
 
 The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
 row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by
-a drag, renamed, put away and brought back from New session in the card of its project. Closing a terminal asks first
+a drag, renamed, put away and brought back from the list of Agent in the card of its project. Closing a terminal asks first
 while a program runs in it. A session is stopped from the menu of its row, which names the agents that stop with it; the
 row of one that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is
 opened or an agent below it runs, on whichever computer. An agent that another one started has a row only while it runs
@@ -84,14 +100,15 @@ messages stay readable, its branch is kept and unsaved files are saved in Git fo
 started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its path, and
 the archived session leaves the lists.
 
-New session at the end of the card of a project offers a terminal and the harnesses that are installed, on each machine
-of the project, and shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the
-start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the
-harness, the role, the model, on the machine and in the project chosen there. A role that names a harness and a model
-brings them along. The page stays in the panel it was opened in, also while another one is in use. Its session opens
-alone, and takes neither the window nor the keyboard when you are elsewhere by then. A draft stays with its project, and
-a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task written, and the
-session takes that name; a session started from an issue is linked to it.
+The card of a project ends with three buttons. Agent lists the harnesses that are installed on the machine where the
+project starts them, and below them each other machine of the project, with a terminal and its own harnesses. Terminal
+opens a terminal at once, where Agent starts its harnesses. What is chosen shows alone. Task, and "Start with a task…" in
+the menu File, open the start page instead: it takes a task, with files and pictures as in a conversation, and starts
+a session with the harness, the role, the model, on the machine and in the project chosen there. A role that names a
+harness and a model brings them along. The page stays in the panel it was opened in, also while another one is in use.
+Its session opens alone, and takes neither the window nor the keyboard when you are elsewhere by then. A draft stays
+with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the
+task written, and the session takes that name; a session started from an issue is linked to it.
 
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
 terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it
@@ -123,8 +140,9 @@ with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
-Beside it, "Go on at the reset" makes a one-time automation that sends the agent one message a minute after that time.
-The line then says when the agent goes on, and "Don't go on" removes the automation.
+Beside it, the line says when the agent goes on by itself ([U5](update.md#u5-a-usage-limit-fails-the-execution)), and
+"Don't go on" removes that automation. When there is none, as for a reset more than a day away, "Go on at the reset"
+makes it: it sends the agent one message a minute after that time.
 
 ### Dragging rows
 
@@ -158,7 +176,7 @@ The button "Show chat" over an agent's panel shows its conversation instead of i
 back, for every harness and also while it works; the agent keeps to it after a restart. It goes back to the first message. A turn
 that is done folds to one line, "2m · 6 steps", above its answer, which is all the agent said after its last step; a
 click opens the steps. A step is one line: what it did, the lines an edit changed, whether it failed, and its time from
-one second on. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
+one second on. Resting the pointer on a cut command, path or title shows its whole text. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
 open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
 invoice", for the programs that write it down. A turn that failed says why, also one that left nothing else, as a
 `/compact` with nothing to compact. An answer and its code can be copied. The last pictures of a turn stay
@@ -213,30 +231,33 @@ Overview stays pinned. Each plus button offers the pages not already open in tha
 or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the
 preview to keep it. Several files or pull requests can be read at once.
 
-Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
-item in Attention.
-
-Attention lists what waits for you in this project, on all its machines: its icon and its number stand beside Overview.
-It is the page [Attention](#attention-and-automation) for one project, with the same items, agents and answers. In a
-narrow panel a click shows the item in place of the list, with a button that leads back; from 720 points on both stand
-side by side. After an answer the list is there again. What you wrote and did not send is there in both places. The same
-goes for an agent whose conversation stands beside it: answer it there, and what you wrote here is not lost. A project
-whose panel was arranged before there was this tab gets it once.
+Overview shows the project's facts first — name, computer, folder, branch, changes, what is ready to review, and how many
+agents work and issues are open — and puts Attention below them as the last part of the page. When nothing waits, the page
+ends after the facts without an empty section. Overview's icon carries the count of what waits in this project on all its
+machines. Under **N waiting for you** stand every open item of the project and every agent that waits in its terminal, with
+the same forms and answers as the page [Attention](#attention-and-automation). A click on a card unfolds it in place to its
+full width, and a second click on its head folds it again. One item is open at a time; opening another folds the first while
+keeping what was written in it, and answering leaves the rest folded so nothing jumps under the pointer. What you wrote and
+did not send is there in both Overview and Attention. The same goes for an agent whose conversation stands beside Overview:
+answer it there, and what you wrote here is not lost. Opening the notice that somebody needs you, clicking Overview's waiting
+count, or opening an item from the peek of a session brings Overview up and scrolls Attention or that item to the top of the
+visible part. A panel saved with the old Attention tab comes back with Overview.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
-plain terminal it keeps the agents of the last conversation shown in this project. Expand
-Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,
-opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
-read them. Sending a message resumes the same session.
+plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
+agents under that conversation that ended. Choose Show more for the next twenty. Those of another main agent are in
+Go to…. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages
+or says why it cannot read them. Sending a message resumes the same session.
 The second line of a card names the agent's issues, the open ones first and the newest first, as many as fit and a "+3" for
 the rest; then its branch, cut with "…" or left out where little room is left; and always its computer when that is another.
 
 Issues shows a list by status in a narrow panel and a board where three whole columns fit; a button changes between them
-from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and a
-click brings one back. In each status an issue whose agent needs you or failed comes first, then the one that changed last.
-A card or row has the whole title up to three lines, the agents that work, need you or failed, how many files and links
-there are, and a pull request with its state. The search finds an issue by its number, its title, the path of a file, the
-number of a pull request and the name of an agent that is not archived.
+from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and
+a click brings one back. A search or a filter by status shows what it finds, in those two as well. In each status an
+issue whose agent needs you or failed comes first, then the one that changed last. A card or row has the whole title up
+to three lines, the agents that work, need you or failed, how many files and links there are, and a pull request with
+its state. The search finds an issue by its number, its title, the path of a file, the number of a pull request and the
+name of an agent that is not archived.
 
 A click opens the issue in a tab of its own, a preview as a file is, with every agent, file, pull request and link, each to
 be opened from there but an archived agent; the agents that ended are folded. An issue on an agent and in Attention leads
@@ -259,12 +280,13 @@ drag puts a file into a terminal or the Finder. Library shows the files that age
 folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
-keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
-it. Long lines wrap here and in a pull request. When the pane is too narrow for code beside the line numbers, a scroll
-bar shows how far the lines go to the right. A change shows its lines with colours, hidden ones open with a click, and a
-file can be marked as seen. A picture shows as it is now. What is staged is committed with a message. Comments on lines
-go in one message to the agent whose changes are open; once sent, their list folds to one line with their number. When git
-refuses something, the page says what git said.
+keyboard. Its branch opens a menu of the others, where there is one to choose. The files stand beside the change, as in
+Files: a drag on the edge makes their list wider, and a button hides it. Long lines wrap here and in a pull request.
+When the pane is too narrow for code beside the line numbers, a scroll bar shows how far the lines go to the right. A
+change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen: the mark stays when
+the change is staged, and goes when its text changes. A picture shows as it is now. What is staged is committed with a
+message. Comments on lines go in one message to the agent whose changes are open; once sent, their list folds to one line
+with their number. When git refuses something, the page says what git said.
 
 A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
 "Commit and push" once the branch has one. Without changes it says "Push and open a pull request" or "Push", and shows the
@@ -299,8 +321,8 @@ in sight while its text scrolls. A button that still lacks something says what w
 resolves the item, also when the session that asks has stopped. One that is closed elsewhere before you sent what you
 wrote says so in the list and beside it. It stays with your words until you have seen that and go to another or leave the
 page. An item of a disconnected machine stays, with what you wrote in it, and takes no answer until the machine is back.
-Automation lists every automation with its next run, and one can be paused, resumed or run at once. Of those that
-finished it lists the last three, and the rest after a click.
+Automation lists every automation with its next run, and one can be paused, resumed or run at once. The chosen one names
+the session that it sends to. Of those that finished it lists the last three, and the rest after a click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a

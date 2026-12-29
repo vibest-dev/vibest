@@ -66,12 +66,15 @@ that a first run happened. A file with comments is left as it is, saying what to
 
 Without `--harness` and without a saved `defaultVibestHarness`, it first looks whether any harness can start. When none can,
 it reads the login shell's `PATH` once more ([H8](harnesses.md#h8-every-shipped-harness-is-loaded)), so one installed since vibestd started is found. When there is still none, it asks and
-installs nothing and fails naming what to install, or, for a harness that is too old, the command that updates it ([H15](harnesses.md#h15-a-harness-older-than-its-minimum-version-cannot-start)).
+installs nothing and fails with the install command of each harness, or, for a harness that is too old, the command that updates it ([H15](harnesses.md#h15-a-harness-older-than-its-minimum-version-cannot-start)).
+When the harness it would open, saved as `defaultVibestHarness` or named with `--harness`, is not installed, a new session fails with that harness's install command alone. That comes before any question, except that the agent is still asked for when the saved harness is gone and another one can start, because an agent may bring its own harness. A harness that is too old or does not start is refused after the questions ([H15](harnesses.md#h15-a-harness-older-than-its-minimum-version-cannot-start)).
 
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`
 when that runtime is available; otherwise it looks for runtimes. When it finds none, it asks:
 
 > vibest opens agents in terminals of herdr-core, which is not installed. Install it now? [Y/n]
+
+The installer needs `curl`: on a computer without it, vibest says to install `curl` and does not ask.
 
 After Enter, vibest prints `Installing herdr-core…` on its own line before downloading the installer. It then installs
 and starts herdr-core (`hc`). On success vibest prints `herdr-core is installed and running.` with a hint on the same

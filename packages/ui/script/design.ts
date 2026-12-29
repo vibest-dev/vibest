@@ -17,9 +17,13 @@ const MARK = /^(?:ours|(?:ours, )?(?:(follows)(?: (\S+))?|(differs)(?: from (\S+
 
 const PHONE = "apps/vibest-mobile/src/type-sizes.ts"
 const DESKTOP = "packages/desktop/crates/ui"
+const WEBSITE_TOKENS = "apps/website/src/tokens.css"
 
 const GENERATED =
   "//! Generated from DESIGN.md at the root of the repository; `pnpm --filter @vibest/ui design` writes it again."
+
+const GENERATED_CSS =
+  "/* Generated from DESIGN.md at the root of the repository; `pnpm --filter @vibest/ui design` writes it again. */"
 
 const NAMES_IN_A_THEME_FILE = new Map([
   ["sidebar", "chrome"],
@@ -274,6 +278,57 @@ const phoneSizes = (design: string) => {
   return `export const sizes = {\n${lines.join("")}} as const\n`
 }
 
+const websiteTokens = (all: Tokens) => {
+  const dark = Object.fromEntries(
+    [...all.values()].flatMap(({ path: [group, of, name, ...rest], text }) =>
+      group === "colors" && of === "dark" && name !== undefined && rest.length === 0 ? [[name, text] as const] : [],
+    ),
+  )
+
+  const colorLines = [...all.values()].flatMap(({ path: [group, of, name, ...rest], text }) => {
+    if (group !== "colors" || of !== "light" || name === undefined || rest.length > 0) return []
+
+    const darkValue = dark[name]
+
+    if (darkValue === undefined) throw new Error(`colors.dark.${name} is missing from DESIGN.md`)
+
+    return [`  --${name.replaceAll("_", "-")}: light-dark(${text}, ${darkValue});`]
+  })
+
+  const radiusLines = [...all.values()].flatMap(({ path: [group, name], text }) =>
+    group === "rounded" && name !== undefined ? [`  --radius-${name}: ${text};`] : [],
+  )
+
+  const paneRadius = all.get("components.pane.rounded")
+
+  if (paneRadius) radiusLines.push(`  --radius-pane: ${resolved(all, paneRadius)};`)
+
+  const shadowLines = [...all.values()].flatMap(({ path: [group, name], text }) =>
+    group === "shadows" && name !== undefined ? [`  --shadow-${name}: ${text};`] : [],
+  )
+
+  const borderLines = [...all.values()].flatMap(({ path: [group, name], text }) =>
+    group === "borders" && name !== undefined ? [`  --border-${name}: ${text};`] : [],
+  )
+
+  const sans = all.get("typography.sm")?.fields.fontFamily
+  const mono = all.get("typography.sm_mono")?.fields.fontFamily
+
+  if (!sans || !mono) throw new Error("DESIGN.md typography.sm and typography.sm_mono must name a fontFamily")
+
+  const lines = [
+    "  color-scheme: light dark;",
+    ...colorLines,
+    ...radiusLines,
+    ...shadowLines,
+    ...borderLines,
+    `  --font-sans: "${sans} Variable", "${sans}", system-ui, sans-serif;`,
+    `  --font-mono: "${mono} Variable", "${mono}", ui-monospace, monospace;`,
+  ]
+
+  return `${GENERATED_CSS}\n\n:root {\n${lines.join("\n")}\n}\n`
+}
+
 export const render = (design: string) => {
   const all = tokens(design)
 
@@ -283,5 +338,6 @@ export const render = (design: string) => {
     [`${DESKTOP}/src/palette.rs`, palette(all)],
     [`${DESKTOP}/assets/themes/vibest-light.json`, themeFile(all, "light")],
     [`${DESKTOP}/assets/themes/vibest-dark.json`, themeFile(all, "dark")],
+    [WEBSITE_TOKENS, websiteTokens(all)],
   ] as const
 }

@@ -2456,6 +2456,7 @@ name = "vibest-feature-terminal"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-font",
  "rune-kit-core",
  "serde_json",
  "vibest-api",

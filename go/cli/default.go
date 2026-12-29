@@ -148,7 +148,7 @@ func resolveRunning(running *api.EntryAttachedRunning, harness *string, ui Ui) (
 		return nil, errors.New(launchFailed("not starting: " + whereRunning + ". Exit it there first, or run vibest --resume " + running.SessionId + " on an interactive terminal to move it here"))
 	}
 	choices := []string{"Move it to this terminal", "Cancel"}
-	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location + "."
+	prompt := "This conversation (" + running.SessionId + ", " + running.Harness + ") is open in " + running.Location + "."
 	if harness != nil && *harness != running.Harness {
 		prompt += " " + *harness + " continues it with this session's task, messages and replies so far."
 	}
@@ -220,7 +220,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 			return entryOutcome{}, err
 		}
 		if ui.IsInteractive() {
-			if err := refuseWithoutHarness(client, cmd.Harness, ctx.Env.Home); err != nil {
+			if err := refuseWithoutHarness(client, cmd, ctx.Env.Home); err != nil {
 				return entryOutcome{}, err
 			}
 		}
@@ -254,7 +254,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	}
 	_, hasDefaultAgent := setting(savedDefaults(ctx.Env.Home).DefaultVibestAgent)
 	if cmd.Agent == nil && !hasDefaultAgent && harnessSession == api.EntryHarnessSessionNew && ui.IsInteractive() {
-		if err := refuseWithoutHarness(client, cmd.Harness, ctx.Env.Home); err != nil {
+		if err := refuseWithoutHarness(client, cmd, ctx.Env.Home); err != nil {
 			return entryOutcome{}, err
 		}
 		picked, err := chooseAgent(client, ui, "Agent for this session:")
@@ -270,6 +270,9 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		return claimEntry(client, cmd, ui, ctx, placed, harness, harnessSession, sessionID)
 	}
 	outcome, err := start(cmd.Harness)
+	if harnessSession == api.EntryHarnessSessionNew {
+		err = withInstallCommand(client, err)
+	}
 	if !isNoHarnessChosen(err) || !ui.IsInteractive() {
 		return outcome, err
 	}
@@ -301,8 +304,13 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, run
 	if opened.RoutingSummary != nil {
 		ui.WriteStderr("session: " + *opened.RoutingSummary)
 	}
-	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Location)
-	if cmd.Detach || len(opened.Attach) == 0 {
+	attaching := !cmd.Detach && len(opened.Attach) > 0
+	line := "session " + opened.SessionId + " is starting in " + opened.Location
+	if attaching && opened.Runtime == hcRuntime && hcDefaultDetachKey(ctx.Env.ConfigDir) {
+		line += `; Ctrl+\ leaves it running`
+	}
+	ui.WriteStdout(line)
+	if !attaching {
 		return entryOutcome{}, nil
 	}
 	resolved := attachCommand(opened.Attach, findHCIn(ctx.Env.PathEnv, ctx.Env.BinDir))

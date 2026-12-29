@@ -1,0 +1,563 @@
+name: Desktop release
+
+# Builds and packages Vibest.app for Apple silicon (packages/desktop) as a draft GitHub Release tagged
+# desktop-v<version> in vibest-dev/vibest, never marked Latest, so install.sh, `vibest upgrade`, releases/latest and
+# release.yml keep seeing only CLI releases v<version>.
+#
+# Started by hand by the owner after the matching CLI release v<version> is published:
+#   gh workflow run desktop-release.yml -R vibest-dev/vibest --ref main -f version=<version>
+#
+# Strict version lock: the workflow checks out tag v<version>, requires packages/cli/package.json at that commit to
+# equal <version>, and downloads only CLI release v<version> (never falling back to releases/latest). The binary is
+# compiled with --no-default-features (no developer tools) in `build` without secrets. `package-draft` runs in the
+# `release` environment (owner approval): when all six Apple signing/notarization values are configured it signs the
+# bundled CLI binaries (bin/vibest and libexec/vibestd with Bun/JSC hardened-runtime entitlements), repacks and hashes
+# vibest-darwin-arm64.tar.gz, and runs `rune bundle --sign-identity ... --notarize --format app,app-zip,dmg`; while
+# those six values are missing it skips signing and notarization and creates an unsigned draft release.
+#
+# Nothing is published automatically and no git tag is created: GitHub creates desktop-v<version> only when the owner
+# publishes the draft release (always with --latest=false).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published CLI release version to match (x.y.z or x.y.z-beta.n); builds tag v<version>"
+        required: true
+        type: string
+      release_notes:
+        description: "Optional release notes (markdown); defaults to the CHANGELOG.md section for this version"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "Build, verify and package, then stop without creating a GitHub draft release"
+        required: true
+        default: false
+        type: boolean
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ZIG_VERSION: 0.16.0
+
+jobs:
+  # Decides the exact commit (tag v<version>) and checks that CLI release v<version> is published and no published
+  # desktop-v<version> release or tag already exists. Holds no secrets.
+  plan:
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      short_sha: ${{ steps.resolve.outputs.short_sha }}
+      channel: ${{ steps.resolve.outputs.channel }}
+    steps:
+      - name: Release only from main
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::a desktop release runs on main, not $GITHUB_REF; start it with --ref main, or set dry_run"
+          exit 1
+
+      - name: Resolve tag v<version> and check release preconditions
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
+            channel=beta
+          elif [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            channel=stable
+          else
+            echo "::error::$VERSION is neither a beta (x.y.z-beta.n) nor a stable version (x.y.z)"
+            exit 1
+          fi
+
+          # Require the matching CLI release v<version> to already be published (not draft).
+          if ! cli_draft=$(gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>"$RUNNER_TEMP/gh.err"); then
+            cat "$RUNNER_TEMP/gh.err" >&2
+            echo "::error::published CLI release v$VERSION is required before building desktop-v$VERSION"
+            exit 1
+          fi
+          if [ "$cli_draft" != false ]; then
+            echo "::error::CLI release v$VERSION is still a draft; publish v$VERSION first"
+            exit 1
+          fi
+
+          # Resolve the exact commit tagged v<version>.
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)
+          short_sha=${sha:0:9}
+
+          # Refuse if desktop-v<version> is already tagged or published.
+          repo="https://github.com/$GITHUB_REPOSITORY.git"
+          existing_tag=$(git ls-remote --tags "$repo" "desktop-v$VERSION*" \
+            | awk -v r="refs/tags/desktop-v$VERSION" '{ s[$2] = $1 } END { print (r "^{}") in s ? s[r "^{}"] : s[r] }')
+          if [ -n "$existing_tag" ]; then
+            level=error
+            [ "$DRY_RUN" = true ] && level=warning
+            echo "::$level::tag desktop-v$VERSION already exists ($existing_tag)"
+            [ "$level" = warning ] || exit 1
+          fi
+          if desktop_draft=$(gh release view "desktop-v$VERSION" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>"$RUNNER_TEMP/gh-desktop.err"); then
+            if [ "$desktop_draft" != true ]; then
+              level=error
+              [ "$DRY_RUN" = true ] && level=warning
+              echo "::$level::desktop-v$VERSION is already published"
+              [ "$level" = warning ] || exit 1
+            elif [ "$DRY_RUN" != true ]; then
+              echo "::error::a draft release for desktop-v$VERSION already exists; delete that stale draft before running again"
+              exit 1
+            fi
+          elif ! grep -q 'release not found' "$RUNNER_TEMP/gh-desktop.err"; then
+            cat "$RUNNER_TEMP/gh-desktop.err" >&2
+            exit 1
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "sha=$sha"
+            echo "short_sha=$short_sha"
+            echo "channel=$channel"
+          } >> "$GITHUB_OUTPUT"
+          echo "Desktop release plan: \`desktop-v$VERSION\` ($channel) from tag \`v$VERSION\` (\`$short_sha\`)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.resolve.outputs.sha }}
+          persist-credentials: false
+
+      - name: Verify commit version matches requested version
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          got=$(jq -er '.version | select(type == "string" and length > 0)' packages/cli/package.json)
+          if [ "$got" != "$VERSION" ]; then
+            echo "::error::tag v$VERSION has packages/cli/package.json version $got, not $VERSION"
+            exit 1
+          fi
+
+  # Compiles the published binary (--no-default-features, no developer tools), builds rune-cli, and downloads and
+  # smoke-tests the exact CLI release archive v<version>. Holds no secrets.
+  build:
+    needs: plan
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: aarch64-apple-darwin
+      ARCHIVE: vibest-darwin-arm64.tar.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+          submodules: true
+
+      - name: Verify commit version and fetch exact CLI release v<version>
+        run: |
+          got=$(jq -er '.version | select(type == "string" and length > 0)' packages/cli/package.json)
+          if [ "$got" != "$VERSION" ]; then
+            echo "::error::commit version $got does not match requested release version $VERSION"
+            exit 1
+          fi
+
+          out="$RUNNER_TEMP/desktop-build/cli"
+          mkdir -p "$out"
+          release_url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          curl -fsSL "$release_url/SHA256SUMS" -o "$out/SHA256SUMS.all"
+          expected=$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*" f { print tolower($1); exit }' "$out/SHA256SUMS.all")
+          if [ -z "$expected" ]; then
+            echo "::error::$release_url/SHA256SUMS lists no SHA-256 for $ARCHIVE"
+            exit 1
+          fi
+          curl -fsSL "$release_url/$ARCHIVE" -o "$out/$ARCHIVE"
+          actual=$(shasum -a 256 "$out/$ARCHIVE" | awk '{ print tolower($1) }')
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::checksum mismatch for $ARCHIVE: expected $expected, got $actual"
+            exit 1
+          fi
+          printf '%s  %s\n' "$actual" "$ARCHIVE" > "$out/SHA256SUMS"
+          rm -f "$out/SHA256SUMS.all"
+
+          # Smoke-test the downloaded arm64 CLI binaries natively before bundling.
+          check=$(mktemp -d)
+          trap 'rm -rf "$check"' EXIT
+          tar -xzf "$out/$ARCHIVE" -C "$check"
+          test -x "$check/bin/vibest"
+          test -x "$check/libexec/vibestd"
+          got_cli=$("$check/bin/vibest" --version)
+          if [ "$got_cli" != "vibest v$VERSION" ]; then
+            echo "::error::bundled CLI reports '$got_cli', expected 'vibest v$VERSION'"
+            exit 1
+          fi
+          set +e
+          said=$("$check/libexec/vibestd" --version 2>&1)
+          status=$?
+          set -e
+          test "$status" = 2
+          test "$said" = "vibestd takes no arguments; start it with vibest server start"
+
+      - name: Install Rust toolchain
+        working-directory: packages/desktop
+        run: rustup toolchain install && rustup target add "$TARGET"
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: &cached |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: rune-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml') }}
+          restore-keys: rune-release-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build published desktop binary and rune-cli
+        working-directory: packages/desktop
+        run: |
+          rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
+          cargo install --locked --git https://github.com/anomalyco/rune --rev "$rune" \
+            --target-dir target/rune-cli --root "$RUNNER_TEMP/rune-root" rune-cli
+          cargo test --locked --no-default-features -p vibest-desktop
+          cargo build --locked --release --no-default-features --target "$TARGET" -p vibest-desktop
+
+          out="$RUNNER_TEMP/desktop-build"
+          cp "target/$TARGET/release/vibest-desktop" "$out/vibest-desktop"
+          cp "$RUNNER_TEMP/rune-root/bin/rune" "$out/rune"
+          cd "$out"
+          shasum -a 256 vibest-desktop rune "cli/$ARCHIVE" cli/SHA256SUMS > SHA256SUMS-build
+          cat SHA256SUMS-build
+
+      # Without the workspace's own crates, as in ci.yml: those of the tests and those of the release.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: packages/desktop
+        run: |
+          cargo clean --locked --workspace
+          cargo clean --locked --workspace --release --target "$TARGET"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-build
+          path: ${{ runner.temp }}/desktop-build
+          if-no-files-found: error
+          retention-days: 30
+
+  # Packages the prebuilt desktop binary and bundled CLI into Vibest.dmg and Vibest.app.zip, signs and notarizes when
+  # the six Apple values are configured in the `release` environment, and creates a draft GitHub Release tagged
+  # desktop-v<version> (--draft --latest=false). Never publishes and never creates a git tag.
+  package-draft:
+    needs: [plan, build]
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    environment: release
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      SHORT_SHA: ${{ needs.plan.outputs.short_sha }}
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+      TARGET: aarch64-apple-darwin
+      ARCHIVE: vibest-darwin-arm64.tar.gz
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: desktop-build
+          path: ${{ runner.temp }}/desktop-build
+
+      - name: Verify prebuilt artifacts match build job hashes
+        run: |
+          cd "$RUNNER_TEMP/desktop-build"
+          shasum -a 256 -c SHA256SUMS-build
+          chmod +x vibest-desktop rune
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+          submodules: false
+
+      - name: Check whether Apple signing and notarization values are configured
+        id: apple
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          missing=()
+          [ -n "$APPLE_CERTIFICATE_P12" ] || missing+=(APPLE_CERTIFICATE_P12)
+          [ -n "$APPLE_CERTIFICATE_PASSWORD" ] || missing+=(APPLE_CERTIFICATE_PASSWORD)
+          [ -n "$APPLE_SIGN_IDENTITY" ] || missing+=(APPLE_SIGN_IDENTITY)
+          [ -n "$APPLE_NOTARY_KEY" ] || missing+=(APPLE_NOTARY_KEY)
+          [ -n "$APPLE_NOTARY_KEY_ID" ] || missing+=(APPLE_NOTARY_KEY_ID)
+          [ -n "$APPLE_NOTARY_ISSUER_ID" ] || missing+=(APPLE_NOTARY_ISSUER_ID)
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Apple Developer ID signing and notarization enabled."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Missing Apple signing/notarization values (${missing[*]}): skipping signing and notarization; producing an unsigned draft."
+          fi
+
+      - name: Import Apple Developer ID certificate and notary key
+        if: steps.apple.outputs.signed == 'true'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/apple-signing.keychain-db"
+          keychain_pass=$(openssl rand -base64 32)
+          (umask 077 && printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12")
+          (
+            umask 077
+            if printf '%s' "$APPLE_NOTARY_KEY" | grep -q 'BEGIN PRIVATE KEY'; then
+              printf '%s\n' "$APPLE_NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+            else
+              printf '%s' "$APPLE_NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+            fi
+          )
+          security create-keychain -p "$keychain_pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_pass" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$keychain_pass" "$keychain"
+          existing=()
+          while IFS= read -r line; do
+            clean=$(printf '%s' "$line" | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
+            [ -n "$clean" ] && existing+=("$clean")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain" "${existing[@]}"
+          security find-identity -v -p codesigning "$keychain" | grep -F "$APPLE_SIGN_IDENTITY"
+
+      - name: Prepare bundled CLI resources (sign inner binaries when enabled)
+        env:
+          SIGNED: ${{ steps.apple.outputs.signed }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
+        run: |
+          stage="$RUNNER_TEMP/stage/vibest"
+          mkdir -p "$stage"
+          src="$RUNNER_TEMP/desktop-build/cli/$ARCHIVE"
+
+          if [ "$SIGNED" = true ]; then
+            unpacked=$(mktemp -d)
+            trap 'rm -rf "$unpacked"' EXIT
+            tar -xzf "$src" -C "$unpacked"
+            codesign --force --options runtime --timestamp \
+              --sign "$APPLE_SIGN_IDENTITY" "$unpacked/bin/vibest"
+            codesign --force --options runtime --timestamp \
+              --entitlements packages/desktop/scripts/vibestd-entitlements.plist \
+              --sign "$APPLE_SIGN_IDENTITY" "$unpacked/libexec/vibestd"
+            codesign --verify --strict --verbose=2 "$unpacked/bin/vibest"
+            codesign --verify --strict --verbose=2 "$unpacked/libexec/vibestd"
+
+            # Smoke-test the signed hardened-runtime arm64 binaries natively before repacking.
+            test "$("$unpacked/bin/vibest" --version)" = "vibest v$VERSION"
+            set +e
+            said=$("$unpacked/libexec/vibestd" --version 2>&1)
+            status=$?
+            set -e
+            test "$status" = 2
+            test "$said" = "vibestd takes no arguments; start it with vibest server start"
+
+            COPYFILE_DISABLE=1 tar -czf "$stage/$ARCHIVE" -C "$unpacked" bin libexec
+          else
+            cp "$src" "$stage/$ARCHIVE"
+          fi
+
+          actual=$(shasum -a 256 "$stage/$ARCHIVE" | awk '{ print tolower($1) }')
+          printf '%s  %s\n' "$actual" "$ARCHIVE" > "$stage/SHA256SUMS"
+          cp packages/cli/install.sh "$stage/install.sh"
+          printf '%s\n' "$VERSION" > "$stage/version"
+
+      - name: Package Vibest.app, Vibest.app.zip and Vibest.dmg
+        working-directory: packages/desktop
+        env:
+          SIGNED: ${{ steps.apple.outputs.signed }}
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          unset APPLE_SIGN_IDENTITY RUNE_BUNDLE_SIGN_IDENTITY APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_PROFILE
+          args=(
+            bundle
+            -p vibest-desktop
+            --target "$TARGET"
+            --bin-path "$RUNNER_TEMP/desktop-build/vibest-desktop"
+            --out-dir "$RUNNER_TEMP/bundle"
+            --version "$VERSION"
+            --build-version "$SHORT_SHA"
+            --resource "$RUNNER_TEMP/stage/vibest:vibest"
+            --format app
+            --format app-zip
+            --format dmg
+          )
+          if [ "$SIGNED" = true ]; then
+            export APPLE_NOTARY_KEY="$RUNNER_TEMP/notary.p8"
+            export APPLE_NOTARY_KEY_ID="$NOTARY_KEY_ID"
+            export APPLE_NOTARY_ISSUER_ID="$NOTARY_ISSUER_ID"
+            args+=(--sign-identity "$SIGN_IDENTITY" --notarize)
+          fi
+          unset SIGN_IDENTITY NOTARY_KEY_ID NOTARY_ISSUER_ID
+          "$RUNNER_TEMP/desktop-build/rune" "${args[@]}"
+
+      - name: Verify packaged bundle, disk image and bundled CLI
+        env:
+          SIGNED: ${{ steps.apple.outputs.signed }}
+        run: |
+          app="$RUNNER_TEMP/bundle/Vibest.app"
+          test -d "$app"
+          got_ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          if [ "$got_ver" != "$VERSION" ]; then
+            echo "::error::Info.plist CFBundleShortVersionString is '$got_ver', expected '$VERSION'"
+            exit 1
+          fi
+          bundled_ver=$(tr -d '[:space:]' < "$app/Contents/Resources/vibest/version")
+          if [ "$bundled_ver" != "$VERSION" ]; then
+            echo "::error::Contents/Resources/vibest/version is '$bundled_ver', expected '$VERSION'"
+            exit 1
+          fi
+          (cd "$app/Contents/Resources/vibest" && shasum -a 256 -c SHA256SUMS)
+          test -f "$app/Contents/Resources/vibest/install.sh"
+          codesign --verify --deep --strict --verbose=2 "$app"
+
+          shopt -s nullglob
+          dmgs=("$RUNNER_TEMP/bundle/"*.dmg)
+          zips=("$RUNNER_TEMP/bundle/"*.app.zip)
+          test "${#dmgs[@]}" -eq 1
+          test "${#zips[@]}" -eq 1
+          dmg_src="${dmgs[0]}"
+          zip_src="${zips[0]}"
+
+          if [ "$SIGNED" = true ]; then
+            spctl -a -vv -t exec "$app"
+            xcrun stapler validate "$app"
+            xcrun stapler validate "$dmg_src"
+            check=$(mktemp -d)
+            trap 'rm -rf "$check"' EXIT
+            tar -xzf "$app/Contents/Resources/vibest/$ARCHIVE" -C "$check"
+            codesign --verify --strict --verbose=2 "$check/bin/vibest"
+            codesign --verify --strict --verbose=2 "$check/libexec/vibestd"
+          fi
+
+          assets="$RUNNER_TEMP/release-assets"
+          mkdir -p "$assets"
+          cp "$dmg_src" "$assets/Vibest.dmg"
+          cp "$zip_src" "$assets/Vibest.app.zip"
+          printf '%s\n' "$VERSION" > "$assets/version"
+          (cd "$assets" && shasum -a 256 Vibest.dmg Vibest.app.zip > SHA256SUMS)
+          ls -lh "$assets"
+          cat "$assets/SHA256SUMS"
+
+      - name: Clean up temporary keychain and notary key
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/apple-signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/apple-signing.keychain-db" || true
+          fi
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-release-${{ needs.plan.outputs.version }}
+          path: ${{ runner.temp }}/release-assets
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create draft GitHub Release (never published, never Latest)
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ steps.apple.outputs.signed }}
+          PRERELEASE: ${{ needs.plan.outputs.channel == 'beta' }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          if gh release view "desktop-v$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>"$RUNNER_TEMP/gh.err"; then
+            echo "::error::release desktop-v$VERSION already exists (draft or published); refusing to overwrite"
+            exit 1
+          elif ! grep -q 'release not found' "$RUNNER_TEMP/gh.err"; then
+            cat "$RUNNER_TEMP/gh.err" >&2
+            exit 1
+          fi
+
+          assets="$RUNNER_TEMP/release-assets"
+          {
+            if [ "$SIGNED" != true ]; then
+              echo "> Unsigned draft build — Apple signing and notarization values were not set in the \`release\` environment."
+              echo ""
+            fi
+            if [ -n "${NOTES//[[:space:]]/}" ]; then
+              printf '%s\n\n' "$NOTES"
+            else
+              section=$(awk -v v="$VERSION" '/^## /{ h = $2; sub(/^v/, "", h); on = (h == v); next } on' CHANGELOG.md 2>/dev/null || true)
+              if [ -n "${section//[[:space:]]/}" ]; then
+                printf '%s\n\n' "$section"
+              else
+                printf 'Vibest desktop client for macOS (Apple silicon), bundled with Vibest CLI %s.\n\n' "$VERSION"
+              fi
+            fi
+            echo "### SHA-256"
+            echo ""
+            echo '```'
+            cat "$assets/SHA256SUMS"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+
+          gh release create "desktop-v$VERSION" \
+            "$assets/Vibest.dmg" \
+            "$assets/Vibest.app.zip" \
+            "$assets/version" \
+            "$assets/SHA256SUMS" \
+            -R "$GITHUB_REPOSITORY" \
+            --draft \
+            --latest=false \
+            --prerelease="$PRERELEASE" \
+            --title "Vibest Desktop $VERSION" \
+            --target "$SHA" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+
+          {
+            echo "### Draft desktop release created: \`desktop-v$VERSION\`"
+            echo "- Signed & notarized: \`$SIGNED\`"
+            echo "- Draft only: no tag created, nothing published, \`--latest=false\`."
+            echo "- When publishing this draft, keep \`Latest\` unchecked (\`--latest=false\`) so \`install.sh\` and \`vibest upgrade\` continue reading CLI releases."
+            echo "- Website redirect target for \`https://vibest.dev/desktop/download\`: \`https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-v$VERSION/Vibest.dmg\`"
+          } >> "$GITHUB_STEP_SUMMARY"

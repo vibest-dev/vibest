@@ -4,7 +4,7 @@
 //! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
-use rune::{Cx, El, FileDialogOptions, PointerPress, ScrollSpec, Tx, col, el, row, text};
+use rune::{Cx, El, FileDialogOptions, Icon, PointerPress, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, Menu, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
@@ -24,10 +24,10 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
-use vibest_ui::parts::{machine_icon, sidebar_row, status_word};
+use vibest_ui::parts::{machine_icon, pill, status_word};
 use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM,
-    SIZE_TILE_SM, SPACING_1_5, SPACING_3, TEXT_SM_MEDIUM, TEXT_XS,
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON_SM, SIZE_TILE_SM,
+    SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -267,7 +267,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .placement(Placement::RightStart)
         .gutter(0.)
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
-        .item(item("new", "New session…", |app, project, _| {
+        .item(item("new", "Start with a task…", |app, project, _| {
             app[&STORE].open_start(project, None);
         }));
     let mut ends = vec![];
@@ -343,6 +343,40 @@ fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
     colors.chain([MenuEntry::Separator, usual]).collect()
 }
 
+/// At the foot of a project's card: an agent from the list of programs, a terminal at once, and the start page.
+fn starts(app: &App, project: &ProjectKey, k: &Kit) -> Option<El> {
+    let button = |label: &str, word: &'static str, glyph: &'static Icon| {
+        let button = pill(label, false).icon(glyph);
+        button.label_with(move |font, ink| text(word).font(font).color(ink))
+    };
+    let agent = button("New agent", "Agent", &icons::PLUS).build(k);
+    let agent = agent.key(format!("new-session-{project}")).grow(1.);
+    let agent = (app[&SIDEBAR].rows?.add)(app, project, agent, k);
+    let owner = project.clone();
+    let terminal = button("New terminal", "Terminal", &icons::TERMINAL).on_press(move |app: &mut App, tx: &mut Tx| {
+        hover::press(app, tx);
+        let on = app[&STORE].start_place(&owner, None).map(|at| at.environment_id);
+        app[&STORE].new_terminal(&owner, on.as_deref(), None);
+    });
+    let owner = project.clone();
+    let task = button("Start with a task", "Task", &icons::SQUARE_PEN).on_press(move |app: &mut App, tx: &mut Tx| {
+        hover::press(app, tx);
+        app[&STORE].open_start(&owner, None);
+    });
+    let terminal = terminal.build(k).key(format!("new-terminal-{project}"));
+    let task = task.build(k).key(format!("start-with-task-{project}"));
+    // The one that opens a list comes in a row of its own. With each in one they are equally wide.
+    let equal = [agent, terminal, task].map(|button| row().grow(1.).child(button.grow(1.)));
+    Some(
+        row()
+            .w_full()
+            .px(SPACING_1_5)
+            .pb(SPACING_1_5)
+            .gap(INLINE_GAP)
+            .children(equal),
+    )
+}
+
 /// What the card beside a project says: its machines and folders, its agents, and when one was last active. Below them
 /// stands what starts a session.
 pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
@@ -361,25 +395,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .find(|section| project_key(&section.project) == anchor);
     let pointed = rows.all().find(|row| row.key() == anchor);
     let room = (cx.window_size().1 - SPACING_1_5 * 2.).min(CARD_LIMIT);
-    // Drawn like a row, with its icon under those above it.
-    let add = |project: &ProjectKey, inset: f32| {
-        let line = sidebar_row(&p)
-            .w_full()
-            .px(inset)
-            .key(format!("new-session-{project}"))
-            .label("New session")
-            .child(placed(&icons::PLUS, SIZE_ICON, p.muted_foreground))
-            .child(name("New session", &p).color(p.muted_foreground).grow(1.));
-        let line = (sidebar.rows?.add)(app, project, line, &k);
-        Some(
-            col()
-                .w_full()
-                .px(INLINE_GAP_TIGHT)
-                .pb(INLINE_GAP_TIGHT)
-                .child(line.w_full()),
-        )
-    };
-    let (width, body, add) = if let Some(pointed) = pointed {
+    let (width, body, starts) = if let Some(pointed) = pointed {
         let item = pointed.item();
         let Some((project, tab)) = store.item_entry(item) else {
             return;
@@ -409,8 +425,11 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .child(text(tab.label()).font(TEXT_SM_MEDIUM).color(p.foreground).wrap())
                 .children(owner)
                 .child(text(about).font(TEXT_XS).color(p.muted_foreground).wrap());
-            let add = matches!(pointed, Row::Project(..)).then(|| add(project, SPACING_1_5 - INLINE_GAP_TIGHT));
-            (ROW_WIDTH, body, add.flatten())
+            // As wide as the card of any project, or the buttons have no room.
+            match pointed {
+                Row::Project(..) => (CARD_WIDTH, body, starts(app, project, &k)),
+                _ => (ROW_WIDTH, body, None),
+            }
         } else {
             let body = col()
                 .key("split-preview")
@@ -426,25 +445,23 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let Some(group) = store.group_of(&section.project) else {
             return;
         };
-        let (body, inset) = if store.expanded(&section.project) || section.local.is_empty() {
-            (summary(app, group, &k), SPACING_1_5 - INLINE_GAP_TIGHT)
+        let body = if store.expanded(&section.project) || section.local.is_empty() {
+            summary(app, group, &k)
         } else {
             let mixed = rows.all().filter(|row| matches!(row, Row::Mixed(_)));
             let mixed: Vec<_> = mixed.map(Row::item).collect();
             let beside = store.all_tabs(&section.project).map(TabEntry::key);
             let beside = beside.filter(|row| mixed.contains(&&store.item_of(row))).collect();
-            let list = col()
+            col()
                 .key("project-preview")
                 .w_full()
                 .shrink()
                 .min_h(0.)
-                .px(INLINE_GAP_TIGHT)
-                .pt(INLINE_GAP_TIGHT)
+                .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
-                .child(rows::preview(section, beside, &k));
-            (list, SIDEBAR_MENU_BUTTON_PADDING)
+                .child(rows::preview(section, beside, &k))
         };
-        (CARD_WIDTH, body, add(&section.project, inset))
+        (CARD_WIDTH, body, starts(app, &section.project, &k))
     } else {
         return;
     };
@@ -455,7 +472,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .width(width)
         .open(true)
         .on_hover_tx(hover::content)
-        .child(col().w_full().max_h(room).child(body).children(add))
+        .child(col().w_full().max_h(room).child(body).children(starts))
         .build_overlay(&k, over);
 }
 
@@ -472,7 +489,7 @@ fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {
             .gap(INLINE_GAP)
             .center_y()
             .child(placed(machine_icon(kind), SIZE_ICON_SM, p.muted_foreground))
-            .child(text(place.machine).font(TEXT_XS).color(p.foreground))
+            .child(text(place.machine).font(TEXT_SM).color(p.foreground))
             .child(
                 text(place.folder)
                     .font(TEXT_XS)

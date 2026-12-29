@@ -481,7 +481,7 @@ describe("Automation targets", () => {
 
           const unknown = yield* automation.create(prompt(UNKNOWN)).pipe(Effect.flip)
           assert.strictEqual(unknown._tag, "InvalidAutomation")
-          assert.include(unknown.message, `no session ${UNKNOWN}`)
+          assert.include(unknown.message, `No session ${UNKNOWN} here`)
 
           const foreign = yield* automation.create(prompt(FOREIGN_PREFIX)).pipe(Effect.flip)
           assert.strictEqual(foreign._tag, "InvalidAutomation")
@@ -540,7 +540,7 @@ describe("Automation targets", () => {
           yield* retarget(second.automationId, UNKNOWN)
           const gone = yield* automation.runNow(second.automationId)
           assert.strictEqual(gone.status, "paused")
-          assert.include(gone.lastOutput ?? "", `no session ${UNKNOWN}`)
+          assert.include(gone.lastOutput ?? "", `No session ${UNKNOWN} here`)
           assert.deepStrictEqual(
             harness.sent.map((sent) => sent.id).filter((id) => id !== SESSION_ID && id !== OTHER),
             [],

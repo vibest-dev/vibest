@@ -85,8 +85,10 @@ export const toolCall = (id: string, name: string, input: Schema.JsonObject) =>
 
 const ENTRY_RUN = /vbe-entry-run:([0-9a-f-]+):([A-Za-z0-9+/=]+)/
 
+export const startsNoQuiet = (text: string) => `Re: att_e2e "do this"\n${text}`
+
 export const entryRunMessage = (run: string, command: string) =>
-  `vbe-entry-run:${run}:${Buffer.from(command).toString("base64")}`
+  startsNoQuiet(`vbe-entry-run:${run}:${Buffer.from(command).toString("base64")}`)
 
 export const nextEntryRun = () => crypto.randomUUID()
 

@@ -786,8 +786,8 @@ it.effect("a missing exact id fails as a typed operation for both public plugin 
     for (const [send, stop] of [effect, promise]) {
       assert.instanceOf(send, SessionSendFailed)
       assert.instanceOf(stop, SessionStopFailed)
-      assert.strictEqual(send.message, `no session ${id}`)
-      assert.strictEqual(stop.message, `no session ${id}`)
+      assert.strictEqual(send.message, `No session ${id} here`)
+      assert.strictEqual(stop.message, `No session ${id} here`)
     }
 
     assert.include(promise[0], { pluginId: "promise-probe", operation: "session.send" })

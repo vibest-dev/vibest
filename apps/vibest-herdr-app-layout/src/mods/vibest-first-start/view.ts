@@ -1,7 +1,7 @@
 import { harnessFixLabel, harnessProblem } from "@vibest/state/harness-list"
 import { projectMark } from "@vibest/state/project-mark"
 import { shortPath, usable } from "@vibest/state/start"
-import { MODS_OUTDATED, type VibestHarness } from "@vibest/state/vibest-model"
+import { LAYOUT_TOO_OLD, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
 import { home } from "herdr"
@@ -14,9 +14,13 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON, harnessRowIcon, icon, iconButton } from "../../shared/icon-button.ts"
 import { appTile } from "../../shared/mark-tile.ts"
 import { menuHint, menuLabel } from "../../shared/menu.ts"
+import { noAgentLinks, noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
+import { thisComputer } from "../../shared/this-computer.ts"
 import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
+import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
+import { updateTitle } from "../../shared/vibest-update.ts"
 import { INSTALL_LINE } from "./install-line.ts"
 import type { Folder, Offered } from "./start.ts"
 
@@ -45,7 +49,7 @@ export interface ProgramShown {
   readonly failed: boolean
   readonly copied: boolean
   readonly start: Click
-  readonly copy: Click
+  readonly copy: (line: string, cx: Context) => void
 }
 
 export interface PageShown {
@@ -54,6 +58,7 @@ export interface PageShown {
   readonly harnesses: HarnessesShown
   readonly chooseFolder: Click
   readonly fix: (harness: VibestHarness, cx: Context) => void
+  readonly openUpdate: Click
 }
 
 export interface PopupShown extends PageShown {
@@ -75,15 +80,15 @@ const startButton = (t: Theme, { starting, start }: ProgramShown): Element =>
     ? bigButton(t, "vibest-start", "Starting…", false, true, start)
     : bigButton(t, "vibest-start", "Start Vibest", true, false, start)
 
-const copyButton = (t: Theme, { copied, copy }: ProgramShown): Element =>
-  bigButton(t, "install-copy", copied ? "Copied" : "Copy", true, false, copy)
+const copyButton = (t: Theme, { copied, copy }: ProgramShown, line: string): Element =>
+  bigButton(t, "line-copy", copied ? "Copied" : "Copy", true, false, (cx) => copy(line, cx))
 
-const installLine = (t: Theme): Element =>
+const lineCard = (t: Theme, line: string): Element =>
   raisedSurface(t, div().w_full().px(CARD_INSET_X).py(10))
     .font_family(monoFont())
     .text_size(META)
     .text_color(t.foreground)
-    .child(INSTALL_LINE)
+    .child(line)
 
 const failure = (t: Theme, text: string): Element => div().text_size(META).text_color(t.blocked).child(text)
 
@@ -134,8 +139,16 @@ const foundHarnesses = (t: Theme, shown: PageShown): Element => {
       div()
         .px(CARD_INSET_X)
         .text_size(META)
-        .text_color(t.dim)
-        .child(harnesses.noneInstalled ? "Install one of these coding agents first" : "Coding agents on this computer"),
+        .text_color(harnesses.noneInstalled ? t.foreground : t.dim)
+        .when(harnesses.noneInstalled, (el) => el.font_medium())
+        .child(harnesses.noneInstalled ? noAgentTitle() : "Coding agents on this computer"),
+    )
+    .when(harnesses.noneInstalled, (el) =>
+      el.child(
+        div()
+          .px(CARD_INSET_X)
+          .child(noAgentLinks(t, "first-start-install-links", META)),
+      ),
     )
     .child(
       raisedSurface(t, v_flex().p(INLINE_GAP_TIGHT))
@@ -163,8 +176,10 @@ const pageContent = (t: Theme, shown: PageShown): Element[] => {
   if (page === "missing")
     return [
       ...words(t, "Vibest isn't installed yet", GIVE_LINE),
-      div().mt(INLINE_GAP).w(LINE_WIDTH).max_w_full().child(installLine(t)),
-      div().mt(INLINE_GAP).child(copyButton(t, program)),
+      div().mt(INLINE_GAP).w(LINE_WIDTH).max_w_full().child(lineCard(t, INSTALL_LINE)),
+      div()
+        .mt(INLINE_GAP)
+        .child(copyButton(t, program, INSTALL_LINE)),
     ]
 
   if (page === "folder")
@@ -176,7 +191,20 @@ const pageContent = (t: Theme, shown: PageShown): Element[] => {
       foundHarnesses(t, shown),
     ]
 
-  if (page === "mismatched") return words(t, MODS_OUTDATED, "")
+  if (page === "layout-old")
+    return words(t, LAYOUT_TOO_OLD, `Vibest on ${thisComputer()} is newer than the layout. Update the layout.`)
+
+  if (page === "vibest-old")
+    return [
+      ...words(t, updateTitle(thisComputer()), "Update it, then the layout connects by itself."),
+      div()
+        .mt(INLINE_GAP)
+        .child(bigButton(t, "vibest-open-update", "Update", true, false, shown.openUpdate)),
+      div().mt(INLINE_GAP).child(lineCard(t, UPGRADE_COMMAND)),
+      div()
+        .mt(INLINE_GAP)
+        .child(copyButton(t, program, UPGRADE_COMMAND)),
+    ]
 
   return []
 }
@@ -287,8 +315,8 @@ const popupContent = (t: Theme, shown: PopupShown): Element[] => {
   if (page === "missing")
     return [
       div().mt(16).child(`Vibest isn't installed yet. ${GIVE_LINE}`),
-      div().mt(INLINE_GAP).child(installLine(t)),
-      popupEnd(t, "", copyButton(t, program)),
+      div().mt(INLINE_GAP).child(lineCard(t, INSTALL_LINE)),
+      popupEnd(t, "", copyButton(t, program, INSTALL_LINE)),
     ]
 
   if (page !== null) return []
@@ -297,7 +325,14 @@ const popupContent = (t: Theme, shown: PopupShown): Element[] => {
     fieldLabel(t, "Folder"),
     folderField(t, shown),
     ...(folder?.git ? [] : [div().mt(INLINE_GAP_TIGHT).text_size(META).text_color(t.muted).child(GIT_HINT)]),
-    fieldLabel(t, harnesses.noneInstalled ? "Install one of these coding agents first" : "Coding agent"),
+    fieldLabel(t, harnesses.noneInstalled ? noAgentTitle() : "Coding agent"),
+    ...(harnesses.noneInstalled
+      ? [
+          div()
+            .mb(INLINE_GAP_TIGHT)
+            .child(noAgentLinks(t, "popup-install-links", META)),
+        ]
+      : []),
     harnessField(t, shown),
     popupEnd(
       t,

@@ -5,12 +5,12 @@ use rune_kit::ControlSize;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{BORDER_LINE, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, picture};
 
 use crate::conversation::open_all;
-use crate::line::{Drawing, INSIDE};
+use crate::line::{Drawing, INSIDE, single_line};
 use crate::turns::File;
 
 /// The room of a picture.
@@ -72,9 +72,9 @@ impl Drawing<'_> {
         let (pane, part, name) = (self.pane.to_owned(), file.part.clone(), file.name.clone());
         let label = file.name.clone();
         let button = pill(format!("Open {name}"), false)
-            .control_size(ControlSize::Regular)
+            .control_size(ControlSize::Large)
             .icon(&icons::FILE_TEXT)
-            .label_with(move |font, ink| text(label).font(font).color(ink).truncate().shrink().min_w(0.0))
+            .label_with(move |font, ink| single_line(&label).font(font).color(ink).shrink().min_w(0.0))
             .on_press(move |app: &mut App| app[&STORE].open_chat_file(&pane, &part, &name));
         button
             .build(self.k)
@@ -105,7 +105,7 @@ pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: 
         return empty.child(match room[0] < PICTURE[0] {
             true => icon(&icons::IMAGE, SIZE_ICON).color(p.destructive_foreground),
             false => text("Unable to load the picture")
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(p.destructive_foreground),
         });
     }

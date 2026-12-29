@@ -57,9 +57,8 @@ export class ProviderRequestFailed extends GuidedError<ProviderRequestFailed>()(
               : `Wait ${Math.ceil(e.retryAfterMs / 1000)} s, then retry.`,
         }
       case "content_filter":
-        return { action: "Change the content the provider refused, then retry." }
       case "invalid_request":
-        return { action: "Fix the request as the message says, then retry." }
+        return { action: "" }
       case "overloaded":
         return { action: "The provider is overloaded; retry in a minute." }
       case "provider":

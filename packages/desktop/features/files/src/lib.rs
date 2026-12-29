@@ -24,7 +24,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
-use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
+use vibest_ui::beside::{ListWidth, Side, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
@@ -180,9 +180,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
-        beside(shown, tree, "files-tree-edge", files.tree_width, move |app| {
-            &mut app[&PAGE][id].tree_width
-        })
+        beside(
+            Side::Right,
+            shown,
+            tree,
+            "files-tree-edge",
+            files.tree_width,
+            move |app| &mut app[&PAGE][id].tree_width,
+        )
     };
     // Another page of the panel is there at once.
     at_once(
@@ -306,6 +311,6 @@ fn unread(app: &App, folder: &Folder, why: &str, p: &Palette) -> El {
 }
 
 fn said(words: &str, tone: Color) -> El {
-    let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
+    let words = text(words).font(TEXT_SM).color(tone).wrap().w_full();
     col().w_full().padding(EDGE).child(vibest_ui::prose::selectable(words))
 }

@@ -4,7 +4,7 @@ import cronstrue from "cronstrue"
 import { attentionTarget } from "./attention.ts"
 import type { ProjectGroup } from "./project-groups.ts"
 import type { SessionOrStart } from "./project-page.ts"
-import { relativeTime, sameSession, type VibestSession } from "./vibest-model.ts"
+import { relativeTime, sameSession, type SessionRef, type VibestSession } from "./vibest-model.ts"
 
 export type HubAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
@@ -145,45 +145,66 @@ export interface Creator {
   readonly opens: SessionOrStart | null
 }
 
-const titleOf = ({ title, sessionId }: VibestSession["session"]): string =>
+export const titleOf = ({ title, sessionId }: Pick<VibestSession["session"], "title" | "sessionId">): string =>
   title === sessionId ? "Untitled session" : title
 
-export const creatorOf = (automation: HubAutomation, group: ProjectGroup | null): Creator | null => {
+export const runningName = (group: ProjectGroup | null, ref: SessionRef): string | null => {
+  const known = group?.sessions.find((s) => sameSession(s.session, ref))
+
+  return known ? titleOf(known.session) : null
+}
+
+export const creatorOf = (
+  automation: HubAutomation,
+  group: ProjectGroup | null,
+  nameOf = (ref: SessionRef): string | null => runningName(group, ref),
+): Creator | null => {
   if (automation.actor.type !== "session") return null
 
   const { sessionId } = automation.actor
-  const ref = { environmentId: automation.environmentId, sessionId }
-  const known = group?.sessions.find((s) => sameSession(s.session, ref))
   const target = group === null ? null : attentionTarget(group, { ...automation, sessionId })
 
-  return { name: known ? titleOf(known.session) : sessionId, opens: target?.session ? target : null }
+  return {
+    name: nameOf({ environmentId: automation.environmentId, sessionId }) ?? sessionId,
+    opens: target?.session ? target : null,
+  }
 }
 
-const destination = (
-  { environmentId, target }: HubAutomation,
-  creator: Creator | null,
-  group: ProjectGroup | null,
-): string | null => {
+export const recipientOf = ({ target, environmentId }: HubAutomation): SessionRef | null =>
+  target?.type === "send" ? { environmentId, sessionId: target.sessionId } : null
+
+const sentTo = ({ action, target, actor }: HubAutomation): string | null => {
+  if (action.type === "code") return null
+
+  if (target !== undefined) return target.type === "send" ? target.sessionId : null
+
+  return actor.type === "session" ? actor.sessionId : null
+}
+
+export const outputOf = (automation: HubAutomation): string | null => {
+  const output = automation.lastOutput
+
+  if (!output || output === `Sent prompt to ${sentTo(automation)}`) return null
+
+  return output
+}
+
+const destination = ({ target }: HubAutomation, recipient: string | null, creator: Creator | null): string | null => {
   if (target?.type === "run") return `starts a new ${target.agent} session each time`
 
-  if (target?.type === "send") {
-    const { sessionId } = target
-    const known = group?.sessions.find((s) => sameSession(s.session, { environmentId, sessionId }))
-
-    return `sends to ${known ? titleOf(known.session) : `session ${sessionId}`}`
-  }
+  if (target?.type === "send") return `sends to ${recipient ?? `session ${target.sessionId}`}`
 
   return creator === null ? null : `sends to ${creator.name}, the session that created it`
 }
 
 export const targetText = (
   automation: HubAutomation,
+  recipient: string | null,
   creator: Creator | null,
-  group: ProjectGroup | null = null,
 ): string | null => {
   if (automation.invalidTarget !== undefined) return `Can't send: ${automation.invalidTarget}`
 
-  const where = destination(automation, creator, group)
+  const where = destination(automation, recipient, creator)
 
   if (automation.action.type === "code")
     return where === null

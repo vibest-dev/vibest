@@ -26,6 +26,7 @@
 pub mod a2ui;
 pub mod alerts;
 pub mod attached;
+pub mod bundled;
 pub mod changes;
 pub mod changes_page;
 pub mod checkout;

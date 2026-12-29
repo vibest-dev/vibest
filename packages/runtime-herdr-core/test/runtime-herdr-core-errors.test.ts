@@ -1,11 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type HcClient, HcCoreTooOld, HcError, HcTransportError, type api } from "@vibest/herdr-core-sdk"
-import { Effect, FileSystem, Layer, Path, Ref, Stream } from "effect"
+import { type HcClient, HcCoreTooOld, HcError, HcTransportError, type Notice, type api } from "@vibest/herdr-core-sdk"
+import { Data, Effect, Fiber, FileSystem, Layer, Path, Queue, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 import { FOLLOW_ATTEMPTS, failure, HC_INSTALL, HcConnector, hcTerminal, make } from "../src/terminal-runtime.ts"
 
 const HOME = "/run/home.sock"
+
+const Notices = Data.taggedEnum<Notice>()
 
 const platform = Layer.mergeAll(FileSystem.layerNoop({}), Path.layer)
 
@@ -100,7 +102,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
       const missing = yield* runtimeWith(Effect.fail(down("hello")))
       assert.deepStrictEqual(yield* missing.runtime.doctor!([]), {
         name: "herdr-core",
-        checks: [{ ok: false, text: "hc is not installed", fix: HC_INSTALL }],
+        checks: [{ ok: false, text: "herdr-core is not installed", fix: HC_INSTALL }],
       })
 
       const old = new HcCoreTooOld({ socketPath: HOME, version: "0.1.9", minimum: "0.1.13", message: "update hc" })
@@ -358,6 +360,65 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
           "terminal.get t2",
           "terminal.get t5",
         ])
+      }).pipe(Effect.scoped),
+  )
+
+  it.effect(
+    "a core that has just started is asked once more when it says what stands in front of a left terminal",
+    () =>
+      Effect.gen(function* () {
+        const shell = { pid: 10, name: "zsh", argv: ["/bin/zsh"], cwd: "/" }
+        const editor = { pid: 11, name: "vim", argv: ["vim", "notes.md"], cwd: "/" }
+
+        for (const front of [shell, editor]) {
+          const notices = yield* Queue.unbounded<Notice>()
+          const calls: Array<string> = []
+          let foreground: typeof shell | null = null
+
+          const record = () => ({
+            address: "t1",
+            state: "live",
+            pid: 10,
+            argv: ["/bin/zsh"],
+            foreground,
+            labels: { "vibest.runtime": "hc", "vibest.session": "ses_a" },
+          })
+
+          const client: HcClient = {
+            socketPath: HOME,
+            hello: Effect.succeed(hello),
+            subscribe: () => Stream.fromQueue(notices),
+            call: ((method: string) =>
+              Effect.sync(() => {
+                calls.push(method)
+
+                return method === "terminal.list" ? { terminals: [record()] } : record()
+              })) as HcClient["call"],
+          }
+
+          const runtime = yield* make({ socket: HOME }).pipe(
+            Effect.provideService(HcConnector, { connect: () => Effect.succeed(client) }),
+            Effect.provide(platform),
+          )
+
+          const [left] = yield* runtime.sessionTerminals!()
+          const closing = yield* Effect.forkChild(left!.close, { startImmediately: true })
+          yield* TestClock.adjust("500 millis")
+          assert.notInclude(calls, "terminal.kill", "nothing is known yet")
+
+          foreground = front
+          yield* Queue.offer(
+            notices,
+            Notices.Event({ event: { type: "foreground", terminal: "t1", seq: 1, data: { ...front } } }),
+          )
+
+          if (front === editor) yield* TestClock.adjust("2 seconds")
+          yield* Fiber.join(closing)
+          assert.deepStrictEqual(
+            calls.filter((method) => method === "terminal.kill" || method === "terminal.rm"),
+            front === shell ? ["terminal.kill", "terminal.rm"] : [],
+          )
+        }
       }).pipe(Effect.scoped),
   )
 

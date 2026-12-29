@@ -2,19 +2,33 @@
   "fixture": "../state/fixtures/focus.json",
   "events": [
     {
-      "t": 0.1,
+      "t": 0.6,
       "menu": "sidebar.toggle"
     },
     {
-      "t": 0.6,
+      "t": 1.1,
       "type": "move",
       "x": 2,
       "y": 400
     }
   ],
+  "frames": {
+    "0.5": [
+      "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 0 and .rect[1] == 0)",
+      "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 6 and .[1] == 50",
+      "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
+    ],
+    "2.1": [
+      "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)",
+      "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 12 and .[1] == 50",
+      "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"attention\") | .rect) | (.[0] - $face[0]) == 6 and (($face[0] + $face[2]) - (.[0] + .[2])) == 6",
+      "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
+    ]
+  },
   "expect": [
     "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)",
-    "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 8 and .[1] == 50",
+    "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 12 and .[1] == 50",
+    "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"attention\") | .rect) | (.[0] - $face[0]) == 6 and (($face[0] + $face[2]) - (.[0] + .[2])) == 6",
     "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
     "any(.elements[]; .key == \"panel\" and .rect[2] == 466)",
     "any(.elements[]; .key == \"main\" and .rect[0] == 6 and (.rect[2] - 722 | fabs) < 1)",

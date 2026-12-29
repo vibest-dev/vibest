@@ -13,6 +13,7 @@ import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 
 const memory = <A, E>(
   program: Effect.Effect<
@@ -76,6 +77,7 @@ describe("session link notices", () => {
         const busy = yield* store.openExecution(B)
         assert.isDefined(busy)
         yield* store.closeExecution(B, busy!, "completed")
+        yield* TestClock.adjust("6 minutes")
         const next = yield* inbox.takeInbox(B, undefined)
         assert.deepStrictEqual(
           next?.rows.map((row) => row.text),

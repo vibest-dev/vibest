@@ -164,14 +164,15 @@ shortest.
 - On every script and story, Rune may have no `warnings`, such as text that runs past its box, and what a person can click
   or type into has a `.key(..)`, a role and a name: its own text, or `.label(..)` where it shows none, such as an icon
   button or a field. Tab reaches every button (`.focusable(true)` on what is not one of the kit's), where Enter and Space
-  press it, and beside a terminal somebody always has the keyboard.
+  press it, and beside a terminal somebody always has the keyboard. The rows of an open menu have the same room at both ends,
+  and their words begin on one line.
 - `"scene": "question"` starts a script on a story instead of the window's own page. This is how a control is tried before
   a feature uses it.
 - A script may have `programs`, `answers`, `after`, `core` and `terminals` of its own, which stand on top of those of
   its fixture: what git, gh and other programs write, what vibestd answers to a call, the events that a call brings, the
   terminals that herdr-core lists, and what the program in the terminal of an address wrote. An answer of herdr-core stands
   in `answers` too: `"terminal.run": { "afterMs": 500, "result": {} }`. `{ "answers": {} }` in place of an event has the
-  call change what is answered from then on.
+  call change what is answered from then on. What comes `after` `vibest upgrade` is what the updated vibestd answers.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - `restart` in a script holds the `events` after the client was quit and opened again with what it kept. `expect` is asked

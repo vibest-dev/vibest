@@ -15,14 +15,9 @@
       "key": "project-github.com/acme/vibest"
     },
     {
-      "t": 2.2,
-      "type": "tap",
-      "key": "new-session-github.com/acme/vibest"
-    },
-    {
       "t": 2.7,
       "type": "tap",
-      "key": "new-terminal",
+      "key": "new-terminal-github.com/acme/vibest",
       "hold": 0
     }
   ],

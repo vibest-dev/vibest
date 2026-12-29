@@ -9,7 +9,7 @@ import type { Theme } from "./theme-colors.ts"
 export const BAR_HEIGHT = 34
 export const BAR_PAD = BAR_TOP - EDGE - CARD_BORDER
 
-const SHOW_SIDEBAR_ICON = "mods/vibest-topbar/panel-left-open.svg"
+const SHOW_SIDEBAR_ICON = "panel-left"
 
 export const barInset = (sidebarHidden: boolean): number =>
   lightsShown() && sidebarHidden ? LIGHTS_INSET - CARD_BORDER : 0

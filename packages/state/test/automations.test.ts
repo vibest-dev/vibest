@@ -9,6 +9,8 @@ import {
   fenced,
   type HubAutomation,
   nextRun,
+  outputOf,
+  recipientOf,
   runCounts,
   targetText,
   triggerLabel,
@@ -135,18 +137,38 @@ describe("automation detail text", () => {
   const code = { type: "code", codeFile: "triage.ts", code: "x" } as const
 
   it("names where each run of a prompt goes, its creator when it has no target", () => {
-    expect(targetText(automation({ target: { type: "run", agent: "reviewer" } }), creator)).toBe(
+    expect(targetText(automation({ target: { type: "run", agent: "reviewer" } }), null, creator)).toBe(
       "Starts a new reviewer session each time",
     )
-    expect(targetText(automation({}), creator)).toBe("Sends to Triage bugs, the session that created it")
-    expect(targetText(automation({}), null)).toBeNull()
+    expect(targetText(automation({}), null, creator)).toBe("Sends to Triage bugs, the session that created it")
+    expect(targetText(automation({}), null, null)).toBeNull()
+  })
+
+  it("names the session a reminder goes to, and hides the receipt that only repeats its id", () => {
+    const reminder = automation({
+      target: { type: "send", sessionId: "ses_1" },
+      lastOutput: "Sent prompt to ses_1",
+    })
+
+    expect(recipientOf(reminder)).toEqual({ environmentId: "env_local", sessionId: "ses_1" })
+    expect(targetText(reminder, "Triage bugs", null)).toBe("Sends to Triage bugs")
+    expect(targetText(reminder, null, null)).toBe("Sends to session ses_1")
+    expect(outputOf(reminder)).toBeNull()
+    expect(outputOf(automation({ ...reminder, lastOutput: "No new issues" }))).toBe("No new issues")
+
+    const actor = { type: "session", environmentId: "env_local", sessionId: "ses_1" } as const
+
+    expect(outputOf(automation({ actor, lastOutput: "Sent prompt to ses_1" }))).toBeNull()
+    expect(outputOf(automation({ actor, action: code, lastOutput: "Sent prompt to ses_1" }))).toBe(
+      "Sent prompt to ses_1",
+    )
   })
 
   it("says that code sends only when it returns send, and may name another target", () => {
-    expect(targetText(automation({ action: code }), creator)).toBe(
+    expect(targetText(automation({ action: code }), null, creator)).toBe(
       "Only when the code returns send: sends to Triage bugs, the session that created it. The code may name another target.",
     )
-    expect(targetText(automation({ action: code }), null)).toBe(
+    expect(targetText(automation({ action: code }), null, null)).toBe(
       "Only when the code returns send, to the target the code names",
     )
   })
@@ -170,19 +192,13 @@ describe("automation detail text", () => {
     sessions: [session(address)],
   })
 
-  it("names the session it sends to by its title while the project lists it", () => {
-    const sends = automation({ target: { type: "send", sessionId: "ses_1" } })
-
-    expect(targetText(sends, null, web(null))).toBe("Sends to Triage bugs")
-    expect(targetText(sends, null, group("web", "Web", "env_local", "prj_1"))).toBe("Sends to session ses_1")
-  })
-
   it("opens the creator only while it has a terminal, and still names it after", () => {
     const made = automation({ actor: { type: "session", environmentId: "env_local", sessionId: "ses_1" } })
 
     expect(creatorOf(made, web("term_1"))?.opens?.session?.address).toBe("term_1")
     expect(creatorOf(made, web(null))).toEqual({ name: "Triage bugs", opens: null })
     expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"))).toEqual({ name: "ses_1", opens: null })
+    expect(creatorOf(made, web(null), () => "Ended")).toEqual({ name: "Ended", opens: null })
     expect(creatorOf(automation({}), web("term_1"))).toBeNull()
   })
 

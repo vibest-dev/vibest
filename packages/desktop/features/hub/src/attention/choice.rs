@@ -1,4 +1,4 @@
-//! What the person chose in each place that lists what waits: the page Attention, over every project, and the tab of a
+//! What the person chose in each place that lists what waits: the page Attention, over every project, and Overview of a
 //! project in its panel. One of them is on screen at a time.
 
 use std::collections::HashMap;
@@ -15,7 +15,7 @@ use crate::form::Form;
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Place {
     Page,
-    Tab(ProjectKey),
+    Overview(ProjectKey),
 }
 
 impl Place {
@@ -23,14 +23,14 @@ impl Place {
         if *store.page() == Page::Attention {
             return Some(Self::Page);
         }
-        let project = store.group().filter(|_| store.shows(PanelTab::Attention))?;
-        Some(Self::Tab(project.key.clone()))
+        let project = store.group().filter(|_| store.shows(PanelTab::Overview))?;
+        Some(Self::Overview(project.key.clone()))
     }
 
     pub fn has(&self, waiting: &Waiting) -> bool {
         match self {
             Self::Page => true,
-            Self::Tab(project) => waiting.group().key == *project,
+            Self::Overview(project) => waiting.group().key == *project,
         }
     }
 

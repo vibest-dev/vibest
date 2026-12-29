@@ -14,13 +14,22 @@
       "t": 1.7,
       "type": "tap",
       "key": "new-session-github.com/acme/vibest"
+    },
+    {
+      "t": 2.4,
+      "type": "move",
+      "key": "machine-00000000-0000-4000-8000-000000000002"
     }
   ],
+  "frames": {
+    "2.4": ["any(.elements[]; .text == \"Start an agent\")"]
+  },
   "expect": [
-    "any(.elements[]; .key == \"new-terminal\")",
     "any(.elements[]; .key == \"harness-pi\" and .disabled != true)",
     "all(.elements[]; .key != \"harness-claude\")",
+    "any(.elements[]; .text == \"Start an agent\")",
     "any(.elements[]; .key == \"machine-00000000-0000-4000-8000-000000000002\")",
-    "any(.elements[]; .key == \"start-with-task\")"
+    "any(.elements[]; .text == \"Start an agent on mac-mini\")",
+    "[.elements[] | select(.key == \"new-terminal\")] | length == 1"
   ]
 }

@@ -53,7 +53,8 @@ export const describedMenuRow = (t: Theme, row: Element, label: string, descript
 export const menuHeading = (t: Theme, text: string): Element =>
   div().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).text_size(META).text_color(t.dim).child(text)
 
-export const menuSeparator = (t: Theme, id: string): Element => div().id(id).h(1).mx(4).my(4).flex_none().bg(t.border)
+export const menuSeparator = (t: Theme, id: string): Element =>
+  div().id(id).h(1).mx(CONTROL_INSET_X).my(4).flex_none().bg(t.border)
 
 export const selectButton = (t: Theme, id: string, name: string, open: boolean, content: Element[]): Element =>
   button(id, name)

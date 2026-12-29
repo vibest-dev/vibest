@@ -1,4 +1,4 @@
-import { MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
+import { LAYOUT_TOO_OLD, NOT_CONNECTED, VIBEST_TOO_OLD } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import { firstStart, type FirstStartFacts, noteLeadsToPage, pageSaysNote } from "./first-start.ts"
@@ -67,8 +67,9 @@ describe("the first start", () => {
     expect(firstStart({ ...fresh, projects: 1, middle: "loading" }).page).toBe("waiting")
   })
 
-  it("says that the layout does not match, without a popup", () => {
-    expect(firstStart({ ...fresh, note: MODS_OUTDATED })).toMatchObject({ popup: false, page: "mismatched" })
+  it("says which of layout and Vibest is too old, without a popup", () => {
+    expect(firstStart({ ...fresh, note: LAYOUT_TOO_OLD })).toMatchObject({ popup: false, page: "layout-old" })
+    expect(firstStart({ ...fresh, note: VIBEST_TOO_OLD })).toMatchObject({ popup: false, page: "vibest-old" })
   })
 
   it("leaves the note beside Projects away only while the middle says it", () => {

@@ -7,3 +7,5 @@ export { AutomationCode } from "./automation/code.ts"
 export { AutomationEventStream } from "./automation/event.ts"
 
 export { AutomationStore } from "./automation/store.ts"
+
+export { GoOn } from "./automation/go-on.ts"

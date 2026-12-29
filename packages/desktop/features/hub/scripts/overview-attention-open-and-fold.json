@@ -1,0 +1,209 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Which branch?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "How long should somebody stay signed in?",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "note", "row", "small"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "The release is cut from `main`.\n\n- **main**: it has the fix already\n- **beta**: the fix has to be brought over"
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "What to change",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "You can leave it out"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["yes", "change", "later"]
+              },
+              {
+                "id": "yes-label",
+                "component": "Text",
+                "text": "Take main"
+              },
+              {
+                "id": "yes",
+                "component": "Button",
+                "child": "yes-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Take main."
+                  }
+                }
+              },
+              {
+                "id": "change-label",
+                "component": "Text",
+                "text": "Do it another way"
+              },
+              {
+                "id": "change",
+                "component": "Button",
+                "child": "change-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": {
+                      "@call": "formatString",
+                      "args": {
+                        "value": "Do this instead: ${/note}"
+                      }
+                    }
+                  }
+                },
+                "@checks": [
+                  {
+                    "condition": {
+                      "@call": "required",
+                      "args": {
+                        "value": {
+                          "@path": "/note"
+                        }
+                      }
+                    },
+                    "message": "Write what to change first"
+                  }
+                ]
+              },
+              {
+                "id": "later-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "later",
+                "component": "Button",
+                "child": "later-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              },
+              {
+                "id": "small",
+                "component": "Text",
+                "text": "It covers the beta too.",
+                "variant": "caption"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
+      "t": 0.85,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 1.35,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-change"
+    },
+    {
+      "t": 1.85,
+      "type": "type",
+      "text": "Take beta."
+    },
+    {
+      "t": 2.35,
+      "type": "tap",
+      "key": "ask-att_000000000003FixtureFixture"
+    },
+    {
+      "t": 2.85,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 3.35,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    }
+  ],
+  "frames": {
+    "0.6": [
+      "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 3\")",
+      "any(.elements[]; .text == \"3 waiting for you\")",
+      "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not))"
+    ],
+    "2.6": [
+      "any(.elements[]; .key == \"attention-open-body-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"attention-open-body-att_000000000002FixtureFixture\")"
+    ],
+    "3.1": [
+      "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .text == \"Take beta.\")",
+      "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
+      "all(.elements[]; .text != \"In progress\" and .text != \"I-4 Issue 4\" and .key != \"attention-back\")",
+      "all(.elements[]; .key != \"attention-open-att_000000000002FixtureFixture\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
+    "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not) and .key != \"attention-back\")"
+  ]
+}

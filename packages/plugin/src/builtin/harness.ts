@@ -168,6 +168,7 @@ export interface HarnessDefinition {
         readonly executionId?: number
         readonly own?: boolean
         readonly limits?: ReadonlyArray<SubscriptionLimit>
+        readonly limit?: { readonly resetAt?: number | null }
       }
     | undefined
   >
@@ -184,6 +185,7 @@ export interface HarnessDefinition {
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
   readonly switchModel?: SwitchModel
+  readonly switchWithoutModel?: boolean
 }
 
 export interface HarnessEditor {

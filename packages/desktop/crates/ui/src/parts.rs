@@ -6,10 +6,9 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::text::advance;
-use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, LiveRegion, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Badge, Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem,
-    SegmentedControl,
+    Badge, Button, ButtonSkin, ButtonVariant, Field, IconButton, IconButtonVariant, Kit, MenuItem, SegmentedControl,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
@@ -26,32 +25,47 @@ use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
     BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_GAP, PANE_ROUNDED,
-    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_HOVER_LIGHT,
+    PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
     SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
+    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
 
-/// Hubs, projects and the sessions within them share a row, but not the selection of other lists.
-pub fn sidebar_row(p: &Palette) -> El {
-    list_row(false, p)
+/// Hubs, projects and the sessions within them share a row.
+pub fn sidebar_row(k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let row = list_row(false, &p)
         .focusable(true)
         .h(SIDEBAR_MENU_BUTTON_HEIGHT)
         .px(SIDEBAR_MENU_BUTTON_PADDING)
         .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
-        .cursor(Cursor::Pointer)
-        .press_fill(p.selected)
+        .cursor(Cursor::Pointer);
+    if k.dark {
+        row.press_fill(p.selected)
+    } else {
+        row.hover_fill(p.background.alpha(OPACITY_SIDEBAR_HOVER_LIGHT))
+            .press_fill(p.background)
+    }
 }
 
-/// It looks the same with the pointer on it.
+/// The name on the current row.
+pub fn sidebar_selected_ink(k: &Kit) -> Color {
+    if k.dark {
+        k.ext::<Palette>().foreground
+    } else {
+        Color::BLACK
+    }
+}
+
+/// White with a shadow in the light, a stronger fill in the dark. It looks the same with the pointer on it.
 pub fn sidebar_selected(line: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     if k.dark {
         let fill = p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK);
         line.fill(fill).hover_fill(fill)
     } else {
-        let s = shadow_control();
+        let s = shadow_row();
         line.fill(p.background)
             .hover_fill(p.background)
             .shadow(s.y, s.blur, s.color)
@@ -145,7 +159,7 @@ pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
 
 /// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
 pub fn pill(label: impl Into<String>, primary: bool) -> Button {
-    let button = Button::new(label).control_size(ControlSize::Small);
+    let button = Button::new(label);
     if primary {
         solid(button)
     } else {
@@ -221,11 +235,16 @@ const WAVE: &[(f32, f32)] = &[(0.0, 1.0), (0.25, 0.6), (0.5, 0.2), (0.75, 0.6), 
 /// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
 /// Each is an element of its own: macOS itself moves a `.dot_cycle(..)`, with every picture of the display.
 pub fn working_mark(p: &Palette) -> El {
+    working_mark_in(p.working)
+}
+
+/// The working mark in `ink`: on a button that of its words, as the colour of what works is hard to see there.
+pub fn working_mark_in(ink: Color) -> El {
     let dot = |row: u8, column: u8| {
         el().absolute(3.0 * f32::from(column), 3.0 * f32::from(row))
             .size(2.0, 2.0)
             .radius(1.0)
-            .fill(p.working)
+            .fill(ink)
             .cycle(Cycle {
                 period: TURN,
                 phase: f32::from(row + column) / 5.0,
@@ -283,6 +302,22 @@ pub fn step_tone(state: StepState, p: &Palette) -> Color {
         None if state == StepState::Failed => p.destructive_foreground,
         None => p.muted_foreground,
     }
+}
+
+/// A field and under it what explains it. The kit draws that on lines of 11, too tight for more than one.
+pub fn hinted(field: Field, control: El, hint: &str, k: &Kit) -> El {
+    let words = text(hint).font(TEXT_XS).color(k.ext::<Palette>().muted_foreground);
+    let words = words.wrap().w_full().key("hint").a11y_hidden();
+    field.control(control).build(k).description(hint).child(words)
+}
+
+/// A field and under it what is wrong with it, for which the kit has lines of 11 too. A screen reader says it as it
+/// appears, and again with the control.
+pub fn refused(field: Field, control: El, why: &str, k: &Kit) -> El {
+    let words = text(why).font(TEXT_XS).color(k.ext::<Palette>().destructive_foreground);
+    let words = words.wrap().w_full().key("error").live_region(LiveRegion::Assertive);
+    let control = control.append_control_description(why);
+    field.control(control).build(k).child(words)
 }
 
 /// A page with nothing to show: what it is, and what to do about it.

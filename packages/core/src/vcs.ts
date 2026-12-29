@@ -3,7 +3,7 @@ import { InvalidRequest } from "@vibest/schema/error"
 import { NotInRepository } from "@vibest/schema/session"
 import type { Vcs as VcsSchema } from "@vibest/schema/vcs"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, Semaphore, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
 import { PlatformNode } from "./effect/platform.ts"
@@ -26,10 +26,25 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Vcs") {}
 
+const GIT_CONCURRENCY = 4
 const CONFIG = ["--no-optional-locks", "-c", "core.quotepath=false"]
 const CREATED_FROM = "branch: Created from "
 const DEFAULT_CONTEXT = 3
 const DIFFERS = [0, 1]
+
+const INTENT_TO_ADD = [
+  "--literal-pathspecs",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "core.splitIndex=false",
+  "add",
+  "--intent-to-add",
+  "--force",
+  "--sparse",
+  "--pathspec-from-file=-",
+  "--pathspec-file-nul",
+]
 
 interface Item {
   readonly file: string
@@ -63,11 +78,12 @@ export const numstat = (text: string): ReadonlyMap<string, Counts> =>
   )
 
 export const countPatch = (patch: string): Counts => {
-  const lines = patch.split("\n")
+  const hunks = patch.indexOf("\n@@")
+  const lines = hunks === -1 ? [] : patch.slice(hunks).split("\n")
 
   return {
-    additions: lines.filter((line) => line.startsWith("+") && !line.startsWith("+++")).length,
-    deletions: lines.filter((line) => line.startsWith("-") && !line.startsWith("---")).length,
+    additions: lines.filter((line) => line.startsWith("+")).length,
+    deletions: lines.filter((line) => line.startsWith("-")).length,
   }
 }
 
@@ -89,9 +105,22 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const places = yield* Semaphore.make(GIT_CONCURRENCY)
 
-    const git = (cwd: string, args: ReadonlyArray<string>, ok: ReadonlyArray<number> = [0]) =>
-      Host.capture("git", [...CONFIG, ...args], { cwd }).pipe(
+    const git = (
+      cwd: string,
+      args: ReadonlyArray<string>,
+      ok: ReadonlyArray<number> = [0],
+      { index, input }: { readonly index?: string; readonly input?: string } = {},
+    ) =>
+      Host.capture("git", [...CONFIG, ...args], {
+        cwd,
+        ...(index !== undefined && { env: { GIT_INDEX_FILE: index }, extendEnv: true }),
+        ...(input !== undefined && { stdin: Stream.make(new TextEncoder().encode(input)) }),
+      }).pipe(
+        places.withPermit,
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
         Effect.flatMap((run) =>
@@ -160,6 +189,20 @@ export const layer = Layer.effect(
         (out) => nul(out).map((entry): Item => ({ code: entry.slice(0, 2), file: entry.slice(3) })),
       )
 
+    const untrackedTogether = Effect.fn("Vcs.untrackedTogether")(
+      function* (directory: string, files: ReadonlyArray<string>, args: ReadonlyArray<string>) {
+        const listed = files.filter((file) => !file.endsWith("/"))
+
+        if (listed.length < 2) return ""
+        const index = path.join(yield* fs.makeTempDirectoryScoped({ prefix: "vibest-vcs-" }), "index")
+        yield* git(directory, INTENT_TO_ADD, [0], { index, input: listed.join("\0") })
+
+        return yield* git(directory, ["diff", "--no-ext-diff", "--no-renames", ...args], [0], { index })
+      },
+      Effect.scoped,
+      Effect.orElseSucceed(() => ""),
+    )
+
     const untrackedPatch = (directory: string, file: string, context: number) =>
       file.endsWith("/")
         ? Effect.succeed("")
@@ -199,10 +242,14 @@ export const layer = Layer.effect(
           ? numstat(yield* mustGit(directory, ["diff", "--no-ext-diff", "--no-renames", "--numstat", "-z", "HEAD"]))
           : new Map<string, Counts>()
 
+        const untracked = items.filter((item) => item.code === "??").map((item) => item.file)
+        const added = numstat(yield* untrackedTogether(directory, untracked, ["--numstat", "-z"]))
+
         const rows = yield* Effect.forEach(items, (item) =>
           Effect.gen(function* () {
             const counted =
               counts.get(item.file) ??
+              added.get(item.file) ??
               (item.code === "??" ? countPatch(yield* untrackedPatch(directory, item.file, 0)) : undefined)
 
             return { file: item.file, additions: 0, deletions: 0, ...counted, status: statusOf(item.code) }
@@ -268,8 +315,17 @@ export const layer = Layer.effect(
                 (item) => item.code === "??" && !tracked.some((change) => change.file === item.file),
               )
 
+        const names = untracked.map((item) => item.file)
+        const together = patchesByFile(yield* untrackedTogether(directory, names, [`--unified=${context}`]))
+
+        const patchOf = (file: string) => {
+          const patch = together.get(file)
+
+          return patch === undefined ? untrackedPatch(directory, file, context) : Effect.succeed(patch)
+        }
+
         const added = yield* Effect.forEach(untracked, (item) =>
-          Effect.map(untrackedPatch(directory, item.file, context), (patch) => ({
+          Effect.map(patchOf(item.file), (patch) => ({
             file: item.file,
             patch,
             ...countPatch(patch),
@@ -291,4 +347,8 @@ export const layer = Layer.effect(
   }),
 )
 
-export const node = LayerNode.make({ service: Service, layer, deps: [PlatformNode.childProcessSpawner] })
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.path],
+})

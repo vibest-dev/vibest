@@ -16,7 +16,7 @@ use hyper::{Request, Response, body::Incoming, service::service_fn};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::{net::UnixListener, runtime::Handle};
-use vibest_api::{Client, Error, Location, PROTOCOL, Socket, Target, types::*};
+use vibest_api::{Client, Error, Location, PROTOCOL, ProtocolOlder, Socket, Target, types::*};
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("samples.json")).unwrap()
@@ -281,6 +281,28 @@ async fn reads_and_finds_files_by_their_place() {
 }
 
 #[tokio::test]
+async fn reads_a_single_harness_by_id() {
+    let (client, seen) = fake(|method, path| match (method, path) {
+        ("GET", "/api/harness/pi") => (
+            200,
+            "application/json",
+            serde_json::json!({
+                "harnessId": "pi",
+                "binary": "pi",
+                "status": { "type": "available" },
+                "listing": { "type": "pending" },
+            })
+            .to_string(),
+        ),
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    let info = client.harness_get(&Target::default(), "pi").await.unwrap();
+    assert_eq!(info.harness_id, "pi");
+    assert_eq!(seen.lock().unwrap()[0].uri, "/api/harness/pi");
+}
+
+#[tokio::test]
 async fn answers_the_error_tag() {
     let (client, _) = fake(|_, _| {
         (
@@ -292,11 +314,20 @@ async fn answers_the_error_tag() {
     .await;
     match client.session_list(&Target::default()).await {
         Err(Error::Api {
-            status, tag, action, ..
+            status,
+            tag,
+            action,
+            protocol_older,
+            ..
         }) => {
             assert_eq!(
-                (status, tag.as_str(), action.as_deref()),
-                (409, "ProtocolRejected", Some("vibest upgrade"))
+                (status, tag.as_str(), action.as_deref(), protocol_older),
+                (
+                    409,
+                    "ProtocolRejected",
+                    Some("vibest upgrade"),
+                    Some(ProtocolOlder::Client)
+                )
             );
         }
         other => panic!("expected ProtocolRejected, got {other:?}"),

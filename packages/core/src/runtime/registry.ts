@@ -37,7 +37,7 @@ const publishRuntimeEvent = (
   bus: Bus.Interface,
   processesAt: ProcessesAt,
   runtime: string,
-  event: Exclude<RuntimeEvent, { readonly type: "runtime" }>,
+  event: Extract<RuntimeEvent, { readonly terminal: Terminal }>,
 ): Effect.Effect<void> => {
   switch (event.type) {
     case "status":
@@ -138,14 +138,17 @@ export const make: Effect.Effect<
   const followers = yield* FiberMap.make<string>()
   const defined = new Map<string, Runtime>()
   const added = yield* PubSub.unbounded<ReadonlyArray<string>>()
+  const mirrors = yield* PubSub.unbounded<void>()
 
   const follow = (runtime: Runtime) =>
     runtime.events.pipe(
-      Stream.tap((event) =>
-        event.type === "runtime"
-          ? reportHere(runtime, event.status)
-          : publishRuntimeEvent(bus, processesAt, runtime.id, event),
-      ),
+      Stream.tap((event) => {
+        if (event.type === "runtime") return reportHere(runtime, event.status)
+
+        if (event.type === "mirrors") return Effect.asVoid(PubSub.publish(mirrors, undefined))
+
+        return publishRuntimeEvent(bus, processesAt, runtime.id, event)
+      }),
       Stream.filter((event) => event.type === "runtime"),
       Stream.catchCause((cause) =>
         Cause.hasInterruptsOnly(cause)
@@ -272,6 +275,7 @@ export const make: Effect.Effect<
     report,
     forget: (environmentId) => Effect.sync(() => void table.delete(environmentId)),
     added: Stream.fromPubSub(added),
+    mirrors: Stream.fromPubSub(mirrors),
     callers: Effect.sync(() =>
       registry.get().flatMap((runtime) =>
         runtime.caller === undefined

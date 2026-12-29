@@ -1,6 +1,7 @@
-//! From the Files page, features/files/src/lib.rs, whose tree this was; changed: a list of any page.
+//! From the Files page, features/files/src/lib.rs, whose tree this was; changed: a list of any page, on either side.
 //!
-//! A page with a list of files at its right: a drag on the edge between them makes the list wider, and a button hides it.
+//! A page with a list beside its content: no line stands between them, a drag on the edge makes the list wider or narrower,
+//! and a button can hide it.
 
 use rune::{Cx, Drag, El, Phase, Tx, col, row};
 use rune_kit::IconButton;
@@ -12,6 +13,13 @@ use crate::parts::{divider, icon_button};
 const FIRST: f32 = 211.0;
 const LEAST: f32 = 176.0;
 const MOST: f32 = 420.0;
+
+/// Which side of its content the list stands on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
 
 /// How wide the person made the list.
 #[derive(Clone, Copy)]
@@ -30,14 +38,19 @@ pub fn narrow(cx: &Cx<App>, page: &str, has_content: bool) -> bool {
 }
 
 impl ListWidth {
+    pub fn of(width: f32) -> Self {
+        Self(width.clamp(LEAST, MOST))
+    }
+
     pub fn reaches(self, width: f32) -> bool {
         self.0 >= width
     }
 }
 
-/// What a page shows, with the list at its right unless that is hidden. `edge` is the key of what is dragged, and `kept`
-/// where the page keeps the width.
+/// What a page shows, with the list beside it on `side` unless that is hidden. `edge` is the key of what is dragged, and
+/// `kept` where the page keeps the width.
 pub fn beside(
+    side: Side,
     shown: El,
     list: Option<El>,
     edge: &'static str,
@@ -51,24 +64,31 @@ pub fn beside(
                     drag.data = wide;
                     return;
                 }
-                Phase::Move => drag.data - drag.dx,
+                Phase::Move => match side {
+                    Side::Left => drag.data + drag.dx,
+                    Side::Right => drag.data - drag.dx,
+                },
                 Phase::Up if drag.cancelled() => drag.data,
                 Phase::Up => return,
             };
-            *kept(app) = ListWidth(wanted.clamp(LEAST, MOST));
+            *kept(app) = ListWidth::of(wanted);
         });
-        row()
-            .key("beside")
-            .h_full()
-            .child(edge)
-            .child(col().w(wide).h_full().child(list))
+        let column = col().w(wide).h_full().child(list);
+        match side {
+            Side::Left => row().key("beside").h_full().child(column).child(edge),
+            Side::Right => row().key("beside").h_full().child(edge).child(column),
+        }
     });
     let room = col().grow(1.0).shrink().min_w(0.0).h_full().child(shown);
-    row().w_full().grow(1.0).shrink().min_h(0.0).child(room).children(list)
+    let both = row().w_full().grow(1.0).shrink().min_h(0.0);
+    match side {
+        Side::Left => both.children(list).child(room),
+        Side::Right => both.child(room).children(list),
+    }
 }
 
 /// The button that hides and shows the list.
 pub fn list_button(is_shown: bool) -> IconButton {
     let label = if is_shown { "Hide files" } else { "Show files" };
-    icon_button(&icons::SIDEBAR, label, is_shown)
+    icon_button(&icons::PANEL_RIGHT, label, is_shown)
 }

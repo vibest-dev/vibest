@@ -47,6 +47,7 @@ export interface SubscriptionReport {
 export interface EnvironmentNote {
   readonly message: string
   readonly fix?: string
+  readonly kept?: false
 }
 
 export const { IssueRef, SessionCarrier, AgentChoice, SessionStart, ToolExecution } = PluginContext

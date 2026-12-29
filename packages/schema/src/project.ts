@@ -66,7 +66,7 @@ export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
     message: Schema.String,
   },
   500,
-  () => ({ action: "Fix the cause the message names (address, access or target folder) and clone again." }),
+  () => ({ action: "" }),
 ) {}
 
 export const CloneFailed = Schema.Union([
@@ -142,7 +142,7 @@ export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
     message: Schema.String,
   },
   500,
-  () => ({ action: "Fix the cause the message names and create the project again." }),
+  () => ({ action: "" }),
 ) {}
 
 export const ProjectArchiveReason = Schema.Union([

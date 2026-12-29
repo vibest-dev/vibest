@@ -11,7 +11,7 @@ export class SessionRefused extends GuidedError<SessionRefused>()(
   403,
   (e) => ({
     message: `refused by ${e.plugin}: ${e.reason}`,
-    action: `Change the request as ${e.plugin}'s reason says; the plugin decides, so retrying unchanged is refused again.`,
+    action: "",
   }),
 ) {}
 

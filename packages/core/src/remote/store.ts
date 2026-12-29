@@ -297,6 +297,13 @@ export const make = Effect.gen(function* () {
 
     nameForRemote: Effect.fn("RemoteStore.nameForRemote")((id: string) => remoteName(sql, id).pipe(Effect.orDie)),
 
+    calledByRemote: Effect.fn("RemoteStore.calledByRemote")((id: string) =>
+      sql<{ callsMe: string }>`SELECT calls_me FROM remote WHERE id = ${id}`.pipe(
+        Effect.map((rows) => rows[0]?.callsMe || undefined),
+        Effect.orDie,
+      ),
+    ),
+
     remoteKnown: Effect.fn("RemoteStore.remoteKnown")((id: string) =>
       sql`SELECT 1 FROM remote WHERE id = ${id}`.pipe(
         Effect.map((rows) => rows.length > 0),

@@ -23,6 +23,14 @@ export class FirstPopup {
     return this.talked === false || this.shown !== null
   }
 
+  suspend(): void {
+    if (this.shown === null) return
+
+    this.host.close(this.shown)
+    this.shown = null
+    this.welcomed = false
+  }
+
   follow({ vibest, popup, page }: FirstStart): void {
     if (vibest === "ready" && !this.asked) {
       this.asked = true
@@ -37,7 +45,9 @@ export class FirstPopup {
       this.shown = this.host.open()
     }
 
-    if (this.shown === null || (this.talked !== true && vibest !== "mismatched")) return
+    const tooOld = vibest === "layout-old" || vibest === "vibest-old"
+
+    if (this.shown === null || (this.talked !== true && !tooOld)) return
 
     this.host.close(this.shown)
     this.shown = null

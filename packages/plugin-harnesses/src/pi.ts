@@ -1,7 +1,8 @@
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, Schema } from "effect"
 
-import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"
+import { limitedEnd, piLimit } from "./limit.ts"
+import { findMessage, jsonLines, opt } from "./models.ts"
 import { piRequest } from "./pi-request.ts"
 
 const piState = findMessage(
@@ -50,19 +51,16 @@ export const piModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.Ra
   const list = piList(lines)
 
   if (!state || !list) return undefined
-  const current = state.data?.model ?? undefined
+  const current = state.data?.model
 
-  return withConfigured(
-    list.data.models.map((m) => ({
-      provider: m.provider,
-      model: m.id,
-      name: m.name,
-      description: `${m.contextWindow} context, ${m.maxTokens} max output tokens`,
-      default: m.provider === current?.provider && m.id === current.id,
-      ...(m.reasoning !== undefined && { efforts: effortsOf(m) }),
-    })),
-    current && { provider: current.provider, model: current.id },
-  )
+  return list.data.models.map((m) => ({
+    provider: m.provider,
+    model: m.id,
+    name: m.name,
+    description: `${m.contextWindow} context, ${m.maxTokens} max output tokens`,
+    default: m.provider === current?.provider && m.id === current.id,
+    ...(m.reasoning !== undefined && { efforts: effortsOf(m) }),
+  }))
 }
 
 const providerModel = (provider: string | null, model: string | null) =>
@@ -76,7 +74,11 @@ export const pi: Harness.HarnessDefinition = {
   interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--"],
-  version: { min: "0.84.3", node: "22.19.0", beforeUpdate: "Update Node.js first if it is older than 22.19." },
+  version: {
+    min: "0.84.3",
+    node: "22.19.0",
+    beforeUpdate: "If node -v is below 22.19, update Node.js first: https://nodejs.org.",
+  },
   checkProvider: () => undefined,
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),
@@ -95,7 +97,8 @@ export const pi: Harness.HarnessDefinition = {
     answer: piModels,
   },
   prompt: Harness.hookPrompt,
-  executionEnd: Harness.hookExecutionEnd,
+  executionEnd: limitedEnd(piLimit),
   request: (event) => Effect.succeed(piRequest(event)),
   switchModel: "session",
+  switchWithoutModel: true,
 }

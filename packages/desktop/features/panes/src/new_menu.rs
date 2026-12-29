@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/workspace/new_menu.rs at 03220b032; changed: Rune's menus.
 //!
-//! The menu of the button that adds a tab: a terminal and the agents a project can start, on each of its machines. The
-//! start page picks from the same list of harnesses, and a pane opens the same beside it.
+//! The menu of the button that starts an agent: those a project can start, on each of its machines. The start page picks
+//! from the same list of harnesses, and a pane opens them and a terminal beside it.
 
 use rune::{icon, text};
 use rune_kit::{Kit, MenuEntry, MenuItem};
@@ -48,7 +48,8 @@ pub fn harnesses(
         let words = match (view.loading, view.failed) {
             (true, _) => "Checking harnesses…",
             (_, true) => "Couldn't load harnesses",
-            _ => "No harnesses found",
+            _ if is_here => crate::no_agent::TITLE,
+            _ => "No coding agent found",
         };
         return vec![MenuEntry::item(menu_note(words))];
     }
@@ -77,8 +78,8 @@ pub fn harnesses(
     rows.collect()
 }
 
-/// What a project can open: a terminal or an agent on the machine it starts them on, the same on each other machine it is
-/// on, and the start page. With `to` they open beside a pane, whose machine comes first.
+/// What a project can open: an agent on the machine it starts them on, and a terminal or an agent on each other machine it
+/// is on. With `to` they open beside a pane, whose machine comes first and has a terminal too.
 pub fn entries(app: &App, project: &ProjectKey, to: Option<&Beside>, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let on = to.map(|to| to.pane.environment_id());
@@ -87,9 +88,15 @@ pub fn entries(app: &App, project: &ProjectKey, to: Option<&Beside>, k: &Kit) ->
     };
     let places = group.members.iter().map(|member| &member.place);
     let (here, others): (Vec<_>, Vec<_>) = places.partition(|place| place.environment_id == at.environment_id);
-    let here = here
-        .into_iter()
-        .flat_map(|place| on_machine(app, project, place, to, k));
+    let here = here.into_iter().flat_map(|place| match to {
+        Some(_) => on_machine(app, project, place, to, k),
+        // The project's card has a button of its own for a terminal.
+        None => {
+            let heading = (!others.is_empty()).then(|| heading(place));
+            let agents = agents(app, project, place, None, k);
+            heading.into_iter().chain(agents).collect()
+        }
+    });
     let mut entries: Vec<MenuEntry> = here.collect();
     entries.extend(others.into_iter().map(|place| {
         let on = place.environment_id.as_str();
@@ -98,17 +105,6 @@ pub fn entries(app: &App, project: &ProjectKey, to: Option<&Beside>, k: &Kit) ->
             .icon(machine_icon(store.machine_kind(on)));
         MenuEntry::item(machine.submenu_entries(on_machine(app, project, place, to, k)))
     }));
-    if to.is_some() {
-        return entries;
-    }
-    let task = MenuItem::new("Start with a task…")
-        .key("start-with-task")
-        .icon(&icons::SQUARE_PEN)
-        .on_select({
-            let project = project.clone();
-            move |app: &mut App| app[&STORE].open_start(&project, None)
-        });
-    entries.extend([MenuEntry::Separator, MenuEntry::item(task)]);
     entries
 }
 
@@ -120,28 +116,34 @@ fn on_machine(
     to: Option<&Beside>,
     k: &Kit,
 ) -> Vec<MenuEntry> {
-    let (project, on) = (project.clone(), place.environment_id.clone());
     let terminal = MenuItem::new("Terminal")
         .key("new-terminal")
         .icon(&icons::TERMINAL)
         .on_select({
-            let (project, on, to) = (project.clone(), on.clone(), to.cloned());
+            let (project, on, to) = (project.clone(), place.environment_id.clone(), to.cloned());
             move |app: &mut App| match to.clone() {
                 Some(to) => app[&STORE].new_terminal_beside(to, &on),
                 None => app[&STORE].new_terminal(&project, Some(&on), None),
             }
         });
-    let agents = MenuEntry::Label(match &place.label {
+    [MenuEntry::item(terminal), heading(place)]
+        .into_iter()
+        .chain(agents(app, project, place, to, k))
+        .collect()
+}
+
+fn heading(place: &EnvironmentPlace) -> MenuEntry {
+    MenuEntry::Label(match &place.label {
         Some(machine) => format!("Start an agent on {machine}"),
         None => "Start an agent".into(),
-    });
-    let to = to.cloned();
+    })
+}
+
+/// The agents the project can start on one machine.
+fn agents(app: &App, project: &ProjectKey, place: &EnvironmentPlace, to: Option<&Beside>, k: &Kit) -> Vec<MenuEntry> {
+    let (project, on, to) = (project.clone(), place.environment_id.clone(), to.cloned());
     let start = move |app: &mut App, harness: &str| launch(app, &project, &on, harness, to.clone());
-    let harnesses = harnesses(app, &place.environment_id, None, start, k);
-    [MenuEntry::item(terminal), agents]
-        .into_iter()
-        .chain(harnesses)
-        .collect()
+    harnesses(app, &place.environment_id, None, start, k)
 }
 
 /// Starts an agent in a tab of its own, or beside a pane.

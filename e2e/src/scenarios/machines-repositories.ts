@@ -91,7 +91,11 @@ const checks: ReadonlyArray<Check> = [
         await git(w, a.admin, "add", ".")
         await git(w, a.admin, "commit", "-q", "-m", "local")
         const commit = await git(w, a.admin, "rev-parse", "HEAD")
-        await s.refusedByB("mcommit", `backoffice does not have ${commit}`, "push it and fetch it there")
+        await s.refusedByB(
+          "mcommit",
+          `backoffice does not have ${commit}`,
+          "fetch on mb, then run it again; no session was started.",
+        )
 
         await git(w, path.join(work, "backoffice"), "fetch", "-q", a.admin, "main")
         const id8 = await s.run("mtworepos")

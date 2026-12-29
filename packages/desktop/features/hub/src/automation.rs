@@ -17,18 +17,20 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
     AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
-    has_failed, next_run, run_counts, status_text, target_text, trigger_label, trigger_with_zone,
+    has_failed, next_run, output_of, recipient_of, run_counts, status_text, target_text, trigger_label,
+    trigger_with_zone,
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
+use vibest_ui::beside::ListWidth;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
-    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
-use crate::{empty, heading, line, list_and_detail, note, page, part, prose, scrolled, sheet, tile};
+use crate::{LIST_WIDTH, empty, heading, line, list_and_detail, note, page, part, prose, scrolled, sheet, tile};
 
 /// Code and output scroll past this height (herdr-app vibest-hub CODE_MAX).
 const CODE_MAX: f32 = 420.0;
@@ -45,12 +47,23 @@ type Key = (String, String);
 
 pub(crate) static AUTOMATION: Slot<Automation> = Slot::new();
 
-#[derive(Default)]
 pub(crate) struct Automation {
     selected: Option<Key>,
     /// The sections that show all their rows.
     unfolded: BTreeSet<&'static str>,
     sent: Vec<Sent>,
+    list_width: ListWidth,
+}
+
+impl Default for Automation {
+    fn default() -> Self {
+        Self {
+            selected: None,
+            unfolded: BTreeSet::new(),
+            sent: vec![],
+            list_width: ListWidth::of(LIST_WIDTH),
+        }
+    }
 }
 
 /// What a person does with an automation.
@@ -142,7 +155,15 @@ pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
             let sections = automation_sections(all.iter().copied(), now).into_iter();
             let list = sections.map(|section| section_of(app, section, now, k)).collect();
             let detail = chosen.map(|item| detail(app, *item, now, k));
-            list_and_detail("automation", list, detail, k)
+            list_and_detail(
+                "automation",
+                list,
+                detail,
+                "automation-list-edge",
+                app[&AUTOMATION].list_width,
+                |app| &mut app[&AUTOMATION].list_width,
+                k,
+            )
         }
     };
     page(app, bar, (TITLE, ABOUT), &List::Automations, body, k)
@@ -164,7 +185,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
             .py(ROW_PAD)
             .radius(RADIUS_MD)
             .hover_fill(p.accent)
-            .child(text(words).font(TEXT_XS).color(p.muted_foreground))
+            .child(text(words).font(TEXT_SM).color(p.muted_foreground))
             .focusable(true)
             .on_press(move |app: &mut App| {
                 let unfolded = &mut app[&AUTOMATION].unfolded;
@@ -295,13 +316,12 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         (Some(at), None) => ago(millis(at) as i64, now),
         (Some(at), Some(outcome)) => format!("{} · {outcome}", ago(millis(at) as i64, now)),
     };
-    let output = info.last_output.as_deref().filter(|words| !words.is_empty());
     let last = col()
         .w_full()
         .gap(INLINE_GAP)
-        .child(line(last, &p))
-        .child(note(run_counts(info), &p))
-        .children(output.map(|output| block("output", output, "")));
+        .child(line(last, &p).wrap().w_full())
+        .child(note(run_counts(info), &p).wrap().w_full())
+        .children(output_of(info).map(|output| block("output", output, "")));
     let status = if is_away {
         "disconnected"
     } else {
@@ -311,7 +331,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .on_press(|app: &mut App| app[&AUTOMATION].selected = None)
         .build(k)
         .key("automation-close");
-    let name = text(info.name.to_string()).font(TEXT_SM_MEDIUM);
+    let name = text(info.name.to_string()).font(TEXT_BASE_SEMIBOLD);
     let name = name.color(if is_away { p.dim } else { p.foreground }).wrap().w_full();
     let head = heading(app, group, &format!("{machine} · {status}"), &p);
     let head = col()
@@ -320,7 +340,9 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .child(head.child(spacer()).child(close))
         .child(name)
         .child(actions(app, (environment_id, info), is_away, k));
-    let place = target_text(info, creator.as_ref().map(|creator| creator.name.as_str()));
+    let recipient = recipient_of(info, environment_id, group);
+    let maker = creator.as_ref().map(|creator| creator.name.as_str());
+    let place = target_text(info, recipient.as_deref(), maker);
     let place = place.map(|place| part("Where", line(place, &p).wrap().w_full(), &p));
     let saved = info.state.as_ref();
     let saved = saved.map(|saved| part("Saved state", block("state", &json(saved), "json"), &p));
@@ -337,7 +359,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .child(part("Last run", last, &p))
         .children(saved)
         .children(creator)
-        .child(note(format!("Created {created} · {id}"), &p))
+        .child(note(format!("Created {created} · {id}"), &p).wrap_anywhere().w_full())
 }
 
 /// What a person can do with it, and the way to the session that created it.
@@ -363,12 +385,14 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
     let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
     let open = creator.map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
-        pill("Open creator session", false)
+        pill("Open session", false)
             .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
             .build(k)
             .key(format!("automation-open-{}", key.1))
     });
     row()
+        .w_full()
+        .flex_wrap()
         .gap(INLINE_GAP)
         .children(toggle)
         .child(action("run", "Run now", Step::RunNow, is_blocked || is_done))

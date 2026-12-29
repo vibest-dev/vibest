@@ -79,12 +79,24 @@ pub type Place = Row<PanelItem, FileView>;
 pub type PanelLayout = Places<PanelItem, FileView>;
 pub type Moved = crate::places::Moved<PanelItem>;
 
+enum SavedItem {
+    Item(PanelItem),
+    Gone,
+}
+
+impl<'de> Deserialize<'de> for SavedItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(serde_json::from_value(value).map_or(Self::Gone, Self::Item))
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum SavedLayout {
     Split {
         tree: SplitLayout,
-        places: BTreeMap<String, Place>,
+        places: BTreeMap<String, Row<SavedItem, FileView>>,
     },
     #[serde(rename_all = "camelCase")]
     Single {
@@ -92,7 +104,7 @@ enum SavedLayout {
         open: Vec<String>,
         #[serde(default)]
         files: Vec<PanelFile>,
-        active: Option<PanelItem>,
+        active: Option<SavedItem>,
         files_tree_open: Option<bool>,
         #[serde(default)]
         md_source: bool,
@@ -102,7 +114,65 @@ enum SavedLayout {
 impl From<SavedLayout> for PanelLayout {
     fn from(saved: SavedLayout) -> Self {
         match saved {
-            SavedLayout::Split { tree, places } => Self { tree, places },
+            SavedLayout::Split { mut tree, places: rows } => {
+                let focused = tree.focused().to_owned();
+                let mut focused_gone = false;
+                let mut places = BTreeMap::new();
+                let mut empty = vec![];
+                for (id, row) in rows {
+                    let was_gone = matches!(row.tabs.get(row.selected), Some(SavedItem::Gone));
+                    if id == focused && was_gone {
+                        focused_gone = true;
+                    }
+                    let before = row
+                        .tabs
+                        .iter()
+                        .take(row.selected)
+                        .filter(|item| matches!(item, SavedItem::Item(_)))
+                        .count();
+                    let tabs: Vec<PanelItem> = row
+                        .tabs
+                        .into_iter()
+                        .filter_map(|item| match item {
+                            SavedItem::Item(item) => Some(item),
+                            SavedItem::Gone => None,
+                        })
+                        .collect();
+                    if tabs.is_empty() {
+                        empty.push((id, row.options));
+                    } else {
+                        let selected = if was_gone { 0 } else { before.min(tabs.len() - 1) };
+                        places.insert(
+                            id,
+                            Place {
+                                tabs,
+                                selected,
+                                options: row.options,
+                            },
+                        );
+                    }
+                }
+                for (id, options) in empty {
+                    if !places.is_empty() && tree.is_split() {
+                        tree.close(&id);
+                    } else {
+                        places.insert(
+                            id,
+                            Place {
+                                tabs: vec![OVERVIEW],
+                                selected: 0,
+                                options,
+                            },
+                        );
+                    }
+                }
+                let mut layout = Self { tree, places };
+                if focused_gone && let Some(id) = layout.place_of(&OVERVIEW).map(str::to_owned) {
+                    layout.tree.focus(&id);
+                    layout.focused_mut().selected = layout.focused().position(&OVERVIEW).unwrap_or_default();
+                }
+                layout
+            }
             SavedLayout::Single {
                 open,
                 files,
@@ -123,7 +193,10 @@ impl From<SavedLayout> for PanelLayout {
                         md_source,
                     },
                 };
-                place.selected = active.and_then(|item| place.position(&item)).unwrap_or_default();
+                place.selected = match active {
+                    Some(SavedItem::Item(item)) => place.position(&item).unwrap_or_default(),
+                    Some(SavedItem::Gone) | None => 0,
+                };
                 Self::single(place)
             }
         }
@@ -145,9 +218,6 @@ pub struct PanelState {
     pub flipped: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub changes_list_hidden: bool,
-    /// Whether it was given the tab Attention. One that was saved before there was that tab gets it once.
-    #[serde(default)]
-    pub attention_added: bool,
 }
 
 impl Default for PanelState {
@@ -167,7 +237,6 @@ impl Default for PanelState {
             issues_view: IssuesView::Board,
             flipped: vec![],
             changes_list_hidden: false,
-            attention_added: true,
         }
     }
 }
@@ -204,18 +273,6 @@ impl PanelState {
     }
     pub fn focused_mut(&mut self) -> &mut Place {
         self.layout.focused_mut()
-    }
-
-    /// Puts the tab Attention after Overview, the first time alone: closed, it stays closed.
-    pub fn add_attention(&mut self) {
-        let tab = PanelItem::Tab(PanelTab::Attention);
-        if std::mem::replace(&mut self.attention_added, true) || self.layout.place_of(&tab).is_some() {
-            return;
-        }
-        if let Some(place) = self.layout.places.values_mut().find(|place| place.pinned()) {
-            place.tabs.insert(1, tab);
-            place.selected += usize::from(place.selected > 0);
-        }
     }
 
     fn previews(&self, item: &PanelItem) -> bool {

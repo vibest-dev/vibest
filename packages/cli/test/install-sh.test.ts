@@ -135,12 +135,13 @@ const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>)
     publishSums(download)
   }
 
-  return (args: ReadonlyArray<string>, shell = "/bin/sh") => {
+  return (args: ReadonlyArray<string>, shell = "/bin/sh", extraPath = "") => {
     const at = path.join(root, `install${args.join("")}`)
     const share = path.join(at, "share", "vibest")
+    const pathEnv = extraPath === "" ? process.env.PATH : `${extraPath}:${process.env.PATH ?? ""}`
 
     const out = childProcess.spawnSync("sh", [script, ...args, "--releases", `file://${releases}`, "--root", at], {
-      env: { ...process.env, HOME: root, SHELL: shell },
+      env: { ...process.env, HOME: root, SHELL: shell, PATH: pathEnv },
       encoding: "utf8",
     })
 
@@ -177,8 +178,17 @@ it("install.sh ends a first install with how to start, after the PATH line, and 
   try {
     const install = releasesOn(root, "0.2.0", ["0.2.0"])
     const pathLine = `Add ${path.join(root, "install", "bin")} to your PATH to run vibest.\n`
-    assert.isTrue(install([]).stdout.endsWith(`${pathLine}Run vibest in the folder you want to work in.\n`))
+    assert.isTrue(install([]).stdout.endsWith(`${pathLine}Then run vibest in the folder you want to work in.\n`))
     assert.isTrue(install([]).stdout.endsWith(pathLine))
+
+    const onPathRoot = path.join(root, "on-path")
+    const onPath = releasesOn(onPathRoot, "0.2.0", ["0.2.0"])
+    const bin = path.join(onPathRoot, "install", "bin")
+    assert.isTrue(
+      onPath([], "/bin/zsh", bin).stdout.endsWith(
+        `vibest 0.2.0 installed: ${path.join(bin, "vibest")}\nRun vibest in the folder you want to work in.\n`,
+      ),
+    )
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
@@ -198,7 +208,7 @@ it("install.sh prints the line that puts its bin folder on PATH in the person's 
       ["/opt/homebrew/bin/fish", `fish_add_path "$HOME/install/bin"`],
     ] as const)
       assert.isTrue(
-        install([], shell).stdout.endsWith(`To run vibest, paste this line and open a new terminal:\n\n  ${line}\n\n`),
+        install([], shell).stdout.endsWith(`Paste this line and open a new terminal:\n\n  ${line}\n\n`),
         shell,
       )
   } finally {
@@ -369,6 +379,30 @@ it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the 
     const ran = childProcess.spawnSync(path.join(bin, "vibest"), ["status"], { encoding: "utf8" })
     assert.strictEqual(ran.status, 0, ran.stderr)
     assert.strictEqual(ran.stdout.trim(), "LIBEXEC:status")
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it("install.sh --from installs from a folder whose path contains spaces", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-space-"))
+  const pkg = path.join(root, "pkg")
+  const release = path.join(root, "Vibest 2.app", "Contents", "Resources", "vibest")
+  fs.mkdirSync(path.join(pkg, "bin"), { recursive: true })
+  fs.writeFileSync(path.join(pkg, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", { mode: 0o755 })
+  writeVibestd(pkg)
+  fs.mkdirSync(release, { recursive: true })
+  childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin", "libexec"])
+  publishSums(release)
+
+  try {
+    const out = childProcess.spawnSync("sh", [script, "--from", release, "--root", root], { encoding: "utf8" })
+
+    assert.strictEqual(out.status, 0, out.stderr)
+    assert.strictEqual(
+      childProcess.execFileSync(path.join(root, "bin", "vibest"), ["--version"], { encoding: "utf8" }).trim(),
+      "vibest v9.9.9",
+    )
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

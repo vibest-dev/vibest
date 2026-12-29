@@ -17,7 +17,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{chevron, file_words, icon_place, list_line, list_row, ringed};
 use vibest_ui::reading::remember;
 use vibest_ui::style::{
-    EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -111,7 +111,7 @@ fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
             let drawn = read.and_then(|read| read.file(selection));
             drawn.map(|drawn| file(selection, drawn, &changes.page, alone, &p))
         }
-        Row::NoBase => Some(list_line().child(text(NO_BASE).font(TEXT_XS).color(p.muted_foreground).truncate())),
+        Row::NoBase => Some(list_line().child(text(NO_BASE).font(TEXT_SM).color(p.muted_foreground).truncate())),
     };
     drawn.unwrap_or_else(list_line)
 }

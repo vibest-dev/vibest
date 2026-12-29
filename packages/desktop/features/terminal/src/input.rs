@@ -106,18 +106,13 @@ pub(crate) fn command(event: &KeyEvent, base: Option<char>, alt: bool, platform:
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Preedit {
     pub text: String,
-    /// The input method's cursor in it, in bytes.
-    pub cursor: Option<(usize, usize)>,
 }
 
 /// What the input method says to the terminal with the keyboard. None when it is nothing to it.
 pub(crate) fn compose(preedit: &mut Option<Preedit>, ime: &Ime) -> Option<Vec<Command>> {
     match ime {
-        Ime::Preedit(text, cursor, ..) => {
-            let next = (!text.is_empty()).then(|| Preedit {
-                text: text.clone(),
-                cursor: *cursor,
-            });
+        Ime::Preedit(text, ..) => {
+            let next = (!text.is_empty()).then(|| Preedit { text: text.clone() });
             // The composition stands at the cursor, so that comes into view.
             let starts = preedit.is_none() && next.is_some();
             let changed = std::mem::replace(preedit, next) != *preedit;

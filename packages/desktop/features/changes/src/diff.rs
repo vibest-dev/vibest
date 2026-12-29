@@ -21,7 +21,7 @@ use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::icon_button;
 use vibest_ui::prose::selectable;
 use vibest_ui::reading::remember_lines;
-use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, TEXT_XS, TEXT_XS_MEDIUM};
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, TEXT_SM, TEXT_SM_MEDIUM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
@@ -82,7 +82,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             true => "Loading this diff…",
             false => "Select a file to see its changes",
         };
-        let hint = text(hint).font(TEXT_XS).color(p.muted_foreground);
+        let hint = text(hint).font(TEXT_SM).color(p.muted_foreground);
         return part().child(at_once(note(hint).key("diff-hint")));
     };
     let state = match file.status {
@@ -109,7 +109,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     } else {
         None
     };
-    let path = text(file.path.as_str()).font(TEXT_XS_MEDIUM).color(p.foreground);
+    let path = text(file.path.as_str()).font(TEXT_SM_MEDIUM).color(p.foreground);
     let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(open))
         .on_press(|app: &mut App| with_page(app, |page, _| page.toggle_seen()));
     let header = file_head(None, (state, status_color(file.status, p)), selectable(path), p)
@@ -140,7 +140,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     };
     let lines = remember_lines(lines, read.key().as_str());
     let words = words.map(|(words, tone)| {
-        let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
+        let words = text(words).font(TEXT_SM).color(tone).wrap().w_full();
         at_once(note(words).key("diff-note"))
     });
     // It ends the lines, or stands in their place.

@@ -73,5 +73,5 @@ export class InvalidFormAnswer extends GuidedError<InvalidFormAnswer>()(
   "InvalidFormAnswer",
   { sessionId: Schema.String, formId: Schema.String, message: Schema.String },
   400,
-  () => ({ action: "Answer the form's fields as it lists them; nothing was answered.", actionBy: "user" }),
+  () => ({ action: "", actionBy: "user" }),
 ) {}

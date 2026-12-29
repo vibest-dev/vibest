@@ -19,7 +19,6 @@ use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_no
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, counted_label, empty_state, icon_button, icon_place, list_row};
-use vibest_ui::prose::selectable;
 use vibest_ui::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_TWO_LINES, SIZE_LIST, SIZE_TOOLBAR,
     SPACING_1_5, TEXT_SM, TEXT_XS,
@@ -113,10 +112,6 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
             ),
         };
     };
-    let small = |words: &str, tone| {
-        let words = selectable(text(words).font(TEXT_XS).color(tone).wrap().w_full());
-        col().w_full().px(CONTROL_INSET_X).child(words)
-    };
     let rows = rows(list, pulls);
     let searched = pulls.filter.filtering().then(|| searched_note(&list.totals)).flatten();
     let shown = match rows.is_empty() {
@@ -135,9 +130,9 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         .min_h(0.0)
         .gap(INLINE_GAP_TIGHT)
         .child(toolbar(app, id, pulls, k))
-        .children((!notice.is_empty()).then(|| small(notice, notice_tone(app, notice, p)).key("prs-notice")))
+        .children((!notice.is_empty()).then(|| page::line(notice, notice_tone(app, notice, p)).key("prs-notice")))
         .child(shown)
-        .children(searched.map(|searched| small(&searched, p.muted_foreground)))
+        .children(searched.map(|searched| page::cut(&searched, p.muted_foreground)))
 }
 
 fn refresh(id: PageId) -> IconButton {

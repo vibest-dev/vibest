@@ -8,7 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Tx, el, row, text};
+use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Tx, el, icon, row, text};
 use rune_kit::Kit;
 use vibest_kernel::App;
 use vibest_terminal::bidi::{bidi_row, bidi_visual_runs};
@@ -16,20 +16,21 @@ use vibest_terminal::padding::{GridEdge, padding_runs};
 use vibest_terminal::pointer::Scroll;
 use vibest_terminal::session::{Command, Fit, Image, Screen, Scrolled, Status};
 use vibest_terminal::vt::{Cell, CursorShape, Frame, Placement};
+use vibest_ui::icons;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, RADIUS_MD, SPACING_1, SPACING_2, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, RADIUS_MD, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
 use crate::metrics::Metrics;
-use crate::rows::{grid_row, line, rgb, width};
+use crate::rows::{grid_row, rgb};
 use crate::{Pane, Settings, send};
 
 const SCROLLBAR_W: f32 = 8.0;
 const THUMB: f32 = 4.0;
 
-/// A picture and where it is.
-type Picture = (Placement, Pixels);
+/// A picture and where it is; None when it is not here.
+type Picture = (Placement, Option<Pixels>);
 
 /// Where a pane of this size has its grid.
 #[derive(Clone, Copy, PartialEq)]
@@ -48,11 +49,12 @@ impl Layout {
         let cols = room(size.0, padding.0, cell_w).max(2.0);
         let rows = room(size.1, padding.1, cell_h);
         let snap = |points: f32| (points * metrics.scale).round() / metrics.scale;
+        // Half of what the rows leave goes above them.
+        let left_over = (size.1 - 2.0 * padding.1 - cell_h * rows).max(0.0);
         Self {
             size,
             metrics,
-            // Rows rarely fill the height exactly. What is left goes below, so that panes side by side begin alike.
-            origin: (snap(padding.0), snap(padding.1)),
+            origin: (snap(padding.0), snap(padding.1 + (left_over / 2.0).floor())),
             fit: Fit {
                 cols: cols as u16,
                 rows: rows as u16,
@@ -70,7 +72,6 @@ pub(crate) struct Colors {
     border: Color,
     muted: Color,
     text: Color,
-    cursor: Color,
 }
 
 impl Colors {
@@ -80,7 +81,6 @@ impl Colors {
             border: p.border,
             muted: p.muted_foreground,
             text: p.terminal_foreground,
-            cursor: p.terminal_cursor,
         }
     }
 }
@@ -107,8 +107,12 @@ pub(crate) fn screen(
     let pictures = pictures(pane, &screen);
     let picture = |(placement, pixels): &Picture| {
         let [x, y, w, h] = placement.pixel_geometry(cell_w, cell_h, metrics.scale);
-        let picture = el().absolute(left + x, top + y).size(w, h);
-        picture.inert().pixels(pixels)
+        let picture = el().absolute(left + x, top + y).size(w, h).inert();
+        let Some(pixels) = pixels else {
+            let sign = icon(&icons::IMAGE, SIZE_ICON.min(w).min(h)).color(colors.muted);
+            return picture.center().child(sign.key("missing-picture"));
+        };
+        picture.pixels(pixels)
     };
     let over_text = |picture: &&Picture| picture.0.z >= 0 || picture.0.cell_pixels.is_some();
 
@@ -172,6 +176,10 @@ fn pictures(pane: &Pane, screen: &Screen) -> Vec<Picture> {
     let last = std::mem::take(&mut *kept);
     let mut drawn = vec![];
     for (placement, image) in &screen.images {
+        let Some(image) = image else {
+            drawn.push((placement.clone(), None));
+            continue;
+        };
         let known = |kept: &[(Arc<Image>, Pixels)]| {
             let same = kept.iter().find(|(known, _)| Arc::ptr_eq(known, image));
             same.map(|(_, pixels)| pixels.clone())
@@ -181,7 +189,7 @@ fn pictures(pane: &Pane, screen: &Screen) -> Vec<Picture> {
             Pixels::from_rgba(image.width, image.height, image.rgba.clone())
         });
         kept.push((image.clone(), pixels.clone()));
-        drawn.push((placement.clone(), pixels));
+        drawn.push((placement.clone(), Some(pixels)));
     }
     drawn
 }
@@ -368,7 +376,7 @@ pub(crate) fn scrollbar(pane: &Pane, id: &str, settings: &Settings, layout: &Lay
 }
 
 /// What an input method is composing, from the cursor on: on the terminal's background, so that the cells under it do
-/// not show through, and with a caret where the input method has it.
+/// not show through.
 pub(crate) fn preedit(
     preedit: &Preedit,
     screen: &Screen,
@@ -378,29 +386,19 @@ pub(crate) fn preedit(
 ) -> El {
     let metrics = &layout.metrics;
     let (cell_w, cell_h) = metrics.cell;
-    let caret = preedit
-        .cursor
-        .map(|(start, _)| width(preedit.text.get(..start).unwrap_or(&preedit.text), metrics));
-    let long = width(&preedit.text, metrics);
-    let width = long.max(cell_w) + 1.0;
-    let x = f32::from(column) * cell_w;
+    let style = metrics.style.tracking(0.0);
+    let width = rune::text::advance(&preedit.text, style).ceil();
+    // A long composition stays on screen with its end.
     let end = f32::from(layout.fit.cols) * cell_w;
-    // A long composition stays on screen with its caret.
-    let x = if width <= end {
-        x.min(end - width)
-    } else {
-        (end - 2.0 - caret.unwrap_or(width)).min(0.0)
-    };
-    // Lower than the underline of a cell, which touches the feet of a Chinese character.
-    let under = Shape::new().rect([0.0, cell_h - 2.0 * metrics.thick, long, metrics.thick], colors.text);
+    let x = (f32::from(column) * cell_w).min(end - width);
+    let under = Shape::new().rect([0.0, metrics.underline, width, metrics.thick], colors.text);
     el().key("preedit")
         .absolute(layout.origin.0 + x, layout.origin.1 + f32::from(row) * cell_h)
         .size(width, cell_h)
         .fill(rgb(screen.frame.bg))
         .inert()
         .shape(under)
-        .child(line(&preedit.text, metrics, colors.text))
-        .children(caret.map(|at| el().absolute(at, 0.0).size(1.0, cell_h).fill(colors.cursor)))
+        .child(text(preedit.text.clone()).font(style).color(colors.text))
 }
 
 /// What is said over the screen: that another window decides its size, that the core is gone.
@@ -411,6 +409,8 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
             .gap(INLINE_GAP)
             .px(SPACING_2)
             .py(SPACING_1)
+            .shrink()
+            .min_w(0.0)
             .radius(RADIUS_MD);
         chip.fill(p.popover).border(BORDER_LINE, p.border)
     };
@@ -423,12 +423,15 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
             tx.focus(crate::key(&id), false);
         });
         let words = text("Terminal size differs from this pane")
-            .font(TEXT_XS)
-            .color(p.foreground);
+            .font(TEXT_SM)
+            .color(p.foreground)
+            .wrap()
+            .shrink()
+            .min_w(0.0);
         let chip = chip().child(words).child(fit.build(k).key("fit"));
         notes.push(along("size", top).justify_end().child(chip));
     }
-    let said = |said: &str| chip().child(text(said.to_owned()).font(TEXT_XS).color(p.muted_foreground));
+    let said = |said: &str| chip().child(text(said.to_owned()).font(TEXT_SM).color(p.muted_foreground));
     let bottom = size.1 - 34.0;
     match &screen.status {
         Status::Reconnecting => {

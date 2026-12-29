@@ -10,6 +10,7 @@ use vibest_kernel::App;
 use vibest_state::file_meta::Breadcrumb;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{file_glyph, icon_place, menu_note};
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
@@ -137,5 +138,5 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         };
         menu = menu.item(item.on_select(move |app: &mut App| choose(app, id, &path, is_folder)));
     }
-    menu.build_overlay(&k, over);
+    menu.build_overlay(&for_menu(&k), over);
 }

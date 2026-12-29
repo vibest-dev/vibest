@@ -307,7 +307,7 @@ export const resolveCaller = (
     const who = yield* identify(sessionStore, read)
 
     if (Predicate.isTagged(who, "NoSession"))
-      return yield* new SessionNotFound({ sessionId: session.id, message: `no session ${session.id}` })
+      return yield* new SessionNotFound({ sessionId: session.id, message: `No session ${session.id} here` })
 
     if (Predicate.isTagged(who, "WrongProject"))
       return yield* bad(

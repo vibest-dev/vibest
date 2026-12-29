@@ -33,6 +33,7 @@ struct Followed {
     /// The window has the keyboard.
     has_focus: bool,
     close_look: Option<fn(&mut App)>,
+    show_session_ask: Option<fn(&mut App, &str, &str)>,
 }
 
 static FOLLOWED: Slot<Followed> = Slot::new();
@@ -41,9 +42,10 @@ pub fn register(app: &mut Builder) {
     app.slot(&FOLLOWED).on_poll(poll);
 }
 
-/// Hands over what closes a look into a session, before the window opens. It would lie over the one that an alert opens.
-pub fn join(app: &mut App, close_look: fn(&mut App)) {
+/// Hands over what closes a look into a session and what unfolds a waiting item in Overview, before the window opens.
+pub fn join(app: &mut App, close_look: fn(&mut App), show_session_ask: fn(&mut App, &str, &str)) {
     app[&FOLLOWED].close_look = Some(close_look);
+    app[&FOLLOWED].show_session_ask = Some(show_session_ask);
 }
 
 /// Hears that the window got or lost the keyboard.
@@ -99,6 +101,11 @@ fn tell(app: &mut App, alert: Alert, tx: &mut Tx) {
                         close_look(app);
                     }
                     app[&STORE].open_session(&environment_id, &session_id);
+                    if news == News::NeedsYou
+                        && let Some(show_session_ask) = app[&FOLLOWED].show_session_ask
+                    {
+                        show_session_ask(app, &environment_id, &session_id);
+                    }
                 })
         }
         Alert::Login {

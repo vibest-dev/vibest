@@ -118,23 +118,14 @@ impl FakeData {
                     Ok(response(200, body))
                 }
                 Some(Stream::Refused(error)) => Ok(answer(&error)),
-                None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
+                None => match self.answers.get(&route) {
+                    Some(known) => Ok(answer(known)),
+                    None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
+                },
             };
         }
         let calls = [&asked, &project, &environment, &route];
-        let brings = calls.iter().find_map(|call| self.after.get(*call));
-        let (changes, events) = brings
-            .into_iter()
-            .flatten()
-            .cloned()
-            .partition::<Vec<_>, _>(changes_answers);
-        for (call, answer) in changes
-            .iter()
-            .filter_map(|change| change["answers"].as_object())
-            .flatten()
-        {
-            self.answers.insert(call.clone(), answer.clone());
-        }
+        let events = self.comes_after(&calls);
         if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
             stream.try_send(written(&events)).ok();
         }
@@ -162,6 +153,24 @@ impl FakeData {
                 request.method, request.path, request.target
             ),
         }
+    }
+
+    /// Changes the answers as `after` has it for the first of these calls that it knows, and gives its events.
+    pub(crate) fn comes_after(&mut self, calls: &[impl AsRef<str>]) -> Vec<Value> {
+        let brings = calls.iter().find_map(|call| self.after.get(call.as_ref()));
+        let (changes, events) = brings
+            .into_iter()
+            .flatten()
+            .cloned()
+            .partition::<Vec<_>, _>(changes_answers);
+        for (call, answer) in changes
+            .iter()
+            .filter_map(|change| change["answers"].as_object())
+            .flatten()
+        {
+            self.answers.insert(call.clone(), answer.clone());
+        }
+        events
     }
 }
 
@@ -404,5 +413,28 @@ mod tests {
         assert_eq!(step["updatedAt"], json!(now - 178 * MINUTE));
         assert_eq!(step["resolvedAt"], json!(null));
         assert_eq!(step["number"], json!(7));
+    }
+
+    #[tokio::test]
+    async fn an_event_stream_answer_refuses_when_no_stream_is_queued() {
+        let vibestd = FakeVibestd::from_state_fixture(&json!({
+            "answers": {
+                "GET /api/event": {
+                    "_tag": "ProtocolRejected",
+                    "protocol": 76,
+                    "callerProtocol": "75",
+                    "message": "too old",
+                }
+            }
+        }));
+        let error = vibestd.client().event_subscribe().await.err().expect("refused");
+        assert!(matches!(
+            &error,
+            Error::Api {
+                tag,
+                protocol_older: Some(vibest_api::ProtocolOlder::Client),
+                ..
+            } if tag == "ProtocolRejected"
+        ));
     }
 }

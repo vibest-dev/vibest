@@ -6,7 +6,7 @@ import { Clock, Context, Effect, Layer, Option, Path, Stream } from "effect"
 
 import * as Guard from "../agent/guard.ts"
 import { Bus } from "../bus.ts"
-import { limitFailure, limitText, terminalOf } from "../database/rows.ts"
+import { GOES_ON, goesOnAt, limitFailure, limitText, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
@@ -126,16 +126,19 @@ const make = Effect.gen(function* () {
       const provider = yield* providerOf(who)
       const now = yield* Clock.currentTimeMillis
 
-      return { ...end, ...limitSeen(yield* subscriptions.list, end.harness, provider, now) }
+      const seen = limitSeen(yield* subscriptions.list, end.harness, provider, now, end.failure ?? "")
+
+      return { ...end, ...seen, resetAt: end.resetAt === undefined ? seen.resetAt : end.resetAt }
     })
 
   const failedNotice = (id: SessionId, end: ObservedEnd) =>
     Effect.gen(function* () {
       const label = sessionLabel((yield* sessionStore.getSession(id)) ?? { id, title: "" })
 
-      return end.limited
-        ? `${label} (${end.harness}) hit a usage limit: ${limitText(limitFailure(end.failure ?? "", end.resetAt), end)}`
-        : `${label} ended its execution with an error: ${end.failure}`
+      if (!end.limited) return `${label} ended its execution with an error: ${end.failure}`
+      const goesOn = goesOnAt(end.resetAt ?? undefined, yield* Clock.currentTimeMillis) === undefined ? "" : GOES_ON
+
+      return `${label} (${end.harness}) hit a usage limit: ${limitText(limitFailure(end.failure ?? "", end.resetAt ?? undefined), end)}${goesOn}`
     })
 
   const observedEnd = Effect.fn("Integration.observedEnd")((who: HookCaller, end: ObservedEnd) =>

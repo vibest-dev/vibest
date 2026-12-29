@@ -89,12 +89,26 @@ pub fn folder_key(p: &Project) -> ProjectKey {
 
 /// The live agents a session started, each followed by those it started itself. Those of one that has ended stay.
 pub fn group_agents(group: &ProjectGroup, parent: &Session) -> Vec<Session> {
-    let live = group.sessions.iter().map(|s| (s, true));
-    let ended = group.earlier.iter().map(|s| (s.as_ref(), false));
-    live.chain(ended)
-        .filter(|(s, _)| parent.started(s))
-        .flat_map(|(s, is_live)| is_live.then(|| s.clone()).into_iter().chain(group_agents(group, s)))
-        .collect()
+    agents_under(group, parent).0
+}
+
+/// The agents under a session at any depth: the live ones, as `group_agents` lists them, and the ones that have ended,
+/// the one active last first.
+pub fn agents_under(group: &ProjectGroup, parent: &Session) -> (Vec<Session>, Vec<Arc<Session>>) {
+    fn gather(group: &ProjectGroup, parent: &Session, live: &mut Vec<Session>, ended: &mut Vec<Arc<Session>>) {
+        for s in group.sessions.iter().filter(|s| parent.started(s)) {
+            live.push(s.clone());
+            gather(group, s, live, ended);
+        }
+        for s in group.earlier.iter().filter(|s| parent.started(s)) {
+            ended.push(s.clone());
+            gather(group, s, live, ended);
+        }
+    }
+    let (mut live, mut ended) = (vec![], vec![]);
+    gather(group, parent, &mut live, &mut ended);
+    ended.sort_by(|a, b| by_recent(a, b));
+    (live, ended)
 }
 
 fn last_segment(path: &str) -> &str {

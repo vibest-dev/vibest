@@ -16,12 +16,13 @@ use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::start::issue_task;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{
     chevron, counted_label, empty_state, icon_button, icon_place, list_row, pane_text, pill, status_icon,
 };
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, EDGE, GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, RADIUS_LG, RADIUS_MD, RADIUS_SM, SIZE_ICON_SM,
-    SIZE_LIST, SIZE_TOOLBAR, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS,
+    SIZE_LIST, SIZE_TOOLBAR, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
@@ -236,7 +237,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let problem = data.problem.as_deref();
     let tone = unread_tone(app, &data.member.place.environment_id, &p);
-    let problem = problem.map(|problem| text(problem).font(TEXT_XS).color(tone).wrap().w_full());
+    let problem = problem.map(|problem| text(problem).font(TEXT_SM).color(tone).wrap().w_full());
     let body = col()
         .key(PAGE)
         .w_full()
@@ -453,7 +454,7 @@ fn counter(group: &IssueGroup, p: &Palette) -> El {
         .child(status_icon(status, SIZE_ICON_SM, p))
         .child(
             text(issue_label(status))
-                .font(TEXT_XS)
+                .font(TEXT_XS_MEDIUM)
                 .color(p.muted_foreground)
                 .group_color(p.foreground),
         )
@@ -588,7 +589,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }
     };
     menu.open_state(&issues.menu, |app: &mut App| &mut app[&ISSUES].menu)
-        .build_overlay(&k, over);
+        .build_overlay(&for_menu(&k), over);
 }
 
 fn statuses(at: &IssueRef, now: IssueStatus, p: &Palette) -> Vec<MenuItem> {

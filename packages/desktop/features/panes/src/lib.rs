@@ -6,6 +6,7 @@
 mod commands;
 mod handoff;
 mod new_menu;
+mod no_agent;
 mod peek;
 mod projects;
 mod split;
@@ -22,8 +23,9 @@ use vibest_state::model::Session;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
 use vibest_ui::hover;
-use vibest_ui::parts::{empty_state, pill};
-use vibest_ui::style::INLINE_GAP;
+use vibest_ui::look::for_menu;
+use vibest_ui::parts::{empty_state, pill, raised};
+use vibest_ui::style::{INLINE_GAP, SPACING_2, SPACING_3, SPACING_4};
 use vibest_ui::theme::Palette;
 
 pub use handoff::{STORIES, open as handoff};
@@ -159,12 +161,27 @@ fn without_project(store: &Store, k: &Kit) -> El {
     let choose = pill("Choose a folder…", true).on_press(|app: &mut App, tx: &mut Tx| {
         app.run("project.add", tx);
     });
+    let no_agent = state
+        .local_environment_id
+        .as_deref()
+        .filter(|id| no_agent::missing_here(state, id))
+        .map(|_| {
+            raised(col(), &p)
+                .w_full()
+                .max_w(420.0)
+                .mt(SPACING_2)
+                .px(SPACING_3)
+                .py(SPACING_2)
+                .child(no_agent::notice("no-coding-agent", k))
+        });
     col()
         .key("no-project")
         .center()
         .gap(INLINE_GAP)
+        .px(SPACING_4)
         .child(empty_state("No projects", "Add the folder you work in.", &p).h_fit())
         .child(choose.build(k).key("add-first-project"))
+        .children(no_agent)
 }
 
 /// Gives the keyboard to the conversation on screen, which the person chose, or to what is looked into.
@@ -345,7 +362,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuEntry::Custom(el) => menu.custom(el),
     });
     menu.open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
-        .build_overlay(&k, over);
+        .build_overlay(&for_menu(&k), over);
 }
 
 /// Whether the keyboard waits for a terminal or an agent that the person asked for.

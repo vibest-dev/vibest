@@ -1,18 +1,21 @@
 // From https://github.com/anomalyco/opencode at 43d7c61db9fb730e2a723efa7477063361112b6d
 // (packages/desktop/features/terminal-surface/src/grid/rows.rs), MIT.
 // Changed by vibest: the rows of our engine, which hands out a row that did not change as the same `Arc`, so the last
-// frame is all there is to keep; fonts, icons and right-to-left rows are drawn as herdr-app draws them.
+// frame is all there is to keep; fonts, icons, underlines and right-to-left rows are drawn as herdr-app draws them
+// (src/terminal.rs in https://github.com/herdrdev/herdr-app at 51704c84ae953579165ea68210111b4cdb20f0fd, Apache-2.0).
 //! The rows of a terminal's screen, shaped once and drawn again while they stay the same.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, El, GridRow, Shape, Span, TextStyle, row, text};
+use rune::text::MeasuredGlyphRun;
+use rune::{Color, GridRow, Shape, Span, TextStyle};
+use rune_font::{FontRef, GlyphId, GlyphScratch, OutlineSink};
 use vibest_terminal::bidi::{bidi_row, bidi_shaping_order};
-use vibest_terminal::vt::{Cell, Rgb};
+use vibest_terminal::vt::{Cell, Rgb, Underline};
 
-use crate::draw::{draw_cell_art, underline};
 use crate::metrics::{Loaded, Metrics};
+use crate::sprites::{Place, curve, is_sprite, paint};
 
 /// The rows of the last frame, and what they were drawn with.
 #[derive(Default)]
@@ -67,10 +70,17 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
         let color = text_color(cell);
         let mut chars = cell.text.chars();
         let single = chars.next().filter(|_| chars.next().is_none());
-        let x = column as f32 * cell_w;
         let mut columns = 1;
-        if single.is_some_and(|c| draw_cell_art(&mut shape, c, x, cell_w, cell_h, metrics.scale, color)) || blank(cell)
-        {
+        if let Some(c) = single.filter(|&c| is_sprite(c)) {
+            let place = Place {
+                x: column as f32 * cell_w,
+                w: cell_w,
+                h: cell_h,
+                scale: metrics.scale,
+            };
+            paint(&mut shape, c, place, color);
+            line.push(' ');
+        } else if blank(cell) {
             line.push(' ');
         } else if let Some(c) = single.filter(|&c| keeps_to_its_column(c)) {
             let start = line.len();
@@ -110,11 +120,18 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
             if cell.wide {
                 columns = 2;
             }
-            style = if single.is_some_and(is_icon) {
-                icon_style(&text, style, metrics, cells.get(column + 1).is_none_or(blank))
-            } else {
-                fitting(&text, style, columns as f32 * cell_w, letters)
-            };
+            if letters > 1 {
+                let room = letters as f32 * cell_w;
+                style.tracking = (room - rune::text::advance(&text, style)) / letters as f32;
+            } else if !cell.wide || cell.italic || !text.starts_with(is_asian) {
+                style = borrowed(
+                    &text,
+                    style,
+                    metrics,
+                    cell.wide,
+                    cells.get(column + 1).is_none_or(blank),
+                );
+            }
             pinned.push((column, columns, text, style, color));
             line.extend(std::iter::repeat_n(' ', columns));
         }
@@ -149,9 +166,65 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
         cell.strike.then(|| text_color(cell))
     }) {
         let (x, w) = across(from, to);
-        shape = shape.rect([x, metrics.strike, w, metrics.thick], line);
+        shape = shape.rect([x, metrics.strike, w, metrics.strike_thick], line);
     }
     row.shape(shape)
+}
+
+/// Underlines the cells from `x` on, `w` points wide. Where the font is low, a line of several parts stays in its row.
+fn underline(shape: Shape, kind: Underline, x: f32, w: f32, metrics: &Metrics, color: Color) -> Shape {
+    let Metrics {
+        cell: (cell_w, cell_h),
+        underline: top,
+        thick,
+        scale,
+        ..
+    } = *metrics;
+    let cells = (w / cell_w).round() as usize;
+    match kind {
+        Underline::Single => shape.rect([x, top, w, thick], color),
+        Underline::Double => {
+            // A line above and a line below where the single one is, as Ghostty draws it.
+            let top = top.min(cell_h - 2.0 * thick);
+            shape
+                .rect([x, top - thick, w, thick], color)
+                .rect([x, top + thick, w, thick], color)
+        }
+        Underline::Curly => {
+            // GPUI's wave is three thicknesses tall and nine long.
+            let middle = (top - thick).min(cell_h - 3.0 * thick) + 1.5 * thick;
+            let steps = (w / thick * 2.0).ceil().max(1.0);
+            let points = (0..=steps as usize).map(|i| {
+                let at = w * i as f32 / steps;
+                let wave = (at / (9.0 * thick) * std::f32::consts::TAU).sin();
+                [x + at, middle + 0.8 * thick * wave]
+            });
+            curve(shape, points.collect(), false, thick, color)
+        }
+        Underline::Dotted => {
+            // Dots wider than the line and about a dot apart, at least one a cell, as Ghostty draws them.
+            let (width, radius) = (cell_w * scale, std::f32::consts::FRAC_1_SQRT_2 * thick * scale);
+            let count = (width / (4.0 * radius)).ceil();
+            let count = count.min((width / (3.0 * radius)).floor());
+            let count = count.min((width / (2.0 * radius + 1.0)).floor()).max(1.0);
+            let (step, dot) = (cell_w / count, 2.0 * radius / scale);
+            let top = (top + (thick - dot) / 2.0).min(cell_h - dot);
+            (0..cells * count as usize).fold(shape, |shape, i| {
+                let left = x + step * (i as f32 + 0.5) - dot / 2.0;
+                shape.rounded_rect([left, top, dot, dot], dot / 2.0, color)
+            })
+        }
+        Underline::Dashed => {
+            // In every cell a dash, a gap, and the start of the next dash, as Ghostty draws it.
+            let dash = ((cell_w * scale / 3.0).floor() + 1.0) / scale;
+            (0..cells).fold(shape, |shape, i| {
+                let left = x + i as f32 * cell_w;
+                shape
+                    .rect([left, top, dash.min(cell_w), thick], color)
+                    .rect([left + 2.0 * dash, top, (cell_w - 2.0 * dash).max(0.0), thick], color)
+            })
+        }
+    }
 }
 
 /// The stretches of columns that have the same of something.
@@ -180,87 +253,81 @@ fn keeps_to_its_column(c: char) -> bool {
     c.is_ascii_graphic() || ('\u{00A0}'..='\u{024F}').contains(&c)
 }
 
+/// Chinese, Japanese and Korean, and nothing that is drawn in colour.
+fn is_asian(c: char) -> bool {
+    ('\u{2E80}'..='\u{FFEF}').contains(&c)
+}
+
 fn is_icon(c: char) -> bool {
     matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{10FFFD}')
 }
 
-/// Chinese, Japanese and Korean, which take two cells a character.
-fn is_cjk(c: char) -> bool {
-    matches!(c,
-        '\u{2E80}'..='\u{303E}'
-        | '\u{3041}'..='\u{A4CF}'
-        | '\u{AC00}'..='\u{D7A3}'
-        | '\u{F900}'..='\u{FAFF}'
-        | '\u{FE30}'..='\u{FE6F}'
-        | '\u{FF01}'..='\u{FF60}'
-        | '\u{FFE0}'..='\u{FFE6}'
-        | '\u{20000}'..='\u{3FFFD}')
-}
-
-/// How much larger a Chinese, Japanese or Korean character gets at most. It is as wide as its size, and its two cells
-/// are 1.2 times that with Geist Mono: as wide as they are it would be too large beside Latin letters, and its lines would
-/// touch.
-const CJK_GROWS: f32 = 1.1;
-
-/// Makes a text of another font fit its cells: smaller when it is too wide, a Chinese one larger when it leaves room, and
-/// several letters spread over them.
-fn fitting(text: &str, mut style: TextStyle, room: f32, letters: usize) -> TextStyle {
-    let advance = rune::text::advance(text, style);
-    let scale = scale(text, advance, room);
-    style.size *= scale;
-    if letters > 1 {
-        style.tracking = (room - advance * scale) / letters as f32;
-    }
-    style
-}
-
-/// An emoji takes two cells too, and keeps its size.
-fn scale(text: &str, advance: f32, room: f32) -> f32 {
-    (room / advance).min(if text.starts_with(is_cjk) { CJK_GROWS } else { 1.0 })
-}
-
-/// A text as the grid sets it, for what is not in the grid: a Chinese character has the size and the cells it has there.
-pub(crate) fn line(words: &str, metrics: &Metrics, color: Color) -> El {
-    let stretch = |(words, style, width): (&str, TextStyle, f32)| {
-        let words = text(words.to_owned()).font(style).color(color);
-        words.w(width).shrink_by(0.0)
-    };
-    row().h(metrics.cell.1).children(stretches(words, metrics).map(stretch))
-}
-
-/// How wide [`line`] sets a text.
-pub(crate) fn width(words: &str, metrics: &Metrics) -> f32 {
-    stretches(words, metrics).map(|(_, _, width)| width).sum()
-}
-
-/// The stretches of Chinese characters and of others, each with its style and its width.
-fn stretches<'a>(mut rest: &'a str, metrics: &Metrics) -> impl Iterator<Item = (&'a str, TextStyle, f32)> {
-    std::iter::from_fn(move || {
-        let is_chinese = is_cjk(rest.chars().next()?);
-        let end = rest.find(|c| is_cjk(c) != is_chinese).unwrap_or(rest.len());
-        let (words, after) = rest.split_at(end);
-        rest = after;
-        if !is_chinese {
-            return Some((words, metrics.style, rune::text::advance(words, metrics.style)));
-        }
-        let letters = words.chars().count();
-        let room = 2.0 * letters as f32 * metrics.cell.0;
-        Some((words, fitting(words, metrics.style.tracking(0.0), room, letters), room))
-    })
-}
-
-/// An icon the terminal's own font does not have is drawn as large as its cell lets it, and larger when the next cell
-/// is free.
-// ponytail: it starts at the left of its cell, since the grid gives no way to move it into the middle.
-fn icon_style(text: &str, mut style: TextStyle, metrics: &Metrics, next_is_free: bool) -> TextStyle {
+/// A character that another font draws, because the terminal's own lacks it. It stands upright in slanted text, and in
+/// two cells keeps its size, unless it is an emoji. In one, an icon is as large as its cell lets it be, and larger when
+/// the next cell is free; anything else is smaller when it is wider than its cell.
+// ponytail: an icon starts at the left of its cell, since the grid gives no way to move it into the middle.
+fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, wide: bool, next_is_free: bool) -> TextStyle {
     let (cell_w, cell_h) = metrics.cell;
-    let own = (rune::text::advance(text, style) + metrics.style.tracking - cell_w).abs() < 0.1;
-    if let Some(ink) = rune::text::ink(text, style).filter(|_| !own) {
-        let [_, _, w, h] = ink.bounds;
-        let room = if next_is_free { 2.0 * 0.75 } else { 0.9 };
-        style.size *= (cell_w * room / w.max(1.0)).min(cell_h * 0.72 / h.max(1.0));
+    let letters = rune::text::layout(text, &[], style, None);
+    let Some(run) = letters
+        .glyph_runs()
+        .next()
+        .filter(|run| !metrics.faces.contains(&run.font().id()))
+    else {
+        return style;
+    };
+    style.italic = false;
+    if wide {
+        let colour = FontRef::from_index(run.font_data(), run.font_index())
+            .is_ok_and(|font| font.sbix().is_ok_and(|pictures| pictures.is_some()));
+        return if colour { emoji(style, metrics) } else { style };
     }
-    style
+    if text.starts_with(is_icon) {
+        let Some([x0, y0, x1, y1]) = outline(run) else {
+            return style;
+        };
+        let room = if next_is_free { 2.0 * 0.75 } else { 0.9 };
+        style.size = (cell_w * room / (x1 - x0)).min(cell_h * 0.72 / (y1 - y0));
+        return metrics.stand_on(style, (cell_h + (y0 + y1) * style.size) / 2.0);
+    }
+    // Rune would look in the font of the system's own menus first.
+    if text.starts_with(|c| ('\u{2000}'..='\u{2BFF}').contains(&c)) {
+        style.family = metrics.symbols;
+    }
+    let width = rune::text::advance(text, style);
+    if width <= cell_w {
+        return style;
+    }
+    style.size *= cell_w / width;
+    metrics.stand_on(style, metrics.baseline)
+}
+
+/// macOS draws its emoji larger than their font up to 24 points, by a quarter up to 16, around the same middle.
+fn emoji(mut style: TextStyle, metrics: &Metrics) -> TextStyle {
+    let size = style.size;
+    style.size = (1.25 * size).min(12.0 + size / 2.0).max(size);
+    metrics.stand_on(style, metrics.baseline + 0.375 * (style.size - size))
+}
+
+/// The edges of the first letter's outline, from the point it stands on, for a size of 1.
+fn outline(run: MeasuredGlyphRun<'_>) -> Option<[f32; 4]> {
+    let font = FontRef::from_index(run.font_data(), run.font_index()).ok()?;
+    let letter = GlyphId(u16::try_from(run.glyphs().next()?.id).ok()?);
+    let drawn = font.outline_glyph(letter, &[], &mut GlyphScratch::new(), &mut Nowhere);
+    let edges = drawn.ok()?.bbox?;
+    let em = f32::from(font.head().ok()?.units_per_em);
+    Some([edges.x_min, edges.y_min, edges.x_max, edges.y_max].map(|units| units / em))
+}
+
+/// Takes an outline of which only the edges are wanted.
+struct Nowhere;
+
+impl OutlineSink for Nowhere {
+    fn move_to(&mut self, _: f32, _: f32) {}
+    fn line_to(&mut self, _: f32, _: f32) {}
+    fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {}
+    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {}
+    fn close(&mut self) {}
 }
 
 #[cfg(test)]
@@ -269,45 +336,24 @@ mod tests {
     use crate::metrics::Font;
 
     #[test]
-    fn a_character_of_another_font_fits_its_cells() {
-        // At size 14 two cells of Geist Mono are 17 wide, and a Chinese character 14.
-        assert_eq!(scale("中", 14.0, 17.0), 1.1);
-        assert_eq!(scale("中", 14.0, 15.0), 15.0 / 14.0, "never past its cells");
-        assert_eq!(scale("中", 14.0, 14.0), 1.0, "a font whose letters are half as wide");
-        assert_eq!(scale("中", 17.5, 17.0), 17.0 / 17.5);
-        for other in ["🙂", "\u{F07B}", "→"] {
-            assert_eq!(scale(other, 14.0, 17.0), 1.0, "only Chinese grows");
-            assert_eq!(scale(other, 17.5, 17.0), 17.0 / 17.5);
-        }
+    fn a_wide_character_keeps_its_size() {
+        let metrics = Metrics::new(&Font::default(), 2.0);
+        let wide = |text: &str| Cell {
+            text: text.into(),
+            wide: true,
+            ..Cell::default()
+        };
+        let row = grid_row(&[wide("中"), Cell::default()], &metrics, false);
+        assert_eq!(row.cells[0].style().size, metrics.style.size);
     }
 
     #[test]
-    fn a_chinese_word_has_one_size_in_the_grid_and_beside_it() {
+    fn an_emoji_is_as_large_as_macos_draws_it() {
         let metrics = Metrics::new(&Font::default(), 2.0);
-        let cell = |text: &str, wide| Cell {
-            text: text.into(),
-            wide,
-            ..Cell::default()
-        };
-        let cells = [
-            cell("a", false),
-            cell("中", true),
-            Cell::default(),
-            cell("文", true),
-            Cell::default(),
-            cell("🙂", true),
-            Cell::default(),
-        ];
-        let row = grid_row(&cells, &metrics, false);
-        let large = metrics.style.size * CJK_GROWS;
-        // The Latin letter is not a cell of its own.
-        let sizes: Vec<f32> = row.cells.iter().map(|cell| cell.style().size).collect();
-        assert_eq!(sizes[..2], [large, large]);
-        assert!(sizes[2] <= metrics.style.size, "an emoji of two cells keeps its size");
-
-        let beside: Vec<_> = stretches("a中文", &metrics).collect();
-        assert_eq!(beside[0].1, metrics.style);
-        assert_eq!((beside[1].0, beside[1].1.size), ("中文", large));
-        assert_eq!(beside[1].2, 4.0 * metrics.cell.0, "two cells each");
+        let drawn = |size| emoji(TextStyle { size, ..metrics.style }, &metrics).size;
+        assert_eq!(
+            [14.0, 16.0, 20.0, 24.0, 32.0].map(drawn),
+            [17.5, 20.0, 22.0, 24.0, 32.0]
+        );
     }
 }

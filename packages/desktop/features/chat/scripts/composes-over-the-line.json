@@ -1,0 +1,30 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "请帮我看一下"
+    },
+    {
+      "t": 2.4,
+      "type": "ime",
+      "preedit": "fahuo riqi de jisuan weishenme zai zhoumo hui duo suan yi tian ranhou ba ceshi bushang zuihou zhengli yi fen jiandan de shuoming fa gei tongshi",
+      "cursor": [0, 0]
+    }
+  ],
+  "expect": [
+    "def r(k): first(.elements[] | select(.key == k + \"-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect); r(\"chat-field\") as $f | r(\"chat-add\") as $a | r(\"chat-button\") as $b | r(\"chat-frame\") as $w | $f[1] + $f[3] <= $a[1] and $f[2] > $w[2] - 24 and ($a[1] - $b[1] | fabs) < 8",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
+  ]
+}
