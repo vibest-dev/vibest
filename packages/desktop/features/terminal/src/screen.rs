@@ -23,7 +23,7 @@ use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
 use crate::metrics::Metrics;
-use crate::rows::{grid_row, line, rgb, width};
+use crate::rows::{grid_row, rgb};
 use crate::{Pane, Settings, send};
 
 const SCROLLBAR_W: f32 = 8.0;
@@ -71,7 +71,6 @@ pub(crate) struct Colors {
     border: Color,
     muted: Color,
     text: Color,
-    cursor: Color,
 }
 
 impl Colors {
@@ -81,7 +80,6 @@ impl Colors {
             border: p.border,
             muted: p.muted_foreground,
             text: p.terminal_foreground,
-            cursor: p.terminal_cursor,
         }
     }
 }
@@ -377,7 +375,7 @@ pub(crate) fn scrollbar(pane: &Pane, id: &str, settings: &Settings, layout: &Lay
 }
 
 /// What an input method is composing, from the cursor on: on the terminal's background, so that the cells under it do
-/// not show through, and with a caret where the input method has it.
+/// not show through.
 pub(crate) fn preedit(
     preedit: &Preedit,
     screen: &Screen,
@@ -387,29 +385,19 @@ pub(crate) fn preedit(
 ) -> El {
     let metrics = &layout.metrics;
     let (cell_w, cell_h) = metrics.cell;
-    let caret = preedit
-        .cursor
-        .map(|(start, _)| width(preedit.text.get(..start).unwrap_or(&preedit.text), metrics));
-    let long = width(&preedit.text, metrics);
-    let width = long.max(cell_w) + 1.0;
-    let x = f32::from(column) * cell_w;
+    let style = metrics.style.tracking(0.0);
+    let width = rune::text::advance(&preedit.text, style).ceil();
+    // A long composition stays on screen with its end.
     let end = f32::from(layout.fit.cols) * cell_w;
-    // A long composition stays on screen with its caret.
-    let x = if width <= end {
-        x.min(end - width)
-    } else {
-        (end - 2.0 - caret.unwrap_or(width)).min(0.0)
-    };
-    // Lower than the underline of a cell, which touches the feet of a Chinese character.
-    let under = Shape::new().rect([0.0, cell_h - 2.0 * metrics.thick, long, metrics.thick], colors.text);
+    let x = (f32::from(column) * cell_w).min(end - width);
+    let under = Shape::new().rect([0.0, metrics.underline, width, metrics.thick], colors.text);
     el().key("preedit")
         .absolute(layout.origin.0 + x, layout.origin.1 + f32::from(row) * cell_h)
         .size(width, cell_h)
         .fill(rgb(screen.frame.bg))
         .inert()
         .shape(under)
-        .child(line(&preedit.text, metrics, colors.text))
-        .children(caret.map(|at| el().absolute(at, 0.0).size(1.0, cell_h).fill(colors.cursor)))
+        .child(text(preedit.text.clone()).font(style).color(colors.text))
 }
 
 /// What is said over the screen: that another window decides its size, that the core is gone.
