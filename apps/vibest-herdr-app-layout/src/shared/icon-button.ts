@@ -10,7 +10,7 @@ export const CHROME_ICON = 16
 export const INLINE_ICON = 14
 export const EMPTY_STATE_ICON = 20
 
-export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`)
+export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/vibest-sidebar/${name}.svg`)
 
 const HARNESS_TILE = 20
 

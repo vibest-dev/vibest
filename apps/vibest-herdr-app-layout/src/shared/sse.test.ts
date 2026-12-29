@@ -35,11 +35,20 @@ describe("SseResponse", () => {
     const sse = new SseResponse()
 
     const refused =
-      '{"_tag":"ProtocolRejected","version":"0.0.1","message":"vibestd is older (0.0.1); run vibest upgrade"}'
+      '{"_tag":"ProtocolRejected","protocol":7,"version":"0.0.1","message":"vibestd is older (0.0.1); run vibest upgrade"}'
 
     expect(sse.push(bytes(`HTTP/1.1 409 Conflict\r\n\r\n${refused}`))).toEqual([])
     expect(sse.status).toBe(409)
-    expect(sse.refusal()).toEqual({ tag: "ProtocolRejected", version: "0.0.1" })
+    expect(sse.refusal()).toEqual({ tag: "ProtocolRejected", version: "0.0.1", protocol: 7, generation: null })
+  })
+
+  it("keeps the generation of a generation mismatch refusal", () => {
+    const sse = new SseResponse()
+
+    const refused = '{"_tag":"ProtocolRejected","protocol":75,"generation":44,"version":"0.0.1","message":"gen"}'
+
+    expect(sse.push(bytes(`HTTP/1.1 409 Conflict\r\n\r\n${refused}`))).toEqual([])
+    expect(sse.refusal()).toEqual({ tag: "ProtocolRejected", version: "0.0.1", protocol: 75, generation: 44 })
   })
 
   it("has no kind or version for a refusal that is not JSON or names none", () => {
@@ -49,7 +58,7 @@ describe("SseResponse", () => {
     plain.push(bytes("HTTP/1.1 502 Bad Gateway\r\n\r\nbad gateway"))
     untagged.push(bytes('HTTP/1.1 401 Unauthorized\r\n\r\n{"message":"invalid bearer token"}'))
 
-    expect(plain.refusal()).toEqual({ tag: "", version: "" })
-    expect(untagged.refusal()).toEqual({ tag: "", version: "" })
+    expect(plain.refusal()).toEqual({ tag: "", version: "", protocol: 0, generation: null })
+    expect(untagged.refusal()).toEqual({ tag: "", version: "", protocol: 0, generation: null })
   })
 })

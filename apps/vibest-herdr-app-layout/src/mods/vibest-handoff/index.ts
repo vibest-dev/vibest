@@ -10,6 +10,8 @@ import { actionPill } from "../../shared/card.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { harnessRowIcon } from "../../shared/icon-button.ts"
 import { menuHint, menuLabel, menuRow } from "../../shared/menu.ts"
+import { noAgentTitle } from "../../shared/no-agent-notice.ts"
+import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
@@ -152,11 +154,15 @@ export default class Handoff extends View {
     const view = harnessView(this.feed.state, this.feed.harnesses, session.session.environmentId)
 
     if (view.harnesses.length === 0) {
+      const isHere = session.session.environmentId === this.feed.state.localEnvironmentId
+
       const words = view.loading
-        ? "Checking harnesses…"
+        ? "Checking coding agents…"
         : view.failed
-          ? "Couldn't load harnesses"
-          : "No harnesses found"
+          ? "Couldn't load coding agents"
+          : isHere
+            ? noAgentTitle()
+            : NO_AGENT_REMOTE
 
       return [div().text_color(t.muted).child(words)]
     }

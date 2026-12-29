@@ -4,7 +4,8 @@ import { type Color, div, type Element, image } from "gpui-kit"
 
 import { tile, tileRadius } from "./tool-tile.ts"
 
-const TILE = 18
+export const SIDEBAR_TILE = 18
+const TILE = SIDEBAR_TILE
 const LETTERS = 0.46
 const BADGE = 10
 

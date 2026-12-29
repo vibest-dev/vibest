@@ -211,6 +211,8 @@ mod tests {
         };
         assert_eq!(says(None, &models()), (Some("Opus 5.6".into()), true));
         assert_eq!(says(Some("haiku"), &models()), (Some("Haiku 5.5".into()), true));
+        let without_default = &models()[1..];
+        assert_eq!(says(None, without_default), (None, true));
         assert_eq!(says(Some("own"), &[]), (Some("own".into()), false));
     }
 

@@ -165,6 +165,16 @@ it("counts each matching span in filtered titles and chips and reveals closed re
   expect(issueResults(issues, links, filter).groups.map((g) => g.folded)).toEqual([false, true])
 })
 
+it("opens a closed group that the filter asks for, until a click folds it", () => {
+  const issues = [issueOf(1, "todo"), issueOf(2, "done")]
+  const closed: IssueFilter = { ...filter, statuses: new Set(["done"]) }
+
+  expect(issueResults(issues, links, closed).groups.map((g) => [g.status, g.folded, g.rows.length])).toEqual([
+    ["done", false, 1],
+  ])
+  expect(issueResults(issues, links, { ...closed, flipped: new Set(["done"]) }).groups[0]?.folded).toBe(true)
+})
+
 it("lets a search fold its matches without changing the folds used outside search", () => {
   const issues = [issueOf(1, "done")]
   const flipped = new Set<string>()

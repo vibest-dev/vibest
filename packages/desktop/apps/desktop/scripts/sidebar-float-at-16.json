@@ -1,0 +1,20 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 0.6,
+      "type": "move",
+      "x": 16,
+      "y": 400
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)",
+    "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 12 and .[1] == 50",
+    "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"attention\") | .rect) | (.[0] - $face[0]) == 6 and (($face[0] + $face[2]) - (.[0] + .[2])) == 6"
+  ]
+}

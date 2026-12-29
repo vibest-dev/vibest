@@ -19,7 +19,7 @@ use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_ui::look::FRAME_COVER;
+use vibest_ui::look::{self, FRAME_COVER};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{
     DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane, working_mark,
@@ -31,7 +31,6 @@ use vibest_ui::{icons, motion};
 
 use super::{banner, reveal};
 use vibest_client::store::widths::{Widths, share_out, sidebar_room};
-use vibest_feature_sidebar::RIM;
 
 /// The pointer can catch the divider on either lip of the gap.
 const OVERHANG: f32 = (PANE_HANDLE - PANE_GAP) / 2.;
@@ -67,6 +66,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .motion(motion::PANEL)
         .child(room("sidebar", if is_open { sidebar_room(wide) } else { 0. }))
         .child(page);
+    let zoom = look::look(app).zoom;
+    let zoom = if zoom.is_finite() { zoom.clamp(0.1, 10.0) } else { 1.0 };
+    let top = if cx.titlebar_inset() > 0. {
+        (PANE_GAP + SIZE_BAR) / zoom.min(1.0)
+    } else {
+        0.
+    };
     // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
     let shell = el()
         .w_full()
@@ -74,9 +80,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .fill(p.sidebar)
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
-        .child(reveal::edge())
         .children(drawer)
         .child(page);
+    let shell = reveal::watch(app, shell, top, zoom);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
     lands(
@@ -97,7 +103,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     let is_open = app[&STORE].sidebar_open();
     let window = cx.window_size().0;
     // Beside the page its rows stand a gap from the window and from the page, and it reaches into both gaps.
-    let rim = if is_open { RIM } else { 0. };
+    let rim = if is_open { PANE_GAP } else { 0. };
     let edge = divider("sidebar-edge")
         .w(PANE_HANDLE)
         .absolute(rim + wide - OVERHANG, 0.)

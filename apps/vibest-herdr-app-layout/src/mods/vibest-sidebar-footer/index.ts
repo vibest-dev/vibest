@@ -1,10 +1,12 @@
-import { MODS_OUTDATED } from "@vibest/state/vibest-model"
+import { LAYOUT_TOO_OLD } from "@vibest/state/vibest-model"
 import { h_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { appHome, exec, readTextFile, run, updates, writeTextFile } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
-import { HIT_BOX, CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
+import { HIT_BOX, iconButton } from "../../shared/icon-button.ts"
+import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
+import { SIDEBAR_INSET, SIDEBAR_PAD } from "../../shared/sidebar-row.ts"
 import { META } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
@@ -42,13 +44,13 @@ export default class SidebarFooter extends View {
   render(): Element {
     const t = themeColors()
     const { step, error } = this.modsUpdate
-    const refused = this.feed.state.note === MODS_OUTDATED
+    const refused = this.feed.state.note === LAYOUT_TOO_OLD
     const { shown, versions } = updateOffer(refused, LAYOUT_VERSION, viewState.vibestdVersion.get())
 
     return h_flex()
       .size_full()
       .bg(t.chrome)
-      .px(4 + (HIT_BOX - CHROME_ICON) / 2)
+      .px(SIDEBAR_INSET + SIDEBAR_PAD - (HIT_BOX - SIDEBAR_TILE) / 2)
       .gap(8)
       .items_center()
       .child(

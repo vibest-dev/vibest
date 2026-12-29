@@ -12,6 +12,8 @@ import { harnessRowIcon, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
+import { noAgentTitle } from "../../shared/no-agent-notice.ts"
+import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
 import { showTabs, type StartPlace } from "../../shared/session-ui.ts"
 import { META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -21,6 +23,10 @@ import { CACHE } from "../../shared/view-state-slots.ts"
 import { type KnownAgent, menuHarnessRows, menuHeight, spaceAgentRows, spaceMenuHeight } from "./menu-data.ts"
 
 const AGENT_CACHE = CACHE.newMenuAgents
+const MENU_ICON_SLOT = 20
+
+const menuIconSlot = (glyph: Element): Element =>
+  h_flex().w(MENU_ICON_SLOT).flex_none().items_center().justify_center().child(glyph)
 
 interface NewMenuProps {
   readonly mode?: "project" | "space"
@@ -30,6 +36,7 @@ interface NewMenuProps {
   readonly label?: string
   readonly places?: readonly StartPlace[]
   readonly environmentId?: string
+  readonly agentsOnly?: boolean
 }
 
 interface MenuAction {
@@ -240,7 +247,7 @@ export default class VibestNewMenu extends View {
     cx: Context,
     items: readonly MenuAction[],
     initial: MenuAction | undefined,
-    onTerminal: () => void,
+    onTerminal: (() => void) | null,
     shortcuts: readonly (() => void)[],
   ): void {
     if (e.key === "escape") {
@@ -270,7 +277,7 @@ export default class VibestNewMenu extends View {
       return
     }
 
-    if (e.key === "t" || e.key === "T") {
+    if ((e.key === "t" || e.key === "T") && onTerminal !== null) {
       onTerminal()
 
       return
@@ -428,7 +435,7 @@ export default class VibestNewMenu extends View {
         this.row(
           t,
           "new-menu-space",
-          div().w(16).flex_none().text_center().text_color(t.foreground).child("+"),
+          menuIconSlot(svg(icon("plus")).size(16).flex_none().text_color(t.foreground)),
           "New space",
           () => this.startNewSpace(),
         ),
@@ -439,10 +446,12 @@ export default class VibestNewMenu extends View {
             this.row(
               t,
               "new-menu-worktree-new",
-              svg("mods/workspace-chrome/branch.svg")
-                .size(16)
-                .flex_none()
-                .text_color(hasSpace ? t.foreground : t.dim),
+              menuIconSlot(
+                svg(icon("git-branch"))
+                  .size(16)
+                  .flex_none()
+                  .text_color(hasSpace ? t.foreground : t.dim),
+              ),
               "New worktree…",
               () => this.openWorktreeDialog("new", spaceId),
               "",
@@ -453,10 +462,12 @@ export default class VibestNewMenu extends View {
             this.row(
               t,
               "new-menu-worktree-open",
-              svg("mods/workspace-chrome/branch.svg")
-                .size(16)
-                .flex_none()
-                .text_color(hasSpace ? t.foreground : t.dim),
+              menuIconSlot(
+                svg(icon("git-branch"))
+                  .size(16)
+                  .flex_none()
+                  .text_color(hasSpace ? t.foreground : t.dim),
+              ),
               "Open worktree…",
               () => this.openWorktreeDialog("open", spaceId),
               "",
@@ -473,40 +484,58 @@ export default class VibestNewMenu extends View {
 
     if (this.isSpaceMode()) return this.renderSpace(t)
 
-    const places = this.menuProps().places ?? []
+    const menuProps = this.menuProps()
+    const places = menuProps.places ?? []
     const hasMachinePicker = places.length > 1
+    const agentsOnly = menuProps.agentsOnly === true
+    const primaryEnvironmentId = menuProps.environmentId ?? places[0]?.environmentId ?? null
+    const showTerminal = !agentsOnly || this.environmentId !== primaryEnvironmentId
+    const showTask = !agentsOnly
+    const showHeading = showTerminal || hasMachinePicker
+    const place = this.activePlace()
+    const heading = place?.label ? `Start an agent on ${place.label}` : "Start an agent"
     const listed = harnessView(this.feed.state, this.feed.harnesses, this.environmentId)
     const rows = menuHarnessRows(listed.harnesses, this.known)
     const usable = rows.filter((r) => r.enabled)
 
-    let statusLine = listed.failed ? "Couldn't load harnesses" : ""
+    const isHere = this.environmentId !== null && this.environmentId === this.feed.state.localEnvironmentId
+
+    let statusLine = listed.failed ? "Couldn't load coding agents" : ""
 
     if (statusLine === "") {
-      if (listed.loading) statusLine = "Checking harnesses…"
-      else if (rows.length === 0) statusLine = "No harnesses found"
+      if (listed.loading) statusLine = "Checking coding agents…"
+      else if (rows.length === 0) statusLine = isHere ? noAgentTitle() : NO_AGENT_REMOTE
     }
 
-    const height = menuHeight(rows.length + (statusLine ? 1 : 0), hasMachinePicker)
+    const height = menuHeight(rows.length + (statusLine ? 1 : 0), {
+      hasMachinePicker,
+      showTerminal,
+      showHeading,
+      showTask,
+    })
 
     const items: MenuAction[] = [
-      { id: "new-menu-terminal", trigger: () => this.startTerminal() },
+      ...(showTerminal ? [{ id: "new-menu-terminal", trigger: () => this.startTerminal() }] : []),
       ...usable.map((row) => ({
         id: `new-menu-harness-${row.harness}`,
         trigger: () => this.startAgent(row.harness),
       })),
-      { id: "new-menu-task", trigger: () => this.startWithTask() },
+      ...(showTask ? [{ id: "new-menu-task", trigger: () => this.startWithTask() }] : []),
     ]
 
+    const initial = items.find((item) => item.id.startsWith("new-menu-harness-")) ?? items[0]
     const shortcuts = usable.map((row) => () => this.startAgent(row.harness))
 
     return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
-      .on_key_down((e, cx) => this.handleKey(e, cx, items, items[1], () => this.startTerminal(), shortcuts))
+      .on_key_down((e, cx) =>
+        this.handleKey(e, cx, items, initial, showTerminal ? () => this.startTerminal() : null, shortcuts),
+      )
       .when(hasMachinePicker, (el) =>
         el.child(this.machineBar(t, places)).child(menuSeparator(t, "new-menu-machines-separator")),
       )
-      .child(this.terminalRow(t, () => this.startTerminal()))
-      .child(menuHeading(t, "Start an agent"))
+      .when(showTerminal, (el) => el.child(this.terminalRow(t, () => this.startTerminal())))
+      .when(showHeading, (el) => el.child(menuHeading(t, heading)))
       .child(
         v_flex()
           .id("new-menu-agents")
@@ -538,15 +567,18 @@ export default class VibestNewMenu extends View {
             ),
           ),
       )
-      .child(menuSeparator(t, "new-menu-task-separator"))
-      .child(
-        this.row(
-          t,
-          "new-menu-task",
-          svg(icon("square-pen")).size(16).flex_none().text_color(t.foreground),
-          "Start with a task…",
-          () => this.startWithTask(),
-        ),
+      .when(showTask, (el) =>
+        el
+          .child(menuSeparator(t, "new-menu-task-separator"))
+          .child(
+            this.row(
+              t,
+              "new-menu-task",
+              menuIconSlot(svg(icon("square-pen")).size(16).flex_none().text_color(t.foreground)),
+              "Start with a task…",
+              () => this.startWithTask(),
+            ),
+          ),
       )
   }
 }

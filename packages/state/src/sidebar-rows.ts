@@ -70,7 +70,7 @@ export interface SidebarRowsInput {
   readonly state: VibestState
   readonly groups: readonly ProjectGroup[]
   readonly tabs: ProjectTabsState
-  readonly openProjects: readonly string[]
+  readonly foldedProjects: readonly string[]
   readonly terminals: readonly ProjectTerminal[]
   readonly pinnedTerminals: ReadonlySet<string>
   readonly selected: { readonly group: ProjectGroup; readonly top: VibestSession | null } | null
@@ -165,7 +165,7 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
 
   const pinned = rows.filter((row) => row.pinned)
   const own = rows.filter((row) => !row.pinned)
-  const open = input.openProjects.includes(group.key)
+  const open = !input.foldedProjects.includes(group.key)
   const below = open ? own : own.filter((row) => row.active)
   const hidden = open ? [] : own.filter((row) => !row.active)
 

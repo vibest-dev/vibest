@@ -74,7 +74,11 @@ const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnecte
         .text_size(BODY)
         .text_color(unanswerable ? t.dim : t.foreground),
     )
-    .when(detail !== "", (el) => el.child(div().truncate().text_size(META).text_color(t.dim).child(detail)))
+    .when(detail !== "", (el) =>
+      el.child(
+        div().id(`focus-detail-${item.id}`).truncate().text_size(META).text_color(t.dim).tooltip(detail).child(detail),
+      ),
+    )
 }
 
 const focusSection = (
@@ -123,6 +127,7 @@ const detailRow = (
   value: string,
   detail: Element,
   open: (() => void) | null,
+  tip: string | null = null,
 ): Element => {
   const row =
     open === null
@@ -140,7 +145,13 @@ const detailRow = (
     .gap(INLINE_GAP)
     .items_center()
     .child(svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.dim))
-    .child(readableLine(`context-${id}-value`, value).flex_1().text_size(BODY).text_color(t.foreground))
+    .child(
+      readableLine(`context-${id}-value`, value)
+        .flex_1()
+        .text_size(BODY)
+        .text_color(t.foreground)
+        .when(tip !== null, (el) => el.tooltip(tip!)),
+    )
     .child(detail)
 }
 
@@ -182,11 +193,20 @@ const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState,
         shortFolder(directory, root),
         dimText(t, directory === root ? "" : "worktree"),
         null,
+        directory,
       ),
     )
     .when(hasRepositories(member), (el) =>
       el.child(
-        detailRow(t, "branch", "git-branch", c ? branchLabel(c) : pending, dimText(t, c ? syncLabel(c) : ""), null),
+        detailRow(
+          t,
+          "branch",
+          "git-branch",
+          c ? branchLabel(c) : pending,
+          dimText(t, c ? syncLabel(c) : ""),
+          null,
+          c ? branchLabel(c) : null,
+        ),
       ),
     )
     .when(c !== null, (el) =>

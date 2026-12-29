@@ -12,7 +12,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter, mention};
 use vibest_state::identity::{Field, RowId};
-use vibest_ui::parts::{faded, working_mark};
+use vibest_ui::parts::{faded, working_mark_in};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
     RADIUS_MD, SPACING_1,
@@ -332,7 +332,7 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .key(name("field", pane));
     let starting = pane.project().and_then(|project| store.starting_in(project));
     let go = match starting {
-        Some(_) => IconButton::from_el(working_mark(p)),
+        Some(_) => IconButton::from_el_with(working_mark_in),
         None => IconButton::new(&icons::ARROW_UP),
     };
     let button = match pane.row().filter(|row| draft.is_empty() && store.is_busy(row)).cloned() {

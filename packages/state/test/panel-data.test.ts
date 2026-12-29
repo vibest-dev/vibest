@@ -23,7 +23,7 @@ import { projectPanel } from "../src/panel-state.ts"
 import { agentCards, focusOf, type VibestIssue, workingAmong } from "../src/project-focus.ts"
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "../src/project-groups.ts"
 import {
-  MODS_OUTDATED,
+  LAYOUT_TOO_OLD,
   sessionKey,
   REFUSED,
   type VibestEnvironment,
@@ -147,7 +147,7 @@ describe("panel-data", () => {
 
       expect(mayRead(gone, gone.harnesses, local!)).toBe(false)
 
-      for (const note of ["Connecting…", "Not connected to vibest", MODS_OUTDATED, REFUSED])
+      for (const note of ["Connecting…", "Not connected to vibest", LAYOUT_TOO_OLD, REFUSED])
         expect(mayRead({ ...live, note }, live.harnesses, local!)).toBe(false)
     })
   })

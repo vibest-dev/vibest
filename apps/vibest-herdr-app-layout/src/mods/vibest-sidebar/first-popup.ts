@@ -37,7 +37,9 @@ export class FirstPopup {
       this.shown = this.host.open()
     }
 
-    if (this.shown === null || (this.talked !== true && vibest !== "mismatched")) return
+    const tooOld = vibest === "layout-old" || vibest === "vibest-old"
+
+    if (this.shown === null || (this.talked !== true && !tooOld)) return
 
     this.host.close(this.shown)
     this.shown = null

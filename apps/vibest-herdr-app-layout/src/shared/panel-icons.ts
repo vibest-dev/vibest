@@ -2,20 +2,20 @@ import type { PullState } from "@vibest/state/github-pull"
 import type { PanelTab } from "@vibest/state/panel-tabs"
 
 export const PULL_ICONS = {
-  open: "mods/vibest-agents/pull-request.svg",
-  draft: "mods/vibest-prs/pull-request-draft.svg",
-  merged: "mods/vibest-prs/git-merge.svg",
-  closed: "mods/vibest-prs/pull-request-closed.svg",
+  open: "pull-request",
+  draft: "pull-request-draft",
+  merged: "git-merge",
+  closed: "pull-request-closed",
 } as const satisfies Record<PullState, string>
 
 export const PANEL_ICONS = {
-  overview: "mods/vibest-panel-tabs/overview.svg",
-  attention: "mods/vibest-sidebar/attention.svg",
+  overview: "overview",
+  attention: "attention",
   agents: "layers",
   issues: "circle-check",
   notes: "file-text",
   library: "files",
   files: "folder",
   changes: "git-compare",
-  prs: "mods/vibest-agents/pull-request.svg",
+  prs: "pull-request",
 } as const satisfies Record<PanelTab, string>

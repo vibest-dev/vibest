@@ -29,7 +29,7 @@ const stateOf = (sessions: readonly VibestSession[], fields: Partial<VibestState
 const inputOf = (
   state: VibestState,
   fields: {
-    readonly open?: readonly string[]
+    readonly folded?: readonly string[]
     readonly shown?: string
     readonly pinned?: readonly string[]
     readonly terminals?: readonly ProjectTerminal[]
@@ -57,7 +57,7 @@ const inputOf = (
     state,
     groups,
     tabs,
-    openProjects: fields.open ?? [],
+    foldedProjects: fields.folded ?? [],
     terminals: fields.terminals ?? [],
     pinnedTerminals: new Set(fields.pinned?.map((id) => `t-${id}`)),
     selected: group ? { group, top: group.tops.find((s) => s.session.sessionId === fields.shown) ?? null } : null,
@@ -124,7 +124,7 @@ describe("sidebarRows", () => {
       })
     })
 
-    const input = inputOf(stateOf(sessions), { open: [KEY] })
+    const input = inputOf(stateOf(sessions))
     looks = 0
     const rows = sidebarRows(input).projects.filter((row) => row.kind === "session")
 
@@ -132,8 +132,8 @@ describe("sidebarRows", () => {
     expect(rows.map((row) => row.status)).toEqual(Array(150).fill("working"))
   })
 
-  it("lists every agent of an open project in tab order, and leaves the words to the rows", () => {
-    expect(drawn(inputOf(stateOf([PLAN, REVIEW, DOCS]), { open: [KEY], shown: "a" }))).toEqual([
+  it("lists every agent of an open project by default, and leaves the words to the rows", () => {
+    expect(drawn(inputOf(stateOf([PLAN, REVIEW, DOCS]), { shown: "a" }))).toEqual([
       "shop, open",
       "- Plan, working, in use",
       "- Review, blocked",
@@ -145,20 +145,24 @@ describe("sidebarRows", () => {
   it("keeps only the row in use of a folded project, with the loudest word of the hidden rows", () => {
     const state = stateOf([PLAN, REVIEW, DOCS])
 
-    expect(drawn(inputOf(state, { shown: "a" }))).toEqual(["shop, folded, blocked", "- Plan, working, in use", "site"])
-    expect(drawn(inputOf(state, { shown: "b" }))).toEqual([
+    expect(drawn(inputOf(state, { folded: [KEY], shown: "a" }))).toEqual([
+      "shop, folded, blocked",
+      "- Plan, working, in use",
+      "site",
+    ])
+    expect(drawn(inputOf(state, { folded: [KEY], shown: "b" }))).toEqual([
       "shop, folded, working",
       "- Review, blocked, in use",
       "site",
     ])
-    expect(drawn(inputOf(state))).toEqual(["shop, folded, blocked", "site"])
-    expect(sidebarRows(inputOf(state)).projects[0]).toMatchObject({
+    expect(drawn(inputOf(state, { folded: [KEY] }))).toEqual(["shop, folded, blocked", "site"])
+    expect(sidebarRows(inputOf(state, { folded: [KEY] })).projects[0]).toMatchObject({
       folded: [{ title: "Plan" }, { title: "Review" }, { title: "Docs" }],
     })
   })
 
   it("raises the project while it shows no agent of its own, as on its start page", () => {
-    const input = inputOf(stateOf([PLAN, DOCS]), { open: [KEY] })
+    const input = inputOf(stateOf([PLAN, DOCS]))
 
     expect(drawn({ ...input, selected: { group: input.groups[0]!, top: null } })).toEqual([
       "shop, open, in use",
@@ -171,7 +175,7 @@ describe("sidebarRows", () => {
   it("lets a row speak for the helpers of its agent, which have no row", () => {
     const helper = agent("h", "Check links", { parentSessionId: "c", status: "blocked" })
 
-    expect(drawn(inputOf(stateOf([PLAN, DOCS, helper]), { open: [KEY] }))).toEqual([
+    expect(drawn(inputOf(stateOf([PLAN, DOCS, helper])))).toEqual([
       "shop, open",
       "- Plan, working",
       "- Docs, blocked",
@@ -181,7 +185,7 @@ describe("sidebarRows", () => {
 
   it("moves a pinned agent out of its project, which then speaks only for the rows it still has", () => {
     const state = stateOf([PLAN, REVIEW, DOCS])
-    const rows = sidebarRows(inputOf(state, { pinned: ["b"], shown: "b" }))
+    const rows = sidebarRows(inputOf(state, { folded: [KEY], pinned: ["b"], shown: "b" }))
 
     expect(words(rows.pinned)).toEqual(["- Review, blocked, in use"])
     expect(words(rows.projects)).toEqual(["shop, folded, working", "site"])
@@ -196,7 +200,7 @@ describe("sidebarRows", () => {
   })
 
   it("leaves a plain line for a project whose agents are all pinned", () => {
-    const rows = sidebarRows(inputOf(stateOf([PLAN, DOCS]), { open: [KEY], pinned: ["a", "c"] }))
+    const rows = sidebarRows(inputOf(stateOf([PLAN, DOCS]), { pinned: ["a", "c"] }))
 
     expect(words(rows.pinned)).toEqual(["- Plan, working", "- Docs"])
     expect(words(rows.projects)).toEqual(["shop", "site"])
@@ -206,19 +210,23 @@ describe("sidebarRows", () => {
     const state = stateOf([PLAN])
     const terminals = [shell("x", "Terminal 1"), shell("y", "server", { active: true })]
 
-    expect(drawn(inputOf(state, { open: [KEY], terminals }))).toEqual([
+    expect(drawn(inputOf(state, { terminals }))).toEqual([
       "shop, open",
       "- Plan, working",
       "- Terminal 1",
       "- server, in use",
       "site",
     ])
-    expect(drawn(inputOf(state, { terminals }))).toEqual(["shop, folded, working", "- server, in use", "site"])
+    expect(drawn(inputOf(state, { folded: [KEY], terminals }))).toEqual([
+      "shop, folded, working",
+      "- server, in use",
+      "site",
+    ])
     expect(words(sidebarRows(inputOf(state, { terminals, pinned: ["x"] })).pinned)).toEqual(["- Terminal 1"])
   })
 
   it("gives a project with only a terminal a row for it", () => {
-    expect(drawn(inputOf(stateOf([]), { open: [KEY], terminals: [shell("x", "Terminal 1")] }))).toEqual([
+    expect(drawn(inputOf(stateOf([]), { terminals: [shell("x", "Terminal 1")] }))).toEqual([
       "shop, open",
       "- Terminal 1",
       "site",
@@ -231,7 +239,7 @@ describe("sidebarRows", () => {
       environments: [environmentOf(MINI, "mini", "unreachable", "mini did not answer")],
     })
 
-    expect(sidebarRows(inputOf(state, { open: [KEY] })).projects.slice(1)).toMatchObject([
+    expect(sidebarRows(inputOf(state)).projects.slice(1)).toMatchObject([
       { title: "Plan", label: null, down: null, closable: false },
       { title: "Relay", label: "mini", down: "mini did not answer", closable: true },
     ])
