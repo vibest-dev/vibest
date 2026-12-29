@@ -1,14 +1,14 @@
 import type { Forbidden } from "@vibest/schema/error"
 import { ProjectFolderRefused, ProjectNotFound } from "@vibest/schema/project"
-import { ProjectMoveRefused } from "@vibest/schema/session"
-import { Config, Effect, FileSystem, Option, Path, Result } from "effect"
+import { type NotInRepository, ProjectMoveRefused } from "@vibest/schema/session"
+import { Config, Effect, FileSystem, Option, Path, type PlatformError, Result } from "effect"
 
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
-import { folderToAskGitAbout, inspectProject, projectRepositories } from "./create.ts"
+import { folderToAskGitAbout, inspectProject, inspectSingleCheckout, projectRepositories } from "./create.ts"
 import type { ProjectStore } from "./store.ts"
 
-const holdsEveryFolder = Effect.fn("Project.holdsEveryFolder")(function* (directory: string) {
+export const holdsEveryFolder = Effect.fn("Project.holdsEveryFolder")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const home = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
@@ -31,67 +31,131 @@ const recordedFolder = Effect.fn("Project.recordedFolder")(function* (
   return found.directory
 })
 
-export const locateProject = Effect.fn("Project.locateProject")(function* (
-  projectStore: ProjectStore.Interface,
-  directory: string,
-) {
-  const fs = yield* FileSystem.FileSystem
-  const git = yield* Git.Service
-
-  return yield* inspectProject(directory).pipe(
-    Effect.flatMap((located) =>
-      Effect.gen(function* () {
-        if (located.repositories.some((repository) => repository.path === located.root)) return located
-
-        if (!(yield* holdsEveryFolder(located.root))) return located
-
-        return (yield* projectStore.projectAt(located.root)) === undefined ? undefined : located
-      }),
-    ),
-    Effect.catchTag("NotInRepository", (outside) =>
-      Effect.gen(function* () {
-        const real = yield* fs.realPath(directory).pipe(Effect.mapError(() => outside))
-        const asked = yield* folderToAskGitAbout(real)
-
-        if (asked !== undefined) {
-          yield* git.inspect(asked)
-
-          return yield* outside
-        }
-
-        const found = yield* recordedFolder(projectStore, real)
-
-        if (found === undefined) return undefined
-
-        if (found === real) return { root: found, repositories: [], projectRepositories: [] }
-
-        return { root: found, repositories: yield* projectRepositories(found), projectRepositories: undefined }
-      }),
-    ),
-  )
-})
-
 export type Located = {
   readonly root: string
   readonly repositories: ReadonlyArray<{ readonly path: string; readonly url: string | undefined }>
   readonly projectRepositories?: ReadonlyArray<{ readonly path: string; readonly url: string | null }> | undefined
 }
 
+const locateEveryFolder = (projectStore: ProjectStore.Interface, directory: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const git = yield* Git.Service
+
+    return yield* inspectProject(directory).pipe(
+      Effect.flatMap((located) =>
+        Effect.gen(function* () {
+          if (located.repositories.some((repository) => repository.path === located.root)) return located
+
+          if (!(yield* holdsEveryFolder(located.root))) return located
+
+          return (yield* projectStore.projectAt(located.root)) === undefined ? undefined : located
+        }),
+      ),
+      Effect.catchTag("NotInRepository", (outside) =>
+        Effect.gen(function* () {
+          const real = yield* fs.realPath(directory).pipe(Effect.mapError(() => outside))
+          const asked = yield* folderToAskGitAbout(real)
+
+          if (asked !== undefined) {
+            yield* git.inspect(asked)
+
+            return yield* outside
+          }
+
+          const found = yield* recordedFolder(projectStore, real)
+
+          if (found === undefined) return undefined
+
+          if (found === real) return { root: found, repositories: [], projectRepositories: [] } satisfies Located
+
+          return {
+            root: found,
+            repositories: yield* projectRepositories(found),
+            projectRepositories: undefined,
+          } satisfies Located
+        }),
+      ),
+    )
+  })
+
+const failIfGitLeftover = (directory: string, outside: NotInRepository) =>
+  Effect.gen(function* () {
+    const git = yield* Git.Service
+    const asked = yield* folderToAskGitAbout(directory, false)
+
+    if (asked !== undefined) {
+      yield* git.inspect(asked)
+
+      return yield* outside
+    }
+  })
+
+export const locateProject = Effect.fn("Project.locateProject")(function* (
+  projectStore: ProjectStore.Interface,
+  directory: string,
+  known: (directory: string) => Effect.Effect<boolean> = () => Effect.succeed(false),
+) {
+  const fs = yield* FileSystem.FileSystem
+
+  return yield* inspectSingleCheckout(directory).pipe(
+    Effect.catchTag("NotInRepository", (outside) =>
+      Effect.gen(function* () {
+        const real = yield* fs.realPath(directory).pipe(Effect.mapError(() => outside))
+
+        if (yield* holdsEveryFolder(real)) {
+          if ((yield* projectStore.projectAt(real)) === undefined) return undefined
+          yield* failIfGitLeftover(real, outside)
+
+          return { root: real, repositories: [], projectRepositories: [] } satisfies Located
+        }
+
+        if ((yield* recordedFolder(projectStore, real)) !== undefined || (yield* known(real)))
+          return yield* locateEveryFolder(projectStore, directory)
+
+        yield* failIfGitLeftover(real, outside)
+
+        return undefined
+      }),
+    ),
+  )
+})
+
+const orFolder = (
+  directory: string,
+  find: Effect.Effect<
+    Located | undefined,
+    NotInRepository | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | Git.Service
+  >,
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const located = yield* Effect.result(find)
+
+    if (Result.isSuccess(located) && located.success !== undefined) return located.success
+    const root = yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
+
+    if (yield* holdsEveryFolder(root)) return yield* new ProjectFolderRefused({ directory: root })
+
+    if (Result.isFailure(located)) return yield* located.failure
+
+    return { root, repositories: [], projectRepositories: [] } satisfies Located
+  })
+
 export const locateOrFolder = Effect.fn("Project.locateOrFolder")(function* (
   projectStore: ProjectStore.Interface,
   directory: string,
 ) {
-  const fs = yield* FileSystem.FileSystem
-  const located = yield* Effect.result(locateProject(projectStore, directory))
+  return yield* orFolder(directory, locateEveryFolder(projectStore, directory))
+})
 
-  if (Result.isSuccess(located) && located.success !== undefined) return located.success
-  const root = yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
-
-  if (yield* holdsEveryFolder(root)) return yield* new ProjectFolderRefused({ directory: root })
-
-  if (Result.isFailure(located)) return yield* located.failure
-
-  return { root, repositories: [], projectRepositories: [] } satisfies Located
+export const locateKnownOrFolder = Effect.fn("Project.locateKnownOrFolder")(function* (
+  projectStore: ProjectStore.Interface,
+  directory: string,
+  known?: (directory: string) => Effect.Effect<boolean>,
+) {
+  return yield* orFolder(directory, locateProject(projectStore, directory, known))
 })
 
 export const folderToWorkIn = Effect.fn("Project.folderToWorkIn")(function* (
