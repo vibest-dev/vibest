@@ -168,7 +168,7 @@ def run_walk():
     if lead_row is not None:
         click(lead_row, pause=0.8)
         rclick(lead_row, pause=0.8)
-        rename_item = find_el(lambda r: r["name"].startswith("Rename…"), wait=8, spots=menu_spots_near(lead_row))
+        rename_item = find_el(lambda r: r["name"].startswith("Rename "), wait=8, spots=menu_spots_near(lead_row))
         if rename_item is None:
             dump_ax("session-menu")
         check("Session menu shows Rename…", rename_item is not None, str(rename_item))
@@ -209,7 +209,7 @@ def run_walk():
     if garden_row is not None:
         rclick(garden_row, pause=0.8)
         rename_ses = find_el(
-            lambda r: r["name"].startswith("Rename session…"),
+            lambda r: r["name"].startswith("Rename session "),
             wait=8,
             spots=menu_spots_near(garden_row),
         )
