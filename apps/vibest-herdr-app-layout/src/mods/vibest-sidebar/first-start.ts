@@ -28,6 +28,10 @@ export class FirstStartFollower {
     })
   }
 
+  suspend(): void {
+    this.popup.suspend()
+  }
+
   follow(groups: readonly ProjectGroup[], state: VibestState): void {
     const middle = inTheMiddle()
 
