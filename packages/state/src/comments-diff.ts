@@ -8,6 +8,7 @@ import {
   type Selection,
   shownLines,
 } from "./changes.ts"
+import { captureLineContext, uniqueLineMatch } from "./comments-text-lines.ts"
 
 export const CHANGED = "these lines have changed since"
 
@@ -63,25 +64,6 @@ const sideOf = (lines: readonly string[], side: Line["side"]) =>
     return line === null ? [] : [{ line, row, text: lines[row]!.slice(1) }]
   })
 
-const shared = (now: readonly string[], at: number, then: readonly string[], from: number, step: 1 | -1): number => {
-  let count = 0
-
-  while (then[from + step * count] !== undefined && then[from + step * count] === now[at + step * count]) count++
-
-  return count
-}
-
-const foundIn = ({ line, marked, above, below }: LineAnchor, lines: readonly string[]) => {
-  const all = sideOf(lines, line.side)
-  const texts = all.map(({ text }) => text)
-
-  return all.flatMap(({ text, ...place }, at) =>
-    text === marked.slice(1)
-      ? [{ place, near: shared(texts, at - 1, above, above.length - 1, -1) + shared(texts, at + 1, below, 0, 1) }]
-      : [],
-  )
-}
-
 export const lineAnchorOn = (
   group: GroupKind | null,
   path: string,
@@ -94,21 +76,26 @@ export const lineAnchorOn = (
   if (line === null) return null
 
   const all = sideOf(lines, line.side)
+  const at = all.findIndex((each) => each.row === index)
 
-  const anchor: LineAnchor = {
+  if (at < 0) return null
+
+  const { above, below, others } = captureLineContext(
+    all.map(({ text }) => text),
+    at,
+    at + 1,
+  )
+
+  return {
     kind: "line",
     group,
     path,
     line,
     marked: lines[index]!,
-    above: all.filter((each) => each.row < index).map(({ text }) => text),
-    below: all.filter((each) => each.row > index).map(({ text }) => text),
-    others: 0,
+    above,
+    below,
+    others,
   }
-
-  const others = foundIn(anchor, lines).filter(({ place }) => place.row !== index)
-
-  return { ...anchor, others: Math.max(0, ...others.map(({ near }) => near)) }
 }
 
 export const uniqueLineIn = (
@@ -116,15 +103,19 @@ export const uniqueLineIn = (
   lines: readonly string[],
   group: GroupKind | null = anchor.group,
 ): LinePlace | null => {
-  const alone = anchor.above.length + anchor.below.length === 0
-  const found = foundIn(anchor, lines).filter(({ near }) => alone || near > anchor.others)
+  const all = sideOf(lines, anchor.line.side)
+  const fallbackIndex = all.findIndex((each) => each.line.number === anchor.line.number)
 
-  if (found.length === 0) return null
+  const at = uniqueLineMatch(
+    all.map(({ text }) => text),
+    [anchor.marked.slice(1)],
+    anchor.above,
+    anchor.below,
+    anchor.others,
+    fallbackIndex >= 0 ? fallbackIndex : null,
+  )
 
-  const most = Math.max(...found.map(({ near }) => near))
-  const best = found.filter(({ near }) => near === most)
-
-  return best.length === 1 ? { kind: "line", group, ...best[0]!.place } : null
+  return at === null ? null : { kind: "line", group, line: all[at]!.line, row: all[at]!.row }
 }
 
 export const linePlaceInDiffs = (anchor: LineAnchor, diffs: readonly FileDiff[]): LinePlace | null => {

@@ -1,13 +1,15 @@
 import {
   type Comment,
   commentPlaceInDiff,
-  commentPlaceInDocument,
+  commentPlaceInText,
   commentsMessage,
   type PullDiffLayout,
   pullDiffLayout,
   type PullFilePatch,
 } from "@vibest/state/comments"
 import { markdownDocument } from "@vibest/state/markdown"
+
+const isMarkdownPath = (path: string): boolean => /\.(md|markdown|mdx)$/i.test(path)
 
 export const sendDocumentComments = async (
   path: string,
@@ -19,8 +21,8 @@ export const sendDocumentComments = async (
 
   if (text === null || text.includes("\0")) return "Couldn't read the file, so nothing was sent"
 
-  const body = markdownDocument(text).body
-  const placed = comments.map((comment) => ({ comment, place: commentPlaceInDocument(comment, body) }))
+  const body = isMarkdownPath(path) ? markdownDocument(text).body : null
+  const placed = comments.map((comment) => ({ comment, place: commentPlaceInText(comment, text, body) }))
 
   try {
     await send(commentsMessage({ kind: "document", path }, placed))

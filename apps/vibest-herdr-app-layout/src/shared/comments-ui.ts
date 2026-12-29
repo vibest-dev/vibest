@@ -28,6 +28,7 @@ export type { CommentsUi, PlacedComment }
 const LIST_MAX_H = 240
 const AGENT_MAX_W = 240
 const AGENT_MENU_W = 240
+const CHANGED_QUOTE_MAX_H = 100
 
 export const textBox = (t: Theme, state: TextareaState, name: string): Element =>
   div()
@@ -52,27 +53,32 @@ export const textBox = (t: Theme, state: TextareaState, name: string): Element =
 const changedQuote = (t: Theme, comment: Comment, place: Place | null): Element | null => {
   if (place !== null) return null
 
-  if (comment.anchor.kind === "line") {
-    return v_flex()
-      .w_full()
-      .children(
-        comment.anchor.marked
-          .split("\n")
-          .map((line) =>
-            div().w_full().truncate().font_family(monoFont()).text_size(META).text_color(t.muted).child(line),
-          ),
-      )
-  }
+  const inner =
+    comment.anchor.kind === "line" || comment.anchor.kind === "text-lines"
+      ? v_flex()
+          .w_full()
+          .children(
+            comment.anchor.marked.split("\n").map((line) =>
+              div()
+                .w_full()
+                .truncate()
+                .font_family(monoFont())
+                .text_size(META)
+                .text_color(t.muted)
+                .child(line === "" ? " " : line),
+            ),
+          )
+      : div()
+          .w_full()
+          .pl(INLINE_GAP)
+          .border_l(2)
+          .border_color(t.border)
+          .whitespace_normal()
+          .text_size(META)
+          .text_color(t.muted)
+          .child(comment.anchor.quote)
 
-  return div()
-    .w_full()
-    .pl(INLINE_GAP)
-    .border_l(2)
-    .border_color(t.border)
-    .whitespace_normal()
-    .text_size(META)
-    .text_color(t.muted)
-    .child(comment.anchor.quote)
+  return v_flex().id(`changed-quote-${comment.id}`).w_full().max_h(CHANGED_QUOTE_MAX_H).overflow_y_scroll().child(inner)
 }
 
 const commentEditor = (t: Theme, ui: CommentsUi, item: PlacedComment): Element => {
@@ -302,6 +308,37 @@ export const diffLinesUi = (
   notesFor: (index) => (marks.notes.get(index) ?? []).map((item) => inlineCommentCard(t, item)),
   press,
 })
+
+export interface SelectionPrompt {
+  readonly label: string
+  readonly open: (cx: Context) => void
+}
+
+export const selectionPromptView = (t: Theme, prompt: SelectionPrompt): Element =>
+  h_flex()
+    .id("comment-selection")
+    .w_full()
+    .p(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .border_1()
+    .border_color(t.border)
+    .bg(t.raised)
+    .child(oneLine(prompt.label).id("comment-selection-about").flex_1().min_w(0).text_size(META).text_color(t.muted))
+    .child(
+      actionPill(t, "comment-start", "Comment", "Comment", true, false, prompt.open)
+        .on_mouse_down("left", (_e, cx) => {
+          cx.stop_propagation()
+          prompt.open(cx)
+        })
+        .on_key_down((e, cx) => {
+          if (e.key !== "enter") return
+
+          cx.stop_propagation()
+          prompt.open(cx)
+        }),
+    )
 
 export const hasComments = (ui: CommentsUi): boolean =>
   (ui.showEditorInBar && ui.writing !== null) || ui.comments.length > 0
