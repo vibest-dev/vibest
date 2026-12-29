@@ -16,6 +16,7 @@ colors:
     raised: "#ffffff" # ours
     accent: "#0000000a" # follows
     selected: "#0000000f" # differs from accent: what is chosen must not look like what is under the pointer
+    pressed: "#00000010" # ours
     border: "#00000014" # follows
     pane_border: "#00000018" # ours
     input: "#0000001a" # follows
@@ -74,6 +75,7 @@ colors:
     raised: "#1d1d1d" # ours
     accent: "#ffffff0a" # follows
     selected: "#ffffff14" # differs from accent: what is chosen must not look like what is under the pointer
+    pressed: "#ffffff0d" # ours
     border: "#ffffff0f" # follows
     pane_border: "#ffffff24" # ours
     input: "#ffffff14" # follows
@@ -351,7 +353,8 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 | `raised`                        | the field that sends a message                                                         |
 | `popover`                       | what floats: menu, dialog, message, tooltip. Always opaque                             |
 | `accent`                        | a row, tab or button under the pointer; the track of a segmented control               |
-| `selected`                      | what is chosen or pressed, and nothing else                                            |
+| `selected`                      | what is chosen, and nothing else                                                       |
+| `pressed`                       | an active filter icon or pressed toggle chip (coss ui `input` at 64%)                  |
 | `border`                        | the line of a card, a float, and between two parts of a page                           |
 | `pane_border`                   | the outline of a pane, stronger than a line inside one: ground and pane are close      |
 | `input`                         | the line of a field and of an outlined button                                          |
@@ -375,7 +378,7 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 
 A person's theme file for the desktop client has names of its own, which stay: `chrome` is `sidebar`, `surface` is `card`,
 `hover` is `accent`, `muted` is `muted_foreground`, `accent` is `link`, `solid` is `primary`. They are translated where the file
-is loaded. `pane_border`, `ring`, `control_border`, `destructive`, `destructive_foreground`, `warning` and `success` are not in it: they are Vibest's under every
+is loaded. `pane_border`, `pressed`, `ring`, `control_border`, `destructive`, `destructive_foreground`, `warning` and `success` are not in it: they are Vibest's under every
 theme. A theme whose `selected` equals its `background` is read as if it did not name `selected`.
 
 ## Typography
@@ -476,7 +479,7 @@ button: `xs`. Capsules are only the switch, and dots.
 
 ## Components
 
-States, for all of them: under the pointer `accent`; pressed or chosen `selected` with `foreground`; keyboard focus a `ring`
+States, for all of them: under the pointer `accent`; chosen `selected`, pressed `pressed`, both with `foreground`; keyboard focus a `ring`
 of `borders.focus` inside the edge; disabled at `opacity.disabled`. A row of a menu, a choice and a field that is disabled has
 the 50 % that Rune's kit fixes.
 

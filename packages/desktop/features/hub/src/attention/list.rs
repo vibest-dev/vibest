@@ -10,7 +10,7 @@ use vibest_state::attention::one_line;
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::{Session, is_disconnected, relative_time};
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::parts::{icon_button, ringed, section_label};
+use vibest_ui::parts::{inline_icon_button, ringed, section_label};
 use vibest_ui::style::{
     INLINE_GAP, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_ICON, SIZE_TILE_SM, TEXT_SM,
     TEXT_XS,
@@ -97,7 +97,7 @@ pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, always_visible: bool
     let name = format!("resolve-{}", key.1);
     let (glyph, label) = resolve_action(info.has_form);
     Some(
-        icon_button(glyph, label, false)
+        inline_icon_button(glyph, label, false)
             .on_press(move |app: &mut App| resolve(app, &key, &project_id, None))
             .build(k)
             .key(name)
@@ -144,7 +144,7 @@ pub(super) fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, 
         None => row()
             .w(SIZE_TILE_SM)
             .center()
-            .child(icon(&icons::ATTENTION, SIZE_ICON).color(p.blocked)),
+            .child(icon(&icons::ATTENTION, SIZE_ICON).color(p.warning)),
     };
     let sender = info.asker.filter(|_| !info.is_named).map(|session| {
         text(session.session.title.as_str())

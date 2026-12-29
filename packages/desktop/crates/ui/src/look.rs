@@ -153,8 +153,9 @@ pub fn for_tooltip(k: &Kit) -> Kit {
 /// chosen, and keeps the other fill.
 pub fn for_list(k: &Kit) -> Kit {
     let mut k = k.clone();
-    if k.c.pressed != k.c.surface_float {
-        k.c.hover = k.c.pressed;
+    let selected = k.ext::<Palette>().selected;
+    if selected != k.c.surface_float {
+        k.c.hover = selected;
     }
     // The kit gives a menu a line, and the list of a select none.
     k.ring = Some(|c| c.border_muted);
@@ -322,7 +323,7 @@ fn kit(p: &Palette) -> Kit {
         extra_large: thumb,
     });
     m.icon_button_look = Some(IconButtonLook {
-        active_fill: Some(p.selected),
+        active_fill: Some(p.pressed),
         active_hover: Some(p.accent),
         active_ink: Some(p.foreground),
     });
@@ -338,7 +339,7 @@ fn kit(p: &Palette) -> Kit {
     m.popup_row = Some(PopupRowMetrics {
         height: MENU_ITEM_HEIGHT,
         radius: MENU_ITEM_ROUNDED,
-        selected_fill: None,
+        selected_fill: Some(p.selected),
     });
     m.segmented = Some(SegmentedMetrics {
         height: SEGMENTED_CONTROL_ITEM_HEIGHT + 2.0 * SEGMENTED_CONTROL_PADDING,
@@ -446,7 +447,7 @@ fn colors(k: &mut Kit, p: &Palette) {
     (c.submit_fg, c.submit_icon) = (p.primary_foreground, p.primary_foreground);
     (c.text_accent, c.icon_accent, c.border_focus) = (p.link, p.link, p.ring);
     (c.border_base, c.border_muted, c.border_strong, c.std_border) = (p.input, p.border, p.dim, p.border);
-    (c.hover, c.pressed) = (p.accent, p.selected);
+    (c.hover, c.pressed) = (p.accent, p.pressed);
     (c.knob, c.knob_on) = (p.background, p.primary_foreground);
     c.scrim = Color::BLACK.alpha(OPACITY_SCRIM);
     let state = |fg: Color, icon: Color| StateColors {
@@ -483,6 +484,10 @@ mod tests {
             let radio = kit.metrics.radio_look.unwrap().unchecked_border.unwrap();
             assert_eq!([check, radio, kit.c.layer_04], [p.control_border; 3]);
             assert_eq!(kit.c.border_focus, p.ring);
+            assert_eq!(kit.c.pressed, p.pressed);
+            assert_eq!(kit.metrics.icon_button_look.unwrap().active_fill, Some(p.pressed));
+            assert_eq!(kit.metrics.popup_row.unwrap().selected_fill, Some(p.selected));
+            assert_eq!(for_list(&kit).c.hover, p.selected);
         }
     }
 }
