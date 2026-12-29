@@ -4,7 +4,7 @@
 //! One line of the conversation: a message, the agent's words, what the agent does, or what a turn came to.
 
 use std::rc::Rc;
-use vibest_state::identity::RowId;
+use vibest_state::identity::{Field, RowId};
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
@@ -28,6 +28,7 @@ use vibest_ui::{icons, messages};
 
 use crate::commands::REFUSED;
 use crate::conversation::{Page, head_key, toggle};
+use crate::field::{self, DRAFTS};
 use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
@@ -405,7 +406,8 @@ impl Drawing<'_> {
         }
     }
 
-    /// What the agent does now. Where only its terminal can answer, a button leads there.
+    /// What the agent does now. Where only its terminal can answer, a button leads there; while a draft replaces the
+    /// field's Stop button with Send, Stop stays here.
     fn now(&self, does: Doing) -> El {
         let p = self.p;
         let session = self.app[&STORE].session_at(self.pane);
@@ -415,11 +417,20 @@ impl Drawing<'_> {
             Doing::Works { .. } => (working_mark(p), p.muted_foreground),
             Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON).color(p.blocked), p.blocked),
         };
-        let to_terminal = (does == Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
+        let pane = Field::Message { row: self.pane.clone() };
+        let has_draft = self.app[&DRAFTS]
+            .by_pane
+            .get(&pane)
+            .is_some_and(|draft| !draft.is_empty());
+        let action = match does {
+            Doing::Works { .. } if has_draft => Some(stop(self.pane, self.k)),
+            Doing::WaitsInTerminal => Some(to_terminal(self.pane, self.k)),
+            _ => None,
+        };
         let words = text(words).font(TEXT_SM).color(tone).wrap().shrink().min_w(0.0);
         let says = row().gap(INLINE_GAP).center_y();
         let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
-        side_by_side([says].into_iter().chain(to_terminal))
+        side_by_side([says].into_iter().chain(action))
             .key(format!("chat-now-{}", self.pane))
             .w_full()
             .min_h(LIST_ROW_HEIGHT)
@@ -459,6 +470,15 @@ pub fn to_terminal(pane: &RowId, k: &Kit) -> El {
         messages::close(app, REFUSED, tx);
     });
     button.build(k).key(format!("chat-to-terminal-{pane}"))
+}
+
+fn stop(pane: &RowId, k: &Kit) -> El {
+    let of = pane.to_owned();
+    let button = pill("Stop", false).on_press(move |app: &mut App, tx: &mut Tx| {
+        app[&STORE].stop_turn(&of);
+        field::choose(&Field::Message { row: of.clone() }, tx);
+    });
+    button.build(k).key(format!("chat-stop-{pane}"))
 }
 
 /// The agent's words. A link leads to its page or its file. Words that are being
