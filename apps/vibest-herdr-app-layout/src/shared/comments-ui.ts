@@ -1,12 +1,4 @@
-import {
-  type Comment,
-  type CommentAgentLabel,
-  type CommentAgentOption,
-  commentLocationLabel,
-  isUnsent,
-  type Place,
-  reviewSummaryLabel,
-} from "@vibest/state/comments"
+import { type Comment, commentLocationLabel, isUnsent, type Place, reviewSummaryLabel } from "@vibest/state/comments"
 import { h_flex, Textarea, type TextareaState, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
@@ -16,43 +8,17 @@ import type { DiffLines } from "./diff-view.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "./icon-button.ts"
 import { describedMenuRow, menuLabel, menuPopover, menuRow } from "./menu.ts"
-import type { CommentLineMarks } from "./review-controller.ts"
+import type { CommentLineMarks, CommentsUi, PlacedComment } from "./review-controller.ts"
 import { BODY, META, monoFont } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CARD_RADIUS, CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "./tokens.ts"
 import { toolTile } from "./tool-tile.ts"
 
+export type { CommentsUi, PlacedComment }
+
 const LIST_MAX_H = 240
 const AGENT_MAX_W = 240
 const AGENT_MENU_W = 240
-
-export interface PlacedComment {
-  readonly comment: Comment
-  readonly place: Place | null
-}
-
-export interface CommentsUi {
-  readonly comments: readonly PlacedComment[]
-  readonly writing: PlacedComment | null
-  readonly showEditorInBar: boolean
-  readonly copied: boolean
-  readonly words: TextareaState
-  readonly unfolded: boolean
-  readonly agentsOpen: boolean
-  readonly agent: CommentAgentLabel | null
-  readonly agentOptions: readonly CommentAgentOption[]
-  readonly sending: boolean
-  readonly unfold: (cx: Context) => void
-  readonly setAgentsOpen: (open: boolean, cx: Context) => void
-  readonly chooseAgent: (key: string, cx: Context) => void
-  readonly open: (comment: Comment, cx: Context) => void
-  readonly edit: (id: number, cx: Context) => void
-  readonly remove: (id: number, cx: Context) => void
-  readonly copy: (cx: Context) => void
-  readonly keep: (cx: Context) => void
-  readonly cancel: (cx: Context) => void
-  readonly send: (cx: Context) => void
-}
 
 export const textBox = (t: Theme, state: TextareaState, name: string): Element =>
   div()
@@ -144,10 +110,8 @@ const commentEditor = (t: Theme, ui: CommentsUi, item: PlacedComment): Element =
     )
 }
 
-export const commentCard = (t: Theme, item: PlacedComment, listed: boolean, ui: CommentsUi): Element => {
-  const { comment, place } = item
-  const kind = listed ? "listed" : "shown"
-  const location = commentLocationLabel(comment, place, listed)
+const inlineCommentCard = (t: Theme, { comment, place }: PlacedComment): Element => {
+  const location = commentLocationLabel(comment, place, false)
   const sent = !isUnsent(comment)
   const quote = changedQuote(t, comment, place)
 
@@ -155,32 +119,57 @@ export const commentCard = (t: Theme, item: PlacedComment, listed: boolean, ui: 
     .w_full()
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .child(oneLine(location).id(`${kind}-lines-${comment.id}`).flex_1().min_w(0).text_size(META).text_color(t.muted))
-    .when(sent, (el) => el.child(readable(`${kind}-sent-${comment.id}`, "Sent").text_size(META).text_color(t.muted)))
+    .child(oneLine(location).flex_1().text_size(META).text_color(t.muted))
+    .when(sent, (el) => el.child(readable(`shown-sent-${comment.id}`, "Sent").text_size(META).text_color(t.muted)))
+
+  const body = button(`shown-note-${comment.id}`, comment.text)
+    .role("label")
+    .tab_stop(false)
+    .w_full()
+    .min_w(0)
+    .text_size(BODY)
+    .text_color(t.foreground)
+    .child(div().flex_1().min_w(0).whitespace_normal().child(comment.text))
+
+  return v_flex()
+    .w_full()
+    .p(CONTROL_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .rounded(RADIUS)
+    .border_1()
+    .border_color(t.border)
+    .bg(t.raised)
+    .child(head)
+    .when(quote !== null, (el) => el.child(quote!))
+    .child(body)
+}
+
+const listedCommentCard = (t: Theme, { comment, place }: PlacedComment, ui: CommentsUi): Element => {
+  const location = commentLocationLabel(comment, place, true)
+  const sent = !isUnsent(comment)
+  const quote = changedQuote(t, comment, place)
+
+  const head = h_flex()
+    .w_full()
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .child(oneLine(location).id(`listed-lines-${comment.id}`).flex_1().min_w(0).text_size(META).text_color(t.muted))
+    .when(sent, (el) => el.child(readable(`listed-sent-${comment.id}`, "Sent").text_size(META).text_color(t.muted)))
     .child(
-      iconButton(t, `${kind}-edit-${comment.id}`, "square-pen", "Edit", (cx) => ui.edit(comment.id, cx)).tooltip(
-        "Edit",
-      ),
+      iconButton(t, `listed-edit-${comment.id}`, "square-pen", "Edit", (cx) => ui.edit(comment.id, cx)).tooltip("Edit"),
     )
     .child(
-      iconButton(t, `${kind}-remove-${comment.id}`, "x", "Remove", (cx) => ui.remove(comment.id, cx)).tooltip("Remove"),
+      iconButton(t, `listed-remove-${comment.id}`, "x", "Remove", (cx) => ui.remove(comment.id, cx)).tooltip("Remove"),
     )
 
   const body = div().w_full().whitespace_normal().text_size(BODY).text_color(t.foreground).child(comment.text)
 
-  const base = listed
-    ? button(`${kind}-comment-${comment.id}`, `${location}: ${comment.text}`)
-        .v_flex()
-        .items_stretch()
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => ui.open(comment, cx))
-    : v_flex()
-        .id(`${kind}-comment-${comment.id}`)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => cx.stop_propagation())
-
-  return base
+  return button(`listed-comment-${comment.id}`, `${location}: ${comment.text}`)
+    .v_flex()
+    .items_stretch()
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => ui.open(comment, cx))
     .w_full()
     .p(CONTROL_INSET_X)
     .gap(INLINE_GAP_TIGHT)
@@ -260,7 +249,7 @@ const list = (t: Theme, ui: CommentsUi): Element =>
     .max_h(LIST_MAX_H)
     .gap(INLINE_GAP_TIGHT)
     .overflow_y_scroll()
-    .children(ui.comments.map((item) => commentCard(t, item, true, ui)))
+    .children(ui.comments.map((item) => listedCommentCard(t, item, ui)))
 
 const bar = (t: Theme, ui: CommentsUi): Element => {
   const comments = ui.comments.map(({ comment }) => comment)
@@ -293,12 +282,11 @@ const bar = (t: Theme, ui: CommentsUi): Element => {
 
 export const diffLinesUi = (
   t: Theme,
-  ui: CommentsUi,
   marks: CommentLineMarks,
   press: (index: number, cx: Context) => void,
 ): DiffLines => ({
   marked: marks.marked,
-  notesFor: (index) => (marks.notes.get(index) ?? []).map((item) => commentCard(t, item, false, ui)),
+  notesFor: (index) => (marks.notes.get(index) ?? []).map((item) => inlineCommentCard(t, item)),
   press,
 })
 

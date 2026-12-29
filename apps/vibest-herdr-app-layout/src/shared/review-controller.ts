@@ -3,7 +3,9 @@ import {
   cancelWriting,
   chooseReviewAgent,
   type Comment,
+  type CommentAgentLabel,
   commentAgentName,
+  type CommentAgentOption,
   commentAgentOptions,
   commentCopyText,
   editComment,
@@ -25,9 +27,35 @@ import { sessionKey, type VibestSession, type VibestState } from "@vibest/state/
 import type { TextareaState } from "gpui-base"
 import type { Context } from "gpui-kit"
 
-import type { CommentsUi, PlacedComment } from "./comments-ui.ts"
-
 const WORDS_ROWS = 8
+
+export interface PlacedComment {
+  readonly comment: Comment
+  readonly place: Place | null
+}
+
+export interface CommentsUi {
+  readonly comments: readonly PlacedComment[]
+  readonly writing: PlacedComment | null
+  readonly showEditorInBar: boolean
+  readonly copied: boolean
+  readonly words: TextareaState
+  readonly unfolded: boolean
+  readonly agentsOpen: boolean
+  readonly agent: CommentAgentLabel | null
+  readonly agentOptions: readonly CommentAgentOption[]
+  readonly sending: boolean
+  readonly unfold: (cx: Context) => void
+  readonly setAgentsOpen: (open: boolean, cx: Context) => void
+  readonly chooseAgent: (key: string, cx: Context) => void
+  readonly open: (comment: Comment, cx: Context) => void
+  readonly edit: (id: number, cx: Context) => void
+  readonly remove: (id: number, cx: Context) => void
+  readonly copy: (cx: Context) => void
+  readonly keep: (cx: Context) => void
+  readonly cancel: (cx: Context) => void
+  readonly send: (cx: Context) => void
+}
 
 export interface LineRowHit {
   readonly row: number

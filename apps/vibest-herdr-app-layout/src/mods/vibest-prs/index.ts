@@ -367,7 +367,7 @@ export default class PullRequests extends View {
       return at === null ? null : commentOnDiff(at.file.path, at.file.lines, at.lineIndex)
     }
 
-    const lines = diffLinesUi(t, comments, this.reviews.lineMarks(rowOf), (index, cx) => {
+    const lines = diffLinesUi(t, this.reviews.lineMarks(rowOf), (index, cx) => {
       if (this.reviews.pressLine(index, { rowOf, createAt })) cx.notify()
     })
 

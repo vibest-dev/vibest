@@ -755,7 +755,7 @@ export default class Changes extends View {
     const t = themeColors()
     const comments = this.commentsUi()
 
-    const lines = diffLinesUi(t, comments, this.commenting.marks(), (index, cx) => {
+    const lines = diffLinesUi(t, this.commenting.marks(), (index, cx) => {
       if (this.commenting.press(index)) cx.notify()
     })
 
