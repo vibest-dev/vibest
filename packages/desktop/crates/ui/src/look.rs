@@ -124,6 +124,13 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
     })
 }
 
+/// The kit for a menu. It draws what explains a row, a heading and a key as faint as the words of an empty field.
+pub fn for_menu(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.c.text_faint = k.c.text_muted;
+    k
+}
+
 /// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit
 /// gives it the fill of what is under the pointer, which is faint in the dark. A light list is as white as what is
 /// chosen, and keeps the other fill.

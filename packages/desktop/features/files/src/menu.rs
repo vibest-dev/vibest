@@ -13,6 +13,7 @@ use vibest_kernel::App;
 use vibest_state::file_meta::relative_file_path;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 
 use crate::{Files, PAGE, PageId, open_file};
 
@@ -70,7 +71,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         _ => return,
     };
     menu.open_state(&files.menu, move |app: &mut App| &mut app[&PAGE][id].menu)
-        .build_overlay(&cx.kit(), over);
+        .build_overlay(&for_menu(&cx.kit()), over);
 }
 
 fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {

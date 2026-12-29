@@ -19,6 +19,7 @@ use vibest_state::model::{HERE, Session, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::code_font;
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{card, icon_button, pill};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
@@ -426,5 +427,5 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     menu.open_state(&changes.comments.agents, |app: &mut App| {
         &mut app[&CHANGES].comments.agents
     })
-    .build_overlay(&k, over);
+    .build_overlay(&for_menu(&k), over);
 }

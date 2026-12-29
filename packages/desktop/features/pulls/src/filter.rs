@@ -9,6 +9,7 @@ use vibest_client::pulls_page::toggle;
 use vibest_kernel::App;
 use vibest_state::pulls::{BLOCKERS, PULL_STATES, PullFilter, pull_agents};
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{icon_button, menu_note};
 
 use crate::{PULLS, PageId};
@@ -87,5 +88,5 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         });
     }
     menu.open_state(&pulls.filter, move |app: &mut App| &mut app[&PULLS][id].filter)
-        .build_overlay(&cx.kit(), over);
+        .build_overlay(&for_menu(&cx.kit()), over);
 }
