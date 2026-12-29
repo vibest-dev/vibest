@@ -103,9 +103,9 @@ export class Projects implements ProjectsUi {
   }
 
   fold(projectKey: string, folded: boolean): void {
-    const others = viewState.openProjects.get().filter((key) => key !== projectKey)
+    const others = viewState.foldedProjects.get().filter((key) => key !== projectKey)
 
-    viewState.openProjects.set(folded ? others : [...others, projectKey])
+    viewState.foldedProjects.set(folded ? [...others, projectKey] : others)
   }
 
   openRow(row: MemberRow, cx: Context): void {
@@ -312,7 +312,7 @@ export class Projects implements ProjectsUi {
         pendingEnvironments: pendingEnvironments(state, this.feed.harnesses),
         downEnvironments: downEnvironments(state),
       }),
-      openProjects: viewState.openProjects.get(),
+      foldedProjects: viewState.foldedProjects.get(),
       terminals: checking() ? [] : openTerminals(groups),
       pinnedTerminals: pinnedTerminals(terminals()),
       selected: this.selected,
