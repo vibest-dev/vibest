@@ -10,7 +10,6 @@ export const PULL_ICONS = {
 
 export const PANEL_ICONS = {
   overview: "overview",
-  attention: "attention",
   agents: "layers",
   issues: "circle-check",
   notes: "file-text",

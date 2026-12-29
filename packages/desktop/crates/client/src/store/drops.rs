@@ -186,9 +186,8 @@ impl Store {
 
     /// The project of which this is the only row.
     fn alone(&self, item: &Item) -> Option<&ProjectKey> {
-        let Item::Row(row) = item else { return None };
-        let (project, _) = self.inventory.find(row)?;
-        (self.group_rows(project).len() == 1).then_some(project)
+        let (project, _) = self.item_entry(item)?;
+        (self.sole_item(project).as_ref() == Some(item)).then_some(project)
     }
 
     /// The row whose place in its project this has. What is joined from several projects has none.

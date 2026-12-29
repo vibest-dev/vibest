@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::runtime::Handle;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 /// Wakes the window from any thread. Rune's `Waker` is one.
@@ -35,6 +35,24 @@ impl Work {
         Job {
             answer,
             task: Some(task.abort_handle()),
+        }
+    }
+
+    /// Starts work that yields items over time and wakes the window on each one. Dropped, it stops.
+    pub fn stream<T, F>(&self, work: impl FnOnce(StreamSender<T>) -> F) -> StreamJob<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let sender = StreamSender {
+            tx,
+            wake: self.wake.clone(),
+        };
+        let task = self.runtime.spawn(work(sender));
+        StreamJob {
+            items: rx,
+            task: task.abort_handle(),
         }
     }
 
@@ -109,12 +127,56 @@ impl<T> Drop for Job<T> {
     }
 }
 
+/// Sends items into a [`StreamJob`] and wakes the window after each one.
+pub struct StreamSender<T> {
+    tx: mpsc::UnboundedSender<T>,
+    wake: Wake,
+}
+
+impl<T> StreamSender<T> {
+    pub fn send(&self, item: T) -> bool {
+        if self.tx.send(item).is_ok() {
+            (self.wake)();
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Work that yields items over time, for the one who polls it. Dropped, it stops.
+#[must_use = "a streaming job stops when it is dropped"]
+pub struct StreamJob<T> {
+    items: mpsc::UnboundedReceiver<T>,
+    task: AbortHandle,
+}
+
+impl<T> StreamJob<T> {
+    pub fn has_news(&self) -> bool {
+        !self.items.is_empty()
+    }
+
+    pub fn drain(&mut self) -> Vec<T> {
+        let mut out = vec![];
+        while let Ok(item) = self.items.try_recv() {
+            out.push(item);
+        }
+        out
+    }
+}
+
+impl<T> Drop for StreamJob<T> {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 /// How long an answer may take before the window says that it is still waiting.
 const PATIENCE: Duration = Duration::from_millis(200);
 
 /// Tells when something that was asked for takes long.
 #[derive(Default)]
-pub(crate) enum Patience {
+pub enum Patience {
     #[default]
     Unasked,
     Counting(Job<()>),
@@ -122,22 +184,22 @@ pub(crate) enum Patience {
 }
 
 impl Patience {
-    pub(crate) fn new(work: &Work) -> Self {
+    pub fn new(work: &Work) -> Self {
         Self::Counting(work.start(async { tokio::time::sleep(PATIENCE).await }))
     }
 
     /// Whether `poll` has something to do.
-    pub(crate) fn has_news(&self) -> bool {
+    pub fn has_news(&self) -> bool {
         matches!(self, Self::Counting(job) if job.is_ready())
     }
 
-    pub(crate) fn poll(&mut self) {
+    pub fn poll(&mut self) {
         if self.has_news() {
             *self = Self::Over;
         }
     }
 
-    pub(crate) fn is_over(&self) -> bool {
+    pub fn is_over(&self) -> bool {
         matches!(self, Self::Over)
     }
 }

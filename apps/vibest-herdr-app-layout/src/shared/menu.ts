@@ -3,7 +3,7 @@ import { type Context, div, type Element } from "gpui-kit"
 
 import { chevron } from "./card.ts"
 import { button } from "./controls.ts"
-import { BODY, META } from "./text-size.ts"
+import { BODY, META, META_LINE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, RADIUS, ROW_HEIGHT } from "./tokens.ts"
 
@@ -38,7 +38,7 @@ export const menuRow = (
 export const menuLabel = (text: string): Element => div().flex_1().min_w(0).truncate().child(text)
 
 export const menuHint = (t: Theme, text: string): Element =>
-  div().flex_none().max_w(HINT_MAX).truncate().text_size(META).text_color(t.dim).child(text)
+  div().flex_none().max_w(HINT_MAX).truncate().text_size(META).text_color(t.muted).child(text)
 
 export const describedMenuRow = (t: Theme, row: Element, label: string, description: string): Element =>
   row
@@ -48,10 +48,10 @@ export const describedMenuRow = (t: Theme, row: Element, label: string, descript
     .py(INLINE_GAP_TIGHT)
     .gap(0)
     .child(div().child(label))
-    .child(div().whitespace_normal().text_size(META).text_color(t.dim).child(description))
+    .child(div().whitespace_normal().text_size(META).line_height(META_LINE).text_color(t.muted).child(description))
 
 export const menuHeading = (t: Theme, text: string): Element =>
-  div().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).text_size(META).text_color(t.dim).child(text)
+  div().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).text_size(META).font_medium().text_color(t.muted).child(text)
 
 export const menuSeparator = (t: Theme, id: string): Element =>
   div().id(id).h(1).mx(CONTROL_INSET_X).my(4).flex_none().bg(t.border)
@@ -64,7 +64,8 @@ export const selectButton = (t: Theme, id: string, name: string, open: boolean, 
     .flex_none()
     .items_center()
     .rounded(RADIUS)
-    .text_size(META)
+    .text_size(BODY)
+    .font_medium()
     .text_color(open ? t.foreground : t.muted)
     .when(open, (el) => el.bg(t.hover))
     .hover((s) => s.bg(t.hover).text_color(t.foreground))

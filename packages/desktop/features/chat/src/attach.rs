@@ -12,7 +12,7 @@ use vibest_state::composer::Attached;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::parts::file_glyph;
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TAB_CLOSE_SIZE, TEXT_XS,
+    BORDER_LINE, BUTTON_SM_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TAB_CLOSE_SIZE, TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, tile};
@@ -128,7 +128,7 @@ fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palett
             }
             choose(&from, tx);
         });
-    let name = single_line(file.name.as_str()).font(TEXT_XS).color(p.foreground);
+    let name = single_line(file.name.as_str()).font(TEXT_SM).color(p.foreground);
     row()
         .key(format!("chat-chip-{pane}-{at}"))
         .min_h(CHIP)

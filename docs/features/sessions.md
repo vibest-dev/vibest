@@ -499,7 +499,7 @@ Claude Code gives no line; the error itself is the last text of the turn.
 A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
-A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
+A prompt with which vibest delivered messages lists them in `delivered`, in the order they were delivered: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
 item's summary there, not its id, which only the agent needs. A command stands there as it was sent (`/again`), also where
 the harness writes the command's text in its place. The text part stays what the terminal shows.
@@ -598,7 +598,7 @@ plan closes only with an answer: without a `message` it stays open and the call 
 
 Grok Build and Antigravity (agy) show their choice questions in the terminal and in Attention and chat. A terminal answer
 closes the form. If Grok refuses to show a question, the form goes away too. Answering in a client dismisses the dialog,
-stops the turn so the agent cannot guess, then sends the chosen labels as the person's next message. For one question
+stops the turn so the agent cannot guess, then sends the chosen labels or the person's own words as the person's next message. For one question
 that is just the answer, for example `Large`. For several, each question goes with its answer, in order, for example
 `What size? Large. Which toppings? Cheese, Peppers.` The answer comes before waiting messages. Dismissing the form stops the turn
 without sending a message. If the program does not confirm the stop, the person sees why and can retry with the same

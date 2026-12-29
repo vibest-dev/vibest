@@ -13,9 +13,7 @@ use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spac
 use rune_kit::diff;
 use rune_kit::headless::Dialog;
 use rune_kit::markdown::{Block, parse};
-use rune_kit::{
-    AnsiLog, Button, ButtonVariant, Checkbox, ControlSize, Kit, KitCx as _, RadioGroup, RadioItem, popover,
-};
+use rune_kit::{AnsiLog, Button, ButtonVariant, Checkbox, Kit, KitCx as _, RadioGroup, RadioItem, popover};
 use vibest_api::manual::FormValue;
 use vibest_api::types::{SessionForm, SessionPermission, SessionStepKind as Kind};
 use vibest_client::store::STORE;
@@ -24,8 +22,8 @@ use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -448,6 +446,13 @@ fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// A choice and under it what it means. The kit draws the first on one line and the other on lines of 11.
+fn explained(choice: &str, about: &str, p: &Palette) -> El {
+    let choice = text(choice).font(TEXT_SM).color(p.foreground).wrap();
+    let about = (!about.is_empty()).then(|| text(about).font(TEXT_XS).color(p.muted_foreground).wrap());
+    col().gap(SPACING_0_5).child(choice).children(about)
+}
+
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
 /// `field` is where the answer is written, when the card has it over its buttons rather than under it.
 pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<El> {
@@ -574,7 +579,7 @@ impl Drawn<'_> {
                 let Some(row_id) = self.pane.row() else {
                     return head.into_iter().collect();
                 };
-                let lines = markdown(self.app, row_id, &name, edit, self.p.foreground, false, self.k).build(self.k);
+                let lines = markdown(self.app, row_id, &name, edit, false, self.k).build(self.k);
                 let lines = col().key(name).label("The edit").role("group").w_full().child(lines);
                 Some(if self.framed {
                     self.k
@@ -620,7 +625,6 @@ impl Drawn<'_> {
         let pane = self.pane.to_owned();
         let read = Button::new("Read plan")
             .variant(ButtonVariant::GhostMuted)
-            .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| app[&CARDS].plan = Some(pane.clone()))
             .build(self.k)
             .key(self.name("read-plan"))
@@ -666,8 +670,9 @@ impl Drawn<'_> {
         };
         let chosen = self.card.chosen(at, question);
         let many = questions.len();
+        let muted = self.p.muted_foreground;
         let header = question.header;
-        let header = header.map(|header| text(header).font(TEXT_XS).color(self.p.muted_foreground).key("header"));
+        let header = header.map(|words| text(words).font(TEXT_XS_MEDIUM).color(muted).key("header"));
         let picks = |choice: usize| {
             let pane = self.pane.to_owned();
             move |app: &mut App| {
@@ -684,12 +689,12 @@ impl Drawn<'_> {
                 .w_full()
                 .gap(INLINE_GAP)
                 .children(options.map(|(at, option)| {
-                    let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
-                    let check = match &option.description {
-                        Some(description) => check.description(description),
-                        None => check,
-                    };
-                    check
+                    let about = option.description.as_deref().unwrap_or_default();
+                    Checkbox::new(taken.contains(&at))
+                        .label(&option.label)
+                        .description(about)
+                        .content(explained(&option.label, about, self.p))
+                        .wrap()
                         .on_toggle(picks(at))
                         .build(k)
                         .key(self.name(&format!("choice-{at}")))
@@ -699,10 +704,8 @@ impl Drawn<'_> {
                 let group = options.fold(group, |group, (at, option)| {
                     let item =
                         RadioItem::new(&option.label, taken.contains(&at)).key(self.name(&format!("choice-{at}")));
-                    let item = match &option.description {
-                        Some(description) => item.description(description),
-                        None => item,
-                    };
+                    let about = option.description.as_deref().unwrap_or_default();
+                    let item = item.description(about).content(explained(&option.label, about, self.p));
                     group.item(item.on_select(picks(at)))
                 });
                 group.gap(INLINE_GAP).label(question.words).hide_label().build(k)
@@ -758,7 +761,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("chat-plan-close"),
         );
     let Some(row_id) = pane.row() else { return };
-    let words = selectable(markdown(app, row_id, "plan", plan, p.foreground, false, &k).build(&k));
+    let words = selectable(markdown(app, row_id, "plan", plan, false, &k).build(&k));
     let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")

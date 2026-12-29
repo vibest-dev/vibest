@@ -13,7 +13,7 @@ use vibest_ui::parts::{chevron, raised, section_label};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
     BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, SPACING_1,
-    SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -79,8 +79,9 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
         p.foreground
     };
     let issue = match waiting {
-        Waiting::Item(ask) => issue_of(store.snapshot(), ask.ask.info, ask.ask.environment_id)
-            .map(|issue| issue_link(ask, issue, TEXT_XS, &p)),
+        Waiting::Item(ask) => {
+            issue_of(store.snapshot(), ask.ask.info, ask.ask.environment_id).map(|issue| issue_link(ask, issue, &p))
+        }
         Waiting::Agent { .. } => None,
     };
     let (open, body) = match is_open {

@@ -8,7 +8,7 @@ use vibest_kernel::App;
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::Area;
 use vibest_ui::look::quiet_ground;
-use vibest_ui::parts::{bar, empty_state, icon_button, pane};
+use vibest_ui::parts::{Bar, empty_state, icon_button, pane};
 use vibest_ui::split::{divider, place};
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP_TIGHT, SIZE_BAR};
 use vibest_ui::theme::Palette;
@@ -19,13 +19,17 @@ use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
 
-pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, first: Bar) -> El {
     let store = &app[&STORE];
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let is_full = store.panel_mode().is_full();
     let Some(current) = store.group().filter(|_| store.project().is_some()) else {
-        let page = col().w_full().h_full().child(first).child(without_project(store, &k));
+        let page = col()
+            .w_full()
+            .h_full()
+            .child(first.into_el().key("main-bar"))
+            .child(without_project(store, &k));
         return if is_full { page } else { pane(&k, page).w_full() };
     };
     let room = el()
@@ -59,7 +63,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         let key = shown.map(|(_, entry)| entry.key());
         let (x, y, wide, tall) = place(area, (width, height));
         let top = area.x == 0. && area.y == 0.;
-        let mut line = first.take_if(|_| top).unwrap_or_else(bar);
+        let mut line = first.take_if(|_| top).unwrap_or_else(Bar::pane);
         let mut ends = vec![];
         if split
             && let Some(row) = leaf

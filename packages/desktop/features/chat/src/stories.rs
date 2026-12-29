@@ -732,7 +732,14 @@ pub const STORIES: &[Story] = &[
         let where_ = question(
             "Where",
             "Which calls try again?",
-            &[("Reads", ""), ("Writes", "")],
+            &[
+                ("Reads", ""),
+                (
+                    "Writes",
+                    "Only those the service knows by their number, so that none is done twice. Without a number the client \
+                     gives up at once and says so.",
+                ),
+            ],
             true,
         );
         asks(app, form([wait, where_]), 1);
@@ -741,7 +748,14 @@ pub const STORIES: &[Story] = &[
         let mut one = question(
             "Settings",
             "Overwrite the settings of this project?",
-            &[("Yes", ""), ("No", "")],
+            &[
+                ("Yes", ""),
+                (
+                    "No, keep what is in them, and write into the pull request which of them this project needs, so that \
+                     whoever reads it later knows why they differ",
+                    "",
+                ),
+            ],
             false,
         );
         one["custom"] = json!(false);

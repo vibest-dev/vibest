@@ -191,26 +191,19 @@ export const askStartVibest = (): void => {
   setShared(SIGNAL.startAsked, "asked")
 }
 
-export interface HubItem {
-  readonly environmentId: string
-  readonly attentionId: string
+export const showOverviewAttention = (): void => {
+  setShared(SIGNAL.hubItem, "section")
+  showPanelTab("overview")
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
 }
 
-export const showAttention = (item: HubItem): void => {
-  setShared(SIGNAL.hubItem, JSON.stringify(item))
-  showPanelTab("attention")
-}
-
-export const takeHubItem = (): HubItem | null => {
-  const raw = shared(SIGNAL.hubItem)
-
-  if (!raw) return null
+export const takeOverviewAttention = (): boolean => {
+  if (!shared(SIGNAL.hubItem)) return false
 
   setShared(SIGNAL.hubItem, null)
 
-  const item: HubItem = JSON.parse(String(raw))
-
-  return item
+  return true
 }
 
 export const showProjectHome = (group: ProjectGroup, environmentId = group.members[0]!.environmentId): void => {

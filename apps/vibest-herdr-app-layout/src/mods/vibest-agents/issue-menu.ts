@@ -10,7 +10,7 @@ import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, MENU_PAD, MENU_ROW_H, RADIUS } from "../../shared/tokens.ts"
 import type { IssueState } from "./issue-state.ts"
@@ -50,7 +50,7 @@ const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
       Input.new(input)
         .accessibility_label(issue ? controlName("Search statuses for", `I-${issue.number}`) : "Filter statuses")
         .h(HEADING_HEIGHT)
-        .text_size(META)
+        .text_size(BODY)
         .text_color(t.foreground),
     )
     .children(

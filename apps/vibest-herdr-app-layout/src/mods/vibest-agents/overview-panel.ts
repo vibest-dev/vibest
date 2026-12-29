@@ -5,13 +5,17 @@ import {
   failureLine,
   type FocusItem,
   focusOf,
-  projectRows,
-  waitsForYou,
   openIssueCount,
-  type VibestAttention,
+  projectRows,
   workingAmong,
 } from "@vibest/state/project-focus"
-import { groupAgents, hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
+import {
+  fullName,
+  groupAgents,
+  hasRepositories,
+  type ProjectGroup,
+  type ProjectMember,
+} from "@vibest/state/project-groups"
 import { hcMachine, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
@@ -22,7 +26,7 @@ import { button, readable, readableLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelIssue, showPanelTab } from "../../shared/panel-tabs.ts"
-import { peekSession, type Selected, showAttention } from "../../shared/session-ui.ts"
+import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -32,15 +36,16 @@ import {
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   PANEL_INSET,
-  raisedSurface,
   RADIUS_SMALL,
+  raisedSurface,
   ROW_HEIGHT,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import type { WorkContextState } from "./context.ts"
+import type { InspectorUi } from "./inspector-types.ts"
 import { paneText } from "./panel-parts.ts"
 
-const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnected: boolean): Element => {
+const focusCard = (t: Theme, item: FocusItem): Element => {
   const agent = item.session
 
   const title =
@@ -49,58 +54,51 @@ const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnecte
       : item.title
 
   const target = item.kind === "issue" ? "issues" : focusCardTarget(item)
-  const unanswerable = disconnected && item.kind === "attention"
-  const detail = [unanswerable ? "disconnected" : "", item.detail].filter((part) => part !== "").join(" · ")
 
   const open =
-    item.kind === "attention"
-      ? () => showAttention({ environmentId, attentionId: item.id })
-      : target === null
-        ? null
-        : () => {
-            if (target === "issues") showPanelIssue(item.id)
-            else peekSession(target)
-          }
+    target === null
+      ? null
+      : () => {
+          if (target === "issues") showPanelIssue(item.id)
+          else peekSession(target)
+        }
 
   const name =
-    item.session && item.kind !== "issue"
-      ? controlName(item.kind === "attention" ? item.title + " for" : "Open session", sessionName(item.session.session))
-      : item.title
+    item.session && item.kind !== "issue" ? controlName("Open session", sessionName(item.session.session)) : item.title
 
   return card(t, `focus-${item.id}`, name, open)
     .gap(CARD_PART_GAP)
     .child(
       (open === null || item.kind === "session" ? readable("title", title) : div().child(title))
         .text_size(BODY)
-        .text_color(unanswerable ? t.dim : t.foreground),
+        .font_medium(),
     )
-    .when(detail !== "", (el) =>
+    .when(item.detail !== "", (el) =>
       el.child(
-        div().id(`focus-detail-${item.id}`).truncate().text_size(META).text_color(t.dim).tooltip(detail).child(detail),
+        div()
+          .id(`focus-detail-${item.id}`)
+          .truncate()
+          .text_size(META)
+          .text_color(t.muted)
+          .tooltip(item.detail)
+          .child(item.detail),
       ),
     )
 }
 
-const focusSection = (
-  t: Theme,
-  title: string,
-  color: Color,
-  items: readonly FocusItem[],
-  environmentId: string,
-  disconnected: boolean,
-): Element =>
+const focusSection = (t: Theme, title: string, color: Color, items: readonly FocusItem[]): Element =>
   v_flex()
     .flex_none()
     .gap(CARD_STACK_GAP)
     .child(sectionLabel(title, color))
-    .children(items.map((item) => focusCard(t, item, environmentId, disconnected)))
+    .children(items.map((item) => focusCard(t, item)))
 
 const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
   button(`overview-${tab}`, "Show", label)
     .h(ROW_HEIGHT)
     .items_center()
-    .text_size(META)
-    .text_color(t.dim)
+    .text_size(BODY)
+    .text_color(t.muted)
     .hover((el) => el.text_color(t.foreground))
     .cursor_pointer()
     .on_click(() => showPanelTab(tab))
@@ -113,7 +111,7 @@ const elsewhere = (t: Theme, working: number, openIssues: number): Element =>
     .gap(INLINE_GAP)
     .items_center()
     .when(working > 0, (el) => el.child(jump(t, "agents", `${working} working`)))
-    .when(working > 0 && openIssues > 0, (el) => el.child(div().text_size(META).text_color(t.dim).child("·")))
+    .when(working > 0 && openIssues > 0, (el) => el.child(div().text_size(BODY).text_color(t.muted).child("·")))
     .when(openIssues > 0, (el) =>
       el.child(jump(t, "issues", openIssues === 1 ? "1 open issue" : `${openIssues} open issues`)),
     )
@@ -123,7 +121,7 @@ const DETAIL_ROW = 28
 const detailRow = (
   t: Theme,
   id: string,
-  iconName: string,
+  glyph: Element,
   value: string,
   detail: Element,
   open: (() => void) | null,
@@ -144,7 +142,7 @@ const detailRow = (
     .rounded(RADIUS_SMALL)
     .gap(INLINE_GAP)
     .items_center()
-    .child(svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.dim))
+    .child(glyph)
     .child(
       readableLine(`context-${id}-value`, value)
         .flex_1()
@@ -154,6 +152,9 @@ const detailRow = (
     )
     .child(detail)
 }
+
+const detailIcon = (t: Theme, iconName: string): Element =>
+  svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.dim)
 
 const dimText = (t: Theme, text: string): Element => div().flex_none().text_size(META).text_color(t.muted).child(text)
 
@@ -165,35 +166,48 @@ const lineCounts = (t: Theme, add: number, del: number): Element =>
     .when(add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${add}`)))
     .when(del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${del}`)))
 
-const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState, state: VibestState): Element => {
+const contextSection = (
+  t: Theme,
+  group: ProjectGroup | undefined,
+  tile: Element | null,
+  member: ProjectMember,
+  work: WorkContextState,
+  state: VibestState,
+): Element => {
   const root = member.project.project.directory
   const directory = work.where?.directory ?? root
+  const folder = shortFolder(directory, root)
   const c = work.context
   const environment = state.environments.find((each) => each.environmentId === member.environmentId)
   const comingBack = environment?.here === undefined || hcMachine(environment) !== undefined
   const unavailable = isDisconnected(state, member.environmentId) || (member.machine === undefined && !comingBack)
   const pending = unavailable ? "Folder unavailable" : work.failed ? "Not a git checkout" : "Loading…"
 
-  return raisedSurface(t, v_flex().flex_none().p(CARD_PART_GAP))
+  return raisedSurface(t, v_flex().id("overview-context").flex_none().p(CARD_PART_GAP))
+    .when(group !== undefined && tile !== null, (el) =>
+      el.child(detailRow(t, "project", tile!, fullName(group!), dimText(t, ""), null)),
+    )
     .child(
       detailRow(
         t,
         "machine",
-        member.machine === null ? "monitor" : "server",
+        detailIcon(t, member.machine === null ? "monitor" : "server"),
         member.label ?? "This computer",
         dimText(t, ""),
         null,
       ),
     )
-    .child(
-      detailRow(
-        t,
-        "folder",
-        "folder",
-        shortFolder(directory, root),
-        dimText(t, directory === root ? "" : "worktree"),
-        null,
-        directory,
+    .when(group === undefined || folder !== group.label, (el) =>
+      el.child(
+        detailRow(
+          t,
+          "folder",
+          detailIcon(t, "folder"),
+          folder,
+          dimText(t, directory === root ? "" : "worktree"),
+          null,
+          directory,
+        ),
       ),
     )
     .when(hasRepositories(member), (el) =>
@@ -201,7 +215,7 @@ const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState,
         detailRow(
           t,
           "branch",
-          "git-branch",
+          detailIcon(t, "git-branch"),
           c ? branchLabel(c) : pending,
           dimText(t, c ? syncLabel(c) : ""),
           null,
@@ -211,7 +225,7 @@ const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState,
     )
     .when(c !== null, (el) =>
       el.child(
-        detailRow(t, "changes", "git-compare", changesLabel(c!), lineCounts(t, c!.add, c!.del), () =>
+        detailRow(t, "changes", detailIcon(t, "git-compare"), changesLabel(c!), lineCounts(t, c!.add, c!.del), () =>
           showPanelTab("changes"),
         ),
       ),
@@ -224,19 +238,45 @@ export const overviewBody = (
   member: ProjectMember | null,
   bundle: ProjectBundle | null,
   state: VibestState,
-  attention: readonly VibestAttention[],
-  work: WorkContextState,
+  now: number,
+  ui: InspectorUi,
 ): Element => {
   const unknown = overviewUnknown(member, bundle)
 
   if (unknown !== "") return paneText(t, unknown)
 
-  const disconnected = member !== null && isDisconnected(state, member.environmentId)
   const group = shown?.group
   const issues = bundle?.issues ?? []
   const cards = agentCards(projectRows(group), issues)
-  const focus = focusOf(cards, issues, attention)
+  const focus = focusOf(cards, issues, ui.attention)
   const working = group ? workingAmong(focus, groupAgents(group, shown!.top)) : 0
+  const openIssues = openIssueCount(issues)
+
+  const children: Element[] = []
+
+  if (member !== null) children.push(contextSection(t, group, ui.projectTile, member, ui.work, state))
+
+  if (bundle?.loadFailed) children.push(readable("load-error", ISSUES_NOT_LOADED).text_size(BODY).text_color(t.muted))
+
+  if (focus.toReview.length > 0) children.push(focusSection(t, "Ready to review", t.done, focus.toReview))
+
+  if (working > 0 || openIssues > 0) children.push(elsewhere(t, working, openIssues))
+
+  const base = children.length
+  const rendered = ui.overviewAttention.render(t, state, ui.groups, group, now, ui.overviewVisible)
+
+  for (const el of rendered.elements) children.push(el)
+
+  const headingIndex = rendered.headingOffset === null ? null : base + rendered.headingOffset
+  const cardIndexes = new Map<string, number>()
+
+  for (const [key, offset] of rendered.cardOffsets) cardIndexes.set(key, base + offset)
+
+  const scrollTarget = ui.overviewAttention.selection.takeScrollIndex(headingIndex, cardIndexes, (key) =>
+    ui.overviewAttention.isFormLoading(key),
+  )
+
+  if (scrollTarget !== null) ui.overviewScroll.scroll_to_item(scrollTarget)
 
   return v_flex()
     .id("overview")
@@ -245,18 +285,6 @@ export const overviewBody = (
     .p(PANEL_INSET)
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
-    .when(member !== null, (el) => el.child(contextSection(t, member!, work, state)))
-    .when(!!bundle?.loadFailed, (el) =>
-      el.child(readable("load-error", ISSUES_NOT_LOADED).text_size(META).text_color(t.muted)),
-    )
-    .when(waitsForYou(focus.status), (el) =>
-      el.child(readable("attention", focus.headline).text_size(BODY).font_medium().text_color(t.foreground)),
-    )
-    .when(focus.needsYou.length > 0, (el) =>
-      el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, member!.environmentId, disconnected)),
-    )
-    .when(focus.toReview.length > 0, (el) =>
-      el.child(focusSection(t, "Ready to review", t.done, focus.toReview, member!.environmentId, disconnected)),
-    )
-    .child(elsewhere(t, working, openIssueCount(issues)))
+    .track_scroll(ui.overviewScroll)
+    .children(children)
 }

@@ -52,6 +52,8 @@
     "any(.elements[]; .key == \"machine-refused\")",
     "any(.elements[]; .key == \"install\")",
     "any(.elements[]; .label == \"Copied\")",
-    "any(.elements[]; .key == \"machine-name\")"
+    "any(.elements[]; .key == \"machine-name\")",
+    "any(.elements[]; ((.text // \"\") | startswith(\"user@host\")) and .textStyle.lineHeight == 16)",
+    "any(.accessibility | recurse(.children[]?); .name == \"SSH address\" and ((.description // \"\") | startswith(\"user@host\")))"
   ]
 }

@@ -15,7 +15,7 @@ import { CHROME_ICON, harnessRowIcon, icon, iconButton } from "../../shared/icon
 import { appTile } from "../../shared/mark-tile.ts"
 import { menuHint, menuLabel } from "../../shared/menu.ts"
 import { noAgentLinks, noAgentTitle } from "../../shared/no-agent-notice.ts"
-import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
+import { BODY, META, META_LINE, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { thisComputer } from "../../shared/this-computer.ts"
 import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
@@ -27,7 +27,6 @@ import type { Folder, Offered } from "./start.ts"
 const BUTTON_HEIGHT = 32
 const FIELD_HEIGHT = 38
 const ROW = 32
-const POPUP_TITLE = 20
 const POPUP_INSET = 20
 const FOUND_WIDTH = 360
 const LINE_WIDTH = 520
@@ -73,7 +72,7 @@ export interface PopupShown extends PageShown {
 }
 
 const bigButton = (t: Theme, id: string, label: string, primary: boolean, disabled: boolean, onClick: Click): Element =>
-  actionPill(t, id, label, label, primary, disabled, onClick).h(BUTTON_HEIGHT).px(16).text_size(BODY)
+  actionPill(t, id, label, label, primary, disabled, onClick).h(BUTTON_HEIGHT).px(16)
 
 const startButton = (t: Theme, { starting, start }: ProgramShown): Element =>
   starting
@@ -86,11 +85,11 @@ const copyButton = (t: Theme, { copied, copy }: ProgramShown, line: string): Ele
 const lineCard = (t: Theme, line: string): Element =>
   raisedSurface(t, div().w_full().px(CARD_INSET_X).py(10))
     .font_family(monoFont())
-    .text_size(META)
+    .text_size(BODY)
     .text_color(t.foreground)
     .child(line)
 
-const failure = (t: Theme, text: string): Element => div().text_size(META).text_color(t.blocked).child(text)
+const failure = (t: Theme, text: string): Element => div().text_size(BODY).text_color(t.blocked).child(text)
 
 const harnessRow = (
   t: Theme,
@@ -124,7 +123,7 @@ const harnessesStatus = (t: Theme, { loading, failed, rows }: HarnessesShown): E
 
   const words = failed ? "Couldn't load your coding agents" : loading ? "Looking for coding agents…" : ""
 
-  return [div().h(ROW).px(INLINE_GAP).flex().items_center().text_size(META).text_color(t.dim).child(words)]
+  return [div().h(ROW).px(INLINE_GAP).flex().items_center().text_size(BODY).text_color(t.muted).child(words)]
 }
 
 const foundHarnesses = (t: Theme, shown: PageShown): Element => {
@@ -138,17 +137,13 @@ const foundHarnesses = (t: Theme, shown: PageShown): Element => {
     .child(
       div()
         .px(CARD_INSET_X)
-        .text_size(META)
-        .text_color(harnesses.noneInstalled ? t.foreground : t.dim)
-        .when(harnesses.noneInstalled, (el) => el.font_medium())
+        .text_size(harnesses.noneInstalled ? BODY : META)
+        .font_medium()
+        .text_color(harnesses.noneInstalled ? t.foreground : t.muted)
         .child(harnesses.noneInstalled ? noAgentTitle() : "Coding agents on this computer"),
     )
     .when(harnesses.noneInstalled, (el) =>
-      el.child(
-        div()
-          .px(CARD_INSET_X)
-          .child(noAgentLinks(t, "first-start-install-links", META)),
-      ),
+      el.child(div().px(CARD_INSET_X).child(noAgentLinks(t, "first-start-install-links"))),
     )
     .child(
       raisedSurface(t, v_flex().p(INLINE_GAP_TIGHT))
@@ -159,7 +154,7 @@ const foundHarnesses = (t: Theme, shown: PageShown): Element => {
 }
 
 const words = (t: Theme, title: string, text: string): Element[] => [
-  div().text_size(TITLE).text_color(t.foreground).child(title),
+  div().text_size(TITLE).font_semibold().text_color(t.foreground).child(title),
   ...(text === "" ? [] : [div().max_w(WORDS_WIDTH).text_center().text_color(t.muted).child(text)]),
 ]
 
@@ -222,7 +217,7 @@ export const firstPageView = (t: Theme, shown: PageShown): Element =>
     .children(pageContent(t, shown))
 
 const fieldLabel = (t: Theme, text: string): Element =>
-  div().mt(16).mb(INLINE_GAP_TIGHT).text_size(META).text_color(t.muted).child(text)
+  div().mt(16).mb(INLINE_GAP_TIGHT).text_size(BODY).font_medium().text_color(t.foreground).child(text)
 
 const folderField = (t: Theme, { folder, chooseFolder }: PopupShown): Element => {
   if (folder === null)
@@ -255,7 +250,7 @@ const folderField = (t: Theme, { folder, chooseFolder }: PopupShown): Element =>
     .child(appTile(projectMark(name), null, null, t.popover))
     .child(div().flex_none().child(name))
     .child(
-      div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(shortPath(folder.directory, home())),
+      div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(shortPath(folder.directory, home())),
     )
     .child(actionPill(t, "popup-folder-change", "Change folder", "Change", false, false, chooseFolder))
 }
@@ -324,15 +319,19 @@ const popupContent = (t: Theme, shown: PopupShown): Element[] => {
   return [
     fieldLabel(t, "Folder"),
     folderField(t, shown),
-    ...(folder?.git ? [] : [div().mt(INLINE_GAP_TIGHT).text_size(META).text_color(t.muted).child(GIT_HINT)]),
-    fieldLabel(t, harnesses.noneInstalled ? noAgentTitle() : "Coding agent"),
-    ...(harnesses.noneInstalled
-      ? [
+    ...(folder?.git
+      ? []
+      : [
           div()
-            .mb(INLINE_GAP_TIGHT)
-            .child(noAgentLinks(t, "popup-install-links", META)),
-        ]
-      : []),
+            .mt(INLINE_GAP_TIGHT)
+            .whitespace_normal()
+            .text_size(META)
+            .line_height(META_LINE)
+            .text_color(t.muted)
+            .child(GIT_HINT),
+        ]),
+    fieldLabel(t, harnesses.noneInstalled ? noAgentTitle() : "Coding agent"),
+    ...(harnesses.noneInstalled ? [div().mb(INLINE_GAP_TIGHT).child(noAgentLinks(t, "popup-install-links"))] : []),
     harnessField(t, shown),
     popupEnd(
       t,
@@ -356,7 +355,7 @@ export const popupView = (t: Theme, shown: PopupShown): Element =>
       h_flex()
         .items_center()
         .justify_between()
-        .child(div().text_size(POPUP_TITLE).child("Welcome to Vibest"))
+        .child(div().text_size(TITLE).font_semibold().child("Welcome to Vibest"))
         .child(iconButton(t, "popup-close", "x", "Close", shown.dismiss)),
     )
     .child(div().text_color(t.muted).child("Run projects, not sessions."))

@@ -18,15 +18,16 @@
   ],
   "frames": {
     "0.4": [
+      "first(.elements[] | select(.key == \"attention-detail-column\") | .rect[2]) >= 215",
       "first(.elements[] | select(.key == \"attention-list-column\") | .rect[1]) as $list | first(.elements[] | select(.key == \"attention-detail-column\") | .rect[1]) as $detail | ($list - $detail | fabs) < 0.5"
     ],
     "1.1": [
-      "(first(.elements[] | select(.key == \"attention-list-column\") | .rect[2]) - 240 | fabs) < 1",
+      "(first(.elements[] | select(.key == \"attention-list-column\") | .rect[2]) - 222 | fabs) < 1",
       "first(.elements[] | select(.key == \"attention-list-column\") | .rect[1]) as $list | first(.elements[] | select(.key == \"attention-detail-column\") | .rect[1]) as $detail | ($list - $detail | fabs) < 0.5"
     ]
   },
   "expect": [
-    "(first(.elements[] | select(.key == \"attention-list-column\") | .rect[2]) - 240 | fabs) < 1",
+    "(first(.elements[] | select(.key == \"attention-list-column\") | .rect[2]) - 222 | fabs) < 1",
     "first(.elements[] | select(.key == \"attention-list-column\") | .rect[1]) as $list | first(.elements[] | select(.key == \"attention-detail-column\") | .rect[1]) as $detail | ($list - $detail | fabs) < 0.5"
   ]
 }

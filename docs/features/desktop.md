@@ -59,11 +59,13 @@ then every three seconds.
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
 that needs a login offers the command. The list of its sessions and terminals is in sight until a press on the project
-folds it; another press unfolds it, and the window goes on showing what it showed. A project with one of them is a single
-line and opens that one; when a second comes, both are in sight. An unfolded project under the pointer shows a card with
-its machines, folders and agents, a folded one its list. The card stays while the pointer only crosses other rows, and
-gives way to that of the row where it rests. Pressing a project or a pull request’s Changes dismisses its card until the
-pointer leaves and comes back.
+folds it; another press unfolds it, and the window goes on showing what it showed. A project with only one entry in its
+list — a session, a terminal, or a joined row — is a single line and opens it as it was left; when a second comes, or
+its panels are separated, the project opens as a group with all of them in sight. Resting the pointer on that line shows
+the card of its session or joined panels above the project's buttons; an unfolded project shows a card with its machines,
+folders and agents, a folded one its list. The card stays while the pointer only crosses other rows, and gives way to
+that of the row where it rests. Pressing a project or a pull request’s Changes dismisses its card until the pointer
+leaves and comes back.
 
 While the sidebar is hidden, rest the pointer at the left edge of the window and it floats in over the page, which keeps
 its size. A pointer that is there when Cmd+B hides the sidebar has to leave the edge once first. It goes a moment after
@@ -75,8 +77,8 @@ back at the edge it comes again. With “Reduce motion” it is simply there.
 Pin in the menu of a row takes it out of its project and puts it last under Pinned, above Projects; Unpin puts it back
 where it was. Pinned rows change places by a drag among themselves or by Move row up and Move row down, and go onto a
 panel as any other row does. A row of several panels is pinned as a whole, by the row that the others were put beside:
-after Separate that one stays pinned, and each of the others is again where it was, pinned or not. A project with one
-session moves up whole, and one whose rows are all pinned stays as a line. The card of a pinned row names its project.
+after Separate that one stays pinned, and each of the others is again where it was, pinned or not. A project with only one
+entry moves up whole, and one whose rows are all pinned stays as a line. The card of a pinned row names its project.
 Pinned takes at most 45 % of the sidebar's height and then scrolls by itself; without a pinned row it has no heading. A
 pin stays after a restart, when its session ends or is handed off, and when a terminal becomes a session. It goes when
 the row is unpinned, put away, archived or closed. Next session goes through the pinned rows first. The preview of a row
@@ -160,9 +162,9 @@ it does not fit, or would change nothing, the window says "Can't drop here".
 - **A joined row** moves whole, with the proportions of its panels.
 - **A pinned row** changes its place among the pinned rows at the upper and lower nine points of another one. Everywhere
   else on a row, and between a pinned row and one that is not, a drop puts the two side by side.
-- **A project.** With one session it is that session, as what is dragged and as what is dropped on; its outer nine points
-  change the order of the projects. The header of a project with several rows changes that order in the sidebar, and in the
-  middle brings its last used row that stands alone.
+- **A project.** With only one entry — a session, a terminal, or a joined row — it is that entry, as what is dragged and
+  as what is dropped on; its outer nine points change the order of the projects. The header of a project with several rows
+  changes that order in the sidebar, and in the middle brings its last used row that stands alone.
 - **A panel**, by the name above it, moves alone: to a side of another panel, into its centre to change places, or out of
   the middle to take it out.
 
@@ -200,7 +202,7 @@ question of the agent itself stands there first.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. A picture in it is there whole, and a click shows it over the window. Its button and Escape stop the agent;
-what you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
+while you write a message, Stop stays on the Working line. What you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
 yet stands over the field: it is sent now, or taken back into the field with its files, as is one that was not delivered.
 The last three stand there; older ones and what agents and Vibest sent are one quiet line above them, "18 messages
 waiting", which opens. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build

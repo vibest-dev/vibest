@@ -8,7 +8,7 @@ use vibest_api::types::IssueInfo;
 use crate::content_search::Hit;
 use crate::pulls::PullState;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PanelTab {
     Overview,
@@ -199,6 +199,19 @@ impl PanelFile {
     /// Whether `path` is one of a folder that somebody works in, and no document of a project and no page of something else.
     pub fn is_on_disk(&self) -> bool {
         self.project.is_none() && self.pull.is_none() && self.issue.is_none() && self.workflow.is_none()
+    }
+
+    /// The list page that shows this item beside its list; None for disk files and workflow runs.
+    pub fn list_tab(&self) -> Option<PanelTab> {
+        if self.issue.is_some() {
+            Some(PanelTab::Issues)
+        } else if self.pull.is_some() {
+            Some(PanelTab::Prs)
+        } else if self.project.is_some() {
+            Some(PanelTab::Library)
+        } else {
+            None
+        }
     }
 }
 

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, row, text};
-use rune_kit::{Kit, SegmentedControl, TextInput, Tree, TreeItem, TreeModel, TreeSelectCause, TreeStyle};
+use rune_kit::{Kit, SegmentedControl, TextInput, TreeItem, TreeModel, TreeSelectCause};
 use vibest_client::files_page::{FilesPage, no_folder};
 use vibest_client::folder::{Folder, PER_FOLDER};
 use vibest_client::store::STORE;
@@ -18,12 +18,13 @@ use vibest_state::panel_tabs::FileMark;
 use vibest_ui::changed::{status_color, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, file_words, icon_button, list_row, ringed, segmented};
+use vibest_ui::parts::{file_glyph, file_words, icon_button, list_row, segmented};
 use vibest_ui::style::{
-    BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
-    LIST_ROW_ROUNDED, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS,
+    BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_TOOLBAR,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::tree;
 
 use crate::menu::MenuOf;
 use crate::{PAGE, PageId, Pages, PanelTab, contents, note, unread, with_page};
@@ -279,12 +280,12 @@ fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
 
 fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -> El {
     let title = match tree.searching {
-        false => row()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .pl(LIST_ROW_PADDING)
-            .child(text("workspace").font(TEXT_XS).color(p.muted_foreground).truncate()),
+        false => row().grow(1.0).shrink().min_w(0.0).pl(LIST_ROW_PADDING).child(
+            text("workspace")
+                .font(TEXT_XS_MEDIUM)
+                .color(p.muted_foreground)
+                .truncate(),
+        ),
         true => {
             let close =
                 icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));
@@ -343,26 +344,15 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
 }
 
 fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
-    let mut style = TreeStyle::from_kit(k)
-        .hover(p.accent)
-        .gap(INLINE_GAP)
-        .radius(LIST_ROW_ROUNDED)
-        .chevron_only_folders(true)
-        .label(TEXT_SM, p.foreground, p.foreground);
-    style.row_height = LIST_ROW_HEIGHT;
-    style.indent = SPACING_4;
-    style.padding = LIST_ROW_PADDING;
-    style.guides = false;
-    style.selected = p.selected;
     let (row_p, mark_p) = (p.clone(), p.clone());
-    let tree = Tree::new(
+    let tree = tree::outline(
+        "Files",
         move |app: &App| &app[&PAGE][id].tree.model,
         move |app: &mut App| &mut app[&PAGE][id].tree.model,
         |entry: &Entry| entry.name.as_str(),
+        k,
+        p,
     )
-    .name("Files")
-    .style(style)
-    .scroll_bar(true)
     .row(move |entry, row| {
         let p = &row_p;
         let item = TreeItem::new(entry.name.clone());
@@ -383,14 +373,11 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
             None => drawn,
         };
         // The keyboard stays on the tree: the row it is on has the ring, not the tree.
-        let drawn = match row.cursor {
-            true => ringed(drawn, &mark_p),
-            false => drawn,
-        };
+        let drawn = tree::cursor_ring(row, drawn, &mark_p);
         match row.expanded {
             Some(_) => drawn,
             None => {
-                let left = LIST_ROW_PADDING + row.depth as f32 * SPACING_4;
+                let left = tree::indent_left(row.depth);
                 let glyph = file_glyph(&entry.name, &mark_p).h(LIST_ROW_HEIGHT);
                 drawn.child(glyph.pin(Some(left), Some(0.0), None, None).a11y_hidden())
             }

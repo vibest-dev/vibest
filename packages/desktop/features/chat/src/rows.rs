@@ -87,8 +87,9 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let cards = steps.clone().filter_map(|step| step.card.as_ref());
     let answers: Vec<String> = cards.filter_map(Card::answer).collect();
     let steps = steps.count();
+    let open_question = (turn.outcome == Outcome::Asked && after_steps > 0).then(|| after_steps - 1);
     let folds = |at: usize| match &items[at] {
-        Item::Step(step) => !step.is_own,
+        Item::Step(step) => !step.is_own && Some(at) != open_question,
         Item::Reasoning { .. } => true,
         Item::Text { .. } => at < answer_from,
         // The last picture belongs to the answer: it was made for it, or shows how things are now.
@@ -101,7 +102,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     // Said once: in the line the turn folds into, or at its end when it has no steps.
     // The time alone is not called work, as the agent may have waited for the person.
     let word = match turn.outcome {
-        Outcome::Done | Outcome::Continued => None,
+        Outcome::Done | Outcome::Continued | Outcome::Asked => None,
         Outcome::Failed => Some("Failed"),
         Outcome::Stopped => Some("Stopped"),
     };
@@ -110,10 +111,11 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         (Some(word), None) => Some(word.into()),
         (None, took) => took,
     };
-    let mut worked = took.filter(|_| steps > 0).map(|_| {
+    let folded_steps = steps - usize::from(open_question.is_some());
+    let mut worked = took.filter(|_| folded_steps > 0).map(|_| {
         // What the person decided says more than how many steps there were.
         let what = match answers.is_empty() {
-            true => count(steps, "step", "steps"),
+            true => count(folded_steps, "step", "steps"),
             false => answers.join(", "),
         };
         let title = match &went {
@@ -712,5 +714,44 @@ mod tests {
         let rows = |works| turn_rows(&of(&messages, works)[0], |_| false);
         assert_eq!(keys(&rows(false)), ["a", "a/worked"]);
         assert_eq!(keys(&rows(true)), ["a", "s"]);
+    }
+
+    #[test]
+    fn an_interrupted_turn_ending_in_an_open_question_shows_as_a_plain_question() {
+        let mut ask = tool("call_14", "other", "Question", "output-error");
+        ask["toolName"] = json!("AskQuestion");
+        ask["input"] = json!({
+            "questions": [{
+                "id": "day",
+                "prompt": "Where should the delivery day show?",
+                "options": [{ "id": "o1", "label": "In the cart" }, { "id": "o2", "label": "At the checkout" }]
+            }]
+        });
+        let q_meta = json!({ "harness": "grok", "time": 1_000, "executionId": 1 });
+        let lone = read(&[
+            json!({ "id": "u1", "role": "user", "metadata": q_meta, "parts": [{ "type": "text", "text": "Ask me" }] }),
+            json!({ "id": "a1", "role": "assistant", "metadata": q_meta, "parts": [ask.clone()] }),
+            end(3_000, "interrupted"),
+        ]);
+        assert_eq!(lone[0].outcome, Outcome::Asked);
+        let lone_rows = turn_rows(&lone[0], |_| false);
+        assert_eq!(keys(&lone_rows), ["u1", "call_14"]);
+        assert!(matches!(&lone_rows[1].line, Line::Item(Item::Step(step)) if step.state == StepState::Asked));
+
+        let with_earlier = read(&[
+            json!({ "id": "u1", "role": "user", "metadata": q_meta, "parts": [{ "type": "text", "text": "Ask me" }] }),
+            json!({
+                "id": "a1",
+                "role": "assistant",
+                "metadata": q_meta,
+                "parts": [tool("call_13", "read", "cart.ts", "output-available"), ask]
+            }),
+            end(3_000, "interrupted"),
+        ]);
+        assert_eq!(with_earlier[0].outcome, Outcome::Asked);
+        let earlier_rows = turn_rows(&with_earlier[0], |_| false);
+        assert_eq!(keys(&earlier_rows), ["u1", "turn-1/worked", "call_14"]);
+        assert_eq!(earlier_rows[1].line, Line::Worked("3s · 1 step".into()));
+        assert!(matches!(&earlier_rows[2].line, Line::Item(Item::Step(step)) if step.state == StepState::Asked));
     }
 }

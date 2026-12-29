@@ -7,20 +7,20 @@ import { h_flex, Scrollbar, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { checking, window } from "herdr"
 
-import { actionPill } from "../../shared/card.ts"
-import { button } from "../../shared/controls.ts"
-import { harnessVisual } from "../../shared/harness-visual.ts"
-import { type HubView, readRequests } from "../../shared/hub-data.ts"
-import { openSessionOrStart } from "../../shared/session-ui.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
-import { type SessionAnswer, sessionRequests } from "../../shared/vibest-source.ts"
 import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
+import { actionPill } from "./card.ts"
+import { button } from "./controls.ts"
+import { harnessVisual } from "./harness-visual.ts"
+import { type HubView, readRequests } from "./hub-data.ts"
 import type { Inputs } from "./inputs.ts"
 import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
+import { openSessionOrStart } from "./session-ui.ts"
+import { BODY, BODY_LINE, META, META_LINE, TITLE } from "./text-size.ts"
+import type { Theme } from "./theme-colors.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "./tokens.ts"
+import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
 
 export const NOTIFICATION_SPACE = 96
 
@@ -116,45 +116,41 @@ export const scrolledDetail = (id: string, content: Element): Element =>
     .child(v_flex().id(id).size_full().overflow_y_scroll().child(content))
     .child(Scrollbar.vertical(id).mode("always").absolute().inset_0())
 
-export const agentDetail = (
-  t: Theme,
-  group: ProjectGroup | null,
-  item: AgentQuestion,
-  draft: QuestionAnswer | undefined,
-  isClosed: boolean,
-  status: Read["status"],
-  isBeside: boolean,
-  bodies: ShownBodies,
-  inputs: Inputs,
-  answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
-): Element => {
-  const { agent, summary, facts, updatedAt } = item
+export interface AgentBodyOptions {
+  readonly group: ProjectGroup | null
+  readonly item: AgentQuestion
+  readonly draft: QuestionAnswer | undefined
+  readonly isClosed: boolean
+  readonly status: Read["status"]
+  readonly isBeside: boolean
+  readonly inline: boolean
+  readonly bodies: ShownBodies
+  readonly inputs: Inputs
+  answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void
+}
+
+export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
+  const { group, item, draft, isClosed, status, isBeside, inline, bodies, inputs, answer } = options
+  const { agent, facts } = item
   const { session } = agent
   const key = askKey(item)
   const request = draft?.request
   const form = request && "fields" in request ? request : null
-  const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
   const more = form ? form.description : item.more
   const closed = isClosed || draft?.status === "closed"
   const disabled = closed || status !== "ready" || draft?.status !== "open"
-  const text = (value: string | Element) => div().text_size(BODY).text_color(t.foreground).child(value)
-  const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
 
-  const who = [session.title, subagent, harnessVisual(session.harness, []).label, ago(updatedAt, Date.now())].filter(
-    Boolean,
-  )
+  const text = (value: string | Element) =>
+    div().whitespace_normal().text_size(BODY).line_height(BODY_LINE).text_color(t.foreground).child(value)
 
-  const content = v_flex()
+  const quiet = (value: string | Element) => div().whitespace_normal().text_size(BODY).text_color(t.muted).child(value)
+
+  const explain = (value: string | Element) =>
+    div().whitespace_normal().text_size(META).line_height(META_LINE).text_color(t.muted).child(value)
+
+  const fieldsCol = v_flex()
     .flex_none()
-    .gap(SECTION_GAP * 2)
-    .child(small(who.join(" · ")))
-    .child(
-      div()
-        .text_size(SECTION)
-        .font_semibold()
-        .text_color(t.foreground)
-        .child(plain("attention-title-" + key, form?.title ?? summary)),
-    )
+    .gap(SECTION_GAP)
     .when(!!more, (el) =>
       el.child(
         div()
@@ -163,7 +159,7 @@ export const agentDetail = (
           .child(markdown(t, bodies, key, "attention-asked-" + key, more!)),
       ),
     )
-    .children(facts.map((fact, i) => text(plain(`attention-fact-${key}-${i}`, fact))))
+    .children(facts.map((fact, i) => explain(plain(`attention-fact-${key}-${i}`, fact))))
 
   const dock = v_flex().flex_none().gap(INLINE_GAP)
   const actions = h_flex().flex_wrap().gap(INLINE_GAP).items_center()
@@ -177,9 +173,13 @@ export const agentDetail = (
       const id = `${key}-${field.key}`
       const section = v_flex().gap(INLINE_GAP)
 
-      if (field.title) section.child(small(plain(`${id}-title`, field.title)))
+      if (field.title) {
+        const heading = plain(`${id}-title`, field.title)
 
-      if (field.description) section.child(text(plain(`${id}-description`, field.description)))
+        section.child(field.description ? explain(heading).font_medium() : text(heading).font_medium())
+      }
+
+      if (field.description) section.child(text(plain(`${id}-description`, field.description)).font_medium())
 
       for (const [i, option] of (field.options ?? []).entries()) {
         const on = draft.choices.get(field.key)?.includes(option.value) ?? false
@@ -189,7 +189,7 @@ export const agentDetail = (
             .role(single ? "radio_button" : "check_box")
             .checked(on)
             .disabled(disabled)
-            .items_center()
+            .items_start()
             .gap(INLINE_GAP)
             .when(!disabled, (el) =>
               el.cursor_pointer().on_click((_, cx) => {
@@ -197,13 +197,14 @@ export const agentDetail = (
                 cx.notify()
               }),
             )
-            .child(mark(t, single, on))
+            .child(mark(t, single, on).mt(2))
             .child(
               v_flex()
                 .flex_1()
                 .min_w(0)
+                .gap(2)
                 .child(text(option.label))
-                .when(!!option.description, (el) => el.child(small(option.description!))),
+                .when(!!option.description, (el) => el.child(explain(option.description!))),
             ),
         )
       }
@@ -237,20 +238,22 @@ export const agentDetail = (
         }
       }
 
-      content.child(section)
+      fieldsCol.child(section)
     }
 
-    if (closed) dock.child(small("Closed elsewhere. Your answer was not sent.").text_color(t.blocked))
+    if (closed) dock.child(quiet("Closed elsewhere. Your answer was not sent.").text_color(t.blocked))
     else {
-      if (draft.error) dock.child(small(plain(`${key}-error`, draft.error)).text_color(t.blocked))
+      if (draft.error) dock.child(quiet(plain(`${key}-error`, draft.error)).text_color(t.blocked))
 
       const plan = draft.planButtons
 
       if (plan) {
-        for (const { value, label, answer } of plan)
-          actions.child(actionPill(t, `${key}-${value}`, label, label, false, disabled, (cx) => send({ answer }, cx)))
+        for (const { value, label, answer: replyAnswer } of plan)
+          actions.child(
+            actionPill(t, `${key}-${value}`, label, label, false, disabled, (cx) => send({ answer: replyAnswer }, cx)),
+          )
       } else if (form) {
-        if (missing) dock.child(small("Complete the required fields to answer."))
+        if (missing) dock.child(quiet("Complete the required fields to answer."))
         actions.child(
           actionPill(
             t,
@@ -277,7 +280,8 @@ export const agentDetail = (
                 .border(1)
                 .border_color(t.border)
                 .bg(t.background)
-                .text_size(META)
+                .text_size(BODY)
+                .font_medium()
                 .text_color(disabled ? t.dim : t.foreground)
                 .when(!disabled, (el) =>
                   el
@@ -291,15 +295,15 @@ export const agentDetail = (
         }
       }
     }
-  } else if (status === "ready") dock.child(small(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
+  } else if (status === "ready") dock.child(quiet(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
 
   if (status === "failed")
     dock.child(
-      small(plain(`${key}-unread`, "Cannot read this request now. Reopen it to try again.")).text_color(t.blocked),
+      quiet(plain(`${key}-unread`, "Cannot read this request now. Reopen it to try again.")).text_color(t.blocked),
     )
-  else if (status === "loading") dock.child(small("Reading the request…"))
+  else if (status === "loading") dock.child(quiet("Reading the request…"))
 
-  if (!isBeside)
+  if (!isBeside && (!inline || !draft))
     actions.child(
       actionPill(
         t,
@@ -312,7 +316,66 @@ export const agentDetail = (
       ),
     )
 
+  return { fieldsCol, dock: dock.child(actions), form }
+}
+
+export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
+  const { fieldsCol, dock } = agentBodyParts(t, { ...options, inline: true })
+
+  return v_flex().w_full().gap(SECTION_GAP).child(fieldsCol).child(dock)
+}
+
+export const agentDetail = (
+  t: Theme,
+  group: ProjectGroup | null,
+  item: AgentQuestion,
+  draft: QuestionAnswer | undefined,
+  isClosed: boolean,
+  status: Read["status"],
+  isBeside: boolean,
+  bodies: ShownBodies,
+  inputs: Inputs,
+  answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
+): Element => {
+  const { agent, summary, updatedAt } = item
+  const { session } = agent
+  const key = askKey(item)
+  const request = draft?.request
+  const form = request && "fields" in request ? request : null
+  const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
+  const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
+
+  const who = [session.title, subagent, harnessVisual(session.harness, []).label, ago(updatedAt, Date.now())].filter(
+    Boolean,
+  )
+
+  const { fieldsCol, dock } = agentBodyParts(t, {
+    group,
+    item,
+    draft,
+    isClosed,
+    status,
+    isBeside,
+    inline: false,
+    bodies,
+    inputs,
+    answer,
+  })
+
+  const content = v_flex()
+    .flex_none()
+    .gap(SECTION_GAP * 2)
+    .child(small(who.join(" · ")))
+    .child(
+      div()
+        .text_size(TITLE)
+        .font_semibold()
+        .text_color(t.foreground)
+        .child(plain("attention-title-" + key, form?.title ?? summary)),
+    )
+    .child(fieldsCol)
+
   return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
     .p(CARD_INSET_X * 2)
-    .child(scrolledDetail("attention-detail-" + key, content.child(dock.child(actions)).pb(NOTIFICATION_SPACE)))
+    .child(scrolledDetail("attention-detail-" + key, content.child(dock).pb(NOTIFICATION_SPACE)))
 }

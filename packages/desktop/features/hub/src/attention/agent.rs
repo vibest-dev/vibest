@@ -9,7 +9,7 @@ use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::style::{INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD};
+use vibest_ui::style::{INPUT_PADDING, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use super::item::{answer_bar, answer_key, asked_by, open_button, open_link};
@@ -73,10 +73,10 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
         None => (asked.facts, asked.why, asked.more),
     };
     let more = more.map(|more| prose(app, &format!("attention-asked-{id}"), &more, k));
-    let why = why.map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate().w_full());
+    let why = why.map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate().w_full());
     // What would run, and right under it why and what else a yes allows.
     let facts = facts.into_iter();
-    let facts = facts.map(|fact| text(fact).font(TEXT_SM).color(p.muted_foreground).wrap().w_full());
+    let facts = facts.map(|fact| text(fact).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
     let more = [more, why].into_iter().flatten().chain(facts).collect::<Vec<_>>();
     let more = (!more.is_empty()).then(|| col().w_full().gap(TEXT_GAP).children(more));
     let lost = known.and_then(|known| known.lost.as_deref()).map(|lost| {
@@ -96,7 +96,7 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
         (false, true) => open_link(&app[&STORE], session, open_key, &p),
         _ => open_button(&app[&STORE], session).map(|open| {
             let open = match is_below && !inline {
-                true => open.control_size(ControlSize::Regular),
+                true => open.control_size(ControlSize::Large),
                 false => open,
             };
             open.build(k).key(open_key)
@@ -148,7 +148,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
         .gap(TEXT_GAP)
         .child(
             text(parts.line)
-                .font(TEXT_XL_SEMIBOLD)
+                .font(TEXT_BASE_SEMIBOLD)
                 .color(p.foreground)
                 .wrap()
                 .w_full(),

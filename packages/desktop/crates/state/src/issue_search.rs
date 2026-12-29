@@ -122,8 +122,8 @@ impl IssueSearch {
     }
 
     /// Folds or opens a group: of a narrowed list for as long as that lasts, else for the project.
-    pub fn toggle(&mut self, status: IssueStatus, panel: &mut PanelState) {
-        let filter = self.filter(self.columns, panel);
+    pub fn toggle(&mut self, columns: usize, status: IssueStatus, panel: &mut PanelState) {
+        let filter = self.filter(columns, panel);
         let key = filter.key(status);
         if filter.is_narrowed() {
             if !self.flipped.remove(&key) {

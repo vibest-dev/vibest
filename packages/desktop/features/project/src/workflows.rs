@@ -143,7 +143,7 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
             .focusable(true)
             .child(
                 text(format!("Show {hidden} more"))
-                    .font(TEXT_XS)
+                    .font(TEXT_SM)
                     .color(p.muted_foreground),
             )
             .on_press(move |app: &mut App| toggle(app, &key))

@@ -61,16 +61,24 @@ describe("questions answered by a message", () => {
             required: true,
             type: is_multi_select ? "multiselect" : "string",
             options: options.map((label) => ({ value: label, label })),
+            custom: true,
           })),
         )
         assert.isNull(cancelled(undefined))
 
-        if (asked.length === 1) assert.strictEqual(answer({ q0: "Large" }), "Large")
-        else
+        if (asked.length === 1) {
+          assert.strictEqual(answer({ q0: "Large" }), "Large")
+          assert.strictEqual(answer({ q0: "Medium, thin crust" }), "Medium, thin crust")
+        } else {
           assert.strictEqual(
             answer({ q0: "Large", q1: ["Cheese", "Peppers"] }),
             "Size: Large. Toppings: Cheese, Peppers.",
           )
+          assert.strictEqual(
+            answer({ q0: "Medium", q1: ["Cheese", "Extra basil"] }),
+            "Size: Medium. Toppings: Cheese, Extra basil.",
+          )
+        }
       }
     })
   }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Cx, El, Tx, col, row, text};
-use rune_kit::{Button, Kit, KitCx as _};
+use rune_kit::{Button, ControlSize, Kit, KitCx as _};
 use vibest_api::types::{HarnessModelPage, SessionHandoffInput, UsagePage};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
@@ -228,6 +228,7 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
 
 fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &Kit) -> El {
     let button = Button::new(harness_label(id))
+        .control_size(ControlSize::Large)
         .leading(tile(row_of(id), SIZE_ICON, None, k))
         .skin_with(faded)
         .disabled(why.is_some())

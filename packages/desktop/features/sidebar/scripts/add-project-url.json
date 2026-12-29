@@ -1,0 +1,60 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project/suggestion": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/fs/directory": {
+      "data": [{ "name": "code", "repository": false }],
+      "cursor": {},
+      "directory": "/home/mira",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2F": {
+      "data": [{ "name": "work", "repository": false }],
+      "cursor": {},
+      "directory": "/",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork": {
+      "data": [{ "name": "cards", "repository": true }],
+      "cursor": {},
+      "directory": "/work",
+      "userHome": "/home/mira"
+    },
+    "POST /api/project/clone": "event: effect/http-api/stream/failure\ndata: [{\"_tag\":\"Fail\",\"error\":{\"_tag\":\"ProjectCloneFailed\",\"message\":\"git clone git@git.example.com:mira/tern.git: fatal: repository not found\"}}]\n\n"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "add-project"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "folder-chooser-clone-url"
+    },
+    {
+      "t": 1.1,
+      "type": "type",
+      "text": "git@git.example.com:mira/tern.git"
+    },
+    {
+      "t": 3.0,
+      "type": "tap",
+      "key": "folder-chooser-go"
+    }
+  ],
+  "frames": {
+    "2.7": [
+      "any(.elements[]; .key == \"chooser-row-c:/work/tern\" and .itemSelected)",
+      "any(.elements[]; .key == \"folder-chooser-go\" and ((.label // \"\") | contains(\"Clone tern\")))"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"folder-chooser-input\")",
+    "any(.elements[]; (.text // \"\") | contains(\"fatal: repository not found\"))"
+  ]
+}

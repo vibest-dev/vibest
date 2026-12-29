@@ -29,9 +29,7 @@ use vibest_ui::messages::{self, failed};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{self, icon_button, pill};
 use vibest_ui::prose::selectable;
-use vibest_ui::style::{
-    BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
-};
+use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
@@ -190,6 +188,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let diff = diff::view(app, &k, &p).key("changes-diff");
         let list = has_list(app).then(|| list::view(changes, rows, false, &k));
         beside(
+            cx,
             Side::Right,
             diff,
             list,
@@ -211,7 +210,7 @@ fn header(app: &App, k: &Kit, p: &Palette) -> El {
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh changes", false)
         .on_press(|app: &mut App| with_page(app, ChangesPage::refresh));
     let toggle = changes.page.shown().map(|_| {
-        list_button(has_list(app))
+        list_button(has_list(app), "files")
             .on_press(|app: &mut App| {
                 app[&STORE].change_panel(|panel| panel.changes_list_hidden = !panel.changes_list_hidden);
             })
@@ -265,7 +264,7 @@ fn stale(app: &App, p: &Palette) -> Option<El> {
     let page = &app[&CHANGES].page;
     let problem = page.problem().filter(|_| page.read().is_some())?;
     let words = format!("These changes may be out of date. {}", problem.trim());
-    let words = text(words).font(TEXT_XS).color(unread_tone(app, p));
+    let words = text(words).font(TEXT_SM).color(unread_tone(app, p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
     Some(line.key("changes-stale").child(selectable(words.wrap().w_full())))
 }

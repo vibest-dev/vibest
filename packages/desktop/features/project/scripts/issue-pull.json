@@ -100,7 +100,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-file-:https://github.com/acme/vibest/pull/31\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-prs\" and .itemSelected)",
+    "all(.elements[]; .key != \"tab-file-:https://github.com/acme/vibest/pull/31\")",
     "any(.elements[]; (.text // \"\") | contains(\"it counts them now\"))"
   ]
 }

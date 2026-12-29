@@ -2,15 +2,14 @@ import { type PanelFile, sameFile } from "./panel-file.ts"
 
 export type InspectorTab = "overview" | "agents" | "issues" | "notes" | "library"
 
-export type PanelTab = InspectorTab | "attention" | "files" | "changes" | "prs"
+export type PanelTab = InspectorTab | "files" | "changes" | "prs"
 
 export const PINNED_TAB: PanelTab = "overview"
 
-export const isPinnedTab = (tab: PanelTab): boolean => tab === PINNED_TAB || tab === "attention"
+export const isPinnedTab = (tab: PanelTab): boolean => tab === PINNED_TAB
 
 export const ALL_TABS: readonly PanelTab[] = [
   "overview",
-  "attention",
   "agents",
   "issues",
   "notes",
@@ -22,7 +21,6 @@ export const ALL_TABS: readonly PanelTab[] = [
 
 export const PANEL_LABELS = {
   overview: "Overview",
-  attention: "Attention",
   agents: "Agents",
   issues: "Issues",
   notes: "Notes",

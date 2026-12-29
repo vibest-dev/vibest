@@ -23,8 +23,7 @@ use crate::parts::{
 use crate::split::shade;
 use crate::style::{
     INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_ICON_SM, SPACING_6,
-    TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XL_SEMIBOLD,
-    TEXT_XS, TEXT_XS_MEDIUM,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -70,6 +69,7 @@ pub const STORIES: &[Story] = &[
     ("marks", |app| show(app, marks)),
     ("apps", |app| show(app, app_icons)),
     ("text", |app| show(app, words)),
+    ("markdown", |app| show(app, crate::markdown_story::show_page)),
     ("empty", |app| {
         show(app, |_, cx, _| {
             empty_state(
@@ -153,11 +153,9 @@ fn group(label: &str, k: &Kit, parts: Vec<El>) -> El {
 fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let sizes = [
-        ("Mini", ControlSize::Mini),
-        ("Small", ControlSize::Small),
-        ("Regular", ControlSize::Regular),
-        ("Large", ControlSize::Large),
-        ("Extra large", ControlSize::ExtraLarge),
+        ("Beside text", ControlSize::Regular),
+        ("Alone", ControlSize::Large),
+        ("In a dialog", ControlSize::ExtraLarge),
     ];
     page(vec![
         group(
@@ -447,15 +445,13 @@ fn words(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let styles = [
-        ("Question", TEXT_XL_SEMIBOLD),
+        ("Title", TEXT_BASE_SEMIBOLD),
+        ("Text", TEXT_SM),
+        ("Text medium", TEXT_SM_MEDIUM),
         ("Reading", TEXT_SM_PROSE),
-        ("Title", TEXT_LG_SEMIBOLD),
-        ("Heading", TEXT_BASE_SEMIBOLD),
-        ("Body", TEXT_SM),
-        ("Body medium", TEXT_SM_MEDIUM),
-        ("Small", TEXT_XS),
-        ("Small medium", TEXT_XS_MEDIUM),
         ("let code = 0;", TEXT_SM_MONO),
+        ("Secondary", TEXT_XS),
+        ("Secondary medium", TEXT_XS_MEDIUM),
     ];
     let tones = [
         ("Text", p.foreground),
