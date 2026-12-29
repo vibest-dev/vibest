@@ -9,8 +9,9 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
-    SessionIdle, SessionInboxItem, SessionMessagePage, SessionMessagePart as Part,
-    SessionMessagePartDataVibestNoticeDataKind, VibestUiMessage, VibestUiMessageRole as Role,
+    SessionIdle, SessionInboxItem, SessionInboxItemDelivery, SessionInboxItemSender, SessionMessagePage,
+    SessionMessagePart as Part, SessionMessagePartDataVibestNoticeDataKind, VibestUiMessage,
+    VibestUiMessageRole as Role,
 };
 
 use self::sent::{Sent, Way, file_ref};
@@ -197,6 +198,15 @@ impl Chat {
     /// Whether a message waits, or was sent from here and no page has it yet.
     pub fn has_waiting(&self) -> bool {
         !(self.inbox.is_empty() && self.sent.is_empty())
+    }
+
+    /// Whether a steered message from the person waits to be taken next.
+    pub fn has_waiting_steer(&self) -> bool {
+        self.waiting.iter().any(|item| {
+            matches!(item.sender, SessionInboxItemSender::User(_))
+                && item.delivery == SessionInboxItemDelivery::Steer
+                && item.failed.is_none()
+        })
     }
 
     /// Whether a message from here is only here: vibestd does not have it yet, or did not take it.

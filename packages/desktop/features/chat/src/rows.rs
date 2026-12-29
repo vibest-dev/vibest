@@ -101,7 +101,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     // Said once: in the line the turn folds into, or at its end when it has no steps.
     // The time alone is not called work, as the agent may have waited for the person.
     let word = match turn.outcome {
-        Outcome::Done | Outcome::Continued => None,
+        Outcome::Done | Outcome::Continued | Outcome::Asked => None,
         Outcome::Failed => Some("Failed"),
         Outcome::Stopped => Some("Stopped"),
     };
@@ -110,9 +110,12 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         (Some(word), None) => Some(word.into()),
         (None, took) => took,
     };
-    let mut worked = took.filter(|_| steps > 0).map(|_| {
+    let lone_question =
+        turn.outcome == Outcome::Asked && steps == 1 && (0..items.len()).filter(|at| folds(*at)).count() == 1;
+    let mut worked = took.filter(|_| steps > 0 && !lone_question).map(|_| {
         // What the person decided says more than how many steps there were.
         let what = match answers.is_empty() {
+            true if turn.outcome == Outcome::Asked => "Question".into(),
             true => count(steps, "step", "steps"),
             false => answers.join(", "),
         };
@@ -315,7 +318,7 @@ mod tests {
 
     fn of(messages: &[Value], works: bool) -> Vec<Turn> {
         let messages: Vec<VibestUiMessage> = serde_json::from_value(json!(messages)).unwrap();
-        turns(&messages, works)
+        turns(&messages, works, false)
     }
 
     fn read(messages: &[Value]) -> Vec<Turn> {
@@ -712,5 +715,59 @@ mod tests {
         let rows = |works| turn_rows(&of(&messages, works)[0], |_| false);
         assert_eq!(keys(&rows(false)), ["a", "a/worked"]);
         assert_eq!(keys(&rows(true)), ["a", "s"]);
+    }
+
+    #[test]
+    fn a_question_answered_by_a_following_message_shows_as_a_plain_question_while_a_cancelled_one_stays_stopped() {
+        let mut ask = tool("call_14", "other", "Question", "output-error");
+        ask["toolName"] = json!("AskQuestion");
+        ask["input"] = json!({
+            "questions": [{
+                "id": "day",
+                "prompt": "Where should the delivery day show?",
+                "options": [{ "id": "o1", "label": "In the cart" }, { "id": "o2", "label": "At the checkout" }]
+            }]
+        });
+        let q_meta = json!({ "harness": "grok", "time": 1_000, "executionId": 1 });
+        let asked = [
+            json!({ "id": "u1", "role": "user", "metadata": q_meta, "parts": [{ "type": "text", "text": "Ask me" }] }),
+            json!({ "id": "a1", "role": "assistant", "metadata": q_meta, "parts": [ask] }),
+            end(3_000, "interrupted"),
+        ];
+
+        let cancelled = read(&asked);
+        assert_eq!(cancelled[0].outcome, Outcome::Stopped);
+        let cancelled_rows = turn_rows(&cancelled[0], |_| true);
+        assert_eq!(cancelled_rows[1].line, Line::Worked("Stopped after 3s · 1 step".into()));
+        assert!(matches!(&cancelled_rows[2].line, Line::Item(Item::Step(step)) if step.state == StepState::Stopped));
+
+        let waiting: Vec<VibestUiMessage> = serde_json::from_value(json!(asked)).unwrap();
+        assert_eq!(turns(&waiting, true, true)[0].outcome, Outcome::Asked);
+
+        let reply = |at: i64, text: &str| {
+            let meta = json!({
+                "harness": "grok",
+                "time": at,
+                "executionId": 2,
+                "delivered": [{ "messageId": 7, "text": text }]
+            });
+            let mut both = asked.to_vec();
+            both.push(
+                json!({ "id": "u2", "role": "user", "metadata": meta, "parts": [{ "type": "text", "text": text }] }),
+            );
+            read(&both)
+        };
+
+        let chosen = reply(60_000, "In the cart");
+        assert_eq!(chosen[0].outcome, Outcome::Asked);
+        let chosen_rows = turn_rows(&chosen[0], |_| false);
+        assert_eq!(keys(&chosen_rows), ["u1", "call_14"]);
+        assert!(matches!(&chosen_rows[1].line, Line::Item(Item::Step(step)) if step.state == StepState::Answered));
+
+        let custom = reply(3_500, "On the receipt too.");
+        assert_eq!(custom[0].outcome, Outcome::Asked);
+
+        let later = reply(60_000, "Never mind, run the tests.");
+        assert_eq!(later[0].outcome, Outcome::Stopped);
     }
 }
