@@ -132,6 +132,9 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
                     cells.get(column + 1).is_none_or(blank),
                 );
             }
+            if letters == 1 && cell.wide && text.starts_with(is_asian) {
+                style = grown(&text, style, metrics);
+            }
             pinned.push((column, columns, text, style, color));
             line.extend(std::iter::repeat_n(' ', columns));
         }
@@ -302,6 +305,17 @@ fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, wide: bool, nex
     metrics.stand_on(style, metrics.baseline)
 }
 
+/// How much larger than the text a Chinese, Japanese or Korean character is at most. It is as wide as its size, and its
+/// two cells are 1.2 times that.
+const ASIAN_GROWS: f32 = 1.1;
+
+/// Chinese characters larger than the text, and never past their cells.
+pub(crate) fn grown(text: &str, mut style: TextStyle, metrics: &Metrics) -> TextStyle {
+    let room = 2.0 * metrics.cell.0 * text.chars().count() as f32;
+    style.size *= (room / rune::text::advance(text, style)).min(ASIAN_GROWS);
+    metrics.stand_on(style, metrics.baseline)
+}
+
 /// macOS draws its emoji larger than their font up to 24 points, by a quarter up to 16, around the same middle.
 fn emoji(mut style: TextStyle, metrics: &Metrics) -> TextStyle {
     let size = style.size;
@@ -336,7 +350,7 @@ mod tests {
     use crate::metrics::Font;
 
     #[test]
-    fn a_wide_character_keeps_its_size() {
+    fn a_chinese_character_is_larger_than_the_text() {
         let metrics = Metrics::new(&Font::default(), 2.0);
         let wide = |text: &str| Cell {
             text: text.into(),
@@ -344,7 +358,7 @@ mod tests {
             ..Cell::default()
         };
         let row = grid_row(&[wide("中"), Cell::default()], &metrics, false);
-        assert_eq!(row.cells[0].style().size, metrics.style.size);
+        assert_eq!(row.cells[0].style().size, metrics.style.size * ASIAN_GROWS);
     }
 
     #[test]

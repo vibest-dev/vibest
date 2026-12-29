@@ -22,6 +22,7 @@ use vibest_ui::theme::Palette;
 use crate::herdr_core::help;
 use crate::metrics::Metrics;
 use crate::panes::Pane;
+use crate::rows::grown;
 use crate::{TERMINALS, panes};
 
 const WORDS: f32 = 360.0;
@@ -131,7 +132,7 @@ fn line(mut rest: &str, metrics: &Metrics, color: Color) -> El {
         let mut style = metrics.style;
         if wide {
             let letters = words.chars().count() as f32;
-            style.tracking = 0.0;
+            style = grown(words, style.tracking(0.0), metrics);
             style.tracking = 2.0 * metrics.cell.0 - rune::text::advance(words, style) / letters;
         }
         line = line.child(text(words.to_owned()).font(style).color(color).shrink_by(0.0));
