@@ -205,7 +205,7 @@ const openai = async (response, body, step, call) => {
   for (const part of words(step.say ?? "")) {
     if (response.destroyed) return
     line({ content: part })
-    await sleep(step.slow ? 60 : 15)
+    if (!step.fast) await sleep(step.slow ? 60 : 15)
   }
   if (calls) line({ tool_calls: calls })
   line({}, finish, { usage: used })
@@ -310,11 +310,13 @@ http
     noteTools(tools)
     // A request without a shell tool is a side question, such as a title for the conversation.
     const side = !known(tools).some(command)
-    const step = side ? { say: "Work on the shop" } : next(messages)
+    const lastText = text(messages.at(-1))
+    const fastBatch = !side && /\bBatch \d+ packed\b/.test(lastText)
+    const step = side ? { say: "Work on the shop" } : fastBatch ? { say: "ok", fast: true } : next(messages)
     const call = side ? undefined : callOf(step, tools)
     const said = call === undefined && step.say === undefined ? { say: "This program has no way to do that." } : step
-    fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), path: url.pathname, model: body.model, tools: known(tools).map((t) => t.name), last: messages.at(-1)?.role, text: text(messages.at(-1)).slice(-300), step: said, call }) + "\n")
-    await sleep(300)
+    fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), path: url.pathname, model: body.model, tools: known(tools).map((t) => t.name), last: messages.at(-1)?.role, text: lastText.slice(-300), step: said, call }) + "\n")
+    if (!fastBatch) await sleep(300)
     if (body.contents) return gemini(response, said, call, url.pathname.endsWith(":streamGenerateContent"))
     await (url.pathname.endsWith("/messages") ? anthropic : openai)(response, body, said, call)
   })

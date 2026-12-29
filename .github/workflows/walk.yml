@@ -1,7 +1,7 @@
-name: Round 21 · phone startup
+name: Round 29 · phone startup and heavy chat
 on:
   push:
-    branches: ["walk/round-21-speed-phone"]
+    branches: ["walk/round-29-speed-phone"]
 permissions:
   contents: read
   actions: read
@@ -10,9 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    name: Android · ses_d44262437ffe3V7LYVrsmxmAkT
+    name: Android · ses_d3effc62cffeFiHoB9a3vgURMp
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -24,26 +24,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends zsh fonts-noto-core ffmpeg socat lsof
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 52048967406
+          run-id: 52304202035
           github-token: ${{ github.token }}
           name: vibest-linux-x64
           path: kit
       - run: bash walk.sh
       - run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          run-id: 52151892798
-          github-token: ${{ github.token }}
-          name: walk
-          path: previous
-      - name: See the press and the first legible screen, four frames per second
-        run: |
-          mkdir -p walk-out/frames
-          ffmpeg -loglevel error -i previous/walk-out/maestro/*/connected/startRecording/pi-confirm-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/confirm-%02d.jpg
-          ffmpeg -loglevel error -i previous/walk-out/maestro/*/home/startRecording/home-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/open-%02d.jpg
-          ffmpeg -loglevel error -i previous/walk-out/maestro/*/question/startRecording/pi-question-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/ask-%02d.jpg
-          ffmpeg -loglevel error -i previous/walk-out/maestro/*/photo/startRecording/pi-file-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/photo-%02d.jpg
-          find previous/walk-out/maestro -name '*.png' -exec ffmpeg -y -nostdin -loglevel error -i {} -vf scale=405:-2 {}.jpg \;
       - name: Put the station notice in a second project
         run: |
           . "$HOME/.agents-env"
@@ -57,7 +43,7 @@ jobs:
       - id: phone
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 52048967406
+          run-id: 52440211052
           github-token: ${{ github.token }}
           name: android
           path: kit
@@ -77,10 +63,28 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
+            . "$HOME/.agents-env"
             adb shell settings put system show_touches 1
             adb push trial/walk/delivery.md /sdcard/Download/delivery.md
             adb shell content call --uri content://media/ --method scan_volume --arg external_primary
             OUT=$PWD/walk-out APK=kit/vibest.apk STEPS=home MAESTRO_CLI_NO_ANALYTICS=1 node trial/proof.mjs android direct
+            OUT=$PWD/walk-out node trial/seed-heavy.mjs || true
+      - if: always() && steps.phone.outcome != 'skipped'
+        name: Extract 4fps sheets and exact frame timestamps on runner
+        run: |
+          mkdir -p walk-out/sheets
+          for label in home heavy-home long-chat; do
+            vid=$(find walk-out -name "${label}-film.mp4" | head -1)
+            [ -n "$vid" ] || continue
+            ffmpeg -loglevel error -i "$vid" -vf 'fps=4,scale=220:-2,tile=5x4' -q:v 3 "walk-out/sheets/${label}-%02d.jpg" || true
+            ffprobe -v error -select_streams v:0 -show_entries frame=pts_time -of csv=p=0 "$vid" > "walk-out/sheets/${label}-pts.txt" || true
+            mkdir -p "walk-out/sheets/${label}-frames"
+            ffmpeg -hide_banner -i "$vid" -vf "select='eq(n,0)+gt(scene,0.015)',showinfo,scale=270:-2" -vsync vfr -q:v 3 "walk-out/sheets/${label}-frames/f%03d.jpg" 2>&1 | grep -E "pts_time:" > "walk-out/sheets/${label}-scene.txt" || true
+          done
+          find walk-out/maestro walk-out/maestro-heavy -name '*.png' 2>/dev/null | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=405:-2 "walk-out/sheets/${base}.jpg" || true
+          done
       - if: always() && steps.phone.outcome != 'skipped'
         run: timeout 180 bash walk.sh finish
       - if: always()
@@ -88,23 +92,16 @@ jobs:
         with:
           name: walk
           path: |
-            walk-out/frames/
-            previous/walk-out/maestro/**/*.jpg
+            walk-out/sheets/
             walk-out/proof.jsonl
-            walk-out/pictures/direct-no-network.png
-            walk-out/maestro/**/pi-*.png
+            walk-out/heavy-seed.json
             walk-out/maestro/**/home*.png
             walk-out/maestro/**/*.mp4
-            pi-*.mp4
-            pi-*.png
-            home*.png
-            home*.mp4
+            walk-out/maestro-heavy/**/*.png
+            walk-out/maestro-heavy/**/*.mp4
             walk-out/start.txt
-            walk-out/phone/
-            walk-out/*.mp4
             walk-out/final.txt
             walk-out/inputs.txt
             walk-out/sessions.json
-            walk-out/clock.txt
           if-no-files-found: ignore
           retention-days: 7

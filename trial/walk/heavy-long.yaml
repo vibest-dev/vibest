@@ -1,0 +1,20 @@
+appId: dev.vibest.mobile
+---
+- startRecording: heavy-home-film
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: heavy-home
+- stopRecording
+- startRecording: long-chat-film
+- tapOn:
+    text: ".*Lead the station.*|.*Work on the shop.*|.*${LAST_BATCH}.*"
+- extendedWaitUntil:
+    visible: ".*${LAST_BATCH}.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: heavy-long-chat
+- stopRecording
