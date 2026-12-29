@@ -1,7 +1,7 @@
-name: Round 31 · phone bakery walk (Lines 4, 15, 30)
+name: Round 32 · less is more (phone walk)
 on:
   push:
-    branches: ["walk/round-31-phone"]
+    branches: ["walk/round-32-phone"]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    name: Android · ses_d3db6274bffeInmcPe82yCKFLc
+    name: Android less-is-more · ses_d3d115cdbffe7EvahTKgAMCyGB
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -55,32 +55,29 @@ jobs:
           script: |
             adb shell settings put system show_touches 1
             OUT=$PWD/walk-out APK=kit/vibest.apk STEPS=pair MAESTRO_CLI_NO_ANALYTICS=1 node trial/proof.mjs android direct
-            sh -c '. "$HOME/.agents-env"; OUT="$PWD/walk-out" node trial/bakery-walk.mjs'
+            sh -c '. "$HOME/.agents-env"; OUT="$PWD/walk-out" node trial/less-phone-walk.mjs'
       - if: always() && steps.phone.outcome != 'skipped'
         name: Resize screenshots for inspection
         run: |
           mkdir -p walk-out/sheets
-          find walk-out/maestro walk-out/maestro-team walk-out/pictures -name '*.png' 2>/dev/null | while read -r f; do
+          find walk-out/less-pics walk-out/pictures -name '*.png' 2>/dev/null | while read -r f; do
             base=$(basename "$f" .png)
-            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=420:-2 "walk-out/sheets/${base}.jpg" || true
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
           done
       - if: always() && steps.phone.outcome != 'skipped'
         run: timeout 180 bash walk.sh finish
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk
+          name: phone-less
           path: |
             walk-out/sheets/
+            walk-out/phone-ui-texts.json
+            walk-out/phone-ui-texts.txt
+            walk-out/phone-summary.json
             walk-out/proof.jsonl
-            walk-out/bakery-summary.json
             walk-out/start.txt
             walk-out/final.txt
-            walk-out/final-*.json
-            walk-out/inputs.txt
-            walk-out/inputs-start.txt
             walk-out/sessions.json
-            walk-out/poster.png
-            walk-out/maestro-team/**/*.mp4
           if-no-files-found: ignore
           retention-days: 7

@@ -64,5 +64,26 @@ for _ in $(seq 30); do
 done
 sleep 2
 printf "Private: check oven thermostat before Friday.\n" >> notes.txt
+cat > /tmp/form-paper.a2ui <<'EOF'
+<a2ui>
+surface("main")
+$/note = ""
+root = Column([
+  Text("Should we print the weekend flyers on matte cream or gloss white?"),
+  TextField("Optional note", $/note, placeholder="e.g. 200 copies for Saturday", variant="longText"),
+  Row([
+    Button(Text("Matte cream"), action=Event("reply", userMessage=formatString("Matte cream. Note: ${/note}"))),
+    Button(Text("Gloss white"), "primary", action=Event("reply", userMessage=formatString("Gloss white. Note: ${/note}")))
+  ])
+])
+</a2ui>
+EOF
+LEAD_ID="$(cat /tmp/shop-lead)"
+vibest issue create "Print counter flyers" --status in_progress || true
+vibest issue create "Drop legacy API" --status done || true
+vibest attention open "Which paper for weekend flyers?" --issue 1 --ui /tmp/form-paper.a2ui || true
+vibest automation create "Quick ink check" --at "in 3 seconds" --send-to "$LEAD_ID" -- "Check ink level." || true
+vibest automation create "Saturday door sign" --at "in 30 minutes" --send-to "$LEAD_ID" -- "Tape up the door sign." || true
+sleep 5
 jq -r '[.at,.last,.text,(.step|tojson)] | @tsv' "$OUT/model.log" > "$OUT/inputs-start.txt" || true
 timeout 25 script -aqec 'vibest ls; git status -s; git diff --stat' "$OUT/start.txt"
