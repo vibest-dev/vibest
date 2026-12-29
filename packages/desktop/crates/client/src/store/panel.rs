@@ -45,7 +45,7 @@ impl Store {
     pub fn github_for(&self, group: &ProjectGroup) -> Option<GitHub> {
         let member = active_project_member(group, None)?;
         let place = place_in(group, None, None, Some(&launch::place_of(member)))?;
-        (!place.github.is_empty()).then(|| GitHub {
+        (!place.github.is_empty()).then_some(GitHub {
             on: place.place.on,
             root: place.root,
             repositories: place.github,

@@ -191,7 +191,7 @@ fn open_evidence_in_project(
                     .or_default()
                     .push(ev.clone());
             } else {
-                let _ = tx.open_url(url);
+                drop(tx.open_url(url));
             }
         }
         EvidenceKind::Document { path, artifact: true } | EvidenceKind::Picture { path, artifact: true } => {

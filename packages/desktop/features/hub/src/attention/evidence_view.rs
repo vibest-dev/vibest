@@ -13,7 +13,7 @@ use vibest_state::model::{millis, relative_time};
 use vibest_state::panel_tabs::{IssueRef, file_name};
 use vibest_state::pulls::{CheckState, PullDetail, PullState, shown_of};
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::changed::{line_count_words, line_counts, pull_color, pull_icon};
+use vibest_ui::changed::{line_counts, pull_color, pull_icon};
 use vibest_ui::parts::{badge, file_glyph, icon_button, icon_place, issue_badge, list_line, pane_text, segmented};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::style::{
@@ -305,9 +305,7 @@ fn pull_detail_view(
         .children(PULL_TABS.map(|tab| {
             let is_on = tab == shown;
             let count = match tab {
-                PullTab::Changes => line_count_words(detail.additions, detail.deletions, p)
-                    .map(|(w, c)| text(w).font(TEXT_XS).color(c))
-                    .collect::<Vec<_>>(),
+                PullTab::Changes => line_counts(detail.additions, detail.deletions, p).collect::<Vec<_>>(),
                 PullTab::Commits => vec![
                     text(detail.commit_count.to_string())
                         .font(TEXT_XS)

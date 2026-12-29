@@ -68,6 +68,7 @@ const HUB_PANES_KEY: &str = "attention-panes";
 
 pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
+#[derive(Default)]
 pub(crate) struct Attention {
     /// The place on screen. Only `follow` sets it.
     at: Option<Place>,
@@ -101,33 +102,6 @@ pub(crate) struct Attention {
     /// Scroll the "N waiting for you" section to the top of Overview once mounted.
     scroll_to_section: bool,
     scroll_section_mounted: bool,
-}
-
-impl Default for Attention {
-    fn default() -> Self {
-        Self {
-            at: None,
-            choices: BTreeMap::new(),
-            known: HashMap::new(),
-            asking: None,
-            pulls_fn: None,
-            from: None,
-            sent: vec![],
-            forms: HashMap::new(),
-            expanded: HashSet::new(),
-            hub_evidence: HashMap::new(),
-            hub_md_source: false,
-            hub_pull_tab: evidence_view::PullTab::Description,
-            evidence: EvidenceCache::default(),
-            decoded: HashMap::new(),
-            opened_in_panel: HashMap::new(),
-            menu: MenuState::default(),
-            menu_of: None,
-            followed: None,
-            scroll_to_section: false,
-            scroll_section_mounted: false,
-        }
-    }
 }
 
 /// An item that is being closed, and not answered by vibestd yet.
