@@ -2,7 +2,7 @@ import { Harness } from "@vibest/plugin/builtin"
 import { Effect, Schema } from "effect"
 
 import { limitedEnd, piLimit } from "./limit.ts"
-import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"
+import { findMessage, jsonLines, opt } from "./models.ts"
 import { piRequest } from "./pi-request.ts"
 
 const piState = findMessage(
@@ -51,19 +51,16 @@ export const piModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.Ra
   const list = piList(lines)
 
   if (!state || !list) return undefined
-  const current = state.data?.model ?? undefined
+  const current = state.data?.model
 
-  return withConfigured(
-    list.data.models.map((m) => ({
-      provider: m.provider,
-      model: m.id,
-      name: m.name,
-      description: `${m.contextWindow} context, ${m.maxTokens} max output tokens`,
-      default: m.provider === current?.provider && m.id === current.id,
-      ...(m.reasoning !== undefined && { efforts: effortsOf(m) }),
-    })),
-    current && { provider: current.provider, model: current.id },
-  )
+  return list.data.models.map((m) => ({
+    provider: m.provider,
+    model: m.id,
+    name: m.name,
+    description: `${m.contextWindow} context, ${m.maxTokens} max output tokens`,
+    default: m.provider === current?.provider && m.id === current.id,
+    ...(m.reasoning !== undefined && { efforts: effortsOf(m) }),
+  }))
 }
 
 const providerModel = (provider: string | null, model: string | null) =>

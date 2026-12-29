@@ -257,7 +257,7 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
 
   const factsOf = (ctx: ExtensionContext) =>
     Effect.gen(function* () {
-      const { model } = ctx
+      const model = ctx.model && ctx.modelRegistry.find(ctx.model.provider, ctx.model.id)
       const usage = ctx.getContextUsage()
       const commands = yield* pi.commands
 

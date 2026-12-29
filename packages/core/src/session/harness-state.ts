@@ -32,46 +32,62 @@ const make = Effect.gen(function* () {
   const reactor = yield* Reactor.make
   const running = new Map<string, number>()
   const states = new Map<string, Facts>()
+  const seen = new Set<string>()
 
   const keyOf = (id: string, process: number | undefined) => `${id}:${process}`
 
   const of = (id: string) => states.get(keyOf(id, running.get(id))) ?? UNKNOWN
 
-  const merge = Effect.fn("HarnessStates.merge")(function* (
+  const reported = (id: string, process: number) => seen.has(keyOf(id, process))
+
+  const apply = (
     sessionId: Session.Id,
     process: number,
     change: Partial<Facts>,
     current: boolean,
-  ) {
-    const before = of(sessionId)
-    const key = keyOf(sessionId, process)
-    const now = { ...(states.get(key) ?? UNKNOWN), ...change }
-    states.set(key, now)
+    fromReport: boolean,
+  ) =>
+    Effect.gen(function* () {
+      const before = of(sessionId)
+      const key = keyOf(sessionId, process)
+      const now = { ...(states.get(key) ?? UNKNOWN), ...change }
+      states.set(key, now)
 
-    if (!current && running.get(sessionId) !== process) return
-    running.set(sessionId, process)
+      if (fromReport) seen.add(key)
 
-    if (now.model !== undefined && !Equal.equals(before.model, now.model))
-      yield* bus.publish(Session.Event.ModelSelected, { sessionId, model: now.model })
+      if (!current && running.get(sessionId) !== process) return
+      running.set(sessionId, process)
 
-    if (!Equal.equals(before.usage, now.usage))
-      yield* bus.publish(Session.Event.UsageUpdated, { sessionId, usage: now.usage })
+      if (now.model !== undefined && !Equal.equals(before.model, now.model))
+        yield* bus.publish(Session.Event.ModelSelected, { sessionId, model: now.model })
 
-    if (!Equal.equals(before.commands, now.commands)) yield* bus.publish(Command.Event.Updated, { sessionId })
-  })
+      if (!Equal.equals(before.usage, now.usage))
+        yield* bus.publish(Session.Event.UsageUpdated, { sessionId, usage: now.usage })
+
+      if (!Equal.equals(before.commands, now.commands)) yield* bus.publish(Command.Event.Updated, { sessionId })
+    })
+
+  const merge = Effect.fn("HarnessStates.merge")(
+    (sessionId: Session.Id, process: number, change: Partial<Facts>, current: boolean) =>
+      apply(sessionId, process, change, current, true),
+  )
 
   yield* reactor.on([ProcessEvent.Ended], ({ data }) =>
     Effect.sync(() => {
-      states.delete(keyOf(data.sessionId, data.processId))
+      const key = keyOf(data.sessionId, data.processId)
+      states.delete(key)
+      seen.delete(key)
 
       if (running.get(data.sessionId) === data.processId) running.delete(data.sessionId)
     }),
   )
   yield* reactor.on([SessionEvent.HandedOff], ({ data }) =>
-    data.processId === undefined ? Effect.void : merge(Session.Id.make(data.sessionId), data.processId, {}, true),
+    data.processId === undefined
+      ? Effect.void
+      : apply(Session.Id.make(data.sessionId), data.processId, {}, true, false),
   )
 
-  return { of, merge }
+  return { of, reported, merge }
 })
 
 export type Interface = Effect.Success<typeof make>

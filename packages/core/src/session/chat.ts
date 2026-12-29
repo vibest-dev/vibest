@@ -103,12 +103,12 @@ const make = Effect.gen(function* () {
       if (harnesses.find(harnessIdOf(session))?.switchModel === undefined)
         return yield* refused(`The model of ${harnessIdOf(session)} can only be changed in its terminal`)
 
-      if (inUse === undefined || process === undefined)
+      if (process === undefined || !states.reported(id, process))
         return yield* refused("The agent does not run, or has not said yet which model it uses")
-      const stays = inUse.id === choice.id && inUse.providerId === choice.providerId
+      const stays = inUse !== undefined && inUse.id === choice.id && inUse.providerId === choice.providerId
       const variant = choice.variant ?? null
 
-      if (stays && (variant === null || variant === inUse.variant)) return
+      if (stays && (variant === null || variant === inUse?.variant)) return
       const switchId = `swm_${yield* nextId(yield* Clock.currentTimeMillis)}`
       const failure = yield* Deferred.make<string | null>()
       switching.set(id, { switchId, process, failure })
