@@ -418,7 +418,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     )
 
   const page = v_flex()
-    .id("pull")
+    .id(ui.edge === null ? "pull-kept" : "pull")
     .size_full()
     .min_h(0)
     .px(PANEL_INSET)

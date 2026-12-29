@@ -6,7 +6,7 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import type { ScrollHandle } from "gpui-base"
-import type { Context, Element, FocusHandle, KeyEvent } from "gpui-kit"
+import type { Context, Element, FocusHandle, KeyEvent, MouseButtonEvent } from "gpui-kit"
 
 import type { WorkContextState } from "./context.ts"
 import type { IssueState } from "./issue-state.ts"
@@ -42,10 +42,12 @@ export interface InspectorUi {
   readonly openLibraryDoc: PanelFile | null
   readonly libraryListShown: boolean
   readonly onDocFocus: (focused: boolean) => void
+  openListIssue(issue: { readonly issueId: string; readonly number: number }, keep: boolean): void
+  openListDoc(file: PanelFile, keep: boolean): void
+  onMouseDown(event: MouseButtonEvent, cx: Context): boolean
   toggleIssuesView(cx: Context): void
   readonly flipped: ReadonlySet<string>
   readonly handle: FocusHandle
-  focusPanel(cx: Context): void
   onKeyDown(e: KeyEvent, cx: Context): void
   readonly width: number
   resize(width: number, cx: Context): void

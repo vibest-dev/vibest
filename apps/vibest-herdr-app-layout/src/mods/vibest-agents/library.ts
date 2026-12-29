@@ -14,7 +14,7 @@ import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type FocusHandle } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, type MouseButtonEvent } from "gpui-kit"
 import { exec, readTextFile } from "herdr"
 
 import { besideLayout, isNarrowList, LIBRARY_SIDE, listBounds, WIDE_LIST_ROWS } from "../../shared/beside.ts"
@@ -25,7 +25,7 @@ import { DocViewer } from "../../shared/doc-viewer.ts"
 import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { iconButton } from "../../shared/icon-button.ts"
-import { listBackPanel, showPanelFile, toggleListPanel, updatePanel } from "../../shared/panel-tabs.ts"
+import { listBackPanel, panelOpen, toggleListPanel, updatePanel } from "../../shared/panel-tabs.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -93,7 +93,10 @@ export class Library {
     cx: AsyncContext,
     onFocus: (focused: boolean) => void,
   ): void {
-    this.viewer.follow(directory ? openDoc : null, cx, onFocus)
+    this.viewer.follow(directory ? openDoc : null, cx, {
+      actionActive: directory !== undefined && openDoc !== null && panelOpen("agents"),
+      onFocus,
+    })
 
     if (!directory || on === undefined) {
       this.files = undefined
@@ -253,12 +256,13 @@ export class Library {
     small: boolean,
     withSize: boolean,
     openDoc: PanelFile | null,
+    openFile: (file: PanelFile, keep: boolean) => void,
   ): Element {
     const { where } = files
     const project = { directory: where.directory, label: label ?? "Project" }
 
     const open = (path: string, keep: boolean) =>
-      showPanelFile({ path: where.directory + "/" + path, on: where.on, project }, keep)
+      openFile({ path: where.directory + "/" + path, on: where.on, project }, keep)
 
     const { rows, recent, message } = files
     const openRel = openDoc ? relativeFilePath(openDoc, null) : null
@@ -357,11 +361,13 @@ export class Library {
       readonly listShown: boolean
       readonly width: number
       readonly onFocus: (focused: boolean) => void
+      readonly openFile: (file: PanelFile, keep: boolean) => void
+      readonly onPress: (event: MouseButtonEvent, cx: Context) => boolean
     },
   ): Element {
     if (!member) return noProject(t)
 
-    const { openDoc, listShown, width, onFocus } = options
+    const { openDoc, listShown, width, onFocus, openFile, onPress } = options
 
     if (openDoc !== null) {
       if (isNarrowList(width)) {
@@ -376,6 +382,7 @@ export class Library {
             },
           },
           onFocus,
+          onPress,
         )
       }
 
@@ -391,13 +398,14 @@ export class Library {
           },
         },
         onFocus,
+        onPress,
       )
 
       const withSize = listBounds(width, this.listWidth).size >= WIDE_LIST_ROWS
 
       const side =
         listShown && this.files
-          ? this.listPane(t, label, this.files, flipped, toggle, true, withSize, openDoc)
+          ? this.listPane(t, label, this.files, flipped, toggle, true, withSize, openDoc, openFile)
           : listShown
             ? paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
             : null
@@ -413,6 +421,6 @@ export class Library {
     if (!files)
       return paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
 
-    return this.listPane(t, label, files, flipped, toggle, false, true, null)
+    return this.listPane(t, label, files, flipped, toggle, false, true, null, openFile)
   }
 }

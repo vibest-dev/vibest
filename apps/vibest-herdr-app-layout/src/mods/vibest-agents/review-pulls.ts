@@ -1,10 +1,41 @@
+import { hasPull } from "@vibest/state/issues"
+import type { VibestIssue } from "@vibest/state/project-focus"
 import { NO_PULLS, type PullList, type PullRow } from "@vibest/state/pulls"
+import { type ReadyToReview, reviewPullsKey } from "@vibest/state/review"
 import type { exec } from "herdr"
 
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import type { ReviewSpawner } from "./review-work.ts"
 
 export type ReadPullList = (place: GitHubPlace, known: PullList, show: (list: PullList) => void) => Promise<PullList>
+
+export type PullsScope = "overview" | "issue"
+
+export interface PullsDemand {
+  readonly scope: PullsScope
+  readonly readKey: string
+}
+
+export const pullsDemand = (options: {
+  readonly overviewShown: boolean
+  readonly showingIssues: boolean
+  readonly projectKey: string
+  readonly ready: ReadyToReview
+  readonly activeIssue: VibestIssue | null
+  readonly bundleLoadedAt: number
+}): PullsDemand | null => {
+  if (options.overviewShown) {
+    const readKey = reviewPullsKey(options.projectKey, options.ready)
+
+    return readKey === null ? null : { scope: "overview", readKey }
+  }
+
+  if (options.showingIssues && options.activeIssue !== null && hasPull(options.activeIssue)) {
+    return { scope: "issue", readKey: `issues:${options.projectKey}:${options.bundleLoadedAt}` }
+  }
+
+  return null
+}
 
 export const githubPullReader = (run: typeof exec): ReadPullList => {
   const github = new GitHub(run)
@@ -16,6 +47,7 @@ export class ReviewPulls {
   private readonly lists = new Map<string, PullList>()
   private readonly askedKeys = new Map<string, string>()
   private readonly readingKeys = new Map<string, string>()
+  private active: { readonly projectKey: string; readonly scope: PullsScope } | null = null
 
   constructor(private readonly read: ReadPullList) {}
 
@@ -26,6 +58,21 @@ export class ReviewPulls {
   leave(projectKey: string): void {
     this.askedKeys.delete(projectKey)
     this.readingKeys.delete(projectKey)
+
+    if (this.active?.projectKey === projectKey) this.active = null
+  }
+
+  follow(projectKey: string, demand: PullsDemand | null, place: GitHubPlace | null, cx: ReviewSpawner): void {
+    const nextScope = demand?.scope ?? null
+
+    if (this.active !== null && (this.active.projectKey !== projectKey || this.active.scope !== nextScope)) {
+      this.leave(this.active.projectKey)
+    }
+
+    if (demand === null) return
+
+    this.active = { projectKey, scope: demand.scope }
+    this.syncOnce(projectKey, demand.readKey, place, cx)
   }
 
   syncOnce(projectKey: string, readKey: string | null, place: GitHubPlace | null, cx: ReviewSpawner): void {

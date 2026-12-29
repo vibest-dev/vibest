@@ -2,7 +2,7 @@ import { isImageFile, relativeFilePath } from "@vibest/state/file-meta"
 import { markdownDocument } from "@vibest/state/markdown"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { Editor, type EditorState, h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, image } from "gpui-kit"
+import { type Context, div, type Element, image, type MouseButtonEvent } from "gpui-kit"
 import { appHome, checking, exec, openOverlay, readTextFile } from "herdr"
 
 import { backButton, listToggleButton, type PageEdge } from "./beside.ts"
@@ -14,7 +14,7 @@ import { iconButton } from "./icon-button.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
 import { PANE_TEXT_X, PANE_TEXT_Y } from "./metrics.ts"
 import { LATE_MS, untilTurned } from "./page-turn.ts"
-import { panelOpen, readPanel, updatePanel } from "./panel-tabs.ts"
+import { readPanel, updatePanel } from "./panel-tabs.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP_TIGHT, PANEL_INSET } from "./tokens.ts"
@@ -27,20 +27,32 @@ const emptyLoaded = (message = ""): Loaded => ({
   message,
 })
 
-interface Page {
+export interface DocPage {
   readonly key: string
   readonly file: PanelFile | null
   readonly loaded: Loaded
 }
 
-const NO_PAGE: Page = { key: "", file: null, loaded: emptyLoaded() }
+export interface FollowDocOptions {
+  readonly actionActive: boolean
+  readonly onFocus: (focused: boolean) => void
+  readonly onOpen?: (file: PanelFile | null) => void
+  readonly onTurn?: () => void
+}
+
+export interface DocViewOptions {
+  readonly empty?: () => Element
+  readonly onPress?: (event: MouseButtonEvent, cx: Context) => boolean
+}
+
+const NO_PAGE: DocPage = { key: "", file: null, loaded: emptyLoaded() }
 
 export class DocViewer {
   private key = ""
-  private page: Page = NO_PAGE
-  private late = false
-  private mdSource = false
-  private softWrap = true
+  page: DocPage = NO_PAGE
+  late = false
+  mdSource = false
+  softWrap = true
   editorFocused = false
 
   close(): void {
@@ -65,11 +77,12 @@ export class DocViewer {
     return state
   }
 
-  private turn(page: Page): void {
+  private turn(page: DocPage, onTurn?: () => void): void {
     this.page.loaded.state?.release()
     this.editorFocused = false
     this.late = false
     this.page = page
+    onTurn?.()
   }
 
   private async readImage(file: PanelFile): Promise<Loaded> {
@@ -105,15 +118,15 @@ export class DocViewer {
     }
   }
 
-  follow(file: PanelFile | null, cx: AsyncContext, onFocus: (focused: boolean) => void): void {
+  follow(file: PanelFile | null, cx: Context, options: FollowDocOptions): void {
     this.mdSource = readPanel().mdSource
 
-    if (!checking() && file !== null && panelOpen("agents")) {
+    if (!checking() && options.actionActive) {
       const action = consumeFilesAction()
       const shown = this.page.file
 
       if (action === "files-toggle-md" && shown !== null) {
-        cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdown(shown, spawned, onFocus)))
+        cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdown(shown, spawned, options.onFocus)))
       } else if (action === "files-toggle-wrap") {
         this.toggleWrap(cx)
       }
@@ -124,9 +137,10 @@ export class DocViewer {
     if (key === this.key || checking()) return
 
     this.key = key
+    options.onOpen?.(file)
 
     if (file === null) {
-      this.turn(NO_PAGE)
+      this.turn(NO_PAGE, options.onTurn)
 
       return
     }
@@ -134,7 +148,7 @@ export class DocViewer {
     const isImage = isImageFile(file.path)
 
     if (this.page.file === null || isImage) {
-      this.turn({ key, file, loaded: emptyLoaded(isImage ? "Loading image…" : "Loading file…") })
+      this.turn({ key, file, loaded: emptyLoaded(isImage ? "Loading image…" : "Loading file…") }, options.onTurn)
     }
 
     cx.timer.after(LATE_MS, (later) => {
@@ -144,16 +158,16 @@ export class DocViewer {
     })
 
     cx.spawn(async (spawned) => {
-      const loaded = isImage ? await this.readImage(file) : await this.readText(file, onFocus)
+      const loaded = isImage ? await this.readImage(file) : await this.readText(file, options.onFocus)
 
-      if (this.key === key) this.turn({ key, file, loaded })
+      if (this.key === key) this.turn({ key, file, loaded }, options.onTurn)
       else loaded.state?.release()
 
       spawned.notify()
     })
   }
 
-  private toggleMarkdown(file: PanelFile, cx: Context, onFocus: (focused: boolean) => void): void {
+  toggleMarkdown(file: PanelFile, cx: Context, onFocus: (focused: boolean) => void): void {
     this.mdSource = !this.mdSource
     updatePanel({ mdSource: this.mdSource })
 
@@ -169,19 +183,46 @@ export class DocViewer {
     cx.notify()
   }
 
-  private toggleWrap(cx: Context): void {
+  toggleWrap(cx: Context): void {
     this.softWrap = !this.softWrap
     this.page.loaded.state?.set_soft_wrap(this.softWrap)
     cx.notify()
   }
 
-  private body(t: Theme): Element {
+  markdownToggle(t: Theme, idPrefix: string, file: PanelFile, onFocus: (focused: boolean) => void): Element {
+    return h_flex()
+      .flex_none()
+      .items_center()
+      .children(
+        ["Preview", "Source"].map((label) => {
+          const active = this.mdSource === (label === "Source")
+
+          return button(`${idPrefix}-${label}`, label)
+            .selected(active)
+            .h(26)
+            .px(8)
+            .rounded_full()
+            .items_center()
+            .text_size(BODY)
+            .font_medium()
+            .cursor_pointer()
+            .when(active, (row) => row.bg(t.border))
+            .when(!active, (row) => row.text_color(t.muted).hover((s) => s.bg(t.hover)))
+            .on_click((_e, cx) => {
+              if (!active) this.toggleMarkdown(file, cx, onFocus)
+            })
+            .child(label)
+        }),
+      )
+  }
+
+  private body(t: Theme, idPrefix: string, options?: DocViewOptions): Element {
     const { key, file, loaded } = this.page
 
-    if (file === null) return div().size_full()
+    if (file === null) return options?.empty ? options.empty() : div().size_full()
 
     if (loaded.imagePath !== null) {
-      return button(`library-image-${key}`, "Open image")
+      return button(`${idPrefix}-image-${key}`, "Open image")
         .size_full()
         .p(12)
         .flex()
@@ -201,13 +242,16 @@ export class DocViewer {
     }
 
     if (loaded.markdown !== null && !this.mdSource) {
-      return markdownView(`library-doc-${key}`, loaded.markdown, t.foreground, terminalFontSize())
+      return markdownView(`${idPrefix}-${key}`, loaded.markdown, t.foreground, terminalFontSize())
     }
 
     if (loaded.state !== null) {
       return div()
         .size_full()
-        .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
+        .on_mouse_down("left", (e, clicked) => {
+          options?.onPress?.(e, clicked)
+          clicked.stop_propagation()
+        })
         .child(
           Editor.new(loaded.state)
             .font_family(terminalFont() || "JetBrains Mono")
@@ -219,7 +263,17 @@ export class DocViewer {
     return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_size(BODY).text_color(t.dim).child(loaded.message)
   }
 
-  render(t: Theme, file: PanelFile, edge: PageEdge | null, onFocus: (focused: boolean) => void): Element {
+  view(t: Theme, idPrefix: string, options?: DocViewOptions): Element {
+    return untilTurned(this.body(t, idPrefix, options), this.late)
+  }
+
+  render(
+    t: Theme,
+    file: PanelFile,
+    edge: PageEdge | null,
+    onFocus: (focused: boolean) => void,
+    onPress?: (event: MouseButtonEvent, cx: Context) => boolean,
+  ): Element {
     const shown = this.page.file ?? file
     const { loaded } = this.page
     const isMd = isMarkdown(shown.path) && loaded.rawText !== null
@@ -252,37 +306,7 @@ export class DocViewer {
             el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(rel)),
           ),
       )
-      .when(isMd, (el) =>
-        el.child(
-          h_flex()
-            .flex_none()
-            .p(2)
-            .rounded_full()
-            .bg(t.hover)
-            .gap(2)
-            .children(
-              ["Preview", "Source"].map((label) => {
-                const active = this.mdSource === (label === "Source")
-
-                return button(`library-doc-md-${label}`, label)
-                  .selected(active)
-                  .h(26)
-                  .px(8)
-                  .rounded_full()
-                  .items_center()
-                  .text_size(BODY)
-                  .font_medium()
-                  .cursor_pointer()
-                  .when(active, (row) => row.bg(t.border))
-                  .when(!active, (row) => row.text_color(t.muted).hover((s) => s.bg(t.hover)))
-                  .on_click((_e, cx) => {
-                    if (!active) this.toggleMarkdown(shown, cx, onFocus)
-                  })
-                  .child(label)
-              }),
-            ),
-        ),
-      )
+      .when(isMd, (el) => el.child(this.markdownToggle(t, "library-doc-md", shown, onFocus)))
       .child(
         iconButton(t, "library-doc-actions", "ellipsis", "File actions", () =>
           openFileToolbarContextMenu({
@@ -319,7 +343,7 @@ export class DocViewer {
           .flex_1()
           .min_h(0)
           .size_full()
-          .child(untilTurned(this.body(t), this.late)),
+          .child(this.view(t, "library-doc", { onPress })),
       )
   }
 }

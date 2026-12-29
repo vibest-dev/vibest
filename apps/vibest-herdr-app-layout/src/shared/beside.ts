@@ -7,6 +7,8 @@ import type { Theme } from "./theme-colors.ts"
 
 export {
   CONTENT_MIN,
+  DOUBLE_MS,
+  DOUBLE_SLOP,
   isNarrowList,
   LIBRARY_SIDE,
   LIST_DEFAULT,
@@ -14,6 +16,8 @@ export {
   LIST_MIN,
   listBounds,
   NARROW_LIST,
+  type Point2,
+  RecentListOpen,
   WIDE_LIST_ROWS,
 } from "./beside-bounds.ts"
 

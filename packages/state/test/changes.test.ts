@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { environmentOf, LOCAL, MINI, projectOf, sessionOf } from "../fakes/vibest-mock.ts"
 import { changedFiles } from "../src/changed-files.ts"
 import {
   branchOptions,
@@ -15,7 +16,9 @@ import {
   shownBranch,
   shownLines,
 } from "../src/changes.ts"
-import { parseWorktrees, type Place, repositoriesOf, type Worktree } from "../src/worktrees.ts"
+import { activeProjectMember, projectGroups } from "../src/project-groups.ts"
+import { emptyState } from "../src/watch-state.ts"
+import { parseWorktrees, type Place, placeForMember, repositoriesOf, type Worktree } from "../src/worktrees.ts"
 
 const PORCELAIN = [
   "worktree /repo",
@@ -326,5 +329,53 @@ describe("target", () => {
         after!.picked,
       )?.path,
     ).toBe("/repo")
+  })
+
+  it("targets a remote member's machine and worktree instead of the local checkout", () => {
+    const repo = [{ path: "/local/vibest", identity: "github.com/vibest-dev/vibest" }]
+    const remoteRepo = [{ path: "/remote/vibest", identity: "github.com/vibest-dev/vibest" }]
+
+    const localSession = sessionOf({
+      sessionId: "s-local",
+      environmentId: LOCAL,
+      projectId: "p-local",
+      directory: "/local/vibest",
+    })
+
+    const remoteSession = sessionOf({
+      sessionId: "s-remote",
+      environmentId: MINI,
+      projectId: "p-remote",
+      directory: "/remote/wt-1",
+    })
+
+    const [group] = projectGroups({
+      ...emptyState(LOCAL),
+      environments: [
+        { ...environmentOf(MINI, "Mini", "connected"), here: [{ runtime: "hc", visible: true, as: "mini" }] },
+      ],
+      projects: [
+        projectOf({ environmentId: LOCAL, projectId: "p-local", directory: "/local/vibest", repositories: repo }),
+        projectOf({
+          environmentId: MINI,
+          projectId: "p-remote",
+          directory: "/remote/vibest",
+          repositories: remoteRepo,
+        }),
+      ],
+      sessions: [localSession, remoteSession],
+    })
+
+    const member = activeProjectMember(group, remoteSession)
+
+    expect(member?.environmentId).toBe(MINI)
+
+    const place = placeForMember(group!, member!, remoteSession.session.directory)
+
+    expect(place?.on).toBe("mini")
+    expect(place?.environmentId).toBe(MINI)
+    expect(place?.wanted).toBe("/remote/wt-1")
+    expect(place?.repositories).toEqual([{ path: "/remote/vibest", label: null }])
+    expect(place?.owners.map((o) => o.sessionId)).toEqual(["s-remote"])
   })
 })

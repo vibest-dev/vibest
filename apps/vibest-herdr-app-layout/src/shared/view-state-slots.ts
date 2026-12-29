@@ -1,4 +1,4 @@
-import type { Panels } from "@vibest/state/panel-state"
+import { normalizePanels, type Panels } from "@vibest/state/panel-state"
 import type { MarkChoice } from "@vibest/state/project-mark"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "@vibest/state/project-tabs"
 import type { MachineKinds } from "@vibest/state/watch-state"
@@ -63,7 +63,11 @@ export const VIEW = {
     parse: (stored) => parseProjectTabs(text(stored)),
     serialize: serializeProjectTabs,
   } satisfies Slot<ProjectTabsState>,
-  panels: jsonSlot<Panels>("vibest.environment.panels", {}),
+  panels: {
+    key: "vibest.environment.panels",
+    parse: (stored) => normalizePanels(json<Panels>(stored, {})),
+    serialize: (value) => JSON.stringify(value),
+  } satisfies Slot<Panels>,
   projectMarks: jsonSlot("vibest.project-marks", noMarks),
   machineKinds: jsonSlot("vibest.environment.machine-kinds", noKinds),
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),
@@ -116,7 +120,7 @@ export const SIGNAL = {
   hubPage: "vibest.hub-page",
   hubItem: "vibest.hub-item",
   panelIssue: "vibest.environment.panel-issue",
-  changesFolder: "vibest.environment.changes-folder",
+  changesTarget: "vibest.environment.changes-target",
   homeEnvironment: "vibest.environment.home-environment",
   startAsked: "vibest.environment.start-asked",
   shownTab: "vibest.environment.shown-tab",

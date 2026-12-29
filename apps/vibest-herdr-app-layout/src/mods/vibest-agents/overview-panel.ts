@@ -1,6 +1,6 @@
 import { branchLabel, changesLabel, shortFolder, syncLabel } from "@vibest/state/branch"
 import { ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "@vibest/state/panel-data"
-import { agentCards, focusOf, openIssueCount, projectRows, workingAmong } from "@vibest/state/project-focus"
+import { openIssueCount, workingAgentCount } from "@vibest/state/project-focus"
 import {
   fullName,
   groupAgents,
@@ -14,7 +14,7 @@ import { div, type Element, svg } from "gpui-kit"
 
 import { button, readable, readableLine } from "../../shared/controls.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { showPanelTab } from "../../shared/panel-tabs.ts"
+import { showPanelChanges, showPanelTab } from "../../shared/panel-tabs.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -167,7 +167,7 @@ const contextSection = (
     .when(c !== null, (el) =>
       el.child(
         detailRow(t, "changes", detailIcon(t, "git-compare"), changesLabel(c!), lineCounts(t, c!.add, c!.del), () =>
-          showPanelTab("changes"),
+          showPanelChanges(),
         ),
       ),
     )
@@ -188,9 +188,7 @@ export const overviewBody = (
 
   const group = shown?.group
   const issues = bundle?.issues ?? []
-  const cards = agentCards(projectRows(group), issues)
-  const focus = focusOf(cards, issues, ui.attention)
-  const working = group ? workingAmong(focus, groupAgents(group, shown!.top)) : 0
+  const working = group ? workingAgentCount(groupAgents(group, shown!.top), ui.attention) : 0
   const openIssues = openIssueCount(issues)
 
   const children: Element[] = []

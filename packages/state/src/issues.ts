@@ -57,7 +57,6 @@ export interface IssueLinks {
   readonly past: ReadonlyMap<string, PastSession | null>
   readonly headings: ReadonlyMap<string, string>
   readonly pulls?: readonly PullRow[]
-  readonly earlier?: ReadonlyMap<string, VibestSession["session"]>
 }
 
 export interface IssuePull {
@@ -108,7 +107,6 @@ export interface EndedAgent {
   readonly harness: string
   readonly activeAt: number | null
   readonly isArchived: boolean
-  readonly isListed: boolean
 }
 
 export interface IssueParts {
@@ -159,20 +157,9 @@ export const issueParts = (issue: VibestIssue, links: IssueLinks): IssueParts =>
       continue
     }
 
-    const earlier = links.earlier?.get(key)
     const past = links.past.get(key)
 
-    if (earlier !== undefined) {
-      ended.push({
-        environmentId: ref.environmentId,
-        sessionId: ref.sessionId,
-        title: earlier.title,
-        harness: earlier.harness,
-        activeAt: earlier.activeAt ?? earlier.createdAt,
-        isArchived: false,
-        isListed: true,
-      })
-    } else if (past !== undefined && past !== null) {
+    if (past !== undefined && past !== null) {
       ended.push({
         environmentId: ref.environmentId,
         sessionId: ref.sessionId,
@@ -180,7 +167,6 @@ export const issueParts = (issue: VibestIssue, links: IssueLinks): IssueParts =>
         harness: past.harness ?? "",
         activeAt: past.activeAt ?? null,
         isArchived: past.state === "archived",
-        isListed: false,
       })
     } else {
       ended.push({
@@ -190,7 +176,6 @@ export const issueParts = (issue: VibestIssue, links: IssueLinks): IssueParts =>
         harness: "",
         activeAt: null,
         isArchived: false,
-        isListed: false,
       })
     }
   }

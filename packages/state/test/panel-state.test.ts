@@ -8,10 +8,13 @@ import {
   listBack,
   listOpen,
   listShown,
+  normalizePanels,
   openItem,
   panelChild,
   patchPanel,
   projectPanel,
+  replacePanel,
+  selectItem,
   toggleList,
   visibleFile,
   withPullStates,
@@ -34,7 +37,7 @@ test("a pull request opens inside the PRs tab and keeps as its own tab on double
   expect(panelChild(inList.active)).toBe("prs")
   expect(listOpen(inList, "prs")).toEqual(pull)
   expect(inList.files).toEqual([])
-  expect(clickTab(inList, "prs", true).lists).toBeUndefined()
+  expect(listOpen(clickTab(inList, "prs", true), "prs")).toBeNull()
 
   const kept = openItem(inList, pull, true)
   expect(kept.active).toEqual(pull)
@@ -153,14 +156,60 @@ test("an issue opens inside Issues, returns on active tab click, and keeps in ag
   expect(closeItem(kept, file).active).toBe("issues")
 })
 
-test("stored preview tabs of issues, PRs, and library documents migrate into their list tabs on load", () => {
+test("stored preview tabs of issues, PRs, and library documents migrate once on decode", () => {
   const doc: PanelFile = { path: "/repo/plan.md", on: null, project: { directory: "/repo", label: "Demo" } }
   const saved = { ...initial, open: ["overview", "agents", "issues"] as const, files: [doc], preview: doc, active: doc }
-  const migrated = projectPanel({ a: saved }, "a")
+  const migrated = projectPanel(normalizePanels({ a: saved }), "a")
 
   expect(migrated.preview).toBeNull()
   expect(migrated.files).toEqual([])
   expect(migrated.active).toBe("library")
   expect(migrated.open).toContain("library")
   expect(listOpen(migrated, "library")).toEqual(doc)
+})
+
+test("Back, active tab click, and keeping clear the sole open list item across stored JSON round trips", () => {
+  const items: readonly (readonly ["issues" | "prs" | "library", PanelFile])[] = [
+    ["issues", issueFile("env_1", { issueId: "iss_1", number: 7 })],
+    ["prs", { path: "https://github.com/shop/web/pull/25", on: null, pull: { number: 25, state: "open" } }],
+    ["library", { path: "/repo/plan.md", on: null, project: { directory: "/repo", label: "Demo" } }],
+  ]
+
+  const persist = (panels: Record<string, ReturnType<typeof projectPanel>>) =>
+    normalizePanels(JSON.parse(JSON.stringify(panels)))
+
+  for (const [tab, file] of items) {
+    let panels = persist(replacePanel({}, "a", openItem(projectPanel({}, "a"), file)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toEqual(file)
+
+    panels = persist(replacePanel(panels, "a", listBack(projectPanel(panels, "a"), tab)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+
+    panels = persist(patchPanel(panels, "a", listBack(openItem(projectPanel(panels, "a"), file), tab)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+
+    panels = persist(replacePanel(panels, "a", openItem(projectPanel(panels, "a"), file)))
+    panels = persist(replacePanel(panels, "a", clickTab(projectPanel(panels, "a"), tab, true)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+
+    panels = persist(replacePanel(panels, "a", openItem(projectPanel(panels, "a"), file)))
+    panels = persist(replacePanel(panels, "a", openItem(projectPanel(panels, "a"), file, true)))
+    expect(listOpen(projectPanel(panels, "a"), tab)).toBeNull()
+    expect(projectPanel(panels, "a").active).toEqual(file)
+  }
+})
+
+test("selecting a kept issue, PR, or library tab switches directly to it without touching the list page", () => {
+  const i2 = issueFile("env_1", { issueId: "iss_2", number: 2 })
+  const i3 = issueFile("env_1", { issueId: "iss_3", number: 3 })
+
+  let state = openItem(initial, i2, true)
+  state = openItem(state, i3, false)
+  expect(state.active).toBe("issues")
+  expect(listOpen(state, "issues")).toEqual(i3)
+
+  const returned = selectItem(state, i2)
+  expect(returned.active).toEqual(i2)
+  expect(listOpen(returned, "issues")).toEqual(i3)
+  expect(returned.files).toEqual([i2])
 })

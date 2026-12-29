@@ -246,6 +246,8 @@ export const issuePageView = (t: Theme, ui: IssuePageUi): Element => {
   const { issue, edge, state, parts, now } = ui
   const toggle = toggleControl(edge, t)
 
+  const scope = edge === null ? "kept" : "list"
+
   if (issue === null) {
     const top = barShell(edge, t)
       .px(PANEL_INSET)
@@ -255,7 +257,7 @@ export const issuePageView = (t: Theme, ui: IssuePageUi): Element => {
     const note = ui.loadFailed ? ISSUES_NOT_LOADED : "Loading issue…"
 
     return v_flex()
-      .id(`page-${ui.ref.issueId}`)
+      .id(`${scope}-page-${ui.ref.issueId}`)
       .size_full()
       .min_h(0)
       .bg(t.background)
@@ -382,7 +384,7 @@ export const issuePageView = (t: Theme, ui: IssuePageUi): Element => {
     )
 
   return v_flex()
-    .id(`page-${issue.issueId}`)
+    .id(`${scope}-page-${issue.issueId}`)
     .size_full()
     .min_h(0)
     .px(PANEL_INSET)

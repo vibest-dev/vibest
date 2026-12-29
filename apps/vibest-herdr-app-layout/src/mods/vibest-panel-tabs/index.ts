@@ -35,6 +35,7 @@ import {
   closeActivePanelTab,
   closePanelItem,
   readPanel,
+  selectPanelFile,
   setPanelMode,
   showPanelFile,
   showPanelTab,
@@ -259,7 +260,11 @@ export default class PanelTabs extends View {
         tabItem(id, preview ? name + ", preview" : name, on)
           .flex_none()
           .on_click((event) =>
-            builtIn ? clickPanelTab(item, panelVisible) : showPanelFile(item, event.click_count === 2),
+            builtIn
+              ? clickPanelTab(item, panelVisible)
+              : event.click_count === 2
+                ? showPanelFile(item, true)
+                : selectPanelFile(item),
           )
           .child(body),
       )

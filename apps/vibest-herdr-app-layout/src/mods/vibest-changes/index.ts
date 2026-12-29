@@ -27,19 +27,27 @@ import {
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
+import { hasRepositories } from "@vibest/state/project-groups"
 import { branchTask } from "@vibest/state/start"
-import type { VibestSession } from "@vibest/state/vibest-model"
-import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
+import { isDisconnected, type VibestSession } from "@vibest/state/vibest-model"
+import { type OwnerSession, parseWorktrees, type Place, placeForMember } from "@vibest/state/worktrees"
 import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
 
 import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
-import { git, READ, readChanged } from "../../shared/git-read.ts"
+import { commitRange, git, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { LATE_MS } from "../../shared/page-turn.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { panelShows, readPanel, showPanelPull, takeChangesFolder, updatePanel } from "../../shared/panel-tabs.ts"
+import {
+  type ChangesTarget,
+  panelShows,
+  readPanel,
+  showPanelPull,
+  takeChangesTarget,
+  updatePanel,
+} from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
@@ -111,6 +119,7 @@ export default class Changes extends View {
   feed: SharedVibestState
   target: Target | null = null
   picks = new Map<string, string>()
+  requested = new Map<string, ChangesTarget>()
   pickerOpen = false
   fold = new ListFold()
   history: { key: string; project: string; owners: readonly OwnerSession[] } | null = null
@@ -247,7 +256,7 @@ export default class Changes extends View {
           await git(branch.path, place.on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
         )
 
-        const commits = base === null ? null : await this.commitRange(where, base, branch.ref ?? "HEAD")
+        const commits = base === null ? null : await commitRange(where.path, where.on, base, branch.ref ?? "HEAD")
         const working = branch.ref === null
 
         const [staged, unstaged, committed, unpushed] = await Promise.all([
@@ -296,21 +305,6 @@ export default class Changes extends View {
         task.notify()
       }
     })
-  }
-
-  async commitRange(
-    { path, on }: Where,
-    compared: string,
-    tip: string,
-  ): Promise<{ readonly count: number; readonly range: readonly [string, string] } | null> {
-    const merged = await exec("git", [...READ, "merge-base", compared, tip], { cwd: path, on })
-
-    if (merged.code !== 0) return null
-
-    const base = merged.stdout.trim()
-    const count = Number(await git(path, on, ["rev-list", "--count", `${base}..${tip}`, "--"]))
-
-    return count > 0 ? { count, range: [base, tip] } : null
   }
 
   readDiff({ path, on, commits }: Shown, group: GroupKind, files: readonly string[]): Promise<string> {
@@ -585,9 +579,26 @@ export default class Changes extends View {
     })
   }
 
+  activePlace() {
+    const { chosen } = panelProject(this.feed.state)
+    const wanted = chosen ? this.requested.get(chosen.group.key) : undefined
+
+    if (wanted && chosen) {
+      const member = chosen.group.members.find(
+        (m) => m.environmentId === wanted.environmentId && m.project.project.projectId === wanted.projectId,
+      )
+
+      return member && hasRepositories(member) && !isDisconnected(this.feed.state, member.environmentId)
+        ? placeForMember(chosen.group, member, wanted.directory)
+        : null
+    }
+
+    return worktreePlace(this.feed.state)
+  }
+
   goOn(cx: Context): void {
     const next = this.next()
-    const place = worktreePlace(this.feed.state)
+    const place = this.activePlace()
 
     if (next === null || place === null) return
 
@@ -612,7 +623,7 @@ export default class Changes extends View {
   }
 
   worker(): VibestSession | null {
-    const place = worktreePlace(this.feed.state)
+    const place = this.activePlace()
 
     return place && workerAt(this.feed.state, this.errandPlace(place))
   }
@@ -739,10 +750,15 @@ export default class Changes extends View {
 
   render(): Element {
     if (!checking()) {
-      const place = worktreePlace(this.feed.state)
-      const requested = place !== null && panelShows(CHILD) ? takeChangesFolder() : null
+      const { chosen } = panelProject(this.feed.state)
+      const signal = panelShows(CHILD) ? takeChangesTarget() : null
 
-      if (requested !== null && place !== null) this.picks.set(place.project, requested)
+      if (signal === "clear" && chosen !== null) this.requested.delete(chosen.group.key)
+      else if (signal !== null && signal !== "clear") this.requested.set(signal.projectKey, signal)
+
+      const place = this.activePlace()
+
+      if (signal !== null && place !== null) this.picks.delete(place.project)
 
       this.follow(place)
       setPanelFocus(CHILD, this.rowList.focused || this.writing)

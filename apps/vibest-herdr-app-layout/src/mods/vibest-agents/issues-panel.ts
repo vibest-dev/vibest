@@ -20,7 +20,7 @@ import { actionPill, chevron, countedLabel, iconPlace } from "../../shared/card.
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, readableLine } from "../../shared/controls.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { listBackPanel, openPanelIssue, showPanelPull, toggleListPanel } from "../../shared/panel-tabs.ts"
+import { listBackPanel, showPanelPull, toggleListPanel } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
@@ -196,7 +196,7 @@ const issueCard = (
         .items_stretch()
         .cursor_pointer()
         .on_click((event, cx) => {
-          openPanelIssue(state.environmentId, issue, event.click_count === 2)
+          ui.openListIssue(issue, event.click_count === 2)
           cx.notify()
         })
 

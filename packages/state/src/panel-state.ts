@@ -56,49 +56,7 @@ const initial: PanelState = {
   mdSource: false,
 }
 
-const LIST_TABS: readonly ListTab[] = ["issues", "prs", "library"]
-
-const compactLists = (
-  open: Readonly<Partial<Record<ListTab, PanelFile>>> | undefined,
-  hidden: readonly ListTab[] | undefined,
-): ListPages | undefined => {
-  const cleanedOpen: Partial<Record<ListTab, PanelFile>> = {}
-  let hasOpen = false
-
-  if (open) {
-    for (const tab of LIST_TABS) {
-      const file = open[tab]
-
-      if (file !== undefined) {
-        cleanedOpen[tab] = file
-        hasOpen = true
-      }
-    }
-  }
-
-  const cleanedHidden = hidden && hidden.length > 0 ? [...new Set(hidden)] : undefined
-
-  if (!hasOpen && !cleanedHidden) return undefined
-
-  if (hasOpen && cleanedHidden) return { open: cleanedOpen, hidden: cleanedHidden }
-
-  if (hasOpen) return { open: cleanedOpen }
-
-  if (cleanedHidden) return { hidden: cleanedHidden }
-
-  return undefined
-}
-
-const withLists = (state: PanelState, lists: ListPages | undefined): PanelState => {
-  if (lists === undefined) {
-    const rest = { ...state }
-    delete rest.lists
-
-    return rest
-  }
-
-  return { ...state, lists }
-}
+const EMPTY_LISTS: ListPages = { open: {}, hidden: [] }
 
 export const listOpen = (state: PanelState, tab: ListTab): PanelFile | null => state.lists?.open?.[tab] ?? null
 
@@ -110,14 +68,14 @@ export const listBack = (state: PanelState, tab: ListTab): PanelState => {
   const nextOpen = { ...state.lists.open }
   delete nextOpen[tab]
 
-  return withLists(state, compactLists(nextOpen, state.lists.hidden))
+  return { ...state, lists: { open: nextOpen, hidden: state.lists.hidden ?? [] } }
 }
 
 export const toggleList = (state: PanelState, tab: ListTab): PanelState => {
   const current = state.lists?.hidden ?? []
   const hidden = current.includes(tab) ? current.filter((each) => each !== tab) : [...current, tab]
 
-  return withLists(state, compactLists(state.lists?.open, hidden))
+  return { ...state, lists: { open: state.lists?.open ?? {}, hidden } }
 }
 
 const validActive = (item: PanelItem): PanelItem => (isPanelTab(item) || Object(item) === item ? item : "overview")
@@ -132,19 +90,38 @@ const restoreListPreview = (state: PanelState): PanelState => {
   const files = state.files.filter((file) => !sameFile(file, preview))
   const open = isPinnedTab(tab) || state.open.includes(tab) ? state.open : [...state.open, tab]
   const existing = state.lists?.open?.[tab]
-  const nextOpen = existing ? state.lists?.open : { ...state.lists?.open, [tab]: preview }
-  const lists = compactLists(nextOpen, state.lists?.hidden)
+  const nextOpen = existing ? (state.lists?.open ?? {}) : { ...state.lists?.open, [tab]: preview }
 
-  return withLists(
-    {
-      ...state,
-      open,
-      files,
-      preview: null,
-      active: wasActive ? tab : state.active,
-    },
-    lists,
-  )
+  return {
+    ...state,
+    open,
+    files,
+    preview: null,
+    active: wasActive ? tab : state.active,
+    lists: { open: nextOpen, hidden: state.lists?.hidden ?? [] },
+  }
+}
+
+export const normalizePanels = (panels: Panels): Panels => {
+  let changed = false
+  const entries: [string, PanelState][] = []
+
+  for (const [key, saved] of Object.entries(panels)) {
+    const base: PanelState = {
+      ...initial,
+      ...saved,
+      active: validActive(saved.active),
+      open: openTabs(saved.open),
+    }
+
+    const next = restoreListPreview(base)
+
+    if (next !== base) changed = true
+
+    entries.push([key, next])
+  }
+
+  return changed ? Object.fromEntries(entries) : panels
 }
 
 export const projectPanel = (panels: Panels, key: string): PanelState => {
@@ -152,8 +129,13 @@ export const projectPanel = (panels: Panels, key: string): PanelState => {
 
   if (!saved) return initial
 
-  return restoreListPreview({ ...initial, ...saved, active: validActive(saved.active), open: openTabs(saved.open) })
+  return { ...initial, ...saved, active: validActive(saved.active), open: openTabs(saved.open) }
 }
+
+export const replacePanel = (panels: Panels, key: string, next: PanelState) => ({
+  ...panels,
+  [key]: next,
+})
 
 export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelState>) => ({
   ...panels,
@@ -195,9 +177,9 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
 
   if (listTab !== null) {
     if (!keep) {
-      const lists = compactLists({ ...state.lists?.open, [listTab]: item }, state.lists?.hidden)
+      const lists: ListPages = { open: { ...state.lists?.open, [listTab]: item }, hidden: state.lists?.hidden ?? [] }
 
-      return openItem(withLists(state, lists), listTab, true)
+      return openItem({ ...state, lists }, listTab, true)
     }
 
     if (sameFile(listOpen(state, listTab), item)) state = listBack(state, listTab)
@@ -220,6 +202,16 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
     files: preview && !keep ? files.map((file) => (sameFile(file, preview) ? item : file)) : [...files, item],
     preview: keep ? preview : item,
   }
+}
+
+export const selectItem = (state: PanelState, item: PanelItem): PanelState => {
+  if (isPanelTab(item)) return openItem(state, item)
+
+  const existing = state.files.find((file) => sameFile(file, item))
+
+  if (existing) return { ...state, active: existing }
+
+  return openItem(state, item, false)
 }
 
 export const clickTab = (state: PanelState, tab: PanelTab, visible = true): PanelState => {
@@ -268,18 +260,18 @@ export const withPullStates = (state: PanelState, states: ReadonlyMap<string, Pu
 
   if (!listChanged && files.every((file, i) => file === state.files[i])) return state
 
-  const lists =
+  const lists: ListPages | undefined =
     listChanged && nextListPull
-      ? compactLists({ ...state.lists?.open, prs: nextListPull }, state.lists?.hidden)
+      ? { open: { ...state.lists?.open, prs: nextListPull }, hidden: state.lists?.hidden ?? [] }
       : state.lists
 
-  return withLists(
-    {
-      ...state,
-      files,
-      preview: state.preview && update(state.preview),
-      active: isPanelTab(state.active) ? state.active : update(state.active),
-    },
-    lists,
-  )
+  return {
+    ...state,
+    files,
+    preview: state.preview && update(state.preview),
+    active: isPanelTab(state.active) ? state.active : update(state.active),
+    ...(lists !== undefined && { lists }),
+  }
 }
+
+export { EMPTY_LISTS }

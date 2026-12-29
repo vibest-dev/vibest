@@ -339,7 +339,6 @@ it("splits an issue into live agents, ended agents, files, pull requests, and li
       harness: "pi",
       activeAt: 1500,
       isArchived: false,
-      isListed: false,
     },
   ])
   expect(parts.files).toEqual([{ path: "spec.md", title: "Checkout spec" }])

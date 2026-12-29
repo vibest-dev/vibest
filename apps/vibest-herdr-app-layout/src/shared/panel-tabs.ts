@@ -11,6 +11,8 @@ import {
   type PanelState,
   patchPanel,
   projectPanel,
+  replacePanel,
+  selectItem,
   toggleList,
 } from "@vibest/state/panel-state"
 import type { PanelTab } from "@vibest/state/panel-tabs"
@@ -36,6 +38,10 @@ import { viewState } from "./view-state.ts"
 export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
 
 export const panelShownAt = (): number => Number(shared(SIGNAL.panelShownAt) ?? 0)
+
+export const setPanel = (next: PanelState, key = panelProject().key): void => {
+  viewState.panels.setIfChanged(replacePanel(viewState.panels.get(), key, next))
+}
 
 export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
   viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
@@ -69,7 +75,7 @@ export const togglePanel = (): void => setPanelMode(toggledPanelMode(panelMode(l
 
 const showItem = (item: PanelItem, keep = false, key?: string): void => {
   if (isInspectorTab(item)) setShared(SIGNAL.panelShownAt, String(Date.now()))
-  updatePanel(openItem(readPanel(key), item, keep), key)
+  setPanel(openItem(readPanel(key), item, keep), key)
 
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
 }
@@ -78,32 +84,53 @@ export const showPanelTab = (tab: PanelTab): void => showItem(tab)
 
 export const clickPanelTab = (tab: PanelTab, visible = true): void => {
   if (isInspectorTab(tab)) setShared(SIGNAL.panelShownAt, String(Date.now()))
-  updatePanel(clickTab(readPanel(), tab, visible))
+  setPanel(clickTab(readPanel(), tab, visible))
 
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
 }
 
-export const listBackPanel = (tab: ListTab, key?: string): void => updatePanel(listBack(readPanel(key), tab), key)
+export const listBackPanel = (tab: ListTab, key?: string): void => setPanel(listBack(readPanel(key), tab), key)
 
-export const toggleListPanel = (tab: ListTab, key?: string): void => updatePanel(toggleList(readPanel(key), tab), key)
+export const toggleListPanel = (tab: ListTab, key?: string): void => setPanel(toggleList(readPanel(key), tab), key)
 
 export const showPanelFile = (file: PanelFile, keep = false, key?: string): void => showItem(file, keep, key)
 
-export const showPanelChanges = (folder?: string): void => {
-  if (folder) setShared(SIGNAL.changesFolder, folder)
+export const selectPanelFile = (file: PanelFile, key?: string): void => {
+  setPanel(selectItem(readPanel(key), file), key)
+
+  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
+}
+
+export interface ChangesTarget {
+  readonly projectKey: string
+  readonly environmentId: string
+  readonly projectId: string
+  readonly directory: string
+}
+
+export const showPanelChanges = (target?: ChangesTarget): void => {
+  setShared(SIGNAL.changesTarget, target ? JSON.stringify(target) : "clear")
   showItem("changes")
 
   if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
 }
 
-export const takeChangesFolder = (): string | null => {
-  const folder = shared(SIGNAL.changesFolder)
+export const takeChangesTarget = (): ChangesTarget | "clear" | null => {
+  const raw = shared(SIGNAL.changesTarget)
 
-  if (!folder) return null
+  if (!raw) return null
 
-  setShared(SIGNAL.changesFolder, null)
+  setShared(SIGNAL.changesTarget, null)
 
-  return String(folder)
+  if (raw === "clear") return "clear"
+
+  try {
+    const target: ChangesTarget = JSON.parse(String(raw))
+
+    return target
+  } catch {
+    return null
+  }
 }
 
 export const openPanelIssue = (
@@ -140,8 +167,8 @@ export const showPanelPull = (url: string, on: PanelFile["on"]): void => {
   if (ref) showPanelFile({ path: url, on, pull: { number: Number(ref.number), state: "open" } })
 }
 
-export const closePanelItem = (item: PanelItem): void => updatePanel(closeItem(readPanel(), item))
-export const closeOtherPanelItems = (item: PanelItem): void => updatePanel(keepOnly(readPanel(), item))
+export const closePanelItem = (item: PanelItem): void => setPanel(closeItem(readPanel(), item))
+export const closeOtherPanelItems = (item: PanelItem): void => setPanel(keepOnly(readPanel(), item))
 
 export const closeActivePanelTab = (): boolean => {
   const panel = findNode(liveLayout(), RIGHT_PANEL)

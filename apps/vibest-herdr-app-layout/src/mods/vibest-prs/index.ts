@@ -16,7 +16,7 @@ import {
 } from "@vibest/state/pulls"
 import { pullTask } from "@vibest/state/start"
 import { InputState, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
+import { type AsyncContext, type Context, type Element, type MouseButtonEvent, type Task, View } from "gpui-kit"
 import { checking, exec, nextCommand, openOverlay, settings } from "herdr"
 
 import {
@@ -25,6 +25,7 @@ import {
   LIST_DEFAULT,
   listBounds,
   type PageEdge,
+  RecentListOpen,
   WIDE_LIST_ROWS,
 } from "../../shared/beside.ts"
 import { ASKED, Errands } from "../../shared/errands.ts"
@@ -35,9 +36,9 @@ import {
   panelOpen,
   panelShows,
   readPanel,
+  setPanel,
   showPanelFile,
   toggleListPanel,
-  updatePanel,
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
@@ -132,6 +133,7 @@ export default class PullRequests extends View {
   listWidth = LIST_DEFAULT
   timer?: Task
   errands = new Errands()
+  recentOpen = new RecentListOpen()
   merge: (() => void) | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -237,12 +239,26 @@ export default class PullRequests extends View {
     })
   }
 
-  private wrap(t: Theme, content: Element): Element {
+  private onMouseDown(activeList: boolean, e: MouseButtonEvent, cx: Context): void {
+    const kept = this.recentOpen.take(activeList ? "prs" : null, e.position)
+
+    if (kept !== null) {
+      showPanelFile(kept, true)
+      cx.notify()
+
+      return
+    }
+
+    this.recentOpen.notePress(e.position)
+  }
+
+  private wrap(t: Theme, content: Element, activeList = false): Element {
     return v_flex()
       .id("prs")
       .size_full()
       .min_h(0)
       .bg(t.background)
+      .on_mouse_down("left", (e, cx) => this.onMouseDown(activeList, e, cx))
       .on_size_change((size, cx) => {
         const room = size.width / Number(settings().zoom ?? 1)
 
@@ -287,7 +303,7 @@ export default class PullRequests extends View {
       this.cx,
       (show) =>
         this.github.list(github, project.list.value ?? NO_PULLS, (list, answered) => {
-          updatePanel(withPullStates(readPanel(), new Map(answered.map((row) => [row.url, row.state]))))
+          setPanel(withPullStates(readPanel(), new Map(answered.map((row) => [row.url, row.state]))))
           show(list)
         }),
       (list) => {
@@ -306,11 +322,17 @@ export default class PullRequests extends View {
         selectedUrl,
         compact,
         refresh: (cx) => project.list.refresh(cx),
-        open: (row, keep) =>
-          showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
+        open: (row, keep) => {
+          const file: PanelFile = { path: row.url, on: place.on, pull: { number: row.number, state: row.state } }
+
+          if (keep) this.recentOpen.clear()
+          else this.recentOpen.record("prs", file)
+
+          showPanelFile(file, keep)
+        },
       })
 
-    if (!openPull?.pull) return this.wrap(t, makeList(null, false))
+    if (!openPull?.pull) return this.wrap(t, makeList(null, false), true)
 
     if (isNarrowList(this.pageWidth)) {
       const narrow = this.renderPull(t, now, place, github, openPull, {
@@ -321,7 +343,7 @@ export default class PullRequests extends View {
         },
       })
 
-      return this.wrap(t, narrow ?? makeList(null, false))
+      return this.wrap(t, narrow ?? makeList(null, false), true)
     }
 
     const shownList = listShown(panel, "prs")
@@ -335,7 +357,7 @@ export default class PullRequests extends View {
       },
     })
 
-    if (detail === null) return this.wrap(t, makeList(null, false))
+    if (detail === null) return this.wrap(t, makeList(null, false), true)
 
     const compact = listBounds(this.pageWidth, this.listWidth).size < WIDE_LIST_ROWS
     const side = shownList ? makeList(openPull.path, compact) : null
@@ -346,11 +368,12 @@ export default class PullRequests extends View {
         this.listWidth = width
         cx.notify()
       }),
+      true,
     )
   }
 
   took(page: PullPage, before: PullNow | null, now: PullNow): void {
-    updatePanel(withPullStates(readPanel(), new Map([[now.detail.url, now.detail.state]])))
+    setPanel(withPullStates(readPanel(), new Map([[now.detail.url, now.detail.state]])))
 
     if (before && pushed(now.detail) !== pushed(before.detail)) page.patch = null
 

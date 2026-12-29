@@ -23,7 +23,7 @@ import type { ReviewWorkSummary } from "../../shared/git-read.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
-import { showPanelChanges, showPanelPull } from "../../shared/panel-tabs.ts"
+import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -51,6 +51,7 @@ export interface ReadyUi {
   readonly unfolded: ReadonlySet<string>
   workOf(session: VibestSession): ReviewWorkSummary | null
   hasChanges(session: VibestSession): boolean
+  openChanges(session: VibestSession): void
   hover(key: string | null, cx: Context): void
   toggleHelpers(key: string, cx: Context): void
   dismiss(sessions: readonly VibestSession[], cx: Context): void
@@ -80,7 +81,7 @@ const pullMark = (t: Theme, pull: IssuePull): Element => {
   return svg(icon(name)).size(INLINE_ICON).flex_none().text_color(color)
 }
 
-const changesPart = (t: Theme, id: string, session: VibestSession, totals: ChangeTotals): Element => {
+const changesPart = (t: Theme, id: string, session: VibestSession, totals: ChangeTotals, ui: ReadyUi): Element => {
   const label = many(totals.files, "file")
 
   return lineCounts(
@@ -88,7 +89,7 @@ const changesPart = (t: Theme, id: string, session: VibestSession, totals: Chang
     part(t, id, label)
       .on_click((_e, cx) => {
         cx.stop_propagation()
-        showPanelChanges(session.session.directory)
+        ui.openChanges(session)
       })
       .child(label),
     totals.add,
@@ -250,7 +251,7 @@ const agentRow = (t: Theme, agent: ReadyAgent, ui: ReadyUi): Element => {
   const parts: Element[] = []
 
   if (ui.hasChanges(s) && work && work.totals.files > 0) {
-    parts.push(changesPart(t, `ready-changes-${key}`, s, work.totals))
+    parts.push(changesPart(t, `ready-changes-${key}`, s, work.totals, ui))
   }
 
   const pull = agentPull(s.branch, work?.branch, work?.base, agent.issues, ui.knownPulls)

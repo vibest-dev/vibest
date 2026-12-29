@@ -38,6 +38,8 @@ const inspectorBody = (
         listShown: ui.libraryListShown,
         width: ui.width,
         onFocus: ui.onDocFocus,
+        openFile: ui.openListDoc,
+        onPress: ui.onMouseDown,
       })
     case "notes":
       return notesBody(t, member, bundle)
@@ -64,7 +66,9 @@ export const inspectorView = (
     .overflow_hidden()
     .on_size_change((size, cx) => ui.resize(size.width, cx))
     .track_focus(ui.handle)
-    .on_mouse_down("left", (_e, cx) => ui.focusPanel(cx))
+    .on_mouse_down("left", (e, cx) => {
+      ui.onMouseDown(e, cx)
+    })
     .on_key_down((e, cx) => ui.onKeyDown(e, cx))
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
     .when(ui.keptIssue === null && ui.tab === "agents" && state.note !== "", (el) => el.child(panelNote(t, state.note)))

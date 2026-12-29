@@ -63,6 +63,30 @@ export const readWorkContext = async (cwd: string, on: string | null): Promise<W
   return { ...parseStatus(status), ...changeTotals(changed), base, commits: commits || 0 }
 }
 
+export interface CommitRange {
+  readonly count: number
+  readonly range: readonly [string, string]
+}
+
+export const commitRange = async (
+  cwd: string,
+  on: string | null,
+  compared: string,
+  tip: string,
+): Promise<CommitRange | null> => {
+  const merged = await exec("git", [...READ, "merge-base", compared, tip], { cwd, on })
+
+  if (merged.code !== 0) return null
+
+  const base = merged.stdout.trim()
+
+  if (base === "") return null
+
+  const count = Number(await git(cwd, on, ["rev-list", "--count", `${base}..${tip}`, "--"]).catch(() => "0"))
+
+  return count > 0 ? { count, range: [base, tip] } : null
+}
+
 export interface ReviewWorkSummary {
   readonly branch: string | null
   readonly base: string | null
@@ -77,18 +101,8 @@ export const readReviewWork = async (cwd: string, on: string | null): Promise<Re
 
   const status = parseStatus(statusRaw)
   const base = compareBase(refs)
-  let against = "HEAD"
-
-  if (base !== null) {
-    const merged = await git(cwd, on, ["merge-base", base, "HEAD"]).catch(() => "")
-    const from = merged.trim()
-
-    if (from !== "") {
-      const count = Number(await git(cwd, on, ["rev-list", "--count", `${from}..HEAD`, "--"]).catch(() => "0"))
-
-      if (count > 0) against = from
-    }
-  }
+  const range = base === null ? null : await commitRange(cwd, on, base, "HEAD")
+  const against = range ? range.range[0] : "HEAD"
 
   const files = await readChanged(cwd, on, [against], true).catch((): ChangedFile[] => [])
 

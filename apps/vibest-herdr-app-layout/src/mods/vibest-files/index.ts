@@ -1,12 +1,11 @@
 import { Text } from "@vibest/schema/text"
 import { type ContentHit, hitRange } from "@vibest/state/content-search"
-import { filterRepoFiles, isImageFile, isMutedTreeEntry, libraryRoots, relativeFilePath } from "@vibest/state/file-meta"
+import { filterRepoFiles, isMutedTreeEntry, libraryRoots, relativeFilePath } from "@vibest/state/file-meta"
 import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "@vibest/state/file-tree"
-import { markdownDocument } from "@vibest/state/markdown"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { visibleFile } from "@vibest/state/panel-state"
 import { hasRepositories } from "@vibest/state/project-groups"
-import { Editor, type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
+import { h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
 import {
   type AsyncContext,
   type Color,
@@ -14,23 +13,21 @@ import {
   div,
   type Element,
   type FocusHandle,
-  image,
   type KeyEvent,
   svg,
   View,
 } from "gpui-kit"
-import { appHome, checking, exec, nextCommand, openOverlay, readTextFile } from "herdr"
+import { checking, exec, nextCommand } from "herdr"
 
 import { iconPlace } from "../../shared/card.ts"
-import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
+import { openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
+import { DocViewer } from "../../shared/doc-viewer.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
-import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
+import { isMarkdown } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { copyPreview, previewCachePath } from "../../shared/image-preview.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
-import { LATE_MS, untilTurned } from "../../shared/page-turn.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -38,13 +35,13 @@ import {
   panelOpen,
   panelShows,
   readPanel,
-  updatePanel,
+  showPanelChanges,
   showPanelFile,
-  showPanelTab,
+  updatePanel,
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
-import { BODY, META, terminalFont, terminalFontSize, TITLE } from "../../shared/text-size.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
@@ -56,22 +53,6 @@ import { ContentSearch } from "./search.ts"
 const TOOLBAR_H = 44
 const TREE_INDENT = 16
 const FILTER_LIMIT = 80
-
-const emptyLoaded = (message = ""): Loaded => ({
-  state: null,
-  markdown: null,
-  rawText: null,
-  imagePath: null,
-  message,
-})
-
-interface Page {
-  readonly key: string
-  readonly file: PanelFile | null
-  readonly loaded: Loaded
-}
-
-const NO_PAGE: Page = { key: "", file: null, loaded: emptyLoaded() }
 
 const dirOf = (relPath: string): string => {
   const slash = relPath.lastIndexOf("/")
@@ -100,18 +81,13 @@ export default class Files extends View {
   results: RowList<SearchRow>
   filterInput: InputState
   inputFocused = false
-  editorFocused = false
   filter = ""
   searching = false
   contents = false
   search: ContentSearch
   goTo: (ContentHit & { readonly keepsField: boolean }) | null = null
   crumbs = new Breadcrumbs()
-  mdSource = false
-  softWrap = true
-  key = ""
-  page = NO_PAGE
-  late = false
+  doc = new DocViewer()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.folder = new Folder()
@@ -119,16 +95,11 @@ export default class Files extends View {
     this.tree = new RowList(cx.focus_handle(), (row) => row.path)
     this.results = new RowList(cx.focus_handle(), searchKey, takesMark)
     this.inputFocused = false
-    this.editorFocused = false
     this.filter = ""
     this.contents = false
     this.search = new ContentSearch((cwd, on, words, roots) => searchContents(exec, cwd, on, words, roots))
     this.goTo = null
-    this.mdSource = false
-    this.softWrap = true
-    this.key = ""
-    this.page = NO_PAGE
-    this.late = false
+    this.doc = new DocViewer()
 
     this.filterInput = this.input("")
 
@@ -157,7 +128,7 @@ export default class Files extends View {
     })
     input.on("blur", (_e, blurred) => {
       this.inputFocused = false
-      setPanelFocus("files", this.listFocused() || this.editorFocused)
+      setPanelFocus("files", this.listFocused() || this.doc.editorFocused)
       blurred.notify()
     })
     input.on("change", (_e, changed) => {
@@ -186,9 +157,8 @@ export default class Files extends View {
 
   close(): void {
     this.inputFocused = false
-    this.editorFocused = false
     setPanelFocus("files", false)
-    this.page.loaded.state?.release()
+    this.doc.close()
     this.filterInput.release()
     this.handle.release()
     this.tree.close()
@@ -199,19 +169,8 @@ export default class Files extends View {
     return this.handle.is_focused() || this.tree.focused || this.results.focused
   }
 
-  attachEditor(state: EditorState): EditorState {
-    state.on("focus", (_e, focused) => {
-      this.editorFocused = true
-      setPanelFocus("files", true)
-      focused.notify()
-    })
-    state.on("blur", (_e, blurred) => {
-      this.editorFocused = false
-      setPanelFocus("files", this.listFocused() || this.inputFocused)
-      blurred.notify()
-    })
-
-    return state
+  onEditorFocus = (focused: boolean): void => {
+    setPanelFocus("files", focused || this.listFocused() || this.inputFocused)
   }
 
   setTreeOpen(open: boolean, cx: Context): void {
@@ -219,111 +178,12 @@ export default class Files extends View {
     cx.notify()
   }
 
-  toggleMarkdownMode(file: PanelFile, cx: Context): void {
-    this.mdSource = !this.mdSource
-    updatePanel({ mdSource: this.mdSource })
-
-    const { loaded } = this.page
-
-    if (this.mdSource && loaded.state === null && loaded.rawText !== null) {
-      loaded.state = this.attachEditor(
-        editorState(file.path, loaded.rawText, {
-          softWrap: this.softWrap,
-          languageOverride: "markdown",
-        }),
-      )
-    }
-
-    cx.notify()
-  }
-
-  toggleSoftWrap(cx: Context): void {
-    this.softWrap = !this.softWrap
-    this.page.loaded.state?.set_soft_wrap(this.softWrap)
-    cx.notify()
-  }
-
-  follow(file: PanelFile | null, cx: Context): void {
-    const key = file ? `${file.on ?? ""}:${file.path}:${file.shownAt ?? ""}` : ""
-
-    if (key === this.key || checking()) return
-
-    this.key = key
-    this.crumbs.menu = null
-
-    if (file === null) return this.turn(NO_PAGE)
-
-    this.folder.reveal(file.path, cx)
-
-    const isImage = isImageFile(file.path)
-
-    if (this.page.file === null || isImage)
-      this.turn({ key, file, loaded: emptyLoaded(isImage ? "Loading image…" : "Loading file…") })
-
-    cx.timer.after(LATE_MS, (later) => {
-      if (this.key !== key || this.page.key === key) return
-
-      this.late = true
-      later.notify()
-    })
-
-    cx.spawn(async (spawned) => {
-      const loaded = isImage ? await this.readImage(file) : await this.readText(file)
-
-      if (this.key === key) this.turn({ key, file, loaded })
-      else loaded.state?.release()
-
-      spawned.notify()
-    })
-  }
-
-  turn(page: Page): void {
-    this.page.loaded.state?.release()
-    this.editorFocused = false
-    this.late = false
-    this.page = page
-    this.showLine()
-  }
-
-  async readImage(file: PanelFile): Promise<Loaded> {
-    const cached = previewCachePath(file)
-
-    try {
-      const message = await copyPreview(exec, file, `${appHome()}/${cached}`)
-
-      return { ...emptyLoaded(message), imagePath: message === "" ? cached : null }
-    } catch {
-      return emptyLoaded("Unable to load image preview")
-    }
-  }
-
-  async readText(file: PanelFile): Promise<Loaded> {
-    try {
-      const text = await readTextFile(file.path, { on: file.on })
-
-      if (text === null) return emptyLoaded("This file is no longer available")
-
-      if (text.includes("\0")) return emptyLoaded("Binary file · no text preview")
-
-      const markdown = isMarkdown(file.path) ? markdownDocument(text).body : null
-
-      const state =
-        markdown === null || this.mdSource
-          ? this.attachEditor(editorState(file.path, text, { softWrap: this.softWrap }))
-          : null
-
-      return { ...emptyLoaded(), rawText: text, markdown, state }
-    } catch {
-      return emptyLoaded("Cannot preview this file (binary, too large, or unreadable)")
-    }
-  }
-
   openHit(hit: ContentHit, cx: Context, keep: boolean, keepsField: boolean): void {
     const file = this.folder.standing(this.fullPath(hit.path))
 
     this.goTo = { ...hit, path: file.path, keepsField }
 
-    if (isMarkdown(file.path) && !this.mdSource) this.toggleMarkdownMode(file, cx)
+    if (isMarkdown(file.path) && !this.doc.mdSource) this.doc.toggleMarkdown(file, cx, this.onEditorFocus)
 
     this.showLine()
     showPanelFile(file, keep)
@@ -348,7 +208,7 @@ export default class Files extends View {
   }
 
   showLine(): void {
-    const { file, loaded } = this.page
+    const { file, loaded } = this.doc.page
     const { state, rawText } = loaded
 
     if (!this.goTo || file?.path !== this.goTo.path || state === null || rawText === null) return
@@ -395,9 +255,9 @@ export default class Files extends View {
 
   toolbar(file: PanelFile | null, treeVisible: boolean, t: Theme): Element {
     const folder = this.folder
-    const { loaded } = this.page
+    const { loaded } = this.doc.page
     const isMd = file !== null && isMarkdown(file.path) && loaded.rawText !== null
-    const hasEditor = loaded.state !== null && (!isMd || this.mdSource)
+    const hasEditor = loaded.state !== null && (!isMd || this.doc.mdSource)
     const machine = file ? file.on : folder.where.on
     const git = hasRepositories(panelProject().member)
 
@@ -432,34 +292,7 @@ export default class Files extends View {
             .child(machine ?? ""),
         ),
       )
-      .when(isMd, (el) =>
-        el.child(
-          h_flex()
-            .flex_none()
-            .items_center()
-            .children(
-              ["Preview", "Source"].map((label) => {
-                const active = this.mdSource === (label === "Source")
-
-                return button("files-md-" + label, label)
-                  .selected(active)
-                  .h(26)
-                  .px(8)
-                  .rounded_full()
-                  .items_center()
-                  .text_size(BODY)
-                  .font_medium()
-                  .cursor_pointer()
-                  .when(active, (row) => row.bg(t.border))
-                  .when(!active, (row) => row.text_color(t.muted).hover((s) => s.bg(t.hover)))
-                  .on_click((_e, cx) => {
-                    if (file && !active) this.toggleMarkdownMode(file, cx)
-                  })
-                  .child(label)
-              }),
-            ),
-        ),
-      )
+      .when(isMd && file !== null, (el) => el.child(this.doc.markdownToggle(t, "files-md", file!, this.onEditorFocus)))
       .when(file !== null || (git && folder.changed.shown.length === 0), (el) =>
         el.child(
           file
@@ -469,13 +302,13 @@ export default class Files extends View {
                   relPath: relativeFilePath(file, folder.where.cwd),
                   on: file.on,
                   isMarkdown: isMd,
-                  mdSource: this.mdSource,
+                  mdSource: this.doc.mdSource,
                   hasEditor,
-                  softWrap: this.softWrap,
+                  softWrap: this.doc.softWrap,
                   git,
                 }),
               )
-            : tool(t, "files-show-changes", "git-compare", "Show changes", () => showPanelTab("changes")),
+            : tool(t, "files-show-changes", "git-compare", "Show changes", () => showPanelChanges()),
         ),
       )
       .child(
@@ -806,7 +639,7 @@ export default class Files extends View {
                 .text_color(t.accent ?? t.ansi4)
                 .hover((s) => s.text_color(t.foreground))
                 .cursor_pointer()
-                .on_click(() => showPanelTab("changes"))
+                .on_click(() => showPanelChanges())
                 .child("Open diff →"),
             ),
         )
@@ -866,50 +699,6 @@ export default class Files extends View {
       .child(readable("file-hint", "Pick or filter a file on the right").text_size(BODY))
   }
 
-  viewer({ key, file, loaded }: Page, t: Theme): Element {
-    if (file === null) return this.emptyViewer(t)
-
-    const shown = loaded.imagePath
-
-    if (shown !== null) {
-      return button(`image-${key}`, "Open image")
-        .size_full()
-        .p(12)
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .on_click(() =>
-          openOverlay({
-            mod: "vibest-image",
-            kind: "dialog",
-            width: 0.92,
-            height: 0.92,
-            props: { image: shown, title: fileName(file.path) },
-          }),
-        )
-        .child(image(shown).max_w_full().max_h_full())
-    }
-
-    if (loaded.markdown !== null && !this.mdSource) {
-      return markdownView(`file-${key}`, loaded.markdown, t.foreground, terminalFontSize())
-    }
-
-    if (loaded.state !== null) {
-      return div()
-        .size_full()
-        .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
-        .child(
-          Editor.new(loaded.state)
-            .font_family(terminalFont() || "JetBrains Mono")
-            .text_size(terminalFontSize())
-            .size_full(),
-        )
-    }
-
-    return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(loaded.message)
-  }
-
   render(cx: Context): Element {
     const folder = this.folder
 
@@ -930,26 +719,22 @@ export default class Files extends View {
     const t = themeColors()
     const panel = readPanel()
     const file = visibleFile(panel)
-    this.mdSource = panel.mdSource
 
-    this.follow(file, cx)
+    this.doc.follow(file, cx, {
+      actionActive: panelOpen(FILE_CHILD),
+      onFocus: this.onEditorFocus,
+      onOpen: (next) => {
+        this.crumbs.menu = null
 
-    if (!checking()) {
-      setPanelFocus("files", this.listFocused() || this.inputFocused || this.editorFocused)
+        if (next) this.folder.reveal(next.path, cx)
+      },
+      onTurn: () => this.showLine(),
+    })
 
-      if (panelOpen(FILE_CHILD)) {
-        const action = consumeFilesAction()
-
-        const shown = this.page.file
-
-        if (action === "files-toggle-md" && shown !== null)
-          cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdownMode(shown, spawned)))
-        else if (action === "files-toggle-wrap") this.toggleSoftWrap(cx)
-      }
-    }
+    if (!checking()) setPanelFocus("files", this.listFocused() || this.inputFocused || this.doc.editorFocused)
 
     const treeVisible = panel.filesTreeOpen || file === null
-    const viewer = untilTurned(this.viewer(this.page, t), this.late)
+    const viewer = this.doc.view(t, "file", { empty: () => this.emptyViewer(t) })
 
     return v_flex()
       .id("files")
@@ -976,7 +761,7 @@ export default class Files extends View {
           keyed.notify()
         }
       })
-      .child(this.toolbar(this.page.file, treeVisible, t))
+      .child(this.toolbar(this.doc.page.file, treeVisible, t))
       .when(treeVisible, (el) =>
         el.child(
           h_resizable("vibest-files-body")
