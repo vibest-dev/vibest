@@ -379,6 +379,7 @@ The steps of `spacing`, and nothing between them.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
   chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
   under the pointer hangs out by its padding, so that its word or icon is on the edge.
+- A list beside its content has no line, its edge is dragged, and both begin at the same height.
 
 ## Elevation & Depth
 

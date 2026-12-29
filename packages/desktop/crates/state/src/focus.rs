@@ -109,10 +109,8 @@ pub struct FocusItem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Focus {
     pub status: AgentStatus,
-    pub needs_you: Vec<FocusItem>,
     pub to_review: Vec<FocusItem>,
     pub working: Vec<FocusItem>,
-    pub headline: String,
 }
 
 pub fn waits_for_you(status: AgentStatus) -> bool {
@@ -126,18 +124,6 @@ pub fn rank_of(status: AgentStatus) -> u8 {
         AgentStatus::Done => 1,
         AgentStatus::Working => 2,
         _ => 3,
-    }
-}
-
-fn headline_of(status: AgentStatus, needs_you: usize, to_review: usize, working: usize) -> String {
-    if waits_for_you(status) {
-        format!("{needs_you} waiting for you")
-    } else if to_review > 0 {
-        format!("Nothing is waiting for you. {to_review} to review")
-    } else if working > 0 {
-        format!("Nothing needs you. {working} working")
-    } else {
-        "Nothing needs you".into()
     }
 }
 
@@ -155,20 +141,6 @@ fn agent_item(card: &AgentCard, title: String) -> FocusItem {
         title,
         detail,
         session: Some(card.session.clone()),
-    }
-}
-
-#[derive(PartialEq)]
-enum Quiet {
-    Working,
-    Stuck,
-}
-
-fn quiet_kind(status: AgentStatus) -> Option<Quiet> {
-    match status {
-        AgentStatus::Working => Some(Quiet::Working),
-        AgentStatus::Blocked | AgentStatus::Error => Some(Quiet::Stuck),
-        AgentStatus::Idle | AgentStatus::Done | AgentStatus::Unknown => None,
     }
 }
 
@@ -198,27 +170,9 @@ pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention
             .as_ref()
             .is_some_and(|id| card.session.is(ask.environment_id, id))
     };
-    let quiet = |card: &AgentCard, kind: Quiet| {
-        quiet_kind(shown_status(&card.session)) == Some(kind) && !open.iter().any(|ask| asks(card, ask))
+    let working_quietly = |card: &&AgentCard| {
+        shown_status(&card.session) == AgentStatus::Working && !open.iter().any(|ask| asks(card, ask))
     };
-    let asked = open.iter().map(|ask| {
-        let session = all.iter().find(|card| asks(card, ask)).map(|card| card.session.clone());
-        FocusItem {
-            kind: FocusKind::Attention,
-            id: ask.info.attention_id.to_string(),
-            title: ask.info.summary.to_string(),
-            detail: session.as_ref().map_or_else(String::new, |s| s.session.title.clone()),
-            session,
-        }
-    });
-    let stuck = all.iter().filter(|card| quiet(card, Quiet::Stuck)).map(|card| {
-        let why = match failure(&card.session) {
-            Some(_) => "stopped with an error",
-            None => "is waiting for you",
-        };
-        agent_item(card, format!("{} {why}", card.session.session.title))
-    });
-    let needs_you: Vec<FocusItem> = asked.chain(stuck).collect();
     let to_review: Vec<FocusItem> = issues
         .iter()
         .filter(|issue| issue.status == IssueStatus::InReview)
@@ -234,14 +188,12 @@ pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention
         })
         .collect();
     let working: Vec<FocusItem> = all
-        .iter()
-        .filter(|card| quiet(card, Quiet::Working))
+        .into_iter()
+        .filter(working_quietly)
         .map(|card| agent_item(card, card.session.session.title.clone()))
         .collect();
     Focus {
         status,
-        headline: headline_of(status, needs_you.len(), to_review.len(), working.len()),
-        needs_you,
         to_review,
         working,
     }

@@ -32,7 +32,7 @@ use vibest_ui::{icons, motion};
 
 use crate::field::{self, DRAFTS};
 use crate::line::markdown;
-use crate::step::{DIFF_MAX, output};
+use crate::step::{DIFF_MAX, output, output_inline};
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
@@ -451,6 +451,11 @@ fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
 /// `field` is where the answer is written, when the card has it over its buttons rather than under it.
 pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<El> {
+    card_in(app, cx, pane, field, true)
+}
+
+/// Same as [`card`]; `framed` puts it in a raised scrollable box, while inline cards in Overview flow with the page.
+pub fn card_in(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>, framed: bool) -> Option<El> {
     let card = app[&CARDS].open.get(pane)?;
     let many = card.many;
     let k = &cx.kit();
@@ -462,7 +467,14 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<
         let top = row().w_full().gap(INLINE_GAP).center_y();
         top.children(many).children(who)
     });
-    let drawn = Drawn { app, pane, card, k, p };
+    let drawn = Drawn {
+        app,
+        pane,
+        card,
+        framed,
+        k,
+        p,
+    };
     let mut body = match &card.ask {
         Ask::Permission(asked) => drawn.permission(asked),
         Ask::Form(form) if card.ask.plan().is_some() => drawn.plan(form),
@@ -475,8 +487,17 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<
         .key(format!("chat-asked-{pane}"))
         .label("The agent asks")
         .on_background_press(move |_: &mut App, tx: &mut Tx| tx.focus(key(&clicked), tx.by_keys()));
-    // The conversation goes on under it.
-    let card = popover::raised(k, col(), CARD_ROUNDED)
+    let box_el = if framed {
+        popover::raised(k, col(), CARD_ROUNDED)
+            .shrink()
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .px(SPACING_3)
+            .py(SPACING_2)
+    } else {
+        col()
+    };
+    let card = box_el
         .key(key(pane))
         .label("The agent asks")
         .role("group")
@@ -496,11 +517,6 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<
             }
         })
         .w_full()
-        .shrink()
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .px(SPACING_3)
-        .py(SPACING_2)
         .gap(INLINE_GAP)
         .child(body)
         .children(field)
@@ -513,6 +529,7 @@ struct Drawn<'a> {
     app: &'a App,
     pane: &'a Field,
     card: &'a Card,
+    framed: bool,
     k: &'a Rc<Kit>,
     p: &'a Palette,
 }
@@ -558,20 +575,18 @@ impl Drawn<'_> {
                     return head.into_iter().collect();
                 };
                 let lines = markdown(self.app, row_id, &name, edit, self.p.foreground, false, self.k).build(self.k);
-                let lines = col()
-                    .key(name)
-                    .label("The edit")
-                    .role("group")
-                    .focusable(true)
-                    .w_full()
-                    .max_h(DIFF_MAX)
-                    .scroll(ScrollSpec::default())
-                    .child(lines);
-                Some(self.k.scroll_bar(lines))
+                let lines = col().key(name).label("The edit").role("group").w_full().child(lines);
+                Some(if self.framed {
+                    self.k
+                        .scroll_bar(lines.focusable(true).max_h(DIFF_MAX).scroll(ScrollSpec::default()))
+                } else {
+                    lines
+                })
             }
             // A command without a description is its own title.
             None if asked.detail.is_empty() || asked.detail == asked.title => None,
-            None => Some(output(&self.name("asked"), &self.card.detail, self.k)),
+            None if self.framed => Some(output(&self.name("asked"), &self.card.detail, self.k)),
+            None => Some(output_inline(&self.name("asked"), &self.card.detail, self.k)),
         };
         head.into_iter()
             .chain(detail)

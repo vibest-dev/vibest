@@ -248,6 +248,14 @@ fn below(asked: &Question, is_over: bool) -> String {
 
 /// What a request is about, in a frame.
 pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
+    output_in(name, said, true, k)
+}
+
+pub fn output_inline(name: &str, said: &AnsiLog, k: &Kit) -> El {
+    output_in(name, said, false, k)
+}
+
+fn output_in(name: &str, said: &AnsiLog, bounded: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let said = AnsiLogView::new(said)
         .style(TEXT_SM_MONO)
@@ -255,10 +263,11 @@ pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
         .plain()
         .pad_x(0.0)
         .pad_y(0.0)
-        .max_height(OUTPUT_MAX)
-        .stick_bottom(true)
-        .scroll_bar()
         .label("Output");
+    let said = match bounded {
+        true => said.max_height(OUTPUT_MAX).stick_bottom(true).scroll_bar(),
+        false => said,
+    };
     let frame = framed(col(), &p)
         .w_full()
         .fill(p.canvas)

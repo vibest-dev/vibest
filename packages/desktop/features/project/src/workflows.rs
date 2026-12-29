@@ -31,6 +31,10 @@ pub(crate) static UNFOLDED: Slot<HashSet<Unfolded>> = Slot::new();
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let has_news = app[&WORKFLOWS].has_news(&app[&STORE]);
     if has_news {
+        let owner = app[&STORE].group().map(|group| group.key.clone());
+        if vibest_ui::reading::is_scrolled(app, owner, "overview") {
+            tx.keep_on_screen("overview-needs-you");
+        }
         let mut workflows = std::mem::take(&mut app[&WORKFLOWS]);
         let refused = workflows.poll(&app[&STORE]);
         app[&WORKFLOWS] = workflows;

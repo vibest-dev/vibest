@@ -54,11 +54,20 @@ fn item_out(item: &FocusItem) -> Value {
     })
 }
 
-/// The layout of Herdr lists the conversations of a project by title, this client by when they began.
+/// The layout of Herdr lists the conversations of a project by title, this client by when they began; Overview in this
+/// client shows Attention directly, not Focus::needs_you or Focus::headline.
 fn without_order(mut of: Value) -> Value {
     for group in of["sidebar"].as_array_mut().into_iter().flatten() {
         if let Some(tops) = group["tops"].as_array_mut() {
             tops.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+        }
+    }
+    if let Some(projects) = of["projects"].as_object_mut() {
+        for project in projects.values_mut() {
+            if let Some(focus) = project["focus"].as_object_mut() {
+                focus.remove("headline");
+                focus.remove("needsYou");
+            }
         }
     }
     of
@@ -146,8 +155,6 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
                     },
                     "focus": {
                         "status": focus.status,
-                        "headline": focus.headline,
-                        "needsYou": focus.needs_you.iter().map(item_out).collect::<Vec<_>>(),
                         "toReview": focus.to_review.iter().map(item_out).collect::<Vec<_>>(),
                         "working": focus.working.iter().map(item_out).collect::<Vec<_>>(),
                     },
