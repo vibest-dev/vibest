@@ -45,6 +45,8 @@ export interface ChangesUi {
   readonly open: FileRow | null
   readonly page: DiffPage | null
   readonly late: boolean
+  readonly isSeen: (row: FileRow) => boolean
+  readonly toggleSeen: (cx: Context) => void
   readonly lines: DiffLines
   readonly comments: CommentsUi
   readonly listShown: boolean
@@ -212,18 +214,23 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
   )
 }
 
-const fileRow = (t: Theme, { kind, file: f }: FileRow): Element => {
+const fileRow = (t: Theme, { kind, file: f }: FileRow, isSeen: boolean): Element => {
   const row = listRow(`change-${kind}-${f.path}`, controlName("Show diff for", f.path))
     .tooltip(f.path)
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
 
-  return fileLine(t, row, f.path, f.add, f.del)
+  const seen = isSeen ? svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.muted) : null
+
+  return fileLine(t, row, f.path, f.add, f.del, seen)
 }
 
 const statusName = { A: "Added", M: "Modified", D: "Deleted", U: "Unmerged" } as const
 
-const fileHeader = (t: Theme, file: ChangedFile): Element =>
-  h_flex()
+const fileHeader = (t: Theme, ui: ChangesUi, { row, version }: DiffPage): Element => {
+  const { file } = row
+  const isSeen = ui.isSeen(row)
+
+  return h_flex()
     .h(FILE_ROW_H)
     .flex_none()
     .px(PANEL_INSET + CONTROL_INSET_X)
@@ -234,7 +241,15 @@ const fileHeader = (t: Theme, file: ChangedFile): Element =>
     .text_size(META)
     .tooltip(file.path)
     .child(div().flex_none().text_color(statusColor(t, file.status)).child(statusName[file.status]))
-    .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
+    .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
+    .when(version !== null, (el) =>
+      el.child(
+        iconButton(t, "changes-seen", "circle-check", "Seen", ui.toggleSeen, { on: isSeen })
+          .selected(isSeen)
+          .tooltip("Seen"),
+      ),
+    )
+}
 
 const fileList = (t: Theme, ui: ChangesUi): Element =>
   v_flex()
@@ -246,7 +261,7 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
         label: "Changed files",
         rows: ui.rows,
         height: FILE_ROW_H,
-        draw: (row) => ("group" in row ? groupHeader(t, ui, row) : fileRow(t, row)),
+        draw: (row) => ("group" in row ? groupHeader(t, ui, row) : fileRow(t, row, ui.isSeen(row))),
         isOpen: (row) => "file" in row && ui.open?.kind === row.kind && ui.open.file.path === row.file.path,
         activate: (row, cx) => ("group" in row ? ui.toggleGroup(row.group.kind, cx) : ui.pickFile(row, cx)),
       }),
@@ -272,7 +287,7 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
   }
 
   return body
-    .child(fileHeader(t, page.row.file))
+    .child(fileHeader(t, ui, page))
     .child(
       untilTurned(diffView(t, `changes-diff-${page.row.kind}-${page.row.file.path}`, page.diff, ui.lines), ui.late),
     )

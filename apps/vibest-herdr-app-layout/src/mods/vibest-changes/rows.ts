@@ -9,6 +9,7 @@ import {
   newFileLines,
   shownLines,
 } from "@vibest/state/changes"
+import { diffVersion, newFileVersion } from "@vibest/state/comments"
 
 export interface GroupRow {
   readonly group: FileGroup
@@ -39,14 +40,33 @@ export const keptFile = (
 export interface DiffPage {
   readonly row: FileRow
   readonly diff: Diff
+  readonly version: string | null
 }
 
-export const rowLines = async (
+export interface RowText {
+  readonly lines: readonly string[]
+  readonly version: string | null
+}
+
+export const rowText = async (
   { file }: FileRow,
-  readFile: () => Promise<string | null>,
-  readDiff: () => Promise<string>,
-): Promise<string[]> =>
-  shownLines(file.fresh ? newFileLines(await readFile()) : hunkLines(await readDiff(), file.binary))
+  read: {
+    file(): Promise<string | null>
+    hash(): Promise<string>
+    diff(): Promise<string>
+  },
+): Promise<RowText> => {
+  if (file.fresh) {
+    const [text, hash] = await Promise.all([read.file(), read.hash()])
+    const trimmed = hash.trim()
+
+    return { lines: shownLines(newFileLines(text)), version: trimmed === "" ? null : newFileVersion(trimmed) }
+  }
+
+  const diff = await read.diff()
+
+  return { lines: shownLines(hunkLines(diff, file.binary)), version: diff === "" ? null : diffVersion(diff) }
+}
 
 export const changeRows = (groups: readonly FileGroup[], folded: ReadonlySet<GroupKind>): readonly ChangeRow[] =>
   groups.flatMap((group): ChangeRow[] => {
