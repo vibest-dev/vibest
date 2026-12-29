@@ -73,13 +73,13 @@ function TabButton({
         <Icon color={color} name={icon} size={22} />
         {count === 0 ? null : (
           <View style={[styles.badge, { backgroundColor: theme.tones.error.mark }]}>
-            <Txt color="#ffffff" kind="caption" maxFontSizeMultiplier={1.2} style={styles.count}>
+            <Txt color="#ffffff" kind="group" maxFontSizeMultiplier={1.2}>
               {count}
             </Txt>
           </View>
         )}
       </View>
-      <Txt color={color} kind="caption" maxFontSizeMultiplier={1.2} numberOfLines={1}>
+      <Txt color={color} kind="small" maxFontSizeMultiplier={1.2} numberOfLines={1}>
         {label}
       </Txt>
     </Pressable>
@@ -203,10 +203,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -2,
     left: 32,
-    minWidth: 16,
+    minWidth: 20,
     paddingHorizontal: space.xs,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: "center",
   },
-  count: { fontWeight: "600" },
 })

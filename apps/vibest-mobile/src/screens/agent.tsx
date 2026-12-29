@@ -44,10 +44,11 @@ const UNDER_FIELD = 24
 
 const BESIDE_TITLE = IOS ? 76 : 60
 
+const BAR_GROWS = IOS ? 1.15 : 1.3
+
 const SLIDES_IN = 1000
 
 function HeaderTitle({ agent }: { agent: VibestSession }) {
-  const theme = useTheme()
   const window = useWindowDimensions()
   const width = useWide()?.page ?? window.width
   const status = shownStatus(agent)
@@ -59,12 +60,12 @@ function HeaderTitle({ agent }: { agent: VibestSession }) {
       accessible
       style={[styles.title, { maxWidth: width - 2 * BESIDE_TITLE }]}
     >
-      <Txt kind="headline" maxFontSizeMultiplier={1.3} numberOfLines={1}>
+      <Txt kind="label" maxFontSizeMultiplier={BAR_GROWS} numberOfLines={1}>
         {agent.session.title}
       </Txt>
       <View style={styles.status}>
         <StatusDot size={7} tone={toneOf(status)} />
-        <Txt color={theme.mutedForeground} kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1}>
+        <Txt kind="small" maxFontSizeMultiplier={BAR_GROWS} numberOfLines={1}>
           {statusLabel(status)} · {harnessName(agent.session.harness)}
         </Txt>
       </View>
@@ -219,7 +220,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const foot = () => {
     if (archived)
       return (
-        <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
+        <Txt color={theme.mutedForeground} style={styles.centered}>
           This agent is archived.
         </Txt>
       )

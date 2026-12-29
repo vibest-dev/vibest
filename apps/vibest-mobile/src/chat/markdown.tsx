@@ -4,7 +4,7 @@ import { Fragment, memo, type ReactNode, useMemo, useState } from "react"
 import { type ColorValue, Linking, PixelRatio, StyleSheet, Text, type TextStyle, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
-import { space, type Theme, type, useTheme } from "../theme.ts"
+import { inlineCode, space, type Theme, useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { CodeBlock } from "./code.tsx"
 import { useDirectory } from "./context.ts"
@@ -68,7 +68,7 @@ const inlineOf = (nodes: readonly Node[], theme: Theme): ReactNode =>
         return "\n"
       case "code_inline":
         return (
-          <Text key={n} style={[styles.code, { backgroundColor: theme.fill }]}>
+          <Text key={n} style={[inlineCode, { backgroundColor: theme.fill }]}>
             {token.content}
           </Text>
         )
@@ -145,17 +145,12 @@ function Paragraph({ nodes, color }: { nodes: readonly Node[]; color: ColorValue
     piece.type === "picture" ? (
       <NamedPicture key={n} name={piece.name} path={piece.path} />
     ) : (
-      <Txt color={color} key={n} selectable>
+      <Txt color={color} key={n} kind="prose" selectable>
         {inlineOf(piece.nodes, theme)}
       </Txt>
     ),
   )
 }
-
-const HEADINGS = new Map<string, "title3" | "headline">([
-  ["h1", "title3"],
-  ["h2", "title3"],
-])
 
 const plainOf = (nodes: readonly Node[]): string =>
   nodes.map(({ text, children }) => (children.length > 0 ? plainOf(children) : text)).join("")
@@ -178,7 +173,7 @@ function Marker({ children }: { children: string }) {
   const theme = useTheme()
 
   return (
-    <Txt color={theme.mutedForeground} style={styles.marker}>
+    <Txt color={theme.mutedForeground} kind="prose" style={styles.marker}>
       {children}
     </Txt>
   )
@@ -217,7 +212,7 @@ const NARROW = 72
 
 const WIDE = 240
 
-const LETTER = 9.4
+const LETTER = 10.6
 
 const FITS = 3
 
@@ -265,7 +260,6 @@ function Table({ node }: { node: Node }) {
           {row.children.map((cell, at) => (
             <Txt
               key={at}
-              kind="subhead"
               selectable
               style={[styles.cell, { width: widths[at], textAlign: alignOf(cell) }, n === 0 ? styles.strong : null]}
             >
@@ -296,9 +290,9 @@ function Block({ node, color }: { node: Node; color: ColorValue }) {
         <Txt
           accessibilityRole="header"
           color={color}
-          kind={HEADINGS.get(token.tag) ?? "headline"}
+          kind={token.tag === "h1" ? "title" : "prose"}
           selectable
-          style={styles.heading}
+          style={[styles.heading, styles.strong]}
         >
           {inlineOf(children[0]?.children ?? [], theme)}
         </Txt>
@@ -321,7 +315,7 @@ function Block({ node, color }: { node: Node; color: ColorValue }) {
       return <Table node={node} />
     default:
       return token.content === "" ? null : (
-        <Txt color={color} selectable>
+        <Txt color={color} kind="prose" selectable>
           {token.content}
         </Txt>
       )
@@ -349,12 +343,11 @@ const styles = StyleSheet.create({
   emphasis: { fontStyle: "italic" },
   struck: { textDecorationLine: "line-through" },
   link: { textDecorationLine: "underline" },
-  code: { ...type.mono, fontSize: 15, lineHeight: undefined },
   heading: { marginTop: space.xs },
   list: { gap: 6 },
   item: { flexDirection: "row", gap: space.sm },
   marker: { minWidth: 20, textAlign: "right", fontVariant: ["tabular-nums"] },
-  box: { width: 20, height: 22, alignItems: "flex-end", justifyContent: "center" },
+  box: { width: 20, height: 24, alignItems: "flex-end", justifyContent: "center" },
   itemBody: { flex: 1, gap: 6 },
   quote: { borderLeftWidth: 3, paddingLeft: space.md, gap: space.sm },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: space.xs },

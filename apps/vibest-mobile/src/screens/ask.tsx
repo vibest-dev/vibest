@@ -53,9 +53,7 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
       <>
         <View style={styles.from}>
           <ProjectMark name={item.group.label} size={30} />
-          <Txt color={theme.mutedForeground} kind="subhead">
-            {fullName(item.group)}
-          </Txt>
+          <Txt kind="small">{fullName(item.group)}</Txt>
         </View>
         {about === null ? null : <Section>{about}</Section>}
       </>
@@ -74,11 +72,11 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
         <HarnessIcon harness={harness} size={30} />
         <View style={styles.text}>
           <Txt numberOfLines={1}>{title}</Txt>
-          <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1}>
+          <Txt kind="small" numberOfLines={1}>
             {placeOf(item)}
           </Txt>
         </View>
-        <Txt color={theme.mutedForeground} kind="subhead">
+        <Txt color={theme.mutedForeground} kind="label">
           Open chat
         </Txt>
       </RowPress>

@@ -12,7 +12,7 @@ import { Surface } from "./surface.tsx"
 
 const PART = 0.3
 
-const FIVE_ROWS = 5 * 60
+const FIVE_ROWS = 5 * 63
 
 const UNDELIVERED = "Edit the message that was not delivered"
 
@@ -32,17 +32,17 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
     <View style={[styles.message, large ? null : styles.across]}>
       <View style={large ? null : styles.words}>
         {from === null ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1}>
+          <Txt kind="small" numberOfLines={1}>
             {from}
           </Txt>
         )}
-        <Txt kind="subhead" numberOfLines={from === null ? 2 : 1}>
+        <Txt numberOfLines={from === null ? 2 : 1}>
           {[waitingText(message), text === "" ? "" : files.join(", ")].filter(Boolean).join(" · ")}
         </Txt>
         {failed === undefined ? null : (
           <View style={styles.failed}>
             <Icon color={theme.destructive} name={ICONS.error} size={13} />
-            <Txt color={theme.destructive} kind="footnote" style={styles.words}>
+            <Txt color={theme.destructive} kind="small" style={styles.words}>
               {`Not delivered: ${failed}`}
             </Txt>
           </View>

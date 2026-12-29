@@ -116,7 +116,7 @@ export function MessageField({
           ref={input}
           selectionColor={IOS ? undefined : theme.tint}
           style={[
-            type.body,
+            type.text,
             styles.input,
             tools === undefined ? styles.inputInline : null,
             {

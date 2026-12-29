@@ -1,5 +1,7 @@
 import type { ColorValue, TextStyle } from "react-native"
 
+import type { sizes } from "./type-sizes.ts"
+
 export interface Tone {
   readonly text: ColorValue
   readonly mark: ColorValue
@@ -23,18 +25,6 @@ export interface Palette {
   readonly onTintFill: ColorValue
 }
 
-export type TypeKind =
-  | "largeTitle"
-  | "title"
-  | "title3"
-  | "headline"
-  | "body"
-  | "callout"
-  | "subhead"
-  | "footnote"
-  | "caption"
-  | "mono"
+export type TypeKind = keyof typeof sizes
 
-export type TypeScale = Readonly<
-  Record<TypeKind, TextStyle & { readonly fontSize: number; readonly lineHeight: number }>
->
+export type TypeScale = Readonly<Record<TypeKind, TextStyle>>

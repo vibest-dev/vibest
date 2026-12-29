@@ -22,7 +22,7 @@ export function CodeCard({
   return (
     <View style={[styles.card, { backgroundColor: theme.fill }]}>
       <View style={styles.head}>
-        <Txt color={theme.mutedForeground} ellipsizeMode="head" kind="caption" numberOfLines={1} style={styles.title}>
+        <Txt ellipsizeMode="head" kind="small" numberOfLines={1} style={styles.title}>
           {title}
         </Txt>
         <CopyButton label="Copy" text={copies} />
@@ -35,7 +35,7 @@ export function CodeCard({
 export function CodeBlock({ code, language, wraps }: { code: string; language: string; wraps?: boolean }) {
   return (
     <CodeCard copies={code} title={language === "" ? "Text" : language} wraps={wraps}>
-      <Txt kind="mono" selectable>
+      <Txt kind="code" selectable>
         {code}
       </Txt>
     </CodeCard>

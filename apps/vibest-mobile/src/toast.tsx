@@ -33,7 +33,7 @@ function Shown({ toast }: { toast: ToastMessage }) {
       style={[styles.toast, { backgroundColor: theme.foreground }]}
     >
       <Icon color={theme.background} name={toast.failed ? ICONS.error : ICONS.check} size={18} />
-      <Txt accessibilityRole="alert" color={theme.background} kind="subhead" numberOfLines={3} style={styles.text}>
+      <Txt accessibilityRole="alert" color={theme.background} numberOfLines={3} style={styles.text}>
         {toast.text}
       </Txt>
     </Animated.View>

@@ -5,7 +5,6 @@ import { useState } from "react"
 
 import { useAppOpen } from "../app-open.ts"
 import { ICONS } from "../icon.tsx"
-import { useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { DockCard } from "./card.tsx"
 import { Sideways } from "./sideways.tsx"
@@ -43,7 +42,6 @@ export function TerminalCard({
   environmentId: string
   agent: string
 }) {
-  const theme = useTheme()
   const { api } = useApp()
   const [open, setOpen] = useState(true)
   const appOpen = useAppOpen()
@@ -68,12 +66,12 @@ export function TerminalCard({
       {data === undefined && !isError ? <Spinner /> : null}
       {data === undefined ? null : (
         <Sideways>
-          <Txt kind="mono" maxFontSizeMultiplier={1.6} selectable>
+          <Txt kind="code" maxFontSizeMultiplier={1.6} selectable>
             {withoutEdges(data)}
           </Txt>
         </Sideways>
       )}
-      <Txt color={theme.mutedForeground} kind="footnote">
+      <Txt kind="small">
         {isError ? "Couldn't read the terminal. " : ""}Answer it in the terminal. The chat goes on here.
       </Txt>
     </DockCard>

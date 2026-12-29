@@ -7,6 +7,8 @@ import type { Palette, Tone } from "./theme-types.ts"
 
 export { type }
 
+export const inlineCode = { fontFamily: type.code.fontFamily, fontSize: type.code.fontSize }
+
 export type { Tone }
 
 export type ToneName = "needs-you" | "working" | "done" | "error" | "idle"

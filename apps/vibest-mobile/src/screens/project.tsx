@@ -18,7 +18,7 @@ import { IOS } from "../platform.ts"
 import { ProjectAgents, whereOf } from "../project-agents.tsx"
 import { useRefresh } from "../refresh.ts"
 import { issueHref, newAgentHref } from "../routes.ts"
-import { space, type ToneName, useTheme } from "../theme.ts"
+import { space, type ToneName } from "../theme.ts"
 import {
   Button,
   EmptyState,
@@ -161,7 +161,6 @@ const TABS = [
 ]
 
 export function ProjectScreen({ projectId, environmentId }: { projectId: string; environmentId: string }) {
-  const theme = useTheme()
   const router = useRouter()
   const state = useLive((each) => each)
   const found = useGroup(projectId, environmentId)
@@ -197,7 +196,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
             <Txt accessibilityRole="header" kind="title" numberOfLines={2}>
               {group.label}
             </Txt>
-            <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={2}>
+            <Txt kind="small" numberOfLines={2}>
               {place === "" ? found.member.project.project.directory : place}
             </Txt>
           </View>

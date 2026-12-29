@@ -98,10 +98,10 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
         >
           <HarnessIcon harness={harness} tone="needs-you" />
           <View style={styles.text}>
-            <Txt kind="subhead" numberOfLines={1} style={styles.title}>
+            <Txt kind="label" numberOfLines={1}>
               {title} needs you
             </Txt>
-            <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1}>
+            <Txt kind="small" numberOfLines={1}>
               {line.text}
             </Txt>
           </View>
@@ -143,5 +143,4 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   text: { flex: 1 },
-  title: { fontWeight: "600" },
 })

@@ -49,10 +49,10 @@ export function Unsupported({
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.why}>
-        <Txt accessibilityRole="header" kind="title3" style={styles.centered}>
+        <Txt accessibilityRole="header" kind="title" style={styles.centered}>
           Can't show this chat
         </Txt>
-        <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
+        <Txt color={theme.mutedForeground} style={styles.centered}>
           {why}
         </Txt>
       </View>

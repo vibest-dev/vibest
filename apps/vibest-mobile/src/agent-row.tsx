@@ -71,24 +71,22 @@ export function LineRow({
           <Txt numberOfLines={2} style={styles.title}>
             {title}
           </Txt>
-          <Txt color={theme.mutedForeground} kind="footnote">
-            {relativeTime(at, now)}
-          </Txt>
+          <Txt kind="small">{relativeTime(at, now)}</Txt>
         </View>
         <Txt
-          color={tone === null ? theme.mutedForeground : theme.tones[tone].text}
-          kind="subhead"
+          color={tone === null ? undefined : theme.tones[tone].text}
+          kind="small"
           numberOfLines={tone === null ? 2 : 3}
         >
           {draft ? (
-            <Txt color={theme.foreground} kind="subhead">
+            <Txt color={theme.foreground} kind="small">
               {"Draft: "}
             </Txt>
           ) : null}
           {text}
         </Txt>
         {facts === "" ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1} style={styles.facts}>
+          <Txt kind="small" numberOfLines={1} style={styles.facts}>
             {facts}
           </Txt>
         )}

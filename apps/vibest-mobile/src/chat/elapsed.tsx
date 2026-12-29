@@ -1,5 +1,5 @@
 import { duration } from "@vibest/app-api/rows"
-import { type ColorValue, useWindowDimensions } from "react-native"
+import { useWindowDimensions } from "react-native"
 
 import { useNow } from "../now.ts"
 import { Txt } from "../ui.tsx"
@@ -8,13 +8,12 @@ export const SECOND = 1000
 
 const LETTER = 8.5
 
-export function Took({ children, color, kind }: { children: string; color: ColorValue; kind: "subhead" | "footnote" }) {
+export function Took({ children }: { children: string }) {
   const { fontScale } = useWindowDimensions()
 
   return (
     <Txt
-      color={color}
-      kind={kind}
+      kind="small"
       numberOfLines={1}
       style={{ fontVariant: ["tabular-nums"], minWidth: children.length * LETTER * fontScale }}
     >
@@ -23,12 +22,8 @@ export function Took({ children, color, kind }: { children: string; color: Color
   )
 }
 
-export function Elapsed({ since, color }: { since: number; color: ColorValue }) {
+export function Elapsed({ since }: { since: number }) {
   const now = useNow(SECOND)
 
-  return (
-    <Took color={color} kind="subhead">
-      {duration(now - since)}
-    </Took>
-  )
+  return <Took>{duration(now - since)}</Took>
 }

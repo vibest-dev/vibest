@@ -25,7 +25,7 @@ import { useNow } from "./now.ts"
 import { IOS } from "./platform.ts"
 import { CONNECT } from "./routes.ts"
 import type { TypeKind } from "./theme-types.ts"
-import { radius, READABLE_WIDTH, space, type Theme, type ToneName, type, useTheme } from "./theme.ts"
+import { inlineCode, radius, READABLE_WIDTH, space, type Theme, type ToneName, type, useTheme } from "./theme.ts"
 import { useWide } from "./wide.ts"
 
 export { Segment } from "./segmented-picker"
@@ -33,24 +33,20 @@ export { Segment } from "./segmented-picker"
 export { press, success, tap }
 
 const RAMPS: Readonly<Record<TypeKind, TextProps["dynamicTypeRamp"]>> = {
-  largeTitle: "largeTitle",
-  title: "title2",
-  title3: "title3",
-  headline: "headline",
-  body: "body",
-  callout: "callout",
-  subhead: "subheadline",
-  footnote: "footnote",
-  caption: "caption1",
-  mono: "footnote",
+  title: "title3",
+  text: "body",
+  label: "body",
+  prose: "body",
+  code: "subheadline",
+  small: "subheadline",
+  group: "subheadline",
 }
 
-export function Txt({ kind = "body", color, style, ...rest }: TextProps & { kind?: TypeKind; color?: ColorValue }) {
+export function Txt({ kind = "text", color, style, ...rest }: TextProps & { kind?: TypeKind; color?: ColorValue }) {
   const theme = useTheme()
+  const usual = kind === "small" || kind === "group" ? theme.mutedForeground : theme.foreground
 
-  return (
-    <Text dynamicTypeRamp={RAMPS[kind]} style={[type[kind], { color: color ?? theme.foreground }, style]} {...rest} />
-  )
+  return <Text dynamicTypeRamp={RAMPS[kind]} style={[type[kind], { color: color ?? usual }, style]} {...rest} />
 }
 
 export function Coded({ children }: { children: string }) {
@@ -60,7 +56,7 @@ export function Coded({ children }: { children: string }) {
     i % 2 === 0 ? (
       part
     ) : (
-      <Text key={i} style={[styles.code, { backgroundColor: theme.fill }]}>
+      <Text key={i} style={[inlineCode, { backgroundColor: theme.fill }]}>
         {part}
       </Text>
     ),
@@ -171,7 +167,7 @@ function Fab({ icon, label, onPress }: FabProps) {
         testID="fab"
       >
         <Icon color={theme.onTint} name={icon} size={24} />
-        <Txt color={theme.onTint} kind="subhead" style={styles.strong}>
+        <Txt color={theme.onTint} kind="label">
           {label}
         </Txt>
       </Pressable>
@@ -187,17 +183,9 @@ export function Title({ children }: { children: ReactNode }) {
   )
 }
 
-export function Muted({ children }: { children: ReactNode }) {
-  return (
-    <Txt color={useTheme().mutedForeground} kind="subhead">
-      {children}
-    </Txt>
-  )
-}
-
 export function Note({ children }: { children: ReactNode }) {
   return (
-    <Txt color={useTheme().mutedForeground} kind="subhead" style={styles.note}>
+    <Txt color={useTheme().mutedForeground} style={styles.note}>
       {children}
     </Txt>
   )
@@ -278,11 +266,11 @@ export function Callout({
     <View accessibilityRole="alert" style={[styles.callout, { backgroundColor: colors.fill }]}>
       <Icon color={colors.text} name={icon} size={20} />
       <View style={styles.fill}>
-        <Txt kind="subhead" style={styles.strong}>
+        <Txt kind="label">
           <Coded>{title}</Coded>
         </Txt>
         {text === undefined || text === "" ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote">
+          <Txt kind="small">
             <Coded>{text}</Coded>
           </Txt>
         )}
@@ -314,11 +302,11 @@ export function EmptyState({
       <View style={[styles.emptyIcon, { backgroundColor: theme.fill }]}>
         <Icon color={theme.mutedForeground} name={icon} size={28} />
       </View>
-      <Txt accessibilityRole="header" kind="title3" style={styles.centered}>
+      <Txt accessibilityRole="header" kind="title" style={styles.centered}>
         {title}
       </Txt>
       {text === undefined ? null : (
-        <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
+        <Txt color={theme.mutedForeground} style={styles.centered}>
           <Coded>{text}</Coded>
         </Txt>
       )}
@@ -357,12 +345,7 @@ export function Section({
     <View style={styles.section}>
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
-          <Txt
-            accessibilityRole="header"
-            color={theme.mutedForeground}
-            kind="subhead"
-            style={[styles.fill, styles.medium]}
-          >
+          <Txt accessibilityRole="header" kind="group" style={styles.fill}>
             {title}
           </Txt>
         </View>
@@ -381,7 +364,7 @@ export function Section({
         </View>
       )}
       {footer === undefined ? null : (
-        <Txt color={theme.mutedForeground} kind="footnote" style={styles.sectionFooter}>
+        <Txt kind="small" style={styles.sectionFooter}>
           {footer}
         </Txt>
       )}
@@ -491,12 +474,7 @@ export function ListRow({
 
   const value =
     detail === undefined ? null : (
-      <Txt
-        color={theme.mutedForeground}
-        kind={IOS ? "body" : "subhead"}
-        numberOfLines={largeText ? undefined : 1}
-        style={largeText ? undefined : styles.detail}
-      >
+      <Txt kind="small" numberOfLines={largeText ? undefined : 1} style={largeText ? undefined : styles.detail}>
         {detail}
       </Txt>
     )
@@ -509,7 +487,7 @@ export function ListRow({
           {title}
         </Txt>
         {subtitle === undefined || subtitle === "" ? null : (
-          <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={limit}>
+          <Txt kind="small" numberOfLines={limit}>
             {subtitle}
           </Txt>
         )}
@@ -611,7 +589,7 @@ export function Button({
       >
         {busy ? <ActivityIndicator color={colors.text} size="small" /> : null}
         {icon === undefined || busy ? null : <Icon color={colors.text} name={icon} size={small ? 16 : 19} />}
-        <Txt color={colors.text} kind={small ? "subhead" : "headline"} style={styles.buttonText}>
+        <Txt color={colors.text} kind="label" style={styles.buttonText}>
           {children}
         </Txt>
       </Pressable>
@@ -700,7 +678,7 @@ export function Chip({
       >
         {leading}
         {selected && leading === undefined ? <Icon color={theme.onTintFill} name={ICONS.check} size={15} /> : null}
-        <Txt color={selected ? theme.onTintFill : theme.foreground} kind="subhead" numberOfLines={1}>
+        <Txt color={selected ? theme.onTintFill : theme.foreground} kind="label" numberOfLines={1}>
           {children}
         </Txt>
         {trailing}
@@ -746,7 +724,7 @@ export function Field({
       placeholder={placeholder ?? label}
       placeholderTextColor={theme.faint}
       selectionColor={IOS ? undefined : theme.tint}
-      style={[styles.input, type.body, multiline ? styles.inputTall : null, { color: theme.foreground }]}
+      style={[styles.input, type.text, multiline ? styles.inputTall : null, { color: theme.foreground }]}
       testID={testID}
       textContentType={url ? "URL" : "none"}
       value={value}
@@ -768,10 +746,7 @@ export const useSome = <T,>(items: readonly T[], few: number): readonly [readonl
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  strong: { fontWeight: "600" },
-  medium: { fontWeight: "500" },
   centered: { textAlign: "center" },
-  code: { fontFamily: type.mono.fontFamily },
   disabled: { opacity: 0.55 },
   pressed: { opacity: 0.55 },
   readable: { maxWidth: READABLE_WIDTH, alignSelf: "center" },
@@ -844,7 +819,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   buttonSmall: { minHeight: 44, paddingHorizontal: space.lg },
-  buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600" },
+  buttonText: { flexShrink: 1, textAlign: "center" },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   chip: {
     borderRadius: IOS ? radius.pill : 10,

@@ -70,15 +70,11 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
         </Txt>
         <StatusPill tone={look.tone}>{look.text}</StatusPill>
         {environment.status === "connected" || environment.why === undefined || environment.why === look.text ? null : (
-          <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
+          <Txt color={theme.mutedForeground} style={styles.centered}>
             <Coded>{environment.why}</Coded>
           </Txt>
         )}
-        {seen === null ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote">
-            Last seen {seenAgo(seen, now)}
-          </Txt>
-        )}
+        {seen === null ? null : <Txt kind="small">Last seen {seenAgo(seen, now)}</Txt>}
         {environment.status === "needs_login" && paired !== undefined ? (
           <Button onPress={() => router.push(CONNECT)}>Sign in again</Button>
         ) : null}

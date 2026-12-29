@@ -36,7 +36,7 @@ function Note({ text }: { text: string }) {
   return (
     <View style={styles.note}>
       <View style={[styles.rule, { backgroundColor: theme.separator }]} />
-      <Txt color={theme.mutedForeground} kind="footnote" style={styles.noteText}>
+      <Txt color={theme.mutedForeground} style={styles.noteText}>
         {text}
       </Txt>
       <View style={[styles.rule, { backgroundColor: theme.separator }]} />
@@ -73,12 +73,8 @@ function Failed({ why }: { why: string }) {
     <View accessibilityRole="alert" style={[styles.failed, { backgroundColor: fill }]}>
       <Icon color={text} name={ICONS.error} size={20} />
       <View style={styles.failedText}>
-        <Txt kind="subhead" style={styles.strong}>
-          Stopped with an error
-        </Txt>
-        <Txt kind="subhead" selectable>
-          {why}
-        </Txt>
+        <Txt kind="label">Stopped with an error</Txt>
+        <Txt selectable>{why}</Txt>
       </View>
     </View>
   )
@@ -101,7 +97,7 @@ function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
   return (
     <View style={styles.ended}>
       {line.result.files === 0 ? (
-        <Txt color={theme.mutedForeground} kind="footnote" style={styles.endedText}>
+        <Txt kind="small" style={styles.endedText}>
           {words}
         </Txt>
       ) : (
@@ -116,7 +112,7 @@ function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
           }}
           style={({ pressed }) => [styles.changes, pressed && IOS ? styles.pressed : null]}
         >
-          <Txt color={theme.mutedForeground} kind="footnote" style={styles.changesText}>
+          <Txt kind="small" style={styles.changesText}>
             {words}{" "}
           </Txt>
           <Icon color={theme.faint} name={ICONS.chevron} size={13} />
@@ -147,10 +143,8 @@ function Now({ since }: { since: number | null }) {
   return (
     <View accessibilityLabel="Working" accessible style={styles.now}>
       <StatusDot tone="working" />
-      <Txt color={theme.mutedForeground} kind="subhead">
-        Working
-      </Txt>
-      {since === null ? null : <Elapsed color={theme.mutedForeground} since={since} />}
+      <Txt color={theme.mutedForeground}>Working</Txt>
+      {since === null ? null : <Elapsed since={since} />}
     </View>
   )
 }
@@ -214,7 +208,6 @@ export const RowView = memo(function RowView({ row }: { row: Row }) {
 
 const styles = StyleSheet.create({
   row: { width: "100%", maxWidth: READABLE_WIDTH, alignSelf: "center", paddingHorizontal: space.lg },
-  strong: { fontWeight: "600" },
   text: { paddingVertical: space.sm },
   note: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.lg },
   noteText: { flexShrink: 1, textAlign: "center" },

@@ -27,9 +27,7 @@ function Plan({ step }: { step: Step }) {
 
   return (
     <View style={styles.unread}>
-      <Txt color={theme.mutedForeground} kind="subhead">
-        Couldn't load this step
-      </Txt>
+      <Txt color={theme.mutedForeground}>Couldn't load this step</Txt>
       <Button kind="secondary" onPress={() => void refetch()} small>
         Try again
       </Button>
@@ -47,11 +45,7 @@ function Drawn({ content, step }: { content: StepContent; step: Step }) {
       return content.todos.map(({ state, text }, n) => (
         <View key={n} style={styles.todo}>
           <Icon color={theme.mutedForeground} name={TODO_ICONS[state]} size={16} />
-          <Txt
-            color={state === "current" ? theme.foreground : theme.mutedForeground}
-            kind="subhead"
-            style={styles.words}
-          >
+          <Txt color={state === "current" ? theme.foreground : theme.mutedForeground} style={styles.words}>
             {text}
           </Txt>
         </View>
@@ -59,10 +53,10 @@ function Drawn({ content, step }: { content: StepContent; step: Step }) {
     case "answers":
       return content.answers.map(({ question, choices, answer }, n) => (
         <View key={n}>
-          <Txt color={theme.mutedForeground} kind="subhead" selectable>
+          <Txt color={theme.mutedForeground} selectable>
             {question}
           </Txt>
-          <Txt kind="subhead" selectable>
+          <Txt selectable>
             {[...choices.map((choice) => `• ${choice}`), answer === "" ? "Not answered" : answer].join("\n")}
           </Txt>
         </View>

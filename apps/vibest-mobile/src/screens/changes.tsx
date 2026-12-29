@@ -46,7 +46,7 @@ function FileLines({ lines }: { lines: readonly DiffLine[] }) {
 
   if (lines.length === 0)
     return (
-      <Txt color={theme.mutedForeground} kind="footnote" style={styles.none}>
+      <Txt color={theme.mutedForeground} style={styles.none}>
         This file has no lines to show.
       </Txt>
     )
@@ -84,7 +84,7 @@ function FileChange({ shown: { change, lines, opens } }: { shown: Shown }) {
         >
           {word === "" ? null : `${word} `}
           <Text style={{ color: theme.foreground }}>{file.slice(nameAt)}</Text>
-          {nameAt === 0 ? null : <Text style={{ color: theme.faint }}>{`  ${file.slice(0, nameAt - 1)}`}</Text>}
+          {nameAt === 0 ? null : <Txt kind="small">{`  ${file.slice(0, nameAt - 1)}`}</Txt>}
         </Fold>
       </View>
       {open ? <FileLines lines={lines} /> : null}
@@ -93,7 +93,6 @@ function FileChange({ shown: { change, lines, opens } }: { shown: Shown }) {
 }
 
 function Files({ changes }: { changes: readonly Vcs.FileDiff[] }) {
-  const theme = useTheme()
   const files = useMemo(() => shownOf(changes), [changes])
   const added = changes.reduce((sum, { additions }) => sum + additions, 0)
   const removed = changes.reduce((sum, { deletions }) => sum + deletions, 0)
@@ -101,10 +100,8 @@ function Files({ changes }: { changes: readonly Vcs.FileDiff[] }) {
   return (
     <>
       <View style={styles.sum}>
-        <Txt kind="headline">{`${count(changes.length, "file")} +${added} −${removed}`}</Txt>
-        <Txt color={theme.mutedForeground} kind="footnote">
-          Everything in the agent's folder that is not on the main branch, committed or not.
-        </Txt>
+        <Txt kind="label">{`${count(changes.length, "file")} +${added} −${removed}`}</Txt>
+        <Txt kind="small">Everything in the agent's folder that is not on the main branch, committed or not.</Txt>
       </View>
       {files.map((shown) => (
         <FileChange key={shown.change.file} shown={shown} />

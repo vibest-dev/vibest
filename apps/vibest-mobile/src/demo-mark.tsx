@@ -25,7 +25,7 @@ export function DemoMark({ onPress }: { onPress: () => void }) {
       style={({ pressed }) => [styles.place, pressed ? styles.pressed : null]}
     >
       <View style={[styles.mark, { backgroundColor: theme.tintFill }]}>
-        <Txt color={theme.onTintFill} kind="footnote" maxFontSizeMultiplier={1.3} style={styles.word}>
+        <Txt color={theme.onTintFill} kind="group" maxFontSizeMultiplier={1.3}>
           Demo
         </Txt>
       </View>
@@ -37,5 +37,4 @@ const styles = StyleSheet.create({
   place: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.xs },
   pressed: { opacity: 0.6 },
   mark: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
-  word: { fontWeight: "600" },
 })

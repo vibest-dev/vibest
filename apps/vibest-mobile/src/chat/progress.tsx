@@ -42,7 +42,7 @@ export function Progress({
       >
         <View style={styles.words}>
           {helpers === null ? null : (
-            <Txt color={theme.mutedForeground} kind="footnote">
+            <Txt kind="small">
               {[helpers.all, helpers.working].filter(Boolean).join(" · ")}
               {helpers.needs === null ? null : (
                 <Text>
@@ -54,12 +54,10 @@ export function Progress({
           )}
           {todo === null ? null : (
             <View style={styles.todo}>
-              <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1} style={styles.current}>
+              <Txt kind="small" numberOfLines={1} style={styles.current}>
                 {todo.words}
               </Txt>
-              <Txt color={theme.mutedForeground} kind="footnote">
-                {` · ${todo.done}`}
-              </Txt>
+              <Txt kind="small">{` · ${todo.done}`}</Txt>
             </View>
           )}
         </View>

@@ -9,7 +9,7 @@ import type { ComputerStore } from "./credentials.ts"
 import { ICONS } from "./icon.tsx"
 import { phone } from "./iroh.ts"
 import { radius, space, useTheme } from "./theme.ts"
-import { Button, Callout, Coded, Field, Muted, Screen, Section, Txt } from "./ui.tsx"
+import { Button, Callout, Coded, Field, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", phoneId: "demo" }
 
@@ -70,7 +70,7 @@ export function Connect({
     return (
       <Screen>
         <Head text="This link connects this phone. It can then read and steer your agents there." />
-        <Txt kind="headline">Connect to this environment?</Txt>
+        <Txt kind="label">Connect to this environment?</Txt>
         <View style={styles.actions}>
           <Button onPress={() => connect(link)} testID="connect-go">
             Connect
@@ -102,7 +102,7 @@ export function Connect({
             : "Run `vibest environment invite`, then scan the code."
         }
       />
-      {store.demoOnly ? null : <Muted>No QR code? Update Vibest there first.</Muted>}
+      {store.demoOnly ? null : <Txt kind="small">No QR code? Update Vibest there first.</Txt>}
       {problem === "" ? null : (
         <Callout
           action={
@@ -150,7 +150,7 @@ export function Connect({
 function Head({ text }: { text: string }) {
   return (
     <View style={styles.head}>
-      <Txt accessibilityRole="header" kind="largeTitle">
+      <Txt accessibilityRole="header" kind="title">
         Connect
       </Txt>
       <Txt color={useTheme().mutedForeground}>

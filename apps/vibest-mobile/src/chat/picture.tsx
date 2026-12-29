@@ -150,7 +150,7 @@ export function PicturesRow({ files, folds }: Pick<Extract<Line, { readonly type
             { width, backgroundColor: pressed && IOS ? theme.pressed : theme.fill },
           ]}
         >
-          <Txt color={theme.mutedForeground} kind="subhead" maxFontSizeMultiplier={1.4} style={styles.more}>
+          <Txt color={theme.mutedForeground} kind="label" maxFontSizeMultiplier={1.4} style={styles.more}>
             +{files.length - shown}
           </Txt>
         </Pressable>
@@ -170,5 +170,5 @@ const styles = StyleSheet.create({
   whole: { width: "100%", height: "100%" },
   row: { flexDirection: "row", gap: GAP, paddingTop: space.xs, paddingBottom: space.sm },
   small: { height: 56, borderRadius: 12 },
-  more: { fontWeight: "600", fontVariant: ["tabular-nums"] },
+  more: { fontVariant: ["tabular-nums"] },
 })

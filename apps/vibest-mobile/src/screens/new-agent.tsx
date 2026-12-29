@@ -78,7 +78,7 @@ function Program({ id, onPress }: { id: string; onPress: (() => void) | null }) 
     return (
       <View accessibilityLabel={label} accessible style={styles.program}>
         {glyph}
-        <Txt kind="subhead" numberOfLines={1}>
+        <Txt kind="label" numberOfLines={1}>
           {name}
         </Txt>
       </View>
