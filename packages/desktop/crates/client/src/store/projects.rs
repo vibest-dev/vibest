@@ -17,9 +17,13 @@ pub(super) enum Leave {
 impl Store {
     /// What was kept for a project goes on under its new key, once its repository has a remote.
     pub(super) fn follow_remotes(&mut self) {
-        fn carry<T>(kept: &mut BTreeMap<ProjectKey, T>, from: &ProjectKey, to: &ProjectKey) {
-            if let Some(value) = kept.remove(from) {
-                kept.entry(to.clone()).or_insert(value);
+        fn carry<T>(kept: &mut BTreeMap<ProjectKey, T>, from: &ProjectKey, to: &ProjectKey) -> bool {
+            match kept.remove(from) {
+                Some(value) => {
+                    kept.entry(to.clone()).or_insert(value);
+                    true
+                }
+                None => false,
             }
         }
         for group in &self.groups {
@@ -28,19 +32,24 @@ impl Store {
                 if from == *to {
                     continue;
                 }
-                carry(&mut self.inventory.by_project, &from, to);
+                let mut carried = carry(&mut self.inventory.by_project, &from, to);
                 self.numbers.follow(&from, to);
                 self.sidebar.follow(&from, to);
-                self.drafts.follow(&from, to);
-                carry(&mut self.colors, &from, to);
-                carry(&mut self.panels, &from, to);
-                carry(&mut self.last_agent, &from, to);
+                carried |= carry(&mut self.colors, &from, to);
+                carried |= carry(&mut self.panels, &from, to);
+                carried |= carry(&mut self.last_agent, &from, to);
                 if self.last_work.as_ref() == Some(&Page::Project(from.clone())) {
                     self.last_work = Some(Page::Project(to.clone()));
+                    carried = true;
                 }
-                if self.page == Page::Project(from) {
+                if self.page == Page::Project(from.clone()) {
                     self.page = Page::Project(to.clone());
+                    carried = true;
                 }
+                if self.starts.iter().any(|start| start.request.key == from) {
+                    carried = true;
+                }
+                self.drafts.follow(&from, to, carried);
             }
         }
     }
@@ -306,8 +315,9 @@ impl Store {
             .iter()
             .map(|entry| (project.clone(), entry.key()))
             .collect();
+        let row_ids: Vec<RowId> = rows.iter().map(|(_, row)| row.clone()).collect();
         self.leave(rows, Leave::Remove);
-        self.drop_project_drafts(project);
+        self.drop_project_drafts(project, &row_ids);
         let retired = Page::Project(project.clone());
         if self.last_work.as_ref() == Some(&retired) {
             self.last_work = Some(Page::Home);

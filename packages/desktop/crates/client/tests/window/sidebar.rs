@@ -434,12 +434,14 @@ async fn unsent_drafts_round_trip_and_older_state_files_without_files_still_load
             files: vec![],
         },
     ];
-    before.set_unsent(drafts.clone());
+    for draft in &drafts {
+        before.keep_draft(draft.clone());
+    }
     let saved = before.saved();
 
     let mut after = store().await;
     after.restore(saved);
-    assert_eq!(after.unsent(), drafts.as_slice());
+    assert_eq!(after.unsent(), drafts);
 
     let older = json!({
         "sidebar": { "open": true, "width": 260.0, "projects": [], "pinned": [] },

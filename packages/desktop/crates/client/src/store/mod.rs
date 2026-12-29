@@ -72,6 +72,7 @@ use crate::live::Snapshot;
 use crate::saved::{self, Saved};
 use crate::work::{Job, Work};
 
+pub use drafts::DraftChange;
 pub use launch::Beside;
 use launch::Task;
 pub use needs::Next;

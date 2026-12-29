@@ -286,15 +286,19 @@ async fn unsent_drafts_written_to_state_file_come_back_after_restart() -> std::i
     ];
 
     let mut before = make_store();
-    before.set_unsent(expected.clone());
+    for draft in &expected {
+        before.keep_draft(draft.clone());
+    }
     let mut keeper = Keeper::new(file.clone(), false);
     keeper.write(&before, &place);
 
     let mut after = make_store();
     after.restore(read(&file));
-    assert_eq!(after.unsent(), expected.as_slice());
+    assert_eq!(after.unsent(), expected);
 
-    after.set_unsent(vec![]);
+    for draft in &expected {
+        after.forget_draft(&draft.field);
+    }
     keeper.write(&after, &place);
     let mut cleared = make_store();
     cleared.restore(read(&file));

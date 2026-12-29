@@ -54,7 +54,7 @@ pub struct Letter {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unsent {
     pub field: Field,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default)]
     pub words: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<PathBuf>,
@@ -156,19 +156,28 @@ mod tests {
     }
 
     #[test]
-    fn unsent_drafts_keep_files_and_load_older_entries_without_them() {
+    fn unsent_drafts_keep_files_and_stay_readable_by_older_clients() {
         use crate::identity::RowId;
         use serde_json::{from_value, json};
 
-        let field = Field::Message {
+        #[derive(Debug, PartialEq, Eq, Deserialize)]
+        struct OlderClientUnsent {
+            field: Field,
+            words: String,
+        }
+
+        let first = Field::Message {
             row: RowId::session("here", "one"),
         };
-        let old = json!({ "field": field, "words": "Look at @src" });
+        let second = Field::Message {
+            row: RowId::session("here", "two"),
+        };
+        let old = json!({ "field": first, "words": "Look at @src" });
         let loaded: Unsent = from_value(old.clone()).unwrap();
         assert_eq!(
             loaded,
             Unsent {
-                field: field.clone(),
+                field: first.clone(),
                 words: "Look at @src".into(),
                 files: vec![],
             }
@@ -176,19 +185,35 @@ mod tests {
         assert_eq!(json!(loaded), old);
 
         let files_only = Unsent {
-            field: field.clone(),
+            field: second.clone(),
             words: String::new(),
             files: vec![PathBuf::from("/tmp/poster.png")],
         };
         assert!(!files_only.is_empty());
         assert_eq!(
             json!(files_only),
-            json!({ "field": field, "files": ["/tmp/poster.png"] })
+            json!({ "field": second, "words": "", "files": ["/tmp/poster.png"] })
         );
         assert_eq!(from_value::<Unsent>(json!(files_only)).unwrap(), files_only);
 
+        let list = json!([loaded, files_only]);
+        let older: Vec<OlderClientUnsent> = from_value(list).unwrap();
+        assert_eq!(
+            older,
+            vec![
+                OlderClientUnsent {
+                    field: first.clone(),
+                    words: "Look at @src".into(),
+                },
+                OlderClientUnsent {
+                    field: second,
+                    words: String::new(),
+                },
+            ]
+        );
+
         let blank = Unsent {
-            field,
+            field: first,
             words: "  \n ".into(),
             files: vec![],
         };

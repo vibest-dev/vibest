@@ -215,8 +215,9 @@ The last three stand there; older ones and what agents and Vibest sent are one q
 waiting", which opens. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
 stops its answer for it. A menu in the field changes the model and the effort, and says when the harness keeps that for
 later sessions. The ring under it says how full the context is, from the first message on. What a harness does not say or
-cannot change is not there for it. Words that were not sent are there again after a restart, on the start page too, with
-the harness, the role and the model chosen there; files are not.
+cannot change is not there for it. Words that were not sent and attached files whose path still exists are there again
+after a restart, on the start page too, with the harness, the role and the model chosen there, and are forgotten when
+sent, emptied or archived; pasted pictures and files of a message taken back have no path on this disk and are not kept.
 
 An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
 into the message.

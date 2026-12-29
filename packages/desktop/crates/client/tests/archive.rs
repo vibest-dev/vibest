@@ -66,7 +66,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     let helper_b_tab = RowId::session(LOCAL, HELPER_B);
     let helper_a_tab = RowId::session(LOCAL, HELPER_A);
     let helper_d_tab = RowId::session(LOCAL, HELPER_D);
-    store.set_unsent(vec![
+    for draft in [
         Unsent {
             field: Field::Message {
                 row: helper_b_tab.clone(),
@@ -88,7 +88,9 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
             words: "Draft for D".into(),
             files: vec![],
         },
-    ]);
+    ] {
+        store.keep_draft(draft);
+    }
     store.select_tab(&ProjectKey::repository("h/cards"), &helper_b_tab);
     store.put_away(&ProjectKey::repository("h/cards"), &helper_a_tab);
     assert_eq!(store.tab().map(TabEntry::key), Some(helper_b_tab.clone()));
