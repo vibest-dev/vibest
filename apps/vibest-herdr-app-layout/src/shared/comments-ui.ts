@@ -1,12 +1,4 @@
-import {
-  type Comment,
-  type CommentAgentLabel,
-  type CommentAgentOption,
-  commentLocationLabel,
-  isUnsent,
-  type Place,
-  reviewSummaryLabel,
-} from "@vibest/state/comments"
+import { type Comment, commentLocationLabel, isUnsent, type Place, reviewSummaryLabel } from "@vibest/state/comments"
 import { h_flex, Textarea, type TextareaState, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
@@ -16,43 +8,17 @@ import type { DiffLines } from "./diff-view.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "./icon-button.ts"
 import { describedMenuRow, menuLabel, menuPopover, menuRow } from "./menu.ts"
-import type { CommentLineMarks } from "./review-controller.ts"
+import type { CommentLineMarks, CommentsUi, PlacedComment } from "./review-controller.ts"
 import { BODY, META, monoFont } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CARD_RADIUS, CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "./tokens.ts"
 import { toolTile } from "./tool-tile.ts"
 
+export type { CommentsUi, PlacedComment }
+
 const LIST_MAX_H = 240
 const AGENT_MAX_W = 240
 const AGENT_MENU_W = 240
-
-export interface PlacedComment {
-  readonly comment: Comment
-  readonly place: Place | null
-}
-
-export interface CommentsUi {
-  readonly comments: readonly PlacedComment[]
-  readonly writing: PlacedComment | null
-  readonly showEditorInBar: boolean
-  readonly copied: boolean
-  readonly words: TextareaState
-  readonly unfolded: boolean
-  readonly agentsOpen: boolean
-  readonly agent: CommentAgentLabel | null
-  readonly agentOptions: readonly CommentAgentOption[]
-  readonly sending: boolean
-  readonly unfold: (cx: Context) => void
-  readonly setAgentsOpen: (open: boolean, cx: Context) => void
-  readonly chooseAgent: (key: string, cx: Context) => void
-  readonly open: (comment: Comment, cx: Context) => void
-  readonly edit: (id: number, cx: Context) => void
-  readonly remove: (id: number, cx: Context) => void
-  readonly copy: (cx: Context) => void
-  readonly keep: (cx: Context) => void
-  readonly cancel: (cx: Context) => void
-  readonly send: (cx: Context) => void
-}
 
 export const textBox = (t: Theme, state: TextareaState, name: string): Element =>
   div()
