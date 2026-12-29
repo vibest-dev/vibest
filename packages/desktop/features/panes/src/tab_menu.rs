@@ -50,9 +50,9 @@ pub fn register(app: &mut Builder) {
     app.slot(&ARCHIVING);
 }
 
-fn rename(store: &Store, project: &ProjectKey, key: &RowId) -> MenuEntry {
+fn rename(project: &ProjectKey, key: &RowId, in_project: bool) -> MenuEntry {
     // The menu of a project with one row is about both.
-    let label = match (store.sole_item(project).is_some(), key.address()) {
+    let label = match (in_project, key.address()) {
         (true, None) => "Rename session…",
         (true, Some(_)) => "Rename terminal…",
         _ => "Rename…",
@@ -63,8 +63,23 @@ fn rename(store: &Store, project: &ProjectKey, key: &RowId) -> MenuEntry {
     })
 }
 
+/// The entries of a project's sole row, for the menu of that project.
+pub fn of_sole(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> (Vec<MenuEntry>, Vec<MenuEntry>) {
+    menu_entries(app, project, source, true, window)
+}
+
 /// The menu of a session, terminal or joined row: what can be done with it, and what takes it away, which stands last.
 pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> (Vec<MenuEntry>, Vec<MenuEntry>) {
+    menu_entries(app, project, source, false, window)
+}
+
+fn menu_entries(
+    app: &App,
+    project: &ProjectKey,
+    source: &Item,
+    in_project: bool,
+    window: (f32, f32),
+) -> (Vec<MenuEntry>, Vec<MenuEntry>) {
     let store = &app[&STORE];
     let key = match source {
         Item::Row(key) => key,
@@ -74,7 +89,7 @@ pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32
             if store.item_projects(source).len() == 1
                 && let Some(split) = store.item_split(source)
             {
-                entries.push(rename(store, project, &split.anchor));
+                entries.push(rename(project, &split.anchor, in_project));
             }
             entries.push(item("separate", &icons::LAYERS, "Separate", move |app, _| {
                 app[&STORE].separate(id)
@@ -96,7 +111,7 @@ pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32
             app[&STORE].detach(&row)
         }));
     } else {
-        entries.push(rename(store, project, key));
+        entries.push(rename(project, key, in_project));
         if let Some(target) = store.focused_row() {
             entries.extend(splits(store, source, target, window));
         }

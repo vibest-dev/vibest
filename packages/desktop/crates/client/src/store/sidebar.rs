@@ -175,6 +175,9 @@ impl Store {
     fn sole_in(&self, rows: &[&vibest_state::project_tabs::TabEntry]) -> Option<Item> {
         let first = rows.first()?;
         let item = self.item_of(&first.row);
+        if matches!(item, Item::Row(_)) {
+            return (rows.len() == 1).then_some(item);
+        }
         let all_in_one = rows.iter().all(|tab| self.item_of(&tab.row) == item);
         (all_in_one && self.item_projects(&item).len() == 1).then_some(item)
     }
