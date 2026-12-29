@@ -174,7 +174,6 @@ export interface Interface {
     name: Environment.Name,
     route: Route,
     savedAs?: string,
-    labelFor?: (id: Environment.Id) => string,
   ) => Effect.Effect<Opened, EnvironmentDown, Scope.Scope>
   readonly version: (name: Environment.Name, address: Environment.Address) => Effect.Effect<string, EnvironmentDown>
   readonly upgrade: (

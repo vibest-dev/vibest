@@ -815,7 +815,7 @@ const make = Effect.gen(function* () {
       const route: Link.Route = target.type === "ssh" ? target : { type: "invite", invite: invite! }
       const pipe = yield* Scope.make()
 
-      const opened = yield* open(name, route, undefined, (id) => savedAs({ name, environmentId: id })).pipe(
+      const opened = yield* open(name, route).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
           duration: ENVIRONMENT_TIMEOUT,

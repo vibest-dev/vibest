@@ -298,13 +298,20 @@ describe("error texts for computers and sessions", () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("two saved computers with the same name send the id so vibest project clone gets a typeable target", () =>
+  it.effect("opening a line when two saved computers share a name sends the id for vibest project clone", () =>
     Effect.gen(function* () {
       const dup = yield* twoMachines()
       const second = yield* repoStack(dup.net, undefined, "https://example.com/o/other")
       dup.net.route("c-host", second.layout.socket)
       yield* dup.a.cli(
         dup.a.raw["server.environment"]["environment.add"]({ payload: { name: MB, target: ssh("c-host") } }),
+      )
+
+      yield* dup.net.cutAll("c-host")
+      yield* until(second.db.remote.calledByRemote(dup.a.id), (called) => called === second.id)
+      yield* until(
+        dup.a.cli(dup.a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows.find((row) => row.environmentId === second.id)?.status === "connected",
       )
 
       const noRepo = yield* Effect.flip(
@@ -324,9 +331,6 @@ describe("error texts for computers and sessions", () => {
           `Run vibest project clone ${REMOTE} --environment ${second.id}, then run it again; no session was started.`,
         )
       }
-
-      yield* dup.net.cutAll("b-host")
-      yield* until(dup.b.db.remote.calledByRemote(dup.a.id), (called) => called === dup.b.id)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
