@@ -27,7 +27,7 @@ use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
-use vibest_ui::prose::{markdown, selectable};
+use vibest_ui::prose::{collect_math, markdown, selectable};
 use vibest_ui::style::{EDGE, SIZE_ICON_SM, SPACING_1, SPACING_2, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
@@ -276,7 +276,11 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
                 revision: format!("file:{path}#{}", files.page.preview().pictures_version()),
                 is_live: false,
             };
-            let drawn = markdown(app, &md_key, document, k);
+            // Keep the document reader unwindowed: inline comments splice cards directly beneath top-level blocks and
+            // list items (`insert_doc_notes`), Find centers highlights by key, and `on_selection_change` needs
+            // untruncated cross-block selections for comments and copying; Rune's windowed Markdown wraps >32 blocks
+            // in an opaque virtual list with no per-block hook.
+            let drawn = markdown(app, &md_key, document, k).windowed(false);
             let mut words = files.preview.find.prepare_markdown(document, |search| {
                 markdown_files::attach_with_search(app, drawn, &md_key, document, scope, layout, k, search)
             });
@@ -291,7 +295,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             if !highlights.is_empty() {
                 words = words.highlights(highlights);
             }
-            let mut built = words.build(k);
+            let mut built = collect_math(&md_key, document, || words.build(k));
             let (notes, _) = comments::notes(app, id, document, k);
             insert_doc_notes(&mut built, notes);
             let md_key_sel = md_key.clone();

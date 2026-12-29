@@ -49,6 +49,7 @@ pub fn register(app: &mut Builder) {
         .slot(&feedback::COPIED)
         .slot(&prose::DETAILS)
         .slot(&prose::WRAPPED)
+        .slot(&prose::MATH)
         .slot(&split::OVER)
         .slot(&reading::POSITIONS)
         .slot(&beside::OPENED)
@@ -63,6 +64,7 @@ pub fn register(app: &mut Builder) {
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)
         .on_start(tile::start)
+        .on_start(prose::start)
         .on_start(|app, _| messages::keep_off(app, |_| vec![comments::BAR.into()]))
         .layer(Layer::Menu, markdown_files::draw_link_menu)
         .layer(Layer::Dialog, picture::draw)
@@ -72,5 +74,6 @@ pub fn register(app: &mut Builder) {
         .on_poll(messages::poll)
         .on_poll(feedback::poll)
         .on_poll(picture::poll)
-        .on_poll(tile::poll);
+        .on_poll(tile::poll)
+        .on_poll(prose::poll);
 }
