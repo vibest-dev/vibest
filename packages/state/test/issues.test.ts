@@ -3,11 +3,17 @@ import { expect, it } from "vitest"
 import { issueOf, LOCAL, MINI, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
 import {
   artifactHeading,
+  boardColumns,
+  bringColumn,
+  ISSUE_PAGE_SIZE,
   IssueDetails,
   type IssueFilter,
   type IssueLinks,
   issueParts,
   issueResults,
+  issuesViewFor,
+  openGroupIndex,
+  wholeColumns,
 } from "../src/issues.ts"
 import { openIssueCount } from "../src/project-focus.ts"
 import { sessionKey, type VibestSession } from "../src/vibest-model.ts"
@@ -35,20 +41,24 @@ const filter: IssueFilter = { query: "", statuses: new Set(), flipped: new Set()
 
 const issue = issueOf(4, "todo", { title: "Old" })
 
-it("groups issues by vibest status order, each by number, and counts open ones", () => {
+it("groups issues by vibest status order, puts waiting agents and newest changes first, and counts open ones", () => {
+  const waiting = makeSession({ sessionId: "ses_wait", status: "blocked", title: "Needs review" })
+
   const issues = [
-    issueOf(1, "done"),
-    issueOf(2, "backlog"),
-    issueOf(3, "in_review"),
-    issueOf(8, "in_progress"),
-    issueOf(5, "blocked"),
-    issueOf(6, "todo"),
-    issueOf(7, "canceled"),
-    issueOf(4, "in_progress"),
+    issueOf(1, "done", { updatedAt: 100 }),
+    issueOf(2, "backlog", { updatedAt: 100 }),
+    issueOf(3, "in_review", { updatedAt: 100 }),
+    issueOf(8, "in_progress", { updatedAt: 300 }),
+    issueOf(5, "blocked", { updatedAt: 100 }),
+    issueOf(6, "todo", { updatedAt: 100 }),
+    issueOf(7, "canceled", { updatedAt: 100 }),
+    issueOf(4, "in_progress", { updatedAt: 200, sessions: [waiting.session] }),
   ]
 
+  const live = new Map([[sessionKey(waiting.session), waiting]])
+
   expect(
-    issueResults(issues, links, filter).groups.map(
+    issueResults(issues, { ...links, live }, filter).groups.map(
       (g) => `${g.status}:${g.folded ? `${g.count} folded` : g.rows.map((t) => t.issue.number).join(",")}`,
     ),
   ).toEqual([
@@ -63,113 +73,136 @@ it("groups issues by vibest status order, each by number, and counts open ones",
   expect(openIssueCount(issues)).toBe(6)
 })
 
-it("unfolds a closed group in the list when clicked", () => {
-  const issues = [issueOf(1, "done"), issueOf(2, "todo")]
-  const { groups } = issueResults(issues, links, { ...filter, flipped: new Set(["done"]) })
+it("unfolds a closed group in the list when clicked and paginates closed rows twenty at a time", () => {
+  const closed = Array.from({ length: ISSUE_PAGE_SIZE + 5 }, (_, index) =>
+    issueOf(index + 1, "done", { updatedAt: 1000 + index }),
+  )
 
-  expect(groups.map((g) => [g.status, g.folded, g.rows.map((row) => row.issue.number)])).toEqual([
-    ["todo", false, [2]],
-    ["done", false, [1]],
-  ])
+  const firstPage = issueResults(closed, links, { ...filter, flipped: new Set(["done"]) }).groups[0]!
+
+  expect(firstPage.folded).toBe(false)
+  expect(firstPage.count).toBe(ISSUE_PAGE_SIZE + 5)
+  expect(firstPage.rows).toHaveLength(ISSUE_PAGE_SIZE)
+
+  const secondPage = issueResults(closed, links, {
+    ...filter,
+    flipped: new Set(["done"]),
+    more: new Map([["done", 1]]),
+  }).groups[0]!
+
+  expect(secondPage.rows).toHaveLength(ISSUE_PAGE_SIZE + 5)
 })
 
-it("shows a non-PR URL artifact as a link chip without making it the row target", () => {
-  const url = "https://example.com/notes"
-  const row = issueResults([issueOf(1, "in_review", { artifacts: [url] })], links, filter).groups[0]!.rows[0]!
+it("summarizes active agents, file/link counts, best pull request, and wantsAgent", () => {
+  const waiting = makeSession({ sessionId: "ses_1", status: "blocked", title: "Blocked", activeAt: 100 })
+  const working1 = makeSession({ sessionId: "ses_2", status: "working", title: "Build 1", activeAt: 300 })
+  const working2 = makeSession({ sessionId: "ses_3", status: "working", title: "Build 2", activeAt: 200 })
+  const working3 = makeSession({ sessionId: "ses_4", status: "working", title: "Build 3", activeAt: 150 })
+  const idle = makeSession({ sessionId: "ses_5", status: "idle", title: "Idle", activeAt: 500 })
+  const openPr = "https://github.com/vibest-dev/vibest/pull/12"
+  const mergedPr = "https://github.com/vibest-dev/vibest/pull/99"
 
-  expect(row.chips).toEqual([
+  const live = new Map([waiting, working1, working2, working3, idle].map((s) => [sessionKey(s.session), s]))
+
+  const pulls = [
     {
-      name: `Open link ${url}`,
-      label: { value: url, matches: [] },
-      target: { type: "url", url },
+      url: openPr,
+      repository: "vibest-dev/vibest",
+      number: 12,
+      title: "Open fix",
+      state: "open" as const,
+      branch: "fix/a",
+      additions: 1,
+      deletions: 0,
+      updatedAt: 1000,
+      blockers: [],
+      progress: [],
+      agent: null,
     },
-  ])
-  expect(row.target).toBeUndefined()
-})
-
-it("says Not started on an unstarted todo and names the past state when sessions are over", () => {
-  const stopped = makeSession({ sessionId: "ses_stopped", title: "Reviewer", state: "stopped", address: null }).session
-
-  const archived = makeSession({
-    sessionId: "ses_archived",
-    title: "Planner",
-    state: "archived",
-    address: null,
-  }).session
-
-  const pastLinks: IssueLinks = {
-    live: new Map(),
-    past: new Map([
-      [sessionKey(stopped), stopped],
-      [sessionKey(archived), archived],
-    ]),
-    headings: new Map(),
-  }
-
-  const rowOf = (item: ReturnType<typeof issueOf>) => issueResults([item], pastLinks, filter).groups[0]!.rows[0]!
-  const stoppedRow = rowOf(issueOf(3, "in_review", { sessions: [stopped] }))
-  const archivedRow = rowOf(issueOf(4, "in_review", { sessions: [archived] }))
-
-  expect(rowOf(issueOf(1, "todo")).subtitle).toBe("Not started")
-  expect(rowOf(issueOf(2, "backlog")).subtitle).toBe("")
-  expect(stoppedRow.subtitle).toBe("Stopped")
-  expect(stoppedRow.target).toBeUndefined()
-  expect(archivedRow.subtitle).toBe("Archived")
-  expect(archivedRow.target).toBeUndefined()
-})
-
-it("shows a chip per link, uses the live state independently of the issue and opens file, PR, then live session", () => {
-  const live = makeSession({ title: "Builder" })
-  const stopped = makeSession({ environmentId: MINI, title: "Reviewer", state: "stopped", address: null })
-  const pr = "https://github.com/vibest-dev/vibest/pull/123/files"
-
-  const row = (artifacts: string[]) =>
-    issueResults(
-      [issueOf(1, "in_review", { sessions: [stopped.session, live.session], artifacts })],
-      {
-        live: new Map([[sessionKey(live.session), live]]),
-        past: new Map([[sessionKey(stopped.session), stopped.session]]),
-        headings: new Map([["docs/report.md", artifactHeading("---\nname: draft\n---\n## Panel notes\n# Appendix")]]),
-      },
-      filter,
-    ).groups[0]!.rows[0]!
-
-  const result = row([pr, "artifacts/docs/report.md"])
-  expect(result.chips.map((chip) => chip.label.value)).toEqual([
-    "#123",
-    "Panel notes",
-    "Stopped · Reviewer",
-    "Working · Builder",
-  ])
-  expect(result.chips.map((chip) => chip.name)).toEqual([
-    "Open pull request #123",
-    "Open artifact docs/report.md",
-    "Session details Reviewer",
-    "Open session Builder",
-  ])
-  expect(result.chips[2]?.note).toContain("vibest send")
-  expect(result.chips[3]?.note).toBeUndefined()
-  expect(result.subtitle).toBe("Working")
-  expect(result.target).toEqual({ type: "file", rel: "docs/report.md" })
-  expect(row([pr]).target).toEqual({ type: "pr", url: pr })
-  expect(row([]).target).toEqual({ type: "session", session: live })
-})
-
-it("counts each matching span in filtered titles and chips and reveals closed results", () => {
-  const issues = [
-    issueOf(1, "todo", { title: "Panel" }),
-    issueOf(2, "done", { title: "Panel by panel", artifacts: ["artifacts/Panel.md"] }),
+    {
+      url: mergedPr,
+      repository: "vibest-dev/vibest",
+      number: 99,
+      title: "Older merged",
+      state: "merged" as const,
+      branch: "fix/b",
+      additions: 1,
+      deletions: 0,
+      updatedAt: 900,
+      blockers: [],
+      progress: [],
+      agent: null,
+    },
   ]
 
-  const results = issueResults(issues, links, { ...filter, query: "panel", statuses: new Set(["done"]) })
-  expect(results.hits.map((hit) => hit.number)).toEqual([2, 2, 2])
-  expect(results.groups[0]?.folded).toBe(false)
-  expect(results.groups[0]?.rows[0]?.title.matches).toEqual([
-    { start: 0, end: 5, index: 0 },
-    { start: 9, end: 14, index: 1 },
+  const busy = issueOf(1, "in_review", {
+    sessions: [idle.session, working3.session, working1.session, waiting.session, working2.session],
+    artifacts: ["artifacts/spec.md", "https://example.com/notes", mergedPr, openPr],
+  })
+
+  const fresh = issueOf(2, "todo")
+  const finished = issueOf(3, "done")
+
+  const { groups } = issueResults(
+    [busy, fresh, finished],
+    { ...links, live, pulls },
+    {
+      ...filter,
+      flipped: new Set(["done"]),
+    },
+  )
+
+  const busyRow = groups[0]!.rows[0]!
+
+  expect(busyRow.number).toEqual({ value: "I-1", matches: [] })
+  expect(busyRow.agents.map((s) => s.session.sessionId)).toEqual(["ses_1", "ses_2", "ses_3"])
+  expect(busyRow.moreAgents).toBe(1)
+  expect(busyRow.files).toBe(1)
+  expect(busyRow.links).toBe(1)
+  expect(busyRow.pull?.number).toBe(12)
+  expect(busyRow.morePulls).toBe(1)
+  expect(busyRow.wantsAgent).toBe(false)
+  expect(groups[1]!.rows[0]!.wantsAgent).toBe(true)
+  expect(groups[2]!.rows[0]!.wantsAgent).toBe(false)
+})
+
+it("searches by number, title, files, pull requests, and agent names with match ranking", () => {
+  const live = makeSession({ sessionId: "ses_1", title: "Panel worker" })
+
+  const issues = [
+    issueOf(12, "todo", { title: "Unrelated" }),
+    issueOf(120, "todo", { title: "Unrelated prefix" }),
+    issueOf(3, "todo", { title: "Fix panel" }),
+    issueOf(4, "todo", {
+      title: "Other",
+      artifacts: ["artifacts/panel-spec.md", "https://github.com/acme/web/pull/77"],
+      sessions: [live.session],
+    }),
+  ]
+
+  const byNumber = issueResults(issues, links, { ...filter, query: "I-12" })
+
+  expect(byNumber.groups[0]!.rows.map((r) => [r.issue.number, r.number.matches])).toEqual([
+    [12, [{ start: 2, end: 4 }]],
+    [120, [{ start: 2, end: 4 }]],
   ])
-  expect(results.groups[0]?.rows[0]?.chips[0]?.label.matches).toEqual([{ start: 0, end: 5, index: 2 }])
-  expect(issueResults(issues, links, filter).groups.map((g) => g.folded)).toEqual([false, true])
+
+  const byWord = issueResults(
+    issues,
+    { ...links, live: new Map([[sessionKey(live.session), live]]) },
+    {
+      ...filter,
+      query: "panel",
+    },
+  )
+
+  expect(byWord.hits.map((h) => h.number)).toEqual([3, 4])
+  expect(byWord.groups[0]!.rows[0]!.title.matches).toEqual([{ start: 4, end: 9 }])
+  expect(byWord.groups[0]!.rows[1]!.found).toEqual({
+    place: "file",
+    text: { value: "artifacts/panel-spec.md", matches: [{ start: 10, end: 15 }] },
+    more: 1,
+  })
 })
 
 it("opens a closed group that the filter asks for, until a click folds it", () => {
@@ -196,40 +229,32 @@ it("lets a search fold its matches without changing the folds used outside searc
   expect(issueResults(issues, links, filter).groups[0]?.folded).toBe(true)
 })
 
-it.each(["list", "board"] as const)("numbers only visible matches in %s search", (view) => {
-  const issues = [issueOf(1, "todo"), issueOf(2, "done", { title: "Issue Issue" }), issueOf(3, "canceled")]
-  const search = { ...filter, view, query: "issue", flipped: new Set([view === "board" ? "column-done" : "done"]) }
-  const { groups, hits } = issueResults(issues, links, search)
+it("fits whole columns, partitions board columns into visible and away, and slides cleanly", () => {
+  expect(wholeColumns(200, 240, 8)).toBe(1)
+  expect(wholeColumns(488, 240, 8)).toBe(2)
+  expect(wholeColumns(736, 240, 8)).toBe(3)
+  expect(issuesViewFor(1, "board", "board")).toBe("list")
+  expect(issuesViewFor(2, null, "board")).toBe("list")
+  expect(issuesViewFor(2, "board", "list")).toBe("board")
+  expect(issuesViewFor(3, "list", "board")).toBe("board")
 
-  expect(hits.map((hit) => hit.number)).toEqual([1, 3])
-  expect(groups.find((g) => g.status === "done")?.rows).toHaveLength(1)
-  expect(groups.find((g) => g.status === "canceled")?.rows[0]?.title.matches[0]?.index).toBe(1)
-})
-
-it("keeps empty columns and folds them and closed issues until shown", () => {
-  const issues = [issueOf(3, "done"), issueOf(1, "done"), issueOf(2, "todo")]
+  const issues = [issueOf(1, "in_review"), issueOf(2, "in_progress"), issueOf(3, "todo"), issueOf(4, "done")]
   const { groups } = issueResults(issues, links, { ...filter, view: "board" })
-  expect(groups.filter((g) => g.rows.length).map((g) => [g.status, g.rows.map((row) => row.issue.number)])).toEqual([
-    ["todo", [2]],
-  ])
-  expect(groups.filter((g) => g.folded).map((g) => [g.status, g.count])).toEqual([
-    ["in_review", 0],
-    ["blocked", 0],
-    ["in_progress", 0],
-    ["backlog", 0],
-    ["done", 2],
-    ["canceled", 0],
+
+  expect(groups.map((g) => [g.status, g.folded])).toEqual([
+    ["in_review", false],
+    ["in_progress", false],
+    ["todo", false],
+    ["done", true],
   ])
 
-  const shown = issueResults(issues, links, {
-    ...filter,
-    view: "board",
-    flipped: new Set(["column-done", "column-todo"]),
-  })
+  const slice = boardColumns(groups, 0, 2)
 
-  expect(shown.groups.filter((g) => !g.folded).map((g) => [g.status, g.rows.map((row) => row.issue.number)])).toEqual([
-    ["done", [1, 3]],
-  ])
+  expect(slice.visible.map((g) => g.status)).toEqual(["in_review", "in_progress"])
+  expect(slice.away.map((g) => g.status)).toEqual(["todo", "done"])
+  expect(openGroupIndex(groups, "todo")).toBe(2)
+  expect(bringColumn(0, 2, 2)).toBe(1)
+  expect(bringColumn(1, 0, 2)).toBe(0)
 })
 
 it("limits reads to changed issues and the past session that changed, including while Issues was closed", () => {
@@ -265,12 +290,9 @@ it("limits reads to changed issues and the past session that changed, including 
   details.past.set(key, { title: stopped.title, state: "archived" })
   details.setSessions({ ...state, pastSessionEvents: { [key]: "evt_archive", "other:ses_1": "evt_other" } })
   expect(details.reads([updated, second], filter)).toEqual(none)
-  const row = issueResults([updated], details, filter).groups[0]!.rows[0]!
-  expect(row.chips.map((chip) => chip.label.value)).toEqual(["Ready", "Archived · Reviewer"])
-  expect(row.chips[1]?.note).toBe("This session is archived.")
 })
 
-it("refreshes visible headings and their search hits on reselect or focus, not redraw", () => {
+it("refreshes visible headings on reselect or focus, not redraw", () => {
   const issues = [
     { ...issue, artifacts: ["artifacts/note.md"] },
     issueOf(5, "done", { artifacts: ["artifacts/closed.md"] }),
@@ -291,9 +313,7 @@ it("refreshes visible headings and their search hits on reselect or focus, not r
   expect(details.reads(issues, filter).files).toEqual(visible)
   details.show(2, true, true)
   expect(details.reads(issues, filter).files).toEqual(visible)
-  details.headings.set("note.md", artifactHeading("# Ready"))
-  expect(issueResults(issues, details, { ...filter, query: "Draft" }).hits).toEqual([])
-  expect(issueResults(issues, details, { ...filter, query: "Ready" }).hits).toEqual([issues[0]])
+  expect(artifactHeading("# Ready")).toBe("Ready")
 })
 
 it("splits an issue into live agents, ended agents, files, pull requests, and links", () => {

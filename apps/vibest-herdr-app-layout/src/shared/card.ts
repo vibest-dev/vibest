@@ -3,7 +3,7 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { button } from "./controls.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
-import { BODY, BODY_LINE, META } from "./text-size.ts"
+import { BODY, BODY_LINE, META, TITLE } from "./text-size.ts"
 import { type Theme, tintBg } from "./theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -64,6 +64,29 @@ export const sectionLabel = (text: string, color: Color): Box =>
     .items_center()
     .text_size(META)
     .child(div().font_medium().text_color(color).child(text))
+
+const centeredWords = (id: string, words: string): Element =>
+  button(id, words)
+    .role("label")
+    .tab_stop(false)
+    .w_full()
+    .justify_center()
+    .child(div().w_full().whitespace_normal().text_center().child(words))
+
+export const emptyState = (t: Theme, id: string, title: string, description = "", action: Element | null = null): Box =>
+  v_flex()
+    .id(id)
+    .size_full()
+    .flex_1()
+    .items_center()
+    .justify_center()
+    .gap(INLINE_GAP)
+    .px(16)
+    .child(centeredWords(`${id}-title`, title).text_size(TITLE).font_semibold().text_color(t.foreground))
+    .when(description !== "", (el) =>
+      el.child(centeredWords(`${id}-help`, description).text_size(BODY).text_color(t.muted)),
+    )
+    .when(action !== null, (el) => el.child(div().pt(4).child(action!)))
 
 export const tintedBadge = (
   t: Theme,

@@ -9,10 +9,10 @@ import { iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { menuBox, menuItem } from "../../shared/menu.ts"
+import { menuBox, menuItem, menuSeparator } from "../../shared/menu.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, BODY_LINE_PX, META } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme, tintBg } from "../../shared/theme-colors.ts"
 import {
   HEADING_HEIGHT,
@@ -70,6 +70,7 @@ const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
               if (!state.statuses.delete(status)) state.statuses.add(status)
               state.searchFolds.clear()
               state.match = 0
+              state.first = 0
               state.reveal = true
               cx.notify()
             }
@@ -143,7 +144,9 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
       "issue-status-" + issue.issueId,
       controlName("Change status for", `I-${issue.number}`),
       "Change status: " + issueLabel(issue.status),
-    ).child(statusIcon(t, issue.status)),
+    )
+      .size(BODY_LINE_PX)
+      .child(statusIcon(t, issue.status)),
     () => statusMenu(t, state, issue),
   )
 
@@ -187,14 +190,25 @@ export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: 
       .id("issue-actions")
       .role("menu")
       .child(
+        item(t, button("issue-actions-start", "Start an agent on", `I-${issue.number}`).role("menu_item"))
+          .on_click((_, cx) => {
+            cx.stop_propagation()
+            state.setMenu("", cx)
+            startAgent(state, issue)
+          })
+          .child(iconPlace(svg(icon("plus")).size(INLINE_ICON).flex_none().text_color(t.muted)))
+          .child("Start an agent…"),
+      )
+      .child(menuSeparator(t, "issue-actions-sep"))
+      .child(
         item(t, button("issue-actions-status", "Status for", `I-${issue.number}`).role("menu_item"))
           .on_click((_, cx) => {
             cx.stop_propagation()
             state.setMenu(changeId(issue), cx)
           })
-          .child(statusIcon(t, issue.status))
+          .child(iconPlace(statusIcon(t, issue.status, INLINE_ICON)))
           .child(div().flex_1().child("Status"))
-          .child(svg(icon("chevron-right")).size(INLINE_ICON)),
+          .child(svg(icon("chevron-right")).size(INLINE_ICON).flex_none().text_color(t.muted)),
       )
       .child(
         item(t, button("issue-actions-rename", "Rename", `I-${issue.number}`).role("menu_item"))
@@ -202,17 +216,7 @@ export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: 
             cx.stop_propagation()
             state.startRename(issue, cx)
           })
-          .child(svg(icon("square-pen")).size(INLINE_ICON))
+          .child(iconPlace(svg(icon("square-pen")).size(INLINE_ICON).flex_none().text_color(t.muted)))
           .child("Rename"),
-      )
-      .child(
-        item(t, button("issue-actions-start", "Start an agent on", `I-${issue.number}`).role("menu_item"))
-          .on_click((_, cx) => {
-            cx.stop_propagation()
-            state.setMenu("", cx)
-            startAgent(state, issue)
-          })
-          .child(svg(icon("terminal")).size(INLINE_ICON))
-          .child("Start an agent"),
       ),
   ).mouse_button("right")
