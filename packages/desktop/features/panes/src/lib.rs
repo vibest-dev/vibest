@@ -23,8 +23,9 @@ use vibest_state::model::Session;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
 use vibest_ui::hover;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{empty_state, pill, raised};
-use vibest_ui::style::{INLINE_GAP, SPACING_2, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM};
+use vibest_ui::style::{INLINE_GAP, SPACING_2, SPACING_3, SPACING_4};
 use vibest_ui::theme::Palette;
 
 pub use handoff::{STORIES, open as handoff};
@@ -171,7 +172,7 @@ fn without_project(store: &Store, k: &Kit) -> El {
                 .mt(SPACING_2)
                 .px(SPACING_3)
                 .py(SPACING_2)
-                .child(no_agent::notice("no-coding-agent", TEXT_SM_MEDIUM, TEXT_SM, k))
+                .child(no_agent::notice("no-coding-agent", k))
         });
     col()
         .key("no-project")
@@ -361,7 +362,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuEntry::Custom(el) => menu.custom(el),
     });
     menu.open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
-        .build_overlay(&k, over);
+        .build_overlay(&for_menu(&k), over);
 }
 
 /// Whether the keyboard waits for a terminal or an agent that the person asked for.

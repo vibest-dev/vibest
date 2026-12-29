@@ -25,7 +25,7 @@ use vibest_state::watch::List;
 use vibest_ui::beside::ListWidth;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
-    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -185,7 +185,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
             .py(ROW_PAD)
             .radius(RADIUS_MD)
             .hover_fill(p.accent)
-            .child(text(words).font(TEXT_XS).color(p.muted_foreground))
+            .child(text(words).font(TEXT_SM).color(p.muted_foreground))
             .focusable(true)
             .on_press(move |app: &mut App| {
                 let unfolded = &mut app[&AUTOMATION].unfolded;
@@ -331,7 +331,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .on_press(|app: &mut App| app[&AUTOMATION].selected = None)
         .build(k)
         .key("automation-close");
-    let name = text(info.name.to_string()).font(TEXT_SM_MEDIUM);
+    let name = text(info.name.to_string()).font(TEXT_BASE_SEMIBOLD);
     let name = name.color(if is_away { p.dim } else { p.foreground }).wrap().w_full();
     let head = heading(app, group, &format!("{machine} · {status}"), &p);
     let head = col()
@@ -385,7 +385,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
     let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
     let open = creator.map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
-        pill("Open creator session", false)
+        pill("Open session", false)
             .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
             .build(k)
             .key(format!("automation-open-{}", key.1))

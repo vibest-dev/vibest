@@ -26,6 +26,7 @@ use vibest_state::machine_links::machine_link_rows;
 use vibest_state::splits::Item;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected, sidebar_selected_ink};
 use vibest_ui::style::{
     BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
@@ -268,5 +269,5 @@ fn draw_list_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .item(item("Add project…", "project.add"))
         .separator()
         .item(item("Settings", "settings.open"))
-        .build_overlay(&cx.kit(), over);
+        .build_overlay(&for_menu(&cx.kit()), over);
 }

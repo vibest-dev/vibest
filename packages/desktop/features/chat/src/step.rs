@@ -164,7 +164,7 @@ impl Drawing<'_> {
     /// What an opened line shows; None while that is read.
     fn shown(&self, step: &Step) -> Option<El> {
         let p = self.p;
-        let nothing = || text("No output").font(TEXT_XS).color(p.muted_foreground);
+        let nothing = || text("No output").font(TEXT_SM).color(p.muted_foreground);
         let read = self.page.shown.get(&step.part).filter(|shown| shown.is_read());
         Some(match step.card.as_ref()? {
             Card::Questions { asked, response } => {

@@ -125,8 +125,6 @@ typography:
   sm_mono: { fontFamily: JetBrains Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # differs: the font of the Herdr app
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
-  lg_semibold: { fontFamily: Geist, fontSize: 18px, fontWeight: 600, lineHeight: 24px } # differs: it shares a row with buttons
-  xl_semibold: { fontFamily: Geist, fontSize: 20px, fontWeight: 600, lineHeight: 28px } # follows
 rounded:
   xs: 4px # follows checkbox.rounded
   sm: 6px # follows
@@ -181,7 +179,7 @@ components:
     rounded: "{rounded.md}" # follows
     padding: "{spacing.2}" # follows
     icon: "{spacing.size.icon_sm}" # follows
-    typography: "{typography.xs_medium}" # follows
+    typography: "{typography.sm_medium}" # differs: words on a button have one size
   button-sm:
     height: 28px # follows
     rounded: "{rounded.lg}" # follows button.rounded
@@ -285,8 +283,8 @@ components:
 
 # Vibest design
 
-The one place for the look of Vibest. Every value stands once, above. The desktop client reads them; the Herdr layout, the web
-page and the phone app are to follow.
+The one place for the look of Vibest. Every value stands once, above; those of text stand again in the table under Typography,
+and a test compares them. The desktop client reads them; the Herdr layout, the web page and the phone app are to follow.
 
 - To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
   desktop client (`tokens.rs`, `palette.rs`) and Vibest's two theme files. Never change those by hand: a test compares them.
@@ -342,19 +340,30 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and JetBrains Mono for code. `sm` for everything that is read, `xs` for facts beside it: counts, ages, the state in a
-word. Two weights in a line at most.
+Geist, and JetBrains Mono for code. Three questions decide the size of a text, the first that is answered with yes. The page it is
+on never changes the answer, and the name of a thing is the strongest word of its row.
 
-- `lg_semibold` once on a page; `base_semibold` for a dialog, a page section with a body, and an empty page; `xl_semibold` for the
-  question an agent asks.
-- `sm_medium` for tabs, buttons that stand alone, the title of a card. It does not mark what is chosen: a name would change its
-  width.
-- `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
-  colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
-- `sm_mono` in the chat, the diff and the terminal alike. The short name of a commit is `xs` in JetBrains Mono, so that what
-  stands after it begins on one line.
-- Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
-  the text and as bold as a heading.
+1. Does it say what the whole page or window is? 16. The sentence right under it is 14.
+2. Is it a fact about a thing, or does it explain one, whose name stands right above or beside it? 12, in grey, over as many
+   lines as it needs.
+3. Is it such a name, the words of a button, or a sentence that is read for itself? 14.
+
+| Rank          | Style           | Size / line | Weight | Colour                                                          | On                                                                                                            |
+| ------------- | --------------- | ----------- | ------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                                                    | page, also one about a question; dialog, item, issue, pull request, empty page; the first heading of Markdown |
+| Text          | `sm`            | 14 / 20     | 400    | `foreground`, or `muted_foreground`                             | name of a thing; text of a dialog, a banner, an empty page; an error or a reason that stands alone            |
+| Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                                                    | words of a button, tab, title of a card or a message, the text of a question an agent asks                    |
+| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                                                    | answers and Markdown; its other headings and what is bold are 600                                             |
+| Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                                                    | code, a diff and a terminal, beside text of 14                                                                |
+| Explanation   | `xs`            | 12 / 16     | 400    | `muted_foreground`, that of an error, `foreground` in a tooltip | line under a setting, a field, a choice, a menu row, a machine, a button; tooltip                             |
+| Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state                        | age, machine, count, folder, number, state in a word, who asked or started it                                 |
+| Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state                        | heading of a group, badge, key cap                                                                            |
+
+- The name of an agent is `sm` on a row of its own, and `xs` where it only says whose something is.
+- Code beside `xs` is `xs` in JetBrains Mono, such as the short name of a commit.
+- A heading that says a state has its colour: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
+- Words that find no room get fewer, or an icon with a tooltip; they do not get smaller.
+- A weight does not mark what is chosen: a name would change its width. Two weights in a line at most.
 
 ## Layout
 
@@ -370,7 +379,7 @@ The steps of `spacing`, and nothing between them.
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
 - The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
-- Words in one row stand on its middle; a fact in `xs` beside a title of `lg_semibold` stands on the title's base line, for there
+- Words in one row stand on its middle; a fact in `xs` beside a title of `base_semibold` stands on the title's base line, for there
   the middle is seen to be another.
 - Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded, and their line is
   1.4 at 16, which is 2.1 of 24 points.
@@ -433,7 +442,7 @@ the 50 % that Rune's kit fixes.
   `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** The words of all rows begin on one line: where one row has an icon, the others keep its place. The line between
   two groups is as wide as the words of a row may be. Checks at the right because the left has icons, the ending action last in
-  `destructive_foreground`. coss ui has the check at the left.
+  `destructive_foreground`. What explains a row, a heading and a key are `muted_foreground`. coss ui has the check at the left.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
   the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
@@ -446,7 +455,7 @@ the 50 % that Rune's kit fixes.
 - **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a
   warning, `destructive_foreground` for a failure.
-- **Tooltip.** On `popover` with line and shadow.
+- **Tooltip.** On `popover` with line and shadow. Its words are `foreground`, as in coss ui: no name stands beside them.
 - **Empty page.** `base_semibold`, one line of `sm` in `muted_foreground`, then one button if there is something to do. Centred. A
   list that is only filtered empty says so in one `muted_foreground` line.
 

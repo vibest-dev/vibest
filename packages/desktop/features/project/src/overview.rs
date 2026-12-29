@@ -19,8 +19,8 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::changed::line_counts;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{
-    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM,
+    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -64,7 +64,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(crate::workflows::section(app, &p))
         .children(problem.map(|problem| {
             let problem = text(problem.as_str())
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(unread_tone(app, environment_id, &p));
             problem.wrap().w_full().key("overview-problem")
         }))
@@ -175,7 +175,7 @@ fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette)
 /// An issue that is ready to review: opens its agent or Issues.
 fn review_card(item: &FocusItem, p: &Palette) -> El {
     let title = text(item.title.as_str())
-        .font(TEXT_SM)
+        .font(TEXT_SM_MEDIUM)
         .color(p.foreground)
         .wrap()
         .w_full();
@@ -228,7 +228,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
             .hover_group()
             .child(
                 text(label)
-                    .font(TEXT_XS_MEDIUM)
+                    .font(TEXT_SM)
                     .color(p.muted_foreground)
                     .group_color(p.foreground),
             )
@@ -243,7 +243,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
         };
         jump("overview-issues", label, PanelTab::Issues)
     });
-    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_XS_MEDIUM).color(p.muted_foreground));
+    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_SM).color(p.muted_foreground));
     row()
         .key("overview-elsewhere")
         .px(LIST_ROW_PADDING)

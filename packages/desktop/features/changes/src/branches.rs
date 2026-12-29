@@ -10,6 +10,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::start::branch_task;
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{icon_place, menu_note};
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER,
@@ -102,7 +103,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .item(start.on_select(move |app: &mut App| start_agent(app, &started)));
     }
     menu.open_state(&changes.branches, |app: &mut App| &mut app[&CHANGES].branches)
-        .build_overlay(&cx.kit(), over);
+        .build_overlay(&for_menu(&cx.kit()), over);
 }
 
 /// The branch on screen, if it has no worktree. One with a worktree has an agent there, or is the person's own.

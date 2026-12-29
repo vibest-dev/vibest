@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use rune::{Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::diff::{Annotation, DiffView, LineRange, LineRef, Side as DiffSide};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, Menu, MenuItem, MenuState, TextArea};
+use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, Menu, MenuItem, MenuState, TextArea};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::live::now;
 use vibest_client::settings::files::FILES;
@@ -19,6 +19,7 @@ use vibest_state::model::{HERE, Session, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::code_font;
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{card, icon_button, pill};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
@@ -317,7 +318,6 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
         };
         let folds = Button::new(folds)
             .variant(ButtonVariant::GhostMuted)
-            .control_size(ControlSize::Small)
             .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
             .on_press(|app: &mut App| {
                 let comments = &mut app[&CHANGES].comments;
@@ -375,9 +375,8 @@ fn agent_button(app: &App, k: &Kit) -> El {
     let words = said.join(" · ");
     let button = Button::new(words.clone())
         .variant(ButtonVariant::GhostMuted)
-        .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
-        .label_with(move |_, ink| text(words).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
+        .label_with(move |font, ink| text(words).font(font).color(ink).truncate().shrink().min_w(0.0))
         .build(k)
         .key("comments-agent")
         .label(format!("Send to: {}", said.join(", ")))
@@ -428,5 +427,5 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     menu.open_state(&changes.comments.agents, |app: &mut App| {
         &mut app[&CHANGES].comments.agents
     })
-    .build_overlay(&k, over);
+    .build_overlay(&for_menu(&k), over);
 }

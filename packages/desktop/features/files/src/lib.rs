@@ -311,6 +311,6 @@ fn unread(app: &App, folder: &Folder, why: &str, p: &Palette) -> El {
 }
 
 fn said(words: &str, tone: Color) -> El {
-    let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
+    let words = text(words).font(TEXT_SM).color(tone).wrap().w_full();
     col().w_full().padding(EDGE).child(vibest_ui::prose::selectable(words))
 }

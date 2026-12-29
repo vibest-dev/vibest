@@ -1,7 +1,7 @@
 //! A terminal panel shows one conversation. The project in the sidebar owns the choices.
 
 use rune::{Cursor, Cx, El, Key, KeyEvent, PointerPress, TextEdit, Tx, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem, TextInput};
+use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem, TextInput};
 use vibest_client::store::{Renaming, STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
@@ -145,10 +145,9 @@ pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut A
     let title = tab.map_or_else(|| starter.session.title.clone(), |(_, title)| title);
     let button = Button::new(format!("Back to {title}"))
         .variant(ButtonVariant::GhostMuted)
-        .control_size(ControlSize::Small)
         .icon(&icons::CHEVRON_LEFT)
         .help(format!("Back to {title}"))
-        .label_with(move |_, ink| text(title).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
+        .label_with(move |font, ink| text(title).font(font).color(ink).truncate().shrink().min_w(0.0))
         .on_press(move |app: &mut App| go(app));
     button.build(k).shrink().min_w(BUTTON_ICON_XS_SIZE).max_w(BACK_WIDTH)
 }

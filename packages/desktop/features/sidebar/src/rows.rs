@@ -229,8 +229,6 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     } else {
         p.foreground
     };
-    // `dim` is too faint for words on the light sidebar.
-    let faint = if k.dark { p.dim } else { p.muted_foreground };
     let source = if let Some(item @ Item::Row(row)) = alone {
         if let Some(field) = (rows.field)(app, row, k) {
             return Some(line.child(field));
@@ -273,7 +271,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
                 group
                     .machine
                     .as_ref()
-                    .map(|machine| name(machine, &p).font(TEXT_XS).color(faint)),
+                    .map(|machine| name(machine, &p).font(TEXT_XS).color(p.muted_foreground)),
             )
             .child(icon(arrow, SIZE_ICON_SM).color(p.dim));
         let summary = loudest(hidden.iter().map(|item| store.item_status(item)));
