@@ -1,5 +1,5 @@
 // The hand of a person: real events of macOS, which reach the web view as Rune's own do not.
-// act window <pid> | move x y | click x y | drag x y x y ... | wheel x y dy times | type text | key code [cmd] [shift] [alt]
+// act window <pid> | move x y | click x y [cmd] | drag x y x y ... | wheel x y dy times | type text | key code [cmd] [shift] [alt]
 import CoreGraphics
 import Foundation
 
@@ -8,9 +8,11 @@ let source = CGEventSource(stateID: .hidSystemState)
 func number(_ at: Int) -> Double { Double(args[at])! }
 func point(_ at: Int) -> CGPoint { CGPoint(x: number(at), y: number(at + 1)) }
 func rest(_ ms: UInt32) { usleep(ms * 1000) }
+let isWithCommand = args.last == "cmd"
 func mouse(_ type: CGEventType, _ at: CGPoint) {
   let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
   event.setIntegerValueField(.mouseEventClickState, value: 1)
+  if isWithCommand { event.flags = .maskCommand }
   event.post(tap: .cghidEventTap)
   rest(40)
 }

@@ -74,12 +74,14 @@ const go = async (theme: string) => {
     await send({ type: "type", text: "Where is the page?" })
     await send({ type: "key", name: "Enter" })
     await Bun.sleep(9000)
+    await step("from the conversation", async () => { await act("click", frame[0]! + 500, frame[1]! + 552, "cmd"); await byKey("page-host-0", 8) })
     await step("files", async () => {
       await tap("panel-add-button")
       await press(await find((n) => n.name === "Files" && /item/i.test(n.role ?? ""), "Files in the menu"))
       const folder = await find((n) => n.name === "site", "the folder")
       await press(folder)
-      await press(await byName("pricing.html"))
+      await press(await find((n) => n.name === "pricing.html" && /tree/i.test(n.role ?? ""), "the file in the tree"))
+      await press(await byKey("files-toggle-tree"))
     })
     let at = [0, 0, 0, 0]
     // The place of the page in the window: what the layer of comments covers.
@@ -91,36 +93,37 @@ const go = async (theme: string) => {
       return at
     })
     await dump("tree")
-    await step("name", async () => { await act("click", ...inPage(80, 162)); await Bun.sleep(700); await act("type", "Ann"); await Bun.sleep(300) })
+    await step("name", async () => { await act("click", ...inPage(80, 201)); await Bun.sleep(700); await act("type", "Ann"); await Bun.sleep(300) })
     await step("tab", async () => { await act("key", KEY.tab); await Bun.sleep(500) })
     await step("typing", async () => { await act("type", "ann@x.org") })
     await step("copy and paste", async () => { await act("key", KEY.a, "cmd"); await act("key", KEY.c, "cmd"); await act("key", KEY.v, "cmd"); await act("key", KEY.v, "cmd") })
     await step("enter", async () => { await act("key", KEY.enter) })
     await step("tab out", async () => {
       const seen: Array<string> = []
-      for (let i = 0; i < 14; i++) { await act("key", KEY.tab); await Bun.sleep(150); seen.push((await nodes()).find((n) => n.states?.includes("focused"))?.key ?? "-") }
+      for (let i = 0; i < 5; i++) { await act("key", KEY.tab); await Bun.sleep(150); seen.push((await nodes()).find((n) => n.states?.includes("focused"))?.key ?? "-") }
       return seen
     })
     await step("scroll", async () => { await act("wheel", ...inPage(200, 300), -20, 15) })
     await step("scroll back", async () => { await act("wheel", ...inPage(200, 300), 30, 15) })
     const film = Bun.spawn(["screencapture", "-v", "-R", frame.join(","), path.join(dir, "film.mov")], { stdin: "pipe", stdout: "ignore", stderr: Bun.file(path.join(dir, "film.log")) })
-    await step("over", async () => { await button(); await act("move", ...inPage(260, 260)); await act("move", ...inPage(264, 266)); await Bun.sleep(500) })
+    await step("over", async () => { await button(); await act("move", ...inPage(240, 395)); await act("move", ...inPage(245, 400)); await Bun.sleep(500) })
     const words = async (text: string) => { await byKey("page-comment-card"); await act("type", text); await picture("written"); await press(await byKey("page-comment-keep")) }
-    await step("point", async () => { await act("click", ...inPage(264, 266)); await words("Say how many people it is for.") })
+    await step("point", async () => { await act("click", ...inPage(245, 400)); await words("Say how many people it is for.") })
     await step("second", async () => { await act("click", ...inPage(80, 120)); await words("Say how long the trial is.") })
     const tool = async (name: string) => press(await byKey("page-tool-" + name))
-    await step("box", async () => { await tool("Box"); await act("drag", ...inPage(190, 200), ...inPage(380, 380)); await words("Set this plan apart from the others.") })
-    await step("arrow", async () => { await tool("Arrow"); await act("drag", ...inPage(420, 60), ...inPage(110, 78)); await words("Make this larger.") })
-    await step("pen", async () => { await tool("Pen"); await act("drag", ...inPage(30, 430), ...inPage(200, 445), ...inPage(400, 430)); await words("Leave this row out.") })
+    await step("box", async () => { await tool("Box"); await act("drag", ...inPage(170, 275), ...inPage(320, 505)); await words("Set this plan apart from the others.") })
+    await step("arrow", async () => { await tool("Arrow"); await act("drag", ...inPage(400, 60), ...inPage(112, 112)); await words("Make this larger.") })
+    await step("pen", async () => { await tool("Pen"); await act("drag", ...inPage(30, 590), ...inPage(200, 602), ...inPage(420, 588)); await words("Leave this row out.") })
     const marks = async () => (await nodes()).filter((n) => /^page-marks.*-mark-\d/.test(n.key ?? "")).map((n) => [n.key, n.name, n.bounds?.map(Math.round)])
     await step("scroll while commenting", async () => { const before = await marks(); await act("wheel", ...inPage(200, 300), -10, 6); await Bun.sleep(400); return [before, await marks()] })
     await step("follow", async () => {
       await button()
-      const scroll = act("wheel", ...inPage(200, 300), 6, 60)
+      const scroll = act("wheel", ...inPage(200, 300), -6, 60)
       for (let i = 0; i < 8; i++) await picture("following")
       await scroll
       return await marks()
     })
+    await step("scroll up", async () => { await act("wheel", ...inPage(200, 300), 6, 45); await Bun.sleep(300); return await marks() })
     await step("number", async () => { await press(await find((n) => /-mark-1$/.test(n.key ?? ""), "number 1")); await byKey("page-comment-card") })
     await step("closed", async () => { await act("key", KEY.escape) })
     await step("sent", async () => { await press(await byKey("page-send")); await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
@@ -131,6 +134,30 @@ const go = async (theme: string) => {
     await fs.cp(path.join(work, "vibest/projects"), path.join(dir, "sent"), { recursive: true, filter: (from) => !/\.(png|sock)$/.test(from) ? true : /comment-/.test(from) }).catch((error) => log(String(error)))
     await step("link", async () => { await act("wheel", ...inPage(200, 300), 40, 10); await act("click", ...inPage(88, 44)); await Bun.sleep(1500) })
     await fs.copyFile(path.join(work, "asked.txt"), path.join(dir, "asked.txt")).catch(() => {})
+    const project = path.join(work, "vibest/projects", (await fs.readdir(path.join(work, "vibest/projects"))).find((name) => name.startsWith("prj_"))!)
+    await fs.cp(path.join(root, "acceptance/walk"), path.join(project, "artifacts"), { recursive: true, filter: (from) => !/\.(ts|swift)$/.test(from) })
+    const live = async () => { await find((n) => n.key?.startsWith("page-comment-") === true && n.name === "Comment", "the button"); await Bun.sleep(2000); at = (await find((n) => n.name === "Page" && n.role === "group", "the page")).bounds! }
+    await step("library", async () => {
+      await tap("panel-add-button")
+      await press(await find((n) => n.name === "Library" && /item/i.test(n.role ?? ""), "Library in the menu"))
+      await press(await find((n) => /^recent-.*pricing\.html$/.test(n.key ?? ""), "the page in the Library"))
+      await live()
+    })
+    await dump("tree-of-library")
+    await step("attention", async () => {
+      const session = (await fs.readdir(path.join(project, "sessions"))).find((name) => name.startsWith("ses_"))!
+      await run(["bash", "-c", `. ${work}/env.sh; cd ${work}/repos/shop; VIBEST_SESSION_ID=${session} vibest attention open 'Are these prices right? See artifacts/pricing.html'`])
+      await tap("attention")
+      await Bun.sleep(1500)
+      await dump("tree-of-attention")
+      await press(await find((n) => n.name?.includes("pricing.html") === true && /button/i.test(n.role ?? ""), "the page in Attention"))
+      await live()
+    })
+    await step("comment in attention", async () => {
+      await button(); await act("click", ...inPage(80, 110)); await words("Say what they pay for."); await press(await byKey("page-send"))
+      await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10)
+    })
+    await dump("tree-in-attention")
   } catch (error) {
     bad++
     await log("FAIL", String(error))
