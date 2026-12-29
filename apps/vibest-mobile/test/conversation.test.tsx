@@ -779,7 +779,8 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText(/^Stopped after/)).toBeTruthy()
   })
 
-  it("hides an empty context ring, keeps the ring alone above zero, and drops a sole-model menu", async () => {
+  it("hides an empty context ring, keeps the ring alone at 75 %, and adjusts the settings sheet to its choices", async () => {
+    const user = userEvent.setup()
     let readUsage = false
 
     open(DEMO.chats.markdown, {
@@ -797,9 +798,35 @@ describe("the conversation of an agent", () => {
     cleanup()
 
     open(DEMO.chats.markdown, {
-      contextUsage: async () => ({ window: { measured: 50_000, limit: 200_000 } }),
+      models: async () => [{ modelId: "gpt-6.3", name: "GPT-6.3", default: false, provider: "openai" }],
     })
-    expect(await screen.findByLabelText("Context 25 percent full")).toBeTruthy()
-    expect(screen.queryByText("25%")).toBeNull()
+    await user.click(await screen.findByTestId("settings"))
+    expect(await button("GPT-6.3")).toBeTruthy()
+    await user.click(await button("Close"))
+    expect(screen.getByTestId("settings")).toBeTruthy()
+    cleanup()
+
+    const fiveEfforts = ["minimal", "low", "medium", "high", "max"].map((id) => ({ id }))
+
+    open(DEMO.chats.markdown, {
+      contextUsage: async () => ({ window: { measured: 150_000, limit: 200_000 } }),
+      models: async () => [
+        { modelId: "glm-5.4", name: "GLM 5.4", default: true, provider: "zai", variants: fiveEfforts },
+        ...Array.from({ length: 7 }, (_, index) => ({
+          modelId: `model-${index}`,
+          name: `Model ${index}`,
+          default: false,
+          provider: "zai",
+          variants: fiveEfforts,
+        })),
+      ],
+    })
+    expect(await screen.findByLabelText("Context 75 percent full")).toBeTruthy()
+    expect(screen.queryByText("75%")).toBeNull()
+    await screen.findByText("GLM 5.4 · high")
+    await user.click(await screen.findByTestId("settings"))
+    expect(await button("Model 6")).toBeTruthy()
+    expect(await button("minimal")).toBeTruthy()
+    expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
   })
 })

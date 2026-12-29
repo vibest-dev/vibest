@@ -100,8 +100,8 @@ after the app was closed. One button sends, and stops the agent while the field 
 into the field. What the person wrote for an agent that works waits above the field, the last three messages: each can
 be taken back to change it, or sent now into the running turn. All others that wait are one line (_18 messages
 waiting_), which opens a list of five rows. One that could not be sent is in the field again. Below the text stand the
-model with its effort, which open a sheet to change them, and a ring that shows how full the context is, with the number
-from 70 %.
+model with its effort, which open a sheet to change them when another choice exists, and a ring that shows how full the
+context is once above 0 %, opening the sheet with the exact percentage and token counts.
 
 While helpers of a main agent work or need somebody, or one of its to-dos is open, a line over the field says so: _3
 helpers · 2 working · 1 needs you_, and _Run the tests · 2 of 5_. It opens the details with both lists. A question of the

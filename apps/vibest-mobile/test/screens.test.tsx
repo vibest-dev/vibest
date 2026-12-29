@@ -512,7 +512,7 @@ describe("phone app", () => {
     app.show(<HomeScreen />)
     await screen.findByText("Approve the web UI spec?")
     expect((await button("Spec writer")).getAttribute("aria-valuetext")).toBe(
-      "Idle, vibest · Mac mini, Approve the web UI spec?",
+      "Needs you, vibest · Mac mini, Approve the web UI spec?",
     )
   })
 
@@ -851,6 +851,7 @@ describe("phone app", () => {
     expect(screen.getByRole("heading", { name: "Model" })).toBeTruthy()
     expect(await button("Local Large")).toBeTruthy()
     expect(screen.queryByText("local / Local")).toBeNull()
+    expect(screen.queryByTestId("sheet-scroll")).toBeNull()
     cleanup()
 
     open({
@@ -859,5 +860,64 @@ describe("phone app", () => {
     }).show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
     await screen.findByText("Local")
     expect(screen.getByTestId("model").getAttribute("role")).toBeNull()
+  })
+
+  it("keeps the project picker when an offline project has one online alternative, and scrolls tall sheets", async () => {
+    const app = open({
+      roles: async () =>
+        Array.from({ length: 8 }, (_, index) => ({
+          agentId: index === 0 ? "general" : `role-${index}`,
+          description: `Does task ${index} across multiple lines.`,
+          plugin: "vibest",
+        })),
+      models: async () => [{ modelId: "local", name: "Local", default: false, provider: "local" }],
+    })
+
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_LAPTOP, projectId: DEMO.notes }} />)
+    await waitFor(() =>
+      expect(
+        app.fleet.members.every(
+          (each) => each.computer.id === DEMO_LAPTOP || each.live.getSnapshot().projects.length > 0,
+        ),
+      ).toBe(true),
+    )
+
+    act(() => {
+      for (const member of app.fleet.members) {
+        if (member.computer.id === DEMO_MACHINE) {
+          const snapshot = member.live.getSnapshot()
+
+          member.live.set({ ...snapshot, projects: [] })
+        }
+
+        if (member.computer.id === DEMO_SERVER) {
+          const snapshot = member.live.getSnapshot()
+
+          member.live.set({
+            ...snapshot,
+            projects: snapshot.projects.filter(({ project }) => project.projectId === DEMO.vibestOnServer),
+          })
+        }
+      }
+    })
+
+    await user.type(await screen.findByLabelText("Task"), "Run the checks")
+    expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
+    await user.click(await button("Project: notes"))
+    await user.click(await button("vibest"))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start agent" }).getAttribute("aria-disabled")).not.toBe("true"),
+    )
+    expect(screen.queryByTestId("project")).toBeNull()
+
+    await waitFor(() => expect(screen.getByTestId("model").getAttribute("role")).toBe("button"))
+    await screen.findByText("general")
+    await waitFor(() => expect(screen.getByTestId("role").getAttribute("role")).toBe("button"))
+
+    await user.click(screen.getByTestId("role"))
+    expect(await button("role-7")).toBeTruthy()
+    expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
   })
 })

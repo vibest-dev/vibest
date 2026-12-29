@@ -10,6 +10,8 @@ import { Field, ListRow, Section, tap, Txt } from "../ui.tsx"
 
 export const MANY_CHOICES = 8
 
+const FITS_ROWS = 6
+
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}K`
 
 export function Choices({
@@ -105,10 +107,17 @@ export function SettingsSheet({
   const name = harnessName(harness)
   const note = noteOf(chat, name)
 
-  const whole = settings.some(({ options }) => options.length > MANY_CHOICES)
+  const hasSearch = settings.some(({ options }) => options.length > MANY_CHOICES)
+
+  const rows =
+    settings.reduce((sum, { options }) => sum + Math.max(1, options.length) + 1, 0) +
+    (fill === null ? 0 : 2) +
+    (note === null ? 0 : 1)
+
+  const tall = hasSearch ? "whole" : rows > FITS_ROWS
 
   return (
-    <Sheet onClose={onClose} open={open} tall={whole ? "whole" : false} title={name}>
+    <Sheet onClose={onClose} open={open} tall={tall} title={name}>
       {settings.map((setting) => (
         <Choices key={setting.label} onChoose={chat.change} setting={setting} />
       ))}

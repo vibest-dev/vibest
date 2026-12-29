@@ -72,7 +72,9 @@ export function Composer({
   const empty = conversation.transcript !== null && conversation.rows.length === 0
   const chosen = settings.flatMap(({ value }) => value ?? []).join(" · ") || (settings[0]?.label ?? "")
   const hasEffort = settings.some(({ label }) => label === "Effort")
-  const canOpenSettings = chat.missing !== null || settings.some(({ options }) => options.length > 1)
+
+  const canOpenSettings =
+    chat.missing !== null || settings.some(({ options }) => options.some(({ current }) => !current))
 
   return (
     <>

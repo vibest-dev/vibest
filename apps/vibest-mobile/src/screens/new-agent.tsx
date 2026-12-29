@@ -250,8 +250,10 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const computer = environmentPlace(state, environmentId).label
   const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the environment"
   const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null && online
-  const canPickRole = (roles.data?.length ?? 0) > 1
-  const canPickModel = setting.options.length > 1
+  const canPickPlace = places.some((each) => each !== place)
+  const canPickProgram = programs.some((each) => each.id !== harness?.id)
+  const canPickRole = (roles.data ?? []).some((each) => each.agentId !== role?.agentId)
+  const canPickModel = setting.options.some(({ current }) => !current)
 
   return (
     <>
@@ -311,11 +313,11 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
           >
             <Project
               name={place.group.label}
-              onPress={places.length <= 1 ? null : () => setOpen("project")}
+              onPress={canPickPlace ? () => setOpen("project") : null}
               title={computer === null ? place.group.label : `${place.group.label} · ${computer}`}
             />
             {harness === null ? null : (
-              <Program id={harness.id} onPress={programs.length === 1 ? null : () => setOpen("program")} />
+              <Program id={harness.id} onPress={canPickProgram ? () => setOpen("program") : null} />
             )}
           </ScrollView>
           <Section footer={linked === null ? undefined : `I-${linked.number} will show this agent.`}>
@@ -357,7 +359,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             />
           </Section>
         </View>
-        <Sheet onClose={close} open={open === "program"} title="Coding agent">
+        <Sheet onClose={close} open={open === "program"} tall={programs.length > 5} title="Coding agent">
           <Section inset={ICON_ROW_INSET}>
             {programs.map((each) => (
               <ListRow
@@ -376,7 +378,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             ))}
           </Section>
         </Sheet>
-        <Sheet onClose={close} open={open === "project"} tall={places.length > MANY_CHOICES} title="Project">
+        <Sheet onClose={close} open={open === "project"} tall={places.length > 5} title="Project">
           <Section inset={MARK_ROW_INSET}>
             {places.map((each) => {
               const { environmentId: where, project } = each.member
@@ -398,7 +400,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             })}
           </Section>
         </Sheet>
-        <Sheet onClose={close} open={open === "role"} tall={(roles.data?.length ?? 0) > MANY_CHOICES} title="Role">
+        <Sheet onClose={close} open={open === "role"} tall={(roles.data?.length ?? 0) > 3} title="Role">
           <Section inset={ICON_ROW_INSET}>
             {(roles.data ?? []).map((each) => (
               <ListRow
@@ -428,7 +430,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
         <Sheet
           onClose={close}
           open={open === "model"}
-          tall={setting.options.length > MANY_CHOICES ? "whole" : false}
+          tall={setting.options.length > MANY_CHOICES ? "whole" : setting.options.length > 5}
           title="Model"
         >
           <Choices
