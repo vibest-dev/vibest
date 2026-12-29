@@ -274,12 +274,17 @@ const pullFollow = (now: NextRepository, pull: PullDetail): Errand | null => {
 export interface PullSteps {
   readonly next: PullNext | null
   readonly follow: Errand | null
+  readonly isCrossRepository: boolean
 }
 
 export const pullSteps = (json: string, pull: PullDetail): PullSteps => {
   const now = reply<{ r0: NextRepository }>(json).r0
 
-  return { next: pullNext(now, pull), follow: pullFollow(now, pull) }
+  return {
+    next: pullNext(now, pull),
+    follow: pullFollow(now, pull),
+    isCrossRepository: now.pullRequest.isCrossRepository,
+  }
 }
 
 export const isFollowed = (url: string, automations: readonly Pick<HubAutomation, "name" | "status">[]): boolean => {
