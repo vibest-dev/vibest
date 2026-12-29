@@ -6,7 +6,7 @@ import { type MemberRow, sidebarRows } from "@vibest/state/sidebar-rows"
 import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context } from "gpui-kit"
-import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
+import { checking, focused, notify, openOverlay, run, setShared, shared, spaces, terminals } from "herdr"
 
 import { awayLine } from "../../shared/away-line.ts"
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
@@ -21,6 +21,7 @@ import {
   closeActiveTab,
   focusProjectTab,
   openProject,
+  openProjectOn,
   openTerminal,
   openTerminals,
   type Selected,
@@ -33,7 +34,8 @@ import {
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
-import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 import {
@@ -68,7 +70,7 @@ export class Projects implements ProjectsUi {
   cx: AsyncContext
   tiles: ProjectTiles
   pendingArchiveKey: string | null = null
-  addedProjectId: string | null = null
+  addedProject: { readonly environmentId: string; readonly projectId: string } | null = null
   copiedLogin: string | null = null
 
   init(cx: AsyncContext): void {
@@ -82,28 +84,18 @@ export class Projects implements ProjectsUi {
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
     this.pendingArchiveKey = null
-    this.addedProjectId = null
+    this.addedProject = null
     this.copiedLogin = null
     this.feed = new SharedVibestState()
     this.cx = cx
   }
 
   addProject(): void {
-    this.cx.spawn(async (task) => {
-      const directory = await pickFolder({ prompt: "Add project" })
-
-      if (directory === null) return
-
-      const projectId = await addProject(directory).catch((): null => null)
-
-      if (projectId === null) {
-        notify({ title: "Couldn't add the project", level: "error" })
-
-        return
-      }
-
-      this.addedProjectId = projectId
-      task.notify()
+    openOverlay({
+      mod: "vibest-add-project",
+      kind: "dialog",
+      width: 640,
+      height: 656,
     })
   }
 
@@ -158,20 +150,33 @@ export class Projects implements ProjectsUi {
   }
 
   followAdded(groups: readonly ProjectGroup[]): void {
-    if (this.addedProjectId === null) return
+    const raw = shared(SIGNAL.addedProject)
+
+    if (raw) {
+      setShared(SIGNAL.addedProject, null)
+
+      try {
+        const parsed: { readonly environmentId?: string; readonly projectId?: string } = JSON.parse(String(raw))
+
+        if (parsed.environmentId && parsed.projectId) {
+          this.addedProject = { environmentId: parsed.environmentId, projectId: parsed.projectId }
+        }
+      } catch {}
+    }
+
+    if (this.addedProject === null) return
+
+    const { environmentId, projectId } = this.addedProject
 
     const group = groups.find((g) =>
-      g.members.some(
-        (m) =>
-          m.environmentId === this.feed.state.localEnvironmentId && m.project.project.projectId === this.addedProjectId,
-      ),
+      g.members.some((m) => m.environmentId === environmentId && m.project.project.projectId === projectId),
     )
 
     if (!group) return
 
-    this.addedProjectId = null
+    this.addedProject = null
 
-    openProject(group, this.cx)
+    openProjectOn(group, environmentId, this.cx)
   }
 
   archiveGroup(group: ProjectGroup, force = false): void {

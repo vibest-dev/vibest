@@ -45,6 +45,21 @@ export interface SessionOrStart {
   readonly fresh: boolean
 }
 
+export const projectTargetOn = (
+  group: ProjectGroup,
+  wanted: SessionRef | null,
+  environmentId: string,
+): SessionOrStart => {
+  const restored =
+    wanted !== null && wanted.environmentId === environmentId
+      ? group.sessions.find((s) => sameSession(s.session, wanted) && s.address !== null)
+      : undefined
+
+  const liveTops = group.tops.filter((s) => s.session.environmentId === environmentId && s.address !== null)
+
+  return { session: restored ?? mainSession(liveTops), environmentId, fresh: false }
+}
+
 export const followedTop = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
   if (start?.key !== group.key) return null
 

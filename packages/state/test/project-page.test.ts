@@ -1,8 +1,8 @@
 import { expect, it } from "vitest"
 
-import { mockState, sessionOf } from "../fakes/vibest-mock.ts"
+import { LOCAL, MINI, mockState, sessionOf } from "../fakes/vibest-mock.ts"
 import { projectGroups } from "../src/project-groups.ts"
-import { projectAfterLastTab, startAmong, type StartRequest } from "../src/project-page.ts"
+import { projectAfterLastTab, projectTargetOn, startAmong, type StartRequest } from "../src/project-page.ts"
 
 it("keeps the open project when its last session or native tab exits", () => {
   const live = sessionOf({ sessionId: "ses_1", address: "t1" })
@@ -51,4 +51,35 @@ it("keeps the choice of an open start page among the computers the project is on
 
   expect(added).toMatchObject({ environmentId: "here", places: [{}, {}] })
   expect(startAmong({ ...added, environmentId: "studio" }, [place("here")]).environmentId).toBe("here")
+})
+
+it("opens a project on a specific computer via its remembered tab, then main live top, never a child or stopped session", () => {
+  const localTop = sessionOf({ environmentId: LOCAL, sessionId: "ses_local", address: "t1", activeAt: 100 })
+  const miniTop = sessionOf({ environmentId: MINI, sessionId: "ses_mini_top", address: "t2", activeAt: 10 })
+
+  const miniChild = sessionOf({
+    environmentId: MINI,
+    sessionId: "ses_mini_child",
+    parentSessionId: "ses_mini_top",
+    address: "t3",
+    activeAt: 999,
+  })
+
+  const miniStopped = sessionOf({ environmentId: MINI, sessionId: "ses_mini_stopped", address: null, activeAt: 500 })
+  const base = projectGroups(mockState(0))[0]!
+
+  const group = {
+    ...base,
+    tops: [localTop, miniTop, miniStopped],
+    sessions: [miniChild, miniStopped, localTop, miniTop],
+  }
+
+  expect(projectTargetOn(group, { environmentId: MINI, sessionId: "ses_mini_child" }, MINI).session).toBe(miniChild)
+  expect(projectTargetOn(group, { environmentId: LOCAL, sessionId: "ses_local" }, MINI).session).toBe(miniTop)
+  expect(projectTargetOn(group, null, MINI).session).toBe(miniTop)
+  expect(projectTargetOn({ ...group, tops: [localTop, miniStopped] }, null, MINI)).toEqual({
+    session: null,
+    environmentId: MINI,
+    fresh: false,
+  })
 })
