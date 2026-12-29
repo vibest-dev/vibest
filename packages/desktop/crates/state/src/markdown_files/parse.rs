@@ -5,11 +5,12 @@ use std::ops::Range;
 
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 
+use super::html::{apply_html_edits, html_edits, map_point_end, map_point_start};
 use super::{ImageRef, Slugger, has_url_scheme, reads_as_path};
 
 /// Matches `vibest_ui::prose::markdown_dialect()` parser flags so ranges, headings, images, and links agree with
 /// what draws.
-const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
+pub(super) const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
     .union(Options::ENABLE_TABLES)
     .union(Options::ENABLE_TASKLISTS)
     .union(Options::ENABLE_ALERTS)
@@ -39,9 +40,36 @@ struct OpenImage {
     alt: String,
 }
 
-/// Parses `words` once with `rune-markdown`, collecting images (including in tables), top-level heading anchors from
-/// parsed heading text, inline-code file paths, and plain-text file paths.
+/// Parses `words` once with `rune-markdown` (after applying the shared HTML normalization edits), collecting images
+/// (including `<img src alt>` and table images), top-level heading anchors, inline-code file paths, and plain-text
+/// file paths with byte ranges mapped back to raw `words`.
 pub fn index(words: &str) -> DocumentIndex {
+    let edits = html_edits(words);
+    if edits.is_empty() {
+        return index_slice(words);
+    }
+    let (normalized, applied) = apply_html_edits(words, &edits);
+    let mut out = index_slice(&normalized);
+    let raw_len = words.len();
+    for (start, _) in &mut out.headings {
+        let mapped = map_point_start(&applied, *start, raw_len);
+        *start = line_start(words, mapped);
+    }
+    for img in &mut out.images {
+        img.range =
+            map_point_start(&applied, img.range.start, raw_len)..map_point_end(&applied, img.range.end, raw_len);
+        img.alt_range = if words.get(img.range.start..img.range.start + 2) == Some("![") {
+            let a = map_point_start(&applied, img.alt_range.start, raw_len);
+            let b = map_point_end(&applied, img.alt_range.end, raw_len);
+            a.min(b)..b
+        } else {
+            img.range.start..img.range.start
+        };
+    }
+    out
+}
+
+fn index_slice(words: &str) -> DocumentIndex {
     let mut out = DocumentIndex::default();
     let mut slugger = Slugger::default();
     let mut seen_code = HashSet::new();

@@ -1,6 +1,7 @@
 //! What Markdown documents, notes and replies name on disk: pictures (including inside tables), file paths (in backticks
 //! and plain text), and headings that `#anchor` links jump to.
 
+mod html;
 mod parse;
 
 use std::collections::HashMap;
@@ -12,6 +13,7 @@ use crate::file_links::{decoded, meanings};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::FileProject;
 
+pub use html::{HtmlEdit, format_markdown_link, html_edits};
 pub use parse::{DocumentIndex, find_text_paths, index};
 
 /// Which machine a Markdown scope resolves files on.

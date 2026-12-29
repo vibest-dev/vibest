@@ -8,9 +8,10 @@ use std::rc::Rc;
 use rune::el::ElFlags;
 use rune::memo::{cached, digest, layout_with};
 use rune::{El, KeyEvent, Tx, Waker, col, row};
-use rune_kit::markdown::{Block, Dialect, MissingImage, parse_cached_with};
+use rune_kit::markdown::{Block, Dialect, InputEdit, InputTransform, MissingImage, parse_cached_with};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
+use vibest_state::markdown_files::html_edits;
 
 use crate::feedback::{copies, last_copied};
 use crate::icons;
@@ -168,9 +169,22 @@ pub fn open_url(app: &mut App, url: &str, tx: &mut Tx) {
     }
 }
 
-/// The Markdown dialect shared by documents and chat. `html_as_text` stays on everywhere so words inside HTML blocks
-/// such as `<div>…</div>` or `<p align="center">…</p>` (and `<column>` placeholders in chat) are never dropped;
-/// `hard_breaks` stays off so single newlines follow CommonMark.
+/// Raw-byte HTML normalization edits shared across every Markdown reader (`prose::markdown`, `prose::chat_markdown`,
+/// and `markdown_files::attach`'s composed image transform).
+pub(crate) fn html_input_edits(slice: &str) -> Vec<InputEdit> {
+    html_edits(slice)
+        .into_iter()
+        .map(|edit| InputEdit::new(edit.range, edit.replacement))
+        .collect()
+}
+
+fn html_transform() -> InputTransform {
+    InputTransform::new(html_input_edits)
+}
+
+/// The Markdown dialect shared by documents and chat. `html_as_text` stays on everywhere so unknown tags such as
+/// `<column>` or `Vec<T>` are never dropped, while [`html_transform`] hides comments and normalizes common README/PR
+/// HTML before Rune parses; `hard_breaks` stays off so single newlines follow CommonMark.
 pub fn markdown_dialect() -> Dialect {
     Dialect::new()
         .alerts(true)
@@ -218,6 +232,10 @@ fn markdown_with(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> 
         .code_wrap_key(wrapped.as_deref())
         .code_frame_key((copied.clone(), k.dark, name))
         .diagram_frame_key((copied.clone(), k.dark, name));
+    let drawn = match is_live || words.contains('<') {
+        true => drawn.input_transform(html_transform()),
+        false => drawn,
+    };
     let drawn = match wrapped {
         Some(indices) => drawn.code_wrap(move |index, _| indices.binary_search(&index).is_ok()),
         None => drawn,
@@ -384,6 +402,161 @@ mod tests {
         ] {
             assert!(!has_diff(words, dialect), "{words}");
         }
+    }
+
+    #[test]
+    fn html_transform_normalizes_readme_html_and_preserves_find_copy_and_comments() {
+        use rune_kit::markdown::{Case, Style, parse_with_transform};
+
+        use crate::comments::markdown::{NoteAnchor, note_anchor};
+        use crate::markdown_files::{self, DocumentSearch, Layout};
+
+        let doc = concat!(
+            "<!-- single line hidden -->\n\n",
+            "<!--\nmulti-line hidden\ncomment\n-->\n\n",
+            "<div align=\"center\">\n",
+            "  <p>Press <kbd>Shift</kbd> + <code>Cmd</code>, <b>bold</b>, <strong>strong</strong>, <i>italic</i>, <em>em</em>, and <a href=\"https://vibest.sh/docs?a=1&amp;b=2\">Docs</a>.</p>\n",
+            "  <p>Keep <span>span text</span>, H<sub>2</sub>O, x<sup>2</sup>, <column>, and Vec<T>.</p>\n",
+            "  <picture>\n",
+            "    <source media=\"(prefers-color-scheme: dark)\" srcset=\"dark.png\">\n",
+            "    <img src=\"shot.png\" alt=\"Shot\" width=\"320\" />\n",
+            "  </picture>\n",
+            "</div>\n\n",
+            "<center>Line one<br clear=\"all\">Line two</center>\n\n",
+            "| Key | Note |\n| --- | --- |\n| <kbd>Tab</kbd> | Next<br>row |\n\n",
+            "Inline `<kbd>Shift</kbd> <!-- keep --> <div>` stays code.\n\n",
+            "```html\n<!-- fence comment -->\n<div><kbd>Shift</kbd></div>\n```\n\n",
+            "<details>\n<summary>More details</summary>\n\nHidden body.\n</details>\n",
+        );
+
+        // 1. Parsed blocks and inline styles match every HTML rule.
+        let blocks = parse_with_transform(doc, markdown_dialect(), &html_transform());
+        let first_para = blocks.iter().find_map(|b| match b {
+            Block::Para(p) if p.text.contains("Press") => Some(p),
+            _ => None,
+        });
+        let first_para = first_para.expect("first unwrapped paragraph");
+        assert!(
+            first_para
+                .spans
+                .iter()
+                .any(|&(a, b, st)| st == Style::Code && &first_para.text[a as usize..b as usize] == "Shift")
+        );
+        assert!(
+            first_para
+                .spans
+                .iter()
+                .any(|&(a, b, st)| st == Style::Code && &first_para.text[a as usize..b as usize] == "Cmd")
+        );
+        assert!(
+            first_para
+                .spans
+                .iter()
+                .any(|&(a, b, st)| st == Style::Strong && &first_para.text[a as usize..b as usize] == "bold")
+        );
+        assert!(
+            first_para
+                .spans
+                .iter()
+                .any(|&(a, b, st)| st == Style::Strong && &first_para.text[a as usize..b as usize] == "strong")
+        );
+        assert!(
+            first_para
+                .spans
+                .iter()
+                .any(|&(a, b, st)| st == Style::Em && &first_para.text[a as usize..b as usize] == "italic")
+        );
+        assert!(
+            first_para
+                .spans
+                .iter()
+                .any(|&(a, b, st)| st == Style::Em && &first_para.text[a as usize..b as usize] == "em")
+        );
+        assert!(
+            first_para
+                .links
+                .iter()
+                .any(|&(a, b, ref url)| &first_para.text[a..b] == "Docs" && url == "https://vibest.sh/docs?a=1&b=2")
+        );
+        assert!(blocks.iter().any(|b| matches!(
+            b,
+            Block::Image { alt, src, .. } if alt == "Shot" && src == "shot.png"
+        )));
+        assert!(blocks.iter().any(|b| matches!(
+            b,
+            Block::Para(p) if p.text == "Line one\nLine two"
+        )));
+        assert!(blocks.iter().any(|b| matches!(
+            b,
+            Block::Para(p) if p.text.contains("Keep span text, H2O, x2, <column>, and Vec<T>.")
+        )));
+        assert!(blocks.iter().any(|b| matches!(
+            b,
+            Block::Code(code) if code.contains("<!-- fence comment -->") && code.contains("<div><kbd>Shift</kbd></div>")
+        )));
+
+        // 2. Rendered text, Find, comments, details, and composed attach_with_search all align with raw source bytes.
+        let app = App::new(&[crate::register]);
+        let kit = Kit::neutral(false);
+        let mut search = DocumentSearch::default();
+        let layout = Layout {
+            text_width: 760.0,
+            pane_height: 600.0,
+            image_key: "html-img".into(),
+            revision: "html#1".into(),
+            is_live: false,
+        };
+        let drawn = markdown(&app, "html-doc", doc, &kit).windowed(false);
+        let drawn = markdown_files::attach_with_search(
+            &app,
+            drawn,
+            "html-doc",
+            doc,
+            vibest_state::markdown_files::Scope::default(),
+            layout,
+            &kit,
+            &mut search,
+        );
+        let rendered = drawn.rendered();
+        let visible_all: String = rendered.texts().collect::<Vec<_>>().join("\n");
+        assert!(!visible_all.contains("single line hidden"));
+        assert!(!visible_all.contains("multi-line hidden"));
+        assert!(!visible_all.contains("<div align"));
+        assert!(!visible_all.contains("<span>"));
+        assert!(visible_all.contains("Next\nrow"));
+        assert!(visible_all.contains("<kbd>Shift</kbd> <!-- keep --> <div>"));
+
+        for word in ["Shift", "bold", "italic", "Docs", "span text", "<column>", "Vec<T>"] {
+            let hits = rendered.find(doc, word, Case::Sensitive);
+            assert!(!hits.is_empty(), "expected Find hit for {word}");
+            let first_hit = &hits[0];
+            let matched: String = first_hit.iter().map(|r| &doc[r.clone()]).collect();
+            assert_eq!(matched, word, "Find byte range for {word} must match raw source");
+        }
+        assert!(rendered.find(doc, "multi-line hidden", Case::Sensitive).is_empty());
+
+        let span_at = doc.find("span text").unwrap();
+        let anchor = note_anchor(&rendered, doc, &(span_at..span_at + "span text".len()));
+        assert!(matches!(anchor, Some(NoteAnchor::Block(_))));
+
+        // `<details>` still builds as a collapsible details summary button.
+        let mut el = drawn.build(&kit);
+        fn has_key(el: &mut El, target: &str) -> bool {
+            el.expand_memo();
+            el.key_ref() == Some(target) || el.children.iter_mut().any(|c| has_key(c, target))
+        }
+        assert!(has_key(&mut el, "details-summary"));
+
+        // `markdown_files::index` discovers `<img src="shot.png" alt="Shot">` with its raw tag byte range.
+        let indexed = vibest_state::markdown_files::index(doc);
+        let img = indexed
+            .images
+            .iter()
+            .find(|img| img.src == "shot.png")
+            .expect("indexed HTML img");
+        assert_eq!(img.alt, "Shot");
+        assert!(doc[img.range.clone()].starts_with("<img"));
+        assert!(doc[img.range.clone()].ends_with('>'));
     }
 
     #[test]

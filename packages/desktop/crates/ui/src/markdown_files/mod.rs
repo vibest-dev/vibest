@@ -15,8 +15,8 @@ use rune_kit::search::Fold;
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
-    DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_slug, index, is_external_url,
-    is_line_anchor, same_document_heading,
+    DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, format_markdown_link, heading_slug, index,
+    is_external_url, is_line_anchor, same_document_heading,
 };
 use vibest_state::panel_tabs::file_name;
 
@@ -495,10 +495,18 @@ fn attach_images(
 }
 
 fn push_link_edit(edits: &mut Vec<InputEdit>, words: &str, img: &ImageRef) {
-    if !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
+    if img.in_link {
+        return;
+    }
+    if words.get(img.range.start..img.range.start + 2) == Some("![") {
         edits.push(InputEdit::new(
             img.range.start..img.range.start + 2,
             link_open(&img.alt, &img.src),
+        ));
+    } else {
+        edits.push(InputEdit::new(
+            img.range.clone(),
+            format_markdown_link(&picture_name(&img.alt, &img.src), &img.src),
         ));
     }
 }
@@ -510,6 +518,8 @@ fn push_missing_edits(edits: &mut Vec<InputEdit>, img: &ImageRef) {
     if !img.alt.is_empty() && !img.alt_range.is_empty() {
         edits.push(InputEdit::delete(img.range.start..img.alt_range.start));
         edits.push(InputEdit::delete(img.alt_range.end..img.range.end));
+    } else if !img.alt.is_empty() {
+        edits.push(InputEdit::new(img.range.clone(), img.alt.clone()));
     } else {
         edits.push(InputEdit::delete(img.range.clone()));
     }
@@ -519,13 +529,22 @@ fn edits_transform(words_len: usize, edits: Vec<InputEdit>) -> InputTransform {
     let key = edits.clone();
     InputTransform::new(move |slice| {
         let Some(base) = words_len.checked_sub(slice.len()) else {
-            return Vec::new();
+            return prose::html_input_edits(slice);
         };
-        edits
+        let mut out: Vec<InputEdit> = edits
             .iter()
             .filter(|e| e.range.start >= base && e.range.end <= words_len)
             .map(|e| InputEdit::new((e.range.start - base)..(e.range.end - base), e.replacement.clone()))
-            .collect()
+            .collect();
+        for edit in prose::html_input_edits(slice) {
+            if !out
+                .iter()
+                .any(|img| edit.range.start < img.range.end && img.range.start < edit.range.end)
+            {
+                out.push(edit);
+            }
+        }
+        out
     })
     .key(key)
 }
