@@ -36,6 +36,7 @@ export interface AskDetailView {
   readonly target: SessionOrStart | null
   readonly shown: ShownUi | null | undefined
   readonly sending: boolean
+  readonly isBeside: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
   retry(cx: Context): void
@@ -82,7 +83,7 @@ const askerPart = (
 }
 
 export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): Element => {
-  const { group, tile, item, closed, issue, context, target, shown, sending } = view
+  const { group, tile, item, closed, issue, context, target, shown, sending, isBeside } = view
   const machine = environmentName(environmentPlace(state, item.environmentId))
   const disconnected = isDisconnected(state, item.environmentId)
 
@@ -106,7 +107,7 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): El
       .child(markdown(t, view.bodies, item.attentionId, id, text))
 
   const open =
-    group === null || !target?.session
+    group === null || !target?.session || isBeside
       ? null
       : actionPill(
           t,

@@ -7,13 +7,14 @@ import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import {
   environmentPlace,
   isDisconnected,
+  sameSession,
   sessionKey,
   type SessionRef,
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
-import { checking, notify, props, run, window } from "herdr"
+import { checking, notify, panes, props, run, window } from "herdr"
 
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
@@ -25,7 +26,8 @@ import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelOpen } from "../../shared/panel-tabs.ts"
-import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
+import { memberKeyOf, panelProject, projectPageKey } from "../../shared/project-selection.ts"
+import { heldConversation, sessionInFront } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { hubPage, takeHubItem } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
@@ -120,6 +122,9 @@ export default class Hub extends View {
   hovered: string | null
   opened: Set<string>
   names: Map<string, string | null>
+  beside: SessionRef | null
+  project: string | null
+  wentBack: boolean
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
@@ -139,6 +144,9 @@ export default class Hub extends View {
     this.hovered = null
     this.opened = new Set()
     this.names = new Map()
+    this.beside = null
+    this.project = null
+    this.wentBack = false
 
     if (checking()) return
 
@@ -158,6 +166,7 @@ export default class Hub extends View {
     if (!this.on) return
 
     this.on = false
+    this.wentBack = false
     this.selection.leave()
     this.see(null)
     this.inputs.release()
@@ -362,6 +371,7 @@ export default class Hub extends View {
       })
       .on_click((_e, cx) => {
         this.selection.selected = key
+        this.wentBack = false
 
         if ("agent" in item) asks.questions.retry(item.agent.session)
         cx.notify()
@@ -470,6 +480,7 @@ export default class Hub extends View {
       target,
       shown: closed || disconnected ? asks.uis.get(key) : canAnswer ? this.uiOf(item) : null,
       sending: asks.busy.has(key),
+      isBeside: Boolean(target?.session && this.isBeside(target.session.session)),
       bodies: this.bodies,
       inputs: this.inputs,
       retry: (cx) => {
@@ -478,6 +489,10 @@ export default class Hub extends View {
       },
       send: (message, cx) => this.send(item, message, cx),
     })
+  }
+
+  isBeside(ref: SessionRef): boolean {
+    return this.beside !== null && sameSession(this.beside, ref)
   }
 
   detail(t: Theme, state: VibestState, group: ProjectGroup | null, item: Waiting, closed: boolean): Element {
@@ -490,6 +505,7 @@ export default class Hub extends View {
             asks.questions.drafts.get(askKey(item)),
             closed,
             asks.questions.status(state, item.agent.session),
+            this.isBeside(item.agent.session),
             this.bodies,
             this.inputs,
             (draft, payload, cx) => this.answer(draft, payload, cx),
@@ -548,6 +564,12 @@ export default class Hub extends View {
     ]
   }
 
+  conversationBeside(groups: readonly ProjectGroup[], state: VibestState): SessionRef | null {
+    if (checking() || (projectPageKey() !== null && heldConversation() === null)) return null
+
+    return sessionInFront(groups, state.sessions, panes())?.session.session ?? null
+  }
+
   projectAttention(t: Theme): Element {
     const page = v_flex().size_full().bg(t.background)
 
@@ -561,10 +583,15 @@ export default class Hub extends View {
 
     const state = this.feed.state
     const data = hubData()
-    const { chosen: place } = panelProject(state)
+    const { chosen: place, groups } = panelProject(state)
     const requested = checking() ? null : takeHubItem()
 
+    if (requested || this.project !== (place?.group.key ?? null)) this.wentBack = false
+
     if (requested) this.selection.selected = askKey(requested)
+
+    this.project = place?.group.key ?? null
+    this.beside = this.conversationBeside(groups, state)
 
     if (place === null || data === null)
       return page.child(this.quiet(t, place === null ? NO_PROJECT : "Loading…").px(PAGE_X))
@@ -580,7 +607,8 @@ export default class Hub extends View {
     const open = asks.questions.rows(state, data, this.cx, here)
     const unlisted = new Set(asks.unlisted(open).filter(here))
     const items = [...unlisted, ...open.filter(here)]
-    const chosen = chosenOf(items, this.selection.selected)
+    const only = items.length === 1 && !this.wentBack ? items[0]! : null
+    const chosen = chosenOf(items, this.selection.selected) ?? only
     const key = chosen && askKey(chosen)
     const gone = (item: Waiting): boolean => unlisted.has(item) && asks.isClosed(state, item)
 
@@ -627,6 +655,7 @@ export default class Hub extends View {
               .hover((s) => s.bg(t.hover).text_color(t.foreground))
               .on_click((_e, cx) => {
                 this.selection.selected = null
+                this.wentBack = true
                 cx.notify()
               })
               .child(svg(icon("chevron-left")).size(INLINE_ICON))

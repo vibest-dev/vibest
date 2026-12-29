@@ -87,25 +87,35 @@ const branchLabel = (t: Theme, option: BranchOption): Element =>
 const picker = (t: Theme, ui: ChangesUi): Element => {
   const shown = ui.shown
 
-  const trigger = button("changes-branch", "Choose branch or worktree")
-    .h(HIT_BOX)
-    .min_w(0)
-    .px(CONTROL_INSET_X)
-    .gap(INLINE_GAP_TIGHT)
-    .items_center()
+  const named = (el: Element): Element =>
+    el
+      .h(HIT_BOX)
+      .min_w(0)
+      .px(CONTROL_INSET_X)
+      .gap(INLINE_GAP_TIGHT)
+      .items_center()
+      .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
+      .child(
+        oneLine(shown === null ? "Branch" : (shown.title ?? shown.name))
+          .text_size(BODY)
+          .font_medium(),
+      )
+      .when(shown?.title != null, (row) =>
+        row.child(oneLine(shown!.name).flex_shrink(BRANCH_SHRINK).text_size(META).text_color(t.dim)),
+      )
+
+  if (shown !== null && shown.ref === null && ui.options.length === 1)
+    return named(
+      h_flex()
+        .id("changes-branch")
+        .accessibility_label(shown.title ?? shown.name),
+    )
+
+  const trigger = named(button("changes-branch", "Choose branch or worktree"))
     .rounded(RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
-    .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
-    .child(
-      oneLine(shown === null ? "Branch" : (shown.title ?? shown.name))
-        .text_size(BODY)
-        .font_medium(),
-    )
-    .when(shown?.title != null, (el) =>
-      el.child(oneLine(shown!.name).flex_shrink(BRANCH_SHRINK).text_size(META).text_color(t.dim)),
-    )
     .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.dim))
 
   const list = v_flex()
