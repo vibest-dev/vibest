@@ -138,8 +138,13 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): At
           openSessionOrStart(group, target, cx),
         )
 
-  const openInBar = parts !== null ? makeOpenButton(`attention-open-${item.attentionId}`) : null
-  const openInline = parts === null ? makeOpenButton(`attention-answer-open-${item.attentionId}`) : null
+  const formLoadingOrFailed =
+    parts === null && away === null && (shown?.state === "failed" || shown?.state === "loading")
+
+  const openInBar = parts !== null || formLoadingOrFailed ? makeOpenButton(`attention-open-${item.attentionId}`) : null
+
+  const openInline =
+    parts === null && !formLoadingOrFailed ? makeOpenButton(`attention-answer-open-${item.attentionId}`) : null
 
   const fallback =
     parts !== null

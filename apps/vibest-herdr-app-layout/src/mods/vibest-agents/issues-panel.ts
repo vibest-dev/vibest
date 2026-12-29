@@ -481,29 +481,48 @@ const list = (
   selectedIssueId: string | null,
   active?: string,
 ): Element => {
-  const groupEls = groups.map((g, groupIndex) => {
-    if (active !== undefined && !g.folded && g.rows.some((r) => r.issue.issueId === active)) {
-      ui.issues.scroll.scroll_to_item(groupIndex)
+  const rows: Element[] = []
+  let revealAt: number | null = null
+
+  groups.forEach((g, groupIndex) => {
+    const title = heading(t, g, ui, false)
+
+    rows.push(groupIndex > 0 ? title.mt(SECTION_GAP - 2) : title)
+
+    if (g.folded) return
+
+    for (const r of g.rows) {
+      if (active !== undefined && r.issue.issueId === active) revealAt = rows.length
+
+      rows.push(issueCard(t, r, ui, false, withAge, currentIssueId, selectedIssueId))
     }
 
-    return v_flex()
-      .id(`issues-group-${g.status}`)
-      .w_full()
-      .gap(2)
-      .child(heading(t, g, ui, false))
-      .when(!g.folded, (el) => el.children(groupRows(t, g, ui, false, withAge, currentIssueId, selectedIssueId)))
+    if (g.rows.length < g.count) {
+      rows.push(
+        h_flex()
+          .px(CONTROL_INSET_X)
+          .py(CARD_STACK_GAP)
+          .child(
+            actionPill(t, `issues-more-${g.status}`, "Show more", "Show more", false, false, (cx) =>
+              ui.issues.showMore(g.status, cx),
+            ),
+          ),
+      )
+    }
   })
+
+  if (revealAt !== null) ui.issues.scroll.scroll_to_item(revealAt)
 
   return v_flex()
     .id("issues-list")
     .role("list")
     .flex_1()
     .min_h(0)
-    .gap(SECTION_GAP)
+    .gap(2)
     .pb(SECTION_GAP)
     .overflow_y_scrollbar()
     .track_scroll(ui.issues.scroll)
-    .children(groupEls)
+    .children(rows)
 }
 
 const board = (
