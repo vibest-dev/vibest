@@ -292,13 +292,14 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some((id, live)) = webs.chooses.and_then(|id| Some((id, webs.live.get(&id)?))) else {
         return;
     };
-    let Some(chosen) = agent(app, id).filter(|_| webs.agents.is_open()) else {
-        return;
-    };
     let (store, review) = (&app[&STORE], doc_review_key(&live.file));
-    let (key, open) = (chosen.key(), store.session().map(Session::key));
-    let sessions = sessions_beside(store, chosen);
-    let options = agent_options(sessions, store.watched(), Some(&key), open.as_ref(), now());
+    let chosen = agent(app, id);
+    let sessions = chosen.map_or(store.sessions(), |chosen| sessions_beside(store, chosen));
+    if !webs.agents.is_open() || sessions.is_empty() {
+        return;
+    }
+    let (chosen, open) = (chosen.map(Session::key), store.session().map(Session::key));
+    let options = agent_options(sessions, store.watched(), chosen.as_ref(), open.as_ref(), now());
     agents_menu(
         &id.key(AGENTS),
         &webs.agents,

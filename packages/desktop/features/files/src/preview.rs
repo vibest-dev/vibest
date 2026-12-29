@@ -358,7 +358,9 @@ pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, 
         Target::Page(id) => {
             let find = &shown.find;
             let bar = (find.is_open && is_text(app, id)).then(|| find::view(id, find, is_code(app, id), k, p));
-            (bar, comments::bar(app, id, k, p))
+            // The live page has a bar of its own: comments on lines of its source are with the source.
+            let is_live = crate::web::is_shown(app, target);
+            (bar, (!is_live).then(|| comments::bar(app, id, k, p)).flatten())
         }
         Target::Slot(_) => (None, None),
     };
