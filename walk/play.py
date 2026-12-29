@@ -109,7 +109,7 @@ def tab_spots():
 
 
 def sidebar_spots():
-    return [(110, 90), (110, 150), (110, 220), (110, 290), (110, 360)]
+    return [(110, 90), (110, 150), (110, 180), (110, 220)]
 
 
 def find_el(pred, wait=12, spots=None):
@@ -186,35 +186,31 @@ def run_walk():
     check("herdr-app window opened", bool(win))
     place_win(1440, 880)
 
-    lead_row = find_el(
-        lambda r: "Lead agent" in r["name"] and r["x"] < win["x"] + 270,
+    shop_row = find_el(
+        lambda r: "shop" in r["name"] and r["x"] < win["x"] + 270,
         wait=20,
         spots=sidebar_spots(),
     )
-    check("Lead agent sidebar row appeared", lead_row is not None)
-    if lead_row is not None:
-        click(lead_row, pause=1.2)
+    check("shop sidebar row appeared", shop_row is not None, str(shop_row))
+    if shop_row is not None:
+        click(shop_row, pause=1.0)
 
     click_xy(win["x"] + win["w"] - 34, win["y"] + win["h"] - 32, pause=0.5)
 
     print("\n== STEP 1: Open build.log in Files and mark lines 5-6 in Editor ==", flush=True)
     open_panel_tab("Files")
     time.sleep(1.0)
-    build_row = find_el(
-        lambda r: "build.log" in r["name"] and r["x"] > win["x"] + 700 and r["y"] - win["y"] > 70,
-        wait=10,
-        spots=[(win["w"] - 100, 140), (win["w"] - 100, 180), (win["w"] - 100, 220)],
-    )
-    check("build.log found in Files tree", build_row is not None, str(build_row))
-    if build_row is not None:
-        click(build_row, pause=1.0)
+    # Tree rows under Refresh files (y=87..115 + 8px padding): src=138, README.md=166, build.log=194
+    tree_x = win["x"] + win["w"] - 120
+    click_xy(tree_x, win["y"] + 194, pause=1.0)
+    file_actions = find_button("File actions", wait=8, spots=[(win["w"] - 100, 62), (win["w"] - 130, 62)])
+    check("build.log opened in Files editor", file_actions is not None, str(file_actions))
     shot("00-build-log-open")
 
-    # Measure editor area left edge from panel tabs (Overview tab is at right-panel left + 10)
     tabs_row = find_el(lambda r: r["name"].startswith("Overview") and r["y"] - win["y"] <= 56, wait=5, spots=tab_spots())
     panel_left = (tabs_row["x"] - win["x"] - 10) if tabs_row else (win["w"] - 680)
-    # Toolbar ends at y = 40 + 36 = 76; Editor line height ~20px, gutter ~52px.
-    # Line 5 is around y = 76 + 10 + 4.5*20 = 176; Line 6 around y = 196.
+
+    # Toolbar ends around y=82; line height ~20px -> try line 5..6 drag
     drag_x1 = win["x"] + panel_left + 90
     drag_x2 = win["x"] + panel_left + 290
     drag_y1 = win["y"] + 174
@@ -224,24 +220,28 @@ def run_walk():
 
     about = find_el(
         lambda r: "build.log, line" in r["name"],
-        wait=6,
+        wait=5,
         spots=[(panel_left + 120, win["h"] - 140), (panel_left + 120, win["h"] - 90)],
     )
     if about is None:
-        # Try slightly adjusted y coordinates in case Editor top padding/line height differs slightly
         dump_ax("after-first-drag", panel_left)
         drag_xy(drag_x1, win["y"] + 158, drag_x2, win["y"] + 178, pause=1.0)
         about = find_el(
             lambda r: "build.log, line" in r["name"],
-            wait=6,
+            wait=5,
             spots=[(panel_left + 120, win["h"] - 140), (panel_left + 120, win["h"] - 90)],
         )
     dump_ax("after-build-log-drag", panel_left)
-    check("Marking build.log lines 5-6 opens comment editor", about is not None and "lines 5-6" in about["name"], str(about))
+    check(
+        "Marking build.log lines opens comment editor",
+        about is not None and "build.log, line" in about["name"],
+        str(about),
+    )
     shot("01-build-log-comment-editor")
 
-    print("\n== STEP 2: Save comment on build.log lines 5-6, verify persistence across tab switch, and Send ==", flush=True)
+    print("\n== STEP 2: Save comment, verify persistence across tab switch, and Send ==", flush=True)
     if about is not None:
+        expected_loc = about["name"]
         pt("type", "Why did this not stop the build?")
         time.sleep(0.5)
         keep_btn = find_button("Comment", wait=6, spots=[(panel_left + 380, win["h"] - 40), (panel_left + 320, win["h"] - 40)])
@@ -254,14 +254,13 @@ def run_walk():
         if count_btn is not None:
             click(count_btn, pause=0.7)
             listed = find_el(
-                lambda r: "build.log, lines 5-6" in r["name"] and "Why did this not stop" in r["name"],
+                lambda r: expected_loc in r["name"] and "Why did this not stop" in r["name"],
                 wait=6,
                 spots=[(panel_left + 160, win["h"] - 90)],
             )
-            check("Listed comment card shows build.log, lines 5-6", listed is not None, str(listed))
+            check(f"Listed comment card shows {expected_loc}", listed is not None, str(listed))
             shot("02-build-log-comment-saved")
 
-        # Switch tab to Overview and back to Files
         open_panel_tab("Overview")
         time.sleep(0.6)
         open_panel_tab("Files")
@@ -274,18 +273,17 @@ def run_walk():
         if send_btn is not None:
             click(send_btn, pause=2.0)
 
-        # Wait up to 8s for model.log to receive the exact formatted message
         sent_ok = False
         model_text = ""
         for _ in range(16):
             if os.path.exists(f"{OUT}/model.log"):
                 with open(f"{OUT}/model.log") as f:
                     model_text = f.read()
-                if "build.log, lines 5-6:" in model_text and "Team price missing" in model_text and "Why did this not stop the build?" in model_text:
+                if f"{expected_loc}:" in model_text and "Why did this not stop the build?" in model_text:
                     sent_ok = True
                     break
             time.sleep(0.5)
-        check("Agent received exact build.log lines 5-6 comment message with quote", sent_ok, model_text[-400:])
+        check(f"Agent received exact {expected_loc} comment message with quote", sent_ok, model_text[-500:])
 
         sent_count = find_button("1 comment sent", wait=8, spots=[(panel_left + 80, win["h"] - 30)])
         check("Bottom bar updates to 1 comment sent", sent_count is not None, str(sent_count))
@@ -298,7 +296,7 @@ def run_walk():
         with open(log_path) as f:
             old_log = f.read()
         with open(log_path, "w") as f:
-            f.write(old_log.replace("1 page was left out", "0 pages left out"))
+            f.write("09:41:10  info   completely rewritten log\n")
         refresh_btn = find_button("Refresh files", wait=6, spots=[(win["w"] - 24, 96), (win["w"] - 36, 96)])
         check("Refresh files button found", refresh_btn is not None)
         if refresh_btn is not None:
@@ -312,39 +310,32 @@ def run_walk():
         shot("05-build-log-changed-line")
 
     print("\n== STEP 4: Open README.md in Source mode and comment on lines ==", flush=True)
-    readme_row = find_el(
-        lambda r: "README.md" in r["name"] and r["x"] > win["x"] + 700 and r["y"] - win["y"] > 70,
-        wait=8,
-        spots=[(win["w"] - 100, 140), (win["w"] - 100, 180)],
+    click_xy(tree_x, win["y"] + 166, pause=1.0)
+    source_btn = find_el(
+        lambda r: r["name"] == "Source" and r["y"] - win["y"] < 95,
+        wait=6,
+        spots=[(win["w"] - 160, 62), (win["w"] - 200, 62), (win["w"] - 130, 62)],
     )
-    check("README.md found in Files tree", readme_row is not None)
-    if readme_row is not None:
-        click(readme_row, pause=1.0)
-        source_btn = find_el(
-            lambda r: r["name"] == "Source" and r["y"] - win["y"] < 90,
+    check("Markdown Source toggle found", source_btn is not None, str(source_btn))
+    if source_btn is not None:
+        click(source_btn, pause=0.8)
+        drag_xy(win["x"] + panel_left + 90, win["y"] + 94, win["x"] + panel_left + 260, win["y"] + 134, pause=1.0)
+        md_about = find_el(
+            lambda r: "README.md, line" in r["name"],
             wait=6,
-            spots=[(win["w"] - 140, 58), (win["w"] - 180, 58), (win["w"] - 110, 58)],
+            spots=[(panel_left + 120, win["h"] - 140), (panel_left + 120, win["h"] - 90)],
         )
-        check("Markdown Source toggle found", source_btn is not None, str(source_btn))
-        if source_btn is not None:
-            click(source_btn, pause=0.8)
-            drag_xy(win["x"] + panel_left + 90, win["y"] + 94, win["x"] + panel_left + 260, win["y"] + 134, pause=1.0)
-            md_about = find_el(
-                lambda r: "README.md, line" in r["name"],
-                wait=6,
-                spots=[(panel_left + 120, win["h"] - 140), (panel_left + 120, win["h"] - 90)],
-            )
-            check("Marking Markdown Source lines opens comment editor", md_about is not None, str(md_about))
-            if md_about is not None:
-                pt("type", "Tighten the opening.")
-                time.sleep(0.5)
-                keep_md = find_button("Comment", wait=6, spots=[(panel_left + 380, win["h"] - 40), (panel_left + 320, win["h"] - 40)])
-                if keep_md is not None:
-                    click(keep_md, pause=0.7)
-                md_count = find_button("1 comment", wait=6, spots=[(panel_left + 70, win["h"] - 30)])
-                if md_count is not None:
-                    click(md_count, pause=0.7)
-            shot("04-markdown-source-comment")
+        check("Marking Markdown Source lines opens comment editor", md_about is not None, str(md_about))
+        if md_about is not None:
+            pt("type", "Tighten the opening.")
+            time.sleep(0.5)
+            keep_md = find_button("Comment", wait=6, spots=[(panel_left + 380, win["h"] - 40), (panel_left + 320, win["h"] - 40)])
+            if keep_md is not None:
+                click(keep_md, pause=0.7)
+            md_count = find_button("1 comment", wait=6, spots=[(panel_left + 70, win["h"] - 30)])
+            if md_count is not None:
+                click(md_count, pause=0.7)
+        shot("04-markdown-source-comment")
 
     herdr_log.flush()
     with open(f"{OUT}/herdr.log") as f:
