@@ -61,6 +61,12 @@ def refresh_win():
     return True
 
 
+def place_win(width, height=880):
+    pt("place", win["id"], str(int(width)), str(int(height)))
+    time.sleep(1.0)
+    refresh_win()
+
+
 def go(x, y, glide=60, hold=120):
     pt("path", f"{x},{y},{glide},{hold}")
 
@@ -70,7 +76,7 @@ def shot(name, park=True):
         go(win["x"] + 20, win["y"] + win["h"] - 50, 60, 120)
     out = f"{OUT}/{name}.png"
     sh("import", "-window", "root", "-crop", f"{win['w']}x{win['h']}+{win['x']}+{win['y']}", "+repage", out)
-    print(f"  shot  {name}.png", flush=True)
+    print(f"  shot  {name}.png ({win['w']}x{win['h']})", flush=True)
 
 
 def ax_list():
@@ -92,27 +98,28 @@ def dump_ax(tag, min_x=0):
     rows = [r for r in ax_list() if r["x"] >= win["x"] + min_x]
     print(
         f"  [ax {tag}]:",
-        [(r["role"], r["name"], r["x"] - win["x"], r["y"] - win["y"]) for r in rows[:50]],
+        [(r["role"], r["name"], r["x"] - win["x"], r["y"] - win["y"], r["w"], r["h"]) for r in rows[:60]],
         flush=True,
     )
 
 
 def tab_spots():
     w = win["w"]
-    return [(w - 82, 26), (w - 160, 26), (w - 320, 26), (w - 460, 26), (w - 580, 26)]
+    return [(w - 82, 26), (w - 160, 26), (w - 260, 26), (w - 380, 26), (w - 500, 26)]
 
 
 def panel_spots():
     w = win["w"]
     h = win["h"]
     return [
-        (w - 120, 100),
-        (w - 420, 100),
-        (w - 420, 200),
-        (w - 420, 340),
-        (w - 180, 220),
-        (w - 420, h - 180),
-        (w - 160, h - 120),
+        (w - 60, 74),
+        (w - 140, 74),
+        (w - 240, 74),
+        (w - 140, 180),
+        (w - 240, 180),
+        (w - 380, 140),
+        (w - 420, 220),
+        (w - 160, h - 180),
     ]
 
 
@@ -193,9 +200,7 @@ def run_walk():
             break
         time.sleep(0.5)
     check("herdr-app window opened", bool(win))
-    pt("place", win["id"], "1440", "880")
-    time.sleep(1.0)
-    refresh_win()
+    place_win(1440, 880)
 
     lead_row = find_el(
         lambda r: "Lead agent" in r["name"] and r["x"] < win["x"] + 270,
@@ -206,15 +211,9 @@ def run_walk():
     if lead_row is not None:
         click(lead_row, pause=1.2)
 
-    # Dismiss Herdr update toast at bottom-right
     click_xy(win["x"] + win["w"] - 34, win["y"] + win["h"] - 32, pause=0.5)
 
-    print("\n== STEP 1: Overview alert cards (14px radius, 14/12 pad) & sidebar 32px/28px rows ==", flush=True)
-    open_panel_tab("Overview")
-    time.sleep(1.0)
-    shot("01-overview-and-sidebar")
-
-    print("\n== STEP 2: Sole-session project context menu (#2048 F194) ==", flush=True)
+    print("\n== STEP 1: Sole-session project context menu order (#2051) ==", flush=True)
     solo_row = find_el(
         lambda r: "solo-app" in r["name"] and r["x"] < win["x"] + 270,
         wait=10,
@@ -223,156 +222,108 @@ def run_walk():
     check("Sidebar solo-app row found", solo_row is not None)
     if solo_row is not None:
         rclick(solo_row, pause=0.9)
-        shot("02-sole-session-context-menu", park=False)
+        shot("01-sole-session-context-menu", park=False)
         pt("key", "53")
         time.sleep(0.5)
 
-    print("\n== STEP 3: Start view sole harness without menu (#2048 F193) & 32px submit ==", flush=True)
-    empty_row = find_el(
-        lambda r: "empty-app" in r["name"] and r["x"] < win["x"] + 270,
-        wait=10,
-        spots=sidebar_spots(),
-    )
-    check("Sidebar empty-app row found", empty_row is not None)
-    if empty_row is not None:
-        click(empty_row, pause=1.2)
-        shot("03-start-sole-harness")
-
-    # Switch back to shop for Issues, Changes, Files, PRs
-    lead_again = find_el(
-        lambda r: "Lead agent" in r["name"] and r["x"] < win["x"] + 270,
-        wait=10,
-        spots=sidebar_spots(),
-    )
-    if lead_again is not None:
-        click(lead_again, pause=1.0)
-
-    print("\n== STEP 4: Issues search Enter scroll regression (#2047) & 18px badge & New issue dialog (384px) ==", flush=True)
+    print("\n== STEP 2: New issue dialog rounded corners (#2049) ==", flush=True)
     open_panel_tab("Issues")
-    search_btn = find_button("Search issues", wait=10, spots=[(win["w"] - 560, 74), (win["w"] - 500, 74)])
-    check("Issues search button found", search_btn is not None)
-    if search_btn is not None:
-        click(search_btn, pause=0.5)
-        pt("type", "Checklist step")
-        time.sleep(0.7)
-        for _ in range(18):
-            pt("key", "36")
-            time.sleep(0.12)
-        time.sleep(0.6)
-        shot("04a-issues-search-scrolled")
-        clear_btn = find_button("Clear issue search", wait=5, spots=[(win["w"] - 260, 74), (win["w"] - 200, 74)])
-        if clear_btn is not None:
-            click(clear_btn, pause=0.6)
-
     new_issue_btn = find_button("New issue", wait=8, spots=[(win["w"] - 30, 74), (win["w"] - 50, 74)])
     check("New issue bar icon button found", new_issue_btn is not None)
     if new_issue_btn is not None:
         click(new_issue_btn, pause=0.8)
-        shot("04b-new-issue-dialog-384")
+        shot("02-new-issue-dialog-corners")
         pt("key", "53")
         time.sleep(0.5)
 
-    i1_row = find_el(lambda r: "Ship checkout v2" in r["name"], wait=8, spots=panel_spots())
-    if i1_row is not None:
-        click(i1_row, pause=1.0)
-        shot("04c-issue-detail-badge-18")
-
-    print("\n== STEP 5: Changes (28px branch picker, 24px inline Seen) & Files (26px segmented) ==", flush=True)
-    open_panel_tab("Changes")
-    time.sleep(1.2)
-    shot("05-changes")
-
-    open_panel_tab("Files")
-    time.sleep(1.0)
-    readme = find_el(
-        lambda r: "README.md" in r["name"] and r["x"] > win["x"] + 600 and r["y"] - win["y"] > 60,
-        wait=10,
-        spots=[(win["w"] - 120, 140), (win["w"] - 420, 140)],
-    )
-    if readme is not None:
-        click(readme, pause=1.0)
-    search_files = find_button("Search files", wait=8, spots=[(win["w"] - 80, 62), (win["w"] - 120, 62)])
-    if search_files is not None:
-        click(search_files, pause=0.7)
-    shot("06-files-segmented")
-
-    print("\n== STEP 6: PR detail (18px Open badge, bright success/destructive/warning check icons) ==", flush=True)
-    open_panel_tab("PRs")
-    pr31 = find_el(lambda r: "Include discounts" in r["name"], wait=12, spots=panel_spots())
-    if pr31 is not None:
-        click(pr31, pause=1.4)
-        pr_checks = find_el(
-            lambda r: r["name"].startswith("Checks") and r["y"] > win["y"] + 85,
-            wait=8,
-            spots=[(win["w"] - 220, 195), (win["w"] - 180, 195)] + panel_spots(),
-        )
-        if pr_checks is not None:
-            click(pr_checks, pause=1.0)
-        shot("07-pr-checks-icons")
-
-    print("\n== STEP 7: Attention top bar 28px Open session ==", flush=True)
-    attn_nav = find_el(
-        lambda r: r["name"].startswith("Attention") and r["x"] < win["x"] + 270,
-        wait=10,
-        spots=sidebar_spots(),
-    )
-    if attn_nav is not None:
-        click(attn_nav, pause=1.0)
-        form_item = find_el(
-            lambda r: "Approve checkout v2" in r["name"] and r["x"] > win["x"] + 240 and r["x"] < win["x"] + 600,
-            wait=8,
-            spots=[(380, 185), (380, 140), (380, 220)],
-        )
-        if form_item is not None:
-            click(form_item, pause=1.0)
-        open_btn = find_el(
-            lambda r: r["name"].startswith("Open session") and "button" in r["role"].lower() and r["y"] - win["y"] < 70,
-            wait=8,
-            spots=[(win["w"] - 90, 32), (win["w"] - 140, 32)],
-        )
-        check("Attention form item has 28px Open session in top bar", open_btn is not None, str(open_btn))
-        shot("08-attention-topbar")
-
-    print("\n== STEP 8: Automation copy (#2048 F196) & 16px/24px page card (#2049) ==", flush=True)
-    auto_nav = find_el(
-        lambda r: r["name"].startswith("Automation") and r["x"] < win["x"] + 270,
-        wait=10,
-        spots=sidebar_spots(),
-    )
-    if auto_nav is not None:
-        click(auto_nav, pause=1.0)
-        shot("09a-automation-empty-copy")
-
-        lead_id = os.environ.get("LEAD_ID", "")
-        rev_id = os.environ.get("REV_ID", "")
-        env = dict(os.environ)
-        if lead_id:
-            env["VIBEST_SESSION_ID"] = lead_id
-        cmd = ["vibest", "automation", "create", "check-deliveries", "--every", "30m"]
-        if rev_id:
-            cmd += ["--send-to", rev_id]
-        cmd += ["--", "Check delivery queue"]
-        sh(*cmd, env=env, cwd=os.path.expanduser("~/shop"))
-        auto_item = find_el(lambda r: "check-deliveries" in r["name"], wait=12, spots=[(360, 120), (420, 120)])
-        check("Populated automation appeared live", auto_item is not None)
-        if auto_item is not None:
-            click(auto_item, pause=0.8)
-        shot("09b-automation-card-16")
-
-    print("\n== STEP 9: Add project dialog (576px width, 24px pad, 32px input) ==", flush=True)
+    print("\n== STEP 3: Add project dialog rounded corners (#2049) ==", flush=True)
     add_proj_btn = find_button("Add project", wait=8, spots=[(230, 145), (210, 145), (230, 165)])
     check("Sidebar Add project button found", add_proj_btn is not None)
     if add_proj_btn is not None:
         click(add_proj_btn, pause=1.0)
-        shot("10-add-project-dialog-576")
+        shot("03-add-project-dialog-corners")
         pt("key", "53")
         time.sleep(0.5)
+
+    print("\n== STEP 4: PR detail wide (Start an agent in header) ==", flush=True)
+    open_panel_tab("PRs")
+    pr31 = find_el(lambda r: "Include discounts" in r["name"], wait=12, spots=panel_spots())
+    check("PR #31 row found", pr31 is not None)
+    if pr31 is not None:
+        click(pr31, pause=1.4)
+        pr_start_wide = find_button("Start an agent", wait=8, spots=panel_spots())
+        pr_refresh_wide = find_button("Refresh", wait=8, spots=panel_spots())
+        check(
+            "Wide PR detail keeps Start an agent on header line",
+            pr_start_wide is not None and pr_refresh_wide is not None and abs(pr_start_wide["y"] - pr_refresh_wide["y"]) <= 8,
+            f"start={pr_start_wide} refresh={pr_refresh_wide}",
+        )
+        shot("04-pr-detail-wide")
+
+        print("\n== STEP 5: PR detail beside list when narrow (detail < 420px) ==", flush=True)
+        place_win(1525, 880)
+        time.sleep(0.8)
+        pr_start_beside = find_button("Start an agent", wait=8, spots=[(win["w"] - 560, 180), (win["w"] - 640, 180)] + panel_spots())
+        pr_refresh_beside = find_button("Refresh", wait=8, spots=[(win["w"] - 400, 74), (win["w"] - 360, 74)] + panel_spots())
+        toggle_btn = find_el(lambda r: r["name"] in ("Hide list", "Show list"), wait=6, spots=[(win["w"] - 350, 74)] + panel_spots())
+        dump_ax("pr-beside-narrow", win["w"] - 760)
+        check("Beside-list toggle visible at 1525px", toggle_btn is not None, str(toggle_btn))
+        check(
+            "Narrow beside-list PR detail moves Start an agent below header",
+            pr_start_beside is not None and pr_refresh_beside is not None and pr_start_beside["y"] > pr_refresh_beside["y"] + 30,
+            f"start={pr_start_beside} refresh={pr_refresh_beside}",
+        )
+        shot("05-pr-detail-beside-narrow")
+
+        print("\n== STEP 6: PR detail at 300px right panel (#2049 review) ==", flush=True)
+        place_win(820, 880)
+        time.sleep(0.8)
+        back_btn = find_button("Back to the list", wait=8, spots=[(win["w"] - 280, 62), (win["w"] - 260, 62)])
+        if back_btn is not None:
+            panel_left = (back_btn["x"] - win["x"]) - 8
+            measured = win["w"] - panel_left
+            print(f"  measured right panel width at {win['w']}: {measured}px (left={panel_left})", flush=True)
+            if abs(measured - 300) > 4:
+                target_w = max(780, win["w"] + (300 - measured))
+                place_win(target_w, 880)
+                time.sleep(0.8)
+                back_btn = find_button("Back to the list", wait=8, spots=[(win["w"] - 280, 62), (win["w"] - 260, 62)])
+                if back_btn is not None:
+                    panel_left = (back_btn["x"] - win["x"]) - 8
+                    measured = win["w"] - panel_left
+                    print(f"  adjusted right panel width at {win['w']}: {measured}px (left={panel_left})", flush=True)
+
+        pr_start_300 = find_button(
+            "Start an agent",
+            wait=8,
+            spots=[(win["w"] - 220, 175), (win["w"] - 140, 175), (win["w"] - 220, 215), (win["w"] - 140, 215)],
+        )
+        pr_refresh_300 = find_button("Refresh", wait=8, spots=[(win["w"] - 24, 62), (win["w"] - 40, 62)])
+        dump_ax("pr-300px", max(0, win["w"] - 320))
+        check(
+            "300px PR header keeps Back and Refresh on one line inside window",
+            back_btn is not None
+            and pr_refresh_300 is not None
+            and abs(back_btn["y"] - pr_refresh_300["y"]) <= 6
+            and pr_refresh_300["x"] + pr_refresh_300["w"] <= win["x"] + win["w"] + 2,
+            f"back={back_btn} refresh={pr_refresh_300} win_right={win['x'] + win['w']}",
+        )
+        check(
+            "300px PR detail moves Start an agent cleanly to action row below header",
+            pr_start_300 is not None
+            and pr_refresh_300 is not None
+            and pr_start_300["y"] > pr_refresh_300["y"] + 30
+            and pr_start_300["x"] + pr_start_300["w"] <= win["x"] + win["w"] + 2,
+            f"start={pr_start_300} refresh={pr_refresh_300}",
+        )
+        shot("06-pr-detail-300px")
 
     herdr_log.flush()
     with open(f"{OUT}/herdr.log") as f:
         log_text = f.read()
     js_errors = [
-        line for line in log_text.splitlines()
+        line
+        for line in log_text.splitlines()
         if any(tok in line for tok in ("TypeError", "ReferenceError", "SyntaxError", "Uncaught", "panicked at"))
     ]
     check("Zero JS/runtime errors in herdr.log", len(js_errors) == 0, "; ".join(js_errors[:3]))
