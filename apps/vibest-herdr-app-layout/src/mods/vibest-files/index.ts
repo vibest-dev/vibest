@@ -28,12 +28,14 @@ import { fileGlyph } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { copyPreview, previewCachePath } from "../../shared/image-preview.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { LATE_MS, untilTurned } from "../../shared/page-turn.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
   FILE_CHILD,
+  panelOpen,
   panelShows,
   readPanel,
   updatePanel,
@@ -48,7 +50,6 @@ import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesMark } from "./hit-rows.ts"
-import { copyPreview, previewCachePath } from "./image-preview.ts"
 import { TREE_ROW_H, type TreeRow } from "./rows.ts"
 import { ContentSearch } from "./search.ts"
 
@@ -936,13 +937,15 @@ export default class Files extends View {
     if (!checking()) {
       setPanelFocus("files", this.listFocused() || this.inputFocused || this.editorFocused)
 
-      const action = consumeFilesAction()
+      if (panelOpen(FILE_CHILD)) {
+        const action = consumeFilesAction()
 
-      const shown = this.page.file
+        const shown = this.page.file
 
-      if (action === "files-toggle-md" && shown !== null)
-        cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdownMode(shown, spawned)))
-      else if (action === "files-toggle-wrap") this.toggleSoftWrap(cx)
+        if (action === "files-toggle-md" && shown !== null)
+          cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdownMode(shown, spawned)))
+        else if (action === "files-toggle-wrap") this.toggleSoftWrap(cx)
+      }
     }
 
     const treeVisible = panel.filesTreeOpen || file === null

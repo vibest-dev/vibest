@@ -1,4 +1,5 @@
 import { Text } from "@vibest/schema/text"
+import { relativeFilePath } from "@vibest/state/file-meta"
 import {
   fileSize,
   folderKey,
@@ -10,19 +11,21 @@ import {
 } from "@vibest/state/library"
 import { markdownDocument } from "@vibest/state/markdown"
 import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
-import { fileName } from "@vibest/state/panel-file"
+import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle } from "gpui-kit"
 import { exec, readTextFile } from "herdr"
 
+import { besideLayout, isNarrowList, LIBRARY_SIDE, listBounds, WIDE_LIST_ROWS } from "../../shared/beside.ts"
 import { chevron, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
+import { DocViewer } from "../../shared/doc-viewer.ts"
 import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { iconButton } from "../../shared/icon-button.ts"
-import { showPanelFile } from "../../shared/panel-tabs.ts"
+import { listBackPanel, showPanelFile, toggleListPanel, updatePanel } from "../../shared/panel-tabs.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -51,34 +54,81 @@ const thumbnails = async (where: Location, recent: readonly LibraryEntry[]) => {
   return previews
 }
 
-const metadata = (t: Theme, size: string | Element, date: string | Element): Element =>
+const metadata = (t: Theme, size: string | Element | null, date: string | Element): Element =>
   h_flex()
     .flex_none()
     .text_size(META)
     .text_color(t.muted)
-    .child(div().w(76).child(size))
+    .when(size !== null, (el) => el.child(div().w(76).child(size!)))
     .child(div().w(80).text_right().child(date))
 
 export class Library {
   files?: LibraryFiles
   previews = new Map<string, string>()
   sort: LibrarySort = { column: "name", descending: false }
+  listWidth = LIBRARY_SIDE
+  revealedPath: string | null = null
+  readonly viewer = new DocViewer()
   readonly list: RowList<LibraryEntry>
 
   constructor(handle: FocusHandle) {
     this.list = new RowList(handle, (entry) => entry.path)
   }
 
+  close(): void {
+    this.viewer.close()
+    this.list.close()
+  }
+
+  get focused(): boolean {
+    return this.list.focused || this.viewer.editorFocused
+  }
+
   follow(
     directory: string | undefined,
     on: string | null | undefined,
     flipped: ReadonlySet<string>,
+    openDoc: PanelFile | null,
+    panelKey: string,
     cx: AsyncContext,
+    onFocus: (focused: boolean) => void,
   ): void {
+    this.viewer.follow(directory ? openDoc : null, cx, onFocus)
+
     if (!directory || on === undefined) {
       this.files = undefined
+      this.revealedPath = null
 
       return
+    }
+
+    const nextOpenPath = openDoc?.path ?? null
+
+    if (nextOpenPath !== this.revealedPath) {
+      this.revealedPath = nextOpenPath
+
+      if (openDoc !== null) {
+        const rel = relativeFilePath(openDoc, null)
+
+        if (rel && rel.includes("/")) {
+          const segments = rel.split("/").slice(0, -1)
+          const next = new Set(flipped)
+          let changed = false
+          let prefix = ""
+
+          for (const segment of segments) {
+            prefix = prefix ? `${prefix}/${segment}` : segment
+            const key = folderKey(prefix)
+
+            if (!next.has(key)) {
+              next.add(key)
+              changed = true
+            }
+          }
+
+          if (changed) updatePanel({ flipped: [...next] }, panelKey)
+        }
+      }
     }
 
     if (this.files?.where.directory !== directory || this.files.where.on !== on) {
@@ -128,7 +178,7 @@ export class Library {
       .child(label + (active ? arrow : ""))
   }
 
-  card(t: Theme, entry: LibraryEntry, open: (path: string) => void): Element {
+  card(t: Theme, entry: LibraryEntry, open: (path: string, keep: boolean) => void): Element {
     const name = fileName(entry.path)
     const preview = this.previews.get(entry.path)
     const kind = isMarkdown(name) ? "Markdown" : name.split(".").pop()?.toUpperCase()
@@ -141,7 +191,7 @@ export class Library {
       .gap(6)
       .cursor_pointer()
       .tooltip(entry.path)
-      .on_click(() => open(entry.path))
+      .on_click((event) => open(entry.path, event.click_count === 2))
       .child(
         v_flex()
           .h(144)
@@ -172,7 +222,7 @@ export class Library {
       )
   }
 
-  row(t: Theme, entry: LibraryEntry, expanded: boolean): Element {
+  row(t: Theme, entry: LibraryEntry, expanded: boolean, withSize: boolean): Element {
     const depth = entry.path.split("/").length - 1
 
     return h_flex()
@@ -191,59 +241,62 @@ export class Library {
       .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.dim))))
       .when(!entry.dir, (row) => row.child(fileGlyph(t, entry.path)))
       .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
-      .child(metadata(t, entry.dir ? "" : fileSize(entry.size), modifiedDate(entry.modified)))
+      .child(metadata(t, withSize ? (entry.dir ? "" : fileSize(entry.size)) : null, modifiedDate(entry.modified)))
   }
 
-  body(
+  private listPane(
     t: Theme,
     label: string | undefined,
-    member: ProjectMember | null,
-    bundle: ProjectBundle | null,
+    files: LibraryFiles,
     flipped: ReadonlySet<string>,
     toggle: (key: string, cx: Context) => void,
+    small: boolean,
+    withSize: boolean,
+    openDoc: PanelFile | null,
   ): Element {
-    if (!member) return noProject(t)
-    const files = this.files
-
-    if (!files)
-      return paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
     const { where } = files
     const project = { directory: where.directory, label: label ?? "Project" }
-    const open = (path: string) => showPanelFile({ path: where.directory + "/" + path, on: where.on, project })
+
+    const open = (path: string, keep: boolean) =>
+      showPanelFile({ path: where.directory + "/" + path, on: where.on, project }, keep)
+
     const { rows, recent, message } = files
+    const openRel = openDoc ? relativeFilePath(openDoc, null) : null
 
     return v_flex()
       .id("library")
-      .flex_1()
+      .size_full()
       .min_h(0)
       .overflow_y_scroll()
       .p(CARD_INSET_X)
       .gap(12)
       .text_size(BODY)
       .text_color(t.foreground)
-      .child(
-        h_flex()
-          .flex_none()
-          .pl(CONTROL_INSET_X)
-          .items_center()
-          .gap(INLINE_GAP)
-          .child(
-            div()
-              .flex_1()
-              .text_size(META)
-              .font_medium()
-              .text_color(t.muted)
-              .child(recent.length > 0 ? "Recent files" : ""),
-          )
-          .child(
-            iconButton(t, "library-refresh", "refresh-cw", "Refresh library", (cx) => {
-              this.files = undefined
-              cx.notify()
-            }).tooltip("Refresh library"),
-          ),
+      .when(!small, (el) =>
+        el.child(
+          h_flex()
+            .flex_none()
+            .pl(CONTROL_INSET_X)
+            .items_center()
+            .gap(INLINE_GAP)
+            .child(
+              div()
+                .flex_1()
+                .text_size(META)
+                .font_medium()
+                .text_color(t.muted)
+                .child(recent.length > 0 ? "Recent files" : ""),
+            )
+            .child(
+              iconButton(t, "library-refresh", "refresh-cw", "Refresh library", (cx) => {
+                this.files = undefined
+                cx.notify()
+              }).tooltip("Refresh library"),
+            ),
+        ),
       )
       .when(message !== "", (el) => el.child(paneText(t, message)))
-      .when(recent.length > 0, (el) =>
+      .when(!small && recent.length > 0, (el) =>
         el.child(
           h_flex()
             .id("library-recent")
@@ -270,7 +323,9 @@ export class Library {
                 .rounded(RADIUS)
                 .map((row) => panelDivider(t, row))
                 .child(this.heading("name", "Name"))
-                .child(metadata(t, this.heading("size", "Size"), this.heading("modified", "Modified"))),
+                .child(
+                  metadata(t, withSize ? this.heading("size", "Size") : null, this.heading("modified", "Modified")),
+                ),
             )
             .child(
               this.list.view(t, {
@@ -278,14 +333,86 @@ export class Library {
                 label: "Project files",
                 rows,
                 height: ROW_HEIGHT,
-                draw: (entry) => this.row(t, entry, flipped.has(folderKey(entry.path))),
-                activate: (entry, cx) => {
+                isOpen: (entry) => !entry.dir && openRel !== null && entry.path === openRel,
+                draw: (entry) => this.row(t, entry, flipped.has(folderKey(entry.path)), withSize),
+                activate: (entry, cx, doubleClick) => {
                   if (entry.dir) toggle(folderKey(entry.path), cx)
-                  else open(entry.path)
+                  else open(entry.path, doubleClick)
                 },
               }),
             ),
         ),
       )
+  }
+
+  body(
+    t: Theme,
+    label: string | undefined,
+    member: ProjectMember | null,
+    bundle: ProjectBundle | null,
+    flipped: ReadonlySet<string>,
+    toggle: (key: string, cx: Context) => void,
+    options: {
+      readonly openDoc: PanelFile | null
+      readonly listShown: boolean
+      readonly width: number
+      readonly onFocus: (focused: boolean) => void
+    },
+  ): Element {
+    if (!member) return noProject(t)
+
+    const { openDoc, listShown, width, onFocus } = options
+
+    if (openDoc !== null) {
+      if (isNarrowList(width)) {
+        return this.viewer.render(
+          t,
+          openDoc,
+          {
+            kind: "back",
+            onBack: (cx) => {
+              listBackPanel("library")
+              cx.notify()
+            },
+          },
+          onFocus,
+        )
+      }
+
+      const detail = this.viewer.render(
+        t,
+        openDoc,
+        {
+          kind: "toggle",
+          shown: listShown,
+          onToggle: (cx) => {
+            toggleListPanel("library")
+            cx.notify()
+          },
+        },
+        onFocus,
+      )
+
+      const withSize = listBounds(width, this.listWidth).size >= WIDE_LIST_ROWS
+
+      const side =
+        listShown && this.files
+          ? this.listPane(t, label, this.files, flipped, toggle, true, withSize, openDoc)
+          : listShown
+            ? paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
+            : null
+
+      return besideLayout("library-beside", detail, side, width, this.listWidth, (nextWidth, cx) => {
+        this.listWidth = nextWidth
+        cx.notify()
+      })
+    }
+
+    const files = this.files
+
+    if (!files)
+      return paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
+
+    return this.listPane(t, label, files, flipped, toggle, false, true, null)
   }
 }

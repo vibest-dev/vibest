@@ -1,5 +1,6 @@
 import type { IssueFilter } from "@vibest/state/issues"
 import type { PanelAgent } from "@vibest/state/panel-data"
+import type { FileIssue, PanelFile } from "@vibest/state/panel-file"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -35,6 +36,12 @@ export interface InspectorUi {
   readonly now: number
   readonly issueFilter: IssueFilter
   readonly issues: IssueState
+  readonly openIssue: FileIssue | null
+  readonly keptIssue: FileIssue | null
+  readonly issuesListShown: boolean
+  readonly openLibraryDoc: PanelFile | null
+  readonly libraryListShown: boolean
+  readonly onDocFocus: (focused: boolean) => void
   toggleIssuesView(cx: Context): void
   readonly flipped: ReadonlySet<string>
   readonly handle: FocusHandle

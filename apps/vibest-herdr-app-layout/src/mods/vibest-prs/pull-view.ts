@@ -5,6 +5,7 @@ import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
+import { backButton, listToggleButton, type PageEdge } from "../../shared/beside.ts"
 import { actionPill, iconPlace } from "../../shared/card.ts"
 import { fileLine } from "../../shared/changed-file.ts"
 import { controlName } from "../../shared/control-name.ts"
@@ -53,6 +54,7 @@ export interface PullUi {
   readonly section: PullSection
   readonly patch: PullPatch
   readonly width: number
+  readonly edge: PageEdge | null
   readonly resize: (width: number, cx: Context) => void
   readonly select: (section: PullSection, cx: Context) => void
   readonly refresh: (cx: Context) => void
@@ -361,9 +363,12 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
   const header = h_flex()
     .flex_none()
     .h(HEADING_HEIGHT + PANEL_INSET)
-    .pl(CONTROL_INSET_X)
+    .pl(ui.edge?.kind === "back" ? 0 : CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
+    .when(ui.edge?.kind === "back", (el) =>
+      el.child(backButton(t, "pull-back", (cx) => ui.edge?.kind === "back" && ui.edge.onBack(cx))),
+    )
     .child(
       h_flex()
         .flex_none()
@@ -399,7 +404,17 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
             "Open on GitHub",
           ),
         )
-        .child(iconButton(t, "pull-refresh", "refresh-cw", "Refresh", ui.refresh).tooltip("Refresh")),
+        .child(iconButton(t, "pull-refresh", "refresh-cw", "Refresh", ui.refresh).tooltip("Refresh"))
+        .when(ui.edge?.kind === "toggle", (el) =>
+          el.child(
+            listToggleButton(
+              t,
+              "prs-toggle-list",
+              ui.edge?.kind === "toggle" && ui.edge.shown,
+              (cx) => ui.edge?.kind === "toggle" && ui.edge.onToggle(cx),
+            ),
+          ),
+        ),
     )
 
   const page = v_flex()

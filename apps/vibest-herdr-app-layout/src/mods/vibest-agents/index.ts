@@ -1,8 +1,8 @@
 import { EARLIER_PAGE, endedAgentsUnder } from "@vibest/state/earlier"
 import { githubRepositories } from "@vibest/state/github-pull"
-import { isNarrowed } from "@vibest/state/issues"
+import { hasPull, isNarrowed } from "@vibest/state/issues"
 import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "@vibest/state/panel-data"
-import { isInspectorTab } from "@vibest/state/panel-state"
+import { isInspectorTab, listOpen, listShown, visibleDoc } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import { openIssueCount, projectRows, type VibestIssue } from "@vibest/state/project-focus"
 import { fullName, hasRepositories, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
@@ -147,13 +147,14 @@ export default class Agents extends View {
     this.overviewAttention.close()
     this.overviewScroll.release()
     this.issues.close()
-    this.library.list.close()
+    this.library.close()
     this.handle.release()
   }
 
   onKeyDown(e: KeyEvent, cx: Context): void {
     if (e.key === "escape" && this.issues.editing) {
       this.issues.editing = null
+      this.issues.editingOnPage = false
       this.handle.focus()
       cx.stop_propagation()
       cx.notify()
@@ -228,6 +229,9 @@ export default class Agents extends View {
     const { chosen, member, key: nextKey, groups, sessions } = panelProject(state)
     const panel = readPanel(nextKey)
     const tab = panel.active
+    const keptIssue = visibleDoc(panel)?.issue ?? null
+    const openIssue = listOpen(panel, "issues")?.issue ?? null
+    const openLibraryDoc = listOpen(panel, "library")
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
     const inspector = isInspectorTab(tab) ? tab : this.tab
     const shownAt = panelShownAt()
@@ -255,11 +259,11 @@ export default class Agents extends View {
 
     if (bundle !== null) this.reads.bundles.set(nextKey, bundle)
 
-    const showing = this.tab === "issues" && panelShows("agents")
+    const showingIssues = (keptIssue !== null || this.tab === "issues") && panelShows("agents")
 
-    const folds = !checking() && showing && bundle ? this.issues.follow(bundle, panel) : panel.flipped
+    const folds = !checking() && showingIssues && bundle ? this.issues.follow(bundle, panel) : panel.flipped
 
-    if (!showing) this.issues.marked = null
+    if (!showingIssues) this.issues.marked = null
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
     const { statuses } = this.issues
     const narrowed = this.tab === "issues" && isNarrowed({ query, statuses })
@@ -308,12 +312,12 @@ export default class Agents extends View {
     if (!checking()) {
       const focused =
         this.handle.is_focused() ||
-        this.library.list.focused ||
+        this.library.focused ||
         this.issues.inputFocused ||
         this.overviewAttention.inputFocused
 
-      if (showing && bundle && member) {
-        this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
+      if (showingIssues && bundle && member) {
+        this.issues.sync(member, bundle, state, canRead, issueFilter, focused, keptIssue ?? openIssue)
       }
 
       setPanelFocus("agents", focused)
@@ -322,7 +326,7 @@ export default class Agents extends View {
       if (panel.badges.issues !== issues) updatePanel({ badges: { ...panel.badges, issues } }, nextKey)
     }
 
-    const overviewShown = this.tab === "overview" && panelShows("agents")
+    const overviewShown = keptIssue === null && this.tab === "overview" && panelShows("agents")
 
     if (overviewShown) {
       if (!checking() && chosen) this.tiles.find([chosen.group])
@@ -393,9 +397,32 @@ export default class Agents extends View {
 
       this.reviewWork.sync(shownReady, machineOf, this.cx)
       this.reviewPulls.syncOnce(nextKey, reviewPullsKey(chosen.group.key, ready), ghPlace, this.cx)
+    } else if (!checking() && showingIssues && bundle && chosen) {
+      const activeIssue = keptIssue ?? openIssue
+      const issueMatch = activeIssue ? bundle.issues.find((each) => each.issueId === activeIssue.issueId) : undefined
+      const wantsPulls = issueMatch ? hasPull(issueMatch) : bundle.issues.some(hasPull)
+
+      this.reviewPulls.syncOnce(
+        nextKey,
+        wantsPulls ? `issues:${chosen.group.key}:${bundle.loadedAt}` : null,
+        ghPlace,
+        this.cx,
+      )
     }
 
-    this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, flipped, this.cx)
+    const onDocFocus = (focused: boolean): void => {
+      setPanelFocus("agents", focused || this.handle.is_focused() || this.library.focused)
+    }
+
+    this.library.follow(
+      keptIssue === null && tab === "library" ? bundle?.info?.directory : undefined,
+      member?.machine,
+      flipped,
+      openLibraryDoc,
+      nextKey,
+      this.cx,
+      onDocFocus,
+    )
 
     const theme = themeColors()
     const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, INLINE_ICON) : null
@@ -464,6 +491,12 @@ export default class Agents extends View {
       },
       issueFilter,
       issues: this.issues,
+      openIssue,
+      keptIssue,
+      issuesListShown: listShown(panel, "issues"),
+      openLibraryDoc,
+      libraryListShown: listShown(panel, "library"),
+      onDocFocus,
       toggleIssuesView: (cx) => {
         updatePanel({ issuesView: panel.issuesView === "board" ? "list" : "board" })
         cx.notify()

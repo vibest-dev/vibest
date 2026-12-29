@@ -31,6 +31,7 @@ import { pressedBelow } from "../../shared/panel-focus-state.ts"
 import { clearPanelFocus, markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { PANEL_ICONS, PULL_ICONS } from "../../shared/panel-icons.ts"
 import {
+  clickPanelTab,
   closeActivePanelTab,
   closePanelItem,
   readPanel,
@@ -151,10 +152,27 @@ export default class PanelTabs extends View {
     )
   }
 
-  tab(t: Theme, state: PanelState, item: PanelItem, on: boolean, badge: number, relativePath?: string | null): Element {
+  tab(
+    t: Theme,
+    state: PanelState,
+    item: PanelItem,
+    on: boolean,
+    badge: number,
+    relativePath?: string | null,
+    panelVisible = true,
+  ): Element {
     const builtIn = isPanelTab(item)
     const pull = builtIn ? undefined : item.pull
-    const title = builtIn ? PANEL_LABELS[item] : pull ? `#${pull.number}` : fileName(item.path)
+    const issue = builtIn ? undefined : item.issue
+
+    const title = builtIn
+      ? PANEL_LABELS[item]
+      : pull
+        ? `#${pull.number}`
+        : issue
+          ? `I-${issue.number}`
+          : fileName(item.path)
+
     const label = badge > 0 ? title + " " + badge : title
     const id = builtIn ? `panel-tab-${item}` : `panel-file-${item.on ?? ""}:${item.path}`
 
@@ -162,12 +180,14 @@ export default class PanelTabs extends View {
       ? title
       : pull
         ? `Pull request ${title}`
-        : controlName(relativePath ?? title, undefined, item.on)
+        : issue
+          ? `Issue ${title}`
+          : controlName(relativePath ?? title, undefined, item.on)
 
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
     const showsClose = this.hovered === id && this.dragged === null
-    const tooltip = builtIn ? label : item.path + (preview ? " · Double-click to keep" : "")
+    const tooltip = builtIn ? label : issue ? title : item.path + (preview ? " · Double-click to keep" : "")
 
     return tabBody(t, on, this.stripWidth)
       .id(`${id}-body`)
@@ -199,7 +219,9 @@ export default class PanelTabs extends View {
           ? svg(icon(PANEL_ICONS[item])).size(INLINE_ICON).flex_none()
           : pull
             ? svg(icon(PULL_ICONS[pull.state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, pull.state))
-            : fileBadge(t, item.path, true),
+            : issue
+              ? svg(icon(PANEL_ICONS.issues)).size(INLINE_ICON).flex_none()
+              : fileBadge(t, item.path, true),
       )
       .child(
         h_flex()
@@ -236,7 +258,9 @@ export default class PanelTabs extends View {
       .map((body) =>
         tabItem(id, preview ? name + ", preview" : name, on)
           .flex_none()
-          .on_click((event) => (builtIn ? showPanelTab(item) : showPanelFile(item, event.click_count === 2)))
+          .on_click((event) =>
+            builtIn ? clickPanelTab(item, panelVisible) : showPanelFile(item, event.click_count === 2),
+          )
           .child(body),
       )
       .map((tab) => this.hint(t, id, tab, tooltip))
@@ -351,7 +375,9 @@ export default class PanelTabs extends View {
     const project = chosen ? fullName(chosen.group) : "Chat"
     const fullLabel = full ? "Exit full screen" : "Enter full screen"
 
-    const tabs = open.map((tab) => this.tab(t, state, tab, !chat && state.active === tab, counts.get(tab) ?? 0))
+    const tabs = open.map((tab) =>
+      this.tab(t, state, tab, !chat && state.active === tab, counts.get(tab) ?? 0, undefined, !chat),
+    )
 
     if (full) {
       tabs.unshift(

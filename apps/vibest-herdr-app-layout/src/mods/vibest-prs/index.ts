@@ -1,7 +1,8 @@
 import { diffOf, patchRows } from "@vibest/state/changes"
 import { type Act, type Errand, isFollowed, LOOKS, type PullNext } from "@vibest/state/finish"
 import { githubPull, type PullState } from "@vibest/state/github-pull"
-import { visibleDoc, withPullStates } from "@vibest/state/panel-state"
+import type { PanelFile } from "@vibest/state/panel-file"
+import { listOpen, listShown, visibleDoc, withPullStates } from "@vibest/state/panel-state"
 import {
   filtering,
   keepAvailable,
@@ -14,22 +15,38 @@ import {
   toggleFold,
 } from "@vibest/state/pulls"
 import { pullTask } from "@vibest/state/start"
-import { InputState } from "gpui-base"
+import { InputState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
 import { checking, exec, nextCommand, openOverlay, settings } from "herdr"
 
+import {
+  besideLayout,
+  isNarrowList,
+  LIST_DEFAULT,
+  listBounds,
+  type PageEdge,
+  WIDE_LIST_ROWS,
+} from "../../shared/beside.ts"
 import { ASKED, Errands } from "../../shared/errands.ts"
 import { GitHub, GitHubNotice, type GitHubPlace, type PullNow } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
+import {
+  listBackPanel,
+  panelOpen,
+  panelShows,
+  readPanel,
+  showPanelFile,
+  toggleListPanel,
+  updatePanel,
+} from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
-import { themeColors } from "../../shared/theme-colors.ts"
+import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { type PullPatch, type PullSection, type PullStep, pullView } from "./pull-view.ts"
-import { type FilterMenu, pullListView } from "./view.ts"
+import { type FilterMenu, type PullListUi, pullListView } from "./view.ts"
 
 const CHILD = "prs"
 const REFRESH = 60_000
@@ -111,6 +128,8 @@ export default class PullRequests extends View {
   searchFolds = new Set<PullState>()
   menu: FilterMenu = ""
   width = Infinity
+  pageWidth = 0
+  listWidth = LIST_DEFAULT
   timer?: Task
   errands = new Errands()
   merge: (() => void) | null = null
@@ -155,74 +174,110 @@ export default class PullRequests extends View {
     cx.notify()
   }
 
+  private renderPull(
+    t: Theme,
+    now: number,
+    place: Place,
+    github: GitHubPlace,
+    doc: PanelFile,
+    edge: PageEdge | null,
+  ): Element | null {
+    const ref = doc.pull ? githubPull(doc.path) : null
+
+    if (!doc.pull || !ref) return null
+
+    const page = this.pages.get(doc.path) ?? new PullPage()
+
+    this.pages.set(doc.path, page)
+    const before = page.feed.value
+
+    if (page.section === "changes" && page.patch === null) this.readPatch(page, github, ref.repository, doc.pull.number)
+
+    page.feed.load(
+      this.cx,
+      () => this.github.pull(github, ref.repository, doc.pull!.number),
+      (fresh) => {
+        if (fresh) this.took(page, before, fresh)
+
+        if (waits(page.feed.value)) page.feed.next = Date.now() + SOON
+        this.schedule(waits(page.feed.value) ? SOON : REFRESH)
+      },
+    )
+
+    return pullView(t, {
+      now,
+      url: doc.path,
+      number: doc.pull.number,
+      state: doc.pull.state,
+      detail: page.feed.value?.detail ?? null,
+      step: this.step(page, place, github, ref.repository),
+      follow: this.follow(page, place),
+      refused: page.refused,
+      startAgent: () => this.startAgent(page, place),
+      notice: page.feed.notice,
+      section: page.section,
+      patch: page.patch ?? READING,
+      width: this.width,
+      edge,
+      resize: (width, cx) => {
+        const room = width / Number(settings().zoom ?? 1)
+
+        if (room === this.width) return
+        this.width = room
+        cx.notify()
+      },
+      select: (section, cx) => {
+        page.section = section
+        cx.notify()
+      },
+      refresh: (cx) => {
+        if (page.patch !== READING && page.patch?.diff === null) page.patch = null
+        page.feed.refresh(cx)
+      },
+    })
+  }
+
+  private wrap(t: Theme, content: Element): Element {
+    return v_flex()
+      .id("prs")
+      .size_full()
+      .min_h(0)
+      .bg(t.background)
+      .on_size_change((size, cx) => {
+        const room = size.width / Number(settings().zoom ?? 1)
+
+        if (room === this.pageWidth) return
+        this.pageWidth = room
+        cx.notify()
+      })
+      .child(content)
+  }
+
   render(): Element {
     const t = themeColors()
     const now = Date.now()
     const place = panelOpen(CHILD) ? worktreePlace(this.feed.state) : null
 
     if (!place?.github.length)
-      return pullListView(t, {
-        ...this.listUi(new ProjectPulls(), null, now),
-        notice: "Select a GitHub project to see pull requests",
-        refresh: null,
-      })
+      return this.wrap(
+        t,
+        pullListView(t, {
+          ...this.listUi(new ProjectPulls(), null, now),
+          notice: "Select a GitHub project to see pull requests",
+          refresh: null,
+        }),
+      )
 
     if (this.errands.someEnded(this.feed.state)) for (const page of this.pages.values()) page.feed.next = 0
 
     const github: GitHubPlace = { on: place.on, cwd: place.root, owners: place.owners, repositories: place.github }
-    const doc = visibleDoc(readPanel())
-    const ref = doc?.pull ? githubPull(doc.path) : null
+    const panel = readPanel()
+    const keptDoc = visibleDoc(panel)
 
-    if (doc?.pull && ref) {
-      const page = this.pages.get(doc.path) ?? new PullPage()
+    if (keptDoc?.pull) {
+      const shown = this.renderPull(t, now, place, github, keptDoc, null)
 
-      this.pages.set(doc.path, page)
-      const before = page.feed.value
-
-      if (page.section === "changes" && page.patch === null)
-        this.readPatch(page, github, ref.repository, doc.pull.number)
-
-      page.feed.load(
-        this.cx,
-        () => this.github.pull(github, ref.repository, doc.pull!.number),
-        (now) => {
-          if (now) this.took(page, before, now)
-
-          if (waits(page.feed.value)) page.feed.next = Date.now() + SOON
-          this.schedule(waits(page.feed.value) ? SOON : REFRESH)
-        },
-      )
-
-      return pullView(t, {
-        now,
-        url: doc.path,
-        number: doc.pull.number,
-        state: doc.pull.state,
-        detail: page.feed.value?.detail ?? null,
-        step: this.step(page, place, github, ref.repository),
-        follow: this.follow(page, place),
-        refused: page.refused,
-        startAgent: () => this.startAgent(page, place),
-        notice: page.feed.notice,
-        section: page.section,
-        patch: page.patch ?? READING,
-        width: this.width,
-        resize: (width, cx) => {
-          const room = width / Number(settings().zoom ?? 1)
-
-          if (room === this.width) return
-          this.width = room
-          cx.notify()
-        },
-        select: (section, cx) => {
-          page.section = section
-          cx.notify()
-        },
-        refresh: (cx) => {
-          if (page.patch !== READING && page.patch?.diff === null) page.patch = null
-          page.feed.refresh(cx)
-        },
-      })
+      if (shown !== null) return this.wrap(t, shown)
     }
 
     const project = this.projects.get(place.project) ?? new ProjectPulls()
@@ -242,13 +297,56 @@ export default class PullRequests extends View {
       },
     )
 
-    return pullListView(t, {
-      ...this.listUi(project, project.list.value, now),
-      manyRepositories: place.github.length > 1,
-      refresh: (cx) => project.list.refresh(cx),
-      open: (row, keep) =>
-        showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
+    const openPull = listOpen(panel, "prs")
+
+    const makeList = (selectedUrl: string | null, compact: boolean) =>
+      pullListView(t, {
+        ...this.listUi(project, project.list.value, now),
+        manyRepositories: place.github.length > 1,
+        selectedUrl,
+        compact,
+        refresh: (cx) => project.list.refresh(cx),
+        open: (row, keep) =>
+          showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
+      })
+
+    if (!openPull?.pull) return this.wrap(t, makeList(null, false))
+
+    if (isNarrowList(this.pageWidth)) {
+      const narrow = this.renderPull(t, now, place, github, openPull, {
+        kind: "back",
+        onBack: (cx) => {
+          listBackPanel("prs")
+          cx.notify()
+        },
+      })
+
+      return this.wrap(t, narrow ?? makeList(null, false))
+    }
+
+    const shownList = listShown(panel, "prs")
+
+    const detail = this.renderPull(t, now, place, github, openPull, {
+      kind: "toggle",
+      shown: shownList,
+      onToggle: (cx) => {
+        toggleListPanel("prs")
+        cx.notify()
+      },
     })
+
+    if (detail === null) return this.wrap(t, makeList(null, false))
+
+    const compact = listBounds(this.pageWidth, this.listWidth).size < WIDE_LIST_ROWS
+    const side = shownList ? makeList(openPull.path, compact) : null
+
+    return this.wrap(
+      t,
+      besideLayout("prs-beside", detail, side, this.pageWidth, this.listWidth, (width, cx) => {
+        this.listWidth = width
+        cx.notify()
+      }),
+    )
   }
 
   took(page: PullPage, before: PullNow | null, now: PullNow): void {
@@ -372,7 +470,7 @@ export default class PullRequests extends View {
     })
   }
 
-  listUi(project: ProjectPulls, list: PullList | null, now: number) {
+  listUi(project: ProjectPulls, list: PullList | null, now: number): Omit<PullListUi, "refresh"> {
     const loaded = list ?? NO_PULLS
 
     const filter = {
@@ -390,6 +488,8 @@ export default class PullRequests extends View {
       notice: project.list.notice,
       loading: project.list.loading,
       manyRepositories: false,
+      selectedUrl: null,
+      compact: false,
       search: this.search,
       menu: this.menu,
       states: project.states,
