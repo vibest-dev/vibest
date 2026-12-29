@@ -1,0 +1,27 @@
+name: Walk Bottom Question Pane
+on:
+  push:
+    branches: ["walk/layout-question-pane"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils openbox xdotool imagemagick mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 fonts-dejavu at-spi2-core dbus dbus-x11 libglib2.0-bin python3-gi gir1.2-atspi-2.0 > /dev/null
+      - run: xvfb-run -a -s "-screen 0 1600x960x24" dbus-run-session -- bash walk/walk.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-layout-question-pane-linux
+          path: walk-out/
+          if-no-files-found: ignore
