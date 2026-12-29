@@ -123,8 +123,14 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
             if letters > 1 {
                 let room = letters as f32 * cell_w;
                 style.tracking = (room - rune::text::advance(&text, style)) / letters as f32;
-            } else if !cell.wide {
-                style = borrowed(&text, style, metrics, cells.get(column + 1).is_none_or(blank));
+            } else if !cell.wide || cell.italic {
+                style = borrowed(
+                    &text,
+                    style,
+                    metrics,
+                    cell.wide,
+                    cells.get(column + 1).is_none_or(blank),
+                );
             }
             pinned.push((column, columns, text, style, color));
             line.extend(std::iter::repeat_n(' ', columns));
@@ -251,10 +257,11 @@ fn is_icon(c: char) -> bool {
     matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{10FFFD}')
 }
 
-/// A character in one cell that another font draws, because the terminal's own lacks it. An icon is as large as its cell
-/// lets it be, and larger when the next cell is free; anything else is smaller when it is wider than its cell.
+/// A character that another font draws, because the terminal's own lacks it. It stands upright in slanted text, and in
+/// two cells keeps its size. In one, an icon is as large as its cell lets it be, and larger when the next cell is free;
+/// anything else is smaller when it is wider than its cell.
 // ponytail: an icon starts at the left of its cell, since the grid gives no way to move it into the middle.
-fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, next_is_free: bool) -> TextStyle {
+fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, wide: bool, next_is_free: bool) -> TextStyle {
     let (cell_w, cell_h) = metrics.cell;
     let letters = rune::text::layout(text, &[], style, None);
     let Some(run) = letters
@@ -264,6 +271,10 @@ fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, next_is_free: b
     else {
         return style;
     };
+    style.italic = false;
+    if wide {
+        return style;
+    }
     if text.starts_with(is_icon) {
         let Some([x0, y0, x1, y1]) = outline(run) else {
             return style;
