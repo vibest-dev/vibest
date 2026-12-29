@@ -97,8 +97,15 @@ export class Projects implements ProjectsUi {
     this.addedProject = null
     this.copiedLogin = null
     this.editing = null
-    this.renameInput = null
     this.renameFocused = false
+    this.renameInput = InputState.new()
+    this.renameInput.on("focus", () => {
+      this.renameFocused = true
+    })
+    this.renameInput.on("submit", (_e, submitCx) => this.commitRename(submitCx))
+    this.renameInput.on("blur", (_e, blurCx) => {
+      if (this.renameFocused) this.cancelRename(blurCx)
+    })
     this.feed = new SharedVibestState()
     this.cx = cx
   }
@@ -119,23 +126,21 @@ export class Projects implements ProjectsUi {
 
     this.cardOver = null
     this.card = cardClosed(this.card)
-    this.renameInput?.release()
     this.renameFocused = false
-
-    const input = InputState.new({ value: now })
-
-    input.on("focus", () => {
-      this.renameFocused = true
-    })
-    input.on("submit", (_e, cx) => this.commitRename(cx))
-    input.on("blur", (_e, cx) => {
-      if (this.renameFocused) this.cancelRename(cx)
-    })
-
-    this.renameInput = input
     this.editing = { projectKey, tabKey, now }
-    input.set_selected_range({ start: 0, end: now.length })
-    input.focus()
+
+    this.cx.spawn(async (task) => {
+      await task.sleep(0)
+
+      const input = this.renameInput
+
+      if (this.editing?.tabKey !== tabKey || input === null) return
+
+      input.set_value(now)
+      input.set_selected_range({ start: 0, end: now.length })
+      input.focus()
+      task.notify()
+    })
   }
 
   private liveTabsInput(groups = projectGroups(this.feed.state)): LiveProjectTabsInput {
@@ -158,6 +163,7 @@ export class Projects implements ProjectsUi {
 
     this.editing = null
     this.renameFocused = false
+    input.set_value("")
     input.blur()
 
     if (typed !== editing.now) {
@@ -172,6 +178,7 @@ export class Projects implements ProjectsUi {
 
     this.editing = null
     this.renameFocused = false
+    this.renameInput?.set_value("")
     this.renameInput?.blur()
     cx.notify()
   }
@@ -183,15 +190,17 @@ export class Projects implements ProjectsUi {
 
     setShared(SIGNAL.renameSession, null)
 
-    try {
-      const parsed: { readonly projectKey?: string; readonly tabKey?: string; readonly now?: string } = JSON.parse(
-        String(raw),
-      )
+    let parsed: { readonly projectKey?: string; readonly tabKey?: string; readonly now?: string }
 
-      if (parsed.projectKey && parsed.tabKey) {
-        this.startRename(parsed.projectKey, parsed.tabKey, String(parsed.now ?? ""))
-      }
-    } catch {}
+    try {
+      parsed = JSON.parse(String(raw))
+    } catch {
+      return
+    }
+
+    if (parsed.projectKey && parsed.tabKey) {
+      this.startRename(parsed.projectKey, parsed.tabKey, String(parsed.now ?? ""))
+    }
   }
 
   addProject(): void {
