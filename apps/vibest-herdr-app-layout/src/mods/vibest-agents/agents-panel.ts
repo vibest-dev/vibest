@@ -16,7 +16,7 @@ import { h_flex, v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import { offlineLine } from "../../shared/away-line.ts"
-import { actionPill, card, chevron } from "../../shared/card.ts"
+import { actionPill, card, chevron, iconPlace } from "../../shared/card.ts"
 import { openAgentRowMenu } from "../../shared/context-menu.ts"
 import { sessionName } from "../../shared/control-name.ts"
 import { button, readable, readableLine, oneLine } from "../../shared/controls.ts"
@@ -37,9 +37,10 @@ import {
   PANEL_INSET,
   RADIUS,
   RADIUS_SMALL,
-  ROW_HEIGHT,
   TAG_HEIGHT,
   TAG_INSET_X,
+  HEADING_HEIGHT,
+  MENU_ITEM_RADIUS,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
@@ -48,7 +49,7 @@ import { statusIcon } from "./panel-parts.ts"
 const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
 
-const AGENT_TILE = 20
+const AGENT_TILE = 18
 const TAG_ICON = 12
 const DEPTH_INSET = 16
 const LETTER_WIDTH = META * 0.6
@@ -69,9 +70,10 @@ const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
     .px(TAG_INSET_X)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .rounded(RADIUS_SMALL)
+    .rounded(MENU_ITEM_RADIUS)
     .bg(t.hover)
     .text_size(META)
+    .font_medium()
     .cursor_pointer()
     .hover((el) => el.bg(hoverFill(t)))
     .on_click((_e, cx) => {
@@ -148,7 +150,7 @@ const agentCard = (
               item.folded ? "chevron-right" : "chevron-down",
               item.folded ? "Show the agents under it" : "Hide the agents under it",
               (cx) => ui.toggleGroup(sessionKey(s.session), cx),
-            ),
+            ).size(18),
           ),
         )
         .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned").flex_none()))
@@ -159,7 +161,7 @@ const agentCard = (
     )
     .when(why !== null, (el) =>
       el.child(
-        div().id(`${id}-failure`).min_w(0).truncate().text_size(BODY).text_color(t.muted).tooltip(why!).child(why!),
+        div().id(`${id}-failure`).min_w(0).truncate().text_size(META).text_color(t.muted).tooltip(why!).child(why!),
       ),
     )
     .when(placed, (el) =>
@@ -182,7 +184,7 @@ const agentCard = (
                 .truncate()
                 .when(line.branch, (el) => el.flex_none())
                 .px(TAG_INSET_X)
-                .rounded(RADIUS_SMALL)
+                .rounded(MENU_ITEM_RADIUS)
                 .bg(t.hover)
                 .text_size(META)
                 .child(machine),
@@ -261,7 +263,7 @@ const earlierSection = (
 
   const heading = button("agents-earlier", `Earlier ${ui.earlier.length}`)
     .w_full()
-    .h(ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .px(CARD_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
@@ -269,7 +271,7 @@ const earlierSection = (
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.toggleEarlier(cx))
-    .child(chevron(open).text_color(t.muted))
+    .child(iconPlace(chevron(open).text_color(t.muted)))
     .child(div().text_size(META).font_medium().text_color(t.muted).child("Earlier"))
     .child(div().text_size(META).text_color(t.muted).child(String(ui.earlier.length)))
 

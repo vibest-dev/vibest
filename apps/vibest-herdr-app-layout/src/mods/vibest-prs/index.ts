@@ -15,6 +15,7 @@ import {
   toggleFold,
 } from "@vibest/state/pulls"
 import { pullTask } from "@vibest/state/start"
+import { environmentDown, type VibestState } from "@vibest/state/vibest-model"
 import { InputState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type MouseButtonEvent, type Task, View } from "gpui-kit"
 import { checking, exec, nextCommand, openOverlay, settings } from "herdr"
@@ -48,6 +49,16 @@ import { viewState } from "../../shared/view-state.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { type PullPatch, type PullSection, type PullStep, pullView } from "./pull-view.ts"
 import { type FilterMenu, type PullListUi, pullListView } from "./view.ts"
+
+const folderUnavailable = (state: VibestState): string => {
+  const id = panelProject(state).member?.environmentId
+  const invited = state.environments.find((each) => each.environmentId === id && each.target.type === "iroh")
+
+  return (
+    (id && environmentDown(state, id)) ||
+    (invited ? `Files are read over SSH; ${invited.name} has none` : "Folder unavailable")
+  )
+}
 
 const CHILD = "prs"
 const REFRESH = 60_000
@@ -278,7 +289,9 @@ export default class PullRequests extends View {
         t,
         pullListView(t, {
           ...this.listUi(new ProjectPulls(), null, now),
-          notice: "Select a GitHub project to see pull requests",
+          notice: place
+            ? "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests."
+            : folderUnavailable(this.feed.state),
           refresh: null,
         }),
       )

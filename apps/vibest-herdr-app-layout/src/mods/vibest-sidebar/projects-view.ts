@@ -70,7 +70,6 @@ const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const PLACE_MAX = 88
 const LINK_ROW = 44
-const HARNESS_TILE = 18
 const FRAME_BORDER = 1
 const FRAME_LEFT = 16
 const FRAME_END = 3
@@ -148,7 +147,7 @@ export class ProjectsView {
   tile(row: MemberRow): Element {
     return toolTile(
       row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
-      HARNESS_TILE,
+      SIDEBAR_TILE,
     )
   }
 

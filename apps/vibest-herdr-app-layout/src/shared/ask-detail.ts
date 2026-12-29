@@ -332,7 +332,7 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
 
   return v_flex()
     .w_full()
-    .gap(SECTION_GAP)
+    .gap(12)
     .when(taskProse !== null, (el) => el.child(taskProse!))
     .child(parts ? parts.body : fallback)
     .when(closed, (el) =>

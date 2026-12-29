@@ -122,10 +122,10 @@ export const normalizePanels = (panels: Panels): Panels => {
   return changed ? Object.fromEntries(entries) : panels
 }
 
-export const projectPanel = (panels: Panels, key: string): PanelState => {
+export const projectPanel = (panels: Panels, key: string, hasRepository = (): boolean => false): PanelState => {
   const saved = panels[key]
 
-  if (!saved) return initial
+  if (!saved) return hasRepository() ? { ...initial, open: [...initial.open, "prs"] } : initial
 
   return { ...initial, ...saved, active: validActive(saved.active), open: openTabs(saved.open) }
 }
@@ -135,9 +135,9 @@ export const replacePanel = (panels: Panels, key: string, next: PanelState) => (
   [key]: next,
 })
 
-export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelState>) => ({
+export const patchPanel = (panels: Panels, key: string, patch: Partial<PanelState>, hasRepository?: () => boolean) => ({
   ...panels,
-  [key]: { ...projectPanel(panels, key), ...patch },
+  [key]: { ...projectPanel(panels, key, hasRepository), ...patch },
 })
 
 export const visibleDoc = (state: PanelState): PanelFile | null => (isPanelTab(state.active) ? null : state.active)

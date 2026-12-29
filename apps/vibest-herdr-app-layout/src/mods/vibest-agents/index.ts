@@ -36,7 +36,7 @@ import { checking, exec, nextCommand, notify, panes, settings, terminals } from 
 import { RecentListOpen } from "../../shared/beside.ts"
 import { readReviewWork, readWorkContext } from "../../shared/git-read.ts"
 import type { GitHubPlace } from "../../shared/github.ts"
-import { INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -275,7 +275,7 @@ export default class Agents extends View {
   render(): Element {
     const state = this.feed.state
     const { chosen, member, key: nextKey, groups, sessions } = panelProject(state)
-    const panel = readPanel(nextKey)
+    const panel = readPanel(nextKey, member)
     const tab = panel.active
     const keptIssue = visibleDoc(panel)?.issue ?? null
     const openIssue = listOpen(panel, "issues")?.issue ?? null
@@ -500,7 +500,7 @@ export default class Agents extends View {
     )
 
     const theme = themeColors()
-    const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, INLINE_ICON) : null
+    const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, CHROME_ICON) : null
 
     const ui: InspectorUi = {
       tab: this.tab,

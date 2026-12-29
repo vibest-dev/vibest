@@ -322,7 +322,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
 export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
   const { fieldsCol, dock } = agentBodyParts(t, { ...options, inline: true })
 
-  return v_flex().w_full().gap(SECTION_GAP).child(fieldsCol).child(dock)
+  return v_flex().w_full().gap(12).child(fieldsCol).child(dock)
 }
 
 export const agentDetail = (

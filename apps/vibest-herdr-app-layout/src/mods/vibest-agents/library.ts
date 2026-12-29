@@ -29,12 +29,12 @@ import { listBackPanel, panelOpen, toggleListPanel, updatePanel } from "../../sh
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, panelDivider, RADIUS } from "../../shared/tokens.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS } from "../../shared/tokens.ts"
 import { LibraryFiles, type Location } from "./library-files.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
-const HEAD_HEIGHT = 36
-const ROW_HEIGHT = 40
+const HEAD_HEIGHT = 28
+const ROW_HEIGHT = 28
 const LEAST_ROWS = 4
 
 const thumbnails = async (where: Location, recent: readonly LibraryEntry[]) => {
@@ -211,6 +211,7 @@ export class Library {
               .rounded(RADIUS)
               .overflow_hidden()
               .text_size(META)
+              .text_color(t.muted)
               .when(preview !== undefined, (el) => el.child(preview ?? ""))
               .when(!preview, (el) => el.justify_center().items_center().child(fileBadge(t, name))),
           ),
@@ -241,7 +242,7 @@ export class Library {
       .rounded(RADIUS)
       .cursor_pointer()
       .tooltip(entry.path)
-      .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.dim))))
+      .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.muted))))
       .when(!entry.dir, (row) => row.child(fileGlyph(t, entry.path)))
       .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
       .child(metadata(t, withSize ? (entry.dir ? "" : fileSize(entry.size)) : null, modifiedDate(entry.modified)))
@@ -307,7 +308,7 @@ export class Library {
             .id("library-recent")
             .w_full()
             .flex_none()
-            .gap(12)
+            .gap(INLINE_GAP)
             .overflow_x_scroll()
             .pb(8)
             .children(recent.map((e) => this.card(t, e, open))),
@@ -322,11 +323,12 @@ export class Library {
               h_flex()
                 .h(HEAD_HEIGHT)
                 .flex_none()
-                .px(10)
+                .px(INLINE_GAP)
                 .items_center()
-                .bg(t.hover)
+                .text_size(META)
+                .font_medium()
+                .text_color(t.muted)
                 .rounded(RADIUS)
-                .map((row) => panelDivider(t, row))
                 .child(this.heading("name", "Name"))
                 .child(
                   metadata(t, withSize ? this.heading("size", "Size") : null, this.heading("modified", "Modified")),

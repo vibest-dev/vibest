@@ -1,7 +1,7 @@
 import type { Color } from "gpui-kit"
 
-export const chosenColor = (background: Color, selected: Color, light: boolean): Color => {
+export const chosenColor = (background: Color, selected: Color, isLight: boolean): Color => {
   if (selected.toLowerCase() !== background.toLowerCase()) return selected
 
-  return light ? "#0000000f" : "#ffffff14"
+  return isLight ? "#0000000f" : "#ffffff14"
 }

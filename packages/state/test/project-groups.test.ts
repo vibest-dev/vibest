@@ -196,6 +196,21 @@ describe("mainSession", () => {
   })
 })
 
+describe("the order of a project's agents", () => {
+  it("is by creation, oldest first, whatever their titles and last activity are", () => {
+    const state = {
+      ...mockState(NOW),
+      projects: [base()],
+      sessions: [
+        sessionOf({ sessionId: "b", projectId: "x", title: "Price list", createdAt: 2, activeAt: 9 }),
+        sessionOf({ sessionId: "a", projectId: "x", title: "Stock levels", createdAt: 1, activeAt: 1 }),
+      ],
+    }
+
+    expect(projectGroups(state)[0]?.tops.map((s) => s.session.sessionId)).toEqual(["a", "b"])
+  })
+})
+
 describe("agentTree", () => {
   const s = (sessionId: string, parentSessionId: string | null): VibestSession =>
     sessionOf({ sessionId, parentSessionId })

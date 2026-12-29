@@ -14,7 +14,7 @@ import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
+import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, HEADING_HEIGHT } from "../../shared/tokens.ts"
 
 export const LIST_ROW_Y = 8
 const FEW = 3
@@ -50,8 +50,6 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
     .px(CONTROL_INSET_X)
     .py(LIST_ROW_Y)
     .rounded(RADIUS)
-    .border(1)
-    .border_color(on ? t.border : CLEAR)
     .cursor_pointer()
     .when(on, (el) => el.bg(t.selected))
     .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
@@ -69,7 +67,7 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
             .id(`automation-name-${automation.automationId}`)
             .truncate()
             .text_size(BODY)
-            .text_color(disconnected ? t.dim : t.foreground)
+            .text_color(disconnected ? t.muted : t.foreground)
             .tooltip(automation.name)
             .child(automation.name),
         )
@@ -121,7 +119,7 @@ export const automationSection = (
         .gap(INLINE_GAP_TIGHT)
         .items_center()
         .px(CONTROL_INSET_X)
-        .pb(INLINE_GAP_TIGHT)
+        .h(HEADING_HEIGHT)
         .child(div().text_size(META).font_medium().text_color(t.muted).child(title))
         .child(div().text_size(META).text_color(t.muted).child(String(items.length))),
     )

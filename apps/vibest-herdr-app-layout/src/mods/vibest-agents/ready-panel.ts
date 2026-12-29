@@ -34,8 +34,8 @@ import {
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   RADIUS,
-  RADIUS_SMALL,
-  ROW_HEIGHT,
+  HEADING_HEIGHT,
+  MENU_ITEM_RADIUS,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { statusIcon } from "./panel-parts.ts"
@@ -65,7 +65,7 @@ const part = (t: Theme, id: string, label: string) =>
   button(id, label)
     .h(HIT_BOX)
     .px(6)
-    .rounded(RADIUS_SMALL)
+    .rounded(MENU_ITEM_RADIUS)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .text_size(META)
@@ -159,9 +159,9 @@ const childRow = (t: Theme, child: ReadyChild, ui: ReadyUi): Element => {
 
   return base
     .w_full()
-    .h(ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .px(6)
-    .rounded(RADIUS_SMALL)
+    .rounded(MENU_ITEM_RADIUS)
     .gap(INLINE_GAP)
     .items_center()
     .hover((el) => el.bg(hoverFill(t)))
@@ -233,7 +233,7 @@ const agentRow = (t: Theme, agent: ReadyAgent, ui: ReadyUi): Element => {
     .w_full()
     .pl(6)
     .pr(HIT_BOX + INLINE_GAP)
-    .rounded(RADIUS_SMALL)
+    .rounded(MENU_ITEM_RADIUS)
     .child(head)
     .when(agent.reply !== null, (el) =>
       el.child(
@@ -352,7 +352,7 @@ const issueRow = (t: Theme, issue: VibestIssue, ui: ReadyUi): Element => {
         .items_stretch()
         .w_full()
         .pl(6)
-        .rounded(RADIUS_SMALL)
+        .rounded(MENU_ITEM_RADIUS)
         .cursor_pointer()
         .on_click(() => ui.openIssue(issue))
         .child(
