@@ -1,26 +1,19 @@
 import type { Selection } from "@vibest/state/changes"
 import {
-  cancelWriting,
   type Comment,
   commentOn,
   commentPlace,
-  followSeen,
-  isSeen,
-  keepWriting,
-  type Line,
+  type LinePlace,
   NO_REVIEW,
   type Review,
   type Seen,
-  startWriting,
-  toggleSeen,
-  withoutSent,
-  writeText,
 } from "@vibest/state/comments"
-import type { TextareaState } from "gpui-base"
+import type { Element } from "gpui-kit"
 
+import { commentCard, type CommentsUi } from "../../shared/comments-ui.ts"
 import type { LineMarks } from "../../shared/diff-view.ts"
-
-const WORDS_ROWS = 8
+import { ReviewController } from "../../shared/review-controller.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
 
 const reviews = new Map<string, Review>()
 
@@ -32,68 +25,49 @@ export interface ShownFile {
 }
 
 interface Placed {
-  readonly line: Line | null
+  readonly place: LinePlace | null
   readonly row: number | null
 }
 
 export class Commenting {
-  unfolded = false
-  sending = false
-  copied = false
-  private key: string | null = null
+  readonly controller: ReviewController
   private shown: ShownFile | null = null
-  private readonly places = new Map<Line, Placed>()
+  private readonly places = new Map<string, Placed>()
 
-  constructor(
-    readonly words: TextareaState,
-    typing: (on: boolean) => void,
-  ) {
-    this.words.set_auto_grow(2, WORDS_ROWS)
-    this.words.on("change", () => {
-      if (this.key !== null) reviews.set(this.key, writeText(this.review, this.words.value()))
-    })
-    this.words.on("submit", (e, cx) => {
-      if (e.shift) return
-      this.keep()
-      cx.notify()
-    })
-    this.words.on("focus", () => typing(true))
-    this.words.on("blur", () => typing(false))
+  constructor(typing: (on: boolean) => void) {
+    this.controller = new ReviewController(typing, reviews)
   }
 
   get review(): Review {
-    return (this.key !== null && reviews.get(this.key)) || NO_REVIEW
+    return this.controller.review
   }
 
-  private put(review: Review): void {
-    this.copied = false
+  get sending(): boolean {
+    return this.controller.sending
+  }
 
-    if (this.key === null) return
+  set sending(value: boolean) {
+    this.controller.sending = value
+  }
 
-    reviews.set(this.key, review)
-
-    if (review.writing !== null && this.words.value() !== review.writing.comment.text)
-      this.words.set_value(review.writing.comment.text)
+  release(): void {
+    this.controller.release()
   }
 
   show(key: string | null): void {
-    if (key === this.key) return
-
-    this.key = key
-    this.unfolded = false
-    this.put(this.review)
+    this.controller.show(key)
   }
 
   isSeen(file: Selection): boolean {
-    return isSeen(this.review, file)
+    return this.controller.isSeen(file)
   }
 
   toggleSeen(file: Selection, version: string): void {
-    if (this.key !== null) reviews.set(this.key, toggleSeen(this.review, file, version))
+    this.controller.toggleSeen(file, version)
   }
 
   followSeen(judged: readonly Seen[], now: readonly Seen[]): void {
-    if (this.key !== null) reviews.set(this.key, followSeen(this.review, judged, now))
+    this.controller.followSeen(judged, now)
   }
 
   look(shown: ShownFile | null): void {
@@ -102,44 +76,61 @@ export class Commenting {
   }
 
   place(comment: Comment): Placed {
-    const known = this.places.get(comment.line)
+    if (comment.anchor.kind !== "line") return { place: null, row: null }
+
+    const cacheKey = `${comment.id}:${comment.anchor.group ?? ""}:${comment.anchor.path}:${comment.anchor.line.side}:${comment.anchor.line.number}`
+    const known = this.places.get(cacheKey)
 
     if (known !== undefined) return known
 
     const placed = this.find(comment)
 
-    this.places.set(comment.line, placed)
+    this.places.set(cacheKey, placed)
 
     return placed
   }
 
   private find(comment: Comment): Placed {
+    if (comment.anchor.kind !== "line") return { place: null, row: null }
+
     const { shown } = this
 
-    if (shown === null || shown.lines.length === 0 || shown.file.path !== comment.file.path)
-      return { line: comment.line, row: null }
-
-    const { group } = shown.file
-
-    return (
-      commentPlace(comment, [{ group, lines: shown.lines }]) ?? {
-        line: group === comment.file.group ? null : comment.line,
+    if (shown === null || shown.lines.length === 0 || shown.file.path !== comment.anchor.path) {
+      return {
+        place: { kind: "line", group: comment.anchor.group, line: comment.anchor.line, row: -1 },
         row: null,
       }
-    )
-  }
-
-  marks(): LineMarks {
-    const { comments, writing } = this.review
-    const notes = new Map<number, string[]>()
-
-    for (const comment of comments) {
-      const { row } = this.place(comment)
-
-      if (row !== null && comment !== writing?.before) notes.set(row, [...(notes.get(row) ?? []), comment.text])
     }
 
-    return { marked: writing && this.place(writing.comment).row, notes }
+    const { group } = shown.file
+    const found = commentPlace(comment, [{ group, lines: shown.lines }])
+
+    if (found !== null) return { place: found, row: found.row }
+
+    if (group === comment.anchor.group) return { place: null, row: null }
+
+    return {
+      place: { kind: "line", group: comment.anchor.group, line: comment.anchor.line, row: -1 },
+      row: null,
+    }
+  }
+
+  marks(t: Theme, ui: CommentsUi): LineMarks {
+    const { comments, writing } = this.review
+    const notes = new Map<number, Element[]>()
+
+    for (const comment of comments) {
+      const { place, row } = this.place(comment)
+
+      if (row === null || writing?.id === comment.id) continue
+
+      const list = notes.get(row) ?? []
+
+      list.push(commentCard(t, { comment, place }, false, ui))
+      notes.set(row, list)
+    }
+
+    return { marked: writing === null ? null : this.place(writing).row, notes }
   }
 
   press(index: number): void {
@@ -147,29 +138,21 @@ export class Commenting {
 
     if (shown === null) return
 
-    const comment =
-      this.keep().find((each) => this.place(each).row === index) ?? commentOn(shown.file, shown.lines, index)
+    const kept = this.controller.keep()
+    const existing = kept.find((each) => this.place(each).row === index)
 
-    if (comment !== null) this.write(comment)
+    if (existing !== undefined) {
+      this.controller.edit(existing.id)
+
+      return
+    }
+
+    const created = commentOn(shown.file, shown.lines, index)
+
+    if (created !== null) this.controller.write(created)
   }
 
-  write(comment: Comment): void {
-    if (this.review.writing?.before !== comment) this.put(startWriting(this.review, comment))
-
-    this.words.focus()
-  }
-
-  keep(): readonly Comment[] {
-    this.put(keepWriting(this.review))
-
-    return this.review.comments
-  }
-
-  cancel(): void {
-    this.put(cancelWriting(this.review))
-  }
-
-  went(key: string, comments: readonly Comment[]): void {
-    reviews.set(key, withoutSent(reviews.get(key) ?? NO_REVIEW, comments))
+  sent(key: string, went: readonly Comment[]): void {
+    this.controller.sent(key, went)
   }
 }

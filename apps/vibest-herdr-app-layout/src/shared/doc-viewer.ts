@@ -1,23 +1,40 @@
+import {
+  type Comment,
+  commentOnPassage,
+  commentPlaceInDocument,
+  commentsMessage,
+  docReviewKey,
+  documentAgent,
+  documentOwner,
+  unsentComments,
+} from "@vibest/state/comments"
 import { isImageFile, relativeFilePath } from "@vibest/state/file-meta"
 import { markdownDocument } from "@vibest/state/markdown"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
-import { Editor, type EditorState, h_flex, v_flex } from "gpui-base"
-import { type Context, div, type Element, image, type MouseButtonEvent } from "gpui-kit"
-import { appHome, checking, exec, openOverlay, readTextFile } from "herdr"
+import type { VibestIssue } from "@vibest/state/project-focus"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { VibestSession, VibestState } from "@vibest/state/vibest-model"
+import { Editor, type EditorState, h_flex, type TextViewSelection, v_flex } from "gpui-base"
+import { type AsyncContext, type Context, div, type Element, image, type MouseButtonEvent } from "gpui-kit"
+import { appHome, checking, exec, notify, openOverlay, readTextFile } from "herdr"
 
 import { backButton, listToggleButton, type PageEdge } from "./beside.ts"
+import { type CommentsUi, commentsView, hasComments } from "./comments-ui.ts"
 import { consumeFilesAction, openFileToolbarContextMenu } from "./context-menu.ts"
 import { button } from "./controls.ts"
 import { fileGlyph } from "./file-badge.ts"
-import { editorState, isMarkdown, type Loaded, markdownView } from "./file-editor.ts"
+import { editorState, isMarkdown, type Loaded, type MarkdownHighlight, markdownView } from "./file-editor.ts"
 import { iconButton } from "./icon-button.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
 import { PANE_TEXT_X, PANE_TEXT_Y } from "./metrics.ts"
 import { LATE_MS, untilTurned } from "./page-turn.ts"
 import { readPanel, updatePanel } from "./panel-tabs.ts"
+import { ReviewController } from "./review-controller.ts"
+import { showSession } from "./session-ui.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP_TIGHT, PANEL_INSET, TOOLBAR_HEIGHT } from "./tokens.ts"
+import { sendMessage } from "./vibest-source.ts"
 
 const emptyLoaded = (message = ""): Loaded => ({
   state: null,
@@ -33,6 +50,14 @@ export interface DocPage {
   readonly loaded: Loaded
 }
 
+export interface DocCommentContext {
+  readonly state: VibestState
+  readonly groups: readonly ProjectGroup[]
+  readonly currentGroup: ProjectGroup | null
+  readonly issues: readonly VibestIssue[]
+  readonly openSessionKey: string | null
+}
+
 export interface FollowDocOptions {
   readonly actionActive: boolean
   readonly onFocus: (focused: boolean) => void
@@ -43,23 +68,56 @@ export interface FollowDocOptions {
 export interface DocViewOptions {
   readonly empty?: () => Element
   readonly onPress?: (event: MouseButtonEvent, cx: Context) => boolean
+  readonly comments?: DocCommentContext
 }
 
 const NO_PAGE: DocPage = { key: "", file: null, loaded: emptyLoaded() }
 
+const environmentFor = (
+  state: VibestState,
+  groups: readonly ProjectGroup[],
+  currentGroup: ProjectGroup | null,
+  machine: string | null,
+): string | null => {
+  if (machine === null) return state.localEnvironmentId
+
+  const ordered = currentGroup ? [currentGroup, ...groups.filter((g) => g.key !== currentGroup.key)] : [...groups]
+
+  return ordered.flatMap((g) => g.members).find((member) => member.machine === machine)?.environmentId ?? null
+}
+
 export class DocViewer {
   private key = ""
+  private cx: AsyncContext | null = null
+  private reviews: ReviewController | null = null
   page: DocPage = NO_PAGE
   late = false
   mdSource = false
   softWrap = true
   editorFocused = false
+  commentFocused = false
+
+  init(cx: AsyncContext, onFocus: (focused: boolean) => void): void {
+    this.cx = cx
+    this.reviews?.release()
+    this.reviews = new ReviewController((on) => {
+      this.commentFocused = on
+      onFocus(on || this.editorFocused)
+    })
+  }
+
+  get focused(): boolean {
+    return this.editorFocused || this.commentFocused
+  }
 
   close(): void {
     this.page.loaded.state?.release()
+    this.reviews?.release()
+    this.reviews = null
     this.page = NO_PAGE
     this.key = ""
     this.editorFocused = false
+    this.commentFocused = false
   }
 
   private attachEditor(state: EditorState, onFocus: (focused: boolean) => void): EditorState {
@@ -70,7 +128,7 @@ export class DocViewer {
     })
     state.on("blur", (_e, blurred) => {
       this.editorFocused = false
-      onFocus(false)
+      onFocus(this.commentFocused)
       blurred.notify()
     })
 
@@ -137,6 +195,7 @@ export class DocViewer {
     if (key === this.key || checking()) return
 
     this.key = key
+    this.reviews?.show(file && isMarkdown(file.path) ? docReviewKey(file) : null)
     options.onOpen?.(file)
 
     if (file === null) {
@@ -183,6 +242,14 @@ export class DocViewer {
     cx.notify()
   }
 
+  ensurePreview(cx: Context): void {
+    if (!this.mdSource) return
+
+    this.mdSource = false
+    updatePanel({ mdSource: false })
+    cx.notify()
+  }
+
   toggleWrap(cx: Context): void {
     this.softWrap = !this.softWrap
     this.page.loaded.state?.set_soft_wrap(this.softWrap)
@@ -216,6 +283,126 @@ export class DocViewer {
       )
   }
 
+  private onMarkdownSelection(
+    file: PanelFile,
+    markdown: string,
+    selection: TextViewSelection | null,
+    cx: Context,
+  ): void {
+    if (!this.reviews || selection === null || !selection.range || selection.text.trim() === "") return
+
+    const { range } = selection
+    const current = this.reviews.review.writing
+
+    if (
+      current !== null &&
+      current.id === 0 &&
+      current.anchor.kind === "passage" &&
+      current.anchor.offset === range.start &&
+      current.anchor.marked === markdown.slice(range.start, range.end)
+    ) {
+      return
+    }
+
+    const comment = commentOnPassage(fileName(file.path), selection.text, range, markdown)
+
+    if (comment === null) return
+
+    this.reviews.show(docReviewKey(file))
+    this.reviews.write(comment, selection.text)
+    cx.notify()
+  }
+
+  private markdownHighlights(t: Theme, markdown: string): MarkdownHighlight[] {
+    if (!this.reviews) return []
+
+    const { comments, writing } = this.reviews.review
+    const base = (t.accent ?? t.ansi4).slice(0, 7)
+    const savedColor = `${base}24`
+    const activeColor = `${base}48`
+    const writingId = writing?.id ?? null
+    const highlights: MarkdownHighlight[] = []
+
+    for (const comment of comments) {
+      if (writingId === comment.id) continue
+
+      const place = commentPlaceInDocument(comment, markdown)
+
+      if (place !== null) highlights.push({ start: place.start, end: place.end, color: savedColor })
+    }
+
+    if (writing !== null) {
+      const place = commentPlaceInDocument(writing, markdown)
+
+      if (place !== null) highlights.push({ start: place.start, end: place.end, color: activeColor })
+    }
+
+    return highlights
+  }
+
+  private commentsUi(file: PanelFile, markdown: string, context: DocCommentContext): CommentsUi | null {
+    const reviews = this.reviews
+
+    if (reviews === null) return null
+
+    const reviewKey = docReviewKey(file)
+
+    reviews.show(reviewKey)
+    const envId = environmentFor(context.state, context.groups, context.currentGroup, file.on)
+    const owner = documentOwner(context.groups, context.currentGroup, file, envId)
+    const ownerGroup = owner?.group ?? context.currentGroup
+    const ownerProjectId = owner?.member?.project.project.projectId ?? null
+    const sessions = ownerGroup?.sessions ?? []
+
+    const ownerIssues =
+      ownerProjectId === null ? context.issues : context.issues.filter((issue) => issue.projectId === ownerProjectId)
+
+    const fallbackAgent = ownerGroup ? documentAgent(ownerGroup, ownerIssues, file, envId) : null
+
+    const sendTo = (agent: VibestSession, cx: Context): void => {
+      if (reviews.sending || this.cx === null) return
+
+      const went = unsentComments(reviews.review)
+
+      if (went.length === 0) return
+
+      const placed = went.map((comment) => ({ comment, place: commentPlaceInDocument(comment, markdown) }))
+      const message = commentsMessage({ kind: "document", path: file.path }, placed)
+
+      reviews.sending = true
+      this.cx.spawn(async (task) => {
+        try {
+          await sendMessage(agent.session, message)
+          reviews.sent(reviewKey, went)
+
+          if (ownerGroup) showSession(agent, ownerGroup)
+        } catch {
+          notify({ title: "Couldn't send the comments", level: "error" })
+        }
+
+        reviews.sending = false
+        task.notify()
+      })
+      cx.notify()
+    }
+
+    return reviews.ui({
+      state: context.state,
+      sessions,
+      fallbackAgent,
+      openSessionKey: context.openSessionKey,
+      placeOf: (comment: Comment) => commentPlaceInDocument(comment, markdown),
+      showEditorInBar: true,
+      onOpen: (_comment, cx) => this.ensurePreview(cx),
+      onEdit: (id, cx) => {
+        this.ensurePreview(cx)
+        reviews.edit(id)
+        cx.notify()
+      },
+      onSend: sendTo,
+    })
+  }
+
   private body(t: Theme, idPrefix: string, options?: DocViewOptions): Element {
     const { key, file, loaded } = this.page
 
@@ -242,7 +429,14 @@ export class DocViewer {
     }
 
     if (loaded.markdown !== null && !this.mdSource) {
-      return markdownView(`${idPrefix}-${key}`, loaded.markdown, t.foreground, terminalFontSize())
+      const md = loaded.markdown
+
+      return markdownView(`${idPrefix}-${key}`, md, t.foreground, terminalFontSize(), 16, {
+        highlights: this.markdownHighlights(t, md),
+        onSelectionChange: options?.comments
+          ? (selection, cx) => this.onMarkdownSelection(file, md, selection, cx)
+          : undefined,
+      })
     }
 
     if (loaded.state !== null) {
@@ -264,7 +458,30 @@ export class DocViewer {
   }
 
   view(t: Theme, idPrefix: string, options?: DocViewOptions): Element {
-    return untilTurned(this.body(t, idPrefix, options), this.late)
+    const { file, loaded } = this.page
+    const main = untilTurned(this.body(t, idPrefix, options), this.late)
+
+    const comments =
+      file !== null && loaded.markdown !== null && options?.comments
+        ? this.commentsUi(file, loaded.markdown, options.comments)
+        : null
+
+    if (comments === null || !hasComments(comments)) return main
+
+    return v_flex()
+      .size_full()
+      .min_h(0)
+      .child(div().flex_1().min_h(0).size_full().child(main))
+      .child(
+        div()
+          .flex_none()
+          .w_full()
+          .px(PANEL_INSET)
+          .py(INLINE_GAP_TIGHT)
+          .border_t(1)
+          .border_color(t.border)
+          .child(commentsView(t, comments)),
+      )
   }
 
   render(
@@ -273,6 +490,7 @@ export class DocViewer {
     edge: PageEdge | null,
     onFocus: (focused: boolean) => void,
     onPress?: (event: MouseButtonEvent, cx: Context) => boolean,
+    comments?: DocCommentContext,
   ): Element {
     const shown = this.page.file ?? file
     const { loaded } = this.page
@@ -342,7 +560,7 @@ export class DocViewer {
           .flex_1()
           .min_h(0)
           .size_full()
-          .child(this.view(t, "library-doc", { onPress })),
+          .child(this.view(t, "library-doc", { onPress, comments })),
       )
   }
 }

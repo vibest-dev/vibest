@@ -5,7 +5,7 @@ import { type Color, type Context, div, type Element, list } from "gpui-kit"
 import { button, readableLine } from "./controls.ts"
 import { monoFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "./tokens.ts"
+import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT } from "./tokens.ts"
 
 const LINE_HEIGHT = 20 / 14
 const DIGIT_WIDTH = 0.64
@@ -35,7 +35,7 @@ const wrappedLine = (row: DiffRow): Element =>
 
 export interface LineMarks {
   readonly marked: number | null
-  readonly notes: ReadonlyMap<number, readonly string[]>
+  readonly notes: ReadonlyMap<number, readonly Element[]>
 }
 
 export interface DiffLines extends LineMarks {
@@ -74,25 +74,8 @@ const diffRow = (t: Theme, row: DiffRow, numbers: number, marked = false): Eleme
     .child(wrappedLine(row))
 }
 
-const note = (t: Theme, text: string, inset: number): Element =>
-  div()
-    .ml(inset)
-    .mr(INLINE_GAP)
-    .my(INLINE_GAP_TIGHT)
-    .px(CONTROL_INSET_X)
-    .py(INLINE_GAP_TIGHT)
-    .rounded(RADIUS)
-    .border_1()
-    .border_color(t.border)
-    .bg(t.raised)
-    .child(
-      button("note", text)
-        .role("label")
-        .tab_stop(false)
-        .w_full()
-        .min_w(0)
-        .child(div().flex_1().min_w(0).whitespace_normal().child(text)),
-    )
+const noteWrap = (card: Element, inset: number): Element =>
+  div().ml(inset).mr(INLINE_GAP).my(INLINE_GAP_TIGHT).child(card)
 
 export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): Element => {
   const size = terminalFontSize()
@@ -104,11 +87,13 @@ export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): E
 
     if (row.before === undefined && row.after === undefined) return drawn
 
+    const cards = notes.get(index) ?? []
+
     return v_flex()
       .w_full()
       .cursor_pointer()
       .child(drawn.id("row").hover((s) => s.bg(t.hover)))
-      .children((notes.get(index) ?? []).map((text) => note(t, text, numbers * 2 + GUTTER_GAP * 2)))
+      .children(cards.map((card) => noteWrap(card, numbers * 2 + GUTTER_GAP * 2)))
   }
 
   const rows = list(id, diff.rows.length, String, (index) =>
