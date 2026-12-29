@@ -407,6 +407,13 @@ export default class PullRequests extends View {
 
     const { comments, lines } = this.pullComments(t, now, page, place, github, ref.repository, doc.path)
 
+    const width =
+      this.width === Infinity && this.pageWidth > 0
+        ? edge?.kind === "toggle" && edge.shown
+          ? this.pageWidth - listBounds(this.pageWidth, this.listWidth).size
+          : this.pageWidth
+        : this.width
+
     return pullView(t, {
       now,
       url: doc.path,
@@ -422,7 +429,7 @@ export default class PullRequests extends View {
       patch: page.patch ?? READING,
       lines,
       comments,
-      width: this.width,
+      width,
       edge,
       resize: (width, cx) => {
         const room = width / Number(settings().zoom ?? 1)

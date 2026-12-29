@@ -72,6 +72,7 @@ export interface PullUi {
 }
 
 const CARD_DELAY = 300
+const HEADER_START_MIN = 420
 
 const copy = (t: Theme, id: string, label: string, text: string, color = t.muted): Element =>
   button(id, controlName("Copy", label))
@@ -192,7 +193,7 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
   const dropped = DROPPED_FIRST.slice(
     0,
     countsDropped(
-      ui.width,
+      Math.max(0, ui.width - 2 * PANEL_INSET),
       wide,
       DROPPED_FIRST.map((section) => countWidth(section, detail)),
     ),
@@ -229,7 +230,6 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .overflow_x_scroll()
-    .on_size_change((size, cx) => ui.resize(size.width, cx))
     .children(SECTIONS.map(tab))
 }
 
@@ -354,7 +354,7 @@ const stepPart = (t: Theme, id: string, step: PullStep, primary: boolean): Eleme
     ? readable(id, step.label).text_color(t.muted)
     : actionPill(t, id, step.label, step.label, primary, !step.press, (cx) => step.press?.(cx))
 
-const stepLine = (t: Theme, ui: PullUi): Element =>
+const stepLine = (t: Theme, ui: PullUi, startButton: Element | null): Element =>
   v_flex()
     .flex_none()
     .px(CONTROL_INSET_X)
@@ -366,7 +366,8 @@ const stepLine = (t: Theme, ui: PullUi): Element =>
         .gap(INLINE_GAP)
         .items_center()
         .when(ui.step !== null, (el) => el.child(stepPart(t, "pull-next", ui.step!, true)))
-        .when(ui.follow !== null, (el) => el.child(stepPart(t, "pull-follow", ui.follow!, false))),
+        .when(ui.follow !== null, (el) => el.child(stepPart(t, "pull-follow", ui.follow!, false)))
+        .when(startButton !== null, (el) => el.child(startButton!)),
     )
     .when(ui.refused !== null, (el) =>
       el.child(
@@ -384,47 +385,62 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
   const { detail } = ui
   const state = detail?.state ?? ui.state
   const color = pullToneColor(t, state)
+  const startInHeader = Boolean(detail) && ui.width >= HEADER_START_MIN
+  const startInSteps = Boolean(detail) && !startInHeader
+  const startButton = actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)
 
   const header = h_flex()
     .flex_none()
-    .h(TOOLBAR_HEIGHT)
+    .w_full()
+    .min_h(TOOLBAR_HEIGHT)
     .pl(ui.edge?.kind === "back" ? 0 : CONTROL_INSET_X)
+    .flex_wrap()
+    .justify_between()
     .gap(INLINE_GAP)
     .items_center()
-    .when(ui.edge?.kind === "back", (el) =>
-      el.child(backButton(t, "pull-back", (cx) => ui.edge?.kind === "back" && ui.edge.onBack(cx))),
-    )
-    .child(tintedBadge(t, color, readable("pull-state", PULL_LABELS[state]), pullIcon(t, state, BADGE_ICON)))
-    .child(readable("pull-number", `#${ui.number}`).text_size(META).text_color(t.muted))
-    .child(div().flex_1())
-    .when(!!detail, (el) =>
-      el.child(actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)),
+    .child(
+      h_flex()
+        .flex_none()
+        .gap(INLINE_GAP)
+        .items_center()
+        .when(ui.edge?.kind === "back", (el) =>
+          el.child(backButton(t, "pull-back", (cx) => ui.edge?.kind === "back" && ui.edge.onBack(cx))),
+        )
+        .child(tintedBadge(t, color, readable("pull-state", PULL_LABELS[state]), pullIcon(t, state, BADGE_ICON)))
+        .child(readable("pull-number", `#${ui.number}`).text_size(META).text_color(t.muted)),
     )
     .child(
       h_flex()
         .flex_none()
-        .gap(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP)
         .items_center()
+        .when(startInHeader, (el) => el.child(startButton))
         .child(
-          iconButton(t, "pull-copy-link", "files", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
-            "Copy link",
-          ),
-        )
-        .child(
-          iconButton(t, "pull-open", "external-link", "Open on GitHub", (cx) => cx.open_url(ui.url)).tooltip(
-            "Open on GitHub",
-          ),
-        )
-        .child(iconButton(t, "pull-refresh", "refresh-cw", "Refresh", ui.refresh).tooltip("Refresh"))
-        .when(ui.edge?.kind === "toggle", (el) =>
-          el.child(
-            listToggleButton(
-              t,
-              "prs-toggle-list",
-              ui.edge?.kind === "toggle" && ui.edge.shown,
-              (cx) => ui.edge?.kind === "toggle" && ui.edge.onToggle(cx),
+          h_flex()
+            .flex_none()
+            .gap(INLINE_GAP_TIGHT)
+            .items_center()
+            .child(
+              iconButton(t, "pull-copy-link", "files", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
+                "Copy link",
+              ),
+            )
+            .child(
+              iconButton(t, "pull-open", "external-link", "Open on GitHub", (cx) => cx.open_url(ui.url)).tooltip(
+                "Open on GitHub",
+              ),
+            )
+            .child(iconButton(t, "pull-refresh", "refresh-cw", "Refresh", ui.refresh).tooltip("Refresh"))
+            .when(ui.edge?.kind === "toggle", (el) =>
+              el.child(
+                listToggleButton(
+                  t,
+                  "prs-toggle-list",
+                  ui.edge?.kind === "toggle" && ui.edge.shown,
+                  (cx) => ui.edge?.kind === "toggle" && ui.edge.onToggle(cx),
+                ),
+              ),
             ),
-          ),
         ),
     )
 
@@ -437,6 +453,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .gap(SECTION_GAP)
     .text_size(BODY)
     .text_color(t.foreground)
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
 
   if (!detail)
     return page.child(header).child(
@@ -461,7 +478,9 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .child(
       h_flex()
         .flex_none()
+        .w_full()
         .min_w(0)
+        .flex_wrap()
         .px(CONTROL_INSET_X - INLINE_GAP_TIGHT)
         .gap(INLINE_GAP_TIGHT)
         .items_center()
@@ -474,7 +493,9 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
 
   return page
     .child(head)
-    .when(ui.step !== null || ui.follow !== null, (el) => el.child(stepLine(t, ui)))
+    .when(ui.step !== null || ui.follow !== null || startInSteps, (el) =>
+      el.child(stepLine(t, ui, startInSteps ? startButton : null)),
+    )
     .when(!!ui.notice, (el) =>
       el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(BODY).text_color(t.muted)),
     )
