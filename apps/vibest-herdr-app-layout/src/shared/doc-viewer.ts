@@ -377,6 +377,17 @@ export class DocViewer {
     return true
   }
 
+  private focusCommentInput(cx: Context): void {
+    cx.spawn(async (task) => {
+      await task.sleep(0)
+
+      if (this.reviews?.review.writing !== null) {
+        this.reviews?.words.focus()
+        task.notify()
+      }
+    })
+  }
+
   private onEditorMouseUp(file: PanelFile, rawText: string, state: EditorState, cx: Context): void {
     if (!this.editorPressed && !this.editorFocused) return
 
@@ -384,7 +395,10 @@ export class DocViewer {
     cx.spawn(async (task) => {
       await task.sleep(0)
 
-      if (this.captureEditorSelection(file, rawText, state)) task.notify()
+      if (!this.captureEditorSelection(file, rawText, state)) return
+
+      task.notify()
+      this.focusCommentInput(task)
     })
   }
 
@@ -428,6 +442,7 @@ export class DocViewer {
     this.reviews.show(docReviewKey(file))
     this.reviews.write(comment, selection.text)
     cx.notify()
+    this.focusCommentInput(cx)
   }
 
   private markdownHighlights(t: Theme, markdown: string): MarkdownHighlight[] {
@@ -525,6 +540,7 @@ export class DocViewer {
 
         reviews.edit(id)
         cx.notify()
+        this.focusCommentInput(cx)
       },
       onSend: sendTo,
     })
