@@ -144,7 +144,7 @@ impl ChangesPage {
                 .or_else(|| comment.line_anchor().and_then(|line| line.group))
         };
         comments
-            .filter(|comment| comment.is_unsent() && comment.path() == file.path && group(comment) == Some(file.group))
+            .filter(|comment| comment.path() == file.path && comment.is_unsent() && group(comment) == Some(file.group))
             .count()
     }
 
