@@ -236,9 +236,9 @@ the same forms and answers as the page [Attention](#attention-and-automation). A
 full width, and a second click on its head folds it again. One item is open at a time; opening another folds the first while
 keeping what was written in it, and answering leaves the rest folded so nothing jumps under the pointer. What you wrote and
 did not send is there in both Overview and Attention. The same goes for an agent whose conversation stands beside Overview:
-answer it there, and what you wrote here is not lost. Opening a notification, clicking Overview's waiting count, or opening
-an item from elsewhere brings Overview up and scrolls Attention or that item to the top of the visible part. A panel saved
-with the old Attention tab comes back with Overview.
+answer it there, and what you wrote here is not lost. Opening the notice that somebody needs you, clicking Overview's waiting
+count, or opening an item from the peek of a session brings Overview up and scrolls Attention or that item to the top of the
+visible part. A panel saved with the old Attention tab comes back with Overview.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty

@@ -187,12 +187,17 @@ pub(crate) fn view(
     }
 }
 
-/// The words that the answer to this one was not sent. Only once they were on screen it can be let go.
+/// The words that the answer to this one was not sent. Only once they come into view can it be let go.
 pub(crate) fn tells_closed(words: El, ask: &AskKey) -> El {
     let key = ask.clone();
     words
         .key(format!("attention-closed-{}", ask.1))
-        .on_mount(move |app: &mut App, _: &mut Tx| app[&ATTENTION].told(&key))
+        .on_visible(move |app: &mut App, visible: bool, tx: &mut Tx| {
+            if visible {
+                app[&ATTENTION].told(&key);
+            }
+            tx.live_only();
+        })
 }
 
 /// Why the form could not be read, with a button that reads it again.
