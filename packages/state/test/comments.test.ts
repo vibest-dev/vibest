@@ -8,14 +8,17 @@ import {
   type Comment,
   commentAgentName,
   commentAgentOptions,
+  commentCopyText,
   commentCount,
   commentLocationLabel,
   commentOn,
   commentOnDiff,
   commentOnPassage,
+  commentOnTextLines,
   commentPlace,
   commentPlaceInDiff,
   commentPlaceInDocument,
+  commentPlaceInText,
   commentsMessage,
   diffVersion,
   diffVersions,
@@ -43,6 +46,8 @@ import {
   shortQuote,
   splitFilePatches,
   startWriting,
+  textLineOffsetsForRange,
+  textLineRangeForOffsets,
   toggleSeen,
   unsentComments,
   writeText,
@@ -495,4 +500,148 @@ it("knows a branch before and after an agent checks it out, and not by the folde
 
 it("counts the comments", () => {
   expect([commentCount(1), commentCount(3)]).toEqual(["1 comment", "3 comments"])
+})
+
+describe("text file line comments", () => {
+  const log = [
+    "09:41:10  info   starting build",
+    "09:41:10  info   reading pricing.json",
+    "09:41:11  info   rendering /",
+    "09:41:11  info   rendering /pricing",
+    '09:41:12  error  /pricing: price of "Team" is missing',
+    "09:41:12  error  1 page was left out",
+    "09:41:12  info   done",
+    "",
+  ].join("\n")
+
+  it("follows text lines, shifts on edits above, marks changed lines, and formats messages", () => {
+    const multi: Comment = {
+      ...commentOnTextLines("build.log", { start: 5, end: 6 }, log)!,
+      text: "Why did this not stop the build?",
+    }
+
+    const place = commentPlaceInText(multi, log, null)
+
+    expect(place).toEqual({ kind: "text-lines", start: 5, end: 6 })
+    expect(commentLocationLabel(multi, place, true)).toBe("build.log, lines 5-6")
+    expect(commentLocationLabel(multi, place, false)).toBe("lines 5-6")
+    expect(commentCopyText(multi)).toBe(
+      '09:41:12  error  /pricing: price of "Team" is missing\n09:41:12  error  1 page was left out',
+    )
+    expect(commentsMessage({ kind: "document", path: "/work/artifacts/build.log" }, [{ comment: multi, place }])).toBe(
+      [
+        "Please go through these comments on /work/artifacts/build.log.",
+        "",
+        "build.log, lines 5-6:",
+        '> 09:41:12  error  /pricing: price of "Team" is missing',
+        "> 09:41:12  error  1 page was left out",
+        "Why did this not stop the build?",
+        "",
+      ].join("\n"),
+    )
+
+    const single: Comment = {
+      ...commentOnTextLines("build.log", { start: 5, end: 5 }, log)!,
+      text: "Fail fast on missing prices.",
+    }
+
+    const onePlace = commentPlaceInText(single, log, null)
+
+    expect(onePlace).toEqual({ kind: "text-lines", start: 5, end: 5 })
+    expect(commentLocationLabel(single, onePlace, true)).toBe("build.log, line 5")
+    expect(commentLocationLabel(single, onePlace, false)).toBe("line 5")
+    expect(
+      commentsMessage({ kind: "document", path: "/work/artifacts/build.log" }, [{ comment: single, place: onePlace }]),
+    ).toBe(
+      [
+        "Please go through these comments on /work/artifacts/build.log.",
+        "",
+        "build.log, line 5:",
+        '> 09:41:12  error  /pricing: price of "Team" is missing',
+        "Fail fast on missing prices.",
+        "",
+      ].join("\n"),
+    )
+
+    const shifted = `09:41:09  info   cache warm\n${log}`
+
+    expect(commentPlaceInText(multi, shifted, null)).toEqual({ kind: "text-lines", start: 6, end: 7 })
+
+    const edited = log.replace("1 page was left out", "0 pages left out")
+
+    expect(commentPlaceInText(multi, edited, null)).toBeNull()
+    expect(commentLocationLabel(multi, null, true)).toBe("build.log, this passage has changed since")
+    expect(commentLocationLabel(multi, null, false)).toBe("this passage has changed since")
+    expect(
+      commentsMessage({ kind: "document", path: "/work/artifacts/build.log" }, [{ comment: multi, place: null }]),
+    ).toBe(
+      [
+        "Please go through these comments on /work/artifacts/build.log.",
+        "",
+        "build.log, this passage has changed since:",
+        '> 09:41:12  error  /pricing: price of "Team" is missing',
+        "> 09:41:12  error  1 page was left out",
+        "Why did this not stop the build?",
+        "",
+      ].join("\n"),
+    )
+  })
+
+  it("preserves indentation and blank lines verbatim in quotes", () => {
+    const code = "fn a() {\n    first();\n\n    second();\n}\n"
+    const comment: Comment = { ...commentOnTextLines("lib.rs", { start: 2, end: 4 }, code)!, text: "Combine these." }
+    const place = commentPlaceInText(comment, code, null)
+
+    expect(place).toEqual({ kind: "text-lines", start: 2, end: 4 })
+    expect(commentsMessage({ kind: "document", path: "/work/lib.rs" }, [{ comment, place }])).toBe(
+      [
+        "Please go through these comments on /work/lib.rs.",
+        "",
+        "lib.rs, lines 2-4:",
+        ">     first();",
+        ">",
+        ">     second();",
+        "Combine these.",
+        "",
+      ].join("\n"),
+    )
+  })
+
+  it("disambiguates repeated lines with surrounding context and keeps saturated runs anchored", () => {
+    const repeated = ["alpha", "dup", "dup", "dup", "beta", "dup", "dup", "dup", "gamma"].join("\n")
+    const second = commentOnTextLines("dup.log", { start: 6, end: 6 }, repeated)!
+
+    expect(commentPlaceInText(second, repeated, null)).toEqual({ kind: "text-lines", start: 6, end: 6 })
+    expect(commentPlaceInText(second, `header\n${repeated}`, null)).toEqual({ kind: "text-lines", start: 7, end: 7 })
+
+    const run = Array.from({ length: 100 }, () => "same").join("\n")
+    const middle = commentOnTextLines("same.log", { start: 50, end: 50 }, run)!
+
+    expect(commentPlaceInText(middle, run, null)).toEqual({ kind: "text-lines", start: 50, end: 50 })
+
+    const changedLine = run
+      .split("\n")
+      .map((line, i) => (i === 49 ? "different" : line))
+      .join("\n")
+
+    expect(commentPlaceInText(middle, changedLine, null)).toBeNull()
+  })
+
+  it("maps UTF-16 editor selection ranges to inclusive line numbers and back", () => {
+    const sample = "first\nsecond\nthird\nfourth\n"
+
+    expect(textLineRangeForOffsets(sample, { start: 6, end: 12 })).toEqual({ start: 2, end: 2 })
+    expect(textLineRangeForOffsets(sample, { start: 6, end: 13 })).toEqual({ start: 2, end: 2 })
+    expect(textLineRangeForOffsets(sample, { start: 6, end: 19 })).toEqual({ start: 2, end: 3 })
+    expect(textLineRangeForOffsets(sample, { start: 8, end: 15 })).toEqual({ start: 2, end: 3 })
+    expect(textLineRangeForOffsets(sample, { start: 5, end: 12 })).toEqual({ start: 2, end: 2 })
+    expect(textLineRangeForOffsets(sample, { start: 6, end: 6 })).toBeNull()
+    expect(textLineRangeForOffsets(sample, { start: 5, end: 6 })).toBeNull()
+
+    const crlf = "first\r\nsecond\r\nthird\r\n"
+
+    expect(textLineRangeForOffsets(crlf, { start: 7, end: 15 })).toEqual({ start: 2, end: 2 })
+    expect(textLineOffsetsForRange(crlf, { start: 2, end: 3 })).toEqual({ start: 7, end: 20 })
+    expect(textLineOffsetsForRange(sample, { start: 2, end: 3 })).toEqual({ start: 6, end: 18 })
+  })
 })
