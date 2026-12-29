@@ -78,6 +78,7 @@ import {
 import { startPlace, startPlaces } from "./start-places.ts"
 import { META } from "./text-size.ts"
 import { agentStatusColor, type Theme } from "./theme-colors.ts"
+import { DIALOG_WIDTH } from "./tokens.ts"
 import type { Payload } from "./vibest-api.ts"
 import { launch, linkIssue } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
@@ -242,7 +243,13 @@ export const chooseEnvironment = (environmentId: string): void => {
 }
 
 export const openHandoff = ({ environmentId, sessionId }: SessionRef): void => {
-  openOverlay({ mod: "vibest-handoff", kind: "dialog", width: 440, height: 420, props: { environmentId, sessionId } })
+  openOverlay({
+    mod: "vibest-handoff",
+    kind: "dialog",
+    width: DIALOG_WIDTH,
+    height: 420,
+    props: { environmentId, sessionId },
+  })
 }
 
 export const takeStartTask = (request: StartRequest): void => setStart({ ...request, task: undefined })

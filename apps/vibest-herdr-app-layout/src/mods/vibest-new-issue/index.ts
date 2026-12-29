@@ -5,7 +5,7 @@ import { closeOverlay, notify, props, setShared } from "herdr"
 import { actionPill } from "../../shared/card.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
+import { BUTTON_HEIGHT, CARD_RADIUS, DIALOG_PAD, INLINE_GAP } from "../../shared/tokens.ts"
 import { createIssue } from "../../shared/vibest-source.ts"
 import { SIGNAL } from "../../shared/view-state-slots.ts"
 
@@ -67,18 +67,18 @@ export default class NewIssue extends View {
 
     return v_flex()
       .size_full()
-      .p(PANEL_INSET)
-      .gap(INLINE_GAP)
+      .p(DIALOG_PAD)
+      .gap(16)
       .bg(t.background)
       .text_color(t.foreground)
       .child(div().font_semibold().text_size(TITLE).child("New issue"))
       .child(
         Input.new(this.title)
           .accessibility_label("Title")
-          .h(HEADING_HEIGHT)
+          .h(BUTTON_HEIGHT)
           .flex_none()
-          .px(CONTROL_INSET_X)
-          .rounded(RADIUS)
+          .px(12)
+          .rounded(CARD_RADIUS)
           .border(1)
           .border_color(t.input)
           .text_size(BODY),

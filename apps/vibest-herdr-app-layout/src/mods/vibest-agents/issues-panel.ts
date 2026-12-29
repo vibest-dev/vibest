@@ -38,6 +38,7 @@ import {
   CARD_ROW_HEIGHT,
   CARD_STACK_GAP,
   CONTROL_INSET_X,
+  DIALOG_SMALL_WIDTH,
   HEADING_HEIGHT,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
@@ -557,8 +558,8 @@ const newIssue = ({ issues: { projectId, environmentId } }: InspectorUi): void =
   openOverlay({
     mod: "vibest-new-issue",
     kind: "dialog",
-    width: 360,
-    height: 112,
+    width: DIALOG_SMALL_WIDTH,
+    height: 164,
     props: { projectId, environmentId },
   })
 }

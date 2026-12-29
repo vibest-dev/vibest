@@ -14,6 +14,7 @@ import { noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { DIALOG_PAD } from "../../shared/tokens.ts"
 import {
   handoffSession,
   harnessModels,
@@ -231,8 +232,8 @@ export default class Handoff extends View {
     return v_flex()
       .id("vibest-handoff")
       .size_full()
-      .p(16)
-      .gap(12)
+      .p(DIALOG_PAD)
+      .gap(16)
       .bg(t.background)
       .text_size(BODY)
       .text_color(t.foreground)

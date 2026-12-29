@@ -21,11 +21,15 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { appTile } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
 import { BODY, BODY_LINE, META, TITLE } from "../../shared/text-size.ts"
-import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, pressedColor, type Theme } from "../../shared/theme-colors.ts"
 import {
+  BUTTON_HEIGHT,
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
+  CARD_RADIUS,
   CONTROL_INSET_X,
+  DIALOG_PAD,
   HEADING_HEIGHT,
-  hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   RADIUS,
@@ -33,13 +37,11 @@ import {
   ROW_HEIGHT,
 } from "../../shared/tokens.ts"
 
-const DIALOG_PAD = 16
 const TREE_INDENT = 16
 const CHEVRON_BOX = 16
 const ROW_PAD_X = 8
 const TILE_SIZE = 16
-const INPUT_HEIGHT = 36
-const BUTTON_HEIGHT = 32
+const INPUT_HEIGHT = BUTTON_HEIGHT
 const HOST_MAX_W = 240
 const GO_MAX_W = 300
 const NOTE_PAD_L = ROW_PAD_X + CHEVRON_BOX + INLINE_GAP_TIGHT
@@ -111,16 +113,16 @@ const header = (t: Theme, ui: AddProjectViewUi): Element => {
                 : button(`chooser-host-${host.environmentId}`, label)
                     .selected(selected)
                     .cursor_pointer()
-                    .when(selected, (el) => el.bg(hoverFill(t)))
+                    .when(selected, (el) => el.bg(pressedColor(t)))
                     .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
                     .on_click((_e, cx) => ui.onSelectHost(host, cx))
 
               return base
-                .h(ROW_HEIGHT)
-                .px(CONTROL_INSET_X)
+                .h(BUTTON_SM_HEIGHT)
+                .px(BUTTON_SM_PAD_X)
                 .gap(INLINE_GAP_TIGHT)
                 .items_center()
-                .rounded(RADIUS)
+                .rounded(CARD_RADIUS)
                 .max_w(HOST_MAX_W)
                 .child(svg(machineIcon(host.iconMachine)).size(INLINE_ICON).flex_none().text_color(tone))
                 .child(oneLine(host.label).flex_initial().min_w(0).text_size(BODY).font_medium().text_color(tone))
@@ -175,8 +177,8 @@ const inputLine = (t: Theme, ui: AddProjectViewUi): Element => {
             .accessibility_label("Repository, path or Git URL")
             .w_full()
             .h(INPUT_HEIGHT)
-            .px(CONTROL_INSET_X)
-            .rounded(RADIUS)
+            .px(12)
+            .rounded(CARD_RADIUS)
             .border(1)
             .border_color(t.input)
             .text_size(BODY)
@@ -560,7 +562,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
     .px(12)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .max_w(GO_MAX_W)
     .when(go.solid, (el) => el.bg(t.solid).text_color(t.solid_foreground))
     .when(!go.solid, (el) => el.border(1).border_color(t.border).text_color(t.foreground))
@@ -588,7 +590,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
           .px(CONTROL_INSET_X)
           .gap(INLINE_GAP_TIGHT)
           .items_center()
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .text_size(BODY)
           .font_medium()
           .text_color(t.muted)
@@ -605,7 +607,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
         .h(BUTTON_HEIGHT)
         .px(12)
         .items_center()
-        .rounded(RADIUS)
+        .rounded(CARD_RADIUS)
         .text_size(BODY)
         .font_medium()
         .text_color(t.muted)
