@@ -37,12 +37,12 @@
       "dur": 0.25
     },
     {
-      "t": 2.1,
+      "t": 1.9,
       "type": "tap",
       "key": "story-markdown-code-3"
     },
     {
-      "t": 2.4,
+      "t": 2.05,
       "type": "tap",
       "key": "story-markdown-code-3-wrap"
     },
@@ -62,6 +62,18 @@
       "t": 3.8,
       "type": "tap",
       "key": "details-summary"
+    },
+    {
+      "t": 4.1,
+      "type": "resize",
+      "dw": -340,
+      "dh": 0,
+      "dur": 0.05
+    },
+    {
+      "t": 4.4,
+      "type": "move",
+      "key": "story-markdown-diff-0-frame"
     }
   ],
   "frames": {
@@ -78,13 +90,20 @@
     "2.8": [
       "any(.elements[]; .key == \"story-markdown-code-3\" and .help == \"Copied\")",
       "any(.elements[]; .key == \"story-markdown-code-3-wrap\" and .help == \"Unwrap lines\")",
+      "first(.elements[] | select(.key == \"story-markdown-code-3-wrap\") | .opacity) > 0.9",
+      "first(.elements[] | select(.key == \"story-markdown-code-3-wrap\") | .rect) as $wrap | first(.elements[] | select((.text // \"\") | contains(\"ui-markdown-*.png\")) | .rect) as $line | $line[0] + $line[2] <= $wrap[0] - 4",
       "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-3-frame/card\")) | .rect[3]) > 60",
       "all(.elements[]; ((.path // \"\") | endswith(\"story-markdown-code-3-frame/card/scroll-scroll-area/scroll-bar\")) | not)"
+    ],
+    "4.8": [
+      ".viewport[0] == 460 and .viewport[1] == 960",
+      "first(.elements[] | select(.key == \"story-markdown-diff-0\") | .opacity) > 0.9",
+      "first(.elements[] | select(.key == \"story-markdown-diff-0\") | .rect) as $btn | first(.elements[] | select((.text // \"\") == \"--- a/packages/desktop/crates/ui/src/prose.rs\") | .rect) as $line | $line[0] + $line[2] <= $btn[0] - 4 and $line[3] > 28"
     ]
   },
   "expect": [
     "any(.elements[]; .key == \"story-markdown-code-3-wrap\" and .help == \"Wrap lines\")",
-    "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-3-frame/card/scroll-scroll-area/scroll-bar\")) | .rect[2]) >= 740",
+    "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-3-frame/card/scroll-scroll-area/scroll-bar\")) | .rect[2]) >= 400",
     "any(.elements[]; (.text // \"\") | contains(\"Content inside a details block\"))"
   ]
 }

@@ -2,14 +2,13 @@
 //! has a button that copies it and, when it overflows, a button that wraps its lines. What is pressed is none of it:
 //! names of buttons, tabs, rows and headings stay as they are.
 
-use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::el::ElFlags;
 use rune::memo::{cached, digest, layout_with};
 use rune::{El, KeyEvent, Tx, col, row};
-use rune_kit::markdown::Dialect;
+use rune_kit::markdown::{Block, Dialect, parse_cached_with};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 
@@ -20,20 +19,55 @@ use crate::style::{
     BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, markdown_look, markdown_surface,
 };
 
-/// The room kept past the end of scrolling code so its last letter clears the copy button, or both the wrap and copy
+/// The room kept past the end of code so its first or scrolling line clears the copy button, or both the wrap and copy
 /// buttons when the block overflows.
 const CORNER: f32 = BUTTON_ICON_XS_SIZE + 2.0 * INLINE_GAP;
 const CORNER_TWO: f32 = 2.0 * BUTTON_ICON_XS_SIZE + INLINE_GAP_TIGHT + 2.0 * INLINE_GAP;
 
-/// Which `<details>` blocks the person opened or closed, keyed by document name and block index.
+/// Which `<details>` blocks the person opened or closed, grouped by document name.
 #[derive(Default)]
-pub(crate) struct Details(HashMap<(String, usize), bool>);
+pub(crate) struct Details(HashMap<String, Vec<(usize, bool)>>);
+
+impl Details {
+    fn get(&self, doc: &str) -> Vec<(usize, bool)> {
+        self.0.get(doc).cloned().unwrap_or_default()
+    }
+
+    fn set(&mut self, doc: &str, index: usize, next_open: bool) {
+        let states = self.0.entry(doc.to_owned()).or_default();
+        match states.binary_search_by_key(&index, |&(at, _)| at) {
+            Ok(pos) => states[pos].1 = next_open,
+            Err(pos) => states.insert(pos, (index, next_open)),
+        }
+    }
+}
 
 pub(crate) static DETAILS: Slot<Details> = Slot::new();
 
-/// Which code blocks the person toggled to soft-wrap, keyed by document name and block index.
+/// Which code blocks the person toggled to soft-wrap, grouped by document name.
 #[derive(Default)]
-pub(crate) struct Wrapped(HashSet<(String, usize)>);
+pub(crate) struct Wrapped(HashMap<String, Rc<[usize]>>);
+
+impl Wrapped {
+    fn get(&self, doc: &str) -> Option<Rc<[usize]>> {
+        self.0.get(doc).cloned()
+    }
+
+    fn toggle(&mut self, doc: &str, index: usize) {
+        let mut next: Vec<usize> = self.0.get(doc).map(|indices| indices.to_vec()).unwrap_or_default();
+        match next.binary_search(&index) {
+            Ok(pos) => {
+                next.remove(pos);
+            }
+            Err(pos) => next.insert(pos, index),
+        }
+        if next.is_empty() {
+            self.0.remove(doc);
+        } else {
+            self.0.insert(doc.to_owned(), Rc::from(next));
+        }
+    }
+}
 
 pub(crate) static WRAPPED: Slot<Wrapped> = Slot::new();
 
@@ -89,49 +123,58 @@ pub fn copy_selected(_: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     copies
 }
 
-/// The Markdown dialect shared by every view that draws or searches Markdown. `hard_breaks` stays off so ordinary
-/// single line breaks follow CommonMark.
+/// The Markdown dialect shared by documents (Files, Library, pull requests, notes, Attention, workflow). `html_as_text`
+/// stays off so raw HTML blocks and comments stay invisible as on GitHub, and `hard_breaks` stays off.
 pub fn markdown_dialect() -> Dialect {
     Dialect::new()
         .alerts(true)
         .footnotes(true)
         .html_breaks(true)
-        .html_as_text(true)
         .autolink_code(true)
         .details(true)
 }
 
-/// Markdown as it stands everywhere. `name` is its key, and its blocks of code go by it.
+/// Markdown for documents. `name` is its unique key, and its code, diff and details controls go by it.
 pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
+    markdown_with(app, name, words, markdown_dialect(), false, k)
+}
+
+/// Markdown for conversations, where agents write `<column>` and similar placeholders as words (`html_as_text(true)`).
+pub fn chat_markdown(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> Markdown {
+    markdown_with(app, name, words, markdown_dialect().html_as_text(true), is_live, k)
+}
+
+fn markdown_with(app: &App, name: &str, words: &str, dialect: Dialect, is_live: bool, k: &Kit) -> Markdown {
     let copied = last_copied(app).filter(|copied| copied.strip_prefix(name).is_some_and(|rest| rest.starts_with('-')));
+    let has_fence = words.contains("```") || words.contains("~~~");
     let mut style = markdown_look(k);
-    let needs_width = words.contains('|') || words.contains("```") || words.contains("~~~");
-    if needs_width && let Some(width) = layout_with(name, width_of).filter(|&width| width > 0.0) {
+    if (has_fence || words.contains('|'))
+        && let Some(width) = layout_with(name, width_of).filter(|&width| width > 0.0)
+    {
         style = style.text_width(width);
     }
-    let wrapped = wrapped_for(app, name);
-    let drawn = match blank_html_comments(words) {
-        Cow::Borrowed(text) => Markdown::new(text),
-        Cow::Owned(text) => Markdown::new(text),
-    };
-    let drawn = drawn
+    let wrapped = app[&WRAPPED].get(name);
+    let drawn = Markdown::new(words)
         .key(name)
         .style(style)
-        .dialect(markdown_dialect())
+        .dialect(dialect)
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
         .link_help(|url| Some(url.to_owned()))
         .link_help_key(())
-        .code_wrap_key(wrapped.clone())
-        .code_wrap(move |index, _| wrapped.binary_search(&index).is_ok())
+        .code_wrap_key(wrapped.as_deref())
         .code_frame_key((copied.clone(), k.dark, name));
+    let drawn = match wrapped {
+        Some(indices) => drawn.code_wrap(move |index, _| indices.binary_search(&index).is_ok()),
+        None => drawn,
+    };
     // Attach the interactive `<details>` handler only when the document has one, so documents without `<details>` keep
     // whole-document memoization in Rune.
-    let drawn = match has_details(words) {
+    let drawn = match words.contains('<') && contains_ascii_ignore_case(words, b"<details") {
         true => {
-            let overrides = details_for(app, name);
+            let overrides = app[&DETAILS].get(name);
             let doc = name.to_string();
             drawn.details(
                 move |index, open_attr| {
@@ -139,9 +182,7 @@ pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
                         .binary_search_by_key(&index, |&(at, _)| at)
                         .map_or(open_attr, |pos| overrides[pos].1)
                 },
-                move |app: &mut App, index, next_open, _| {
-                    app[&DETAILS].0.insert((doc.clone(), index), next_open);
-                },
+                move |app: &mut App, index, next_open, _| app[&DETAILS].set(&doc, index, next_open),
             )
         }
         false => drawn,
@@ -149,215 +190,68 @@ pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
     let (code, doc, last, kit) = (format!("{name}-code"), name.to_string(), copied.clone(), k.clone());
     let drawn = drawn.code_frame(move |mut card, block| {
         let show_wrap = !block.open && (block.wrapped || block.overflows());
-        if !block.wrapped {
-            clear_corner(&mut card, if show_wrap { CORNER_TWO } else { CORNER });
-        }
+        // Reserve room in both scrolled and wrapped modes so line 1 never sits under the corner buttons.
+        clear_corner(&mut card, if show_wrap { CORNER_TWO } else { CORNER });
         let key = format!("{code}-{}", block.index);
         let wrap = show_wrap.then(|| wrap_button(&doc, &key, block.index, block.wrapped, &kit));
         with_copy(card, &key, last.as_deref(), block.source, wrap, &kit)
     });
     // Rune keeps the words as they were drawn only without this frame.
-    if !has_patch(words) {
+    if !has_fence || !has_diff(words, dialect, is_live) {
         return drawn;
     }
     let (diff, kit) = (format!("{name}-diff"), k.clone());
-    drawn.diff_frame(move |card, block| {
+    drawn.diff_frame(move |mut card, block| {
+        clear_diff_corner(&mut card);
         let name = format!("{diff}-{}", block.index);
         with_copy(card, &name, copied.as_deref(), block.source, None, &kit)
     })
 }
 
-fn wrapped_for(app: &App, name: &str) -> Rc<[usize]> {
-    let mut indices: Vec<usize> = app[&WRAPPED]
-        .0
-        .iter()
-        .filter(|(doc, _)| doc == name)
-        .map(|&(_, index)| index)
-        .collect();
-    indices.sort_unstable();
-    Rc::from(indices)
-}
-
-fn details_for(app: &App, name: &str) -> Vec<(usize, bool)> {
-    let mut states: Vec<(usize, bool)> = app[&DETAILS]
-        .0
-        .iter()
-        .filter(|((doc, _), _)| doc == name)
-        .map(|(&(_, index), &open)| (index, open))
-        .collect();
-    states.sort_unstable_by_key(|&(index, _)| index);
-    states
-}
-
-/// Whether `words` contains a `<details` tag in any ASCII case.
-fn has_details(words: &str) -> bool {
-    const NEEDLE: &[u8] = b"<details";
+fn contains_ascii_ignore_case(words: &str, needle: &[u8]) -> bool {
     words
         .as_bytes()
-        .windows(NEEDLE.len())
-        .any(|window| window.eq_ignore_ascii_case(NEEDLE))
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle))
 }
 
-/// Parses a line's CommonMark code fence opening or closing marker after optional blockquote (`>`) prefixes and list
-/// indentation.
-fn fence_marker(mut line: &str) -> Option<(u8, usize, &str)> {
-    loop {
-        let trimmed = line.trim_start_matches([' ', '\t']);
-        if let Some(rest) = trimmed.strip_prefix('>') {
-            line = rest;
-        } else if let Some(rest) = trimmed
-            .strip_prefix("- ")
-            .or_else(|| trimmed.strip_prefix("* "))
-            .or_else(|| trimmed.strip_prefix("+ "))
-        {
-            line = rest;
-        } else {
-            line = trimmed;
-            break;
-        }
+/// Whether `words` contains a real `diff`/`patch` fence, using Rune's shared parse cache on settled documents so no
+/// custom fence scanner is needed and live streaming never runs a settled parse per letter.
+fn has_diff(words: &str, dialect: Dialect, is_live: bool) -> bool {
+    if !contains_ascii_ignore_case(words, b"diff") && !contains_ascii_ignore_case(words, b"patch") {
+        return false;
     }
-    let bytes = line.as_bytes();
-    let first = *bytes.first()?;
-    if first != b'`' && first != b'~' {
-        return None;
+    if is_live {
+        return true;
     }
-    let len = bytes.iter().take_while(|&&byte| byte == first).count();
-    (len >= 3).then(|| (first, len, &line[len..]))
+    blocks_have_diff(&parse_cached_with(words, dialect))
 }
 
-/// Whether a block of code is a diff, which has a frame of its own.
-fn has_patch(words: &str) -> bool {
-    let mut open: Option<(u8, usize)> = None;
-    for line in words.lines() {
-        let Some((ch, len, rest)) = fence_marker(line) else {
-            continue;
-        };
-        match open {
-            Some((open_ch, open_len)) => {
-                if ch == open_ch && len >= open_len && rest.trim_matches([' ', '\t', '\r']).is_empty() {
-                    open = None;
-                }
-            }
-            None => {
-                // Backtick info strings may not contain backticks (CommonMark §4.5).
-                if ch == b'`' && rest.contains('`') {
-                    continue;
-                }
-                let lang = rest
-                    .trim_start_matches([' ', '\t'])
-                    .split([' ', '\t', '\r'])
-                    .next()
-                    .unwrap_or("");
-                if lang.eq_ignore_ascii_case("diff") || lang.eq_ignore_ascii_case("patch") {
-                    return true;
-                }
-                open = Some((ch, len));
-            }
-        }
-    }
-    false
-}
-
-fn find_closing_backticks(bytes: &[u8], mut pos: usize, ticks: usize) -> Option<usize> {
-    while pos < bytes.len() {
-        if bytes[pos] == b'`' {
-            let run = bytes[pos..].iter().take_while(|&&byte| byte == b'`').count();
-            if run == ticks {
-                return Some(pos + run);
-            }
-            pos += run;
-        } else {
-            pos += 1;
-        }
-    }
-    None
-}
-
-/// Blanks HTML comments (`<!-- ... -->`) outside code fences and inline code spans with ASCII spaces while keeping `\r`,
-/// `\n` and exact byte length. Rune's `html_as_text(true)` draws comments literally; blanking in place hides them without
-/// shifting source byte offsets used by highlights and transforms.
-fn blank_html_comments(words: &str) -> Cow<'_, str> {
-    if !words.contains("<!--") {
-        return Cow::Borrowed(words);
-    }
-    let bytes = words.as_bytes();
-    let mut out: Option<Vec<u8>> = None;
-    let mut fence: Option<(u8, usize)> = None;
-    let mut i = 0;
-    let mut at_line_start = true;
-    while i < bytes.len() {
-        if at_line_start {
-            let line_end = bytes[i..]
-                .iter()
-                .position(|&byte| byte == b'\n')
-                .map_or(bytes.len(), |n| i + n);
-            let line = &words[i..line_end];
-            if let Some((ch, len, rest)) = fence_marker(line) {
-                match fence {
-                    Some((open_ch, open_len)) => {
-                        if ch == open_ch && len >= open_len && rest.trim_matches([' ', '\t', '\r']).is_empty() {
-                            fence = None;
-                        }
-                        i = (line_end + 1).min(bytes.len());
-                        continue;
-                    }
-                    None if ch == b'~' || !rest.contains('`') => {
-                        fence = Some((ch, len));
-                        i = (line_end + 1).min(bytes.len());
-                        continue;
-                    }
-                    None => {}
-                }
-            }
-            if fence.is_some() {
-                i = (line_end + 1).min(bytes.len());
-                continue;
-            }
-            at_line_start = false;
-        }
-        if bytes[i] == b'\n' {
-            at_line_start = true;
-            i += 1;
-            continue;
-        }
-        if bytes[i] == b'`' {
-            let ticks = bytes[i..].iter().take_while(|&&byte| byte == b'`').count();
-            if let Some(close) = find_closing_backticks(bytes, i + ticks, ticks) {
-                i = close;
-                continue;
-            }
-            i += ticks;
-            continue;
-        }
-        if bytes[i..].starts_with(b"<!--")
-            && !(i > 0 && bytes[i - 1] == b'\\')
-            && let Some(rel) = words[i + 4..].find("-->")
-        {
-            let end = i + 4 + rel + 3;
-            let buf = out.get_or_insert_with(|| bytes.to_vec());
-            for byte in &mut buf[i..end] {
-                if *byte != b'\n' && *byte != b'\r' {
-                    *byte = b' ';
-                }
-            }
-            at_line_start = false;
-            i = end;
-            continue;
-        }
-        i += 1;
-    }
-    match out {
-        Some(buf) => Cow::Owned(String::from_utf8(buf).unwrap_or_else(|_| words.to_owned())),
-        None => Cow::Borrowed(words),
-    }
+fn blocks_have_diff(blocks: &[Block]) -> bool {
+    blocks.iter().any(|block| match block {
+        Block::Diff(_) => true,
+        Block::Quote(inner) => blocks_have_diff(inner),
+        Block::List { items, .. } => items.iter().any(|item| blocks_have_diff(item)),
+        _ => false,
+    })
 }
 
 fn width_of(rect: [f32; 4]) -> f32 {
     rect[2].floor()
 }
 
-/// Leaves room at the end of a scrolling code block so its last letter can scroll clear of its corner buttons, without
-/// narrowing the card or its scroll bar. A block whose lines fit clear of the buttons does not scroll.
+/// Leaves room at the end of a diff block's first line so it wraps clear of the copy button in a narrow pane while
+/// keeping added/removed row fills edge to edge across the card.
+fn clear_diff_corner(card: &mut El) {
+    card.expand_memo();
+    if let Some(first) = card.children.first_mut() {
+        first.expand_memo();
+        first.set_pr(CORNER);
+    }
+}
+
+/// Leaves room at the end of a code block's content box so its text clears the corner buttons whether scrolling or
+/// wrapped, without narrowing the card or its scroll bar. A block whose lines fit clear of the buttons does not scroll.
 fn clear_corner(part: &mut El, room: f32) {
     if part.key_ref() == Some("scroll-bar") {
         return;
@@ -378,12 +272,7 @@ fn wrap_button(doc: &str, code_key: &str, index: usize, wrapped: bool, k: &Kit) 
     let label = if wrapped { "Unwrap lines" } else { "Wrap lines" };
     let doc = doc.to_string();
     icon_button(&icons::WRAP_TEXT, label, wrapped)
-        .on_press(move |app: &mut App, _: &mut Tx| {
-            let key = (doc.clone(), index);
-            if !app[&WRAPPED].0.remove(&key) {
-                app[&WRAPPED].0.insert(key);
-            }
-        })
+        .on_press(move |app: &mut App, _: &mut Tx| app[&WRAPPED].toggle(&doc, index))
         .build(k)
         .key(format!("{code_key}-wrap"))
 }
@@ -421,15 +310,16 @@ mod tests {
     }
 
     #[test]
-    fn only_a_block_that_is_a_diff_is_one() {
+    fn only_a_real_diff_block_gets_diff_frame() {
+        let dialect = markdown_dialect();
         for words in [
             "```diff\n-a\n```",
             "- one\n  ~~~~ Patch\n  +b\n  ~~~~",
             "```sh\nls\n```\n\n```DIFF\n+a\n```",
             "> ```patch\n> +line\n> ```",
-            "- ```diff\n  -old\n  +new\n  ```",
+            "1. ```diff\n   -old\n   +new\n   ```",
         ] {
-            assert!(has_patch(words), "{words}");
+            assert!(has_diff(words, dialect, false), "{words}");
         }
         for words in [
             "A different diff, to dispatch a patch.",
@@ -438,44 +328,44 @@ mod tests {
             "````md\n```diff\n-a\n```\n````",
             "```diff-stat\n1 file changed\n```",
         ] {
-            assert!(!has_patch(words), "{words}");
+            assert!(!has_diff(words, dialect, false), "{words}");
         }
     }
 
     #[test]
-    fn html_comments_are_blanked_outside_code_without_shifting_offsets() {
-        let plain = "No comments here <kbd>Shift</kbd>.";
-        assert!(matches!(blank_html_comments(plain), Cow::Borrowed(_)));
+    fn documents_hide_raw_html_while_chat_draws_it_as_text() {
+        let src = "<!-- secret -->\n\nReplace <column> with **width**.";
+        let doc = parse_cached_with(src, markdown_dialect());
+        assert_eq!(doc.len(), 1);
+        let Block::Para(doc_para) = &doc[0] else {
+            panic!("expected paragraph");
+        };
+        assert_eq!(doc_para.text, "Replace  with width.");
 
-        let block = "Before\n\n<!-- hidden 中文 comment -->\n\nAfter";
-        let shown = blank_html_comments(block);
-        assert_eq!(shown.len(), block.len());
-        assert!(!shown.contains("hidden"));
-        assert!(!shown.contains("<!--"));
-        assert_eq!(shown.find("After"), block.find("After"));
-
-        let multiline = "Top\n<!--\nline one\nline two\n-->\nBottom";
-        let shown = blank_html_comments(multiline);
-        assert_eq!(shown.len(), multiline.len());
-        assert_eq!(shown.lines().count(), multiline.lines().count());
-        assert_eq!(shown.find("Bottom"), multiline.find("Bottom"));
-
-        let in_code = "Inline `<!-- keep -->` and fence:\n```html\n<!-- keep too -->\n```\n<!-- drop -->";
-        let shown = blank_html_comments(in_code);
-        assert_eq!(shown.len(), in_code.len());
-        assert!(shown.contains("`<!-- keep -->`"));
-        assert!(shown.contains("<!-- keep too -->"));
-        assert!(!shown.contains("drop"));
-
-        let only_code = "```html\n<!-- stay -->\n```";
-        assert!(matches!(blank_html_comments(only_code), Cow::Borrowed(_)));
+        let chat = parse_cached_with(src, markdown_dialect().html_as_text(true));
+        let has_placeholder = chat
+            .iter()
+            .any(|block| matches!(block, Block::Para(para) if para.text.contains("<column>")));
+        assert!(has_placeholder);
     }
 
     #[test]
-    fn details_tag_detection_ignores_ascii_case() {
-        assert!(has_details("<details><summary>Open</summary></details>"));
-        assert!(has_details("<DETAILS open>\nBody\n</DETAILS>"));
-        assert!(!has_details("Ordinary details without a tag."));
+    fn wrap_and_details_state_stay_isolated_per_document() {
+        let mut wrapped = Wrapped::default();
+        wrapped.toggle("chat-text-pane-a-live-1", 2);
+        wrapped.toggle("chat-text-pane-a-live-1", 0);
+        assert_eq!(wrapped.get("chat-text-pane-a-live-1").as_deref(), Some(&[0, 2][..]));
+        assert_eq!(wrapped.get("chat-text-pane-b-live-1"), None);
+        wrapped.toggle("chat-text-pane-a-live-1", 0);
+        wrapped.toggle("chat-text-pane-a-live-1", 2);
+        assert_eq!(wrapped.get("chat-text-pane-a-live-1"), None);
+
+        let mut details = Details::default();
+        details.set("chat-text-pane-a-plan-1", 0, true);
+        assert_eq!(details.get("chat-text-pane-a-plan-1"), [(0, true)]);
+        assert!(details.get("chat-text-pane-b-plan-1").is_empty());
+        details.set("chat-text-pane-a-plan-1", 0, false);
+        assert_eq!(details.get("chat-text-pane-a-plan-1"), [(0, false)]);
     }
 
     #[test]

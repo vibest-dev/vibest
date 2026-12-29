@@ -4,6 +4,7 @@
 use rune::{Color, TextStyle};
 use rune_kit::{Kit, ListMarker, MarkdownStyle, ScrollBarStyle, TableShrink};
 
+use crate::theme::Palette;
 pub use crate::tokens::*;
 
 /// Inside a pane. Its frame is separate.
@@ -23,10 +24,10 @@ pub const TEXT_SM_SEMIBOLD: TextStyle = TextStyle {
     ..TEXT_SM
 };
 
-/// The ground behind code blocks and table headers. In the light theme `layer_01` is pure white like the page, so use
-/// the pane's quiet grey (`bg_deep` = `canvas`) instead.
+/// The ground behind code blocks and table headers, matching `canvas` in DESIGN.md (`#fafafa` in light, `#111111` in
+/// dark).
 pub fn markdown_surface(k: &Kit) -> Color {
-    if k.dark { k.c.layer_01 } else { k.c.bg_deep }
+    k.ext::<Palette>().canvas
 }
 
 /// How Markdown looks, wherever it stands. What is bold in it is as bold as a heading: Rune's own goes to 670, which is

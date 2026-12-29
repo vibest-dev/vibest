@@ -288,7 +288,7 @@ impl Page<'_> {
     }
 
     fn words(&self, key: &str, words: &str) -> El {
-        if !words.contains(['\n', '|', '`', '*', '[']) {
+        if !words.contains(['\n', '|', '`', '*', '[', '<']) {
             return text(words)
                 .font(TEXT_SM)
                 .color(self.p.foreground)

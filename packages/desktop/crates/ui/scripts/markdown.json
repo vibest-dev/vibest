@@ -87,12 +87,12 @@
       "any(.elements[]; (.text // \"\") == \"Horizontal scroll\\nfor wide blocks\")",
       "any(.elements[]; (.text // \"\") == \"Note\") and all(.elements[]; ((.text // \"\") | contains(\"[!NOTE]\")) | not)",
       "all(.elements[]; ((.text // \"\") | contains(\"HTML comment that should never show\")) | not)",
-      "any(.elements[]; ((.text // \"\") | contains(\"<kbd>Shift</kbd>\")) and ((.text // \"\") | contains(\"<column>\")) and ((.text // \"\") | contains(\"<span>raw span text</span>\")))",
-      "any(.elements[]; ((.text // \"\") | contains(\"Raw HTML block paragraph\")))",
+      "any(.elements[]; ((.text // \"\") | contains(\"press Shift + Wheel\")) and ((.text // \"\") | contains(\"raw span text\")))",
+      "all(.elements[]; ((.text // \"\") | contains(\"Raw HTML block paragraph\")) | not)",
       "any(.elements[]; .key == \"details-summary\" and .role == \"button\") and all(.elements[]; ((.text // \"\") | contains(\"Content inside a details block\")) | not)",
       "any(.elements[]; ((.text // \"\") | contains(\"Footnotes verify reference linking\")))",
       "any(.accessibility | recurse(.children[]?); .role == \"link\" and .url == \"https://vibest.sh/docs\")",
-      "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-0-frame/card\")) | .fill) != \"#ffffffff\""
+      "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-0-frame/card\")) | .fill) as $fill | $fill == \"#fafafaff\" or $fill == \"#111111ff\""
     ],
     "1.2": [
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select((.text // \"\") == \"文档阅读\") | .rect) as $first | first(.elements[] | select((.text // \"\") | contains(\"prose::markdown(app, name, words, k)\")) | .rect) as $last | $last[0] >= $vp[0] - 1 and $last[0] + $last[2] <= $vp[0] + $vp[2] + 1 and $first[0] < $vp[0]",
