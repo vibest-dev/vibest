@@ -1,0 +1,16 @@
+{
+  "ref": "83bb621445d31cf7e3fc6cfe74f1ec8ba6fb0dcc",
+  "pages": [
+    "automation",
+    "connect",
+    "settings"
+  ],
+  "devices": [
+    "iphone-large",
+    "android-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {}
+}
