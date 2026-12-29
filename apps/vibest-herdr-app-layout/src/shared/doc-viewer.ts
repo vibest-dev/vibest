@@ -14,7 +14,7 @@ import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestSession, VibestState } from "@vibest/state/vibest-model"
-import { Editor, type EditorState, h_flex, type TextViewSelection, v_flex } from "gpui-base"
+import { Editor, type EditorState, h_flex, TextareaState, type TextViewSelection, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, image, type MouseButtonEvent } from "gpui-kit"
 import { appHome, checking, exec, notify, openOverlay, readTextFile } from "herdr"
 
@@ -100,7 +100,7 @@ export class DocViewer {
   init(cx: AsyncContext, onFocus: (focused: boolean) => void): void {
     this.cx = cx
     this.reviews?.release()
-    this.reviews = new ReviewController((on) => {
+    this.reviews = new ReviewController(TextareaState.new({ placeholder: "What is wrong here?", rows: 2 }), (on) => {
       this.commentFocused = on
       onFocus(on || this.editorFocused)
     })

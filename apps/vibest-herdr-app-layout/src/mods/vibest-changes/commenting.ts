@@ -9,12 +9,9 @@ import {
   type Seen,
 } from "@vibest/state/comments"
 import type { TextareaState } from "gpui-base"
-import type { Element } from "gpui-kit"
 
-import { commentCard, type CommentsUi } from "../../shared/comments-ui.ts"
-import type { LineMarks } from "../../shared/diff-view.ts"
+import type { PlacedComment } from "../../shared/comments-ui.ts"
 import { ReviewController } from "../../shared/review-controller.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
 
 const reviews = new Map<string, Review>()
 
@@ -30,13 +27,18 @@ interface Placed {
   readonly row: number | null
 }
 
+export interface CommentLineMarks {
+  readonly marked: number | null
+  readonly notes: ReadonlyMap<number, readonly PlacedComment[]>
+}
+
 export class Commenting {
   readonly controller: ReviewController
   private shown: ShownFile | null = null
   private readonly places = new Map<string, Placed>()
 
-  constructor(typing: (on: boolean) => void, words?: TextareaState) {
-    this.controller = new ReviewController(typing, reviews, words)
+  constructor(words: TextareaState, typing: (on: boolean) => void) {
+    this.controller = new ReviewController(words, typing, reviews)
   }
 
   get review(): Review {
@@ -128,9 +130,9 @@ export class Commenting {
     }
   }
 
-  marks(t: Theme, ui: CommentsUi): LineMarks {
+  marks(): CommentLineMarks {
     const { comments, writing } = this.review
-    const notes = new Map<number, Element[]>()
+    const notes = new Map<number, PlacedComment[]>()
 
     for (const comment of comments) {
       const { place, row } = this.place(comment)
@@ -139,7 +141,7 @@ export class Commenting {
 
       const list = notes.get(row) ?? []
 
-      list.push(commentCard(t, { comment, place }, false, ui))
+      list.push({ comment, place })
       notes.set(row, list)
     }
 

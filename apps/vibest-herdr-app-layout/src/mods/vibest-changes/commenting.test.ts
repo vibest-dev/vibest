@@ -23,7 +23,7 @@ const textarea = () => {
 
 it("does not say copied when a line with a comment is opened again", () => {
   const words = textarea()
-  const commenting = new Commenting(() => {}, words as never)
+  const commenting = new Commenting(words as never, () => {})
 
   commenting.show("main")
   commenting.look({ file: { group: "unstaged", path: "a.txt" }, lines: ["@@ -0,0 +1 @@", "+pear"] })

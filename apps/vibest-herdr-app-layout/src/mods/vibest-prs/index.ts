@@ -28,7 +28,7 @@ import {
 } from "@vibest/state/pulls"
 import { pullTask } from "@vibest/state/start"
 import { environmentDown, sessionKey, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
-import { InputState, v_flex } from "gpui-base"
+import { InputState, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type MouseButtonEvent, type Task, View } from "gpui-kit"
 import { checking, exec, nextCommand, notify, openOverlay, panes, settings } from "herdr"
 
@@ -177,7 +177,7 @@ export default class PullRequests extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
-    this.reviews = new ReviewController((on) => {
+    this.reviews = new ReviewController(TextareaState.new({ placeholder: "What is wrong here?", rows: 2 }), (on) => {
       this.commentFocused = on
       setPanelFocus("prs", on || this.searchFocused)
     })

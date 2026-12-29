@@ -22,7 +22,7 @@ import {
   writeText,
 } from "@vibest/state/comments"
 import { sessionKey, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
-import { TextareaState } from "gpui-base"
+import type { TextareaState } from "gpui-base"
 import type { Context } from "gpui-kit"
 
 import type { CommentsUi } from "./comments-ui.ts"
@@ -52,9 +52,9 @@ export class ReviewController {
   private copyOverride: string | null = null
   private activeKey: string | null = null
 
-  constructor(typing: (on: boolean) => void, store: Map<string, Review> = new Map(), words?: TextareaState) {
+  constructor(words: TextareaState, typing: (on: boolean) => void, store: Map<string, Review> = new Map()) {
     this.store = store
-    this.words = words ?? TextareaState.new({ placeholder: "What is wrong here?", rows: 2 })
+    this.words = words
     this.words.set_auto_grow(2, WORDS_ROWS)
     this.words.on("change", (_e, changed) => {
       if (this.activeKey !== null) this.store.set(this.activeKey, writeText(this.review, this.words.value()))
