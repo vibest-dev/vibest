@@ -9,10 +9,10 @@ use vibest_kernel::App;
 use vibest_state::focus::Waiting;
 use vibest_state::watch::{List, unread_lines_of};
 use vibest_ui::motion;
-use vibest_ui::parts::{chevron, raised, section_label};
+use vibest_ui::parts::{AlertTone, alert_frame, chevron, section_label};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
+    ALERT_PADDING_X, ALERT_PADDING_Y, ALERT_ROUNDED, BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING,
     SPACING_1, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
@@ -108,8 +108,8 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
                     col()
                         .key(format!("attention-open-body-{id}"))
                         .w_full()
-                        .px(PANEL_CARD_PADDING)
-                        .py(SPACING_3)
+                        .px(ALERT_PADDING_X)
+                        .py(ALERT_PADDING_Y)
                         .gap(SPACING_3)
                         .transition(Transition::none())
                         .on_mount(move |app: &mut App, tx: &mut Tx| {
@@ -151,6 +151,16 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
     } else {
         info.summary.clone()
     };
+    let recovery = match waiting {
+        Waiting::Agent { session, .. } => vibest_ui::recovery::recovery(session, store.at_reset(session), k)
+            .map(|rec| col().w_full().px(ALERT_PADDING_X).pb(ALERT_PADDING_Y).child(rec)),
+        Waiting::Item(_) => None,
+    };
+    let bottom = if is_open || recovery.is_some() {
+        0.0
+    } else {
+        ALERT_ROUNDED
+    };
     let head = col()
         .key(format!("ask-{id}"))
         .label(head_label)
@@ -158,9 +168,9 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
         .focusable(true)
         .w_full()
         .gap(SPACING_1)
-        .px(PANEL_CARD_PADDING)
-        .py(PANEL_CARD_PADDING)
-        .radius(PANEL_CARD_ROUNDED)
+        .px(ALERT_PADDING_X)
+        .py(ALERT_PADDING_Y)
+        .corners([ALERT_ROUNDED, ALERT_ROUNDED, bottom, bottom])
         .hover_group()
         .hover_fill(p.accent)
         .transition(motion::fade())
@@ -176,12 +186,7 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
         .on_press(move |app: &mut App| {
             app[&ATTENTION].toggle_overview(project.clone(), toggle_key.clone());
         });
-    let recovery = match waiting {
-        Waiting::Agent { session, .. } => vibest_ui::recovery::recovery(session, store.at_reset(session), k)
-            .map(|rec| col().w_full().px(PANEL_CARD_PADDING).pb(PANEL_CARD_PADDING).child(rec)),
-        Waiting::Item(_) => None,
-    };
-    raised(col(), &p)
+    alert_frame(col(), AlertTone::Default, k)
         .key(format!("overview-ask-{id}"))
         .w_full()
         .child(head)

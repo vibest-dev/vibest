@@ -19,12 +19,12 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::markdown_files::{self, Layout};
-use vibest_ui::parts::{chevron, pill, raised, ringed, working_mark};
+use vibest_ui::parts::{AlertTone, alert, chat_bubble, chevron, pill, raised, ringed, working_mark};
 use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_XS_HEIGHT, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_ROUNDED, RADIUS_MD, RADIUS_XS, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_SM, SPACING_2, SPACING_3,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS,
+    LIST_ROW_ROUNDED, RADIUS_MD, RADIUS_XS, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_SM, SPACING_0_5, SPACING_2,
+    SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -101,8 +101,10 @@ impl Drawing<'_> {
                     .font(TEXT_SM)
                     .color(p.muted_foreground)
                     .wrap_anywhere();
-                let failed = framed(col(), p).w_full().border(BORDER_LINE, p.destructive_foreground);
-                let failed = failed.child(text("The turn failed").font(TEXT_SM_MEDIUM).color(p.foreground));
+                let failed = alert(col(), AlertTone::Error, self.k)
+                    .w_full()
+                    .gap(SPACING_0_5)
+                    .child(text("The turn failed").font(TEXT_SM_MEDIUM).color(p.foreground));
                 col()
                     .w_full()
                     .px(CONTROL_INSET_X)
@@ -262,7 +264,7 @@ impl Drawing<'_> {
             }));
         let is_seen = if message.is_on_its_way { ON_ITS_WAY } else { 1.0 };
         let card = (!message.text.is_empty()).then(|| {
-            framed(col(), p)
+            chat_bubble(col(), true, p)
                 .opacity(is_seen)
                 .max_w(self.width * OWN_WIDTH)
                 .children(self.folded_text(key, &message.text, OWN_LINES))
@@ -317,7 +319,7 @@ impl Drawing<'_> {
             .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
             .child(keeps_first(name, to_whom).gap(INLINE_GAP).grow(1.0))
             .children(self.time(message));
-        let card = framed(col(), p)
+        let card = chat_bubble(col(), false, p)
             .w_full()
             .gap(INLINE_GAP_TIGHT)
             .child(head)

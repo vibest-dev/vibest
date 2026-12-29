@@ -182,6 +182,11 @@ opacity:
   scrim: 0.32 # follows dialog-backdrop.scrim
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
+  alert_border: 0.32 # follows alert.border
+  alert_fill: 0.04 # follows alert.fill
+  alert_default_dark: 0.32 # follows alert.default-dark
+  bubble_own: 0.12 # ours
+  bubble_incoming: 0.04 # ours
   jump_popover: 0.9 # ours
   sidebar_active_dark: 0.12 # ours
   sidebar_hover_light: 0.67 # ours
@@ -296,6 +301,15 @@ components:
   panel-card:
     rounded: "{rounded.lg}" # ours
     padding: "{spacing.2}" # ours
+  chat-bubble:
+    rounded: "{rounded.2xl}" # ours
+    tail: "{rounded.md}" # ours
+    paddingX: 14px # ours
+    paddingY: 10px # ours
+  alert:
+    rounded: "{rounded.xl}" # follows
+    paddingX: 14px # follows
+    paddingY: "{spacing.3}" # follows
   badge:
     height: 18px # follows
     rounded: "{rounded.sm}" # follows
@@ -467,8 +481,8 @@ The steps of `spacing`, and nothing between them.
 | `md`           | `button-xs`, tab, row, item of a segmented control          |
 | `lg`           | `button-sm` and higher controls, field, card, menu, message |
 | `pane.rounded` | pane, following the window corner inside its frame          |
-| `xl`           | the field that sends a message, a sheet                     |
-| `2xl`          | dialog, palette                                             |
+| `xl`           | alert, the field that sends a message, a sheet              |
+| `2xl`          | dialog, palette, page card, chat bubble                     |
 
 Corners run parallel: what stands closer than `2` to the edge that holds it takes that radius less the distance, and at least
 `xs`. A menu `lg` with `1` around a row: `sm`. A track `lg` with `0.5` around an item: `md`. A tab `md` with `1` around the
@@ -510,6 +524,8 @@ the 50 % that Rune's kit fixes.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `control_border` line; that of coss ui is `input`, hardly seen.
 - **Card.** Page-level cards (`card`) use radius `2xl` and padding `6`; small cards inside narrow panels (`panel-card`) keep radius `lg` and padding `2`. The heading over it begins where its words do, not at its line. In a column
   it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.
+- **Chat bubble.** Own messages (`bubble_own`, 12% `foreground`) and incoming agent messages (`bubble_incoming`, 4% `foreground`) are borderless bubbles with radius `2xl`, tighter `md` corner on the sender's upper side, and padding `14`/`10`.
+- **Alert.** Failures, warnings, waiting prompts and empty-state notices use radius `xl` and padding `14`/`12`; error and warning alerts tint their border (`alert_border`) and fill (`alert_fill`) from `destructive` or `warning`, while default alerts use `border` and a subtle `input` fill in dark mode.
 - **Badge.** Tint and word of one colour, optional icon (`icon_xs`). The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `success`, `warning` for a

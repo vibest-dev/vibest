@@ -20,8 +20,8 @@ use vibest_ui::lines;
 use vibest_ui::parts::pill;
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, EDGE,
-    INLINE_GAP, INPUT_PADDING, PANEL_CARD_PADDING, TEXT_SM, TEXT_XS,
+    ALERT_PADDING_X, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING,
+    COMPOSER_ROUNDED, EDGE, INLINE_GAP, INPUT_PADDING, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -36,8 +36,8 @@ pub(super) fn pane_size(cx: &Cx<App>, id: &str, inline: bool) -> (f32, f32) {
         let overview = cx.layout_size("overview");
         let width = cx
             .layout_size(&format!("attention-open-body-{id}"))
-            .map(|[w, _]| w - 2.0 * PANEL_CARD_PADDING)
-            .or_else(|| overview.map(|[w, _]| w - 2.0 * EDGE - 2.0 * PANEL_CARD_PADDING))
+            .map(|[w, _]| w - 2.0 * ALERT_PADDING_X)
+            .or_else(|| overview.map(|[w, _]| w - 2.0 * EDGE - 2.0 * ALERT_PADDING_X))
             .unwrap_or(TEXT_WIDTH);
         let height = overview.map_or(640.0, |[_, h]| h);
         (width, height)
