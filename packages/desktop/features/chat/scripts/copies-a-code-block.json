@@ -5,13 +5,15 @@
     {
       "t": 0.1,
       "type": "move",
-      "key": "chat-text-a/1-code-0-frame"
+      "key": "chat-text-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture-a/1-code-0-frame"
     },
     {
       "t": 0.5,
       "type": "tap",
-      "key": "chat-text-a/1-code-0"
+      "key": "chat-text-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture-a/1-code-0"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"chat-text-a/1-code-0\" and .help == \"Copied\")"]
+  "expect": [
+    "any(.elements[]; .key == \"chat-text-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture-a/1-code-0\" and .help == \"Copied\")"
+  ]
 }

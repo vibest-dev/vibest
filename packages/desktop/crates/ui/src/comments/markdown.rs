@@ -224,16 +224,15 @@ pub fn insert_doc_notes(root: &mut El, notes: Vec<(NoteAnchor, El)>) {
     }
     let old = std::mem::take(&mut root.children);
     let mut next = Vec::with_capacity(old.len() + by_block.len());
-    for child in old {
-        let index = child
+    for (pos, child) in old.into_iter().enumerate() {
+        let block = child
             .key
             .as_deref()
             .and_then(|key| key.strip_prefix('b'))
-            .and_then(|digits| digits.parse::<usize>().ok());
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .unwrap_or(pos);
         next.push(child);
-        if let Some(block) = index
-            && let Some(cards) = by_block.remove(&block)
-        {
+        if let Some(cards) = by_block.remove(&block) {
             next.push(note_group(format!("doc-notes-b{block}"), cards));
         }
     }
@@ -382,5 +381,37 @@ mod tests {
                 .iter()
                 .any(|child| child.key.as_deref() == Some("doc-notes-b2-i1"))
         );
+    }
+
+    #[test]
+    fn notes_anchor_beneath_headings_with_custom_block_keys_and_shared_highlights() {
+        let doc = "# Heading\n\nParagraph with deck words.\n";
+        let kit = Kit::neutral(false);
+        let p = kit.ext::<Palette>();
+        let heading_at = doc.find("Heading").unwrap();
+        let deck_at = doc.find("deck").unwrap();
+        let drawn = Markdown::new(doc)
+            .key("doc")
+            .dialect(crate::prose::markdown_dialect())
+            .selectable(true)
+            .block_keys([(0usize, "md-h-heading".to_string())])
+            .highlights(vec![
+                (
+                    vec![heading_at..heading_at + 7],
+                    Highlight::new().bg(p.link.alpha(OPACITY_TINT_DARK)).radius(RADIUS_XS),
+                ),
+                (
+                    vec![deck_at..deck_at + 4],
+                    Highlight::current().bg(p.link.alpha(0.5)).key("file-find-active"),
+                ),
+            ]);
+        let rendered = drawn.rendered();
+        let anchor = note_anchor(&rendered, doc, &(heading_at..heading_at + 7));
+        assert_eq!(anchor, Some(NoteAnchor::Block(0)));
+
+        let mut el = drawn.build(&kit);
+        insert_doc_notes(&mut el, vec![(NoteAnchor::Block(0), text("Note on heading").key("n0"))]);
+        let keys: Vec<_> = el.children.iter().filter_map(|child| child.key.as_deref()).collect();
+        assert_eq!(keys, ["md-h-heading", "doc-notes-b0", "b1"]);
     }
 }

@@ -179,7 +179,7 @@ pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionC
         else {
             return;
         };
-        (file, doc.clone(), files.preview.rendered.clone())
+        (file, doc.clone(), files.preview.rendered())
     };
     let Some(selected) = selected_passage(&rendered, &doc, md_key, selection) else {
         return;
@@ -299,10 +299,11 @@ pub fn notes(app: &App, id: PageId, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)
                 .map(|passage| passage.quote.clone())
         });
     let actions = actions(id);
+    let rendered = files.preview.rendered();
     doc_notes(
         review,
         &files.places,
-        &files.preview.rendered,
+        &rendered,
         doc,
         &files.comments,
         font(app),
@@ -331,7 +332,7 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
         let Some(range) = files.places.get(&comment.id).and_then(Place::passage) else {
             return true;
         };
-        note_anchor(&files.preview.rendered, doc, range).is_none()
+        note_anchor(&files.preview.rendered(), doc, range).is_none()
     });
     let menu_key = id.key(AGENTS);
     let actions = actions(id);

@@ -15,6 +15,8 @@ use std::time::Duration;
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyboardDispatch, Titlebar, Tx, col};
 #[cfg(feature = "tooling")]
 use rune_kit::KitCx as _;
+#[cfg(feature = "tooling")]
+use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::{saved, start};
 use vibest_feature_alerts as alerts;
 use vibest_feature_finder as finder;
@@ -25,11 +27,11 @@ use vibest_kernel::{App, Builder};
 use vibest_ui::look;
 use vibest_ui::parts::LIGHTS_GAP;
 use vibest_ui::prose::copy_selected;
-use vibest_ui::style::{BAR_PAD, EDGE, PANE_GAP, SIZE_BAR};
+use vibest_ui::style::{EDGE, PANE_GAP, SIZE_BAR};
 #[cfg(feature = "tooling")]
 use vibest_ui::{stories, tile};
 
-const TITLEBAR: f32 = PANE_GAP * 2. + BAR_PAD + SIZE_BAR;
+const TITLEBAR: f32 = PANE_GAP * 2. + SIZE_BAR;
 const TRAFFIC_LIGHTS: (f32, f32) = (EDGE + LIGHTS_GAP, (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.);
 
 /// Every part of the app, in the order in which a list shows their commands.
@@ -120,7 +122,7 @@ pub fn run() {
         .keep_running();
     #[cfg(feature = "tooling")]
     let window = window.settle_ready(Duration::from_secs(5), |app| {
-        terminal::panes::ready(app) && tile::ready(app)
+        terminal::panes::ready(app) && tile::ready(app) && app[&PROSE_FILES].ready()
     });
     #[cfg(target_os = "macos")]
     let window = window.on_window(|handle| {

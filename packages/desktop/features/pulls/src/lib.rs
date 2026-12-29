@@ -178,16 +178,18 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let is_tab = *item == PanelItem::Tab(PanelTab::Prs);
     let room = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let shown = match (page.project(), page.pull()) {
-        (None, _) => room().key("prs-empty").padding(EDGE).child(note(
+        (None, _) => room().key("prs-empty").px(EDGE).pb(EDGE).child(note(
             &no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()),
             p.muted_foreground,
         )),
-        (Some((_, github)), None) => {
-            room()
-                .key("prs-full")
-                .padding(EDGE)
-                .child(list::view(app, id, github.repositories.len() > 1, true, &k, &p))
-        }
+        (Some((_, github)), None) => room().key("prs-full").px(EDGE).pb(EDGE).child(list::view(
+            app,
+            id,
+            github.repositories.len() > 1,
+            true,
+            &k,
+            &p,
+        )),
         (Some(_), Some(pull)) if !is_tab => room()
             .key("prs-kept")
             .child(page::view(app, cx, id, pull, None, &k, &p)),
@@ -209,7 +211,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
                 ));
                 let wide_rows = drawn_width(cx, "prs-list-edge", pulls.list_width) >= 380.0;
                 let many = github.repositories.len() > 1;
-                let side = list_shown.then(|| room().padding(EDGE).child(list::view(app, id, many, wide_rows, &k, &p)));
+                let side = list_shown.then(|| {
+                    room()
+                        .px(EDGE)
+                        .pb(EDGE)
+                        .child(list::view(app, id, many, wide_rows, &k, &p))
+                });
                 beside(
                     cx,
                     Side::Right,

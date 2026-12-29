@@ -11,26 +11,28 @@ use rune_kit::Kit;
 use vibest_api::types::{AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTrigger};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
+use vibest_client::prose_files::scope_hub;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
     AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
-    has_failed, next_run, output_of, recipient_of, run_counts, status_text, target_text, trigger_label,
-    trigger_with_zone,
+    has_failed, next_run, output_of, recipient_of, run_counts, session_to_open, status_text, target_text,
+    trigger_label, trigger_with_zone,
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::beside::ListWidth;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
-    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
+    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
-use crate::{LIST_WIDTH, empty, heading, line, list_and_detail, note, page, part, prose, scrolled, sheet, tile};
+use crate::{LIST_WIDTH, empty, heading, line, list_and_detail, note, page, part, prose_in, scrolled, sheet, tile};
 
 /// Code and output scroll past this height (herdr-app vibest-hub CODE_MAX).
 const CODE_MAX: f32 = 420.0;
@@ -154,7 +156,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
         false => {
             let sections = automation_sections(all.iter().copied(), now).into_iter();
             let list = sections.map(|section| section_of(app, section, now, k)).collect();
-            let detail = chosen.map(|item| detail(app, *item, now, k));
+            let detail = chosen.map(|item| detail(app, cx, *item, now, k));
             list_and_detail(
                 cx,
                 "automation",
@@ -257,7 +259,7 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         .on_press(move |app: &mut App| app[&AUTOMATION].selected = (!is_on).then(|| key.clone()))
 }
 
-fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit) -> El {
+fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now: i64, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let state = &store.snapshot().state;
@@ -292,7 +294,17 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let when = when.into_iter().flatten().map(|words| line(words, &p).wrap().w_full());
     let what = match &info.action {
         AutomationStoredAction::ActionPrompt(action) => {
-            let words = prose(app, &format!("automation-prompt-{id}"), &action.prompt, k);
+            let scope = scope_hub(
+                store,
+                environment_id,
+                info.project_id.as_str(),
+                creator.as_ref().and_then(|creator| creator.opens),
+            );
+            let [w, h] = cx
+                .layout_size("automation-detail-column")
+                .unwrap_or([SIZE_READ + 2.0 * SPACING_3, 640.0]);
+            let room = ((w - 2.0 * SPACING_3).min(SIZE_READ), h);
+            let words = prose_in(app, &format!("automation-prompt-{id}"), &action.prompt, scope, room, k);
             part("Prompt", words, &p)
         }
         AutomationStoredAction::StoredActionCode(action) => {
@@ -359,10 +371,10 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .child(part("Last run", last, &p))
         .children(saved)
         .children(creator)
-        .child(note(format!("Created {created} · {id}"), &p).wrap_anywhere().w_full())
+        .child(note(format!("Created {created}"), &p).wrap_anywhere().w_full())
 }
 
-/// What a person can do with it, and the way to the session that created it.
+/// What a person can do with it, and the way to its target or creator session.
 fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k: &Kit) -> El {
     let key: Key = (environment_id.into(), info.automation_id.to_string());
     let is_blocked = is_away || is_sent(app, &key);
@@ -382,8 +394,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
     };
     let is_done = info.status == AutomationStatus::Done;
     let group = project_of(app[&STORE].groups(), environment_id, &info.project_id);
-    let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
-    let open = creator.map(|session| {
+    let open = session_to_open(info, environment_id, group).map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
         pill("Open session", false)
             .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
