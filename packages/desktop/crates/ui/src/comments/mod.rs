@@ -370,17 +370,11 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
             .shrink()
             .min_w(0.0);
         let right = (unsent > 0).then(|| {
-            let send_fn = view.actions.send.clone();
-            let send = pill("Send", true)
-                .disabled(idle)
-                .on_press(move |app: &mut App| (send_fn)(app));
-            row()
-                .shrink()
-                .min_w(0.0)
-                .gap(INLINE_GAP)
-                .center_y()
-                .child(agent_button(view, k))
-                .child(send.build(k).key("comments-send"))
+            let CommentActions {
+                toggle_agents, send, ..
+            } = view.actions.clone();
+            let is_open = view.state.agents.is_open();
+            send_controls(view.agent.clone(), view.menu_key, is_open, idle, toggle_agents, send, k)
         });
         row()
             .w_full()
@@ -459,8 +453,36 @@ pub fn agent_options(
         .collect()
 }
 
-fn agent_button(view: &CommentBar<'_>, k: &Kit) -> El {
-    let (name, machine) = view.agent.clone().unwrap_or_else(|| ("Choose an agent".into(), None));
+/// The agent that gets the comments, with the menu of the others, and Send.
+pub fn send_controls(
+    agent: Option<(String, Option<String>)>,
+    menu_key: &str,
+    is_open: bool,
+    idle: bool,
+    toggle_agents: Rc<dyn Fn(&mut App)>,
+    send: Rc<dyn Fn(&mut App)>,
+    k: &Kit,
+) -> El {
+    let send = pill("Send", true)
+        .disabled(idle)
+        .on_press(move |app: &mut App| (send)(app));
+    row()
+        .shrink()
+        .min_w(0.0)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(agent_button(agent, menu_key, is_open, toggle_agents, k))
+        .child(send.build(k).key("comments-send"))
+}
+
+fn agent_button(
+    agent: Option<(String, Option<String>)>,
+    menu_key: &str,
+    is_open: bool,
+    toggle_agents: Action,
+    k: &Kit,
+) -> El {
+    let (name, machine) = agent.unwrap_or_else(|| ("Choose an agent".into(), None));
     let said = [Some(name.as_str()), machine.as_deref()];
     let said: Vec<&str> = said.into_iter().flatten().collect();
     let words = said.join(" · ");
@@ -474,10 +496,9 @@ fn agent_button(view: &CommentBar<'_>, k: &Kit) -> El {
         .shrink()
         .min_w(0.0)
         .max_w(MAX_AGENT);
-    let toggle_agents = view.actions.toggle_agents.clone();
-    Menu::new(view.menu_key)
+    Menu::new(menu_key)
         .trigger(button)
-        .open(view.state.agents.is_open())
+        .open(is_open)
         .on_toggle(move |app: &mut App| (toggle_agents)(app))
         .build_trigger(k)
         .shrink()

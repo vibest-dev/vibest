@@ -10,6 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use rune::{NativeView, TextEdit, Tx, Waker};
+use rune_kit::MenuState;
 use serde::Deserialize;
 use vibest_client::page_files::{PageFiles, folder_of};
 use vibest_client::preview::{Content, is_html};
@@ -27,7 +28,7 @@ use vibest_ui::marks::{self, MarkShape, MarkState, PenSample, Tool};
 use vibest_ui::messages;
 use vibest_ui::theme::Palette;
 
-pub(crate) use self::view::{button, view};
+pub(crate) use self::view::{agents, button, view};
 use crate::PAGE;
 use crate::preview::Target;
 
@@ -119,6 +120,9 @@ pub(crate) struct Webs {
     writing: Option<(Target, u32)>,
     words: TextEdit,
     sending: Vec<Sending>,
+    /// The menu of the agents, and the page whose bar it hangs on.
+    agents: MenuState,
+    chooses: Option<Target>,
 }
 
 pub(crate) static WEB: Slot<Webs> = Slot::new();
@@ -498,12 +502,16 @@ impl Webs {
     }
 }
 
-/// The agent that gets the comments: the one of the conversation beside the page, when it is on the machine of the file,
-/// else the one a document has.
+/// The agent that gets the comments: the one the person chose, else the one of the conversation beside the page, when it is
+/// on the machine of the file, else the one a document has.
 fn agent(app: &App, id: Target) -> Option<&Session> {
     let store: &Store = &app[&STORE];
     let file = id.preview(app).file()?;
-    let of_document = store.document_comment_agent(&doc_review_key(file), file);
+    let review = doc_review_key(file);
+    let of_document = store.document_comment_agent(&review, file);
+    if store.review(&review).is_some_and(|review| review.agent.is_some()) {
+        return of_document;
+    }
     let here = |session: &&Session| of_document.is_none_or(|agent| agent.environment_id() == session.environment_id());
     // Attention has no conversation beside it.
     let beside = store.session().filter(|_| matches!(id, Target::Page(_)));

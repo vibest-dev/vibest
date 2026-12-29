@@ -28,9 +28,26 @@ pub const FIRST: (f32, f32) = (1200., 760.);
 /// How long a change waits for more of them.
 const SETTLE: Duration = Duration::from_millis(400);
 
-/// The client's own files: `desktop` in the vibest home.
+/// The prototype's own files: the installed app beside it keeps `desktop` in the vibest home, of which only the look is
+/// taken over at the first start.
 pub(crate) fn folder() -> Option<PathBuf> {
-    Some(vibest_api::home()?.join("desktop"))
+    let home = vibest_api::home()?;
+    let own = home.join("desktop-prototype");
+    take_look(&home.join("desktop"), &own);
+    Some(own)
+}
+
+/// The settings and themes of the person, once: a copy that does not come about leaves the usual look.
+fn take_look(from: &Path, own: &Path) {
+    let has_own = own.join("settings.json").exists();
+    if has_own || std::fs::create_dir_all(own.join("themes")).is_err() {
+        return;
+    }
+    let themes = std::fs::read_dir(from.join("themes")).into_iter().flatten().flatten();
+    for theme in themes {
+        std::fs::copy(theme.path(), own.join("themes").join(theme.file_name())).ok();
+    }
+    std::fs::copy(from.join("settings.json"), own.join("settings.json")).ok();
 }
 
 /// Nothing when there is no file yet.
@@ -309,4 +326,24 @@ async fn unsent_drafts_written_to_state_file_come_back_after_restart() -> std::i
     assert!(!read(&file).contains_key("unsent"));
 
     std::fs::remove_dir_all(dir)
+}
+
+#[test]
+fn the_look_is_taken_over_once() -> std::io::Result<()> {
+    let home = std::env::temp_dir().join(format!("vibest-client-look-{}", std::process::id()));
+    let (from, own) = (home.join("desktop"), home.join("desktop-prototype"));
+    std::fs::create_dir_all(from.join("themes"))?;
+    std::fs::write(from.join("settings.json"), "{}")?;
+    std::fs::write(from.join("themes/mine.json"), "{}")?;
+    std::fs::write(from.join("state.json"), "{}")?;
+    take_look(&from, &own);
+    assert!(own.join("themes/mine.json").exists() && !own.join("state.json").exists());
+    std::fs::write(own.join("settings.json"), r#"{ "zoom": 1.2 }"#)?;
+    take_look(&from, &own);
+    assert_eq!(
+        std::fs::read_to_string(own.join("settings.json"))?,
+        r#"{ "zoom": 1.2 }"#
+    );
+    assert_eq!(std::fs::read_to_string(from.join("settings.json"))?, "{}");
+    std::fs::remove_dir_all(home)
 }

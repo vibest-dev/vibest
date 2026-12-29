@@ -109,7 +109,8 @@ pub fn register(app: &mut Builder) {
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu)
-        .layer(Layer::Menu, comments::agents);
+        .layer(Layer::Menu, comments::agents)
+        .layer(Layer::Menu, web::agents);
 }
 
 /// Lets the page follow the store. What is on screen follows the page.
