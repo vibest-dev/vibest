@@ -86,7 +86,8 @@
       "[.elements[] | select(.role == \"table\") | .rect[2]] as [$wide, $short] | $short < 520 and $short < $wide",
       "any(.elements[]; (.text // \"\") == \"Horizontal scroll\\nfor wide blocks\")",
       "any(.elements[]; (.text // \"\") == \"Note\") and all(.elements[]; ((.text // \"\") | contains(\"[!NOTE]\")) | not)",
-      "any(.elements[]; ((.text // \"\") | contains(\"<kbd>Shift</kbd>\")) and ((.text // \"\") | contains(\"<column>\")) and ((.text // \"\") | contains(\"raw span text\")))",
+      "all(.elements[]; ((.text // \"\") | contains(\"<!--\") or contains(\"<kbd>\") or contains(\"<div>\") or contains(\"</div>\") or contains(\"<span>\")) | not)",
+      "any(.elements[]; ((.text // \"\") | contains(\"Shift\")) and ((.text // \"\") | contains(\"Wheel\")) and ((.text // \"\") | contains(\"<column>\")) and ((.text // \"\") | contains(\"raw span text\")))",
       "any(.elements[]; ((.text // \"\") | contains(\"Raw HTML block paragraph\")))",
       "any(.elements[]; .key == \"details-summary\" and .role == \"button\") and all(.elements[]; ((.text // \"\") | contains(\"Content inside a details block\")) | not)",
       "any(.elements[]; ((.text // \"\") | contains(\"Footnotes verify reference linking\")))",
@@ -119,6 +120,7 @@
     ],
     "5.6": [
       "all(.elements[]; ((.text // \"\") | contains(\"flowchart LR\")) | not)",
+      "all(.elements[]; ((.text // \"\") | contains(\"<!--\") or contains(\"<kbd>\") or contains(\"<div>\")) | not)",
       "any(.elements[]; (.text // \"\") == \"Markdown source\")",
       "first(.elements[] | select((.text // \"\") == \"Markdown source\") | .rect) as $m | $m[1] >= 0 and $m[1] + $m[3] <= .viewport[1]",
       "any(.elements[]; .key == \"math\" and .role == \"img\")"

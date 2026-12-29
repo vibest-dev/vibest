@@ -15,8 +15,8 @@ use rune_kit::search::Fold;
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
-    DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_slug, index, is_external_url,
-    is_line_anchor, same_document_heading,
+    DocumentIndex, HtmlEdit, ImageRef, Machine, Scope, find_text_paths, fit_image, format_destination,
+    format_markdown_link, heading_slug, index, is_external_url, is_line_anchor, same_document_heading,
 };
 use vibest_state::panel_tabs::file_name;
 
@@ -206,6 +206,7 @@ fn attach_inner(
             words,
             words_key,
             &indexed.images,
+            &indexed.html_edits,
             &scope,
             &layout,
             hooks,
@@ -253,7 +254,7 @@ fn attach_inner(
     drawn
 }
 
-fn cached_index(app: &App, words: &str) -> (WordsKey, Arc<DocumentIndex>) {
+pub(crate) fn cached_index(app: &App, words: &str) -> (WordsKey, Arc<DocumentIndex>) {
     let key = (digest(&words), words.len());
     let mut cache = app[&INDEX_CACHE].state.borrow_mut();
     cache.tick += 1;
@@ -347,6 +348,7 @@ fn attach_images(
     words: &str,
     words_key: WordsKey,
     refs: &[ImageRef],
+    html_edits: &[HtmlEdit],
     scope: &Scope,
     layout: &Layout,
     hooks: Option<Hooks>,
@@ -415,6 +417,15 @@ fn attach_images(
     });
 
     if !edits.is_empty() {
+        let image_edits = edits.len();
+        for html in html_edits {
+            if !edits[..image_edits]
+                .iter()
+                .any(|img| html.range.start < img.range.end && img.range.start < html.range.end)
+            {
+                edits.push(InputEdit::new(html.range.clone(), html.replacement.clone()));
+            }
+        }
         drawn = drawn.input_transform(edits_transform(words.len(), edits));
     }
 
@@ -495,10 +506,24 @@ fn attach_images(
 }
 
 fn push_link_edit(edits: &mut Vec<InputEdit>, words: &str, img: &ImageRef) {
-    if !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
+    if img.in_link {
+        return;
+    }
+    if words.get(img.range.start..img.range.start + 2) == Some("![") {
         edits.push(InputEdit::new(
             img.range.start..img.range.start + 2,
             link_open(&img.alt, &img.src),
+        ));
+    } else if !img.alt.is_empty() && !img.alt_range.is_empty() {
+        edits.push(InputEdit::new(img.range.start..img.alt_range.start, "["));
+        edits.push(InputEdit::new(
+            img.alt_range.end..img.range.end,
+            format!("]({})", format_destination(&img.src)),
+        ));
+    } else {
+        edits.push(InputEdit::new(
+            img.range.clone(),
+            format_markdown_link(&picture_name(&img.alt, &img.src), &img.src),
         ));
     }
 }
@@ -510,12 +535,14 @@ fn push_missing_edits(edits: &mut Vec<InputEdit>, img: &ImageRef) {
     if !img.alt.is_empty() && !img.alt_range.is_empty() {
         edits.push(InputEdit::delete(img.range.start..img.alt_range.start));
         edits.push(InputEdit::delete(img.alt_range.end..img.range.end));
+    } else if !img.alt.is_empty() {
+        edits.push(InputEdit::new(img.range.clone(), img.alt.clone()));
     } else {
         edits.push(InputEdit::delete(img.range.clone()));
     }
 }
 
-fn edits_transform(words_len: usize, edits: Vec<InputEdit>) -> InputTransform {
+pub(crate) fn edits_transform(words_len: usize, edits: Vec<InputEdit>) -> InputTransform {
     let key = edits.clone();
     InputTransform::new(move |slice| {
         let Some(base) = words_len.checked_sub(slice.len()) else {
