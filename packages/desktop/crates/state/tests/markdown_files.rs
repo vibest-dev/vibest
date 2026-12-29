@@ -1,6 +1,7 @@
 use vibest_state::markdown_files::{
-    Scope, fit_image, has_url_scheme, heading_anchors, heading_slug, is_external_url, reads_as_path, resolve_code_path,
-    resolve_in, same_document_heading, scan_code_paths, scan_images,
+    Scope, favicon_host, find_text_paths, fit_image, has_url_scheme, heading_anchors, heading_slug, is_external_url,
+    reads_as_path, resolve_code_path, resolve_in, same_document_heading, scan_code_paths, scan_favicon_hosts,
+    scan_images, scan_text_paths,
 };
 
 #[test]
@@ -159,4 +160,45 @@ fn urls_and_same_document_headings_are_recognized() {
         Some("the-end")
     );
     assert_eq!(same_document_heading(&scope, "other.md#the-end"), None);
+}
+
+#[test]
+fn plain_text_path_scanner_skips_code_links_and_urls() {
+    let md = "\
+See src/main.rs:4, (docs/plan.md) and （README.md）.
+Skip `src/in_code.rs`, [link](docs/linked.md), ![img](docs/pic.png), and https://example.com/docs/a.rs.
+
+```rust
+let p = \"src/in_fence.rs\";
+```
+";
+    assert_eq!(scan_text_paths(md), ["src/main.rs:4", "docs/plan.md", "README.md"]);
+    let run = "Open src/main.rs:12. Or (docs/plan.md)!";
+    let spans = find_text_paths(run);
+    assert_eq!(spans.len(), 2);
+    assert_eq!(&run[spans[0].0.clone()], "src/main.rs:12");
+    assert_eq!(&run[spans[1].0.clone()], "docs/plan.md");
+}
+
+#[test]
+fn favicon_hosts_skip_github_local_and_code_blocks() {
+    assert_eq!(
+        favicon_host("https://Example.COM:8443/docs").as_deref(),
+        Some("example.com")
+    );
+    assert_eq!(favicon_host("http://user@docs.rs/rune").as_deref(), Some("docs.rs"));
+    assert_eq!(favicon_host("https://github.com/vibest-dev/vibest"), None);
+    assert_eq!(favicon_host("http://localhost:3000/app"), None);
+    assert_eq!(favicon_host("http://127.0.0.1:8080/a"), None);
+    assert_eq!(favicon_host("mailto:hi@example.com"), None);
+
+    let md = "\
+Read [Docs](https://example.com/docs) and [Repo](https://github.com/vibest-dev/vibest).
+Ignore `https://in-code.example.org/x`.
+
+```
+https://in-fence.example.org/y
+```
+";
+    assert_eq!(scan_favicon_hosts(md), ["example.com"]);
 }

@@ -18,8 +18,12 @@
       "stdout": "f\u0000main.rs\u0000"
     },
     {
-      "words": ["exists", "/work/src/main.rs", "/work/docs/plan.md"],
-      "stdout": "1\n0\n0\n0\n0\n0\n1\n0\n"
+      "words": ["curl", "https://www.google.com/s2/favicons?domain=example.com&sz=32"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" rx=\"3\" fill=\"#2563eb\"/><circle cx=\"8\" cy=\"8\" r=\"4\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["exists", "/work/src/main.rs", "/work/src/ghost.rs", "/work/src/nope.rs", "/work/docs/plan.md"],
+      "stdout": "1\n0\n0\n0\n1\n"
     },
     {
       "words": ["files", "docs/plan.md"],
@@ -36,7 +40,7 @@
     },
     {
       "words": ["files", "/work/README.md"],
-      "stdout": "# Links\n\nVisit [Docs](https://example.com/docs), try [Bad](javascript:alert(1)), or [Jump to End](#the-end).\n\nExisting path `src/main.rs:4` and missing `src/ghost.rs`.\n\nSection 1 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 2 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 3 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 4 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 5 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 6 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 7 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 8 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 9 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 10 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 11 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 12 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 13 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 14 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 15 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 16 filler paragraph to make this document tall enough to scroll cleanly.\n\n## The End\n\nOpen `docs/plan.md` from here.\n"
+      "stdout": "# Links\n\nVisit [Docs](https://example.com/docs), [Repo](https://github.com/vibest-dev/vibest), try [Bad](javascript:alert(1)), or [Jump to End](#the-end).\n\nExisting backtick `src/main.rs:4`, missing `src/ghost.rs`, and missing plain src/nope.rs.\n\nSection 1 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 2 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 3 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 4 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 5 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 6 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 7 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 8 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 9 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 10 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 11 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 12 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 13 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 14 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 15 filler paragraph to make this document tall enough to scroll cleanly.\n\nSection 16 filler paragraph to make this document tall enough to scroll cleanly.\n\n## The End\n\nOpen docs/plan.md from here.\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],
@@ -83,16 +87,18 @@
     },
     {
       "t": 3.8,
-      "focus_key": "javascript:alert(1)"
+      "type": "tap",
+      "key": "https://example.com/docs",
+      "button": "secondary"
     },
     {
-      "t": 4.0,
-      "type": "key",
-      "name": "Enter"
+      "t": 4.4,
+      "type": "tap",
+      "key": "markdown-link-copy"
     },
     {
       "t": 4.8,
-      "focus_key": "#the-end"
+      "focus_key": "javascript:alert(1)"
     },
     {
       "t": 5.0,
@@ -101,10 +107,19 @@
     },
     {
       "t": 5.8,
-      "focus_key": "docs/plan.md"
+      "focus_key": "#the-end"
     },
     {
       "t": 6.0,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 6.8,
+      "focus_key": "docs/plan.md"
+    },
+    {
+      "t": 7.0,
       "type": "key",
       "name": "Enter"
     }
@@ -113,10 +128,18 @@
     "3.6": [
       ".tooltip != null and .tooltip.text == \"https://example.com/docs\"",
       "any(.elements[]; .role == \"link\" and .key == \"src/main.rs:4\" and .help == \"src/main.rs:4\")",
-      "all(.elements[]; .role != \"link\" or .key != \"src/ghost.rs\")"
+      "any(.elements[]; .role == \"link\" and .key == \"docs/plan.md\" and .help == \"docs/plan.md\")",
+      "all(.elements[]; .role != \"link\" or .key != \"src/ghost.rs\")",
+      "all(.elements[]; .role != \"link\" or .key != \"src/nope.rs\")"
     ],
-    "4.6": ["any(.elements[]; .text == \"Couldn't open the link\")"],
-    "5.6": ["any(.elements[]; .text == \"The End\" and .rect[1] > 40 and .rect[1] < 320)"]
+    "4.2": [
+      "any(.elements[]; .key == \"markdown-link-open\")",
+      "any(.elements[]; .key == \"markdown-link-copy\")",
+      "any(.elements[]; .text == \"Open\")",
+      "any(.elements[]; .text == \"Copy link\")"
+    ],
+    "5.6": ["any(.elements[]; .text == \"Couldn't open the link\")"],
+    "6.6": ["any(.elements[]; .text == \"The End\" and .rect[1] > 40 and .rect[1] < 320)"]
   },
   "expect": [
     "any(.elements[]; .key == \"file-document\")",

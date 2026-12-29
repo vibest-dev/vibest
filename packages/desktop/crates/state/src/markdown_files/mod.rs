@@ -1,6 +1,7 @@
 //! What Markdown documents, notes and replies name on disk: pictures (including inside tables), inline-code file paths,
 //! and headings that `#anchor` links jump to.
 
+mod links;
 mod scan;
 
 use std::collections::{HashMap, HashSet};
@@ -12,6 +13,7 @@ use crate::file_links::{decoded, meanings};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::FileProject;
 
+pub use links::{favicon_host, find_text_paths, scan_favicon_hosts, scan_text_paths};
 use scan::{LineInfo, classify_lines, is_block_interrupt, is_setext_underline, parse_atx_heading, strip_inline_marks};
 pub use scan::{scan_code_paths, scan_images};
 

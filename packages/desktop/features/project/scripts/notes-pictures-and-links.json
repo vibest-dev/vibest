@@ -29,7 +29,7 @@
     },
     {
       "words": ["exists", "/home/project/src/main.rs", "/work/src/main.rs"],
-      "stdout": "0\n0\n1\n"
+      "stdout": "0\n1\n"
     }
   ],
   "events": [
