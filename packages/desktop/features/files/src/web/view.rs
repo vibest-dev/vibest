@@ -93,6 +93,8 @@ fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
         .map(|notes| notes.marks.iter().filter_map(Mark::seen).collect())
         .unwrap_or_default();
     let writing = webs.writing.filter(|(at, _)| *at == id);
+    let seen = live.view.unwrap_or(size);
+    let size = [size[0].min(seen[0]), size[1].min(seen[1])];
     Layer::new(&id.key(LAYER), &marks, Placement::viewport(size))
         .tool(live.tool)
         .outline(live.over)

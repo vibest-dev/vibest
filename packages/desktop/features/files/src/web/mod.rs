@@ -80,6 +80,8 @@ struct Live {
     /// It was there once.
     is_settled: bool,
     problem: Option<String>,
+    /// The room of the page without its scroll bars.
+    view: Option<[f32; 2]>,
     /// What a press or a drag on the page draws; None while the page has the pointer.
     tool: Option<Tool>,
     /// The element under the pointer.
@@ -125,9 +127,20 @@ pub(crate) static WEB: Slot<Webs> = Slot::new();
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
 enum Said {
-    Over { rect: [f32; 4] },
-    Kept { number: u32, about: About, rect: [f32; 4] },
-    Places { at: [f32; 2], marks: Vec<Placed> },
+    Over {
+        rect: [f32; 4],
+    },
+    Kept {
+        number: u32,
+        about: About,
+        rect: [f32; 4],
+    },
+    Places {
+        at: [f32; 2],
+        /// What is seen of the page, without its scroll bars.
+        view: [f32; 2],
+        marks: Vec<Placed>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -208,6 +221,7 @@ fn follow(app: &mut App, id: Target) -> bool {
             is_loaded: false,
             is_settled: false,
             problem: None,
+            view: None,
             tool: None,
             over: None,
             pictured: VecDeque::new(),
@@ -351,7 +365,8 @@ impl Live {
                 self.pictured.push_back(number);
                 self.page.picture();
             }
-            Said::Places { at, marks } => {
+            Said::Places { at, view, marks } => {
+                self.view = Some(view);
                 if self.is_loaded {
                     notes.at = at;
                 }
@@ -655,7 +670,7 @@ mod tests {
             serde_json::from_str(kept).unwrap(),
             Said::Kept { number: 1, .. }
         ));
-        let places = r#"{"t":"places","at":[0,20],"marks":[{"number":1,"rect":null}]}"#;
+        let places = r#"{"t":"places","at":[0,20],"view":[5,6],"marks":[{"number":1,"rect":null}]}"#;
         assert!(matches!(
             serde_json::from_str(places).unwrap(),
             Said::Places { at: [_, 20.0], .. }
