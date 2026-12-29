@@ -12,6 +12,8 @@ import { harnessRowIcon, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
+import { noAgentTitle } from "../../shared/no-agent-notice.ts"
+import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
 import { showTabs, type StartPlace } from "../../shared/session-ui.ts"
 import { META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -488,11 +490,13 @@ export default class VibestNewMenu extends View {
     const rows = menuHarnessRows(listed.harnesses, this.known)
     const usable = rows.filter((r) => r.enabled)
 
-    let statusLine = listed.failed ? "Couldn't load harnesses" : ""
+    const isHere = this.environmentId !== null && this.environmentId === this.feed.state.localEnvironmentId
+
+    let statusLine = listed.failed ? "Couldn't load coding agents" : ""
 
     if (statusLine === "") {
-      if (listed.loading) statusLine = "Checking harnesses…"
-      else if (rows.length === 0) statusLine = "No harnesses found"
+      if (listed.loading) statusLine = "Checking coding agents…"
+      else if (rows.length === 0) statusLine = isHere ? noAgentTitle() : NO_AGENT_REMOTE
     }
 
     const height = menuHeight(rows.length + (statusLine ? 1 : 0), {

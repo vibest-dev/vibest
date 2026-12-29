@@ -23,6 +23,8 @@ import { projectGroups } from "../../shared/hc-tabs.ts"
 import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { describedMenuRow, menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
+import { noAgentCenterNotice, noAgentNotice } from "../../shared/no-agent-notice.ts"
+import { missingHere } from "../../shared/no-agent.ts"
 import { heldConversation } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { RowList } from "../../shared/row-list.ts"
@@ -404,10 +406,22 @@ export default class Start extends View {
     return this.picker(t, "place", trigger, items)
   }
 
-  status(loading: boolean, place: EnvironmentPlace | null): string {
+  status(
+    loading: boolean,
+    place: EnvironmentPlace | null,
+    harnesses: readonly VibestHarness[],
+    chosen: VibestHarness | null,
+    isMissingHere: boolean,
+  ): string {
     if (this.starting !== null) return `Starting ${harnessVisual(this.starting, this.known).label}…`
 
     if (loading && place !== null) return "Looking for coding agents…"
+
+    if (chosen === null && harnesses.length > 0 && !isMissingHere) {
+      const programs = harnesses.map((harness) => harnessVisual(harness.id, this.known).label).join(", ")
+
+      return `Install one of these programs and sign in to it: ${programs}.`
+    }
 
     return ""
   }
@@ -451,6 +465,9 @@ export default class Start extends View {
       const key = projectHomeKey()
       const group = groups.find((g) => g.key === key)
 
+      const noAgent =
+        !checking() && missingHere(this.feed.state, this.feed.harnesses, this.feed.state.localEnvironmentId)
+
       return v_flex()
         .size_full()
         .items_center()
@@ -470,6 +487,7 @@ export default class Start extends View {
             .text_color(t.dim)
             .child("Point at the project in the sidebar, then choose Agent or Terminal."),
         )
+        .when(noAgent, (el) => el.child(noAgentCenterNotice(t, "home-no-agent")))
     }
 
     const held = heldConversation()
@@ -528,8 +546,9 @@ export default class Start extends View {
     const away = place !== null && place.label !== null && isDisconnected(this.feed.state, place.environmentId)
     const failed = away ? `${place!.label} is disconnected.` : "Couldn't load your coding agents"
     const note = this.note || (listed?.failed ? failed : "")
+    const isMissingHere = place !== null && missingHere(this.feed.state, this.feed.harnesses, place.environmentId)
 
-    const status = this.status(listed?.loading === true, place)
+    const status = this.status(listed?.loading === true, place, harnesses, chosen, isMissingHere)
     const machine = place === null ? null : otherComputer(place)
     const where = place === null ? "" : machine === null ? shortPath(place.directory, home()) : place.directory
 
@@ -604,11 +623,13 @@ export default class Start extends View {
           .when(note !== "" || status !== "", (el) =>
             el.child(
               div()
+                .id("start-says")
                 .text_size(META)
                 .text_color(note === "" ? t.dim : t.blocked)
                 .child(note || status),
             ),
           )
+          .when(note === "" && status === "" && isMissingHere, (el) => el.child(noAgentNotice(t, "start-says", META)))
           .when(!checking() && this.earlier.length > 0, (el) => el.child(this.earlierRows(t))),
       )
   }
