@@ -5,267 +5,30 @@
 //! is asked once a minute while the page is on screen.
 
 mod comments;
+mod types;
 
-use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::OnceCell;
 use vibest_state::finish::{Act, Errand, LOOKS, PullNext};
+use vibest_state::identity::ProjectKey;
 use vibest_state::issues::has_pull;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{FilePull, PanelTab};
-use vibest_state::pulls::{
-    CONNECTIONS, Connection, Folds, Loaded, PullDetail, PullFilter, PullList, PullRow, PullState, github_pull,
-    pull_agents,
-};
-use vibest_state::worktrees::Worktree;
+use vibest_state::panel_tabs::PanelTab;
+use vibest_state::pulls::{CONNECTIONS, PullDetail, PullState, github_pull, pull_agents};
 
 use crate::github::{GitHub, PullNow};
 use crate::store::Store;
 use crate::work::Job;
+use types::{Acting, ListAsking, Listed, PageAsking, Refused, Shown};
+pub use types::{Asked, Patch, ProjectPulls, Pull, PullPage, PullUpdate, PullsWatch, SECTIONS, Section, toggle};
 
-const REFRESH: Duration = Duration::from_secs(60);
+pub(super) const REFRESH: Duration = Duration::from_secs(60);
 /// So soon GitHub knows whether a pull request can be merged.
 const SOON: Duration = Duration::from_secs(3);
-
-/// What was asked from GitHub, and why the last question had no answer.
-pub struct Asked<T> {
-    pub value: Option<T>,
-    pub notice: String,
-    /// When it was asked the last time.
-    pub at: Option<Instant>,
-    /// Incremented each time a new value is loaded.
-    pub version: u64,
-}
-
-impl<T> Default for Asked<T> {
-    fn default() -> Self {
-        Asked {
-            value: None,
-            notice: String::new(),
-            at: None,
-            version: 0,
-        }
-    }
-}
-
-impl<T> Asked<T> {
-    pub(crate) fn answered(&mut self, answer: Result<T, String>) {
-        self.at = Some(Instant::now());
-        match answer {
-            Ok(value) => {
-                self.version = crate::prose_files::next_revision();
-                self.value = Some(value);
-                self.notice.clear();
-            }
-            Err(notice) => self.notice = notice,
-        }
-    }
-
-    /// How long until it is asked again.
-    pub(crate) fn rest(&self) -> Duration {
-        self.at
-            .map_or(Duration::ZERO, |at| REFRESH.saturating_sub(at.elapsed()))
-    }
-}
-
-/// The list of one project.
-#[derive(Default)]
-pub struct ProjectPulls {
-    pub list: Asked<PullList>,
-    /// The words of its search, and what the filter menu chose.
-    pub filter: PullFilter,
-    pub folds: Folds,
-}
-
-impl ProjectPulls {
-    pub fn search(&mut self, words: &str) {
-        self.filter.query = words.into();
-        self.folds.search.clear();
-    }
-
-    pub fn fold(&mut self, group: PullState) {
-        let folds = &mut self.folds;
-        let changed = match self.filter.query.trim().is_empty() {
-            true => &mut folds.expanded,
-            false => &mut folds.search,
-        };
-        toggle(changed, group);
-    }
-}
-
-/// Takes the value out, or puts it in.
-pub fn toggle<T: Hash + Eq>(set: &mut HashSet<T>, value: T) {
-    if !set.remove(&value) {
-        set.insert(value);
-    }
-}
-
-/// A part of a pull request's page.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Section {
-    #[default]
-    Description,
-    Changes,
-    Commits,
-    Checks,
-    Reviews,
-}
-
-/// In the order of their tabs.
-pub const SECTIONS: [Section; 5] = [
-    Section::Description,
-    Section::Changes,
-    Section::Commits,
-    Section::Checks,
-    Section::Reviews,
-];
-
-/// The changes of a pull request.
-#[derive(Default)]
-pub enum Patch {
-    #[default]
-    Unread,
-    Reading(Job<Result<Option<String>, String>>),
-    Read(String),
-    /// It cannot be previewed; the files are listed.
-    Missing,
-    /// Why GitHub did not give them; the files are listed.
-    Failed(String),
-}
-
-/// The page of one pull request.
-#[derive(Default)]
-pub struct PullPage {
-    pub detail: Asked<PullDetail>,
-    /// True when the pull request's head branch lives in a fork repository.
-    pub is_fork: bool,
-    pub next: Option<PullNext>,
-    /// What has an agent follow it until it is merged.
-    pub follow: Option<Errand>,
-    /// Those of its repository.
-    worktrees: Vec<Worktree>,
-    /// Whether GitHub is doing what is next for this pull request.
-    acting: bool,
-    /// Why GitHub did not do it.
-    pub refused: Option<String>,
-    pub section: Section,
-    pub patch: Patch,
-}
-
-impl PullPage {
-    /// Whether GitHub is doing what is next.
-    pub fn is_acting(&self) -> bool {
-        self.acting
-    }
-}
-
-struct Acting {
-    act: Act,
-    /// Notice title if GitHub refuses after the person moved to another pull request.
-    failed: String,
-    job: Job<Result<Result<PullNow, String>, String>>,
-}
-
-struct Refused {
-    act: Act,
-    why: String,
-}
-
-/// An open pull request.
-#[derive(Clone, PartialEq)]
-pub struct Pull {
-    pub url: String,
-    /// `owner/name`.
-    pub repository: String,
-    pub tab: FilePull,
-}
-
-#[derive(Clone, Default, PartialEq)]
-struct Shown {
-    /// The project on screen, by its `Place.project`; None when it is not on GitHub.
-    project: Option<(String, GitHub)>,
-    /// Whether this page owns the list (the PRs tab, not a kept pull request tab).
-    wants_list: bool,
-    /// Whether the open pull request is on screen and should ask GitHub.
-    wants_pull: bool,
-    /// None shows only the list.
-    pull: Option<Pull>,
-}
-
-impl Shown {
-    /// Whether this asks GitHub about the same project and repositories for the list,
-    /// ignoring `GitHub.owners` (which changes with live sessions) and any hidden open pull request.
-    fn same_list_target(&self, other: &Self) -> bool {
-        self.wants_list == other.wants_list
-            && match (&self.project, &other.project) {
-                (None, None) => true,
-                (Some((a_id, a)), Some((b_id, b))) => {
-                    a_id == b_id && a.on == b.on && a.root == b.root && a.repositories == b.repositories
-                }
-                _ => false,
-            }
-    }
-}
-
-/// What GitHub has in one connection.
-type Listed = (Connection, Vec<PullRow>, Loaded);
-
-enum ListAsking {
-    /// Until the list is asked again.
-    Resting(Job<()>),
-    /// Each connection on its own, so that the open ones do not wait for the others.
-    Running {
-        jobs: Vec<Job<Result<Listed, String>>>,
-        /// Why one of them has no answer.
-        notice: String,
-    },
-}
-
-impl ListAsking {
-    fn is_ready(&self) -> bool {
-        match self {
-            ListAsking::Resting(job) => job.is_ready(),
-            ListAsking::Running { jobs, .. } => jobs.iter().any(Job::is_ready),
-        }
-    }
-}
-
-enum PageAsking {
-    /// Until the open pull request is asked again.
-    Resting(Job<()>),
-    Running(Job<Result<PullNow, String>>),
-}
-
-impl PageAsking {
-    fn is_ready(&self) -> bool {
-        match self {
-            PageAsking::Resting(job) => job.is_ready(),
-            PageAsking::Running(job) => job.is_ready(),
-        }
-    }
-}
-
-#[derive(Default)]
-pub struct PullUpdate {
-    pub states: HashMap<String, PullState>,
-    /// An action moved a pull request to another group in the project's list.
-    pub regroup: bool,
-    /// Refusals of actions whose pull request is no longer the one open on screen: (title, reason).
-    pub refused: Vec<(String, String)>,
-}
-
-/// Why a pull request page is asked for now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PullsWatch {
-    /// The PRs page (or an open pull request / Issues) is on screen: keep refreshing on its timer.
-    Live,
-    /// Overview needs pull request states for this key: read once, no timer.
-    Once(u64),
-}
 
 #[derive(Default)]
 pub struct PullsPage {
@@ -276,18 +39,56 @@ pub struct PullsPage {
     detail: PullPage,
     list_asking: Option<ListAsking>,
     page_asking: Option<PageAsking>,
-    /// Actions in flight, keyed by pull request URL so switching away does not drop them.
-    acting: HashMap<String, Acting>,
-    /// Refusals remembered by pull request URL with the refused action, so returning keeps the reason while that
-    /// action still stands.
-    refused: HashMap<String, Refused>,
+    /// Actions in flight, keyed by `(environment_id, pull URL)` so switching away does not drop them or mix computers.
+    acting: HashMap<(Option<String>, String), Acting>,
+    /// Refusals remembered by `(environment_id, pull URL)` with the refused action, so returning keeps the reason
+    /// while that action still stands.
+    refused: HashMap<(Option<String>, String), Refused>,
     /// How many errands of agents were over at the last look.
     errands_over: usize,
 }
 
+fn resolve_pull_project(
+    store: &Store,
+    file: &vibest_state::panel_tabs::PanelFile,
+    pull: &Pull,
+    default_project: Option<(&str, &str, &GitHub)>,
+) -> (Option<(String, String, GitHub)>, Option<String>) {
+    if let (Some(env_id), Some(proj_id)) = (&pull.tab.environment_id, &pull.tab.project_id) {
+        return match store.group().map(|group| store.github_for(group, env_id, proj_id)) {
+            Some(Ok(Some(github))) => (Some((env_id.clone(), proj_id.clone(), github)), None),
+            Some(Err(why)) => (None, Some(why)),
+            Some(Ok(None)) | None => (None, None),
+        };
+    }
+    if let Some(default) = default_project
+        && default.2.on.as_deref() == file.on.as_deref()
+    {
+        return (
+            Some((default.0.to_owned(), default.1.to_owned(), default.2.clone())),
+            None,
+        );
+    }
+    if let Some(group) = store.group()
+        && let Some(member) = group.members.iter().find(|m| m.place.machine == file.on)
+    {
+        let env_id = member.place.environment_id.clone();
+        let proj_id = member.project.id().to_owned();
+        return match store.github_for(group, &env_id, &proj_id) {
+            Ok(Some(github)) => (Some((env_id, proj_id, github)), None),
+            Err(why) => (None, Some(why)),
+            Ok(None) => (None, None),
+        };
+    }
+    (
+        default_project.map(|(env, proj, github)| (env.to_owned(), proj.to_owned(), github.clone())),
+        None,
+    )
+}
+
 fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
     let item = item?;
-    let project = store.project_place().filter(|place| !place.github.is_empty());
+    let place = store.project_place().filter(|place| !place.github.is_empty());
     let wants_list = *item == PanelItem::Tab(PanelTab::Prs);
     let file = match item {
         PanelItem::Tab(PanelTab::Prs) => store.panel().lists.open(PanelTab::Prs),
@@ -297,27 +98,55 @@ fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
         Some(Pull {
             repository: github_pull(&file.path)?.repository,
             url: file.path.clone(),
-            tab: file.pull.clone()?,
+            tab: file.pull.as_deref().cloned()?,
         })
     });
+    let environment_id = place.as_ref().map(|place| place.place.environment_id.clone());
+    let project_id = place.as_ref().map(|place| place.place.project_id.clone());
+    let project = place.map(|place| {
+        let github = GitHub {
+            on: place.place.on,
+            root: place.root,
+            repositories: place.github,
+            owners: place.place.owners,
+        };
+        (place.place.project, github)
+    });
+    let default_pull_project = environment_id
+        .as_deref()
+        .zip(project_id.as_deref())
+        .zip(project.as_ref().map(|(_, github)| github))
+        .map(|((env, proj), github)| (env, proj, github));
+    let (pull_project, pull_unavailable) = match (file, &pull) {
+        (Some(file), Some(pull)) => resolve_pull_project(store, file, pull, default_pull_project),
+        _ => (None, None),
+    };
     let wants_pull = pull.is_some()
         && match item {
             PanelItem::Tab(PanelTab::Prs) => store.shows(PanelTab::Prs),
             _ => true,
         };
     Some(Shown {
-        project: project.map(|place| {
-            let github = GitHub {
-                on: place.place.on,
-                root: place.root,
-                repositories: place.github,
-                owners: place.place.owners,
-            };
-            (place.place.project, github)
-        }),
+        project,
+        pull_project,
+        pull_unavailable,
         wants_list,
         wants_pull,
         pull,
+        environment_id,
+    })
+}
+
+fn standalone_shown(target: Option<(&str, &str, &GitHub, &Pull)>) -> Option<Shown> {
+    let (environment_id, project, github, pull) = target?;
+    Some(Shown {
+        project: None,
+        pull_project: Some((environment_id.to_owned(), project.to_owned(), github.clone())),
+        pull_unavailable: None,
+        wants_list: false,
+        wants_pull: true,
+        pull: Some(pull.clone()),
+        environment_id: Some(environment_id.to_owned()),
     })
 }
 
@@ -388,17 +217,39 @@ impl PullsPage {
 
     /// Whether `poll` has something to do.
     pub fn has_news(&self, store: &Store, item: Option<&PanelItem>, watch: PullsWatch) -> bool {
+        self.has_news_shown(store, wanted(store, item), watch)
+    }
+
+    /// Whether `poll_for` has something to do for a standalone pull request target.
+    pub fn has_news_for(&self, store: &Store, target: Option<(&str, &str, &GitHub, &Pull)>, watch: PullsWatch) -> bool {
+        self.has_news_shown(store, standalone_shown(target), watch)
+    }
+
+    fn has_news_shown(&self, store: &Store, wanted: Option<Shown>, watch: PullsWatch) -> bool {
         self.list_asking.as_ref().is_some_and(ListAsking::is_ready)
             || self.page_asking.as_ref().is_some_and(PageAsking::is_ready)
             || self.acting.values().any(|acting| acting.job.is_ready())
             || self.errands_over != store.errands_over()
             || matches!(&self.detail.patch, Patch::Reading(job) if job.is_ready())
-            || self.is_behind(wanted(store, item).as_ref(), watch)
+            || self.is_behind(wanted.as_ref(), watch)
     }
 
     /// Takes what came. Says the states of the pull requests GitHub told of, for the tabs that show them.
     pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>, watch: PullsWatch) -> PullUpdate {
-        let wanted = wanted(store, item);
+        self.poll_shown(store, wanted(store, item), watch)
+    }
+
+    /// Polls a standalone pull request page for a specific project environment.
+    pub fn poll_for(
+        &mut self,
+        store: &Store,
+        target: Option<(&str, &str, &GitHub, &Pull)>,
+        watch: PullsWatch,
+    ) -> PullUpdate {
+        self.poll_shown(store, standalone_shown(target), watch)
+    }
+
+    fn poll_shown(&mut self, store: &Store, wanted: Option<Shown>, watch: PullsWatch) -> PullUpdate {
         if self.is_behind(wanted.as_ref(), watch) {
             self.locate(store, wanted, watch);
         }
@@ -410,26 +261,27 @@ impl PullsPage {
             }
         }
         let mut update = PullUpdate::default();
-        let ready: Vec<String> = self
+        let ready: Vec<(Option<String>, String)> = self
             .acting
             .iter()
             .filter(|(_, acting)| acting.job.is_ready())
-            .map(|(url, _)| url.clone())
+            .map(|(key, _)| key.clone())
             .collect();
-        for url in ready {
-            let Some(mut acting) = self.acting.remove(&url) else {
+        for key in ready {
+            let Some(mut acting) = self.acting.remove(&key) else {
                 continue;
             };
             let Some(done) = acting.job.take() else {
                 continue;
             };
-            let is_open = self.shown.pull.as_ref().is_some_and(|pull| pull.url == url);
+            let open_key = self.open_pull_key();
+            let is_open = open_key.as_ref() == Some(&key);
             if is_open {
                 self.detail.acting = false;
             }
             match done {
                 Ok(now) => {
-                    self.refused.remove(&url);
+                    self.refused.remove(&key);
                     if is_open {
                         update.states.extend(self.take_page(now));
                     } else if let Ok(now) = now {
@@ -439,7 +291,7 @@ impl PullsPage {
                 }
                 Err(why) => {
                     self.refused.insert(
-                        url,
+                        key,
                         Refused {
                             act: acting.act,
                             why: why.clone(),
@@ -526,32 +378,35 @@ impl PullsPage {
             return;
         };
         let target_changed = !self.shown.same_list_target(&shown);
-        let project_changed = self.shown.project.as_ref().map(|(id, _)| id) != shown.project.as_ref().map(|(id, _)| id);
-        let pull_changed = self.shown.pull.as_ref().map(|pull| &pull.url) != shown.pull.as_ref().map(|pull| &pull.url);
+        let project_changed = self.shown.environment_id != shown.environment_id
+            || self.shown.project.as_ref().map(|(id, _)| id) != shown.project.as_ref().map(|(id, _)| id);
+        let pull_changed = self.shown.pull.as_ref().map(|pull| &pull.url) != shown.pull.as_ref().map(|pull| &pull.url)
+            || self.shown.pull_target_key() != shown.pull_target_key()
+            || self.shown.pull_unavailable != shown.pull_unavailable;
         self.shown = shown;
-        if was.is_none() && self.shown.project.is_none() {
+        if was.is_none() && self.shown.project.is_none() && self.shown.pull_project.is_none() {
             // The person may have added a remote since.
             store.read_projects();
         }
         if project_changed {
             self.list = ProjectPulls::default();
-            self.detail = PullPage::default();
             self.list_asking = None;
-            self.page_asking = None;
-            self.acting.clear();
-            self.refused.clear();
-        } else if pull_changed {
+        }
+        if pull_changed {
             self.detail = PullPage::default();
             self.page_asking = None;
-            if let Some(pull) = &self.shown.pull {
-                self.detail.acting = self.acting.contains_key(&pull.url);
-                self.detail.refused = self.refused.get(&pull.url).map(|refused| refused.why.clone());
+            if let Some(why) = &self.shown.pull_unavailable {
+                self.detail.detail.notice = why.clone();
+            } else if let Some(key) = self.open_pull_key() {
+                self.detail.acting = self.acting.contains_key(&key);
+                self.detail.refused = self.refused.get(&key).map(|refused| refused.why.clone());
             }
         }
         if self.shown.project.is_none() {
             self.list_asking = None;
+        }
+        if self.shown.pull_project.is_none() {
             self.page_asking = None;
-            return;
         }
         if !self.shown.wants_list && matches!(self.list_asking, Some(ListAsking::Resting(_))) {
             self.list_asking = None;
@@ -566,19 +421,23 @@ impl PullsPage {
                 if matches!(self.list_asking, Some(ListAsking::Resting(_))) {
                     self.list_asking = None;
                 }
-                if self.shown.wants_list && self.list_asking.is_none() && (was != Some(watch) || target_changed) {
+                if self.shown.project.is_some()
+                    && self.shown.wants_list
+                    && self.list_asking.is_none()
+                    && (was != Some(watch) || target_changed)
+                {
                     self.ask_list(store);
                 }
             }
             PullsWatch::Live => {
-                if self.shown.wants_list && self.list_asking.is_none() {
+                if self.shown.project.is_some() && self.shown.wants_list && self.list_asking.is_none() {
                     let rest = self.list.list.rest();
                     match rest.is_zero() {
                         true => self.ask_list(store),
                         false => self.list_asking = Some(ListAsking::Resting(wait(store, rest))),
                     }
                 }
-                if self.shown.wants_pull {
+                if self.shown.wants_pull && self.shown.pull_project.is_some() {
                     if self.page_asking.is_none() {
                         let rest = self.detail.detail.rest();
                         match rest.is_zero() {
@@ -590,6 +449,12 @@ impl PullsPage {
                 }
             }
         }
+    }
+
+    fn open_pull_key(&self) -> Option<(Option<String>, String)> {
+        let pull = self.shown.pull.as_ref()?;
+        let env_id = self.shown.pull_project.as_ref().map(|(env, _, _)| env.clone());
+        Some((env_id, pull.url.clone()))
     }
 
     fn ask_list(&mut self, store: &Store) {
@@ -613,7 +478,7 @@ impl PullsPage {
     }
 
     fn ask_page(&mut self, store: &Store) {
-        let (Some((_, github)), Some(pull)) = (self.shown.project.clone(), self.shown.pull.clone()) else {
+        let (Some((_, _, github)), Some(pull)) = (self.shown.pull_project.clone(), self.shown.pull.clone()) else {
             return;
         };
         let exec = store.exec().clone();
@@ -658,13 +523,14 @@ impl PullsPage {
             now.detail
         }));
         if let Some((url, next)) = next_answer {
+            let key = (self.shown.pull_project.as_ref().map(|(env, _, _)| env.clone()), url);
             let kept = self
                 .refused
-                .get(&url)
+                .get(&key)
                 .filter(|refused| matches!(&next, Some(PullNext::Do(act)) if *act == refused.act))
                 .map(|refused| refused.why.clone());
             if kept.is_none() {
-                self.refused.remove(&url);
+                self.refused.remove(&key);
             }
             self.detail.refused = kept;
         }
@@ -680,7 +546,7 @@ impl PullsPage {
         if !self.shown.wants_pull {
             return;
         }
-        let (Some((_, github)), Some(pull)) = (&self.shown.project, &self.shown.pull) else {
+        let (Some((_, _, github)), Some(pull)) = (&self.shown.pull_project, &self.shown.pull) else {
             return;
         };
         let page = &mut self.detail;
@@ -695,6 +561,29 @@ impl PullsPage {
     pub fn project(&self) -> Option<(&str, &GitHub)> {
         let (project, github) = self.shown.project.as_ref()?;
         Some((project.as_str(), github))
+    }
+
+    /// Whether the opened pull request has a resolved GitHub target or an exact machine error to display.
+    pub fn has_pull_target(&self) -> bool {
+        self.shown.pull_project.is_some() || self.shown.pull_unavailable.is_some()
+    }
+
+    /// The environment id of the opened pull request, when resolved.
+    pub fn pull_environment_id(&self) -> Option<&str> {
+        self.shown.pull_project.as_ref().map(|(env, _, _)| env.as_str())
+    }
+
+    /// The exact `(environment_id, project_id)` of the opened pull request, when resolved.
+    pub fn pull_project_id(&self) -> Option<(&str, &str)> {
+        self.shown
+            .pull_project
+            .as_ref()
+            .map(|(env, proj, _)| (env.as_str(), proj.as_str()))
+    }
+
+    /// The GitHub target of the opened pull request, when resolved.
+    pub fn pull_github(&self) -> Option<&GitHub> {
+        self.shown.pull_project.as_ref().map(|(_, _, github)| github)
     }
 
     /// The open pull request; None while the list is shown.
@@ -721,28 +610,49 @@ impl PullsPage {
 
     /// Has GitHub do what the person chose for the open pull request.
     pub fn act(&mut self, store: &Store, act: Act) {
-        let (Some((_, github)), Some(pull)) = (&self.shown.project, &self.shown.pull) else {
+        let (Some((env_id, _, github)), Some(pull)) = (&self.shown.pull_project, &self.shown.pull) else {
             return;
         };
-        let url = pull.url.clone();
-        if self.acting.contains_key(&url) {
+        let key = (Some(env_id.clone()), pull.url.clone());
+        if self.acting.contains_key(&key) {
             return;
         }
         let (github, exec, pull) = (github.clone(), store.exec().clone(), pull.clone());
         let failed = format!("{} #{}", act.failed, pull.tab.number);
         let mutation = act.mutation.clone();
-        self.refused.remove(&url);
+        self.refused.remove(&key);
         self.detail.refused = None;
         self.detail.acting = true;
         let job = store.work().start(async move {
             github.act(&exec, &mutation).await?;
             Ok(github.pull(&exec, &pull.repository, pull.tab.number).await)
         });
-        self.acting.insert(url, Acting { act, failed, job });
+        self.acting.insert(key, Acting { act, failed, job });
+    }
+
+    /// The hc machine of the shown pull request (or list); None for this computer.
+    pub fn on(&self) -> Option<&str> {
+        if self.shown.pull.is_some() {
+            return self
+                .shown
+                .pull_project
+                .as_ref()
+                .and_then(|(_, _, github)| github.on.as_deref());
+        }
+        self.shown.project.as_ref().and_then(|(_, github)| github.on.as_deref())
     }
 
     /// The session that works on a branch of the open pull request's repository.
     pub fn branch_worker<'a>(&self, store: &'a Store, branch: &str) -> Option<&'a Session> {
+        self.branch_worker_in(store, None, branch)
+    }
+
+    fn branch_worker_in<'a>(
+        &self,
+        store: &'a Store,
+        project: Option<&ProjectKey>,
+        branch: &str,
+    ) -> Option<&'a Session> {
         if branch.is_empty() {
             return None;
         }
@@ -752,12 +662,27 @@ impl PullsPage {
             .iter()
             .find(|tree| tree.branch.as_deref() == Some(branch))?;
         let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();
-        store.worker(&store.project_place()?.place.environment_id, &folders, &tree.path)
+        let env_id = self
+            .shown
+            .pull_project
+            .as_ref()
+            .map(|(env, _, _)| env.as_str())
+            .or(self.shown.environment_id.as_deref())?;
+        store.worker_in(project, env_id, &folders, &tree.path)
     }
 
     /// The session that works on the branch of the open pull request; None for one from a fork.
     pub fn worker<'a>(&self, store: &'a Store, errand: &Errand) -> Option<&'a Session> {
-        self.branch_worker(store, errand.branch.as_deref()?)
+        self.worker_in(store, None, errand)
+    }
+
+    pub fn worker_in<'a>(
+        &self,
+        store: &'a Store,
+        project: Option<&ProjectKey>,
+        errand: &Errand,
+    ) -> Option<&'a Session> {
+        self.branch_worker_in(store, project, errand.branch.as_deref()?)
     }
 
     /// Asks at once for the open pull request, also for a diff that GitHub did not give.
