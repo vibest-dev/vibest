@@ -215,7 +215,8 @@ fn typing_flushes_at_most_once_a_second_ignores_arrow_keys_and_counts_pending_in
     assert_eq!(rt.wake_deadline(), None);
 
     write(&mut rt.state, &pane, "Hell".into());
-    rt.frame(0.125);
+    // At t = 1.125, SAVE_DELAY alone would flush at 1.725, while SAVE_INTERVAL from the 0.85 flush holds it until 1.85.
+    rt.frame(0.0);
     assert!(!ready(&rt.state));
     rt.frame(0.625);
     assert!(!ready(&rt.state));
@@ -235,6 +236,7 @@ fn typing_flushes_at_most_once_a_second_ignores_arrow_keys_and_counts_pending_in
 
     write(&mut rt.state, &pane, String::new());
     rt.frame(0.25);
+    assert!(!ready(&rt.state));
     rt.frame(0.75);
     assert!(ready(&rt.state));
     assert!(rt.state[&STORE].unsent().is_empty());
