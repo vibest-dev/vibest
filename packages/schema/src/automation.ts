@@ -285,5 +285,5 @@ export class InvalidError extends GuidedError<InvalidError>()(
     message: Schema.String,
   },
   400,
-  () => ({ action: "Fix the automation as the message says and retry; nothing was saved." }),
+  () => ({ action: "" }),
 ) {}

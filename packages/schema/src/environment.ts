@@ -146,7 +146,7 @@ export class EnvironmentUpgradeFailed extends GuidedError<EnvironmentUpgradeFail
   "EnvironmentUpgradeFailed",
   { message: Schema.String },
   409,
-  () => ({ action: "Fix what the message names, then run `vibest environment upgrade` again." }),
+  () => ({ action: "" }),
 ) {}
 
 export class GuestNotFound extends GuidedError<GuestNotFound>()(

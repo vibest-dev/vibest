@@ -116,5 +116,5 @@ export class InvalidAttention extends GuidedError<InvalidAttention>()(
   "InvalidAttention",
   { message: Schema.String },
   422,
-  () => ({ action: "Fix the input as the message says and retry; nothing was recorded." }),
+  () => ({ action: "" }),
 ) {}

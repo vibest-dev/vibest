@@ -137,5 +137,5 @@ export class AmbiguousIssue extends GuidedError<AmbiguousIssue>()(
 ) {}
 
 export class InvalidIssue extends GuidedError<InvalidIssue>()("InvalidIssue", { message: Schema.String }, 422, () => ({
-  action: "Fix the input as the message says and retry; nothing was recorded.",
+  action: "",
 })) {}

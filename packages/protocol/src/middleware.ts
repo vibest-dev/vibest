@@ -89,7 +89,7 @@ export class InvalidRequestError extends GuidedError<InvalidRequestError>()(
     field: Schema.optional(Schema.String),
   },
   400,
-  () => ({ action: "Fix the request as the message says and send it again; nothing was done." }),
+  () => ({ action: "" }),
 ) {}
 
 export class StableSchemaErrorMiddleware extends HttpApiMiddleware.Service<StableSchemaErrorMiddleware>()(

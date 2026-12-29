@@ -353,7 +353,7 @@ export class ProjectMoveRefused extends GuidedError<ProjectMoveRefused>()(
     message: Schema.String,
   },
   403,
-  () => ({ action: "Do what the message names, then move again; nothing was moved." }),
+  () => ({ action: "" }),
 ) {}
 
 export class RequestConflict extends GuidedError<RequestConflict>()(
@@ -407,7 +407,7 @@ export class HandoffRefused extends GuidedError<HandoffRefused>()(
     message: Schema.String,
   },
   422,
-  () => ({ action: "Do what the message names, then hand off again; the session keeps running where it was." }),
+  () => ({ action: "" }),
 ) {}
 
 export class NotReady extends GuidedError<NotReady>()(
