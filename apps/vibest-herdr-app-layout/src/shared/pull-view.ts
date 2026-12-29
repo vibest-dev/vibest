@@ -5,16 +5,17 @@ import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { backButton, listToggleButton, type PageEdge } from "../../shared/beside.ts"
-import { actionPill, iconPlace } from "../../shared/card.ts"
-import { fileLine } from "../../shared/changed-file.ts"
-import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
-import { controlName } from "../../shared/control-name.ts"
-import { button, readable, tabItem } from "../../shared/controls.ts"
-import { type DiffLines, diffView } from "../../shared/diff-view.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { backButton, listToggleButton, type PageEdge } from "./beside.ts"
+import { actionPill, iconPlace } from "./card.ts"
+import { fileLine } from "./changed-file.ts"
+import { type CommentsUi, commentsView, hasComments } from "./comments-ui.ts"
+import { controlName } from "./control-name.ts"
+import { button, readable, tabItem } from "./controls.ts"
+import { type DiffLines, diffView } from "./diff-view.ts"
+import { icon, iconButton, INLINE_ICON } from "./icon-button.ts"
+import { lineCounts, pullIcon } from "./pull-chrome.ts"
+import { BODY, META, monoFont, TITLE } from "./text-size.ts"
+import type { Theme } from "./theme-colors.ts"
 import {
   CARD_INSET_Y,
   CONTROL_INSET_X,
@@ -29,8 +30,7 @@ import {
   MENU_ITEM_RADIUS,
   TAG_HEIGHT,
   TAG_INSET_X,
-} from "../../shared/tokens.ts"
-import { lineCounts, pullIcon } from "./view.ts"
+} from "./tokens.ts"
 
 export type PullSection = "description" | "changes" | "commits" | "checks" | "reviews"
 

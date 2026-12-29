@@ -56,14 +56,14 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
+import { type PullPatch, type PullSection, type PullStep, pullView } from "../../shared/pull-view.ts"
 import { ReviewController } from "../../shared/review-controller.ts"
 import { sendPullComments } from "../../shared/send-comments.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { sendMessage, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { worktreePlace } from "../../shared/worktree-place.ts"
-import { type PullPatch, type PullSection, type PullStep, pullView } from "./pull-view.ts"
+import { memberWorktreePlace, worktreePlace } from "../../shared/worktree-place.ts"
 import { type FilterMenu, type PullListUi, pullListView } from "./view.ts"
 
 const folderUnavailable = (state: VibestState): string => {
@@ -470,6 +470,36 @@ export default class PullRequests extends View {
       .child(content)
   }
 
+  private pullTargetPlace(fallback: Place, file: PanelFile) {
+    const envId = file.pull?.environmentId
+    const projId = file.pull?.projectId
+
+    if (envId !== undefined && projId !== undefined) {
+      const group = panelProject(this.feed.state).chosen?.group
+      const exact = group ? memberWorktreePlace(group, envId, projId) : null
+
+      if (exact && exact.github.length > 0) {
+        const github: GitHubPlace = {
+          on: exact.on,
+          cwd: exact.root,
+          owners: exact.owners,
+          repositories: exact.github,
+        }
+
+        return { place: exact, github }
+      }
+    }
+
+    const github: GitHubPlace = {
+      on: fallback.on,
+      cwd: fallback.root,
+      owners: fallback.owners,
+      repositories: fallback.github,
+    }
+
+    return { place: fallback, github }
+  }
+
   render(): Element {
     const t = themeColors()
     const now = Date.now()
@@ -494,7 +524,8 @@ export default class PullRequests extends View {
     const keptDoc = visibleDoc(panel)
 
     if (keptDoc?.pull) {
-      const shown = this.renderPull(t, now, place, github, keptDoc, null)
+      const target = this.pullTargetPlace(place, keptDoc)
+      const shown = this.renderPull(t, now, target.place, target.github, keptDoc, null)
 
       if (shown !== null) return this.wrap(t, shown)
     }
@@ -537,8 +568,10 @@ export default class PullRequests extends View {
 
     if (!openPull?.pull) return this.wrap(t, makeList(null, false), true)
 
+    const openTarget = this.pullTargetPlace(place, openPull)
+
     if (isNarrowList(this.pageWidth)) {
-      const narrow = this.renderPull(t, now, place, github, openPull, {
+      const narrow = this.renderPull(t, now, openTarget.place, openTarget.github, openPull, {
         kind: "back",
         onBack: (cx) => {
           listBackPanel("prs")
@@ -551,7 +584,7 @@ export default class PullRequests extends View {
 
     const shownList = listShown(panel, "prs")
 
-    const detail = this.renderPull(t, now, place, github, openPull, {
+    const detail = this.renderPull(t, now, openTarget.place, openTarget.github, openPull, {
       kind: "toggle",
       shown: shownList,
       onToggle: (cx) => {

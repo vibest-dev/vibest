@@ -16,6 +16,8 @@ export const MAIN = "main"
 export const PROJECT_HOME = "project-home"
 export const RIGHT_STACK = "right-stack"
 export const RIGHT_PANEL = "right-panel"
+export const RIGHT_CARD = "right-card"
+export const QUESTION_CARD = "question-card"
 export const WORKSPACE = "workspace"
 
 export const findNode = (node: LayoutNode | undefined, id: string): LayoutNode | undefined => {

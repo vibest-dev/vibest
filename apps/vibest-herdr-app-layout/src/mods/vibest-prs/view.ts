@@ -1,4 +1,4 @@
-import { PULL_LABELS, PULL_STATES, pullColor, type PullState } from "@vibest/state/github-pull"
+import { PULL_LABELS, PULL_STATES, type PullState } from "@vibest/state/github-pull"
 import { BLOCKER_LABELS, BLOCKERS, isDone, PROGRESS_LABELS, type PullGroup, type PullRow } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
@@ -9,7 +9,7 @@ import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuBox, menuItem } from "../../shared/menu.ts"
-import { PULL_ICONS } from "../../shared/panel-icons.ts"
+import { lineCounts, pullIcon } from "../../shared/pull-chrome.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -25,17 +25,6 @@ import {
   RADIUS,
   CARD_RADIUS,
 } from "../../shared/tokens.ts"
-
-export const pullIcon = (t: Theme, state: PullState) =>
-  svg(icon(PULL_ICONS[state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
-
-export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
-  h_flex()
-    .flex_none()
-    .gap(INLINE_GAP)
-    .text_size(META)
-    .child(div().text_color(t.done).child(`+${additions}`))
-    .child(div().text_color(t.ansi1).child(`−${deletions}`))
 
 export type FilterMenu = "" | "filter" | "status" | "blockers" | "agent"
 

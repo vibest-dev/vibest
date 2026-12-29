@@ -125,4 +125,5 @@ export const SIGNAL = {
   startAsked: "vibest.environment.start-asked",
   shownTab: "vibest.environment.shown-tab",
   addedProject: "vibest.environment.added-project",
+  questionState: "vibest.question-state",
 } as const

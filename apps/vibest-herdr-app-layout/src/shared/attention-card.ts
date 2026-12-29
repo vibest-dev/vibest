@@ -1,16 +1,19 @@
 import {
+  type AnswerDock,
   type Choice,
   chosen,
   copyData,
   type Drawn,
   type FieldNode,
   fieldsOf,
+  formParts,
   type Json,
   layout,
   setAt,
   splitAnswer,
   type Surface,
 } from "@vibest/a2ui/surface"
+import { cutLeadingWords } from "@vibest/a2ui/words"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
@@ -90,13 +93,12 @@ const pressable = (el: Box, disabled: boolean, onPress: (cx: Context) => void): 
       }),
     )
 
-export const drawnUi = (
+const renderTreeNode = (
   t: Theme,
   item: VibestAttention,
   shown: Extract<ShownUi, { state: "drawn" }>,
-  tree: Drawn,
   ui: Answering,
-) => {
+): ((d: Drawn) => Element) => {
   const disabled = ui.sending || ui.closed
   const at = (id: string): string => `att-${item.attentionId}-${id}`
 
@@ -283,6 +285,59 @@ export const drawnUi = (
     }
   }
 
+  return node
+}
+
+const dockElement = (node: (d: Drawn) => Element, dock: AnswerDock | null, away: boolean): Element | null => {
+  if (dock === null) return null
+
+  const field = dock.field !== null ? node({ ...dock.field, grow: false }) : null
+
+  if (away) return field
+
+  const row = h_flex().flex_wrap().w_full().items_center().justify_end().gap(UI_GAP).children(dock.buttons.map(node))
+
+  return field === null ? row : v_flex().w_full().gap(UI_GAP).child(field).child(row)
+}
+
+export interface DrawnFormParts {
+  readonly words: Element | null
+  readonly wordsCut: boolean
+  readonly controls: readonly Element[]
+  readonly dock: Element | null
+  readonly hasControls: boolean
+}
+
+export const drawnFormParts = (
+  t: Theme,
+  item: VibestAttention,
+  shown: Extract<ShownUi, { state: "drawn" }>,
+  tree: Drawn,
+  ui: Answering,
+  widthPx: number,
+  expanded: boolean,
+): DrawnFormParts => {
+  const node = renderTreeNode(t, item, shown, ui)
+  const parts = formParts(tree)
+  const cut = cutLeadingWords(parts.words, widthPx)
+  const shownWords = expanded || !cut.isCut ? parts.words : cut.kept
+
+  const words = shownWords.length === 0 ? null : v_flex().w_full().gap(UI_GAP).children(shownWords.map(node))
+
+  const controls = parts.controls.map(node)
+  const dock = dockElement(node, parts.dock, Boolean(ui.away))
+
+  return { words, wordsCut: cut.isCut, controls, dock, hasControls: controls.length > 0 }
+}
+
+export const drawnUi = (
+  t: Theme,
+  item: VibestAttention,
+  shown: Extract<ShownUi, { state: "drawn" }>,
+  tree: Drawn,
+  ui: Answering,
+) => {
+  const node = renderTreeNode(t, item, shown, ui)
   const { body, dock } = splitAnswer(tree)
 
   const awayFields =
