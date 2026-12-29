@@ -14,6 +14,7 @@ use rune::{
 use rune_kit::headless::dialog_focus_shield;
 use rune_kit::{Kit, KitCx as _, popover};
 use vibest_client::live::Problem;
+use vibest_client::settings::files::FILES;
 use vibest_client::store::drops::{Landing, Spot};
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
@@ -66,6 +67,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .motion(motion::PANEL)
         .child(room("sidebar", if is_open { sidebar_room(wide) } else { 0. }))
         .child(page);
+    let top = if cx.titlebar_inset() > 0. {
+        let zoom = (app[&FILES].settings().zoom as f32).clamp(0.1, 1.0);
+        (PANE_GAP + SIZE_BAR) / zoom
+    } else {
+        0.
+    };
     // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
     let shell = el()
         .w_full()
@@ -74,10 +81,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
         .children(drawer)
-        // Over the sidebar beside the page too, which reaches to the window's edge: whether the pointer is there is asked
-        // as it is hidden.
-        .child(reveal::edge())
         .child(page);
+    let shell = reveal::watch(shell, top);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
     lands(
@@ -98,7 +103,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     let is_open = app[&STORE].sidebar_open();
     let window = cx.window_size().0;
     // Beside the page its rows stand a gap from the window and from the page, and it reaches into both gaps.
-    let rim = if is_open { vibest_feature_sidebar::rim(true) } else { 0. };
+    let rim = if is_open { PANE_GAP } else { 0. };
     let edge = divider("sidebar-edge")
         .w(PANE_HANDLE)
         .absolute(rim + wide - OVERHANG, 0.)

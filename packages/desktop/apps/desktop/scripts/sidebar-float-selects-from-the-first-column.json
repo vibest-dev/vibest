@@ -1,0 +1,48 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "terminals": {
+    "t21": "from the start of the line\r\n$ "
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 0.8,
+      "type": "down",
+      "x": 17,
+      "y": 59
+    },
+    {
+      "t": 1.1,
+      "type": "move",
+      "x": 317,
+      "y": 59
+    },
+    {
+      "t": 1.2,
+      "type": "up",
+      "x": 317,
+      "y": 59
+    },
+    {
+      "t": 1.6,
+      "menu": "terminal.find"
+    },
+    {
+      "t": 1.9,
+      "type": "key",
+      "name": "v",
+      "cmd": true
+    }
+  ],
+  "frames": {
+    "1.05": ["all(.elements[]; .key != \"sidebar-drawer\")"]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"sidebar-drawer\")",
+    "any(.elements[]; .role == \"textbox\" and .key == \"terminal-t21-find\" and .focused and .text == \"from the start of the line\")",
+    "first(.elements[] | select(.key == \"terminal-t21\") | .rect[0]) <= 17"
+  ]
+}

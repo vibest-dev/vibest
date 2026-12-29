@@ -5,14 +5,14 @@ use vibest_client::store::sidebar::Row;
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_ui::parts::list_line;
-use vibest_ui::style::{INLINE_GAP, SIZE_TILE_SM, TEXT_XS, TEXT_XS_MEDIUM};
+use vibest_ui::style::{INLINE_GAP, PANE_GAP, SIZE_TILE_SM, TEXT_XS, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use super::{PAD, ROW, ROW_GAP, name, projects::tile, rows};
 
 const MOST_OF_THE_SIDEBAR: f32 = 0.45;
 
-pub fn view(pinned: Vec<Row>, rim: f32, window: (f32, f32), k: &Rc<Kit>) -> Option<El> {
+pub fn view(pinned: Vec<Row>, window: (f32, f32), k: &Rc<Kit>) -> Option<El> {
     if pinned.is_empty() {
         return None;
     }
@@ -26,7 +26,7 @@ pub fn view(pinned: Vec<Row>, rim: f32, window: (f32, f32), k: &Rc<Kit>) -> Opti
             .key("sidebar-pinned")
             .label("Pinned")
             .w_full()
-            .px(rim)
+            .px(PANE_GAP)
             .max_h_frac(MOST_OF_THE_SIDEBAR)
             .gap(ROW_GAP)
             .pb(INLINE_GAP - ROW_GAP)
