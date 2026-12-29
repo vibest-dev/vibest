@@ -424,6 +424,14 @@ fn repeated_log_lines_cap_context_and_stay_anchored_until_changed() {
     let changed = lines.join("\n");
     assert_eq!(comment.place_in_text(&changed, None), None);
 
+    // Saturated context must report changed rather than jumping to another surviving equal spot.
+    let hundred = "ok\n".repeat(100);
+    let on_35 = Comment::on_text_lines("build.log".into(), 35..=35, &hundred).unwrap();
+    assert_eq!(on_35.place_in_text(&hundred, None), Some(Place::TextLines(35..=35)));
+    let mut hundred_lines: Vec<&str> = hundred.lines().collect();
+    hundred_lines[34] = "error";
+    assert_eq!(on_35.place_in_text(&hundred_lines.join("\n"), None), None);
+
     // A repeated line with a distinguishing neighbor within the cap still tracks shifts accurately.
     let mut with_marker: Vec<&str> = vec!["ok"; 80];
     with_marker[30] = "checkpoint";

@@ -148,10 +148,7 @@ pub(super) fn unique_match(
     let mut found = context_matches(lines, marked, above, below, valid);
     if saturated {
         found.retain(|(near, _)| *near == max_context);
-        return match found[..] {
-            [(_, at)] => Some(at),
-            _ => fallback.filter(|want| found.iter().any(|(_, at)| at == want)),
-        };
+        return fallback.filter(|want| found.iter().any(|(_, at)| at == want));
     }
     // Next to no more of its lines than the other places had, it may be one of those.
     found.retain(|(near, _)| *near > others || alone);

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use rune::{Cx, El, Key, KeyEvent, SelectionChange, TextStyle, Tx};
 use rune_kit::Kit;
 use rune_kit::code_editor::{CodeEditor, GutterEvent, GutterPhase};
-use rune_kit::line_selection::{Column, LineEvent, LineSelection};
+use rune_kit::line_selection::{LineEvent, LineSelection};
 use vibest_client::live::now;
 use vibest_client::panel_pages::PageId;
 use vibest_client::preview::Content;
@@ -19,8 +19,8 @@ use vibest_state::model::Session;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::code_font;
 use vibest_ui::comments::code::{
-    RoomKey, code_fills, code_rooms, comment_range_for, is_writing_placed, plus_button, plus_lines,
-    selected_line_range, visible_room_spans,
+    RoomKey, code_fills, code_rooms, comment_range_for, is_writing_placed, lines_of_edit_selection, plus_button,
+    plus_lines, selected_line_range, visible_room_spans,
 };
 use vibest_ui::comments::markdown::{NoteAnchor, doc_notes, note_anchor, scroll_key, selected_passage};
 use vibest_ui::comments::{self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay};
@@ -258,13 +258,18 @@ fn on_code_gutter(app: &mut App, id: PageId, ev: GutterEvent) -> bool {
     };
     let files = &mut app[&PAGE][id];
     if ev.phase == GutterPhase::Up {
-        let at = u32::try_from(clamped.line_number()).unwrap_or(u32::MAX);
-        let _ = files.line_selection.step(LineEvent::Move { at }, |_| None);
-    }
-    let _ = files.line_selection.step(clamped.to_line_event(), |&n| Some(n));
-    if ev.phase == GutterPhase::Up && files.line_selection.selected().is_none() {
-        let caret = files.preview.code.focus;
-        files.preview.code.set_caret(caret);
+        let unselect =
+            clamped.line == clamped.anchor_line && matches!(files.line_selection, LineSelection::Unselecting { .. });
+        if unselect {
+            files.line_selection = LineSelection::default();
+            let caret = files.preview.code.focus;
+            files.preview.code.set_caret(caret);
+        } else {
+            let synced = lines_of_edit_selection(&files.preview.code, &files.preview.lines);
+            let _ = files.line_selection.step(LineEvent::Set(synced), |_| None);
+        }
+    } else {
+        let _ = files.line_selection.step(clamped.to_line_event(), |&n| Some(n));
     }
     false
 }
@@ -348,24 +353,26 @@ pub fn attach_code(
     for line in plus_lines(files.hovered_line, &files.line_selection, line_count) {
         let button = plus_button(line, k, p, move |app: &mut App, tx: &mut Tx| {
             let count = app[&PAGE][id].preview.line_count();
-            if tx.mods().shift && app[&PAGE][id].line_selection.selected().is_some() {
+            if tx.mods().shift
+                && let Some(anchor) =
+                    lines_of_edit_selection(&app[&PAGE][id].preview.code, &app[&PAGE][id].preview.lines)
+                        .map(|sel| sel.start as usize)
+            {
                 if line < count {
-                    let at = u32::try_from(line + 1).unwrap_or(u32::MAX);
+                    let target = line + 1;
                     let files = &mut app[&PAGE][id];
-                    let _ = files.line_selection.step(
-                        LineEvent::Press {
-                            at,
-                            column: Column::Numbers,
-                            shift: true,
-                        },
-                        |&n| Some(n),
-                    );
-                    let _ = files.line_selection.step(LineEvent::Release, |_| None);
-                    if let Some(range) = selected_line_range(&files.line_selection, count) {
-                        let bytes = files.preview.lines.byte_range(&range);
-                        files.preview.code.focused = true;
+                    let bytes = files
+                        .preview
+                        .lines
+                        .byte_range(&(anchor.min(target)..=anchor.max(target)));
+                    files.preview.code.focused = true;
+                    if target >= anchor {
                         files.preview.code.set_selection(bytes.start, bytes.end);
+                    } else {
+                        files.preview.code.set_selection(bytes.end, bytes.start);
                     }
+                    let synced = lines_of_edit_selection(&files.preview.code, &files.preview.lines);
+                    let _ = files.line_selection.step(LineEvent::Set(synced), |_| None);
                 }
                 return;
             }
