@@ -1,5 +1,4 @@
 import {
-  type Diff,
   diffOf,
   diffRows,
   type FileGroup,
@@ -28,6 +27,7 @@ import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } f
 import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
 import { git, READ, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
+import { LATE_MS } from "../../shared/page-turn.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
@@ -40,7 +40,7 @@ import { Commenting } from "./commenting.ts"
 import type { CommentsUi } from "./comments-view.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
-import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile, rowLines } from "./rows.ts"
+import { type ChangeRow, changeRowKey, changeRows, type DiffPage, type FileRow, keptFile, rowLines } from "./rows.ts"
 import { sendRefusal } from "./send-comments.ts"
 import { changesView } from "./view.ts"
 
@@ -91,7 +91,8 @@ export default class Changes extends View {
   writing = false
   open: FileRow | null = null
   base: string | null = null
-  diff: Diff = diffOf([])
+  page: DiffPage | null = null
+  late = false
   commenting: Commenting
   folded = new Set<GroupKind>()
   loading = false
@@ -165,7 +166,7 @@ export default class Changes extends View {
     this.commenting.show(null)
     this.setGroups([])
     this.open = null
-    this.setLines([])
+    this.show(null)
     this.loading = false
     this.error = null
     this.refused = null
@@ -243,7 +244,7 @@ export default class Changes extends View {
         this.findPull()
         this.open = keptFile(this.groups, this.open)
 
-        if (this.open === null) this.setLines([])
+        if (this.open === null) this.show(null)
         else await this.load(this.open, target)
 
         this.error = null
@@ -312,7 +313,7 @@ export default class Changes extends View {
       throw error
     })
 
-    if (this.target === target && this.open === open) this.setLines(lines)
+    if (this.target === target && this.open === open) this.show(open, lines)
   }
 
   watch(path: string, on: string | null): void {
@@ -343,9 +344,10 @@ export default class Changes extends View {
     this.watched = null
   }
 
-  setLines(lines: readonly string[]): void {
-    this.commenting.look(this.open && { file: { group: this.open.kind, path: this.open.file.path }, lines })
-    this.diff = diffOf(diffRows(lines))
+  show(row: FileRow | null, lines: readonly string[] = []): void {
+    this.late = false
+    this.page = row && { row, diff: diffOf(diffRows(lines)) }
+    this.commenting.look(row && { file: { group: row.kind, path: row.file.path }, lines })
   }
 
   loadOwners(place: Place): void {
@@ -392,11 +394,16 @@ export default class Changes extends View {
     if (target === null || (this.open !== null && changeRowKey(this.open) === changeRowKey(open))) return
 
     this.open = open
-    this.setLines([])
+    this.cx.timer.after(LATE_MS, (later) => {
+      if (this.open !== open || this.page?.row === open) return
+
+      this.late = true
+      later.notify()
+    })
     this.cx.spawn(async (task) => {
       await this.load(open, target).catch(() => {
         if (this.target === target && this.open === open)
-          this.setLines(["Cannot preview this diff (too large or unreadable)"])
+          this.show(open, ["Cannot preview this diff (too large or unreadable)"])
       })
       task.notify()
     })
@@ -686,7 +693,8 @@ export default class Changes extends View {
       rowList: this.rowList,
       noBase: this.shown !== null && this.base === null,
       open: this.open,
-      diff: this.diff,
+      page: this.page,
+      late: this.late,
       lines: {
         ...this.commenting.marks(),
         press: (index, cx) => {

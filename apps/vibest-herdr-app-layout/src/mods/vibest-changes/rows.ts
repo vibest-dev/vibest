@@ -1,6 +1,7 @@
 import { changeTotals } from "@vibest/state/branch"
 import type { ChangedFile } from "@vibest/state/changed-files"
 import {
+  type Diff,
   type FileGroup,
   type GroupKind,
   hunkLines,
@@ -33,6 +34,11 @@ export const keptFile = (
   const file = groups.find((g) => g.kind === kept?.group)?.files.find((f) => f.path === kept?.path)
 
   return kept && file ? { kind: kept.group, file } : null
+}
+
+export interface DiffPage {
+  readonly row: FileRow
+  readonly diff: Diff
 }
 
 export const rowLines = async (

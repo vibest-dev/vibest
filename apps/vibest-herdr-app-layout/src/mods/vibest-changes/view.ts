@@ -1,5 +1,5 @@
 import type { ChangedFile } from "@vibest/state/changed-files"
-import type { BranchOption, Diff, GroupKind } from "@vibest/state/changes"
+import type { BranchOption, GroupKind } from "@vibest/state/changes"
 import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, type TextareaState, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
@@ -10,6 +10,7 @@ import { button, oneLine, readable } from "../../shared/controls.ts"
 import { type DiffLines, diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
+import { untilTurned } from "../../shared/page-turn.ts"
 import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -23,7 +24,7 @@ import {
 } from "../../shared/tokens.ts"
 import { type CommentsUi, commentsView, hasComments, textBox } from "./comments-view.ts"
 import { LIST_MIN_W } from "./list-room.ts"
-import type { ChangeRow, FileRow, GroupRow } from "./rows.ts"
+import type { ChangeRow, DiffPage, FileRow, GroupRow } from "./rows.ts"
 
 const HEADER_H = 36
 const BRANCH_SHRINK = 1000
@@ -42,7 +43,8 @@ export interface ChangesUi {
   readonly folded: ReadonlySet<GroupKind>
   readonly noBase: boolean
   readonly open: FileRow | null
-  readonly diff: Diff
+  readonly page: DiffPage | null
+  readonly late: boolean
   readonly lines: DiffLines
   readonly comments: CommentsUi
   readonly listShown: boolean
@@ -254,13 +256,26 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
     )
 
 const openDiff = (t: Theme, ui: ChangesUi): Element => {
-  const file = ui.open?.file
+  const body = v_flex().size_full().min_w(0)
+  const { page } = ui
 
-  return v_flex()
-    .size_full()
-    .min_w(0)
-    .when(file !== undefined, (el) => el.child(fileHeader(t, file!)))
-    .child(diffView(t, `changes-diff-${ui.open?.kind}-${file?.path}`, ui.diff, ui.lines))
+  if (page === null) {
+    if (ui.open === null || !ui.late) return body
+
+    return body.child(
+      readable("diff-hint", "Loading this diff…")
+        .px(PANEL_INSET + INLINE_GAP)
+        .py(10)
+        .text_size(META)
+        .text_color(t.dim),
+    )
+  }
+
+  return body
+    .child(fileHeader(t, page.row.file))
+    .child(
+      untilTurned(diffView(t, `changes-diff-${page.row.kind}-${page.row.file.path}`, page.diff, ui.lines), ui.late),
+    )
 }
 
 const commitLabel = (ui: ChangesUi): string => {
