@@ -30,6 +30,7 @@ interface NewMenuProps {
   readonly label?: string
   readonly places?: readonly StartPlace[]
   readonly environmentId?: string
+  readonly agentsOnly?: boolean
 }
 
 interface MenuAction {
@@ -240,7 +241,7 @@ export default class VibestNewMenu extends View {
     cx: Context,
     items: readonly MenuAction[],
     initial: MenuAction | undefined,
-    onTerminal: () => void,
+    onTerminal: (() => void) | null,
     shortcuts: readonly (() => void)[],
   ): void {
     if (e.key === "escape") {
@@ -270,7 +271,7 @@ export default class VibestNewMenu extends View {
       return
     }
 
-    if (e.key === "t" || e.key === "T") {
+    if ((e.key === "t" || e.key === "T") && onTerminal !== null) {
       onTerminal()
 
       return
@@ -473,8 +474,16 @@ export default class VibestNewMenu extends View {
 
     if (this.isSpaceMode()) return this.renderSpace(t)
 
-    const places = this.menuProps().places ?? []
+    const menuProps = this.menuProps()
+    const places = menuProps.places ?? []
     const hasMachinePicker = places.length > 1
+    const agentsOnly = menuProps.agentsOnly === true
+    const primaryEnvironmentId = menuProps.environmentId ?? places[0]?.environmentId ?? null
+    const showTerminal = !agentsOnly || this.environmentId !== primaryEnvironmentId
+    const showTask = !agentsOnly
+    const showHeading = showTerminal || hasMachinePicker
+    const place = this.activePlace()
+    const heading = place?.label ? `Start an agent on ${place.label}` : "Start an agent"
     const listed = harnessView(this.feed.state, this.feed.harnesses, this.environmentId)
     const rows = menuHarnessRows(listed.harnesses, this.known)
     const usable = rows.filter((r) => r.enabled)
@@ -486,27 +495,35 @@ export default class VibestNewMenu extends View {
       else if (rows.length === 0) statusLine = "No harnesses found"
     }
 
-    const height = menuHeight(rows.length + (statusLine ? 1 : 0), hasMachinePicker)
+    const height = menuHeight(rows.length + (statusLine ? 1 : 0), {
+      hasMachinePicker,
+      showTerminal,
+      showHeading,
+      showTask,
+    })
 
     const items: MenuAction[] = [
-      { id: "new-menu-terminal", trigger: () => this.startTerminal() },
+      ...(showTerminal ? [{ id: "new-menu-terminal", trigger: () => this.startTerminal() }] : []),
       ...usable.map((row) => ({
         id: `new-menu-harness-${row.harness}`,
         trigger: () => this.startAgent(row.harness),
       })),
-      { id: "new-menu-task", trigger: () => this.startWithTask() },
+      ...(showTask ? [{ id: "new-menu-task", trigger: () => this.startWithTask() }] : []),
     ]
 
+    const initial = items.find((item) => item.id.startsWith("new-menu-harness-")) ?? items[0]
     const shortcuts = usable.map((row) => () => this.startAgent(row.harness))
 
     return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
-      .on_key_down((e, cx) => this.handleKey(e, cx, items, items[1], () => this.startTerminal(), shortcuts))
+      .on_key_down((e, cx) =>
+        this.handleKey(e, cx, items, initial, showTerminal ? () => this.startTerminal() : null, shortcuts),
+      )
       .when(hasMachinePicker, (el) =>
         el.child(this.machineBar(t, places)).child(menuSeparator(t, "new-menu-machines-separator")),
       )
-      .child(this.terminalRow(t, () => this.startTerminal()))
-      .child(menuHeading(t, "Start an agent"))
+      .when(showTerminal, (el) => el.child(this.terminalRow(t, () => this.startTerminal())))
+      .when(showHeading, (el) => el.child(menuHeading(t, heading)))
       .child(
         v_flex()
           .id("new-menu-agents")
@@ -538,15 +555,18 @@ export default class VibestNewMenu extends View {
             ),
           ),
       )
-      .child(menuSeparator(t, "new-menu-task-separator"))
-      .child(
-        this.row(
-          t,
-          "new-menu-task",
-          svg(icon("square-pen")).size(16).flex_none().text_color(t.foreground),
-          "Start with a task…",
-          () => this.startWithTask(),
-        ),
+      .when(showTask, (el) =>
+        el
+          .child(menuSeparator(t, "new-menu-task-separator"))
+          .child(
+            this.row(
+              t,
+              "new-menu-task",
+              svg(icon("square-pen")).size(16).flex_none().text_color(t.foreground),
+              "Start with a task…",
+              () => this.startWithTask(),
+            ),
+          ),
       )
   }
 }

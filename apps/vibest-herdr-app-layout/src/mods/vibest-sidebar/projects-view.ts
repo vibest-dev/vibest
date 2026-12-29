@@ -37,29 +37,30 @@ import {
 } from "../../shared/sidebar-row.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import { hoverOnGround, rowText, type Theme } from "../../shared/theme-colors.ts"
-import { INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
+import { INLINE_GAP, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
+import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
 
 export interface ProjectsUi {
-  readonly hovered: string | null
   readonly lastHovered: string | null
   readonly tiles: ProjectTiles
   readonly hints: boolean
   hover(id: string): (on: boolean, cx: Context) => void
+  hoverCard(id: string): (on: boolean, cx: Context) => void
   closeCard(cx: Context): void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
   showPage(): void
   fold(projectKey: string, folded: boolean): void
   openRow(row: MemberRow, cx: Context): void
+  startTerminal(group: ProjectGroup, cx: Context): void
+  startTask(group: ProjectGroup, cx: Context): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
   upgrade(argv: readonly string[]): void
 }
 
 const CARD_WIDTH = 280
-const CARD_DELAY = 500
-const CARD_STAY = 300
 const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const SMALL_TILE = 14
@@ -132,7 +133,7 @@ export class ProjectsView {
       .open_delay(CARD_DELAY)
       .close_delay(CARD_STAY)
       .trigger(trigger)
-      .content(this.ui.lastHovered === id ? card() : div())
+      .content(this.ui.lastHovered === id ? card().on_hover(this.ui.hoverCard(id)) : div())
   }
 
   program(row: MemberRow): string[] {
@@ -194,21 +195,54 @@ export class ProjectsView {
   newMenu(g: ProjectGroup) {
     return (cx: Context): void => {
       this.ui.closeCard(cx)
-      openProjectNewMenu(g)
+      openProjectNewMenu(g, undefined, "pointer", true)
     }
   }
 
-  foldedList(g: ProjectGroup, rows: readonly MemberRow[]): Element {
+  starts(g: ProjectGroup): Element {
     const t = this.t
 
+    const item = (id: string, name: string, glyph: string, word: string, onClick: (cx: Context) => void): Element =>
+      actionPill(
+        t,
+        id,
+        name,
+        h_flex()
+          .gap(INLINE_GAP_TIGHT)
+          .items_center()
+          .justify_center()
+          .child(svg(icon(glyph)).size(INLINE_ICON).flex_none().text_color(t.muted))
+          .child(div().text_size(META).child(word)),
+        false,
+        false,
+        onClick,
+      )
+        .flex_1()
+        .min_w(0)
+        .px(6)
+
+    return h_flex()
+      .w_full()
+      .px(6)
+      .pb(6)
+      .gap(INLINE_GAP)
+      .child(item(`new-session-${g.key}`, "New agent", "plus", "Agent", this.newMenu(g)))
+      .child(
+        item(`new-terminal-${g.key}`, "New terminal", "terminal", "Terminal", (cx) => this.ui.startTerminal(g, cx)),
+      )
+      .child(
+        item(`start-with-task-${g.key}`, "Start with a task", "square-pen", "Task", (cx) => this.ui.startTask(g, cx)),
+      )
+  }
+
+  foldedList(g: ProjectGroup, rows: readonly MemberRow[]): Element {
     return this.surface(CARD_WIDTH)
       .rounded(SIDEBAR_RADIUS)
-      .p(4)
-      .gap(SIDEBAR_GAP)
       .child(
         v_flex()
           .id("folded-rows")
           .flex_none()
+          .p(4)
           .gap(SIDEBAR_GAP)
           .max_h(FOLDED_ROWS_MAX)
           .overflow_y_scroll()
@@ -222,11 +256,7 @@ export class ProjectsView {
             ),
           ),
       )
-      .child(
-        this.button(`folded-new-${g.key}`, controlName("New session for", projectName(g)), false, this.newMenu(g))
-          .child(svg(icon("plus")).size(HARNESS_TILE).flex_none().text_color(t.muted))
-          .child(div().flex_1().min_w(0).truncate().text_size(BODY).text_color(t.muted).child("New session")),
-      )
+      .child(this.starts(g))
   }
 
   card(g: ProjectGroup, agent: SessionRow | null): Element {
@@ -237,61 +267,66 @@ export class ProjectsView {
     const tone = t[STATUS_TONE[projectStatus(g.sessions, 0)]]
 
     return this.surface(CARD_WIDTH)
-      .p(10)
-      .gap(8)
       .child(
-        h_flex()
+        v_flex()
+          .w_full()
+          .p(10)
           .gap(8)
-          .items_center()
-          .child(this.mark(g, null, t.popover))
+          .child(
+            h_flex()
+              .gap(8)
+              .items_center()
+              .child(this.mark(g, null, t.popover))
+              .child(
+                div()
+                  .flex_1()
+                  .min_w(0)
+                  .truncate()
+                  .text_size(BODY)
+                  .font_medium()
+                  .text_color(t.foreground)
+                  .child(fullName(g)),
+              )
+              .when(card.status !== null, (el) =>
+                el.child(div().flex_none().text_size(META).text_color(tone).child(card.status!)),
+              ),
+          )
+          .children(
+            card.places.map((place) =>
+              h_flex()
+                .gap(8)
+                .items_center()
+                .text_size(META)
+                .child(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.dim))
+                .child(div().flex_none().text_color(t.foreground).child(place.machine))
+                .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
+            ),
+          )
+          .when(agent !== null, (el) =>
+            el.child(
+              h_flex()
+                .gap(8)
+                .items_center()
+                .text_size(META)
+                .child(this.tile(agent!))
+                .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent!.title))
+                .children(this.program(agent!).map((name) => div().flex_none().text_color(t.dim).child(name))),
+            ),
+          )
+          .when((agent?.down ?? null) !== null, (el) =>
+            el.child(div().text_size(META).text_color(t.muted).child(agent!.down!)),
+          )
           .child(
             div()
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .text_size(BODY)
-              .font_medium()
-              .text_color(t.foreground)
-              .child(fullName(g)),
-          )
-          .when(card.status !== null, (el) =>
-            el.child(div().flex_none().text_size(META).text_color(tone).child(card.status!)),
+              .pt(8)
+              .border_t(1)
+              .border_color(t.border)
+              .text_size(META)
+              .text_color(t.dim)
+              .child([card.agents, ...(active === "" ? [] : [when])].join(" · ")),
           ),
       )
-      .children(
-        card.places.map((place) =>
-          h_flex()
-            .gap(8)
-            .items_center()
-            .text_size(META)
-            .child(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.dim))
-            .child(div().flex_none().text_color(t.foreground).child(place.machine))
-            .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
-        ),
-      )
-      .when(agent !== null, (el) =>
-        el.child(
-          h_flex()
-            .gap(8)
-            .items_center()
-            .text_size(META)
-            .child(this.tile(agent!))
-            .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent!.title))
-            .children(this.program(agent!).map((name) => div().flex_none().text_color(t.dim).child(name))),
-        ),
-      )
-      .when((agent?.down ?? null) !== null, (el) =>
-        el.child(div().text_size(META).text_color(t.muted).child(agent!.down!)),
-      )
-      .child(
-        div()
-          .pt(8)
-          .border_t(1)
-          .border_color(t.border)
-          .text_size(META)
-          .text_color(t.dim)
-          .child([card.agents, ...(active === "" ? [] : [when])].join(" · ")),
-      )
+      .child(this.starts(g))
   }
 
   frame(framed: boolean, afterFrame: boolean, row: Element): Element {
@@ -317,10 +352,8 @@ export class ProjectsView {
     const ui = this.ui
     const { group: g, index, fold, framed, active: on } = line
     const id = `group-${g.key}`
-    const hovered = ui.hovered === id
     const label = statusText(t, line.status)
     const title = this.title(fullName(g), true)
-    const empty = fold === null && line.loneAgent === null
     const down = line.loneAgent?.down ?? null
 
     const open = (cx: Context): void => {
@@ -371,15 +404,7 @@ export class ProjectsView {
       )
     }
 
-    return withCard(
-      row
-        .when(hovered || empty, (el) =>
-          el.child(
-            iconButton(t, `new-${g.key}`, "plus", controlName("New session in", projectName(g)), this.newMenu(g)),
-          ),
-        )
-        .when(label !== null, (el) => el.child(label!)),
-    )
+    return withCard(row.when(label !== null, (el) => el.child(label!)))
   }
 
   line(row: Named<MemberRow>, pinnedFrom: ProjectGroup | null): Element {

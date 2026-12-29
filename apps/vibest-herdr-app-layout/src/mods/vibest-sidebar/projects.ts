@@ -27,6 +27,8 @@ import {
   selected,
   selectTabIndex,
   showTabs,
+  startProjectTask,
+  startProjectTerminal,
   projectPageKey,
   switchRecentTab,
   viewMode,
@@ -34,13 +36,31 @@ import {
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { ProjectsUi } from "./projects-view.ts"
-import { cardClosed, NO_CARD, type RowCard, rowEntered, sidebarLeft } from "./row-card.ts"
+import {
+  CARD_DELAY,
+  CARD_STAY,
+  CARD_SWITCH,
+  cardClosed,
+  cardEntered,
+  cardExpired,
+  cardShown,
+  cardSwitch,
+  NO_CARD,
+  type RowCard,
+  rowEntered,
+  rowLeft,
+  sidebarLeft,
+} from "./row-card.ts"
 
 const HINT_MS = 2000
 
 export class Projects implements ProjectsUi {
   hovered: string | null
+  cardOver: string | null
   card: RowCard
+  shownToken: number
+  switchToken: number
+  expireToken: number
   hints: boolean
   ctrlAt: number | null
   selected: Selected | null
@@ -53,7 +73,11 @@ export class Projects implements ProjectsUi {
 
   init(cx: AsyncContext): void {
     this.hovered = null
+    this.cardOver = null
     this.card = NO_CARD
+    this.shownToken = 0
+    this.switchToken = 0
+    this.expireToken = 0
     this.hints = false
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
@@ -121,6 +145,16 @@ export class Projects implements ProjectsUi {
       awayLine(state.environments, row.environmentId) ?? (live ? hiddenTerminalNote(state, live.session) : null)
 
     if (note) notify({ title: note, level: "warning" })
+  }
+
+  startTerminal(group: ProjectGroup, cx: Context): void {
+    this.closeCard(cx)
+    startProjectTerminal(this.cx, group)
+  }
+
+  startTask(group: ProjectGroup, cx: Context): void {
+    this.closeCard(cx)
+    startProjectTask(group, cx)
   }
 
   followAdded(groups: readonly ProjectGroup[]): void {
@@ -236,12 +270,83 @@ export class Projects implements ProjectsUi {
     }
   }
 
+  scheduleShown(id: string, delay = CARD_DELAY): void {
+    const token = ++this.shownToken
+
+    this.cx.timer.after(delay, (later) => {
+      if (this.shownToken !== token || this.card.open !== id) return
+
+      if (this.hovered !== id && this.cardOver !== id) return
+
+      this.card = cardShown(this.card, id)
+      later.notify()
+    })
+  }
+
+  scheduleSwitch(id: string): void {
+    const token = ++this.switchToken
+
+    this.cx.timer.after(CARD_SWITCH, (later) => {
+      if (this.switchToken !== token || this.card.pending !== id || this.hovered !== id) return
+
+      this.card = cardSwitch(this.card, id)
+      this.scheduleShown(id, CARD_DELAY - CARD_SWITCH)
+      later.notify()
+    })
+  }
+
+  scheduleExpire(id: string): void {
+    const token = ++this.expireToken
+
+    this.cx.timer.after(CARD_STAY, (later) => {
+      if (this.expireToken !== token || this.card.open !== id) return
+
+      if (this.hovered === id || this.cardOver === id) return
+
+      const promoted = this.card.pending
+
+      this.card = cardExpired(this.card, id)
+
+      if (promoted !== null) this.scheduleShown(promoted, CARD_DELAY - CARD_STAY)
+
+      later.notify()
+    })
+  }
+
   hover(id: string) {
     return (on: boolean, cx: Context): void => {
       if (on) {
         this.hovered = id
+        const prevOpen = this.card.open
+
         this.card = rowEntered(this.card, id)
-      } else if (this.hovered === id) this.hovered = null
+
+        if (this.card.open === id && prevOpen !== id) this.scheduleShown(id)
+        else if (this.card.pending === id) this.scheduleSwitch(id)
+      } else {
+        if (this.hovered === id) this.hovered = null
+
+        const wasShown = this.card.open === id && this.card.shown
+
+        this.card = rowLeft(this.card, id)
+
+        if (wasShown && this.cardOver !== id) this.scheduleExpire(id)
+      }
+
+      cx.notify()
+    }
+  }
+
+  hoverCard(id: string) {
+    return (on: boolean, cx: Context): void => {
+      if (on) {
+        this.cardOver = id
+        this.card = cardEntered(this.card, id)
+      } else {
+        if (this.cardOver === id) this.cardOver = null
+
+        if (this.card.open === id && this.hovered !== id) this.scheduleExpire(id)
+      }
 
       cx.notify()
     }
@@ -252,6 +357,7 @@ export class Projects implements ProjectsUi {
   }
 
   closeCard(cx: Context): void {
+    this.cardOver = null
     this.card = cardClosed(this.card)
     cx.notify()
   }

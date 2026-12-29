@@ -463,7 +463,13 @@ export default class Start extends View {
             .text_color(t.foreground)
             .child(group ? fullName(group) : ""),
         )
-        .child(div().text_size(META).text_color(t.muted).child("No conversation is running."))
+        .child(div().text_size(META).text_color(t.muted).child("No conversation is running"))
+        .child(
+          div()
+            .text_size(META)
+            .text_color(t.dim)
+            .child("Point at the project in the sidebar, then choose Agent or Terminal."),
+        )
     }
 
     const held = heldConversation()
