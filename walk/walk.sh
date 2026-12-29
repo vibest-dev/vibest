@@ -41,6 +41,7 @@ pi --version
 cat > "$bin/gh" <<'GH'
 #!/bin/bash
 args="$*"
+printf '%s\n' "$args" >> "$OUT/gh.log"
 if echo "$args" | grep -q "repos/acme/shop/pulls/31"; then
   cat <<'DIFF'
 diff --git a/app/cart.go b/app/cart.go
@@ -61,6 +62,10 @@ index 0000000..3333333
 @@ -0,0 +1,1 @@
 +package app
 DIFF
+  exit 0
+fi
+if echo "$args" | grep -q "viewerPermission"; then
+  printf '%s\n' '{"data":{"r0":{"viewerPermission":"ADMIN","squashMergeAllowed":true,"mergeCommitAllowed":false,"rebaseMergeAllowed":false,"pullRequest":{"id":"PR_31","headRefOid":"abc1234","isCrossRepository":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"APPROVED"}}}}'
   exit 0
 fi
 if echo "$args" | grep -q "states: OPEN"; then

@@ -24,7 +24,7 @@ jobs:
       - if: matrix.os == 'linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils openbox xdotool imagemagick mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 fonts-dejavu at-spi2-core dbus dbus-x11 libglib2.0-bin python3-gi gir1.2-atspi-2.0 > /dev/null
       - if: matrix.os == 'linux'
-        run: xvfb-run -a -s "-screen 0 1600x900x24" dbus-run-session -- bash walk/walk.sh
+        run: xvfb-run -a -s "-screen 0 1600x960x24" dbus-run-session -- bash walk/walk.sh
       - if: matrix.os == 'mac'
         run: bash walk/walk.sh
       - if: always()

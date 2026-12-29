@@ -83,6 +83,11 @@ def ax_list():
     return out
 
 
+def dump_panel(tag):
+    rows = [r for r in ax_list() if r["x"] > win["x"] + 500]
+    print(f"  [ax {tag}]:", [(r["role"], r["name"], r["x"] - win["x"], r["y"] - win["y"]) for r in rows[:35]], flush=True)
+
+
 def find_el(pred, wait=12):
     end = time.time() + wait
     while time.time() < end:
@@ -108,6 +113,31 @@ def drag(x1, y1, x2, y2, pause=0.8):
     time.sleep(pause)
 
 
+def find_button(name, wait=8):
+    return find_el(lambda r: r["name"] == name and "button" in r["role"].lower(), wait=wait)
+
+
+def open_panel_tab(name):
+    existing = find_el(
+        lambda r: r["name"].startswith(name) and r["x"] > win["x"] + 500 and r["y"] < win["y"] + 80,
+        wait=2.0,
+    )
+    if existing is not None:
+        click(existing, pause=1.2)
+        return existing
+    add_btn = find_el(lambda r: r["name"] == "Add panel tab", wait=8)
+    if add_btn is None:
+        dump_panel(f"missing-add-{name}")
+        return None
+    click(add_btn, pause=0.6)
+    item = find_el(lambda r: r["name"] == name, wait=6)
+    if item is None:
+        dump_panel(f"missing-menu-{name}")
+        return None
+    click(item, pause=1.2)
+    return item
+
+
 def run_walk():
     subprocess.Popen(["herdr-app"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(40):
@@ -116,28 +146,28 @@ def run_walk():
         time.sleep(0.5)
     check("herdr-app window opened", bool(win))
     if not MAC:
-        pt("place", win["id"], "1440", "860")
+        pt("place", win["id"], "1440", "820")
         time.sleep(0.8)
         refresh_win()
 
     lead_row = find_el(lambda r: "Lead agent" in r["name"] and r["x"] < win["x"] + 270, wait=20)
     check("Lead agent sidebar row appeared", lead_row is not None)
     if lead_row is not None:
-        click(lead_row, pause=0.8)
+        click(lead_row, pause=1.0)
 
     print("\n== STEP 1: Changes diff comment, inline card, agent picker, Sent state ==", flush=True)
-    changes_tab = find_el(lambda r: r["name"] == "Changes", wait=12)
-    check("Changes panel tab found", changes_tab is not None)
-    if changes_tab is not None:
-        click(changes_tab, pause=1.5)
+    opened_changes = open_panel_tab("Changes")
+    check("Changes panel tab opened", opened_changes is not None)
     diff_line = find_el(
         lambda r: "A deck of cards for two players in every round" in r["name"] and r["x"] > win["x"] + 500,
         wait=12,
     )
+    if diff_line is None:
+        dump_panel("changes")
     check("Diff line in Changes found", diff_line is not None, str(diff_line))
     if diff_line is not None:
         click(diff_line, pause=0.8)
-        comment_btn = find_el(lambda r: r["name"] == "Comment", wait=8)
+        comment_btn = find_button("Comment", wait=8)
         check("Comment editor opened on diff line click", comment_btn is not None)
         pt("type", "Mention four players too.")
         time.sleep(0.5)
@@ -154,32 +184,38 @@ def run_walk():
             review_opt = find_el(lambda r: "Review agent" in r["name"] and r["x"] > win["x"] + 600, wait=6)
             if review_opt is not None:
                 click(review_opt, pause=0.6)
-        send_btn = find_el(lambda r: r["name"] == "Send", wait=6)
+        send_btn = find_button("Send", wait=6)
         if send_btn is not None:
             click(send_btn, pause=1.8)
         sent_count = find_el(lambda r: r["name"] == "1 comment sent", wait=10)
         sent_badge = find_el(lambda r: r["name"] == "Sent", wait=6)
-        check("Changes comment stays marked '1 comment sent' with Sent badge", sent_count is not None and sent_badge is not None)
+        check(
+            "Changes comment stays marked '1 comment sent' with Sent badge",
+            sent_count is not None and sent_badge is not None,
+        )
         shot("03-changes-comment-sent")
 
     print("\n== STEP 2: Pull request diff comment, inline card, and Send ==", flush=True)
-    prs_tab = find_el(lambda r: r["name"] == "PRs", wait=10)
-    check("PRs tab found", prs_tab is not None)
-    if prs_tab is not None:
-        click(prs_tab, pause=1.8)
+    opened_prs = open_panel_tab("PRs")
+    check("PRs tab opened", opened_prs is not None)
     pr_row = find_el(lambda r: "Include discounts" in r["name"], wait=15)
     check("PR #31 row appeared", pr_row is not None, str(pr_row))
     if pr_row is not None:
-        click(pr_row, pause=1.2)
-    pr_changes = find_el(lambda r: r["name"] == "Changes" and r["y"] > win["y"] + 90, wait=10)
+        click(pr_row, pause=1.8)
+    pr_changes = find_el(lambda r: r["name"].startswith("Changes") and r["y"] > win["y"] + 90, wait=12)
+    if pr_changes is None:
+        dump_panel("pr-detail")
+        shot("04-pr-detail-debug")
     check("PR Changes section tab found", pr_changes is not None, str(pr_changes))
     if pr_changes is not None:
         click(pr_changes, pause=1.5)
     pr_line = find_el(lambda r: "sum(discounts)" in r["name"], wait=12)
+    if pr_line is None:
+        dump_panel("pr-changes")
     check("PR diff line in app/cart.go found", pr_line is not None, str(pr_line))
     if pr_line is not None:
         click(pr_line, pause=0.8)
-        comment_btn = find_el(lambda r: r["name"] == "Comment", wait=8)
+        comment_btn = find_button("Comment", wait=8)
         check("PR comment editor opened on diff line click", comment_btn is not None)
         pt("type", "Clamp negative totals to zero.")
         time.sleep(0.5)
@@ -188,7 +224,7 @@ def run_walk():
         pr_count = find_el(lambda r: r["name"] == "1 comment", wait=8)
         check("PR comment saved inline and in bottom bar", pr_count is not None)
         shot("04-pr-comment-inline")
-        send_btn = find_el(lambda r: r["name"] == "Send", wait=6)
+        send_btn = find_button("Send", wait=6)
         if send_btn is not None:
             click(send_btn, pause=1.8)
         pr_sent = find_el(lambda r: r["name"] == "1 comment sent", wait=10)
@@ -196,24 +232,31 @@ def run_walk():
         shot("05-pr-comment-sent")
 
     print("\n== STEP 3: Markdown document passage comment via selection + highlight + Send ==", flush=True)
-    files_tab = find_el(lambda r: r["name"] == "Files", wait=10)
-    check("Files tab found", files_tab is not None)
-    if files_tab is not None:
-        click(files_tab, pause=1.2)
+    opened_files = open_panel_tab("Files")
+    check("Files tab opened", opened_files is not None)
     readme_row = find_el(lambda r: r["name"] == "README.md" and r["x"] > win["x"] + 700, wait=12)
+    if readme_row is None:
+        dump_panel("files")
     check("README.md row found in Files", readme_row is not None, str(readme_row))
     if readme_row is not None:
         click(readme_row, pause=1.2)
-    # Drag across the rendered Markdown paragraph in the Files viewer (left half of right panel)
-    md_x = win["x"] + int(win["w"] * 0.56)
-    md_y = win["y"] + 150
-    drag(md_x, md_y, md_x + 160, md_y, pause=1.0)
-    comment_btn = find_el(lambda r: r["name"] == "Comment", wait=5)
+    preview_btn = find_button("Preview", wait=6)
+    check("README.md opened in Markdown Preview", preview_btn is not None)
+    md_x = win["x"] + 260 + int((win["w"] - 260) / 2.4) + 36
+    base_y = (preview_btn["y"] + preview_btn["h"] + 62) if preview_btn is not None else (win["y"] + 150)
+    comment_btn = None
+    for dy in (0, 26, -24):
+        drag(md_x, base_y + dy, md_x + 170, base_y + dy, pause=1.0)
+        comment_btn = find_button("Comment", wait=3)
+        if comment_btn is not None:
+            break
     if comment_btn is None:
-        # Fallback: try double-clicking a word slightly lower in the paragraph
-        pt("double", md_x + 40, md_y + 24)
+        pt("double", md_x + 40, base_y)
         time.sleep(1.0)
-        comment_btn = find_el(lambda r: r["name"] == "Comment", wait=5)
+        comment_btn = find_button("Comment", wait=3)
+    if comment_btn is None:
+        dump_panel("markdown-after-select")
+        shot("06-markdown-debug")
     check("Markdown text selection opened comment editor", comment_btn is not None)
     if comment_btn is not None:
         pt("type", "Explain the deck size here.")
@@ -225,7 +268,7 @@ def run_walk():
         if md_count is not None:
             click(md_count, pause=0.6)
         shot("07-markdown-comment-listed")
-        send_btn = find_el(lambda r: r["name"] == "Send", wait=6)
+        send_btn = find_button("Send", wait=6)
         if send_btn is not None:
             click(send_btn, pause=1.8)
         md_sent = find_el(lambda r: r["name"] == "1 comment sent", wait=10)
