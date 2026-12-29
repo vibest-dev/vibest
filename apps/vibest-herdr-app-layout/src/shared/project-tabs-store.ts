@@ -11,6 +11,7 @@ import {
   projectTabsEqual,
   type ProjectTabsState,
   pruneProjectTabs,
+  renameProjectTab,
   type SessionTabEntry,
 } from "@vibest/state/project-tabs"
 import { runningInHc, sameSession, type VibestSession } from "@vibest/state/vibest-model"
@@ -81,6 +82,15 @@ export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabE
   if (!projectTabsEqual(before, next)) writeProjectTabs(next)
 
   writeSyncState({ pendingUntil: Date.now() + PENDING_MS, observedFullKey: fullKeyOf(projectKey, entryTabKey(entry)) })
+
+  return next
+}
+
+export const renameSessionTab = (projectKey: string, key: string, name: string | null): ProjectTabsState => {
+  const before = readProjectTabs()
+  const next = renameProjectTab(before, projectKey, key, name)
+
+  if (!projectTabsEqual(before, next)) writeProjectTabs(next)
 
   return next
 }

@@ -1,11 +1,14 @@
 import type { PanelFile } from "@vibest/state/panel-file"
 import type { PanelTab } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { type Hex, PROJECT_COLORS } from "@vibest/state/project-mark"
 import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
 import type { ChangesTarget } from "./changes-target.ts"
 import type { StartPlace } from "./session-ui.ts"
 import { MENU_PAD, MENU_ROW_H } from "./tokens.ts"
+
+export const CONTEXT_MENU_WIDTH = 210
 
 export interface ContextPlace extends EnvironmentPlace {
   readonly projectId: string
@@ -34,6 +37,8 @@ export type ContextMenuAction =
   | { readonly kind: "files-toggle-md" }
   | { readonly kind: "files-toggle-wrap" }
   | { readonly kind: "archive-project"; readonly projectKey: string }
+  | { readonly kind: "set-project-color"; readonly projectKey: string; readonly color: Hex | null }
+  | { readonly kind: "rename-session"; readonly projectKey: string; readonly tabKey: string; readonly now: string }
   | { readonly kind: "close-project-tab"; readonly projectKey: string; readonly tabKey: string }
   | { readonly kind: "rename-tab"; readonly tabId: string }
   | { readonly kind: "close-space-tab"; readonly tabId: string }
@@ -54,16 +59,26 @@ export interface ContextMenuActionItem {
   readonly id: string
   readonly label: string
   readonly icon?: string
+  readonly dot?: Hex
+  readonly checked?: boolean
   readonly shortcut?: string
   readonly disabled?: boolean
   readonly action: ContextMenuAction
+}
+
+export interface ContextMenuSubmenuItem {
+  readonly kind: "submenu"
+  readonly id: string
+  readonly label: string
+  readonly icon?: string
+  readonly items: readonly ContextMenuItem[]
 }
 
 export interface ContextMenuSeparator {
   readonly kind: "separator"
 }
 
-export type ContextMenuItem = ContextMenuActionItem | ContextMenuSeparator
+export type ContextMenuItem = ContextMenuActionItem | ContextMenuSubmenuItem | ContextMenuSeparator
 
 const CONTEXT_ROW_H = MENU_ROW_H
 const SEPARATOR_H = 9
@@ -83,7 +98,8 @@ const joinGroups = (groups: readonly (readonly ContextMenuItem[])[]): ContextMen
   return out
 }
 
-const isEnabledAction = (item: ContextMenuItem): boolean => item.kind === "action" && !item.disabled
+const isSelectableItem = (item: ContextMenuItem): boolean =>
+  item.kind === "submenu" || (item.kind === "action" && !item.disabled)
 
 export const contextMenuHeight = (items: readonly ContextMenuItem[]): number => {
   let height = MENU_PAD_Y
@@ -96,7 +112,7 @@ export const contextMenuHeight = (items: readonly ContextMenuItem[]): number => 
 }
 
 export const firstActionIndex = (items: readonly ContextMenuItem[]): number | null => {
-  const index = items.findIndex(isEnabledAction)
+  const index = items.findIndex(isSelectableItem)
 
   return index >= 0 ? index : null
 }
@@ -106,7 +122,7 @@ export const nextContextIndex = (
   current: number | null,
   direction: "up" | "down",
 ): number | null => {
-  const actions = items.flatMap((item, index) => (isEnabledAction(item) ? [index] : []))
+  const actions = items.flatMap((item, index) => (isSelectableItem(item) ? [index] : []))
 
   if (actions.length === 0) return null
 
@@ -121,6 +137,7 @@ export const nextContextIndex = (
 
 export interface SoleSessionInput extends SessionRef {
   readonly key: string
+  readonly title: string
   readonly running: boolean
   readonly closable: boolean
   readonly terminal: AgentRowInput["terminal"]
@@ -129,8 +146,40 @@ export interface SoleSessionInput extends SessionRef {
 export interface ProjectContextInput {
   readonly group: ProjectGroup
   readonly isMac: boolean
+  readonly color?: Hex | null
   readonly soleSession?: SoleSessionInput | null
 }
+
+const renameSessionItem = (
+  projectKey: string,
+  tabKey: string,
+  now: string,
+  inProject: boolean,
+): ContextMenuActionItem => ({
+  kind: "action",
+  id: "ses-rename",
+  label: inProject ? "Rename session…" : "Rename…",
+  icon: "square-pen",
+  action: { kind: "rename-session", projectKey, tabKey, now },
+})
+
+export const projectColorItems = (projectKey: string, chosen: Hex | null): ContextMenuItem[] => [
+  ...PROJECT_COLORS.map(({ name, color }): ContextMenuActionItem => ({
+    kind: "action",
+    id: `project-color-${name.toLowerCase()}`,
+    label: name,
+    dot: color,
+    checked: chosen === color,
+    action: { kind: "set-project-color", projectKey, color },
+  })),
+  { kind: "separator" },
+  {
+    kind: "action",
+    id: "project-color-usual",
+    label: "Usual color",
+    action: { kind: "set-project-color", projectKey, color: null },
+  },
+]
 
 const pinItem = ({ address, pinned }: NonNullable<AgentRowInput["terminal"]>): ContextMenuItem => ({
   kind: "action",
@@ -185,11 +234,19 @@ const closeSessionItem = (projectKey: string, tabKey: string): ContextMenuItem =
 })
 
 export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
-  const { group, isMac, soleSession = null } = input
+  const { group, isMac, color = null, soleSession = null } = input
   const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
 
   const projectDir =
     localDir ?? (group.members.find((m) => m.project.project.directory)?.project.project.directory || null)
+
+  const colorItem: ContextMenuSubmenuItem = {
+    kind: "submenu",
+    id: "project-color",
+    label: "Color",
+    icon: "square",
+    items: projectColorItems(group.key, color),
+  }
 
   const location: ContextMenuItem[] =
     isMac && localDir !== null
@@ -224,7 +281,9 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
 
   if (soleSession !== null) {
     const changes: ContextMenuItem[] = [
+      renameSessionItem(group.key, soleSession.key, soleSession.title, true),
       ...(soleSession.terminal === null ? [] : [pinItem(soleSession.terminal)]),
+      colorItem,
       ...location,
     ]
 
@@ -249,7 +308,7 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     },
   ]
 
-  return joinGroups([start, location, [archiveProject]])
+  return joinGroups([start, [colorItem, ...location], [archiveProject]])
 }
 
 export interface AgentRowInput extends SessionRef {
@@ -333,6 +392,7 @@ export type TopbarContextTab =
       readonly projectKey: string
       readonly environmentId: string
       readonly sessionId: string
+      readonly title: string
       readonly closable: boolean
       readonly entry: { readonly running: boolean }
     }
@@ -388,7 +448,12 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
   }
 
   const { environmentId, sessionId, entry } = tab
-  const changes: ContextMenuItem[] = terminal === null ? [] : [pinItem(terminal)]
+
+  const changes: ContextMenuItem[] = [
+    renameSessionItem(tab.projectKey, tab.key, tab.title, false),
+    ...(terminal === null ? [] : [pinItem(terminal)]),
+  ]
+
   const more = sessionMoreItems(environmentId, sessionId, entry.running)
 
   const ends: ContextMenuItem[] = [

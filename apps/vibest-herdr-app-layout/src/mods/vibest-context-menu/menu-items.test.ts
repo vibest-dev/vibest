@@ -64,7 +64,7 @@ const labels = (items: readonly ContextMenuItem[]): string[] =>
   items.map((item) => (item.kind === "separator" ? "---" : item.label))
 
 const icons = (items: readonly ContextMenuItem[]): string[] =>
-  items.flatMap((item) => (item.kind === "action" && item.icon ? [item.icon] : []))
+  items.flatMap((item) => (item.kind !== "separator" && item.icon ? [item.icon] : []))
 
 const expectDistinctIcons = (items: readonly ContextMenuItem[]): void => {
   const list = icons(items)
@@ -73,22 +73,51 @@ const expectDistinctIcons = (items: readonly ContextMenuItem[]): void => {
 }
 
 describe("vibest-context-menu items", () => {
-  it("builds shortened project sidebar menu items with distinct icons", () => {
-    const macItems = projectContextItems({ group, isMac: true })
+  it("builds shortened project sidebar menu items with Color submenu and distinct icons", () => {
+    const macItems = projectContextItems({ group, isMac: true, color: "#22a99a" })
 
-    expect(labels(macItems)).toEqual(["Start with a task…", "---", "Open in Finder", "---", "Archive project"])
-    expect(icons(macItems)).toEqual(["plus", "folder", "circle-x"])
+    expect(labels(macItems)).toEqual(["Start with a task…", "---", "Color", "Open in Finder", "---", "Archive project"])
+    expect(icons(macItems)).toEqual(["plus", "square", "folder", "circle-x"])
     expect(macItems[0]).toMatchObject({
       kind: "action",
       icon: "plus",
       action: { kind: "start-task", projectKey: group.key, environmentId: null },
     })
 
+    const colorSub = macItems[2]
+
+    expect(colorSub?.kind).toBe("submenu")
+
+    if (colorSub?.kind === "submenu") {
+      expect(labels(colorSub.items)).toEqual([
+        "Teal",
+        "Orange",
+        "Blue",
+        "Violet",
+        "Green",
+        "Pink",
+        "---",
+        "Usual color",
+      ])
+      expect(colorSub.items[0]).toMatchObject({
+        kind: "action",
+        dot: "#22a99a",
+        checked: true,
+        action: { kind: "set-project-color", projectKey: group.key, color: "#22a99a" },
+      })
+      expect(colorSub.items[1]).toMatchObject({ kind: "action", dot: "#e3814f", checked: false })
+      expect(colorSub.items[7]).toMatchObject({
+        kind: "action",
+        label: "Usual color",
+        action: { kind: "set-project-color", projectKey: group.key, color: null },
+      })
+    }
+
     const linuxItems = projectContextItems({ group, isMac: false })
 
-    expect(labels(linuxItems)).toEqual(["Start with a task…", "---", "Copy path", "---", "Archive project"])
-    expect(icons(linuxItems)).toEqual(["plus", "files", "circle-x"])
-    expect(linuxItems[2]).toMatchObject({
+    expect(labels(linuxItems)).toEqual(["Start with a task…", "---", "Color", "Copy path", "---", "Archive project"])
+    expect(icons(linuxItems)).toEqual(["plus", "square", "files", "circle-x"])
+    expect(linuxItems[3]).toMatchObject({
       kind: "action",
       icon: "files",
       action: { kind: "copy-text", text: "/Users/me/vibest" },
@@ -96,16 +125,23 @@ describe("vibest-context-menu items", () => {
 
     const remoteMacItems = projectContextItems({ group: remoteGroup, isMac: true })
 
-    expect(labels(remoteMacItems)).toEqual(["Start with a task…", "---", "Copy path", "---", "Archive project"])
-    expect(icons(remoteMacItems)).toEqual(["plus", "files", "circle-x"])
-    expect(remoteMacItems[2]).toMatchObject({
+    expect(labels(remoteMacItems)).toEqual([
+      "Start with a task…",
+      "---",
+      "Color",
+      "Copy path",
+      "---",
+      "Archive project",
+    ])
+    expect(icons(remoteMacItems)).toEqual(["plus", "square", "files", "circle-x"])
+    expect(remoteMacItems[3]).toMatchObject({
       kind: "action",
       icon: "files",
       action: { kind: "copy-text", text: "/remote/vibest" },
     })
   })
 
-  it("combines one-line project menu without Start with a task… and groups Pin with Finder or Copy path and Archives together", () => {
+  it("combines one-line project menu with Rename session…, Pin, Color, Finder or Copy path, and Archives", () => {
     const macOneLine = projectContextItems({
       group,
       isMac: true,
@@ -113,6 +149,7 @@ describe("vibest-context-menu items", () => {
         key: `session:${MINI}:ses_1`,
         environmentId: MINI,
         sessionId: "ses_1",
+        title: "Plan",
         running: true,
         closable: false,
         terminal: { address: "t1", pinned: false },
@@ -120,7 +157,9 @@ describe("vibest-context-menu items", () => {
     })
 
     expect(labels(macOneLine)).toEqual([
+      "Rename session…",
       "Pin",
+      "Color",
       "Open in Finder",
       "---",
       "Hand off…",
@@ -130,7 +169,11 @@ describe("vibest-context-menu items", () => {
       "Archive session",
       "Archive project",
     ])
-    expectDistinctIcons(macOneLine)
+    expect(macOneLine[0]).toMatchObject({
+      kind: "action",
+      icon: "square-pen",
+      action: { kind: "rename-session", projectKey: group.key, tabKey: `session:${MINI}:ses_1`, now: "Plan" },
+    })
 
     const remoteOneLine = projectContextItems({
       group: remoteGroup,
@@ -139,6 +182,7 @@ describe("vibest-context-menu items", () => {
         key: `session:${MINI}:ses_1`,
         environmentId: MINI,
         sessionId: "ses_1",
+        title: "Plan",
         running: true,
         closable: false,
         terminal: { address: "t1", pinned: false },
@@ -146,7 +190,9 @@ describe("vibest-context-menu items", () => {
     })
 
     expect(labels(remoteOneLine)).toEqual([
+      "Rename session…",
       "Pin",
+      "Color",
       "Copy path",
       "---",
       "Hand off…",
@@ -156,7 +202,7 @@ describe("vibest-context-menu items", () => {
       "Archive session",
       "Archive project",
     ])
-    expect(remoteOneLine[1]).toMatchObject({
+    expect(remoteOneLine[3]).toMatchObject({
       kind: "action",
       icon: "files",
       action: { kind: "copy-text", text: "/remote/vibest" },
@@ -169,6 +215,7 @@ describe("vibest-context-menu items", () => {
         key: `session:${MINI}:ses_1`,
         environmentId: MINI,
         sessionId: "ses_1",
+        title: "Plan",
         running: false,
         closable: true,
         terminal: null,
@@ -176,6 +223,8 @@ describe("vibest-context-menu items", () => {
     })
 
     expect(labels(linuxStopped)).toEqual([
+      "Rename session…",
+      "Color",
       "Copy path",
       "---",
       "Copy session ID",
@@ -186,7 +235,7 @@ describe("vibest-context-menu items", () => {
     ])
   })
 
-  it("builds sidebar session row menu items with session wording and distinct icons", () => {
+  it("builds sidebar session row menu items with Rename…, session wording, and distinct icons", () => {
     const topLevel = topbarTabContextItems({
       tab: {
         kind: "session",
@@ -194,6 +243,7 @@ describe("vibest-context-menu items", () => {
         projectKey: group.key,
         environmentId: MINI,
         sessionId: "ses_1",
+        title: "Lead",
         closable: false,
         entry: { running: true },
       },
@@ -201,7 +251,21 @@ describe("vibest-context-menu items", () => {
       terminal: { address: "t1", pinned: false },
     })
 
-    expect(labels(topLevel)).toEqual(["Pin", "---", "Hand off…", "Stop session", "Copy session ID", "---", "Archive"])
+    expect(labels(topLevel)).toEqual([
+      "Rename…",
+      "Pin",
+      "---",
+      "Hand off…",
+      "Stop session",
+      "Copy session ID",
+      "---",
+      "Archive",
+    ])
+    expect(topLevel[0]).toMatchObject({
+      kind: "action",
+      icon: "square-pen",
+      action: { kind: "rename-session", projectKey: group.key, tabKey: `session:${MINI}:ses_1`, now: "Lead" },
+    })
     expectDistinctIcons(topLevel)
 
     const stopped = topbarTabContextItems({
@@ -211,13 +275,14 @@ describe("vibest-context-menu items", () => {
         projectKey: group.key,
         environmentId: MINI,
         sessionId: "ses_1",
+        title: "Lead",
         closable: true,
         entry: { running: false },
       },
       spaceTabCount: 0,
     })
 
-    expect(labels(stopped)).toEqual(["Copy session ID", "---", "Archive", "Close session"])
+    expect(labels(stopped)).toEqual(["Rename…", "---", "Copy session ID", "---", "Archive", "Close session"])
     expectDistinctIcons(stopped)
   })
 
@@ -337,17 +402,18 @@ describe("vibest-context-menu items", () => {
     expectDistinctIcons(fileTab)
   })
 
-  it("calculates exact height and navigates enabled action items while skipping separators and disabled items", () => {
+  it("calculates exact height and navigates enabled action and submenu items while skipping separators and disabled items", () => {
     const items = projectContextItems({ group, isMac: true })
 
-    expect(contextMenuHeight(items)).toBe(10 + 3 * 28 + 2 * 9)
+    expect(contextMenuHeight(items)).toBe(10 + 4 * 28 + 2 * 9)
     expect(firstActionIndex(items)).toBe(0)
     expect(nextContextIndex(items, null, "down")).toBe(0)
-    expect(nextContextIndex(items, null, "up")).toBe(4)
+    expect(nextContextIndex(items, null, "up")).toBe(5)
     expect(nextContextIndex(items, 0, "down")).toBe(2)
     expect(nextContextIndex(items, 2, "up")).toBe(0)
-    expect(nextContextIndex(items, 2, "down")).toBe(4)
-    expect(nextContextIndex(items, 4, "down")).toBe(0)
+    expect(nextContextIndex(items, 2, "down")).toBe(3)
+    expect(nextContextIndex(items, 3, "down")).toBe(5)
+    expect(nextContextIndex(items, 5, "down")).toBe(0)
 
     const term = terminalContextItems({ terminal: "t1", hasSelection: false, toProgram: false, parentName: null })
 

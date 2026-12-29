@@ -5,6 +5,7 @@ import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { type MemberRow, sidebarRows } from "@vibest/state/sidebar-rows"
 import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
+import { InputState } from "gpui-base"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, run, setShared, shared, spaces, terminals } from "herdr"
 
@@ -14,7 +15,7 @@ import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
 import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
-import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
+import { liveProjectTabs, renameSessionTab } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   askStartVibest,
@@ -56,6 +57,12 @@ import {
 
 const HINT_MS = 2000
 
+interface EditingSession {
+  readonly projectKey: string
+  readonly tabKey: string
+  readonly now: string
+}
+
 export class Projects implements ProjectsUi {
   hovered: string | null
   cardOver: string | null
@@ -72,6 +79,9 @@ export class Projects implements ProjectsUi {
   pendingArchiveKey: string | null = null
   addedProject: { readonly environmentId: string; readonly projectId: string } | null = null
   copiedLogin: string | null = null
+  editing: EditingSession | null = null
+  renameInput: InputState | null = null
+  private renameFocused = false
 
   init(cx: AsyncContext): void {
     this.hovered = null
@@ -86,8 +96,90 @@ export class Projects implements ProjectsUi {
     this.pendingArchiveKey = null
     this.addedProject = null
     this.copiedLogin = null
+    this.editing = null
+    this.renameInput = null
+    this.renameFocused = false
     this.feed = new SharedVibestState()
     this.cx = cx
+  }
+
+  release(): void {
+    this.renameInput?.release()
+    this.renameInput = null
+    this.editing = null
+    this.renameFocused = false
+  }
+
+  get editingKey(): string | null {
+    return this.editing?.tabKey ?? null
+  }
+
+  startRename(projectKey: string, tabKey: string, now: string): void {
+    if (viewState.foldedProjects.get().includes(projectKey)) this.fold(projectKey, false)
+
+    this.cardOver = null
+    this.card = cardClosed(this.card)
+    this.renameInput?.release()
+    this.renameFocused = false
+
+    const input = InputState.new({ value: now })
+
+    input.on("focus", () => {
+      this.renameFocused = true
+    })
+    input.on("submit", (_e, cx) => this.commitRename(cx))
+    input.on("blur", (_e, cx) => {
+      if (this.renameFocused) this.cancelRename(cx)
+    })
+
+    this.renameInput = input
+    this.editing = { projectKey, tabKey, now }
+    input.set_selected_range({ start: 0, end: now.length })
+    input.focus()
+  }
+
+  commitRename(cx: Context): void {
+    const editing = this.editing
+    const input = this.renameInput
+
+    if (editing === null || input === null) return
+
+    const typed = input.value().trim()
+
+    this.editing = null
+    this.renameFocused = false
+    input.blur()
+
+    if (typed !== editing.now) renameSessionTab(editing.projectKey, editing.tabKey, typed === "" ? null : typed)
+
+    cx.notify()
+  }
+
+  cancelRename(cx: Context): void {
+    if (this.editing === null) return
+
+    this.editing = null
+    this.renameFocused = false
+    this.renameInput?.blur()
+    cx.notify()
+  }
+
+  private followRename(): void {
+    const raw = shared(SIGNAL.renameSession)
+
+    if (!raw) return
+
+    setShared(SIGNAL.renameSession, null)
+
+    try {
+      const parsed: { readonly projectKey?: string; readonly tabKey?: string; readonly now?: string } = JSON.parse(
+        String(raw),
+      )
+
+      if (parsed.projectKey && parsed.tabKey) {
+        this.startRename(parsed.projectKey, parsed.tabKey, String(parsed.now ?? ""))
+      }
+    } catch {}
   }
 
   addProject(): void {
@@ -320,6 +412,8 @@ export class Projects implements ProjectsUi {
 
   hover(id: string) {
     return (on: boolean, cx: Context): void => {
+      if (this.editing !== null) return
+
       if (on) {
         this.hovered = id
         const prevOpen = this.card.open
@@ -407,6 +501,7 @@ export class Projects implements ProjectsUi {
       this.tiles.find(groups)
 
       this.followAdded(groups)
+      this.followRename()
 
       const page = projectPageKey()
 

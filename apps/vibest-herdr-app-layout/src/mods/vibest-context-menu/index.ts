@@ -5,23 +5,33 @@ import { closeOverlay, props, terminals, window } from "herdr"
 import { iconPlace } from "../../shared/card.ts"
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { replacedMenu } from "../../shared/menu-overlay.ts"
+import { openMenu, replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
+  CONTEXT_MENU_WIDTH,
   type ContextMenuActionItem,
   type ContextMenuItem,
+  type ContextMenuSubmenuItem,
   contextMenuHeight,
   firstActionIndex,
   nextContextIndex,
   terminalContextItems,
 } from "./menu-items.ts"
 
+const DOT_SIZE = 8
+
+interface ParentMenuProps {
+  readonly items: readonly ContextMenuItem[]
+  readonly subject?: string
+}
+
 interface ContextMenuProps {
   readonly overlay?: string
   readonly menu?: string
   readonly items?: readonly ContextMenuItem[]
   readonly subject?: string
+  readonly parent?: ParentMenuProps
   readonly tab?: string
   readonly target?: { readonly pane?: string; readonly terminal?: string }
 }
@@ -68,16 +78,64 @@ export default class VibestContextMenu extends View {
     if (overlay) closeOverlay(overlay)
   }
 
-  runItem(item: ContextMenuItem | undefined): void {
-    if (!item || item.kind !== "action" || item.disabled) return
+  openSubmenu(item: ContextMenuSubmenuItem, items: readonly ContextMenuItem[], subject?: string): void {
+    openMenu({
+      mod: "vibest-context-menu",
+      kind: "popup",
+      width: CONTEXT_MENU_WIDTH,
+      height: contextMenuHeight(item.items),
+      at: "pointer",
+      props: { items: item.items, subject, parent: { items, subject } },
+    })
+  }
+
+  openParent(parent: ParentMenuProps): void {
+    openMenu({
+      mod: "vibest-context-menu",
+      kind: "popup",
+      width: CONTEXT_MENU_WIDTH,
+      height: contextMenuHeight(parent.items),
+      at: "pointer",
+      props: { items: parent.items, subject: parent.subject },
+    })
+  }
+
+  runItem(item: ContextMenuItem | undefined, items: readonly ContextMenuItem[], subject?: string): void {
+    if (!item || item.kind === "separator") return
+
+    if (item.kind === "submenu") return this.openSubmenu(item, items, subject)
+
+    if (item.disabled) return
 
     this.close()
     executeContextAction(item.action)
   }
 
-  row(t: Theme, item: ContextMenuActionItem, index: number, hasIcons: boolean, subject?: string): Element {
-    const enabled = !item.disabled
+  row(
+    t: Theme,
+    item: ContextMenuActionItem | ContextMenuSubmenuItem,
+    index: number,
+    hasLead: boolean,
+    items: readonly ContextMenuItem[],
+    subject?: string,
+  ): Element {
+    const enabled = item.kind === "submenu" || !item.disabled
     const active = enabled && this.at === index
+    const checked = item.kind === "action" && Boolean(item.checked)
+    const shortcut = item.kind === "action" ? item.shortcut : undefined
+
+    const lead = (): Element => {
+      if (item.kind === "action" && item.dot) return div().size(DOT_SIZE).rounded_full().bg(item.dot)
+
+      if (item.icon) {
+        return svg(icon(item.icon))
+          .size(INLINE_ICON)
+          .flex_none()
+          .text_color(!enabled ? t.dim : active ? t.foreground : t.muted)
+      }
+
+      return div()
+    }
 
     return menuRow(t, `context-menu-${item.id}`, item.label, active, enabled, subject)
       .when(enabled, (el) =>
@@ -97,29 +155,27 @@ export default class VibestContextMenu extends View {
             this.at = null
             cx.notify()
           })
-          .on_click(() => this.runItem(item)),
+          .on_click(() => this.runItem(item, items, subject)),
       )
-      .when(hasIcons, (el) =>
-        el.child(
-          iconPlace(
-            item.icon
-              ? svg(icon(item.icon))
-                  .size(INLINE_ICON)
-                  .flex_none()
-                  .text_color(!enabled ? t.dim : active ? t.foreground : t.muted)
-              : div(),
-          ),
-        ),
-      )
+      .when(hasLead, (el) => el.child(iconPlace(lead())))
       .child(menuLabel(item.label))
-      .when(Boolean(item.shortcut), (el) => el.child(menuHint(t, item.shortcut!)))
+      .when(item.kind === "submenu", (el) =>
+        el.child(iconPlace(svg(icon("chevron-right")).size(INLINE_ICON).flex_none().text_color(t.muted))),
+      )
+      .when(checked, (el) =>
+        el.child(iconPlace(svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.foreground))),
+      )
+      .when(shortcut !== undefined, (el) => el.child(menuHint(t, shortcut ?? "")))
   }
 
   render(): Element {
     const t = themeColors()
     const props = this.menuProps()
     const items = menuItems(props)
-    const hasIcons = items.some((item) => item.kind === "action" && Boolean(item.icon))
+
+    const hasLead = items.some(
+      (item) => item.kind !== "separator" && Boolean(item.icon || (item.kind === "action" && item.dot)),
+    )
 
     if (replacedMenu(props.menu)) this.close()
 
@@ -128,10 +184,20 @@ export default class VibestContextMenu extends View {
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.close()
 
+        if (e.key === "left" && props.parent) return this.openParent(props.parent)
+
+        if (e.key === "right") {
+          const current = this.at === null ? undefined : items[this.at]
+
+          if (current?.kind === "submenu") this.openSubmenu(current, items, props.subject)
+
+          return
+        }
+
         if (e.key === "enter") {
           const index = this.at ?? firstActionIndex(items)
 
-          if (index !== null) this.runItem(items[index])
+          if (index !== null) this.runItem(items[index], items, props.subject)
 
           return
         }
@@ -145,7 +211,7 @@ export default class VibestContextMenu extends View {
         items.map((item, idx) =>
           item.kind === "separator"
             ? menuSeparator(t, `context-sep-${idx}`)
-            : this.row(t, item, idx, hasIcons, props.subject),
+            : this.row(t, item, idx, hasLead, items, props.subject),
         ),
       )
   }
