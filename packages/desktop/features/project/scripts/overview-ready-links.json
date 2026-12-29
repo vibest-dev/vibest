@@ -706,11 +706,20 @@
   ],
   "frames": {
     "0.9": [
-      "any(.elements[]; .key == \"tab-file-:/home/me/shop/artifacts/discounts.md\" and .itemSelected)",
+      "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
+      "all(.elements[]; .key != \"tab-file-:/home/me/shop/artifacts/discounts.md\")",
       "any(.elements[]; (.text // \"\") | contains(\"Free delivery starts at €25.\"))"
     ],
-    "1.8": ["any(.elements[]; .key == \"tab-file-:https://github.com/me/shop/pull/40\" and .itemSelected)"],
-    "2.7": ["any(.elements[]; .key == \"tab-file-:iss_000000000009FixtureFixture\" and .itemSelected)"],
+    "1.8": [
+      "any(.elements[]; .key == \"tab-prs\" and .itemSelected)",
+      "any(.elements[]; .key == \"pull-https://github.com/me/shop/pull/40\")",
+      "all(.elements[]; .key != \"tab-file-:https://github.com/me/shop/pull/40\")"
+    ],
+    "2.7": [
+      "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
+      "any(.elements[]; .key == \"page-iss_000000000009FixtureFixture\")",
+      "all(.elements[]; .key != \"tab-file-:iss_000000000009FixtureFixture\")"
+    ],
     "3.6": ["any(.elements[]; .key == \"tab-changes\" and .itemSelected)"],
     "4.7": [
       "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\" and .itemSelected)",

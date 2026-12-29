@@ -201,7 +201,7 @@ impl Drawing<'_> {
                 };
                 let Some(plan) = plan else { return Some(nothing()) };
                 let key = format!("opened-{}", step.part);
-                selectable(markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k))
+                selectable(markdown(self.app, self.pane, &key, plan, false, self.k).build(self.k))
             }
             Card::Todos(todos) if todos.is_empty() => nothing(),
             Card::Todos(todos) => {

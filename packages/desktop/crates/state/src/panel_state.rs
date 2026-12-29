@@ -1,6 +1,6 @@
 //! panel-state.ts: what the side panel shows for each project.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -207,17 +207,109 @@ fn read_layout<'de, D: serde::Deserializer<'de>>(d: D) -> Result<PanelLayout, D:
     SavedLayout::deserialize(d).map(Into::into)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// What is open in each list page (Issues, PRs, Library), and which lists are hidden while wide.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+pub struct ListPages {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    open: BTreeMap<PanelTab, PanelFile>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    hidden: BTreeSet<PanelTab>,
+}
+
+impl ListPages {
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty() && self.hidden.is_empty()
+    }
+
+    pub fn open(&self, tab: PanelTab) -> Option<&PanelFile> {
+        self.open.get(&tab)
+    }
+
+    pub fn show(&mut self, tab: PanelTab, file: PanelFile) {
+        self.open.insert(tab, file);
+    }
+
+    pub fn back(&mut self, tab: PanelTab) {
+        self.open.remove(&tab);
+    }
+
+    pub fn list_shown(&self, tab: PanelTab) -> bool {
+        !self.hidden.contains(&tab)
+    }
+
+    pub fn toggle_list(&mut self, tab: PanelTab) {
+        if !self.hidden.remove(&tab) {
+            self.hidden.insert(tab);
+        }
+    }
+
+    pub fn set_pull_states(&mut self, states: &HashMap<String, PullState>) {
+        if let Some(file) = self.open.get_mut(&PanelTab::Prs)
+            && let (Some(pull), Some(state)) = (&mut file.pull, states.get(&file.path))
+        {
+            pull.state = *state;
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct SavedPanelState {
+    badges: PanelBadges,
+    #[serde(flatten, deserialize_with = "read_layout")]
+    layout: PanelLayout,
+    preview: Option<PanelFile>,
+    issues_view: IssuesView,
+    flipped: Vec<String>,
+    changes_list_hidden: bool,
+    lists: ListPages,
+}
+
+impl Default for SavedPanelState {
+    fn default() -> Self {
+        let panel = PanelState::default();
+        Self {
+            badges: panel.badges,
+            layout: panel.layout,
+            preview: panel.preview,
+            issues_view: panel.issues_view,
+            flipped: panel.flipped,
+            changes_list_hidden: panel.changes_list_hidden,
+            lists: panel.lists,
+        }
+    }
+}
+
+impl From<SavedPanelState> for PanelState {
+    fn from(saved: SavedPanelState) -> Self {
+        let mut panel = Self {
+            badges: saved.badges,
+            layout: saved.layout,
+            preview: saved.preview,
+            issues_view: saved.issues_view,
+            flipped: saved.flipped,
+            changes_list_hidden: saved.changes_list_hidden,
+            lists: saved.lists,
+        };
+        panel.restore_list_preview();
+        panel
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", from = "SavedPanelState")]
 pub struct PanelState {
     pub badges: PanelBadges,
-    #[serde(flatten, deserialize_with = "read_layout")]
+    #[serde(flatten)]
     pub layout: PanelLayout,
     pub preview: Option<PanelFile>,
     pub issues_view: IssuesView,
     pub flipped: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub changes_list_hidden: bool,
+    #[serde(skip_serializing_if = "ListPages::is_empty")]
+    pub lists: ListPages,
 }
 
 impl Default for PanelState {
@@ -237,6 +329,7 @@ impl Default for PanelState {
             issues_view: IssuesView::Board,
             flipped: vec![],
             changes_list_hidden: false,
+            lists: ListPages::default(),
         }
     }
 }
@@ -279,16 +372,69 @@ impl PanelState {
         self.preview.as_ref().zip(item.file()).is_some_and(|(a, b)| a.same(b))
     }
 
+    fn restore_list_preview(&mut self) {
+        let Some(file) = self.preview.as_ref().filter(|file| file.list_tab().is_some()).cloned() else {
+            return;
+        };
+        let Some(tab) = file.list_tab() else {
+            return;
+        };
+        self.preview = None;
+        let item = PanelItem::File(file.clone());
+        let list_tab = PanelItem::Tab(tab);
+        self.lists.open.entry(tab).or_insert(file);
+        let Some(id) = self.layout.place_of(&item).map(str::to_owned) else {
+            return;
+        };
+        let was_focused = self.layout.tree.focused() == id;
+        let Some(at) = self.layout.places.get(&id).and_then(|place| place.position(&item)) else {
+            return;
+        };
+        let was_selected = self.layout.places.get(&id).is_some_and(|place| place.selected == at);
+        if let Some(tab_id) = self.layout.place_of(&list_tab).map(str::to_owned) {
+            self.layout.take(&id, at);
+            if was_selected && (was_focused || tab_id == id) {
+                if was_focused {
+                    self.layout.tree.focus(&tab_id);
+                }
+                if let Some(place) = self.layout.places.get_mut(&tab_id)
+                    && let Some(pos) = place.position(&list_tab)
+                {
+                    place.selected = pos;
+                }
+            }
+        } else if let Some(place) = self.layout.places.get_mut(&id) {
+            place.tabs[at] = list_tab;
+            if was_selected {
+                place.selected = at;
+            }
+        }
+    }
+
     pub fn open_item(&mut self, item: PanelItem, keep: bool) {
+        if let PanelItem::File(file) = &item
+            && let Some(tab) = file.list_tab()
+        {
+            if !keep {
+                self.lists.show(tab, file.clone());
+                self.open_item(PanelItem::Tab(tab), true);
+                return;
+            }
+            if self.lists.open(tab).is_some_and(|open| open.same(file)) {
+                self.lists.back(tab);
+            }
+        }
         if let Some(id) = self.layout.place_of(&item).map(str::to_owned) {
             self.layout.tree.focus(&id);
             if keep && self.previews(&item) {
                 self.preview = None;
             }
             let place = self.focused_mut();
-            place.selected = place.position(&item).unwrap();
-            if item.file().is_some_and(|file| file.project.is_some()) {
-                place.tabs[place.selected] = item;
+            if let Some(at) = place.position(&item) {
+                place.selected = at;
+                if item.file().is_some_and(|file| file.project.is_some()) {
+                    place.tabs[at] = item;
+                }
             }
             return;
         }
@@ -299,9 +445,11 @@ impl PanelState {
             {
                 self.layout.tree.focus(&id);
                 let place = self.focused_mut();
-                place.selected = place.position(&old).unwrap();
-                place.tabs[place.selected] = item;
-                return;
+                if let Some(at) = place.position(&old) {
+                    place.selected = at;
+                    place.tabs[at] = item;
+                    return;
+                }
             }
         }
         let place = self.focused_mut();
@@ -309,9 +457,34 @@ impl PanelState {
         place.tabs.push(item);
     }
 
+    /// Clicks a tab in the strip: selects it, or goes back to the whole list when that list tab is already active.
+    pub fn click_tab(&mut self, item: &PanelItem, visible: bool) {
+        if let Some(id) = self.layout.place_of(item).map(str::to_owned) {
+            let already = visible
+                && self
+                    .layout
+                    .places
+                    .get(&id)
+                    .is_some_and(|place| place.active().same(item));
+            self.layout.tree.focus(&id);
+            let place = self.focused_mut();
+            if let Some(at) = place.position(item) {
+                place.selected = at;
+            }
+            if already && let PanelItem::Tab(tab) = item {
+                self.lists.back(*tab);
+            }
+            return;
+        }
+        self.open_item(item.clone(), false);
+    }
+
     pub fn close_item(&mut self, item: &PanelItem) {
         if item == &OVERVIEW {
             return;
+        }
+        if let PanelItem::Tab(tab) = item {
+            self.lists.back(*tab);
         }
         let Some(id) = self.layout.place_of(item).map(str::to_owned) else {
             return;
@@ -320,7 +493,9 @@ impl PanelState {
             self.preview = None;
         }
         let row = &self.layout.places[&id];
-        let at = row.position(item).unwrap();
+        let Some(at) = row.position(item) else {
+            return;
+        };
         let shown = at == row.selected;
         self.layout.take(&id, at);
         if shown
@@ -366,9 +541,52 @@ impl PanelState {
         self.open_item(item, true);
     }
 
+    /// Whether `item` is currently visible in the panel, either as an active tab in a pane or opened inside its list
+    /// tab (Issues, PRs, Library).
+    pub fn shows_item(&self, item: &PanelItem) -> bool {
+        if let Some(id) = self.layout.place_of(item) {
+            return self
+                .layout
+                .places
+                .get(id)
+                .is_some_and(|place| place.active().same(item));
+        }
+        if let Some(file) = item.file()
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            return self.layout.visible().any(|each| *each == PanelItem::Tab(tab));
+        }
+        false
+    }
+
+    /// Whether `item` is currently shown in the main (`FIRST`) pane — directly as its active tab or inside its active
+    /// list tab.
+    pub fn is_front_item(&self, item: &PanelItem) -> bool {
+        let Some(first) = self.layout.places.get(FIRST) else {
+            return false;
+        };
+        if first.active().same(item) {
+            return true;
+        }
+        if let Some(file) = item.file()
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            return *first.active() == PanelItem::Tab(tab);
+        }
+        false
+    }
+
     /// Opens `item` in a right-hand split pane, leaving the main pane on what it shows. Replaces `replacing` in place
     /// when that exact preview is already open outside the main pane; otherwise splits the main pane to the right.
     pub fn open_item_right(&mut self, item: PanelItem, replacing: Option<&PanelItem>) {
+        if let PanelItem::File(file) = &item
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            self.lists.back(tab);
+        }
         let target = replacing.filter(|old| !old.same(&item)).and_then(|old| {
             self.layout
                 .place_of(old)
@@ -428,18 +646,34 @@ impl PanelState {
         self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
     }
 
-    /// Closes an evidence item opened from a question; if it stood active in the main pane, returns that pane to
-    /// Overview.
+    /// Closes an evidence item opened from a question; if it stood active in the main pane (directly or inside its
+    /// list tab), returns that pane to Overview.
     pub fn close_evidence(&mut self, item: &PanelItem) {
-        let Some(id) = self.layout.place_of(item).map(str::to_owned) else {
-            return;
-        };
-        if id == FIRST {
-            let was_active = self.layout.places[FIRST].active().same(item);
-            if self.previews(item) {
-                self.close_item(item);
+        if let Some(id) = self.layout.place_of(item).map(str::to_owned) {
+            if id == FIRST {
+                let was_active = self.layout.places[FIRST].active().same(item);
+                if self.previews(item) {
+                    self.close_item(item);
+                }
+                if was_active {
+                    if let Some(first) = self.layout.places.get_mut(FIRST)
+                        && let Some(at) = first.position(&OVERVIEW)
+                    {
+                        first.selected = at;
+                    }
+                    self.layout.tree.focus(FIRST);
+                }
+                return;
             }
-            if was_active {
+            self.close_item(item);
+            return;
+        }
+        if let Some(file) = item.file()
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            self.lists.back(tab);
+            if self.layout.places[FIRST].active() == &PanelItem::Tab(tab) {
                 if let Some(first) = self.layout.places.get_mut(FIRST)
                     && let Some(at) = first.position(&OVERVIEW)
                 {
@@ -447,12 +681,11 @@ impl PanelState {
                 }
                 self.layout.tree.focus(FIRST);
             }
-            return;
         }
-        self.close_item(item);
     }
 
     pub fn set_pull_states(&mut self, states: &HashMap<String, PullState>) {
+        self.lists.set_pull_states(states);
         let tabs = self.layout.places.values_mut().flat_map(|place| &mut place.tabs);
         let files = tabs.filter_map(|tab| match tab {
             PanelItem::File(file) => Some(file),
@@ -467,81 +700,4 @@ impl PanelState {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn file(path: &str) -> PanelItem {
-        PanelItem::File(PanelFile {
-            path: path.into(),
-            ..PanelFile::default()
-        })
-    }
-
-    #[test]
-    fn open_item_right_splits_replaces_only_own_preview_and_close_evidence_returns_to_overview() {
-        let mut panel = PanelState::default();
-        let doc = file("/a/prices.md");
-        let pic = file("/a/after.png");
-        let other_pic = file("/a/before.png");
-        panel.open_item(doc.clone(), false);
-        assert_eq!(panel.focused().active(), &doc);
-        panel.open_item_right(pic.clone(), None);
-        assert!(panel.layout.tree.is_split());
-        assert_eq!(panel.layout.places[FIRST].active(), &doc);
-        let right = panel.layout.place_of(&pic).unwrap().to_owned();
-        assert_ne!(right, FIRST);
-        assert_eq!(panel.layout.places[&right].active(), &pic);
-
-        // Opening another right preview for the same question replaces only its earlier right preview.
-        panel.open_item_right(other_pic.clone(), Some(&pic));
-        assert_eq!(panel.layout.place_of(&pic), None);
-        assert_eq!(panel.layout.place_of(&other_pic), Some(right.as_str()));
-
-        panel.close_evidence(&other_pic);
-        assert!(!panel.layout.tree.is_split());
-        assert_eq!(panel.layout.places[FIRST].active(), &doc);
-
-        panel.close_evidence(&doc);
-        assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);
-    }
-
-    #[test]
-    fn open_item_right_never_replaces_unrelated_panes_or_kept_tabs() {
-        let mut panel = PanelState::default();
-        let changes = PanelItem::Tab(PanelTab::Changes);
-        panel.open_item(changes.clone(), true);
-        panel.layout.move_tab(&changes, FIRST, TabDrop::Edge(Side::Down));
-        let bottom = panel.layout.place_of(&changes).unwrap().to_owned();
-
-        let kept = file("/a/kept.rs");
-        panel.layout.tree.focus(FIRST);
-        panel.open_item(kept.clone(), true);
-        panel.layout.move_tab(&kept, FIRST, TabDrop::Edge(Side::Right));
-        let kept_pane = panel.layout.place_of(&kept).unwrap().to_owned();
-
-        panel.layout.tree.focus(FIRST);
-        let pic = file("/a/after.png");
-        panel.open_item_right(pic.clone(), None);
-
-        // Both Changes (in the bottom pane) and the kept file remain untouched.
-        assert_eq!(panel.layout.place_of(&changes), Some(bottom.as_str()));
-        assert_eq!(panel.layout.place_of(&kept), Some(kept_pane.as_str()));
-        let pic_pane = panel.layout.place_of(&pic).unwrap();
-        assert_ne!(pic_pane, FIRST);
-        assert_ne!(pic_pane, bottom);
-        assert_ne!(pic_pane, kept_pane);
-    }
-
-    #[test]
-    fn close_evidence_on_inactive_preview_keeps_current_tab() {
-        let mut panel = PanelState::default();
-        let doc = file("/a/prices.md");
-        panel.open_item(doc.clone(), false);
-        panel.open_item(PanelItem::Tab(PanelTab::Agents), true);
-        assert_eq!(panel.layout.places[FIRST].active(), &PanelItem::Tab(PanelTab::Agents));
-
-        panel.close_evidence(&doc);
-        assert_eq!(panel.layout.place_of(&doc), None);
-        assert_eq!(panel.layout.places[FIRST].active(), &PanelItem::Tab(PanelTab::Agents));
-    }
-}
+mod tests;

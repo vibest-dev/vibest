@@ -273,6 +273,9 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 /// A link in a document leads to a file, from the folder of the document, or to a page of the web.
 fn follow_link(app: &mut App, target: Target, link: &str, tx: &mut Tx) {
     if link.starts_with("mailto:") || (link.contains("://") && !link.starts_with("file:")) {
+        if app[&STORE].open_pull(link) {
+            return;
+        }
         return drop(tx.open_url(link));
     }
     let Target::Page(id) = target else {

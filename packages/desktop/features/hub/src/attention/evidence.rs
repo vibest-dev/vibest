@@ -12,7 +12,7 @@ use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::out_of_core;
 use vibest_state::panel_data::artifact_file;
-use vibest_state::panel_state::{FIRST, PanelItem};
+use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{IssueRef, PanelFile};
 use vibest_ui::look::for_menu;
 use vibest_ui::tile::Arriving;
@@ -186,12 +186,26 @@ pub(super) fn toggle_issue_in_project(app: &mut App, ask: &AskKey, project: &Pro
         ..PanelFile::default()
     };
     let item = PanelItem::File(page);
+    close_replaced_front(app, ask, &item);
     app[&STORE].open_item(item.clone(), false);
     record_panel_open(app, ask, chip, item, false);
 }
 
+fn close_replaced_front(app: &mut App, ask: &AskKey, next: &PanelItem) {
+    let next_bucket = next.file().and_then(PanelFile::list_tab);
+    let old = app[&ATTENTION]
+        .panel_opened
+        .get(ask)
+        .and_then(|slot| slot.front.as_ref())
+        .filter(|opened| !opened.item.same(next) && opened.item.file().and_then(PanelFile::list_tab) != next_bucket)
+        .map(|opened| opened.item.clone());
+    if let Some(old) = old {
+        app[&STORE].change_panel(|panel| panel.close_evidence(&old));
+    }
+}
+
 fn close_matching_panel_chip(app: &mut App, ask: &AskKey, chip: &OpenedChip) -> bool {
-    let visible = |app: &App, item: &PanelItem| app[&STORE].panel().layout.visible().any(|v| v.same(item));
+    let visible = |app: &App, item: &PanelItem| app[&STORE].panel().shows_item(item);
     let found_right = app[&ATTENTION]
         .panel_opened
         .get(ask)
@@ -301,6 +315,17 @@ fn open_evidence_in_project(
     let chip = OpenedChip::Evidence(ev.kind.clone());
     match &ev.kind {
         EvidenceKind::Pull { url, .. } => {
+            if !right {
+                let probe = PanelItem::File(PanelFile {
+                    path: url.clone(),
+                    pull: Some(vibest_state::panel_tabs::FilePull {
+                        number: 0,
+                        state: vibest_state::pulls::PullState::Open,
+                    }),
+                    ..PanelFile::default()
+                });
+                close_replaced_front(app, ask, &probe);
+            }
             match app[&STORE].open_pull_for(&ask.0, project_id, url, false, right, replacing.as_ref()) {
                 PullOpen::Opened(file) => {
                     record_panel_open(app, ask, chip, PanelItem::File(file), right);
@@ -319,6 +344,7 @@ fn open_evidence_in_project(
                     if right {
                         app[&STORE].open_item_right(item.clone(), replacing.as_ref());
                     } else {
+                        close_replaced_front(app, ask, &item);
                         app[&STORE].open_item(item.clone(), false);
                     }
                     record_panel_open(app, ask, chip, item, right);
@@ -422,12 +448,11 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
                     _ => None,
                 })
         } else {
-            let first_active = store.panel().layout.places.get(FIRST).map(|place| place.active());
             app[&ATTENTION]
                 .panel_opened
                 .get(&key)
                 .and_then(|slot| slot.front.as_ref())
-                .filter(|opened| first_active.is_some_and(|active| active.same(&opened.item)))
+                .filter(|opened| store.panel().is_front_item(&opened.item))
                 .and_then(|opened| match &opened.chip {
                     OpenedChip::Evidence(kind) => Some(kind.clone()),
                     OpenedChip::Issue(_) => None,
@@ -449,7 +474,7 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
                 .panel_opened
                 .get(&key)
                 .and_then(|slot| slot.right.as_ref())
-                .filter(|opened| store.panel().layout.visible().any(|v| v.same(&opened.item)))
+                .filter(|opened| store.panel().shows_item(&opened.item))
                 .and_then(|opened| match &opened.chip {
                     OpenedChip::Evidence(kind) => Some(kind.clone()),
                     OpenedChip::Issue(_) => None,
@@ -545,6 +570,7 @@ fn resolve_pending_panel_open(app: &mut App, tx: &mut Tx) -> bool {
             if pending.right {
                 app[&STORE].open_item_right(item.clone(), replacing.as_ref());
             } else {
+                close_replaced_front(app, &pending.ask, &item);
                 app[&STORE].open_item(item.clone(), false);
             }
             let chip = OpenedChip::Evidence(pending.evidence.kind.clone());

@@ -45,7 +45,7 @@ pub(super) fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("chat-plan-close"),
         );
     let Some(row_id) = pane.row() else { return };
-    let words = selectable(markdown(app, row_id, "plan", plan, p.foreground, false, &k).build(&k));
+    let words = selectable(markdown(app, row_id, "plan", plan, false, &k).build(&k));
     let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")

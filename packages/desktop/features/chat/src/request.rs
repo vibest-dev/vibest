@@ -583,7 +583,7 @@ impl Drawn<'_> {
                 let Some(row_id) = self.pane.row() else {
                     return head.into_iter().collect();
                 };
-                let lines = markdown(self.app, row_id, &name, edit, self.p.foreground, false, self.k).build(self.k);
+                let lines = markdown(self.app, row_id, &name, edit, false, self.k).build(self.k);
                 let lines = col().key(name).label("The edit").role("group").w_full().child(lines);
                 Some(if self.in_conversation {
                     self.k

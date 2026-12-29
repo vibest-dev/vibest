@@ -25,7 +25,8 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"issues-list\")",
-    "any(.elements[]; .key == \"tab-file-:iss_000000000001FixtureFixture\")",
+    "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
+    "all(.elements[]; .key != \"tab-file-:iss_000000000001FixtureFixture\")",
     "all(.elements[]; .key != \"page-iss_000000000001FixtureFixture\")"
   ]
 }

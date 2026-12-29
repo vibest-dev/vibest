@@ -1,7 +1,7 @@
 //! The page of one issue in a tab of its own: its whole title, and all agents, files, pull requests and links that its card
 //! only counts, each to be opened from here.
 
-use rune::{Cx, El, Tx, col, icon, row, text};
+use rune::{Cx, El, Tx, col, icon, row, spacer, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::IssueStatus;
 use vibest_client::live::now;
@@ -12,6 +12,7 @@ use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
 use vibest_state::library::full_date;
 use vibest_state::model::{Session, agent_label, failure, millis, relative_time, shown_status};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
+use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::pull_color;
 use vibest_ui::parts::{chevron, file_glyph, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
@@ -24,7 +25,7 @@ use vibest_ui::{apps, icons};
 use crate::agents::can_open;
 use crate::issue_card::{AGE_WIDTH, changed, open_link, pull_mark, title_field};
 use crate::issues::{ISSUES, links, opens_statuses, start_agent, start_rename};
-use crate::{scrolls, unread_tone};
+use crate::{change_panel, scrolls, unread_tone};
 
 #[derive(Clone, Copy)]
 struct StandaloneBar {
@@ -32,27 +33,45 @@ struct StandaloneBar {
     on_close: fn(&mut App),
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
-    view_with(app, cx, at, None)
+pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef, edge: Option<PageEdge>) -> El {
+    view_with(app, cx, at, edge, None)
 }
 
 /// Renders an issue page standalone (front or right split on the page Attention) with its own back/close action.
 pub fn view_standalone(app: &App, cx: &mut Cx<App>, at: &IssueRef, is_right: bool, on_close: fn(&mut App)) -> El {
-    view_with(app, cx, at, Some(StandaloneBar { is_right, on_close }))
+    view_with(app, cx, at, None, Some(StandaloneBar { is_right, on_close }))
         .key(format!("hub-issue-{}", usize::from(is_right)))
 }
 
-fn view_with(app: &App, cx: &mut Cx<App>, at: &IssueRef, standalone: Option<StandaloneBar>) -> El {
+fn view_with(
+    app: &App,
+    cx: &mut Cx<App>,
+    at: &IssueRef,
+    edge: Option<PageEdge>,
+    standalone: Option<StandaloneBar>,
+) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
+    let page_key = format!("page-{}", at.issue_id);
     let Some(issue) = store.issue(at) else {
         let problem = store.issue_problem(at);
         let words = match problem {
             Some(problem) => pane_text(&problem, unread_tone(app, &at.environment_id, &p)),
             None => pane_text("Loading issue…", p.muted_foreground),
         };
-        return col().w_full().child(bar(standalone, &k).px(EDGE)).child(words);
+        let top = bar(edge, standalone, &k)
+            .px(EDGE)
+            .child(spacer())
+            .children(toggle_list(edge, &k));
+        return col()
+            .key(page_key)
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(top)
+            .child(words);
     };
     let edited = issues.rename.as_ref();
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
@@ -113,52 +132,74 @@ fn view_with(app: &App, cx: &mut Cx<App>, at: &IssueRef, standalone: Option<Stan
         &k,
     );
     col()
+        .key(page_key)
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .px(EDGE)
         .pb(EDGE)
-        .child(header(app, at, issue.status, standalone, &k, &p))
+        .child(header(app, at, issue.status, edge, standalone, &k, &p))
         .child(body)
 }
 
-/// The row above the page, with the way back in it.
-fn bar(standalone: Option<StandaloneBar>, k: &Kit) -> El {
+/// The row above the page, with the back arrow when narrow or standalone.
+fn bar(edge: Option<PageEdge>, standalone: Option<StandaloneBar>, k: &Kit) -> El {
     let back = match standalone {
-        None => icon_button(&icons::CHEVRON_LEFT, "Back to Issues", false)
-            .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Issues))
-            .build(k)
-            .key("issue-back"),
         Some(StandaloneBar {
             is_right: false,
             on_close,
-        }) => icon_button(&icons::CHEVRON_LEFT, "Back to list", false)
-            .on_press(on_close)
-            .build(k)
-            .key("attention-ev-back"),
+        }) => Some(
+            icon_button(&icons::CHEVRON_LEFT, "Back to list", false)
+                .on_press(on_close)
+                .build(k)
+                .key("attention-ev-back"),
+        ),
         Some(StandaloneBar {
             is_right: true,
             on_close,
-        }) => icon_button(&icons::X, "Close split", false)
-            .on_press(on_close)
-            .build(k)
-            .key("attention-ev-close-right"),
+        }) => Some(
+            icon_button(&icons::X, "Close split", false)
+                .on_press(on_close)
+                .build(k)
+                .key("attention-ev-close-right"),
+        ),
+        None => (edge == Some(PageEdge::Back)).then(|| {
+            back_button()
+                .on_press(|app: &mut App| change_panel(app, |panel| panel.lists.back(PanelTab::Issues)))
+                .build(k)
+                .key("issue-back")
+        }),
     };
+    let left = if back.is_some() { 0.0 } else { CONTROL_INSET_X };
     // In a narrow place what has no room beside the status goes below it.
     row()
         .w_full()
         .min_h(SIZE_TOOLBAR)
+        .pl(left)
         .flex_wrap()
         .gaps(INLINE_GAP_TIGHT, INLINE_GAP)
         .center_y()
-        .child(back)
+        .children(back)
+}
+
+fn toggle_list(edge: Option<PageEdge>, k: &Kit) -> Option<El> {
+    let Some(PageEdge::ListToggle(shown)) = edge else {
+        return None;
+    };
+    Some(
+        list_button(shown, "list")
+            .on_press(|app: &mut App| change_panel(app, |panel| panel.lists.toggle_list(PanelTab::Issues)))
+            .build(k)
+            .key("issues-toggle-list"),
+    )
 }
 
 fn header(
     app: &App,
     at: &IssueRef,
     status: IssueStatus,
+    edge: Option<PageEdge>,
     standalone: Option<StandaloneBar>,
     k: &Kit,
     p: &Palette,
@@ -179,7 +220,12 @@ fn header(
         .on_press(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, true, tx))
         .build(k)
         .key("issue-page-rename");
-    bar(standalone, k)
+    let end = row()
+        .center_y()
+        .gap(INLINE_GAP_TIGHT)
+        .child(rename)
+        .children(toggle_list(edge, k));
+    bar(edge, standalone, k)
         .child(opens_statuses(&app[&ISSUES], at, true, status, k))
         .child(
             text(format!("I-{}", at.number))
@@ -187,7 +233,7 @@ fn header(
                 .color(p.muted_foreground)
                 .grow(1.0),
         )
-        .child(row().center_y().gap(INLINE_GAP).child(start).child(rename))
+        .child(row().center_y().gap(INLINE_GAP).child(start).child(end))
 }
 
 /// None without rows. The heading counts them where there can be more than one.

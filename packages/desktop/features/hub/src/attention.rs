@@ -270,7 +270,7 @@ impl Attention {
         let is_vis = |opened: &Option<evidence::PanelOpened>| {
             opened
                 .as_ref()
-                .is_some_and(|o| o.chip == *chip && app[&STORE].panel().layout.visible().any(|v| v.same(&o.item)))
+                .is_some_and(|o| o.chip == *chip && app[&STORE].panel().shows_item(&o.item))
         };
         is_vis(&slot.front) || is_vis(&slot.right)
     }
@@ -682,7 +682,6 @@ pub fn attention_view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             k.scroll_bar(scroll)
         }
     };
-
     let main_pane = pane(
         &k,
         col()

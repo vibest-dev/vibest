@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use rune::{El, Tx, col, row, spacer, text};
+use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
 use vibest_api::types::{AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTrigger};
 use vibest_api::{Error, Target};
@@ -131,7 +131,7 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     has_changed
 }
 
-pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
+pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
     let now = now();
     let automations = app[&STORE].snapshot().automations.iter();
     let all: Vec<PlacedAutomation> = automations
@@ -156,13 +156,13 @@ pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
             let list = sections.map(|section| section_of(app, section, now, k)).collect();
             let detail = chosen.map(|item| detail(app, *item, now, k));
             list_and_detail(
+                cx,
                 "automation",
                 list,
                 detail,
                 "automation-list-edge",
                 app[&AUTOMATION].list_width,
                 |app| &mut app[&AUTOMATION].list_width,
-                k,
             )
         }
     };

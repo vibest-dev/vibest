@@ -116,10 +116,10 @@ impl Store {
         let (client, target) = (self.client().clone(), target(at));
         let folder = async move { client.project_current(&target).await };
         let open = move |store: &mut Self, folder: Result<ProjectFolder, Error>| match folder {
-            Ok(folder) => store.open_item(
-                PanelItem::File(artifact_file(&folder, &path, machine.as_deref(), &label)),
-                true,
-            ),
+            Ok(folder) => {
+                let file = artifact_file(&folder, &path, machine.as_deref(), &label);
+                store.open_item(PanelItem::File(file), false);
+            }
             Err(error) => store.fail(failed, error.message()),
         };
         self.after(folder, open).detach();

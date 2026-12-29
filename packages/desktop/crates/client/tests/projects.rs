@@ -17,7 +17,7 @@ use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::live::Snapshot;
-use vibest_client::store::sidebar::{Row, Section};
+use vibest_client::store::sidebar::{Row, Section, project_key};
 use vibest_client::store::{Page, Store};
 use vibest_state::model::{AgentStatus, Session};
 use vibest_state::project_tabs::TabEntry;
@@ -643,4 +643,78 @@ async fn a_start_page_moves_with_its_panel_and_outlasts_the_one_beside_it() {
     store.detach(&beside);
     assert!(store.start_at(cards, Some(&page)).is_some());
     assert_eq!(store.focused_row(), Some(&page));
+}
+
+#[tokio::test]
+async fn a_project_whose_only_entry_is_a_joined_row_is_one_row_until_separated_or_detached() {
+    let mut store = store(&vibestd()).await.0;
+    let cards = ProjectKey::repository("h/cards");
+    let quiet = ProjectKey::repository("h/quiet");
+    let idle = ProjectKey::repository("h/idle");
+    let section = |store: &Store, project: &ProjectKey| {
+        store
+            .sidebar_rows()
+            .projects
+            .into_iter()
+            .find(|section| &section.project == project)
+            .unwrap()
+    };
+    let [first, second]: [RowId; 2] = store
+        .group_rows(&quiet)
+        .into_iter()
+        .map(TabEntry::key)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    assert_eq!(store.sole_item(&quiet), None);
+    store.set_expanded(&quiet, false);
+    store.put(Item::Row(second.clone()), &first, Some(Side::Right));
+    let pair = store.item_of(&first);
+    assert_eq!(store.sole_item(&quiet), Some(pair.clone()));
+    assert_eq!(
+        section(&store, &quiet).local,
+        [Row::Project(quiet.clone(), pair.clone())]
+    );
+    assert!(section(&store, &quiet).visible);
+    assert_eq!(store.sidebar_line(&pair), Some(project_key(&quiet)));
+    assert_eq!(
+        store.sidebar_line(&Item::Row(second.clone())),
+        Some(project_key(&quiet))
+    );
+    assert_eq!(store.item_status(&pair), AgentStatus::Done);
+    assert!(store.expanded(&quiet));
+
+    store.open(Page::Project(idle));
+    store.show_item(pair.clone());
+    assert_eq!(store.focused_row(), Some(&second));
+    assert_eq!(store.shown_terminals(), [first.clone(), second.clone()]);
+    assert_eq!(store.sidebar_item(), Some(pair.clone()));
+
+    store.separate(store.item_split(&pair).unwrap().id);
+    assert_eq!(store.sole_item(&quiet), None);
+    assert_eq!(
+        section(&store, &quiet).local,
+        [Row::Item(Item::Row(first)), Row::Item(Item::Row(second))]
+    );
+    assert!(store.expanded(&quiet));
+
+    let [a, b, c]: [RowId; 3] = store
+        .group_rows(&cards)
+        .into_iter()
+        .map(TabEntry::key)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    store.put(Item::Row(b.clone()), &a, Some(Side::Right));
+    store.put(Item::Row(c.clone()), &b, Some(Side::Down));
+    let trio = store.item_of(&a);
+    assert_eq!(
+        section(&store, &cards).local,
+        [Row::Project(cards.clone(), trio.clone())]
+    );
+    store.detach(&c);
+    assert_eq!(
+        section(&store, &cards).local,
+        [Row::Item(trio), Row::Item(Item::Row(c))]
+    );
 }

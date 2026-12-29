@@ -1,7 +1,7 @@
 //! Standalone per-slot pull request pages for the page Attention (front and right split), reusing `page`'s body,
 //! tabs, diff viewer and actions with independent state per slot and fresh fetches on reopen.
 
-use rune::{Cx, El, col};
+use rune::{Cx, El, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::github::GitHub;
 use vibest_client::pulls_page::{Pull, PullsWatch};
@@ -9,6 +9,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::identity::ProjectKey;
 use vibest_ui::icons;
+use vibest_ui::messages;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::icon_button;
 use vibest_ui::style::EDGE;
@@ -57,19 +58,19 @@ pub fn sync(app: &mut App, slot: usize, target: Option<(ProjectKey, String, Stri
         github: Some(github),
         pull: Some(pull),
     };
-    poll_slot(app, slot);
+    poll_slot(app, slot, None);
     true
 }
 
-pub(crate) fn poll(app: &mut App) -> bool {
+pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let mut changed = false;
     for slot in 0..2 {
-        changed |= poll_slot(app, slot);
+        changed |= poll_slot(app, slot, Some(tx));
     }
     changed
 }
 
-fn poll_slot(app: &mut App, slot: usize) -> bool {
+fn poll_slot(app: &mut App, slot: usize, tx: Option<&mut Tx>) -> bool {
     let target = {
         let entry = &app[&SLOTS][slot];
         let (Some(env_id), Some(proj_id), Some(github), Some(pull)) = (
@@ -94,6 +95,11 @@ fn poll_slot(app: &mut App, slot: usize) -> bool {
     let update = with_target(app, Target::Slot(slot), |page, store| {
         page.poll_for(store, Some((&env_id, &proj_id, &github, &pull)), PullsWatch::Live)
     });
+    if let Some(tx) = tx {
+        for (title, why) in update.refused {
+            messages::failed(app, &title, why, tx);
+        }
+    }
     if !update.states.is_empty()
         && let Some(project) = app[&SLOTS][slot].project.clone()
     {
@@ -118,7 +124,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
             .build(&k)
             .key("attention-ev-close-right"),
     };
-    let body = page::view_target(app, cx, Target::Slot(slot), pull, Some(close), &k, &p);
+    let body = page::view_target(app, cx, Target::Slot(slot), pull, None, Some(close), &k, &p);
     at_once(
         col()
             .key(format!("hub-pull-{slot}"))
