@@ -140,8 +140,8 @@
     "any(.elements[]; .key == \"listed-sent-1\")",
     "any(.elements[]; .key == \"listed-sent-2\")",
     "any(.elements[]; .key == \"comments\" and .label == \"2 comments sent\")",
-    "any(.elements[]; .key == \"comments-agent\" and .label == \"Send to: Helper A\")",
-    "any(.elements[]; .key == \"comments-send\" and .disabled)",
+    "all(.elements[]; .key != \"comments-agent\")",
+    "all(.elements[]; .key != \"comments-send\")",
     "any(.elements[]; .text == \"Mention four players too.\")",
     "any(.elements[]; .text == \"Show the starting hand size.\")",
     "any(.elements[]; (.key == \"listed-lines-1\") and ((.text // \"\") | startswith(\"README.md, “\")))"

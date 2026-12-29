@@ -318,7 +318,7 @@ const make = Effect.gen(function* () {
 
   const receive = (row: EnvironmentRow, link: Link.Link, stored: Queue.Queue<string, Cause.Done>, item: OutboxItem) =>
     Effect.gen(function* () {
-      const name = (yield* remoteStore.nameForRemote(row.environmentId)) ?? row.name
+      const { name } = row
       const sender = item.sessionId
 
       const outcome = yield* remoteStore.receiveRemoteItem({
@@ -422,7 +422,6 @@ const make = Effect.gen(function* () {
           message: `a different vibestd answers there (${opened.hello.environmentId.slice(0, 8)})`,
           stop: "different",
         })
-      yield* remoteStore.environmentConnected(row.environmentId)
       yield* heard(row.environmentId, opened.hello.runtimes)
       yield* set({
         row,

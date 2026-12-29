@@ -191,13 +191,23 @@
       "wait_s": 2
     }
   ],
+  "frames": {
+    "7.4": [
+      "any(.elements[]; .key == \"comments-Staged-src/film.rs\")",
+      "any(.elements[]; .key == \"comments-Unstaged-README.md\")",
+      "any(.elements[]; .key == \"comments-agent\" and .label == \"Send to: Helper A\")",
+      "any(.elements[]; .key == \"comments-send\" and (.disabled | not))"
+    ]
+  },
   "expect": [
     "any(.elements[]; .key == \"shown-comment-2\")",
     "any(.elements[]; .key == \"listed-sent-1\")",
     "any(.elements[]; .key == \"listed-sent-2\")",
     "any(.elements[]; .key == \"comments\" and .label == \"2 comments sent\")",
-    "any(.elements[]; .key == \"comments-agent\" and .label == \"Send to: Helper A\")",
-    "any(.elements[]; .key == \"comments-send\" and .disabled)",
+    "all(.elements[]; .key != \"comments-agent\")",
+    "all(.elements[]; .key != \"comments-send\")",
+    "all(.elements[]; .key != \"comments-Staged-src/film.rs\")",
+    "all(.elements[]; .key != \"comments-Unstaged-README.md\")",
     "any(.elements[]; .text == \"Why cut?\")",
     "any(.elements[]; .text == \"src/film.rs, line 2\")"
   ]

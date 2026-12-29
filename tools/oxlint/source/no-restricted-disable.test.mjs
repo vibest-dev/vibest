@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintBatch } from "../findings.mjs"
 import { parseDisableDirective } from "./shared.mjs"
 
 describe("parseDisableDirective", () => {
@@ -21,29 +21,37 @@ describe("parseDisableDirective", () => {
 })
 
 describe("no-restricted-disable", () => {
-  it.each([
+  const batch = oxlintBatch()
+
+  const nodeProtocol = [
     "unicorn/prefer-node-protocol",
     "prefer-node-protocol",
     "node/prefer-node-protocol",
     "eslint-plugin-unicorn/prefer-node-protocol",
-  ])("refuses disabling %s", (rule) => {
-    expect(
-      oxlintFindings(`// oxlint-disable-next-line ${rule}
+  ].map((rule) => ({
+    rule,
+    findings: batch.file(`// oxlint-disable-next-line ${rule}
 import os from "os"
 export const cpus = os.cpus()
 `),
-    ).toContain("1 vibest(no-restricted-disable)")
+  }))
+
+  it.each(nodeProtocol)("refuses disabling $rule", ({ findings }) => {
+    expect(findings()).toContain("1 vibest(no-restricted-disable)")
   })
 
-  it.each(["eslint/max-lines", "max-lines", "oxc/max-lines"])(
-    "refuses disabling %s on a file over the limit",
-    (rule) => {
-      const body = Array.from({ length: 1001 }, (_, i) => `export const line${i} = ${i}`).join("\n")
-      expect(oxlintFindings(`/* oxlint-disable ${rule} */\n${body}\n`)).toContain("1 vibest(no-restricted-disable)")
-    },
-  )
+  const maxLinesBody = Array.from({ length: 1001 }, (_, i) => `export const line${i} = ${i}`).join("\n")
 
-  it.each([
+  const maxLines = ["eslint/max-lines", "max-lines", "oxc/max-lines"].map((rule) => ({
+    rule,
+    findings: batch.file(`/* oxlint-disable ${rule} */\n${maxLinesBody}\n`),
+  }))
+
+  it.each(maxLines)("refuses disabling $rule on a file over the limit", ({ findings }) => {
+    expect(findings()).toContain("1 vibest(no-restricted-disable)")
+  })
+
+  const vibestRules = [
     "event-reads",
     "no-payload-sql",
     "projector-writes",
@@ -53,19 +61,24 @@ export const cpus = os.cpus()
     "no-comments",
     "no-module-let",
     "no-src-tests",
-  ])("refuses disabling vibest/%s", (rule) => {
-    expect(oxlintFindings(`// oxlint-disable-next-line vibest/${rule}\nexport const one = 1\n`)).toContain(
-      "1 vibest(no-restricted-disable)",
-    )
+  ].map((rule) => ({
+    rule,
+    findings: batch.file(`// oxlint-disable-next-line vibest/${rule}\nexport const one = 1\n`),
+  }))
+
+  it.each(vibestRules)("refuses disabling vibest/$rule", ({ findings }) => {
+    expect(findings()).toContain("1 vibest(no-restricted-disable)")
   })
+
+  const blanket = batch.file(`// eslint-disable\nexport const one = 1\n`)
 
   it("refuses a blanket disable", () => {
-    expect(oxlintFindings(`// eslint-disable\nexport const one = 1\n`)).toEqual(["1 vibest(no-restricted-disable)"])
+    expect(blanket()).toEqual(["1 vibest(no-restricted-disable)"])
   })
 
+  const allowed = batch.file(`// oxlint-disable-next-line eslint/no-unused-vars -- fixture\nconst unused = 1\n`)
+
   it("allows disabling other rules", () => {
-    expect(oxlintFindings(`// oxlint-disable-next-line eslint/no-unused-vars -- fixture\nconst unused = 1\n`)).toEqual(
-      [],
-    )
+    expect(allowed()).toEqual([])
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintBatch } from "../findings.mjs"
 
 const rule = (code) => code === "vibest(no-entity-build)"
 
@@ -21,24 +21,36 @@ export const i = (p: Project.Info) => [p].map((q) => ({ ...q, extra: 1 }))
 `
 
 describe("no-entity-build", () => {
+  const batch = oxlintBatch({ keep: rule })
+
+  const reported = batch.files({
+    "packages/server/src/x.ts": source,
+    "apps/app/src/x.ts": source,
+  })
+
   it("reports an object built as a schema or protocol type outside core, and a spread of one that adds keys", () => {
-    expect(oxlintFindings(source, "packages/server/src/x.ts", { keep: rule })).toEqual([
+    const findings = reported()
+
+    expect(findings["packages/server/src/x.ts"]).toEqual([
       "10 vibest(no-entity-build)",
       "4 vibest(no-entity-build)",
       "5 vibest(no-entity-build)",
       "6 vibest(no-entity-build)",
       "8 vibest(no-entity-build)",
     ])
-    expect(oxlintFindings(source, "apps/app/src/x.ts", { keep: rule })).toHaveLength(5)
+    expect(findings["apps/app/src/x.ts"]).toHaveLength(5)
   })
 
+  const allowedFiles = [
+    "packages/core/src/x.ts",
+    "packages/schema/src/x.ts",
+    "packages/server/src/x.test.ts",
+    "packages/server/src/handlers/caller.ts",
+  ]
+
+  const allowed = batch.files(Object.fromEntries(allowedFiles.map((file) => [file, source])))
+
   it("leaves core, schema, tests and the actor producer alone", () => {
-    for (const file of [
-      "packages/core/src/x.ts",
-      "packages/schema/src/x.ts",
-      "packages/server/src/x.test.ts",
-      "packages/server/src/handlers/caller.ts",
-    ])
-      expect(oxlintFindings(source, file, { keep: rule })).toEqual([])
+    expect(allowed()).toEqual(Object.fromEntries(allowedFiles.map((file) => [file, []])))
   })
 })

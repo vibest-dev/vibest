@@ -20,7 +20,7 @@ export const REFRESH_MS = 10_000
 const WATCH_MS = 2000
 
 export class Folder {
-  private feed = new SharedVibestState()
+  readonly feed = new SharedVibestState()
   where: Where = { key: "", cwd: null, on: null }
   repo: Where = this.where
   saved = new Map<string, Set<string>>()

@@ -134,7 +134,7 @@ impl ChangesPage {
         &self.comments.places
     }
 
-    /// How many comments a file has.
+    /// How many unsent comments a file has.
     pub fn comments_on(&self, store: &Store, file: &Selection) -> usize {
         let comments = self.review(store).into_iter().flat_map(|review| &review.comments);
         let group = |comment: &Comment| {
@@ -144,7 +144,7 @@ impl ChangesPage {
                 .or_else(|| comment.line_anchor().and_then(|line| line.group))
         };
         comments
-            .filter(|comment| comment.path() == file.path && group(comment) == Some(file.group))
+            .filter(|comment| comment.path() == file.path && comment.is_unsent() && group(comment) == Some(file.group))
             .count()
     }
 
@@ -226,7 +226,6 @@ impl ChangesPage {
         };
         let found = kept_selection(&read.groups, Some(&file)).filter(|found| found.path == file.path);
         if found.is_some() && found != self.open {
-            self.closed = false;
             self.open = found;
             self.load(store);
         }
