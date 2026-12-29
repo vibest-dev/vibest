@@ -13,7 +13,7 @@ use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{ringed, section_label};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_ICON, SIZE_TILE_SM,
-    SPACING_0_5, TEXT_SM, TEXT_XS,
+    SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -141,7 +141,24 @@ fn wait_row(app: &App, waiting: &Waiting, is_open: bool, k: &Kit) -> El {
         true => line.fill(p.selected),
         false => line.hover_fill(p.accent),
     };
-    col().key(format!("overview-ask-{id}")).w_full().child(line)
+    let recovery = match waiting {
+        Waiting::Agent { session, .. } if !is_open => {
+            vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session), k).map(|rec| {
+                col()
+                    .w_full()
+                    .px(LIST_ROW_PADDING)
+                    .pt(SPACING_1)
+                    .pb(SPACING_2)
+                    .child(rec)
+            })
+        }
+        _ => None,
+    };
+    col()
+        .key(format!("overview-ask-{id}"))
+        .w_full()
+        .child(line)
+        .children(recovery)
 }
 
 pub(super) fn scroll_section(tx: &mut Tx) {

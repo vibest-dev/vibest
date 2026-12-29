@@ -39,8 +39,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef, edge: Option<PageEdge>) 
 
 /// Renders an issue page standalone (front or right split on the page Attention) with its own back/close action.
 pub fn view_standalone(app: &App, cx: &mut Cx<App>, at: &IssueRef, is_right: bool, on_close: fn(&mut App)) -> El {
-    view_with(app, cx, at, None, Some(StandaloneBar { is_right, on_close }))
+    col()
         .key(format!("hub-issue-{}", usize::from(is_right)))
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .child(view_with(app, cx, at, None, Some(StandaloneBar { is_right, on_close })))
 }
 
 fn view_with(

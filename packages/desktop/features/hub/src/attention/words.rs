@@ -1,17 +1,18 @@
 //! Cuts leading form words after four whole lines, never ending on a lone heading, so "Show more" appears only when
-//! something is left.
+//! something is left. Cut words are rendered through the same Markdown renderer so text selection, links and code-block
+//! copy buttons keep working before "Show more" is pressed.
+
+mod markdown;
+
+use std::ops::Range;
 
 use rune::text::{RichLayoutOptions, measure_lines_with};
-use rune::{El, Span, TextStyle, col, el, rich, row, text};
-use rune_kit::Kit;
+use rune::{El, TextStyle, col};
 use rune_kit::markdown::{Block, Inline, Style, parse};
 use vibest_client::a2ui::Drawn;
-use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SPACING_1, SPACING_2, TEXT_SM_MONO, TEXT_SM_PROSE,
-    TEXT_SM_SEMIBOLD, TEXT_XS,
-};
-use vibest_ui::theme::Palette;
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_SM_SEMIBOLD, TEXT_XS};
 
+use self::markdown::pieces_to_markdown;
 use crate::PART_GAP;
 
 const MAX_LINES: usize = 4;
@@ -24,29 +25,54 @@ pub(crate) struct CutWords {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Piece {
-    Heading(Inline),
+    Heading { level: u8, inline: Inline },
     Para(Inline),
     Bullet { mark: String, inline: Inline },
-    Caption(String),
-    Code(String),
+    Code { diff: bool, text: String },
     Rule,
 }
 
+enum Kept {
+    Stack {
+        row: bool,
+        grow: bool,
+        align: Option<String>,
+        justify: Option<String>,
+        children: Vec<Kept>,
+    },
+    Card {
+        grow: bool,
+        child: Box<Kept>,
+    },
+    Divider,
+    Caption {
+        id: String,
+        grow: bool,
+        text: String,
+    },
+    Markdown {
+        id: String,
+        grow: bool,
+        original: String,
+        pieces: Vec<Piece>,
+        whole: bool,
+    },
+}
+
 /// Renders the words before the first control. When `expanded` is false and the words exceed four whole lines, renders
-/// only the kept whole lines and reports `is_cut = true`; when `expanded` is true, renders all words and still reports
-/// whether they exceeded four lines so "Show less" stays only while needed.
+/// only the kept whole lines through `render` and reports `is_cut = true`; when `expanded` is true, renders all words
+/// and still reports whether they exceeded four lines so "Show less" stays only while needed.
 pub(crate) fn view(
     id: &str,
     nodes: &[Drawn],
     width: f32,
     expanded: bool,
     render: &impl Fn(&Drawn) -> El,
-    k: &Kit,
 ) -> Option<CutWords> {
     if nodes.is_empty() {
         return None;
     }
-    let (pieces, is_cut) = collect(nodes, width.max(120.0));
+    let (kept, is_cut) = cut_nodes(nodes, width.max(120.0));
     if expanded || !is_cut {
         let drawn = col()
             .key(format!("attention-words-all-{id}"))
@@ -58,35 +84,75 @@ pub(crate) fn view(
             is_cut,
         });
     }
-    if pieces.is_empty() {
+    if kept.is_empty() {
         return Some(CutWords { el: None, is_cut: true });
     }
-    let p = k.ext::<Palette>();
     let drawn = col()
         .key(format!("attention-words-cut-{id}"))
         .w_full()
-        .gap(SPACING_2)
-        .children(pieces.iter().map(|piece| draw_piece(piece, &p)));
+        .gap(PART_GAP)
+        .children(kept.iter().map(render));
     Some(CutWords {
         el: Some(drawn),
         is_cut: true,
     })
 }
 
-fn collect(nodes: &[Drawn], width: f32) -> (Vec<Piece>, bool) {
-    let mut out = vec![];
+fn cut_nodes(nodes: &[Drawn], width: f32) -> (Vec<Drawn>, bool) {
+    let mut kept = vec![];
     let mut left = MAX_LINES;
     let mut cut = false;
-    collect_nodes(nodes, width, &mut left, &mut out, &mut cut);
+    collect_kept(nodes, width, &mut left, &mut kept, &mut cut);
     if cut {
-        while matches!(out.last(), Some(Piece::Heading(_) | Piece::Rule)) {
-            out.pop();
-        }
+        pop_trailing_dangling(&mut kept);
     }
-    (out, cut)
+    (kept.into_iter().map(Kept::into_drawn).collect(), cut)
 }
 
-fn collect_nodes(nodes: &[Drawn], width: f32, left: &mut usize, out: &mut Vec<Piece>, cut: &mut bool) {
+impl Kept {
+    fn into_drawn(self) -> Drawn {
+        match self {
+            Self::Stack {
+                row,
+                grow,
+                align,
+                justify,
+                children,
+            } => Drawn::Stack {
+                row,
+                grow,
+                align,
+                justify,
+                children: children.into_iter().map(Self::into_drawn).collect(),
+            },
+            Self::Card { grow, child } => Drawn::Card {
+                grow,
+                child: Box::new(child.into_drawn()),
+            },
+            Self::Divider => Drawn::Divider,
+            Self::Caption { id, grow, text } => Drawn::Text {
+                id,
+                grow,
+                caption: true,
+                text,
+            },
+            Self::Markdown {
+                id,
+                grow,
+                original,
+                pieces,
+                whole,
+            } => Drawn::Text {
+                id,
+                grow,
+                caption: false,
+                text: if whole { original } else { pieces_to_markdown(&pieces) },
+            },
+        }
+    }
+}
+
+fn collect_kept(nodes: &[Drawn], width: f32, left: &mut usize, out: &mut Vec<Kept>, cut: &mut bool) {
     for node in nodes {
         if *left == 0 {
             if has_visible_content(node) {
@@ -95,11 +161,41 @@ fn collect_nodes(nodes: &[Drawn], width: f32, left: &mut usize, out: &mut Vec<Pi
             continue;
         }
         match node {
-            Drawn::Stack { children, .. } => collect_nodes(children, width, left, out, cut),
-            Drawn::Card { child, .. } => collect_nodes(std::slice::from_ref(child), width, left, out, cut),
-            Drawn::Divider => out.push(Piece::Rule),
+            Drawn::Stack {
+                row,
+                grow,
+                align,
+                justify,
+                children,
+            } => {
+                let mut inner = vec![];
+                collect_kept(children, width, left, &mut inner, cut);
+                if !inner.is_empty() {
+                    out.push(Kept::Stack {
+                        row: *row,
+                        grow: *grow,
+                        align: align.clone(),
+                        justify: justify.clone(),
+                        children: inner,
+                    });
+                }
+            }
+            Drawn::Card { grow, child } => {
+                let mut inner = vec![];
+                collect_kept(std::slice::from_ref(child), width, left, &mut inner, cut);
+                if let Some(only) = inner.pop() {
+                    out.push(Kept::Card {
+                        grow: *grow,
+                        child: Box::new(only),
+                    });
+                }
+            }
+            Drawn::Divider => out.push(Kept::Divider),
             Drawn::Text {
-                caption: true, text, ..
+                id,
+                grow,
+                caption: true,
+                text,
             } => {
                 if text.trim().is_empty() {
                     continue;
@@ -107,18 +203,93 @@ fn collect_nodes(nodes: &[Drawn], width: f32, left: &mut usize, out: &mut Vec<Pi
                 let lines = measure_lines(text, TEXT_XS, width);
                 if lines.len() <= *left {
                     *left -= lines.len().max(1);
-                    out.push(Piece::Caption(text.clone()));
+                    out.push(Kept::Caption {
+                        id: id.clone(),
+                        grow: *grow,
+                        text: text.clone(),
+                    });
                 } else {
                     let end = lines[*left - 1].end;
-                    out.push(Piece::Caption(text[..end].trim_end().to_owned()));
+                    out.push(Kept::Caption {
+                        id: id.clone(),
+                        grow: *grow,
+                        text: text[..end].trim_end().to_owned(),
+                    });
                     *left = 0;
                     *cut = true;
                 }
             }
             Drawn::Text {
-                caption: false, text, ..
-            } => collect_markdown(text, width, left, out, cut),
+                id,
+                grow,
+                caption: false,
+                text,
+            } => {
+                let blocks = parse(text);
+                let mut pieces = vec![];
+                let mut node_cut = false;
+                collect_blocks(&blocks, width, left, &mut pieces, &mut node_cut);
+                if node_cut {
+                    *cut = true;
+                }
+                if !pieces.is_empty() {
+                    out.push(Kept::Markdown {
+                        id: id.clone(),
+                        grow: *grow,
+                        original: text.clone(),
+                        pieces,
+                        whole: !node_cut,
+                    });
+                }
+            }
             Drawn::Button(_) | Drawn::Field(_) | Drawn::Check { .. } | Drawn::Choice { .. } => {}
+        }
+    }
+}
+
+fn pop_trailing_dangling(kept: &mut Vec<Kept>) {
+    while let Some(last) = kept.last_mut() {
+        match last {
+            Kept::Divider => {
+                kept.pop();
+            }
+            Kept::Markdown { pieces, whole, .. } => {
+                let mut popped = false;
+                while matches!(pieces.last(), Some(Piece::Heading { .. } | Piece::Rule)) {
+                    pieces.pop();
+                    popped = true;
+                }
+                if popped {
+                    *whole = false;
+                }
+                if pieces.is_empty() {
+                    kept.pop();
+                } else {
+                    break;
+                }
+            }
+            Kept::Stack { children, .. } => {
+                pop_trailing_dangling(children);
+                if children.is_empty() {
+                    kept.pop();
+                } else {
+                    break;
+                }
+            }
+            Kept::Card { child, .. } => {
+                let mut one = vec![std::mem::replace(child.as_mut(), Kept::Divider)];
+                pop_trailing_dangling(&mut one);
+                match one.pop() {
+                    Some(only) => {
+                        *child.as_mut() = only;
+                        break;
+                    }
+                    None => {
+                        kept.pop();
+                    }
+                }
+            }
+            Kept::Caption { .. } => break,
         }
     }
 }
@@ -133,11 +304,6 @@ fn has_visible_content(node: &Drawn) -> bool {
     }
 }
 
-fn collect_markdown(src: &str, width: f32, left: &mut usize, out: &mut Vec<Piece>, cut: &mut bool) {
-    let blocks = parse(src);
-    collect_blocks(&blocks, width, left, out, cut);
-}
-
 fn collect_blocks(blocks: &[Block], width: f32, left: &mut usize, out: &mut Vec<Piece>, cut: &mut bool) {
     for (at, block) in blocks.iter().enumerate() {
         if *left == 0 {
@@ -145,7 +311,7 @@ fn collect_blocks(blocks: &[Block], width: f32, left: &mut usize, out: &mut Vec<
             return;
         }
         let has_more = at + 1 < blocks.len();
-        if let Some(inline) = heading_inline(block) {
+        if let Some((level, inline)) = heading_inline(block) {
             let lines = measure_lines(&inline.text, TEXT_SM_SEMIBOLD, width).len().max(1);
             // Never end on a lone heading or leave only one dangling line under a new heading.
             if (*left < 3 && has_more) || lines >= *left {
@@ -154,7 +320,10 @@ fn collect_blocks(blocks: &[Block], width: f32, left: &mut usize, out: &mut Vec<
                 return;
             }
             *left -= lines;
-            out.push(Piece::Heading(inline.clone()));
+            out.push(Piece::Heading {
+                level,
+                inline: inline.clone(),
+            });
             continue;
         }
         match block {
@@ -180,7 +349,7 @@ fn collect_blocks(blocks: &[Block], width: f32, left: &mut usize, out: &mut Vec<
                     }
                     let mark = match start {
                         Some(first) => format!("{}.", first + index as u64),
-                        None => "•".into(),
+                        None => "-".into(),
                     };
                     let Some(inline) = first_inline(item) else {
                         continue;
@@ -210,19 +379,26 @@ fn collect_blocks(blocks: &[Block], width: f32, left: &mut usize, out: &mut Vec<
             }
             Block::Quote(inner) => collect_blocks(inner, (width - LIST_INDENT).max(80.0), left, out, cut),
             Block::Code(code) | Block::Diff(code) => {
+                let diff = matches!(block, Block::Diff(_));
                 let trimmed = code.trim_end();
                 let code_width = (width - 2.0 * (INLINE_GAP + BORDER_LINE)).max(60.0);
                 let lines = measure_lines(trimmed, TEXT_SM_MONO, code_width);
                 let count = lines.len().max(1);
                 if count <= *left {
                     *left -= count;
-                    out.push(Piece::Code(trimmed.to_owned()));
+                    out.push(Piece::Code {
+                        diff,
+                        text: trimmed.to_owned(),
+                    });
                 } else if *left == MAX_LINES {
                     let mut end = lines[*left - 1].end.min(trimmed.len());
                     while end > 0 && !trimmed.is_char_boundary(end) {
                         end -= 1;
                     }
-                    out.push(Piece::Code(trimmed[..end].trim_end().to_owned()));
+                    out.push(Piece::Code {
+                        diff,
+                        text: trimmed[..end].trim_end().to_owned(),
+                    });
                     *left = 0;
                     *cut = true;
                 } else {
@@ -240,9 +416,9 @@ fn collect_blocks(blocks: &[Block], width: f32, left: &mut usize, out: &mut Vec<
     }
 }
 
-fn heading_inline(block: &Block) -> Option<&Inline> {
+fn heading_inline(block: &Block) -> Option<(u8, &Inline)> {
     match block {
-        Block::Heading(_, inline) => Some(inline),
+        Block::Heading(level, inline) => Some((*level, inline)),
         Block::Para(inline) => {
             let trimmed = inline.text.trim();
             let is_bold = !trimmed.is_empty()
@@ -251,7 +427,7 @@ fn heading_inline(block: &Block) -> Option<&Inline> {
                     .spans
                     .iter()
                     .any(|&(start, end, style)| style == Style::Strong && start == 0 && end as usize >= trimmed.len());
-            is_bold.then_some(inline)
+            is_bold.then_some((0, inline))
         }
         _ => None,
     }
@@ -300,72 +476,11 @@ fn slice_inline(inline: &Inline, max_byte: usize) -> Inline {
     Inline { text, spans, links }
 }
 
-fn measure_lines(words: &str, style: TextStyle, width: f32) -> Vec<std::ops::Range<usize>> {
+fn measure_lines(words: &str, style: TextStyle, width: f32) -> Vec<Range<usize>> {
     measure_lines_with(words, style, Some(width.max(1.0)), RichLayoutOptions::new())
         .into_iter()
         .map(|(range, _)| range)
         .collect()
-}
-
-fn draw_piece(piece: &Piece, p: &Palette) -> El {
-    match piece {
-        Piece::Heading(inline) => draw_inline(inline, TEXT_SM_SEMIBOLD, p).w_full(),
-        Piece::Para(inline) => draw_inline(inline, TEXT_SM_PROSE, p).w_full(),
-        Piece::Bullet { mark, inline } => row()
-            .w_full()
-            .items_start()
-            .gap(INLINE_GAP_TIGHT)
-            .child(
-                row()
-                    .w(LIST_INDENT - INLINE_GAP_TIGHT)
-                    .justify_end()
-                    .child(text(mark.as_str()).font(TEXT_SM_PROSE).color(p.muted_foreground)),
-            )
-            .child(draw_inline(inline, TEXT_SM_PROSE, p).grow(1.0).shrink().min_w(0.0)),
-        Piece::Caption(words) => text(words.as_str())
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .wrap()
-            .w_full(),
-        Piece::Code(code) => col()
-            .w_full()
-            .px(INLINE_GAP)
-            .py(SPACING_1)
-            .radius(RADIUS_SM)
-            .border(BORDER_LINE, p.border)
-            .fill(p.canvas)
-            .child(
-                text(code.as_str())
-                    .font(TEXT_SM_MONO)
-                    .color(p.foreground)
-                    .wrap()
-                    .w_full(),
-            ),
-        Piece::Rule => el().w_full().h(BORDER_LINE).fill(p.border),
-    }
-}
-
-fn draw_inline(inline: &Inline, style: TextStyle, p: &Palette) -> El {
-    let spans: Vec<Span> = inline
-        .spans
-        .iter()
-        .filter_map(|&(start, end, kind)| {
-            let span = Span::new(start as usize, end as usize);
-            match kind {
-                Style::Strong => Some(span.weight(TEXT_SM_SEMIBOLD.weight)),
-                Style::Em => Some(span.italic()),
-                Style::Code => Some(span.mono().bg(p.accent, RADIUS_SM)),
-                Style::Link => Some(span.color(p.link)),
-                Style::Strike => Some(span.color(p.muted_foreground)),
-                Style::CodePad | Style::Math => None,
-            }
-        })
-        .collect();
-    if spans.is_empty() {
-        text(inline.text.as_str()).font(style).color(p.foreground).wrap()
-    } else {
-        rich(inline.text.as_str(), spans).font(style).color(p.foreground).wrap()
-    }
 }
 
 #[cfg(test)]
@@ -394,6 +509,18 @@ mod tests {
         }
     }
 
+    fn cut_text(nodes: &[Drawn], width: f32) -> (Vec<String>, bool) {
+        let (kept, is_cut) = cut_nodes(nodes, width);
+        let texts = kept
+            .into_iter()
+            .filter_map(|node| match node {
+                Drawn::Text { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        (texts, is_cut)
+    }
+
     #[test]
     fn short_words_are_not_cut() {
         let _fonts = app_fonts();
@@ -401,7 +528,7 @@ mod tests {
             text_node("The cart asks the carrier for its price.", false),
             text_node("No new version is published.", true),
         ];
-        let (_, is_cut) = collect(&nodes, 600.0);
+        let (_, is_cut) = cut_nodes(&nodes, 600.0);
         assert!(!is_cut);
     }
 
@@ -410,14 +537,14 @@ mod tests {
         let _fonts = app_fonts();
         let body = "**38 of 100 people** who reach the card form leave without paying. On an iPhone it is every second one. Apple Pay skips that form, because the name, the address and the card come from the phone.\n\n**What changes**\n\n- **One button**, only where Apple Pay works.\n- **The address comes from the phone.**";
         let nodes = [text_node(body, false)];
-        let (pieces, is_cut) = collect(&nodes, 520.0);
+        let (texts, is_cut) = cut_text(&nodes, 520.0);
         assert!(is_cut);
+        assert_eq!(texts.len(), 1);
         assert!(
-            pieces
-                .iter()
-                .all(|piece| !matches!(piece, Piece::Heading(inline) if inline.text.contains("What changes"))),
-            "lone heading must not dangle at cut edge: {pieces:?}"
+            !texts[0].contains("What changes"),
+            "lone heading must not dangle at cut edge: {texts:?}"
         );
+        assert!(texts[0].starts_with("**38 of 100 people**"));
     }
 
     #[test]
@@ -425,10 +552,10 @@ mod tests {
         let _fonts = app_fonts();
         let body = "### Background\n\nThree services share the token format and read a different header.\n\n### Risks\n\n- Mobile ignores unknown headers.\n- Background jobs refresh tokens.\n- Rollback is one flag.\n- Extra bullet.";
         let nodes = [text_node(body, false)];
-        let (pieces, is_cut) = collect(&nodes, 640.0);
+        let (texts, is_cut) = cut_text(&nodes, 640.0);
         assert!(is_cut);
-        assert!(matches!(&pieces[0], Piece::Heading(inline) if inline.text == "Background"));
-        assert!(pieces.len() >= 2);
+        assert_eq!(texts.len(), 1);
+        assert!(texts[0].starts_with("### Background\n\nThree services share"));
     }
 
     #[test]
@@ -436,10 +563,9 @@ mod tests {
         let _fonts = app_fonts();
         let body = "One short line.\n\n### Prices\n\n| City | Fee |\n|---|---|\n| Berlin | €3.80 |";
         let nodes = [text_node(body, false)];
-        let (pieces, is_cut) = collect(&nodes, 600.0);
+        let (texts, is_cut) = cut_text(&nodes, 600.0);
         assert!(is_cut);
-        assert_eq!(pieces.len(), 1);
-        assert!(matches!(&pieces[0], Piece::Para(_)));
+        assert_eq!(texts, vec!["One short line."]);
     }
 
     #[test]
@@ -447,9 +573,9 @@ mod tests {
         let _fonts = app_fonts();
         let body = "### Prices\n\n| City | Fee |\n|---|---|\n| Berlin | €3.80 |";
         let nodes = [text_node(body, false)];
-        let (pieces, is_cut) = collect(&nodes, 600.0);
+        let (kept, is_cut) = cut_nodes(&nodes, 600.0);
         assert!(is_cut);
-        assert!(pieces.is_empty(), "heading alone before dropped table: {pieces:?}");
+        assert!(kept.is_empty(), "heading alone before dropped table: {kept:?}");
     }
 
     #[test]
@@ -458,13 +584,72 @@ mod tests {
         let long_line = "cargo test --locked --all-targets --manifest-path packages/desktop/Cargo.toml -- --nocapture --test-threads=1";
         let body = format!("One short line.\n\n### Command\n\n```\n{long_line}\n```");
         let nodes = [text_node(&body, false)];
-        let (pieces, is_cut) = collect(&nodes, 280.0);
+        let (texts, is_cut) = cut_text(&nodes, 280.0);
         assert!(is_cut);
         assert_eq!(
-            pieces.len(),
-            1,
-            "code wrapping past remaining lines must drop heading too: {pieces:?}"
+            texts,
+            vec!["One short line."],
+            "code wrapping past remaining lines must drop heading too"
         );
-        assert!(matches!(&pieces[0], Piece::Para(_)));
+    }
+
+    #[test]
+    fn untouched_markdown_node_keeps_id_and_code_block_when_following_caption_is_cut() {
+        let _fonts = app_fonts();
+        let body = "The release is cut from main, and every check passed on all machines.\n\nThe notes are written already, so nothing else has to happen before the tag goes out.\n\n```sh\ngit tag v1.2.3\ngit push origin v1.2.3\n```\n";
+        let nodes = [
+            Drawn::Text {
+                id: "text".into(),
+                grow: false,
+                caption: false,
+                text: body.into(),
+            },
+            Drawn::Text {
+                id: "small".into(),
+                grow: false,
+                caption: true,
+                text: "It covers the beta too.".into(),
+            },
+        ];
+        let (kept, is_cut) = cut_nodes(&nodes, 760.0);
+        assert!(is_cut);
+        assert_eq!(kept.len(), 1);
+        assert!(matches!(
+            &kept[0],
+            Drawn::Text {
+                id,
+                caption: false,
+                text,
+                ..
+            } if id == "text" && text == body
+        ));
+    }
+
+    #[test]
+    fn cut_markdown_preserves_inline_code_links_and_code_blocks() {
+        let _fonts = app_fonts();
+        let body = "Cut from `main` using [the checklist](https://example.com/check).\n\n```sh\ngit tag v1.2.3\ngit push origin v1.2.3\n```\n\nExtra line one.\n\nExtra line two.";
+        let nodes = [Drawn::Text {
+            id: "text".into(),
+            grow: false,
+            caption: false,
+            text: body.into(),
+        }];
+        let (texts, is_cut) = cut_text(&nodes, 760.0);
+        assert!(is_cut);
+        assert_eq!(texts.len(), 1);
+        let parsed = parse(&texts[0]);
+        assert!(
+            parsed
+                .iter()
+                .any(|block| matches!(block, Block::Code(code) if code.contains("git tag v1.2.3"))),
+            "cut markdown must retain code blocks for copy buttons: {:?}",
+            texts[0]
+        );
+        assert!(
+            texts[0].contains("`main`") && texts[0].contains("[the checklist](https://example.com/check)"),
+            "cut markdown must preserve inline code and links: {:?}",
+            texts[0]
+        );
     }
 }

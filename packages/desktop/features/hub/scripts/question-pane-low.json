@@ -180,7 +180,13 @@
       "wait_s": 2
     },
     {
-      "t": 1.6,
+      "t": 1.35,
+      "type": "wheel",
+      "key": "question-body-scroll-att_000000000002FixtureFixture",
+      "dy": -40
+    },
+    {
+      "t": 1.75,
       "type": "tap",
       "key": "attention-more-att_000000000002FixtureFixture",
       "wait_s": 2

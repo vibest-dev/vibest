@@ -392,10 +392,9 @@ impl Attention {
                 let from = self.from.take();
                 let is_own = |each: &&Waiting| from.as_ref() == Some(&each.group().key);
                 let own: Vec<Waiting> = listed.iter().filter(is_own).copied().collect();
-                find(&own, selected)
+                chosen(&own, selected)
                     .or_else(|| find(&listed, selected))
                     .or_else(|| listed.get(choice.index))
-                    .or_else(|| chosen(&own, None))
                     .or_else(|| chosen(&listed, None))
                     .copied()
             }

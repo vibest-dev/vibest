@@ -198,7 +198,7 @@ pub(crate) fn view(
                 k,
             };
             let FormParts { words, controls, dock } = parts(filled.drawn());
-            let cut = words::view(&ask.1, &words, words_width, expanded, &|node| ui.node(node), k);
+            let cut = words::view(&ask.1, &words, words_width, expanded, &|node| ui.node(node));
             let (words, words_cut) = match cut {
                 Some(cut) => (cut.el, cut.is_cut),
                 None => (None, false),
