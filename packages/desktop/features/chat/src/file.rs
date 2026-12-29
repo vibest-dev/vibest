@@ -4,6 +4,7 @@ use rune::{El, Image, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit::ControlSize;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::markdown_files::fit_image;
 use vibest_ui::parts::pill;
 use vibest_ui::style::{BORDER_LINE, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
@@ -33,7 +34,7 @@ impl Drawing<'_> {
             true => self.picture(file, false),
             false => self.named(file),
         });
-        (!files.is_empty()).then(|| row().gap(INLINE_GAP_TIGHT).flex_wrap().children(drawn))
+        (!files.is_empty()).then(|| row().gap(INLINE_GAP_TIGHT).flex_wrap().center_y().children(drawn))
     }
 
     /// The pictures of what is folded into a line, as many as there is room for. The place after them opens the line
@@ -55,7 +56,7 @@ impl Drawing<'_> {
                         .color(self.p.muted_foreground),
                 )
         });
-        self.below(row().gap(INLINE_GAP_TIGHT).children(pictures).children(more))
+        self.below(row().gap(INLINE_GAP_TIGHT).center_y().children(pictures).children(more))
     }
 
     fn picture(&self, file: &File, is_small: bool) -> El {
@@ -95,14 +96,28 @@ fn frame(key: String, [wide, high]: [f32; 2], p: &Palette) -> El {
         .clip_rounded(RADIUS_MD)
 }
 
-/// The place of a picture, which it has before it is read: nothing moves when it is there. From then on a click opens
-/// it over the window.
+/// Fits a picture's intrinsic dimensions within `room` without upscaling; keeps `room` until dimensions are known.
+fn frame_size(intrinsic: Option<[f32; 2]>, room: [f32; 2]) -> [f32; 2] {
+    let Some(intrinsic) = intrinsic else {
+        return room;
+    };
+    let [wide, high] = fit_image(intrinsic, room[0], room[1]);
+    if wide > 0.0 && high > 0.0 {
+        [wide.max(1.0), high.max(1.0)]
+    } else {
+        room
+    }
+}
+
+/// The place of a picture, which takes the picture's own proportions within `room` once read. From then on a click
+/// opens it over the window.
 pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: &Palette) -> El {
-    let empty = frame(key, room, p);
-    let Some(image) = image else { return empty };
+    let Some(image) = image else {
+        return frame(key, room, p);
+    };
     if image.error().is_some() {
         // Words have no room in a small one.
-        return empty.child(match room[0] < PICTURE[0] {
+        return frame(key, room, p).child(match room[0] < PICTURE[0] {
             true => icon(&icons::IMAGE, SIZE_ICON).color(p.destructive_foreground),
             false => text("Unable to load the picture")
                 .font(TEXT_SM)
@@ -110,13 +125,28 @@ pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: 
         });
     }
     // As large as it is, unless there is less room.
-    let [wide, high] = image.intrinsic_size().unwrap_or_default();
-    let (large, fit) = (image.clone(), SurfaceFit::Fit);
-    let shown = el().w_full().h_full().max_w(wide).max_h(high);
-    empty
+    let size = frame_size(image.intrinsic_size(), room);
+    let large = image.clone();
+    frame(key, size, p)
         .label(format!("Open {name}"))
         .role("button")
         .focusable(true)
         .on_press(move |app: &mut App| picture::open(app, large.clone()))
-        .child(shown.pixels_fit(image.pixels(), fit))
+        .child(el().w_full().h_full().pixels_fit(image.pixels(), SurfaceFit::Fit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_size_follows_picture_proportions_within_bounds() {
+        assert_eq!(frame_size(Some([640.0, 160.0]), PICTURE), [240.0, 60.0]);
+        assert_eq!(frame_size(Some([640.0, 200.0]), PICTURE), [240.0, 75.0]);
+        assert_eq!(frame_size(Some([120.0, 300.0]), PICTURE), [64.0, 160.0]);
+        assert_eq!(frame_size(Some([48.0, 48.0]), PICTURE), [48.0, 48.0]);
+        assert_eq!(frame_size(Some([640.0, 160.0]), SMALL), [72.0, 18.0]);
+        assert_eq!(frame_size(None, PICTURE), PICTURE);
+        assert_eq!(frame_size(Some([0.0, 0.0]), PICTURE), PICTURE);
+    }
 }

@@ -3,6 +3,7 @@
 //!
 //! One line of the conversation: a message, the agent's words, what the agent does, or what a turn came to.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 use vibest_state::identity::{Field, RowId};
 
@@ -32,6 +33,7 @@ use vibest_ui::{icons, messages};
 use crate::commands::REFUSED;
 use crate::conversation::{Page, head_key, toggle};
 use crate::field::{self, DRAFTS};
+use crate::own_blocks::{self, Segment};
 use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
@@ -46,8 +48,6 @@ const OWN_LINES: usize = 12;
 const OTHER_LINES: usize = 6;
 /// How much there is to see of a message that the agent has not taken yet.
 const ON_ITS_WAY: f32 = 0.6;
-/// About as many letters as a line of a message has.
-const LETTERS: usize = 80;
 /// The seconds in which a word comes in.
 const REVEAL: f32 = 0.18;
 
@@ -263,12 +263,7 @@ impl Drawing<'_> {
                 copy_button(self.app, &name, "Copy message", message.text.clone(), self.k)
             }));
         let is_seen = if message.is_on_its_way { ON_ITS_WAY } else { 1.0 };
-        let card = (!message.text.is_empty()).then(|| {
-            chat_bubble(col(), true, p)
-                .opacity(is_seen)
-                .max_w(self.width * OWN_WIDTH)
-                .children(self.folded_text(key, &message.text, OWN_LINES))
-        });
+        let card = (!message.text.is_empty()).then(|| self.own_bubble(key, &message.text, is_seen));
         let files = self.files(&message.files);
         let files = files.map(|files| files.justify_end().pb(INLINE_GAP_TIGHT).opacity(is_seen));
         col()
@@ -281,6 +276,78 @@ impl Drawing<'_> {
             .children(files)
             .children(card)
             .child(below)
+    }
+
+    /// The person's message bubble: fenced code renders as a code or diff block and `> ` lines as a quote, using the
+    /// same parts as agent replies, while all other text stays verbatim.
+    fn own_bubble(&self, key: &str, message: &str, opacity: f32) -> El {
+        let p = self.p;
+        let max_w = self.width * OWN_WIDTH;
+        let segments = own_blocks::parse(message);
+        let has_fence = segments.iter().any(|segment| matches!(segment, Segment::Fence(_)));
+        let is_rich = has_fence || segments.iter().any(|segment| matches!(segment, Segment::Quote(_)));
+        if !is_rich {
+            return chat_bubble(col(), true, p)
+                .opacity(opacity)
+                .max_w(max_w)
+                .children(self.folded_text(key, message, OWN_LINES));
+        }
+        let is_open = self.is_open(key);
+        let is_long = own_blocks::visual_lines_of(&segments) > OWN_LINES;
+        let mut budget = (is_long && !is_open).then_some(OWN_LINES);
+        let mut drawn = Vec::new();
+        for (idx, segment) in segments.iter().enumerate() {
+            if budget == Some(0) {
+                break;
+            }
+            match segment {
+                Segment::Plain(text) => {
+                    let used = own_blocks::visual_lines(text);
+                    let mut part = words(text).color(p.foreground);
+                    if let Some(left) = budget {
+                        if used > left {
+                            part = part.max_lines(left);
+                            budget = Some(0);
+                        } else {
+                            budget = Some(left - used);
+                        }
+                    }
+                    drawn.push(part);
+                }
+                Segment::Quote(text) => {
+                    let used = own_blocks::visual_lines(text);
+                    let limit = budget.and_then(|left| (used > left).then_some(left));
+                    if let Some(left) = budget {
+                        budget = Some(left.saturating_sub(used));
+                    }
+                    drawn.push(prose::quote(text, limit, self.k));
+                }
+                Segment::Fence(raw) => {
+                    let used = own_blocks::fence_visual_lines(raw);
+                    let block_key = format!("chat-own-{}-{key}-f{idx}", self.pane);
+                    let shown = match budget {
+                        Some(left) if used > left => {
+                            budget = Some(0);
+                            Cow::Owned(own_blocks::truncate_fence(raw, left.saturating_sub(1).max(1)))
+                        }
+                        Some(left) => {
+                            budget = Some(left - used);
+                            Cow::Borrowed(*raw)
+                        }
+                        None => Cow::Borrowed(*raw),
+                    };
+                    let block = prose::markdown(self.app, &block_key, &shown, self.k).build(self.k);
+                    drawn.push(selectable(block));
+                }
+            }
+        }
+        let more = is_long.then(|| self.fold_toggle(key, is_open));
+        let body = col().max_w_full().gap(INLINE_GAP).children(drawn);
+        let (bubble, body) = match has_fence {
+            true => (chat_bubble(col(), true, p).opacity(opacity).w(max_w), body.w_full()),
+            false => (chat_bubble(col(), true, p).opacity(opacity).max_w(max_w), body),
+        };
+        bubble.child(body).children(more)
     }
 
     /// When a message came: "2 minutes ago".
@@ -366,47 +433,49 @@ impl Drawing<'_> {
     fn folded_text(&self, key: &str, message: &str, lines: usize) -> Vec<El> {
         let (is_open, is_long) = (self.is_open(key), is_long(message, lines));
         let words = words(message).color(self.p.foreground);
-        let more = is_long.then(|| {
-            let (pane, of) = (self.pane.to_owned(), key.to_owned());
-            let (label, glyph) = if is_open {
-                ("Show less", &icons::CHEVRON_UP)
-            } else {
-                ("Show all", &icons::CHEVRON_DOWN)
-            };
-            ringed(
-                row()
-                    .key(head_key(key))
-                    .role("button")
-                    .label(label)
-                    .expanded(is_open)
-                    .focusable(true)
-                    .cursor(Cursor::Pointer)
-                    .mt(SPACING_2)
-                    .gap(INLINE_GAP_TIGHT)
-                    .center_y()
-                    .radius(RADIUS_XS)
-                    .hover_group()
-                    .self_start()
-                    .child(
-                        text(label)
-                            .font(TEXT_XS)
-                            .color(self.p.muted_foreground)
-                            .group_color(self.p.foreground),
-                    )
-                    .child(
-                        icon(glyph, SIZE_ICON_SM)
-                            .color(self.p.muted_foreground)
-                            .group_color(self.p.foreground),
-                    )
-                    .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx)),
-                self.p,
-            )
-        });
+        let more = is_long.then(|| self.fold_toggle(key, is_open));
         let words = match is_long && !is_open {
             true => words.max_lines(lines),
             false => words,
         };
         [words].into_iter().chain(more).collect()
+    }
+
+    fn fold_toggle(&self, key: &str, is_open: bool) -> El {
+        let (pane, of) = (self.pane.to_owned(), key.to_owned());
+        let (label, glyph) = if is_open {
+            ("Show less", &icons::CHEVRON_UP)
+        } else {
+            ("Show all", &icons::CHEVRON_DOWN)
+        };
+        ringed(
+            row()
+                .key(head_key(key))
+                .role("button")
+                .label(label)
+                .expanded(is_open)
+                .focusable(true)
+                .cursor(Cursor::Pointer)
+                .mt(SPACING_2)
+                .gap(INLINE_GAP_TIGHT)
+                .center_y()
+                .radius(RADIUS_XS)
+                .hover_group()
+                .self_start()
+                .child(
+                    text(label)
+                        .font(TEXT_XS)
+                        .color(self.p.muted_foreground)
+                        .group_color(self.p.foreground),
+                )
+                .child(
+                    icon(glyph, SIZE_ICON_SM)
+                        .color(self.p.muted_foreground)
+                        .group_color(self.p.foreground),
+                )
+                .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx)),
+            self.p,
+        )
     }
 
     /// What a turn came to: "1 file +1 −1 · 1 command failed". What copies its answer shows while the pointer is over
@@ -621,8 +690,7 @@ pub fn words(message: &str) -> El {
 
 /// Whether a text takes more lines than these in a message.
 fn is_long(message: &str, lines: usize) -> bool {
-    let taken = message.lines().map(|line| 1 + line.chars().count() / LETTERS);
-    taken.sum::<usize>() > lines
+    own_blocks::visual_lines(message) > lines
 }
 
 #[cfg(test)]

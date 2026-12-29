@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use rune::el::ElFlags;
 use rune::memo::{cached, digest, layout_with};
-use rune::{El, KeyEvent, Tx, Waker, col, row};
+use rune::{El, KeyEvent, Tx, Waker, col, el, row, text};
 use rune_kit::markdown::{Block, Dialect, MissingImage, parse_cached_with};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
@@ -17,8 +17,10 @@ use crate::icons;
 use crate::messages;
 use crate::parts::inline_icon_button;
 use crate::style::{
-    BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, markdown_look, markdown_surface,
+    BORDER_FOCUS, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SPACING_3,
+    TEXT_SM_PROSE, markdown_look, markdown_surface,
 };
+use crate::theme::Palette;
 
 /// The room kept past the end of code so its first or scrolling line clears the copy button, or both the wrap and copy
 /// buttons when the block overflows.
@@ -166,6 +168,21 @@ pub fn open_url(app: &mut App, url: &str, tx: &mut Tx) {
     if let Err(error) = failed {
         messages::failed(app, "Couldn't open the link", error.to_string(), tx);
     }
+}
+
+/// A block quote matching Markdown's `Block::Quote` look while keeping its text verbatim.
+pub fn quote(words: &str, max_lines: Option<usize>, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let body = selectable(text(words).font(TEXT_SM_PROSE).color(p.foreground).wrap_anywhere());
+    let body = match max_lines {
+        Some(lines) => body.max_lines(lines),
+        None => body,
+    };
+    row()
+        .role("blockquote")
+        .max_w_full()
+        .child(el().w(BORDER_FOCUS).h_full().radius(BORDER_LINE).fill(k.c.layer_03))
+        .child(col().shrink().min_w(0.0).pl(SPACING_3).child(body))
 }
 
 /// The Markdown dialect shared by documents and chat. `html_as_text` stays on everywhere so words inside HTML blocks
