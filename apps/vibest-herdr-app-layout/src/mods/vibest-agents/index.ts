@@ -1,11 +1,13 @@
+import { EARLIER_PAGE, endedAgentsUnder } from "@vibest/state/earlier"
 import { isNarrowed } from "@vibest/state/issues"
 import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import { openIssueCount, projectRows } from "@vibest/state/project-focus"
-import { fullName, hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
+import { fullName, hasRepositories, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
+import { sameSession, sessionKey, type SessionRef } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
-import { checking, nextCommand, panes, settings, terminals } from "herdr"
+import { checking, nextCommand, notify, panes, settings, terminals } from "herdr"
 
 import { readWorkContext } from "../../shared/git-read.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
@@ -20,11 +22,12 @@ import {
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
+import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { projectSnapshot, SharedVibestState } from "../../shared/vibest-source.ts"
+import { launch, projectSnapshot, projectStoppedSessions, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { WorkContextState } from "./context.ts"
-import type { InspectorUi } from "./inspector-types.ts"
+import type { InspectorUi, ListedSession } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
 import { ProjectReads } from "./project-reads.ts"
@@ -48,6 +51,12 @@ export default class Agents extends View {
   seenMachine: string | null | undefined
   seenShown: number
   width: number
+  earlierRaw: readonly ListedSession[]
+  earlierFor: string | null
+  earlierRead: string | null
+  earlierShown: number
+  earlierTop: string | null
+  openingEarlier: SessionRef | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -67,6 +76,12 @@ export default class Agents extends View {
     this.seenMachine = undefined
     this.seenShown = 0
     this.width = 0
+    this.earlierRaw = []
+    this.earlierFor = null
+    this.earlierRead = null
+    this.earlierShown = 0
+    this.earlierTop = null
+    this.openingEarlier = null
 
     if (checking()) return
 
@@ -117,6 +132,57 @@ export default class Agents extends View {
     }
   }
 
+  readEarlier(group: ProjectGroup, force: boolean): void {
+    const members = group.members.filter((m) => mayRead(this.feed.state, this.feed.harnesses, m))
+
+    const liveIds = group.sessions
+      .map((s) => sessionKey(s.session))
+      .sort()
+      .join(",")
+
+    const wanted = `${group.key} ${members.map(memberKeyOf).sort().join(",")} ${liveIds}`
+
+    if (!force && this.earlierRead === wanted) return
+
+    if (this.earlierFor !== group.key) this.earlierRaw = []
+
+    this.earlierFor = group.key
+    this.earlierRead = wanted
+
+    this.cx.spawn(async (task) => {
+      const lists = await Promise.all(
+        members.map((m) =>
+          projectStoppedSessions(m.project.project.projectId, m.environmentId).catch((): ListedSession[] => []),
+        ),
+      )
+
+      if (this.earlierRead === wanted) this.earlierRaw = lists.flat()
+
+      task.notify()
+    })
+  }
+
+  openEarlier(session: ListedSession): void {
+    const ref: SessionRef = { environmentId: session.environmentId, sessionId: session.sessionId }
+
+    this.openingEarlier = ref
+    this.cx.spawn(async (task) => {
+      const launched = await launch(
+        session.projectId,
+        { sessionId: session.sessionId, runtime: "hc", focus: false },
+        session.environmentId,
+      ).catch((): null => null)
+
+      if (launched === null) {
+        if (this.openingEarlier !== null && sameSession(this.openingEarlier, ref)) this.openingEarlier = null
+
+        notify({ title: "Couldn't open the agent", level: "error" })
+      }
+
+      task.notify()
+    })
+  }
+
   render(): Element {
     const state = this.feed.state
     const { chosen, member, key: nextKey, groups, sessions } = panelProject(state)
@@ -160,6 +226,26 @@ export default class Agents extends View {
     const flipped = narrowed ? this.issues.searchFolds : new Set(folds)
     const issueFilter = { query, flipped, view: panel.issuesView, statuses }
 
+    if (!checking() && this.openingEarlier !== null) {
+      const resumed = sessions.find((s) => sameSession(s.session, this.openingEarlier!) && s.address !== null)
+
+      if (resumed) {
+        this.openingEarlier = null
+        peekSession(resumed)
+      }
+    }
+
+    const topKey = chosen?.top ? `${chosen.group.key}:${sessionKey(chosen.top.session)}` : null
+
+    if (topKey !== this.earlierTop) {
+      this.earlierTop = topKey
+      this.earlierShown = 0
+    }
+
+    if (!checking() && this.tab === "agents" && chosen && panelShows("agents")) {
+      this.readEarlier(chosen.group, opened)
+    }
+
     const agents =
       this.tab === "agents"
         ? agentRows(
@@ -167,6 +253,15 @@ export default class Agents extends View {
             steadyAgents(projectRows(chosen?.group), bundle?.issues ?? []),
             pinnedTerminals(terminals()),
             flipped,
+          )
+        : []
+
+    const earlier =
+      this.tab === "agents" && chosen?.top
+        ? endedAgentsUnder(
+            chosen.group.sessions.map((s) => s.session),
+            this.earlierRaw,
+            chosen.top.session,
           )
         : []
 
@@ -205,6 +300,17 @@ export default class Agents extends View {
     const ui: InspectorUi = {
       tab: this.tab,
       agents,
+      earlier,
+      earlierShown: this.earlierShown,
+      toggleEarlier: (cx) => {
+        this.earlierShown = this.earlierShown > 0 ? 0 : EARLIER_PAGE
+        cx.notify()
+      },
+      moreEarlier: (cx) => {
+        this.earlierShown += EARLIER_PAGE
+        cx.notify()
+      },
+      openEarlier: (session) => this.openEarlier(session),
       now: this.now,
       flipped,
       library: this.library,

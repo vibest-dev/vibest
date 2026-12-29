@@ -264,19 +264,28 @@ export const projectSnapshot = async (
 
 const LIMIT = "500"
 
+export const projectStoppedSessions = (projectId: string, environmentId: string) =>
+  everyPage((cursor) =>
+    call("session.list", {
+      query: { stopped: "true", archived: "false", limit: LIMIT, cursor },
+      projectId,
+      environmentId,
+    }),
+  )
+
 export const projectEarlier = async (projectId: string, environmentId: string) => {
-  const sessions = (stopped?: "true") =>
+  const running = () =>
     everyPage((cursor) =>
       call("session.list", {
-        query: { stopped, archived: "false", limit: LIMIT, cursor },
+        query: { archived: "false", limit: LIMIT, cursor },
         projectId,
         environmentId,
       }),
     )
 
-  const [all, running] = await Promise.all([sessions("true"), sessions()])
+  const [all, live] = await Promise.all([projectStoppedSessions(projectId, environmentId), running()])
 
-  return earlierConversations(all, running, environmentId)
+  return earlierConversations(all, live, environmentId)
 }
 
 export type AutomationStep = "pause" | "resume" | "run"

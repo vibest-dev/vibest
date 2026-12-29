@@ -54,7 +54,7 @@ export const viewState = {
   hub: kept(VIEW.hub),
   vibestdVersion: kept(VIEW.vibestdVersion),
   foldedMachines: kept(VIEW.foldedMachines),
-  openProjects: kept(VIEW.openProjects),
+  foldedProjects: kept(VIEW.foldedProjects),
   recentProjects: kept(VIEW.recentProjects),
   recentPlaces: kept(VIEW.recentPlaces),
 }

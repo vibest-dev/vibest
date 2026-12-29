@@ -89,7 +89,7 @@ export const VIEW = {
     },
     serialize: (value) => JSON.stringify(value),
   } satisfies Slot<readonly string[]>,
-  openProjects: listSlot("vibest.open-projects"),
+  foldedProjects: listSlot("vibest.folded-projects"),
   recentProjects: listSlot("vibest.recent"),
   recentPlaces: listSlot("vibest.recent-places"),
 } as const

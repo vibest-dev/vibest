@@ -40,6 +40,8 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
     triggerLabel(automation.trigger),
   ]
 
+  const factsText = facts.join(" · ")
+
   return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
     .w_full()
     .flex_row()
@@ -64,12 +66,22 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
         .gap(2)
         .child(
           div()
+            .id(`automation-name-${automation.automationId}`)
             .truncate()
             .text_size(BODY)
             .text_color(disconnected ? t.dim : t.foreground)
+            .tooltip(automation.name)
             .child(automation.name),
         )
-        .child(div().truncate().text_size(META).text_color(t.dim).child(facts.join(" · "))),
+        .child(
+          div()
+            .id(`automation-facts-${automation.automationId}`)
+            .truncate()
+            .text_size(META)
+            .text_color(t.dim)
+            .tooltip(factsText)
+            .child(factsText),
+        ),
     )
     .child(
       div()
