@@ -540,6 +540,7 @@ fn send(app: &mut App, id: Target) {
             files.push(Attached {
                 name: name.clone(),
                 bytes,
+                path: None,
             });
             name
         });
