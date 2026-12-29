@@ -125,7 +125,7 @@ export default class VibestContextMenu extends View {
     const shortcut = item.kind === "action" ? item.shortcut : undefined
 
     const lead = (): Element => {
-      if (item.kind === "action" && item.dot) return div().size(DOT_SIZE).rounded_full().bg(item.dot)
+      if (item.dot) return div().size(DOT_SIZE).rounded_full().bg(item.dot)
 
       if (item.icon) {
         return svg(icon(item.icon))
@@ -173,9 +173,7 @@ export default class VibestContextMenu extends View {
     const props = this.menuProps()
     const items = menuItems(props)
 
-    const hasLead = items.some(
-      (item) => item.kind !== "separator" && Boolean(item.icon || (item.kind === "action" && item.dot)),
-    )
+    const hasLead = items.some((item) => item.kind !== "separator" && Boolean(item.icon || item.dot))
 
     if (replacedMenu(props.menu)) this.close()
 

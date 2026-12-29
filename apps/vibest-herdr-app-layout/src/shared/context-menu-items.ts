@@ -1,7 +1,7 @@
 import type { PanelFile } from "@vibest/state/panel-file"
 import type { PanelTab } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { type Hex, PROJECT_COLORS } from "@vibest/state/project-mark"
+import { type Hex, PROJECT_COLORS, projectMark } from "@vibest/state/project-mark"
 import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
 import type { ChangesTarget } from "./changes-target.ts"
@@ -71,6 +71,7 @@ export interface ContextMenuSubmenuItem {
   readonly id: string
   readonly label: string
   readonly icon?: string
+  readonly dot?: Hex
   readonly items: readonly ContextMenuItem[]
 }
 
@@ -244,7 +245,7 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     kind: "submenu",
     id: "project-color",
     label: "Color",
-    icon: "square",
+    dot: color ?? projectMark(group.name).color,
     items: projectColorItems(group.key, color),
   }
 
@@ -265,7 +266,7 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
               kind: "action",
               id: "project-copy-path",
               label: "Copy path",
-              icon: "files",
+              icon: "folder",
               action: { kind: "copy-text", text: projectDir },
             },
           ]
