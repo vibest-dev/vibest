@@ -27,6 +27,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"chat-frame-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")",
-    "all(.elements[]; .key // \"\" | startswith(\"chat-context-\") | not)"
+    "all(.elements[]; .key // \"\" | startswith(\"chat-context-\") | not)",
+    "all(.elements[]; .label != \"Context\")"
   ]
 }

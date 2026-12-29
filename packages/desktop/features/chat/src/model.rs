@@ -177,11 +177,15 @@ fn choose_model(app: &mut App, pane: &Field) {
     choose::choose_over(app, name("runs", pane), name("frame", pane), choices);
 }
 
-/// How full the context of the agent is, as a ring with its full wording under the pointer.
-pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
-    let used = app[&STORE].used(pane)?;
+/// How full the context of the agent is, as a ring with its full wording under the pointer. Its line is there before
+/// the ring, so that the field over it does not move when the ring comes.
+pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
+    let line = row().w_full().h(SIZE_ICON).px(CONTROL_INSET_X).justify_end();
+    let Some(used) = app[&STORE].used(pane) else {
+        return line;
+    };
     let ring = ProgressCircle::new(used.share)
-        .size(SIZE_ICON_SM)
+        .size(SIZE_ICON)
         .color(p.muted_foreground)
         .label("Context")
         .value_text(&used.words)
@@ -193,14 +197,7 @@ pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
         .help(used.words)
         .help_side(Side::Left)
         .child(ring);
-    Some(
-        row()
-            .w_full()
-            .h(SIZE_ICON)
-            .px(CONTROL_INSET_X)
-            .justify_end()
-            .child(ring),
-    )
+    line.child(ring)
 }
 
 #[cfg(test)]
