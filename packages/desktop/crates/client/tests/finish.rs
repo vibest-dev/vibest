@@ -16,12 +16,13 @@ use serde_json::{Value, json};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
-use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
+use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section, watch_for};
 use vibest_client::store::Page;
 use vibest_state::finish::{ChangesNext, PullNext};
-use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_state::{FIRST, PanelItem, TabDrop};
+use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::pulls::PullState;
+use vibest_state::split_layout::Side;
 
 use playing::{store_running, until};
 
@@ -590,4 +591,115 @@ async fn returning_to_changes_reads_a_diff_invalidated_while_hidden() {
         )
     })
     .await;
+}
+
+#[tokio::test]
+async fn overview_beside_a_kept_pull_request_watches_the_list_once_and_ignores_hidden_pull_state_changes() {
+    let opens = Arc::new(AtomicUsize::new(0));
+    let count = opens.clone();
+    let exec = Exec::fake(move |command| {
+        if asks(command, "states: OPEN") {
+            count.fetch_add(1, Ordering::Relaxed);
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        } else if asks(command, "states: MERGED") {
+            let pull = json!({ "number": 14, "title": "Wait longer", "url": PULL, "state": "MERGED", "isDraft": false,
+                "additions": 1, "deletions": 1, "updatedAt": "2026-02-03T12:00:00Z", "headRefName": "fix/retry" });
+            replied(&json!({ "pullRequests": { "totalCount": 1, "nodes": [pull] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else {
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        }
+    });
+    let vibestd = vibestd();
+    vibestd.data().answers.insert(
+        format!("GET /api/issue {LOCAL}"),
+        json!({
+            "data": [{
+                "issueId": "iss_000000000014FixtureFixture",
+                "projectId": "prj_2ab7c0000001ShopShopShopSh",
+                "number": 14,
+                "title": "Wait longer",
+                "status": "in_review",
+                "sessions": [],
+                "artifacts": [PULL],
+                "createdAt": 1,
+                "updatedAt": 2
+            }],
+            "cursor": {}
+        }),
+    );
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
+    until(&woken, || {
+        store.poll();
+        store.review_pulls_key().is_some()
+    })
+    .await;
+
+    // Remember PR #14 as open inside the PRs tab, then show Overview beside a kept PR #15 tab in a split.
+    assert!(store.open_pull(PULL));
+    let kept = PanelItem::File(PanelFile {
+        path: OTHER_PULL.into(),
+        pull: Some(FilePull {
+            number: 15,
+            state: PullState::Open,
+        }),
+        ..PanelFile::default()
+    });
+    store.open_item(kept.clone(), true);
+    store.change_panel(|panel| {
+        panel.layout.move_tab(&kept, FIRST, TabDrop::Edge(Side::Right));
+        panel.layout.tree.focus(FIRST);
+        panel.open_item(PanelItem::Tab(PanelTab::Overview), true);
+    });
+    assert!(store.shows(PanelTab::Overview));
+    assert!(!store.shows(PanelTab::Prs));
+    assert!(store.panel().layout.visible().any(|item| item.same(&kept)));
+    let key = store.review_pulls_key().unwrap();
+
+    let prs = PanelItem::Tab(PanelTab::Prs);
+    assert_eq!(
+        watch_for(&store, Some(&prs)),
+        PullsWatch::Once(key),
+        "a kept pull request beside Overview must not put the list on a timer"
+    );
+    assert_eq!(watch_for(&store, Some(&kept)), PullsWatch::Live);
+
+    // Reading the list updates the hidden PR #14 state from Open to Merged; Overview must not re-read because of it.
+    let mut pulls = PullsPage::default();
+    let mut states = std::collections::HashMap::new();
+    until(&woken, || {
+        let update = pulls.poll(&store, Some(&prs), PullsWatch::Once(key));
+        states.extend(update.states);
+        pulls.list().is_some_and(|list| list.list.at.is_some())
+    })
+    .await;
+    assert_eq!(states.get(PULL), Some(&PullState::Merged));
+    store.change_panel(|panel| panel.set_pull_states(&states));
+    assert_eq!(
+        store
+            .panel()
+            .lists
+            .open(PanelTab::Prs)
+            .and_then(|file| file.pull.as_ref())
+            .map(|pull| pull.state),
+        Some(PullState::Merged)
+    );
+    assert!(!pulls.has_news(&store, Some(&prs), PullsWatch::Once(key)));
+    pulls.poll(&store, Some(&prs), PullsWatch::Once(key));
+    assert_eq!(opens.load(Ordering::Relaxed), 1);
+    assert!(!pulls.is_resting());
+
+    // A visible Issues tab with pull links still gets Live; returning to Overview returns to Once.
+    store.change_panel(|panel| {
+        panel.layout.tree.focus(FIRST);
+        panel.open_item(PanelItem::Tab(PanelTab::Issues), true);
+    });
+    assert_eq!(watch_for(&store, Some(&prs)), PullsWatch::Live);
+    store.change_panel(|panel| {
+        panel.layout.tree.focus(FIRST);
+        panel.open_item(PanelItem::Tab(PanelTab::Overview), true);
+    });
+    assert_eq!(watch_for(&store, Some(&prs)), PullsWatch::Once(key));
 }

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::OnceCell;
 use vibest_state::finish::{Act, Errand, LOOKS, PullNext};
+use vibest_state::issues::has_pull;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelTab};
@@ -188,12 +189,10 @@ struct Shown {
 }
 
 impl Shown {
-    /// Whether this asks GitHub about the same project, repositories, and pull request,
-    /// ignoring `GitHub.owners`, which changes with every live session in the project.
-    fn same_target(&self, other: &Self) -> bool {
+    /// Whether this asks GitHub about the same project and repositories for the list,
+    /// ignoring `GitHub.owners` (which changes with live sessions) and any hidden open pull request.
+    fn same_list_target(&self, other: &Self) -> bool {
         self.wants_list == other.wants_list
-            && self.wants_pull == other.wants_pull
-            && self.pull == other.pull
             && match (&self.project, &other.project) {
                 (None, None) => true,
                 (Some((a_id, a)), Some((b_id, b))) => {
@@ -314,6 +313,50 @@ fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
     })
 }
 
+/// Whether an Issues tab or kept issue tab needs pull request rows from the project's list.
+pub fn shows_issue_pulls(store: &Store, item: &PanelItem) -> bool {
+    let open = match item {
+        PanelItem::Tab(PanelTab::Issues) => store.panel().lists.open(PanelTab::Issues),
+        _ => item.file(),
+    };
+    let open_has = open
+        .and_then(|file| file.issue.as_ref())
+        .is_some_and(|at| store.issue(at).is_some_and(has_pull));
+    let list_has = *item == PanelItem::Tab(PanelTab::Issues)
+        && store.project().is_some_and(|data| data.issues.iter().any(has_pull));
+    open_has || list_has
+}
+
+/// Issues and Overview show the titles and states of pull requests, which the list has.
+pub fn shows_pulls(store: &Store, item: &PanelItem) -> bool {
+    match item.page() {
+        PanelTab::Issues => shows_issue_pulls(store, item),
+        PanelTab::Overview => store.shows_review_pulls(),
+        _ => false,
+    }
+}
+
+/// How this pull request page asks GitHub: a kept pull request, a visible PRs tab, or a visible Issues tab with pull
+/// links refreshes on a timer; Overview alone reads the list once.
+pub fn watch_for(store: &Store, item: Option<&PanelItem>) -> PullsWatch {
+    match item {
+        Some(item) if item.file().and_then(|file| file.pull.as_ref()).is_some() => PullsWatch::Live,
+        Some(_) => {
+            let live = store.shows(PanelTab::Prs)
+                || store
+                    .panel()
+                    .layout
+                    .visible()
+                    .any(|each| each.page() == PanelTab::Issues && shows_issue_pulls(store, each));
+            match live {
+                true => PullsWatch::Live,
+                false => store.review_pulls_key().map_or(PullsWatch::Live, PullsWatch::Once),
+            }
+        }
+        None => PullsWatch::Live,
+    }
+}
+
 fn wait(store: &Store, rest: Duration) -> Job<()> {
     store.work().start(async move { tokio::time::sleep(rest).await })
 }
@@ -322,7 +365,7 @@ impl PullsPage {
     fn is_behind(&self, wanted: Option<&Shown>, watch: PullsWatch) -> bool {
         match wanted {
             Some(shown) => match watch {
-                PullsWatch::Once(_) => self.watching != Some(watch) || !self.shown.same_target(shown),
+                PullsWatch::Once(_) => self.watching != Some(watch) || !self.shown.same_list_target(shown),
                 PullsWatch::Live => self.watching != Some(watch) || self.shown != *shown,
             },
             None => self.watching.is_some(),
@@ -474,7 +517,7 @@ impl PullsPage {
             }
             return;
         };
-        let target_changed = !self.shown.same_target(&shown);
+        let target_changed = !self.shown.same_list_target(&shown);
         let project_changed = self.shown.project.as_ref().map(|(id, _)| id) != shown.project.as_ref().map(|(id, _)| id);
         let pull_changed = self.shown.pull.as_ref().map(|pull| &pull.url) != shown.pull.as_ref().map(|pull| &pull.url);
         self.shown = shown;

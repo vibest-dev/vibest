@@ -17,10 +17,9 @@ use rune_kit::diff::{DiffState, parse};
 use rune_kit::{KitCx as _, MenuState};
 use vibest_client::files_page::no_folder;
 use vibest_client::panel_pages::{PageId, Pages};
-use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch};
+use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, shows_pulls, watch_for};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
@@ -94,51 +93,14 @@ pub fn known(app: &App) -> &[PullRow] {
     list.map_or(&[], |list| &list.rows)
 }
 
-fn shows_issue_pulls(store: &Store, item: &PanelItem) -> bool {
-    let open = match item {
-        PanelItem::Tab(PanelTab::Issues) => store.panel().lists.open(PanelTab::Issues),
-        _ => item.file(),
-    };
-    let open_has = open
-        .and_then(|file| file.issue.as_ref())
-        .is_some_and(|at| store.issue(at).is_some_and(has_pull));
-    let list_has = *item == PanelItem::Tab(PanelTab::Issues)
-        && store.project().is_some_and(|data| data.issues.iter().any(has_pull));
-    open_has || list_has
-}
-
-/// Issues and Overview show the titles and states of pull requests, which the list has.
-fn shows_pulls(store: &Store, item: &PanelItem) -> bool {
-    match item.page() {
-        PanelTab::Issues => shows_issue_pulls(store, item),
-        PanelTab::Overview => store.shows_review_pulls(),
-        _ => false,
-    }
-}
-
-fn watch_for(app: &mut App, id: PageId, item: Option<&PanelItem>) -> PullsWatch {
+fn cached_watch(app: &mut App, id: PageId, item: Option<&PanelItem>) -> PullsWatch {
     let version = app.version(&STORE);
     if let Some((seen, watch)) = app[&PULLS][id].watch
         && seen == version
     {
         return watch;
     }
-    let store = &app[&STORE];
-    let watch = match item {
-        Some(item) if item.file().and_then(|file| file.pull.as_ref()).is_some() => PullsWatch::Live,
-        Some(_) => {
-            let live = store.panel().layout.visible().any(|each| match each.page() {
-                PanelTab::Prs => true,
-                PanelTab::Issues => shows_issue_pulls(store, each),
-                _ => false,
-            });
-            match live {
-                true => PullsWatch::Live,
-                false => store.review_pulls_key().map_or(PullsWatch::Live, PullsWatch::Once),
-            }
-        }
-        None => PullsWatch::Live,
-    };
+    let watch = watch_for(&app[&STORE], item);
     app[&PULLS][id].watch = Some((version, watch));
     watch
 }
@@ -147,7 +109,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     for id in Pages::sync_for(app, &PULLS, PanelTab::Prs, shows_pulls) {
         let item = app[&PULLS].shown(id).cloned();
-        let watch = watch_for(app, id, item.as_ref());
+        let watch = cached_watch(app, id, item.as_ref());
         if app[&PULLS][id].page.has_news(&app[&STORE], item.as_ref(), watch) {
             let update = with_page(app, id, |page, store| page.poll(store, item.as_ref(), watch));
             for (title, why) in update.refused {
