@@ -462,6 +462,6 @@ mod tests {
         let first = client.harness_list(&Target::default()).await.unwrap_err();
         assert_eq!(first.message(), "try again");
         let second = client.harness_list(&Target::default()).await.unwrap();
-        assert!(second.is_empty());
+        assert!(second.data.is_empty());
     }
 }
