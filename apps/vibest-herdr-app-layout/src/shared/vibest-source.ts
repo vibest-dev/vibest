@@ -41,7 +41,7 @@ interface FeedConfig {
   readonly home?: string
 }
 
-const vibestHome = async (): Promise<string> => {
+export const vibestHome = async (): Promise<string> => {
   const text = await readTextFile(`${appHome()}/vibest.json`)
   const config: FeedConfig = text === null ? {} : JSON.parse(text)
 

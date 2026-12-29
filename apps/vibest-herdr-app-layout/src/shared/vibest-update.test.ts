@@ -1,16 +1,18 @@
 import { LAYOUT_TOO_OLD, NOT_CONNECTED, REFUSED, VIBEST_TOO_OLD } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
+import { vibestShellArgv } from "./vibest-shell.ts"
 import {
+  isCurrentVibest,
   runVibestUpdate,
   shortReason,
   updateFailureText,
   updateTitle,
-  upgradeArgv,
+  upgradeSteps,
   vibestUpdateOffer,
 } from "./vibest-update.ts"
 
-describe("vibestUpdateOffer", () => {
+describe("vibestUpdateOffer and isCurrentVibest", () => {
   it("asks without Later when vibestd refused the layout as too old, even if put off earlier", () => {
     expect(vibestUpdateOffer(VIBEST_TOO_OLD, "0.0.9", "0.0.10", false)).toEqual({ shown: true, canWait: false })
     expect(vibestUpdateOffer(VIBEST_TOO_OLD, "0.0.9", undefined, true)).toEqual({ shown: true, canWait: false })
@@ -32,6 +34,15 @@ describe("vibestUpdateOffer", () => {
     expect(vibestUpdateOffer(LAYOUT_TOO_OLD, "0.0.10", "0.0.11", false)).toEqual(hidden)
     expect(vibestUpdateOffer(NOT_CONNECTED, "0.0.10", "0.0.11", false)).toEqual(hidden)
     expect(vibestUpdateOffer(REFUSED, "0.0.10", "0.0.11", false)).toEqual(hidden)
+  })
+
+  it("requires a known current version when layoutVersion is set", () => {
+    expect(isCurrentVibest("", "", "0.0.11")).toBe(false)
+    expect(isCurrentVibest("", "0.0.10", "0.0.11")).toBe(false)
+    expect(isCurrentVibest("", "0.0.11", "0.0.11")).toBe(true)
+    expect(isCurrentVibest("", "0.0.12", "0.0.11")).toBe(true)
+    expect(isCurrentVibest(NOT_CONNECTED, "0.0.11", "0.0.11")).toBe(false)
+    expect(isCurrentVibest("", "", undefined)).toBe(true)
   })
 })
 
@@ -61,36 +72,54 @@ describe("update copy and shortReason", () => {
   })
 })
 
-describe("runVibestUpdate", () => {
-  it("runs vibest upgrade --to <layoutVersion> and starts the server when layoutVersion is known", async () => {
+describe("runVibestUpdate and vibestShellArgv", () => {
+  it("runs both commands through an interactive login shell with no terminal and the configured VIBEST_HOME", async () => {
     const seen: Array<{ command: string; args: string[] }> = []
 
-    const result = await runVibestUpdate(async (command, args) => {
-      seen.push({ command, args })
-
-      return { code: 0, stdout: "Upgraded to v0.0.11\n", stderr: "" }
-    }, "0.0.11")
-
-    expect(result).toEqual({ ok: true, reason: null })
-    expect(seen).toEqual([{ command: "sh", args: upgradeArgv("0.0.11")[1] }])
-    expect(seen[0]!.args).toContain("0.0.11")
-  })
-
-  it("runs vibest upgrade without --to in dev builds and returns shortReason on failure", async () => {
-    const [command, args] = upgradeArgv(undefined)
-
-    expect(command).toBe("sh")
-    expect(args[1]).not.toContain("--to")
-
     const result = await runVibestUpdate(
-      async () => ({
-        code: 1,
-        stdout: "",
-        stderr: "UpgradeFailed: download failed\nERR_CONNECTION_REFUSED: host offline\n(exit 1)\n",
-      }),
-      undefined,
+      async (command, args) => {
+        seen.push({ command, args })
+
+        return { code: 0, stdout: "", stderr: "" }
+      },
+      "0.0.11",
+      "/tmp/custom-vibest",
     )
 
+    expect(result).toEqual({ ok: true, reason: null })
+    expect(seen).toEqual([
+      { command: "/bin/sh", args: vibestShellArgv("vibest upgrade --to '0.0.11'", "/tmp/custom-vibest")[1] },
+      { command: "/bin/sh", args: vibestShellArgv("vibest server start", "/tmp/custom-vibest")[1] },
+    ])
+
+    const script = seen[0]!.args[1]!
+
+    expect(script).toContain('export VIBEST_HOME="$1"')
+    expect(script).toContain('PATH="$PATH:$HOME/.local/bin" "${SHELL:-/bin/sh}" -l -i -c "$2" </dev/null >/dev/null')
+    expect(seen[0]!.args[3]).toBe("/tmp/custom-vibest")
+    expect(seen[1]!.args[3]).toBe("/tmp/custom-vibest")
+  })
+
+  it("runs vibest upgrade without --to in dev builds and stops on the first failing step", async () => {
+    expect(upgradeSteps(undefined)).toEqual(["vibest upgrade", "vibest server start"])
+
+    const seen: string[] = []
+
+    const result = await runVibestUpdate(
+      async (_command, args) => {
+        seen.push(args.at(-1)!)
+
+        return {
+          code: 1,
+          stdout: "",
+          stderr: "UpgradeFailed: download failed\nERR_CONNECTION_REFUSED: host offline\n(exit 1)\n",
+        }
+      },
+      undefined,
+      "/tmp/custom-vibest",
+    )
+
+    expect(seen).toEqual(["vibest upgrade"])
     expect(result).toEqual({ ok: false, reason: "host offline" })
   })
 })

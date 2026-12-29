@@ -96,7 +96,8 @@ export default class Sidebar extends View {
         this.projects.followAdded(groups)
         this.vibestUpdate.follow(state.note, viewState.vibestdVersion.get())
 
-        if (!this.vibestUpdate.active) this.firstStart.follow(groups, state)
+        if (this.vibestUpdate.active) this.firstStart.suspend()
+        else this.firstStart.follow(groups, state)
       }
 
       return div()

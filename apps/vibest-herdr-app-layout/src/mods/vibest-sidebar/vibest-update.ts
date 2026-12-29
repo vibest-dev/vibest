@@ -1,7 +1,7 @@
-import { closeOverlay, openOverlay, setShared, shared } from "herdr"
+import { closeOverlay, openOverlay } from "herdr"
 
 import { LAYOUT_VERSION } from "../../shared/layout-version.ts"
-import { SIGNAL } from "../../shared/view-state-slots.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { VibestUpdateController } from "./vibest-update-controller.ts"
 
 export const UPDATE_DIALOG_WIDTH = 420
@@ -20,11 +20,13 @@ export class VibestUpdateFollower {
   private readonly controller: VibestUpdateController
 
   constructor() {
-    setShared(SIGNAL.vibestUpdateOpen, null)
     this.controller = new VibestUpdateController({
+      token: this.launchToken,
       layoutVersion: LAYOUT_VERSION,
-      isPutOff: () => shared(SIGNAL.vibestUpdatePutOff) === this.launchToken,
-      isRunning: () => shared(SIGNAL.vibestUpdateRunning) === this.launchToken,
+      store: {
+        read: () => viewState.vibestUpdate.get(),
+        write: (status) => viewState.vibestUpdate.set(status),
+      },
       open: () => openVibestUpdateDialog(this.launchToken),
       close: closeOverlay,
     })

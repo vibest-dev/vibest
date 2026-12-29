@@ -1,9 +1,14 @@
-import { vibestUpdateOffer } from "../../shared/vibest-update.ts"
+import {
+  isCurrentVibest,
+  vibestUpdateOffer,
+  type VibestUpdateStatus,
+  type VibestUpdateStore,
+} from "../../shared/vibest-update.ts"
 
 export interface VibestUpdateHost {
+  readonly token: string
   readonly layoutVersion: string | undefined
-  readonly isPutOff: () => boolean
-  readonly isRunning: () => boolean
+  readonly store: VibestUpdateStore
   readonly open: () => string
   readonly close: (id: string) => void
 }
@@ -12,10 +17,29 @@ export class VibestUpdateController {
   private shown: string | null = null
   private openedFor: "refused" | "older" | null = null
 
-  constructor(readonly host: VibestUpdateHost) {}
+  constructor(readonly host: VibestUpdateHost) {
+    this.host.store.write({ token: this.host.token, open: false, phase: "idle", putOff: false })
+  }
+
+  private status(): VibestUpdateStatus {
+    const saved = this.host.store.read()
+
+    if (saved?.token === this.host.token) return saved
+
+    return { token: this.host.token, open: false, phase: "idle", putOff: false }
+  }
+
+  private closeShown(putOff: boolean): void {
+    this.host.store.write({ token: this.host.token, open: false, phase: "idle", putOff })
+
+    if (this.shown !== null) {
+      this.host.close(this.shown)
+      this.shown = null
+    }
+  }
 
   get active(): boolean {
-    return this.shown !== null || this.host.isRunning()
+    return this.status().open
   }
 
   openNow(note: string, vibestdVersion: string): void {
@@ -23,22 +47,40 @@ export class VibestUpdateController {
 
     if (!offer.shown) return
 
+    const current = this.status()
+
     if (this.shown !== null) this.host.close(this.shown)
 
+    this.host.store.write({ token: this.host.token, open: true, phase: "idle", putOff: current.putOff })
     this.shown = this.host.open()
     this.openedFor = offer.canWait ? "older" : "refused"
   }
 
   follow(note: string, vibestdVersion: string): void {
-    const running = this.host.isRunning()
-    const putOff = this.host.isPutOff()
-    const offer = vibestUpdateOffer(note, vibestdVersion, this.host.layoutVersion, putOff)
+    const status = this.status()
+    const current = isCurrentVibest(note, vibestdVersion, this.host.layoutVersion)
+
+    if (status.open && status.phase !== "idle") {
+      if (status.phase !== "running" && current) {
+        this.closeShown(status.putOff)
+        this.openedFor = null
+      }
+
+      return
+    }
+
+    if (!status.open && this.shown !== null) this.shown = null
+
+    const offer = vibestUpdateOffer(note, vibestdVersion, this.host.layoutVersion, status.putOff)
 
     if (offer.shown) {
       const reason = offer.canWait ? "older" : "refused"
 
       if (this.openedFor !== reason) {
-        if (this.shown === null) this.shown = this.host.open()
+        if (!status.open) {
+          this.host.store.write({ token: this.host.token, open: true, phase: "idle", putOff: status.putOff })
+          this.shown = this.host.open()
+        }
 
         this.openedFor = reason
       }
@@ -46,13 +88,8 @@ export class VibestUpdateController {
       return
     }
 
-    if (running) return
+    if (this.shown !== null || status.open) this.closeShown(status.putOff)
 
-    if (this.shown !== null) {
-      this.host.close(this.shown)
-      this.shown = null
-    }
-
-    if (!putOff) this.openedFor = null
+    if (!status.putOff) this.openedFor = null
   }
 }

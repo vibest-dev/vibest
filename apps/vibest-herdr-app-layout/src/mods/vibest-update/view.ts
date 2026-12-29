@@ -1,20 +1,13 @@
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
 
-import { button } from "../../shared/controls.ts"
+import { actionPill } from "../../shared/card.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import {
-  CARD_INSET_X,
-  CLEAR,
-  CONTROL_INSET_X,
-  INLINE_GAP,
-  RADIUS,
-  raisedSurface,
-  SECTION_GAP,
-} from "../../shared/tokens.ts"
-import { UPGRADE_COMMAND, updateFailureText } from "../../shared/vibest-update.ts"
+import { CARD_INSET_X, CLEAR, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
+import { updateFailureText } from "../../shared/vibest-update.ts"
 
 const DIALOG_INSET = 20
 const DIALOG_GAP = 16
@@ -37,67 +30,29 @@ export interface UpdateDialogShown {
 const dialogButton = (
   t: Theme,
   id: string,
-  label: string,
+  name: string,
   primary: boolean,
   disabled: boolean,
   content: Element | string,
   onClick: (cx: Context) => void,
 ): Element =>
-  button(id, label)
-    .disabled(disabled)
+  actionPill(t, id, name, content, primary, disabled, (cx) => {
+    cx.stop_propagation()
+    onClick(cx)
+  })
     .h(BUTTON_HEIGHT)
     .px(BUTTON_PAD_X)
     .gap(INLINE_GAP)
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .flex_none()
+    .border_color(CLEAR)
     .text_size(BODY)
     .font_medium()
     .when(primary, (el) =>
       el
-        .border(1)
-        .border_color(CLEAR)
         .bg(t.solid)
         .text_color(t.solid_foreground)
         .when(disabled, (s) => s.opacity(0.64)),
     )
-    .when(!primary, (el) =>
-      el
-        .border(1)
-        .border_color(CLEAR)
-        .bg(CLEAR)
-        .text_color(t.foreground)
-        .when(!disabled, (s) => s.hover((h) => h.bg(t.hover))),
-    )
-    .when(!disabled, (el) =>
-      el.cursor_pointer().on_click((_e, cx) => {
-        cx.stop_propagation()
-        onClick(cx)
-      }),
-    )
-    .child(content)
-
-const copyButton = (t: Theme, copied: boolean, onCopy: (cx: Context) => void): Element =>
-  button("update-copy-upgrade", "Copy command")
-    .h(26)
-    .px(CONTROL_INSET_X)
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .flex_none()
-    .border(1)
-    .border_color(t.border)
-    .bg(t.background)
-    .text_size(META)
-    .text_color(t.foreground)
-    .cursor_pointer()
-    .hover((h) => h.bg(t.hover))
-    .on_click((_e, cx) => {
-      cx.stop_propagation()
-      onCopy(cx)
-    })
-    .child(copied ? "Copied" : "Copy")
+    .when(!primary, (el) => el.bg(CLEAR))
 
 export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element => {
   const { handle, title, canWait, running, failure, copied, onUpdate, onLater, onCopy } = shown
@@ -163,7 +118,20 @@ export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element =>
                     .text_color(t.foreground)
                     .child(UPGRADE_COMMAND),
                 )
-                .child(copyButton(t, copied, onCopy)),
+                .child(
+                  actionPill(
+                    t,
+                    "update-copy-upgrade",
+                    "Copy command",
+                    copied ? "Copied" : "Copy",
+                    false,
+                    false,
+                    (cx) => {
+                      cx.stop_propagation()
+                      onCopy(cx)
+                    },
+                  ),
+                ),
             ),
         ),
     )

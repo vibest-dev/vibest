@@ -19,8 +19,9 @@ import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { thisComputer } from "../../shared/this-computer.ts"
 import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
+import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
 import { updateTitle } from "../../shared/vibest-update.ts"
-import { INSTALL_LINE, UPGRADE_LINE } from "./install-line.ts"
+import { INSTALL_LINE } from "./install-line.ts"
 import type { Folder, Offered } from "./start.ts"
 
 const BUTTON_HEIGHT = 32
@@ -199,10 +200,10 @@ const pageContent = (t: Theme, shown: PageShown): Element[] => {
       div()
         .mt(INLINE_GAP)
         .child(bigButton(t, "vibest-open-update", "Update", true, false, shown.openUpdate)),
-      div().mt(INLINE_GAP).child(lineCard(t, UPGRADE_LINE)),
+      div().mt(INLINE_GAP).child(lineCard(t, UPGRADE_COMMAND)),
       div()
         .mt(INLINE_GAP)
-        .child(copyButton(t, program, UPGRADE_LINE)),
+        .child(copyButton(t, program, UPGRADE_COMMAND)),
     ]
 
   return []

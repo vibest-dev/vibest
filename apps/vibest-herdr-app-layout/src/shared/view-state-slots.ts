@@ -4,6 +4,7 @@ import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "@
 import type { MachineKinds } from "@vibest/state/watch-state"
 
 import type { HubCounts, HubData, HubView } from "./hub-data.ts"
+import type { VibestUpdateStatus } from "./vibest-update.ts"
 
 export type Stored = string | readonly string[] | null
 
@@ -78,6 +79,7 @@ export const VIEW = {
     parse: text,
     serialize: (value) => value,
   } satisfies Slot<string>,
+  vibestUpdate: jsonSlot<VibestUpdateStatus | null>("vibest.update.state", null),
   foldedMachines: {
     key: "machines.folded",
     parse: (stored) => {
@@ -117,7 +119,4 @@ export const SIGNAL = {
   homeEnvironment: "vibest.environment.home-environment",
   startAsked: "vibest.environment.start-asked",
   shownTab: "vibest.environment.shown-tab",
-  vibestUpdateOpen: "vibest.update.open",
-  vibestUpdatePutOff: "vibest.update.put-off",
-  vibestUpdateRunning: "vibest.update.running",
 } as const
