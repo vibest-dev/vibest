@@ -26,7 +26,11 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 	defer restoreHome()
-	homes = Home{User: os.Getenv("HOME"), Vibest: os.Getenv("VIBEST_HOME")}
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" && os.Getenv("HOME") != "" {
+		config = filepath.Join(os.Getenv("HOME"), ".config")
+	}
+	homes = Home{User: os.Getenv("HOME"), Vibest: os.Getenv("VIBEST_HOME"), Config: config}
 	dir, err := os.MkdirTemp("", "vibest-cli-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

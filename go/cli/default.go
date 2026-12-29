@@ -304,8 +304,13 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, run
 	if opened.RoutingSummary != nil {
 		ui.WriteStderr("session: " + *opened.RoutingSummary)
 	}
-	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Location)
-	if cmd.Detach || len(opened.Attach) == 0 {
+	attaching := !cmd.Detach && len(opened.Attach) > 0
+	line := "session " + opened.SessionId + " is starting in " + opened.Location
+	if attaching && opened.Runtime == hcRuntime && hcDefaultDetachKey(ctx.Env.ConfigDir) {
+		line += `; Ctrl+\ leaves it running`
+	}
+	ui.WriteStdout(line)
+	if !attaching {
 		return entryOutcome{}, nil
 	}
 	resolved := attachCommand(opened.Attach, findHCIn(ctx.Env.PathEnv, ctx.Env.BinDir))
