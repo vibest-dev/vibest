@@ -311,6 +311,15 @@ def run_walk():
         if pr_changes is not None:
             click(pr_changes, pause=1.2)
             shot("08c-pr-detail-changes")
+        pr_checks = find_el(
+            lambda r: r["name"].startswith("Checks") and r["y"] > win["y"] + 85,
+            wait=8,
+            spots=[(win["w"] - 220, 195), (win["w"] - 180, 195)] + panel_spots(),
+        )
+        check("PR Checks section tab found", pr_checks is not None)
+        if pr_checks is not None:
+            click(pr_checks, pause=1.0)
+            shot("08d-pr-detail-checks")
 
     print("\n== STEP 7: Attention page (aligned list, unboxed detail, title first, Open session in page bar) ==", flush=True)
     attn_nav = find_el(
@@ -321,13 +330,26 @@ def run_walk():
     check("Sidebar Attention row found", attn_nav is not None)
     if attn_nav is not None:
         click(attn_nav, pause=1.2)
+        shot("09a-attention-no-form")
+        form_item = find_el(
+            lambda r: "Approve checkout v2" in r["name"] and r["x"] > win["x"] + 240 and r["x"] < win["x"] + 600,
+            wait=8,
+            spots=[(380, 185), (380, 140), (380, 220)],
+        )
+        check("Attention form item row found", form_item is not None)
+        if form_item is not None:
+            click(form_item, pause=1.0)
         open_sess_btn = find_button(
             "Open session",
             wait=8,
-            spots=[(win["w"] - 100, 32), (win["w"] - 160, 32), (win["w"] - 200, 56)],
+            spots=[(win["w"] - 90, 32), (win["w"] - 140, 32), (win["w"] - 180, 40)],
         )
-        check("Attention 'Open session' button appeared in top bar", open_sess_btn is not None, str(open_sess_btn))
-        shot("09-attention")
+        check(
+            "Attention form item puts 'Open session' in top bar",
+            open_sess_btn is not None and open_sess_btn["y"] - win["y"] < 70,
+            str(open_sess_btn),
+        )
+        shot("09b-attention-form-topbar")
 
     print("\n== STEP 8: Automation empty state, then live populated Automation ==", flush=True)
     auto_nav = find_el(
@@ -338,7 +360,11 @@ def run_walk():
     check("Sidebar Automation row found", auto_nav is not None)
     if auto_nav is not None:
         click(auto_nav, pause=1.0)
-        empty_auto = find_el(lambda r: "No automations yet." in r["name"], wait=8, spots=panel_spots())
+        empty_auto = find_el(
+            lambda r: "No automations yet." in r["name"],
+            wait=8,
+            spots=[(840, 460), (840, 500), (840, 420)],
+        )
         check("Automation centred empty state shown", empty_auto is not None)
         shot("10a-automation-empty")
 
@@ -370,7 +396,12 @@ def run_walk():
         click(empty_proj, pause=1.0)
         opened_agents = open_panel_tab("Agents")
         check("Agents tab opened on empty-app", opened_agents is not None)
-        time.sleep(0.8)
+        empty_agents = find_el(
+            lambda r: r["name"] in ("No conversation open", "No agents yet"),
+            wait=8,
+            spots=[(win["w"] - 320, win["h"] // 2), (win["w"] - 320, win["h"] // 2 + 30)],
+        )
+        check("Agents centred empty state rendered cleanly", empty_agents is not None, str(empty_agents))
         shot("11-agents-empty")
 
     herdr_log.flush()
