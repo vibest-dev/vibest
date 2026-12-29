@@ -34,7 +34,7 @@ const SENTINEL_END: char = '\u{E001}';
 #[derive(Clone, Copy)]
 pub struct Hooks {
     pub effective_scope: fn(&App, &Scope) -> Option<Scope>,
-    pub image: fn(&App, &Scope, &str) -> ImageFile,
+    pub image: fn(&App, &Scope, &str, &str) -> ImageFile,
     pub code_paths: fn(&App, &Scope, &[String]) -> HashSet<String>,
     pub open_picture: fn(&mut App, &Scope, &str),
     pub open_file_link: fn(&mut App, &Scope, &str),
@@ -81,6 +81,8 @@ pub struct Layout {
     pub pane_height: f32,
     /// Key prefix for shown picture buttons (e.g. `chat-named-{id}`).
     pub image_key: String,
+    /// Cache revision (reply id or document version) shared across redraws, not across new replies or reloads.
+    pub revision: String,
     /// True while text is actively streaming; skips indexing, picture lookup, and file checks until settled.
     pub is_live: bool,
 }
@@ -268,7 +270,7 @@ fn attach_images(
         let Some(hooks) = hooks else {
             continue;
         };
-        if let ImageFile::Ready { id, path, bytes } = (hooks.image)(app, scope, &img.src)
+        if let ImageFile::Ready { id, path, bytes } = (hooks.image)(app, scope, &layout.revision, &img.src)
             && let Some(image) = decode(app, id, bytes)
             && image.is_ready()
             && image.error().is_none()

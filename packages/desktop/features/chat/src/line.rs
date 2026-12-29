@@ -548,6 +548,7 @@ pub fn markdown_in(
             text_width: width,
             pane_height: height,
             image_key: image_key.to_owned(),
+            revision: format!("{pane}:{image_key}"),
             is_live,
         },
         k,

@@ -20,6 +20,7 @@ pub struct Notes {
     reading: Option<Job<Result<String, Error>>>,
     /// The notes read last and the project they are of; empty when it has none.
     text: Option<(String, String)>,
+    version: u64,
     has_failed: bool,
 }
 
@@ -49,10 +50,21 @@ impl Notes {
             return;
         };
         match read {
-            Ok(text) => self.text = Some((project_id, text)),
-            Err(Error::Api { tag, .. }) if tag == "FileNotFound" => self.text = Some((project_id, String::new())),
+            Ok(text) => {
+                self.version += 1;
+                self.text = Some((project_id, text));
+            }
+            Err(Error::Api { tag, .. }) if tag == "FileNotFound" => {
+                self.version += 1;
+                self.text = Some((project_id, String::new()));
+            }
             Err(_) => self.has_failed = true,
         }
+    }
+
+    /// Monotonic counter incremented each time notes are read.
+    pub fn version(&self) -> u64 {
+        self.version
     }
 
     /// The notes of a project as they were read last; None until they were.

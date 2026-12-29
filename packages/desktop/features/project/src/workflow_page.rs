@@ -322,6 +322,7 @@ impl Page<'_> {
                     text_width: room.max(160.0),
                     pane_height: self.height,
                     image_key: format!("wf-img-{key}"),
+                    revision: format!("wf:{}:{key}", self.at.run_id),
                     is_live: false,
                 },
                 self.k,

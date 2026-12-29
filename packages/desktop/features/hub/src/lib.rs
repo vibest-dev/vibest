@@ -251,6 +251,7 @@ fn prose_in(app: &App, name: &str, words: &str, scope: Scope, (text_width, pane_
             text_width: text_width.max(160.0),
             pane_height: pane_height.max(160.0),
             image_key: format!("hub-img-{name}"),
+            revision: format!("hub:{name}:{:x}", rune::memo::digest(&words).0),
             is_live: false,
         },
         k,

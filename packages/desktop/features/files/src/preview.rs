@@ -242,7 +242,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             let scope = files
                 .page
                 .file()
-                .map(|file| scope_document(&app[&STORE], file, files.page.folder().map(|folder| folder.root())))
+                .map(|file| scope_document(&app[&STORE], file))
                 .unwrap_or_default();
             let words = markdown_files::attach(
                 app,
@@ -254,6 +254,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
                     text_width: (room_w - 2.0 * SPACING_4).max(160.0),
                     pane_height: room_h,
                     image_key: format!("file-img-{path}"),
+                    revision: format!("file:{path}#{}", files.page.preview().version()),
                     is_live: false,
                 },
                 k,

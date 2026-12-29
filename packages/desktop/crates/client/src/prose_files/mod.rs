@@ -3,6 +3,8 @@
 
 mod confined;
 mod scopes;
+#[cfg(test)]
+mod tests;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -58,12 +60,14 @@ struct PathBatch {
     job: Job<Vec<bool>>,
 }
 
+type ImageKey = (Machine, Vec<String>, String, Vec<String>);
+
 #[derive(Default)]
 struct State {
     next_id: u64,
     tick: u64,
     folders: HashMap<(String, String), FolderEntry>,
-    images: HashMap<(Machine, Vec<String>, Vec<String>), ImageEntry>,
+    images: HashMap<ImageKey, ImageEntry>,
     paths: HashMap<(Machine, Vec<String>, String), PathEntry>,
     path_batches: Vec<PathBatch>,
 }
@@ -92,7 +96,10 @@ impl State {
                 }
             };
         }
-        evict_folders(&mut self.folders);
+        evict(&mut self.folders, FOLDER_CAP, |entry| match entry {
+            FolderEntry::Known { seen, .. } => Some(*seen),
+            FolderEntry::Loading(_) => None,
+        });
         let client = client.clone();
         let target = Target::project(environment_id, project_id);
         let job = work.start(async move {
@@ -222,12 +229,20 @@ impl ProseFiles {
             .resolve_folder(store.client(), store.work(), scope)
     }
 
-    /// Looks up a local picture named in Markdown, starting a confined background read if not yet cached.
-    pub fn lookup_image(&self, store: &Store, scope: &Scope, src: &str) -> ImageFile {
-        self.lookup_image_with(store.client(), store.exec(), store.work(), scope, src)
+    /// Looks up a local picture named in Markdown for `revision`, starting a confined background read if not yet cached.
+    pub fn lookup_image(&self, store: &Store, scope: &Scope, revision: &str, src: &str) -> ImageFile {
+        self.lookup_image_with(store.client(), store.exec(), store.work(), scope, revision, src)
     }
 
-    fn lookup_image_with(&self, client: &Client, exec: &Exec, work: &Work, scope: &Scope, src: &str) -> ImageFile {
+    fn lookup_image_with(
+        &self,
+        client: &Client,
+        exec: &Exec,
+        work: &Work,
+        scope: &Scope,
+        revision: &str,
+        src: &str,
+    ) -> ImageFile {
         if scope.machine == Machine::Unavailable {
             return ImageFile::Missing;
         }
@@ -249,18 +264,22 @@ impl ProseFiles {
         if candidates.is_empty() {
             return ImageFile::Missing;
         }
-        let key = (effective.machine.clone(), effective.roots.clone(), candidates.clone());
+        let key = (
+            effective.machine.clone(),
+            effective.roots.clone(),
+            revision.to_owned(),
+            candidates.clone(),
+        );
+        let tick = state.bump();
         if let Some(entry) = state.images.get_mut(&key) {
             return match entry {
                 ImageEntry::Loading(_) => ImageFile::Loading,
                 ImageEntry::Missing { seen } => {
-                    state.tick += 1;
-                    *seen = state.tick;
+                    *seen = tick;
                     ImageFile::Missing
                 }
                 ImageEntry::Ready { id, path, bytes, seen } => {
-                    state.tick += 1;
-                    *seen = state.tick;
+                    *seen = tick;
                     ImageFile::Ready {
                         id: *id,
                         path: path.clone(),
@@ -269,7 +288,10 @@ impl ProseFiles {
                 }
             };
         }
-        evict_images(&mut state.images);
+        evict(&mut state.images, IMAGE_CAP, |entry| match entry {
+            ImageEntry::Ready { seen, .. } | ImageEntry::Missing { seen } => Some(*seen),
+            ImageEntry::Loading(_) => None,
+        });
         let command = {
             let argv: Vec<&str> = ["sh", "-c", READ_CONFINED_IMAGE, "markdown-image"]
                 .into_iter()
@@ -353,7 +375,10 @@ impl ProseFiles {
                     PathEntry::Checking,
                 );
             }
-            evict_paths(&mut state.paths);
+            evict(&mut state.paths, PATH_CAP + 1, |entry| match entry {
+                PathEntry::Found { seen } | PathEntry::Missing { seen } => Some(*seen),
+                PathEntry::Checking => None,
+            });
             let command = {
                 let argv: Vec<&str> = ["sh", "-c", EXISTS_CONFINED, "exists"]
                     .into_iter()
@@ -424,271 +449,14 @@ pub(crate) fn apply_folder(scope: &Scope, dir: Option<&str>, label: &str) -> Sco
     effective
 }
 
-fn evict_folders(map: &mut HashMap<(String, String), FolderEntry>) {
-    while map.len() >= FOLDER_CAP {
+fn evict<K: Eq + std::hash::Hash + Clone, V>(map: &mut HashMap<K, V>, cap: usize, seen_of: impl Fn(&V) -> Option<u64>) {
+    while map.len() >= cap {
         let oldest = map
             .iter()
-            .filter_map(|(key, entry)| match entry {
-                FolderEntry::Known { seen, .. } => Some((key.clone(), *seen)),
-                FolderEntry::Loading(_) => None,
-            })
+            .filter_map(|(key, entry)| seen_of(entry).map(|seen| (key.clone(), seen)))
             .min_by_key(|(_, seen)| *seen)
             .map(|(key, _)| key);
         let Some(key) = oldest else { break };
         map.remove(&key);
-    }
-}
-
-fn evict_images(map: &mut HashMap<(Machine, Vec<String>, Vec<String>), ImageEntry>) {
-    while map.len() >= IMAGE_CAP {
-        let oldest = map
-            .iter()
-            .filter_map(|(key, entry)| match entry {
-                ImageEntry::Ready { seen, .. } | ImageEntry::Missing { seen } => Some((key.clone(), *seen)),
-                ImageEntry::Loading(_) => None,
-            })
-            .min_by_key(|(_, seen)| *seen)
-            .map(|(key, _)| key);
-        let Some(key) = oldest else { break };
-        map.remove(&key);
-    }
-}
-
-fn evict_paths(map: &mut HashMap<(Machine, Vec<String>, String), PathEntry>) {
-    while map.len() > PATH_CAP {
-        let oldest = map
-            .iter()
-            .filter_map(|(key, entry)| match entry {
-                PathEntry::Found { seen } | PathEntry::Missing { seen } => Some((key.clone(), *seen)),
-                PathEntry::Checking => None,
-            })
-            .min_by_key(|(_, seen)| *seen)
-            .map(|(key, _)| key);
-        let Some(key) = oldest else { break };
-        map.remove(&key);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    use serde_json::json;
-    use tokio::sync::Notify;
-
-    use super::*;
-    use crate::exec::Output;
-    use crate::fake::FakeVibestd;
-
-    fn work() -> (Work, Arc<Notify>) {
-        let woken = Arc::new(Notify::new());
-        let wake = {
-            let woken = woken.clone();
-            Arc::new(move || woken.notify_one())
-        };
-        (Work::new(tokio::runtime::Handle::current(), wake), woken)
-    }
-
-    async fn settle(files: &mut ProseFiles, woken: &Notify) {
-        while !files.ready() {
-            if files.has_news() {
-                files.poll();
-            } else {
-                woken.notified().await;
-                files.poll();
-            }
-        }
-    }
-
-    fn split_args(argv: &[String]) -> (&[String], &[String]) {
-        let rest = &argv[4..];
-        let Some(sep) = rest.iter().position(|arg| arg == "--") else {
-            panic!("missing -- separator");
-        };
-        (&rest[..sep], &rest[sep + 1..])
-    }
-
-    #[tokio::test]
-    async fn images_resolve_relative_to_document_and_project_folder() {
-        let vibestd = FakeVibestd::from_state_fixture(&json!({
-            "answers": {
-                "GET /api/project/current": {
-                    "directory": "/home/me/.vibest/projects/prj_1",
-                    "preferences": "/home/me/.vibest/projects/prj_1/preferences.md",
-                    "notes": "/home/me/.vibest/projects/prj_1/notes.md",
-                    "memory": "/home/me/.vibest/projects/prj_1/memory",
-                    "artifacts": "/home/me/.vibest/projects/prj_1/artifacts"
-                }
-            }
-        }));
-        let exec = Exec::fake(|command| {
-            assert_eq!(command.argv[3], "markdown-image");
-            let (roots, candidates) = split_args(&command.argv);
-            assert!(roots.iter().any(|r| r == "/work"));
-            assert!(roots.iter().any(|r| r == "/home/me/.vibest/projects/prj_1"));
-            for path in candidates {
-                if matches!(
-                    path.as_str(),
-                    "/work/docs/chart.svg" | "/home/me/.vibest/projects/prj_1/artifacts/shot.png"
-                ) {
-                    let mut out = path.as_bytes().to_vec();
-                    out.push(0);
-                    out.extend_from_slice(b"\x89PNG\0payload");
-                    return Output {
-                        code: Some(0),
-                        stdout: out,
-                        ..Output::default()
-                    };
-                }
-            }
-            Output {
-                code: Some(3),
-                ..Output::default()
-            }
-        });
-        let (work, woken) = work();
-        let client = vibestd.client();
-        let mut files = ProseFiles::default();
-        let scope = Scope {
-            machine: Machine::Local,
-            base: Some("/work/docs".into()),
-            roots: vec!["/work".into()],
-            vibest_project: Some(("env_1".into(), "prj_1".into(), "cards".into())),
-            ..Scope::default()
-        };
-
-        assert!(matches!(
-            files.lookup_image_with(&client, &exec, &work, &scope, "chart.svg"),
-            ImageFile::Loading
-        ));
-        settle(&mut files, &woken).await;
-
-        assert!(matches!(
-            files.lookup_image_with(&client, &exec, &work, &scope, "chart.svg"),
-            ImageFile::Loading
-        ));
-        settle(&mut files, &woken).await;
-
-        let ImageFile::Ready { path, bytes, .. } = files.lookup_image_with(&client, &exec, &work, &scope, "chart.svg")
-        else {
-            panic!("expected ready chart.svg");
-        };
-        assert_eq!(path, "/work/docs/chart.svg");
-        assert_eq!(&bytes[..], b"\x89PNG\0payload");
-
-        assert!(matches!(
-            files.lookup_image_with(&client, &exec, &work, &scope, "artifacts/shot.png"),
-            ImageFile::Loading
-        ));
-        settle(&mut files, &woken).await;
-
-        let ImageFile::Ready { path, .. } =
-            files.lookup_image_with(&client, &exec, &work, &scope, "artifacts/shot.png")
-        else {
-            panic!("expected ready project artifact");
-        };
-        assert_eq!(path, "/home/me/.vibest/projects/prj_1/artifacts/shot.png");
-
-        assert!(matches!(
-            files.lookup_image_with(&client, &exec, &work, &scope, "missing.png"),
-            ImageFile::Loading
-        ));
-        settle(&mut files, &woken).await;
-        assert!(matches!(
-            files.lookup_image_with(&client, &exec, &work, &scope, "missing.png"),
-            ImageFile::Missing
-        ));
-    }
-
-    #[tokio::test]
-    async fn code_paths_are_checked_in_one_batch() {
-        let vibestd = FakeVibestd::default();
-        let exec = Exec::fake(|command| {
-            assert_eq!(command.argv[3], "exists");
-            let (roots, candidates) = split_args(&command.argv);
-            assert_eq!(roots, ["/work"]);
-            let mut out = String::new();
-            for path in candidates {
-                out.push_str(if path == "/work/src/main.rs" { "1\n" } else { "0\n" });
-            }
-            Output {
-                code: Some(0),
-                stdout: out.into_bytes(),
-                ..Output::default()
-            }
-        });
-        let (work, woken) = work();
-        let client = vibestd.client();
-        let mut files = ProseFiles::default();
-        let scope = Scope {
-            machine: Machine::Local,
-            base: Some("/work".into()),
-            roots: vec!["/work".into()],
-            ..Scope::default()
-        };
-        let candidates = vec!["src/main.rs:12".into(), "src/nope.rs".into()];
-        assert!(
-            files
-                .lookup_code_paths_with(&client, &exec, &work, &scope, &candidates)
-                .is_empty()
-        );
-        settle(&mut files, &woken).await;
-        let found = files.lookup_code_paths_with(&client, &exec, &work, &scope, &candidates);
-        assert!(found.contains("src/main.rs:12"));
-        assert!(!found.contains("src/nope.rs"));
-    }
-
-    #[tokio::test]
-    async fn unavailable_machine_and_escaping_paths_run_no_commands() {
-        let vibestd = FakeVibestd::default();
-        let calls = Arc::new(AtomicUsize::new(0));
-        let count = calls.clone();
-        let exec = Exec::fake(move |_| {
-            count.fetch_add(1, Ordering::SeqCst);
-            Output::default()
-        });
-        let (work, _woken) = work();
-        let client = vibestd.client();
-        let files = ProseFiles::default();
-
-        let away = Scope {
-            machine: Machine::Unavailable,
-            base: Some("/work".into()),
-            roots: vec!["/work".into()],
-            ..Scope::default()
-        };
-        assert!(matches!(
-            files.lookup_image_with(&client, &exec, &work, &away, "chart.svg"),
-            ImageFile::Missing
-        ));
-        assert!(
-            files
-                .lookup_code_paths_with(&client, &exec, &work, &away, &["src/main.rs".into()])
-                .is_empty()
-        );
-        assert!(files.picture_file(&away, "/work/chart.svg").is_none());
-
-        let local = Scope {
-            machine: Machine::Local,
-            base: Some("/work".into()),
-            roots: vec!["/work".into()],
-            ..Scope::default()
-        };
-        assert!(matches!(
-            files.lookup_image_with(&client, &exec, &work, &local, "../secret.png"),
-            ImageFile::Missing
-        ));
-        assert!(
-            files
-                .lookup_code_paths_with(
-                    &client,
-                    &exec,
-                    &work,
-                    &local,
-                    &["/etc/passwd".into(), "~/secret.rs".into(), "../outside.rs".into()],
-                )
-                .is_empty()
-        );
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 }

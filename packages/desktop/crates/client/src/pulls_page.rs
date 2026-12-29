@@ -34,6 +34,8 @@ pub struct Asked<T> {
     pub notice: String,
     /// When it was asked the last time.
     pub at: Option<Instant>,
+    /// Incremented each time a new value is loaded.
+    pub version: u64,
 }
 
 impl<T> Default for Asked<T> {
@@ -42,6 +44,7 @@ impl<T> Default for Asked<T> {
             value: None,
             notice: String::new(),
             at: None,
+            version: 0,
         }
     }
 }
@@ -51,6 +54,7 @@ impl<T> Asked<T> {
         self.at = Some(Instant::now());
         match answer {
             Ok(value) => {
+                self.version += 1;
                 self.value = Some(value);
                 self.notice.clear();
             }
