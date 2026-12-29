@@ -26,7 +26,7 @@ use vibest_state::machine_links::machine_link_rows;
 use vibest_state::splits::Item;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected};
+use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected, sidebar_selected_ink};
 use vibest_ui::style::{
     BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
     SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_0_5, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM,
@@ -210,7 +210,7 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
             .font(TEXT_XS)
             .color(tone)
     });
-    let line = sidebar_row(&p).focus_selected(on).a11y_selected(on);
+    let line = sidebar_row(k).focus_selected(on).a11y_selected(on);
     let line = if on { sidebar_selected(line, k) } else { line };
     line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
@@ -219,7 +219,11 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
             SIZE_ICON,
             if on { p.foreground } else { p.muted_foreground },
         ))
-        .child(name(label, &p).grow(1.0))
+        .child(
+            name(label, &p)
+                .color(if on { sidebar_selected_ink(k) } else { p.foreground })
+                .grow(1.0),
+        )
         .children(count)
 }
 

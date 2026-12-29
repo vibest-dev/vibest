@@ -26,35 +26,49 @@ use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
     BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_GAP, PANE_ROUNDED,
-    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_HOVER_LIGHT,
+    PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
     SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
 
 /// Hubs, projects and the sessions within them share a row.
-pub fn sidebar_row(p: &Palette) -> El {
-    list_row(false, p)
+pub fn sidebar_row(k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let row = list_row(false, &p)
         .focusable(true)
         .h(SIDEBAR_MENU_BUTTON_HEIGHT)
         .px(SIDEBAR_MENU_BUTTON_PADDING)
         .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
-        .cursor(Cursor::Pointer)
-        .press_fill(p.selected)
+        .cursor(Cursor::Pointer);
+    if k.dark {
+        row.press_fill(p.selected)
+    } else {
+        row.hover_fill(p.background.alpha(OPACITY_SIDEBAR_HOVER_LIGHT))
+            .press_fill(p.background)
+    }
 }
 
-/// A small pane in the light, a stronger fill in the dark. It looks the same with the pointer on it.
+/// The name on the current row.
+pub fn sidebar_selected_ink(k: &Kit) -> Color {
+    if k.dark {
+        k.ext::<Palette>().foreground
+    } else {
+        Color::BLACK
+    }
+}
+
+/// White with a shadow in the light, a stronger fill in the dark. It looks the same with the pointer on it.
 pub fn sidebar_selected(line: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     if k.dark {
         let fill = p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK);
         line.fill(fill).hover_fill(fill)
     } else {
-        let s = shadow_pane();
+        let s = shadow_row();
         line.fill(p.background)
             .hover_fill(p.background)
-            .outline(BORDER_PANE, 0., p.pane_border)
             .shadow(s.y, s.blur, s.color)
     }
 }
