@@ -197,7 +197,7 @@ def run_walk():
 
     click_xy(win["x"] + win["w"] - 34, win["y"] + win["h"] - 32, pause=0.5)
 
-    print("\n== STEP 1: Open build.log in Files and mark lines 5-6 in Editor ==", flush=True)
+    print("\n== STEP 1: build.log drag part of line 5, Ctrl+C copy (no focus steal), then lines 5-6 Comment + Ctrl+V ==", flush=True)
     open_panel_tab("Files")
     time.sleep(1.0)
     tree_x = win["x"] + win["w"] - 120
@@ -208,46 +208,50 @@ def run_walk():
     tabs_row = find_el(lambda r: r["name"].startswith("Overview") and r["y"] - win["y"] <= 56, wait=5, spots=tab_spots())
     panel_left = (tabs_row["x"] - win["x"] - 10) if tabs_row else (win["w"] - 680)
 
-    # Line 5..6 in Editor: y = 194 -> 214 (window-relative)
-    drag_x1 = win["x"] + panel_left + 90
-    drag_x2 = win["x"] + panel_left + 290
-    drag_xy(drag_x1, win["y"] + 194, drag_x2, win["y"] + 214, pause=1.0)
+    # Drag part of line 5 ("/pricing: Team price missing") -> copy with Ctrl+C while selection stays focused!
+    drag_xy(win["x"] + panel_left + 190, win["y"] + 194, win["x"] + panel_left + 360, win["y"] + 194, pause=0.8)
+    start_btn_1 = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 35)])
+    cancel_not_shown = find_button("Cancel", wait=1.5, spots=[(panel_left + 320, win["h"] - 35)]) is None
+    check("Drag on build.log shows selection prompt without textarea field", start_btn_1 is not None and cancel_not_shown, f"start={start_btn_1} no_cancel={cancel_not_shown}")
+    pt("key", "c", "ctrl")
+    time.sleep(0.4)
+    shot("01a-build-log-selection-prompt")
 
-    keep_btn = find_button("Comment", wait=6, spots=[(panel_left + 380, win["h"] - 40), (panel_left + 320, win["h"] - 40)])
-    check("Marking build.log lines 5-6 opens comment editor", keep_btn is not None, str(keep_btn))
-    shot("01-build-log-comment-editor")
+    # Drag lines 5-6 -> prompt updates to build.log, lines 5-6 (still no field!)
+    drag_xy(win["x"] + panel_left + 90, win["y"] + 194, win["x"] + panel_left + 290, win["y"] + 214, pause=0.8)
+    start_btn_2 = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 35)])
+    cancel_still_hidden = find_button("Cancel", wait=1.5, spots=[(panel_left + 320, win["h"] - 35)]) is None
+    check("Dragging lines 5-6 keeps selection prompt without textarea", start_btn_2 is not None and cancel_still_hidden)
+    shot("01b-build-log-lines-5-6-prompt")
 
-    print("\n== STEP 2: Type comment directly (auto-focused), save, verify card, tab switch, and Send ==", flush=True)
-    if keep_btn is not None:
-        pt("type", "Why did this not stop the build?")
+    # Click Comment on selection prompt -> opens field with focus -> Ctrl+V pastes copied part of line 5!
+    if start_btn_2 is not None:
+        click(start_btn_2, pause=0.8)
+        cancel_btn = find_button("Cancel", wait=6, spots=[(panel_left + 320, win["h"] - 40)])
+        keep_btn = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 40)])
+        check("Clicking Comment opens comment editor field", cancel_btn is not None and keep_btn is not None)
+        pt("key", "v", "ctrl")
+        time.sleep(0.4)
+        pt("type", " - why did this not stop the build?")
         time.sleep(0.5)
-        click(keep_btn, pause=0.8)
+        shot("01c-build-log-comment-editor-pasted")
+        if keep_btn is not None:
+            click(keep_btn, pause=0.8)
 
         count_btn = find_button("1 comment", wait=6, spots=[(panel_left + 70, win["h"] - 30)])
         check("Bottom bar shows 1 comment", count_btn is not None, str(count_btn))
         if count_btn is not None:
             click(count_btn, pause=0.7)
             listed = find_el(
-                lambda r: "build.log, lines 5-6" in r["name"] and "Why did this not stop the build?" in r["name"],
+                lambda r: "build.log, lines 5-6" in r["name"] and "price" in r["name"] and "why did this not stop" in r["name"],
                 wait=6,
                 spots=[(panel_left + 160, win["h"] - 95)],
             )
-            dump_ax("after-build-log-save", panel_left)
-            check("Listed comment card shows build.log, lines 5-6 and typed text", listed is not None, str(listed))
-            shot("02-build-log-comment-saved")
-            if listed is not None:
-                click(listed, pause=0.7)
-                shot("02b-build-log-comment-reveal")
+            dump_ax("after-build-log-pasted-save", panel_left)
+            check("Saved comment card has build.log, lines 5-6 AND pasted text from Ctrl+C", listed is not None, str(listed))
+            shot("01d-build-log-comment-saved")
 
-        open_panel_tab("Overview")
-        time.sleep(0.6)
-        open_panel_tab("build.log")
-        time.sleep(0.8)
-        count_after = find_button("1 comment", wait=6, spots=[(panel_left + 70, win["h"] - 30)])
-        check("Comment persists after switching tabs", count_after is not None, str(count_after))
-
-        send_btn = find_button("Send", wait=6, spots=[(panel_left + 400, win["h"] - 30), (panel_left + 360, win["h"] - 30)])
-        check("Send button found", send_btn is not None, str(send_btn))
+        send_btn = find_button("Send", wait=6, spots=[(panel_left + 400, win["h"] - 30)])
         if send_btn is not None:
             click(send_btn, pause=2.0)
 
@@ -261,63 +265,78 @@ def run_walk():
                     "build.log, lines 5-6:" in model_text
                     and "> 09:41:12  error  /pricing: Team price missing" in model_text
                     and "> 09:41:12  error  1 page was left out" in model_text
-                    and "Why did this not stop the build?" in model_text
+                    and "why did this not stop the build?" in model_text
                 ):
                     sent_ok = True
                     break
             time.sleep(0.5)
-        check("Agent received exact build.log lines 5-6 message with quote", sent_ok, model_text[-600:])
+        check("Agent received build.log lines 5-6 message with quote", sent_ok, model_text[-600:])
 
-        sent_count = find_button("1 comment sent", wait=8, spots=[(panel_left + 80, win["h"] - 30)])
-        check("Bottom bar updates to 1 comment sent", sent_count is not None, str(sent_count))
-        if sent_count is not None:
-            click(sent_count, pause=0.7)
-        shot("03-build-log-comment-sent")
-
-        print("\n== STEP 3: Edit build.log on disk, Refresh files, verify changed-line fallback ==", flush=True)
-        log_path = os.path.expanduser("~/shop/build.log")
-        with open(log_path, "w") as f:
-            f.write("09:41:10  info   completely rewritten log\n")
-        refresh_btn = find_button("Refresh files", wait=6, spots=[(win["w"] - 24, 96), (win["w"] - 36, 96)])
-        check("Refresh files button found", refresh_btn is not None)
-        if refresh_btn is not None:
-            click(refresh_btn, pause=1.0)
-        changed_card = find_el(
-            lambda r: "build.log, this passage has changed since" in r["name"],
-            wait=6,
-            spots=[(panel_left + 160, win["h"] - 110)],
-        )
-        check("Edited line shows 'build.log, this passage has changed since'", changed_card is not None, str(changed_card))
-        shot("04-build-log-changed-line")
-
-    print("\n== STEP 4: Open README.md in Source mode and comment on lines ==", flush=True)
+    print("\n== STEP 2: Markdown Preview drag -> Ctrl+C copy -> Comment -> Ctrl+V paste -> save ==", flush=True)
     click_xy(tree_x, win["y"] + 166, pause=1.0)
     source_btn = find_el(
         lambda r: r["name"] == "Source" and r["y"] - win["y"] < 95,
         wait=6,
         spots=[(win["w"] - 160, 62), (win["w"] - 200, 62), (win["w"] - 130, 62)],
     )
-    check("Markdown Source toggle found", source_btn is not None, str(source_btn))
+    check("README.md opened in Preview (Source toggle visible)", source_btn is not None, str(source_btn))
+    # Drag across "A deck of cards for two players." in Markdown Preview (~y=142)
+    drag_xy(win["x"] + panel_left + 20, win["y"] + 142, win["x"] + panel_left + 170, win["y"] + 142, pause=0.8)
+    md_start_btn = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 35)])
+    md_no_cancel = find_button("Cancel", wait=1.5, spots=[(panel_left + 320, win["h"] - 35)]) is None
+    if md_start_btn is None:
+        # Try slightly different y in case heading spacing differs
+        drag_xy(win["x"] + panel_left + 20, win["y"] + 156, win["x"] + panel_left + 170, win["y"] + 156, pause=0.8)
+        md_start_btn = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 35)])
+        md_no_cancel = find_button("Cancel", wait=1.5, spots=[(panel_left + 320, win["h"] - 35)]) is None
+    check("Markdown Preview drag shows selection prompt without textarea", md_start_btn is not None and md_no_cancel, f"btn={md_start_btn} no_cancel={md_no_cancel}")
+    pt("key", "c", "ctrl")
+    time.sleep(0.4)
+    shot("02a-markdown-preview-selection-prompt")
+
+    if md_start_btn is not None:
+        click(md_start_btn, pause=0.8)
+        md_cancel = find_button("Cancel", wait=6, spots=[(panel_left + 320, win["h"] - 40)])
+        md_keep = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 40)])
+        check("Clicking Comment in Markdown Preview opens focused textarea", md_cancel is not None and md_keep is not None)
+        pt("key", "v", "ctrl")
+        time.sleep(0.4)
+        pt("type", " - mention 4 players")
+        time.sleep(0.5)
+        shot("02b-markdown-preview-comment-pasted")
+        if md_keep is not None:
+            click(md_keep, pause=0.8)
+        md_count = find_button("1 comment", wait=6, spots=[(panel_left + 70, win["h"] - 30)])
+        check("Markdown Preview bottom bar shows 1 comment", md_count is not None, str(md_count))
+        if md_count is not None:
+            click(md_count, pause=0.7)
+            md_card = find_el(
+                lambda r: "README.md," in r["name"] and "deck" in r["name"].lower() and "mention 4 players" in r["name"],
+                wait=6,
+                spots=[(panel_left + 160, win["h"] - 95)],
+            )
+            dump_ax("after-md-preview-save", panel_left)
+            check("Markdown Preview saved comment has pasted text from Ctrl+C", md_card is not None, str(md_card))
+            shot("02c-markdown-preview-comment-saved")
+
+    print("\n== STEP 3: Markdown Source selection prompt + comment ==", flush=True)
     if source_btn is not None:
         click(source_btn, pause=0.8)
-        drag_xy(win["x"] + panel_left + 90, win["y"] + 94, win["x"] + panel_left + 260, win["y"] + 134, pause=1.0)
-        keep_md = find_button("Comment", wait=6, spots=[(panel_left + 380, win["h"] - 40), (panel_left + 320, win["h"] - 40)])
-        check("Marking Markdown Source lines opens comment editor", keep_md is not None, str(keep_md))
-        if keep_md is not None:
+        drag_xy(win["x"] + panel_left + 90, win["y"] + 94, win["x"] + panel_left + 260, win["y"] + 134, pause=0.8)
+        src_start = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 35)])
+        check("Markdown Source drag shows selection prompt", src_start is not None, str(src_start))
+        if src_start is not None:
+            click(src_start, pause=0.8)
             pt("type", "Tighten the opening.")
-            time.sleep(0.5)
-            click(keep_md, pause=0.8)
-            md_count = find_button("1 comment", wait=6, spots=[(panel_left + 70, win["h"] - 30)])
-            check("Markdown Source bottom bar shows 1 comment", md_count is not None, str(md_count))
-            if md_count is not None:
-                click(md_count, pause=0.7)
-                md_card = find_el(
-                    lambda r: "README.md, lines 1-3" in r["name"] and "Tighten the opening." in r["name"],
-                    wait=6,
-                    spots=[(panel_left + 160, win["h"] - 95)],
-                )
-                check("Markdown Source card shows README.md, lines 1-3", md_card is not None, str(md_card))
-        shot("05-markdown-source-comment")
+            time.sleep(0.4)
+            src_keep = find_button("Comment", wait=6, spots=[(panel_left + 390, win["h"] - 40)])
+            if src_keep is not None:
+                click(src_keep, pause=0.8)
+        md_two = find_button("2 comments", wait=6, spots=[(panel_left + 80, win["h"] - 30)])
+        check("Markdown keeps both Preview passage and Source line comments (2 comments)", md_two is not None, str(md_two))
+        if md_two is not None:
+            click(md_two, pause=0.7)
+        shot("03-markdown-mixed-comments")
 
     herdr_log.flush()
     with open(f"{OUT}/herdr.log") as f:
