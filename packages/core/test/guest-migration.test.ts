@@ -16,9 +16,16 @@ describe("guest migration", () => {
         VALUES (${P}, 'mb', 'root@mb', 2, 1)`
       yield* open(L)
       assert.deepStrictEqual(yield* sql`SELECT * FROM environment`, [
-        { environmentId: P, name: "mb", target: "root@mb", connectedAt: 2, createdAt: 1, publicKey: null },
+        {
+          environmentId: P,
+          name: "mb",
+          publicKey: null,
+          ssh: "root@mb",
+          relay: null,
+          admittedAt: null,
+          callsMe: null,
+        },
       ])
-      assert.deepStrictEqual(yield* sql`SELECT * FROM guest`, [])
     }).pipe(Effect.provide(memorySqlite)),
   )
 })

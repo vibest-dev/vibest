@@ -1,9 +1,10 @@
-//! The shared content of an open attention item and its answer bar, used by both the page Attention and Overview.
+//! The shared content of an open attention item and its answer bar, used by both the page Attention and a project's
+//! question pane.
 
 use std::borrow::Cow;
 
 use rune::{Cx, El, col, el, row, text};
-use rune_kit::{Button, ControlSize, Kit};
+use rune_kit::{Button, Kit};
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
 use vibest_client::model::asker;
@@ -14,53 +15,53 @@ use vibest_state::attention::attention_target;
 use vibest_state::automations::ago;
 use vibest_state::focus::OpenAsk;
 use vibest_state::model::{HERE_WITHIN, Session, environment_place};
-use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::lines;
 use vibest_ui::parts::pill;
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, CARD_PADDING, COMPOSER_HEIGHT, COMPOSER_PADDING,
-    COMPOSER_ROUNDED, EDGE, INLINE_GAP, INPUT_PADDING, TEXT_SM, TEXT_XS,
+    BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED,
+    INLINE_GAP, INPUT_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{hover, lines};
 
 use super::choice::key_of;
-use super::{ANSWER_FIELD, ATTENTION, TEXT_WIDTH, TEXT_X, asks_form, is_away, why_away};
-use crate::{TILE, form, part, prose_in};
+use super::{ANSWER_FIELD, ATTENTION, TEXT_WIDTH, asks_form, is_away, why_away};
+use crate::{form, part, prose_in};
 
-/// Measures the available Markdown text width and visible pane height for an Attention item or waiting agent, whether
-/// drawn in the Attention detail column or inline inside an Overview card.
-pub(super) fn pane_size(cx: &Cx<App>, id: &str, inline: bool) -> (f32, f32) {
-    if inline {
-        let overview = cx.layout_size("overview");
-        let width = cx
-            .layout_size(&format!("attention-open-body-{id}"))
-            .map(|[w, _]| w - 2.0 * CARD_PADDING)
-            .or_else(|| overview.map(|[w, _]| w - 2.0 * EDGE - 2.0 * CARD_PADDING))
-            .unwrap_or(TEXT_WIDTH);
-        let height = overview.map_or(640.0, |[_, h]| h);
-        (width, height)
-    } else {
-        let [w, h] = cx
-            .layout_size("attention-detail-column")
-            .unwrap_or([TEXT_WIDTH + 2.0 * TEXT_X, 640.0]);
-        ((w - 2.0 * TEXT_X).min(TEXT_WIDTH), h)
-    }
+/// Measures the available Markdown text width and visible height inside the open question pane.
+pub(super) fn pane_size(cx: &Cx<App>, id: &str) -> (f32, f32) {
+    let width = cx
+        .layout_size(&format!("question-words-box-{id}"))
+        .or_else(|| cx.layout_size("question-pane").map(|[w, h]| [w - 2.0 * SPACING_3, h]))
+        .map_or(TEXT_WIDTH, |[w, _]| w.min(TEXT_WIDTH));
+    let height = cx.layout_size("question-pane").map_or(400.0, |[_, h]| h);
+    (width, height)
 }
 
 pub(super) fn answer_key(id: &str) -> String {
     format!("attention-answer-{id}")
 }
 
-/// The shared content of an open attention item, for both the page Attention and an unfolded card in Overview.
+/// The shared content of an open attention item.
 pub(super) struct ItemParts {
-    pub open: Option<El>,
-    pub words: Vec<El>,
+    pub has_form_view: bool,
+    pub words: Option<El>,
+    pub words_cut: bool,
+    pub controls: Vec<El>,
     pub answer: Option<El>,
 }
 
-pub(super) fn item_parts(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, inline: bool, k: &Kit) -> ItemParts {
+#[allow(clippy::too_many_arguments)]
+pub(super) fn item_parts(
+    app: &App,
+    cx: &Cx<App>,
+    ask: &OpenAsk,
+    is_kept: bool,
+    expanded: bool,
+    words_width: f32,
+    k: &Kit,
+) -> ItemParts {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let (info, on) = (ask.ask.info, ask.ask.environment_id);
@@ -72,84 +73,151 @@ pub(super) fn item_parts(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, 
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| {
         let scope = scope_hub(store, on, info.project_id.as_str(), asker);
-        let task = prose_in(
-            app,
-            &format!("attention-task-{id}"),
-            task,
-            scope,
-            pane_size(cx, id, inline),
-            k,
-        );
+        let task = prose_in(app, &format!("attention-task-{id}"), task, scope, pane_size(cx, id), k);
         part("Working on", task, &p)
     });
     let form = is_kept || asks_form(info);
     let (key, project_id) = (key_of(ask), info.project_id.as_str());
-    let form = form.then(|| form::view(app, cx, &key, project_id, is_kept, away.as_deref(), inline, k));
-    let (words, answer, open) = match form.flatten() {
-        Some((words, answer)) => (Some(words), answer, open_session_el(store, ask, inline, k)),
-        None => (None, Some(without_form(app, ask, inline, k)), None),
-    };
-    ItemParts {
-        open,
-        words: [task, words].into_iter().flatten().collect(),
-        answer,
+    let form = form
+        .then(|| {
+            form::view(
+                app,
+                cx,
+                &key,
+                project_id,
+                is_kept,
+                away.as_deref(),
+                expanded,
+                words_width,
+                k,
+            )
+        })
+        .flatten();
+    match form {
+        Some(form) => {
+            let words = match (task, form.words) {
+                (Some(task), Some(words)) => Some(col().w_full().gap(INLINE_GAP).child(task).child(words)),
+                (Some(task), None) => Some(task),
+                (None, words) => words,
+            };
+            ItemParts {
+                has_form_view: true,
+                words,
+                words_cut: form.words_cut,
+                controls: form.controls,
+                answer: form.answer,
+            }
+        }
+        None => ItemParts {
+            has_form_view: false,
+            words: task,
+            words_cut: false,
+            controls: vec![],
+            answer: Some(without_form(app, ask, k)),
+        },
     }
 }
 
-/// The issue number as a quiet link in the metadata line; a click opens its page and hovering shows its title.
-pub(super) fn issue_link(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
-    let (project, at) = (ask.group.key.clone(), IssueRef::of(ask.ask.environment_id, issue));
+/// The issue number as a quiet link in the metadata line; hovering opens a quick-look card and clicking opens the issue.
+pub(super) fn issue_link(
+    ask: &OpenAsk,
+    issue: &IssueInfo,
+    is_active: bool,
+    on_press: impl Fn(&mut App) + 'static,
+    p: &Palette,
+) -> El {
     let number = format!("I-{}", issue.number);
     let title = format!("{number} {}", issue.title);
-    row()
-        .key(format!("attention-issue-{}", ask.ask.info.attention_id.as_str()))
+    let id = ask.ask.info.attention_id.as_str();
+    let mut link = row()
+        .key(format!("attention-issue-{id}"))
         .label(number.as_str())
-        .help(title)
+        .px(SPACING_1)
+        .radius(RADIUS_SM)
         .center_y()
         .hover_group()
         .child(
             text(number)
                 .font(TEXT_XS)
-                .color(p.muted_foreground)
+                .color(if is_active { p.foreground } else { p.muted_foreground })
                 .group_color(p.foreground),
         )
         .focusable(true)
-        .on_press(move |app: &mut App| {
-            if app[&STORE].group().is_none_or(|group| group.key != project) {
-                app[&STORE].open(Page::Project(project.clone()));
-            }
-            app[&STORE].show_issue(&at);
-        })
+        .on_press(on_press);
+    if is_active {
+        link = link.help(title).fill(p.selected);
+    } else {
+        link = hover::trigger(link, format!("issue-look-{id}"), 0.4, 0.3);
+    }
+    link
 }
 
-/// The session that asks, when, on which machine, and optionally its issue number.
+/// The session that asks, when, on which machine, optionally its issue number and (on the page Attention) its project.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn asked_by(
     app: &App,
     asker: Option<&Session>,
+    open_key: Option<String>,
     on: &str,
     at: f64,
     is_named: bool,
     issue: Option<El>,
+    project: Option<&str>,
     k: &Kit,
 ) -> El {
     let p = k.ext::<Palette>();
+    let store = &app[&STORE];
     let fact = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
-    let place = environment_place(&app[&STORE].snapshot().state, on);
+    let place = environment_place(&store.snapshot().state, on);
     let machine = place.label.unwrap_or_else(|| HERE_WITHIN.into());
-    let title = |session: &Session| fact(session.session.title.to_string()).truncate().max_w_full();
+    let who = asker.filter(|_| !is_named).map(|session| {
+        let can_open = open_key.is_some() && can_open_session(store, session);
+        if can_open && let Some(key) = open_key.clone() {
+            let (env, sid) = (session.environment_id().to_owned(), session.id().to_owned());
+            let title = session.session.title.to_string();
+            let accessible = if title.trim().is_empty() {
+                "Open session"
+            } else {
+                title.as_str()
+            };
+            row()
+                .key(key)
+                .label(accessible)
+                .help("Open session")
+                .center_y()
+                .hover_group()
+                .child(
+                    text(title)
+                        .font(TEXT_XS_MEDIUM)
+                        .color(p.foreground)
+                        .truncate()
+                        .max_w_full(),
+                )
+                .focusable(true)
+                .on_press(move |app: &mut App| app[&STORE].open_session(&env, &sid))
+        } else {
+            fact(session.session.title.to_string()).truncate().max_w_full()
+        }
+    });
+    // When the headline already names the agent (e.g. a permission), still offer a quiet Open session link if needed.
+    let fallback_open = open_key
+        .filter(|_| who.is_none())
+        .and_then(|key| asker.and_then(|session| open_link(store, session, key, &p)));
     row()
         .w_full()
         .flex_wrap()
         .gap(INLINE_GAP)
         .center_y()
-        .children(asker.map(|session| tile(row_of(&session.session.harness), TILE, None, k)))
-        .children(asker.filter(|_| !is_named).map(title))
+        .children(asker.map(|session| tile(row_of(&session.session.harness), SIZE_ICON, None, k)))
+        .children(who)
+        .children(fallback_open)
         .child(fact(ago(at as i64, now())))
         .child(fact(format!("on {machine}")))
         .children(issue)
+        .children(project.map(|label| fact(label.to_owned())))
 }
 
-fn target_session<'a>(store: &'a Store, ask: &'a OpenAsk) -> Option<&'a Session> {
+pub(super) fn target_session<'a>(store: &'a Store, ask: &'a OpenAsk) -> Option<&'a Session> {
     if is_away(store, ask) {
         return None;
     }
@@ -160,22 +228,18 @@ fn target_session<'a>(store: &'a Store, ask: &'a OpenAsk) -> Option<&'a Session>
     }
 }
 
+fn can_open_session(store: &Store, session: &Session) -> bool {
+    *store.page() == Page::Attention || store.shown_key() != Some(session.key())
+}
+
 /// Leads to the session that asks, or to the project's own when none does, while its machine can be reached.
 fn to_session(store: &Store, ask: &OpenAsk) -> Option<Button> {
     target_session(store, ask).and_then(|session| open_button(store, session))
 }
 
-fn open_session_el(store: &Store, ask: &OpenAsk, inline: bool, k: &Kit) -> Option<El> {
-    let key = format!("attention-open-{}", ask.ask.info.attention_id.as_str());
-    match inline {
-        false => to_session(store, ask).map(|open| open.build(k).key(key)),
-        true => target_session(store, ask).and_then(|session| open_link(store, session, key, &k.ext::<Palette>())),
-    }
-}
-
 /// None where the conversation of the session already stands beside what is shown, in its project's Overview.
 pub(super) fn open_button(store: &Store, session: &Session) -> Option<Button> {
-    if *store.page() != Page::Attention && store.shown_key() == Some(session.key()) {
+    if !can_open_session(store, session) {
         return None;
     }
     let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
@@ -183,9 +247,9 @@ pub(super) fn open_button(store: &Store, session: &Session) -> Option<Button> {
     Some(pill("Open session", false).on_press(open))
 }
 
-/// Quiet inline link to open the session, placed in the card's metadata line when unfolded in Overview.
+/// Quiet link to open the session in the metadata line.
 pub(super) fn open_link(store: &Store, session: &Session, key: String, p: &Palette) -> Option<El> {
-    if *store.page() != Page::Attention && store.shown_key() == Some(session.key()) {
+    if !can_open_session(store, session) {
         return None;
     }
     let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
@@ -206,8 +270,8 @@ pub(super) fn open_link(store: &Store, session: &Session, key: String, p: &Palet
     )
 }
 
-/// What to do with an item that has no form to answer.
-fn without_form(app: &App, ask: &OpenAsk, inline: bool, k: &Kit) -> El {
+/// What to do with an item that has no form to answer: one line saying why, with "Open session" as the only button.
+fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     let info = ask.ask.info;
     let words = why_away(&app[&STORE], ask).unwrap_or_else(|| match info.session_id {
         Some(_) if info.ui.is_some() => "This form cannot be shown here. Open the session to answer.".into(),
@@ -219,19 +283,11 @@ fn without_form(app: &App, ask: &OpenAsk, inline: bool, k: &Kit) -> El {
         .color(k.ext::<Palette>().muted_foreground)
         .wrap()
         .w_full();
-    let words = match inline {
-        true => words,
-        false => words.px(INPUT_PADDING).py(INPUT_PADDING),
-    };
     let open = to_session(&app[&STORE], ask).map(|open| {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());
-        let open = match inline {
-            true => open,
-            false => open.control_size(ControlSize::Large),
-        };
         open.build(k).key(key)
     });
-    answer_bar(Some(words), open.into_iter().collect(), false, None, inline, k)
+    answer_bar(Some(words), open.into_iter().collect(), false, None, k)
 }
 
 /// The field of an answer, with what is written in it.
@@ -241,18 +297,10 @@ pub(crate) struct Typed<'a> {
     pub words: Cow<'a, str>,
 }
 
-/// The answer bar: floats over the end of the text on the page Attention, or sits flat at the end of an unfolded card in
-/// Overview without nesting a second card when there is no text field.
-pub(crate) fn answer_bar(
-    first: Option<El>,
-    buttons: Vec<El>,
-    is_wrong: bool,
-    typed: Option<Typed>,
-    inline: bool,
-    k: &Kit,
-) -> El {
+/// The answer bar pinned at the bottom of the question pane: its field (when there is one) and its buttons.
+pub(crate) fn answer_bar(first: Option<El>, buttons: Vec<El>, is_wrong: bool, typed: Option<Typed>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    if inline && typed.is_none() {
+    if typed.is_none() {
         let buttons_row = (!buttons.is_empty()).then(|| {
             readable(
                 row()
@@ -303,20 +351,15 @@ pub(crate) fn answer_bar(
         .justify_end()
         .center_y()
         .gap(INLINE_GAP)
+        .pl(COMPOSER_PADDING)
         .py((COMPOSER_HEIGHT - BUTTON_SM_HEIGHT) / 2.0)
         // Words that stand alone where the buttons were are level with the field too.
         .min_h(COMPOSER_HEIGHT)
         .children(buttons.into_iter().map(|button| button.radius(BUTTON_ICON_XS_ROUNDED)))
         .key("buttons");
-    let buttons = if inline { buttons.pl(COMPOSER_PADDING) } else { buttons };
     // Why nothing can be sent stands among them.
     let buttons = readable(buttons);
-    let (border, fill) = match (is_wrong, inline) {
-        (true, _) => (p.destructive_foreground, if inline { p.background } else { p.raised }),
-        (false, true) => (p.input, p.background),
-        (false, false) => (p.border, p.raised),
-    };
-    // The field of the answer is a composer: its text brings the inset on the left.
+    let border = if is_wrong { p.destructive_foreground } else { p.input };
     let answer = row()
         .w_full()
         .flex_wrap()
@@ -326,16 +369,11 @@ pub(crate) fn answer_bar(
         .pr(COMPOSER_PADDING)
         .radius(COMPOSER_ROUNDED)
         .border(BORDER_LINE, border)
-        .fill(fill)
+        .fill(p.background)
         .children(first)
         .child(buttons);
-    let answer = match frame {
+    match frame {
         Some(frame) => answer.key(frame),
         None => answer,
-    };
-    if inline {
-        answer
-    } else {
-        k.elevate(answer, &k.elevation.floating)
     }
 }

@@ -91,6 +91,18 @@ impl Store {
     /// Shows an artifact of an issue in the panel, as a file of its project's folder. The path is the one below the folder
     /// of artifacts.
     pub fn open_artifact(&mut self, at: &IssueRef, path: &str) {
+        if self.group().is_none() {
+            let project = self.groups.iter().find_map(|group| {
+                group
+                    .members
+                    .iter()
+                    .any(|m| m.place.environment_id == at.environment_id && m.project.id() == at.project_id)
+                    .then(|| group.key.clone())
+            });
+            if let Some(project) = project {
+                self.open(super::Page::Project(project));
+            }
+        }
         let member = self.member_at(&at.environment_id, &at.project_id);
         let Some((group, member)) = self.group().zip(member) else {
             return;

@@ -9,6 +9,64 @@ pub struct Dock {
     pub buttons: Vec<Button>,
 }
 
+/// A form separated into the words before its first control, its controls (with any text between them), and the dock at
+/// its end. Small caption lines taken from the end belong to the words.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormParts {
+    pub words: Vec<Drawn>,
+    pub controls: Vec<Drawn>,
+    pub dock: Option<Dock>,
+}
+
+/// Separates a form into its leading words, its controls, and the answer dock at its end.
+pub fn parts(mut form: Drawn) -> FormParts {
+    let mut root = &mut form;
+    while let Drawn::Card { child, .. } = root {
+        root = child;
+    }
+    let Drawn::Stack {
+        row: false, children, ..
+    } = root
+    else {
+        return match contains_control(&form) {
+            true => FormParts {
+                words: vec![],
+                controls: vec![form],
+                dock: None,
+            },
+            false => FormParts {
+                words: vec![form],
+                controls: vec![],
+                dock: None,
+            },
+        };
+    };
+    let (small, dock) = take_dock(children);
+    if let Drawn::Stack { children, .. } = form {
+        let first_control = children.iter().position(contains_control);
+        let (mut words, controls) = match first_control {
+            Some(at) => {
+                let mut rest = children;
+                let controls = rest.split_off(at);
+                (rest, controls)
+            }
+            None => (children, vec![]),
+        };
+        words.extend(small);
+        return FormParts { words, controls, dock };
+    }
+    // Wrapped in a Card: keep the card intact in controls when it holds controls, else in words.
+    let (words, controls) = match contains_control(&form) {
+        true => (small, vec![form]),
+        false => {
+            let mut words = vec![form];
+            words.extend(small);
+            (words, vec![])
+        }
+    };
+    FormParts { words, controls, dock }
+}
+
 /// Takes the answer off the end of a form's root column: the buttons there and the text field right before them. Small
 /// lines among them become the end of the text. A form that does not end with buttons stays whole.
 pub fn split(mut form: Drawn) -> (Drawn, Option<Dock>) {
@@ -22,10 +80,16 @@ pub fn split(mut form: Drawn) -> (Drawn, Option<Dock>) {
     else {
         return (form, None);
     };
+    let (small, dock) = take_dock(children);
+    children.extend(small);
+    (form, dock)
+}
+
+fn take_dock(children: &mut Vec<Drawn>) -> (Vec<Drawn>, Option<Dock>) {
     let is_text = |part: &Drawn| !is_small(part) && !has_only_buttons(part);
     let end = children.iter().rposition(is_text).map_or(0, |last| last + 1);
     if !children[end..].iter().any(has_only_buttons) {
-        return (form, None);
+        return (vec![], None);
     }
     let (small, answers): (Vec<Drawn>, Vec<Drawn>) = children.split_off(end).into_iter().partition(is_small);
     let field = match children.pop_if(|last| matches!(last, Drawn::Field(_))) {
@@ -36,9 +100,17 @@ pub fn split(mut form: Drawn) -> (Drawn, Option<Dock>) {
     if children.last() == Some(&Drawn::Divider) {
         children.pop();
     }
-    children.extend(small);
     let buttons = answers.into_iter().flat_map(buttons_of).collect();
-    (form, Some(Dock { field, buttons }))
+    (small, Some(Dock { field, buttons }))
+}
+
+fn contains_control(part: &Drawn) -> bool {
+    match part {
+        Drawn::Button(_) | Drawn::Field(_) | Drawn::Check { .. } | Drawn::Choice { .. } => true,
+        Drawn::Card { child, .. } => contains_control(child),
+        Drawn::Stack { children, .. } => children.iter().any(contains_control),
+        Drawn::Divider | Drawn::Text { .. } => false,
+    }
 }
 
 fn is_small(part: &Drawn) -> bool {
@@ -209,6 +281,83 @@ mod tests {
                 )
             });
             assert_eq!(dock.as_deref(), *answer, "{parts}");
+        }
+    }
+
+    #[test]
+    fn parts_separates_leading_words_and_controls_for_every_shape() {
+        let expected: &[(&str, &str, &str, Option<&str>)] = &[
+            (
+                "text check field row( *yes change ask ) small",
+                "text small",
+                "check",
+                Some("field yes change ask"),
+            ),
+            (
+                "text text field column( *yes ask change ) small",
+                "text text small",
+                "",
+                Some("field yes ask change"),
+            ),
+            (
+                "text choice choice field column( *yes change no ) small",
+                "text small",
+                "choice choice",
+                Some("field yes change no"),
+            ),
+            ("text field row( *yes no ask )", "text", "", Some("field yes no ask")),
+            (
+                "text choice line text choice line field *yes",
+                "text",
+                "choice line text choice",
+                Some("field yes"),
+            ),
+            (
+                "text row( *do part no ) line field mine",
+                "text",
+                "row( do part no )",
+                Some("field mine"),
+            ),
+            (
+                "text choice check row( *do wait ) line field mine",
+                "text",
+                "choice check row( do wait )",
+                Some("field mine"),
+            ),
+            ("text row( *yes no ) small", "text small", "", Some("yes no")),
+            ("text row( *yes no ) field", "text", "row( yes no ) field", None),
+            (
+                "text column( *yes no ) field small",
+                "text",
+                "column( yes no ) field small",
+                None,
+            ),
+            (
+                "text column( *yes no ) field line small",
+                "text",
+                "column( yes no ) field line small",
+                None,
+            ),
+            (
+                "text row( *yes no ) line field mine line text",
+                "text",
+                "row( yes no ) line field mine line text",
+                None,
+            ),
+        ];
+        for (input, words, controls, answer) in expected {
+            let split = parts(form(input));
+            assert_eq!(names(&split.words), *words, "words of {input}");
+            assert_eq!(names(&split.controls), *controls, "controls of {input}");
+            let dock = split.dock.map(|dock| {
+                let field = dock.field.into_iter().map(Drawn::Field);
+                names(
+                    &field
+                        .chain(dock.buttons.into_iter().map(Drawn::Button))
+                        .collect::<Vec<_>>(),
+                )
+            });
+            assert_eq!(dock.as_deref(), *answer, "dock of {input}");
         }
     }
 }

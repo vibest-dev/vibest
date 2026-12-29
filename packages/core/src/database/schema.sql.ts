@@ -237,16 +237,14 @@ export const PROJECTION_SCHEMA = [
   `CREATE UNIQUE INDEX inbox_transfer ON inbox (source_environment_id, transfer_id) WHERE transfer_id IS NOT NULL`,
   `CREATE TABLE environment (
     environment_id TEXT PRIMARY KEY CHECK (${uuid("environment_id")}),
-    name         TEXT NOT NULL,
-    target       TEXT NOT NULL,
-    connected_at INTEGER NOT NULL,
-    created_at   INTEGER NOT NULL
-  , public_key TEXT) STRICT`,
-  `CREATE TABLE guest (
-    environment_id TEXT PRIMARY KEY,
-    public_key     TEXT NOT NULL UNIQUE,
     name           TEXT NOT NULL,
-    created_at     INTEGER NOT NULL
+    public_key     TEXT UNIQUE,
+    ssh            TEXT,
+    relay          TEXT,
+    admitted_at    INTEGER,
+    calls_me       TEXT,
+    CHECK (ssh IS NULL OR relay IS NULL),
+    CHECK (public_key IS NOT NULL OR (relay IS NULL AND admitted_at IS NULL))
   ) STRICT`,
   `CREATE TABLE device (
     id         TEXT PRIMARY KEY,
@@ -254,12 +252,6 @@ export const PROJECTION_SCHEMA = [
     name       TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     used_at    INTEGER NOT NULL
-  ) STRICT`,
-  `CREATE TABLE remote (
-    id           TEXT PRIMARY KEY CHECK (${uuid("id")}),
-    name         TEXT NOT NULL,
-    connected_at INTEGER NOT NULL,
-    calls_me     TEXT NOT NULL DEFAULT ''
   ) STRICT`,
   `CREATE TABLE outbox (
     id           TEXT PRIMARY KEY CHECK (length(id) = 36),
@@ -430,9 +422,7 @@ export const PROJECTION_TABLES = {
   execution: "session_id, id",
   inbox: "recipient_session_id, id",
   environment: "environment_id",
-  guest: "environment_id",
   device: "id",
-  remote: "id",
   outbox: "id",
   issue: "id",
   attention: "id",

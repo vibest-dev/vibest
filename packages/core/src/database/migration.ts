@@ -10,6 +10,7 @@ import { guestMigration } from "./migration/20261222000000-guest.ts"
 import { sessionNeedsLookMigration } from "./migration/20261223000000-session-needs-look.ts"
 import { workflowMigration } from "./migration/20261225000000-workflow.ts"
 import { deviceMigration } from "./migration/20261227000000-device.ts"
+import { environmentOneRowMigration } from "./migration/20261229000000-environment-one-row.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
@@ -35,6 +36,7 @@ export const migrations: ReadonlyArray<Migration> = [
   sessionNeedsLookMigration,
   workflowMigration,
   deviceMigration,
+  environmentOneRowMigration,
 ]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
