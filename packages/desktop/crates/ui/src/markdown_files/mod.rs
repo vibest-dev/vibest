@@ -690,7 +690,9 @@ mod tests {
         // visible "deck" matches, and unloaded badge.svg alt text matches.
         let mut before_edits = Vec::new();
         push_missing_edits(&mut before_edits, &refs[1]);
-        let before_md = Markdown::new(doc).input_transform(edits_transform(doc.len(), before_edits));
+        let before_md = Markdown::new(doc)
+            .dialect(prose::markdown_dialect())
+            .input_transform(edits_transform(doc.len(), before_edits));
         let before_search = DocumentSearch::from_markdown(&before_md, drawn_block.clone());
         let before_hits = before_search.find(doc, "deck");
         let before_texts: Vec<String> = before_hits
@@ -707,7 +709,9 @@ mod tests {
             refs[2].range.clone(),
             table_token(0).unwrap_or_default(),
         ));
-        let after_md = Markdown::new(doc).input_transform(edits_transform(doc.len(), after_edits));
+        let after_md = Markdown::new(doc)
+            .dialect(prose::markdown_dialect())
+            .input_transform(edits_transform(doc.len(), after_edits));
         let after_search = DocumentSearch::from_markdown(&after_md, drawn_block);
         let after_hits = after_search.find(doc, "deck");
         let after_texts: Vec<String> = after_hits
