@@ -627,7 +627,6 @@ export const addProjectView = (t: Theme, ui: AddProjectViewUi, body: BuiltBody):
     .id("add-project-dialog")
     .size_full()
     .py(DIALOG_PAD)
-    .bg(t.popover)
     .text_color(t.foreground)
     .on_key_down((event, cx) => ui.onKeyDown(event, cx))
     .child(header(t, ui))

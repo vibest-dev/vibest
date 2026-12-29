@@ -12,7 +12,7 @@ use crate::file_links::{decoded, meanings};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::FileProject;
 
-pub use parse::{DocumentIndex, find_text_paths, index};
+pub use parse::{DocumentIndex, closed_fences, find_text_paths, index};
 
 /// Which machine a Markdown scope resolves files on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]

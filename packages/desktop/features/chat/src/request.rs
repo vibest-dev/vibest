@@ -145,14 +145,12 @@ pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> (bool, Option<String>
     if let Some(card) = cards.open.get_mut(pane) {
         card.many = many;
     }
-    if let Some(draft) = app[&DRAFTS].by_pane.get_mut(pane) {
-        if let Some(said) = said {
-            draft.answered(&said);
-        }
-        // What is written on the page Attention is never a message.
-        if is_new && !is_attention {
-            draft.asked();
-        }
+    if let Some(said) = said {
+        field::answered(app, pane, &said);
+    }
+    // What is written on the page Attention is never a message.
+    if is_new && !is_attention {
+        field::asked(app, pane);
     }
     (true, lost)
 }
@@ -422,7 +420,7 @@ fn show_words(app: &mut App, pane: &Field) {
     let card = app[&CARDS].open.get_mut(pane);
     if let Some((_, own)) = card.and_then(|card| card.taken.get_mut(card.at)) {
         let own = std::mem::take(own);
-        app[&DRAFTS].of(pane).write(own);
+        field::write(app, pane, own);
     }
 }
 

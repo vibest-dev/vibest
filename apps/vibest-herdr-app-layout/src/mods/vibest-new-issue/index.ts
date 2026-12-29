@@ -69,7 +69,6 @@ export default class NewIssue extends View {
       .size_full()
       .p(DIALOG_PAD)
       .gap(16)
-      .bg(t.background)
       .text_color(t.foreground)
       .child(div().font_semibold().text_size(TITLE).child("New issue"))
       .child(

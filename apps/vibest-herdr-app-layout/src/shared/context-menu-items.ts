@@ -288,12 +288,13 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
 
     const more = sessionMoreItems(soleSession.environmentId, soleSession.sessionId, soleSession.running)
 
-    const sessionEnds: ContextMenuItem[] = [
+    const ends: ContextMenuItem[] = [
       archiveSessionItem(soleSession.environmentId, soleSession.sessionId, true),
       ...(soleSession.closable ? [closeSessionItem(group.key, soleSession.key)] : []),
+      archiveProject,
     ]
 
-    return joinGroups([sessionChanges, more, sessionEnds, [colorItem, ...location], [archiveProject]])
+    return joinGroups([sessionChanges, more, [colorItem, ...location], ends])
   }
 
   const start: ContextMenuItem[] = [

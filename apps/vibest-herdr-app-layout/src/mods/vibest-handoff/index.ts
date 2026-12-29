@@ -234,7 +234,6 @@ export default class Handoff extends View {
       .size_full()
       .p(DIALOG_PAD)
       .gap(16)
-      .bg(t.background)
       .text_size(BODY)
       .text_color(t.foreground)
       .child(div().text_size(TITLE).font_semibold().child(title))
