@@ -1,30 +1,70 @@
-//! What Markdown documents, notes and replies name on disk: pictures (including inside tables), inline-code file paths,
-//! and headings that `#anchor` links jump to.
+//! What Markdown documents, notes and replies name on disk: pictures (including inside tables), file paths (in backticks
+//! and plain text), and headings that `#anchor` links jump to.
 
-mod links;
-mod scan;
+mod parse;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use crate::file_links::{decoded, meanings};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::FileProject;
 
-pub use links::{favicon_host, find_text_paths, scan_favicon_hosts, scan_text_paths};
-use scan::{LineInfo, classify_lines, is_block_interrupt, is_setext_underline, parse_atx_heading, strip_inline_marks};
-pub use scan::{scan_code_paths, scan_images};
+pub use parse::{DocumentIndex, find_text_paths, heading_anchors, index, scan_images};
+
+/// Which machine a Markdown scope resolves files on.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Machine {
+    /// This computer.
+    Local,
+    /// A reachable remote hc machine by name.
+    Remote(String),
+    /// The target machine cannot be reached (or is unknown); refuse all file probes and reads.
+    #[default]
+    Unavailable,
+}
+
+impl Machine {
+    /// Maps a reachable hc machine label (`None` for local, `Some(name)` for remote) to [`Machine`].
+    pub fn from_hc(on: Option<String>) -> Self {
+        match on {
+            Some(name) => Self::Remote(name),
+            None => Self::Local,
+        }
+    }
+
+    /// Owned `Option<String>` for `PanelFile.on` or `Command.on`, or `None` when unavailable.
+    pub fn panel_on(&self) -> Option<Option<String>> {
+        match self {
+            Self::Local => Some(None),
+            Self::Remote(name) => Some(Some(name.clone())),
+            Self::Unavailable => None,
+        }
+    }
+}
+
+/// Result of looking up a local picture named in Markdown.
+#[derive(Clone, Debug)]
+pub enum ImageFile {
+    /// A file read or project-folder lookup is still in flight.
+    Loading,
+    /// Not found on disk, outside allowed roots, unreachable, or not an image.
+    Missing,
+    /// Image bytes and verified confined disk path, with a monotonic cache id for UI decode caching.
+    Ready { id: u64, path: String, bytes: Arc<[u8]> },
+}
 
 /// Where a Markdown text's relative paths, pictures and links resolve.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Scope {
-    /// The hc machine; None for this computer.
-    pub on: Option<String>,
+    /// Target machine; defaults to [`Machine::Unavailable`] so unreachable remotes never fall back locally.
+    pub machine: Machine,
     /// The folder relative paths start from (the open document's folder, or the session's / project's).
     pub base: Option<String>,
-    /// Allowed root folders for pictures and fallback roots for relative links.
+    /// Allowed root folders for pictures, path checks, and clicked links.
     pub roots: Vec<String>,
     /// Attached to opened files that lie inside this Vibest project folder.
     pub project: Option<FileProject>,
@@ -42,7 +82,7 @@ pub struct Scope {
 
 impl Hash for Scope {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.on.hash(state);
+        self.machine.hash(state);
         self.base.hash(state);
         self.roots.hash(state);
         self.project.as_ref().map(|p| (&p.directory, &p.label)).hash(state);
@@ -112,8 +152,9 @@ pub fn is_external_url(href: &str) -> bool {
     has_url_scheme(href) && !href.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:"))
 }
 
-/// Resolves a local picture `address` against `base` and `roots`, returning candidate paths inside `roots` in order.
-/// Web addresses and paths escaping all `roots` yield an empty list.
+/// Shared confinement resolver for all Markdown paths (pictures, backtick/plain paths, and clicked links): resolves
+/// `address` against `base` and `roots`, keeping only normalized paths strictly inside `roots`. Rejects external URLs,
+/// home/env shortcuts (`~/`, `$HOME/`, `$PWD/`), and escaping paths.
 pub fn resolve_in(base: Option<&str>, roots: &[&str], address: &str) -> Vec<String> {
     let address = address.trim();
     if address.is_empty() || is_external_url(address) || roots.is_empty() {
@@ -121,7 +162,12 @@ pub fn resolve_in(base: Option<&str>, roots: &[&str], address: &str) -> Vec<Stri
     }
     let raw = strip_file_scheme(address);
     let path = decoded(raw);
-    if path.is_empty() {
+    if path.is_empty()
+        || path == "~"
+        || path.starts_with("~/")
+        || path.starts_with("$HOME/")
+        || path.starts_with("$PWD/")
+    {
         return vec![];
     }
     let mut out = Vec::new();
@@ -144,39 +190,37 @@ pub fn resolve_in(base: Option<&str>, roots: &[&str], address: &str) -> Vec<Stri
     out
 }
 
-/// Resolves a backtick file-path candidate against `base` and `roots`, stripping line suffixes (`:12`, `#L5-L12`).
-pub fn resolve_code_path(base: Option<&str>, roots: &[&str], code: &str) -> Vec<String> {
-    let code = code.trim();
-    if code.is_empty() || is_external_url(code) {
+/// Shared Markdown link and file-path resolver: strips optional line marks (`:12`, `:12:5`, `#L5-L12`), then confines
+/// every candidate through [`resolve_in`].
+pub fn resolve_file_candidates(
+    base: Option<&str>,
+    roots: &[&str],
+    link: &str,
+) -> Vec<(String, Option<RangeInclusive<usize>>)> {
+    let link = link.trim();
+    if link.is_empty() || is_external_url(link) || roots.is_empty() {
         return vec![];
     }
-    let mut out = Vec::new();
-    // Try the path without line numbers first, then verbatim in case a filename ends in `:12`.
-    let mut candidates = meanings(code);
+    let mut candidates = meanings(link);
+    // Try line-stripped path first, then verbatim in case a filename literally ends with `:12`.
     candidates.reverse();
+    let mut out: Vec<(String, Option<RangeInclusive<usize>>)> = Vec::new();
     for meaning in candidates {
-        let raw = meaning.path;
-        if raw.is_empty() {
-            continue;
-        }
-        if raw.starts_with("~/") || raw == "~" {
-            push_unique(&mut out, raw);
-            continue;
-        }
-        if Path::new(&raw).is_absolute() {
-            let norm = normalize_path(Path::new(&raw));
-            push_unique(&mut out, norm.to_string_lossy().into_owned());
-            continue;
-        }
-        for dir in base.into_iter().chain(roots.iter().copied()) {
-            if dir.is_empty() {
-                continue;
+        for resolved in resolve_in(base, roots, &meaning.path) {
+            if !out.iter().any(|(existing, _)| existing == &resolved) {
+                out.push((resolved, meaning.lines.clone()));
             }
-            let norm = normalize_path(&Path::new(dir).join(&raw));
-            push_unique(&mut out, norm.to_string_lossy().into_owned());
         }
     }
     out
+}
+
+/// Confined candidate paths for a backtick or plain-text file path, delegating to [`resolve_file_candidates`].
+pub fn resolve_code_path(base: Option<&str>, roots: &[&str], code: &str) -> Vec<String> {
+    resolve_file_candidates(base, roots, code)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect()
 }
 
 /// Whether a local file link targets the currently open document with a `#heading` anchor (not `#L5`).
@@ -207,7 +251,7 @@ pub fn is_line_anchor(fragment: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
 }
 
-/// A GitHub-style heading anchor slug: lowercase, spaces to `-`, punctuation dropped.
+/// A GitHub-style heading anchor slug: lowercase, spaces to `-`, punctuation dropped, underscores kept.
 pub fn heading_slug(text: &str) -> String {
     text.trim()
         .chars()
@@ -220,68 +264,7 @@ pub fn heading_slug(text: &str) -> String {
         .collect()
 }
 
-/// Top-level headings as `(line_start_byte_offset, disambiguated_slug)` pairs for `Markdown::block_keys`.
-pub fn heading_anchors(words: &str) -> Vec<(usize, String)> {
-    let lines = classify_lines(words);
-    let mut slugger = Slugger::default();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < lines.len() {
-        let line = &lines[i];
-        if line.is_code || line.in_table || line.quote_depth > 0 || line.in_list {
-            i += 1;
-            continue;
-        }
-        let body = &words[line.start..line.content_end];
-        if let Some(raw) = parse_atx_heading(body) {
-            let slug = slugger.next(&strip_inline_marks(raw));
-            if !slug.is_empty() {
-                out.push((line.start, slug));
-            }
-            i += 1;
-            continue;
-        }
-        if let Some((next_i, text)) = setext_heading(words, &lines, i) {
-            let slug = slugger.next(&strip_inline_marks(&text));
-            if !slug.is_empty() {
-                out.push((line.start, slug));
-            }
-            i = next_i;
-            continue;
-        }
-        i += 1;
-    }
-    out
-}
-
-fn setext_heading(words: &str, lines: &[LineInfo], start: usize) -> Option<(usize, String)> {
-    let body = &words[lines[start].start..lines[start].content_end];
-    if body.trim().is_empty() || is_block_interrupt(body) {
-        return None;
-    }
-    for (j, next) in lines.iter().enumerate().skip(start + 1) {
-        if next.is_code || next.in_table || next.quote_depth > 0 || next.in_list {
-            return None;
-        }
-        let next_body = &words[next.start..next.content_end];
-        if is_setext_underline(next_body) {
-            let mut text = String::new();
-            for para in &lines[start..j] {
-                if !text.is_empty() {
-                    text.push(' ');
-                }
-                text.push_str(words[para.start..para.content_end].trim());
-            }
-            return Some((j + 1, text));
-        }
-        if next_body.trim().is_empty() || is_block_interrupt(next_body) {
-            return None;
-        }
-    }
-    None
-}
-
-/// From OpenCode, packages/desktop/features/files/src/code_paths/syntax.rs: whether inline code reads as a file path.
+/// From OpenCode, packages/desktop/features/files/src/code_paths/syntax.rs: whether a token reads as a file path.
 pub fn reads_as_path(text: &str) -> bool {
     const NAMES: &[&str] = &[
         "CHANGELOG",
@@ -399,71 +382,61 @@ const COMMON_BARE_EXTENSIONS: &[&str] = &[
     "jpg",
     "js",
     "json",
-    "json5",
     "jsonc",
     "jsonl",
     "jsx",
+    "key",
     "kt",
     "kts",
     "less",
     "lock",
-    "lockb",
+    "log",
     "lua",
-    "m4a",
+    "m",
+    "mak",
     "markdown",
     "md",
     "mdx",
-    "metal",
     "mjs",
     "mk",
-    "mkv",
-    "ml",
-    "mli",
-    "mod",
+    "mm",
     "mov",
     "mp3",
     "mp4",
     "mts",
-    "ndjson",
     "nim",
     "nix",
-    "npmrc",
-    "nvmrc",
     "ogg",
     "otf",
-    "p12",
     "patch",
     "pdf",
     "pem",
-    "pfx",
     "php",
     "pl",
-    "plist",
-    "pm",
     "png",
+    "po",
+    "pot",
     "prettierrc",
     "prisma",
+    "properties",
     "proto",
     "ps1",
-    "psm1",
-    "pub",
     "py",
     "pyi",
     "r",
     "rb",
+    "rkt",
     "rs",
     "rst",
     "sass",
     "scala",
+    "scm",
     "scss",
-    "sed",
     "sh",
     "sln",
     "sol",
     "sql",
     "sqlite",
-    "sqlite3",
-    "sum",
     "svelte",
     "svg",
     "swift",
@@ -471,7 +444,7 @@ const COMMON_BARE_EXTENSIONS: &[&str] = &[
     "tex",
     "tf",
     "tfvars",
-    "tgz",
+    "tif",
     "tiff",
     "toml",
     "ts",
@@ -480,10 +453,8 @@ const COMMON_BARE_EXTENSIONS: &[&str] = &[
     "ttf",
     "txt",
     "v",
-    "vbproj",
     "vue",
     "wasm",
-    "wat",
     "wav",
     "webm",
     "webp",
@@ -497,47 +468,36 @@ const COMMON_BARE_EXTENSIONS: &[&str] = &[
     "zig",
     "zip",
     "zsh",
-    "zst",
 ];
 
 fn bare_file_name(path: &str) -> bool {
-    if path.contains("..") {
-        return false;
-    }
     if let Some(rest) = path.strip_prefix('.') {
-        return rest.chars().any(|c| c.is_ascii_alphabetic());
+        return !rest.is_empty()
+            && !rest.starts_with('.')
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
     }
     let Some((stem, ext)) = path.rsplit_once('.') else {
         return false;
     };
-    !stem.is_empty() && is_common_extension(ext)
-}
-
-fn is_common_extension(ext: &str) -> bool {
-    let mut lower = [0u8; 16];
-    if ext.is_empty() || ext.len() > lower.len() {
+    if stem.is_empty() || ext.is_empty() || ext.len() > 16 || !ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return false;
     }
-    for (dst, src) in lower.iter_mut().zip(ext.bytes()) {
-        *dst = src.to_ascii_lowercase();
-    }
     COMMON_BARE_EXTENSIONS
-        .binary_search_by(|candidate| candidate.as_bytes().cmp(&lower[..ext.len()]))
+        .binary_search(&ext.to_ascii_lowercase().as_str())
         .is_ok()
 }
 
 fn strip_file_scheme(address: &str) -> &str {
-    let Some(rest) = address
-        .get(..5)
-        .filter(|s| s.eq_ignore_ascii_case("file:"))
-        .map(|_| &address[5..])
-    else {
-        return address;
-    };
-    match rest.strip_prefix("//") {
-        Some(rest) => rest.strip_prefix("localhost").unwrap_or(rest),
-        None => rest,
+    if address.get(..5).is_some_and(|head| head.eq_ignore_ascii_case("file:")) {
+        let rest = &address[5..];
+        if let Some(after) = rest.strip_prefix("//") {
+            return &after[after.find('/').unwrap_or(after.len())..];
+        }
+        return rest;
     }
+    address
 }
 
 fn normalize_path(path: &Path) -> PathBuf {
@@ -546,7 +506,9 @@ fn normalize_path(path: &Path) -> PathBuf {
         match part {
             Component::CurDir => {}
             Component::ParentDir => {
-                out.pop();
+                if !matches!(out.components().next_back(), Some(Component::RootDir) | None) {
+                    out.pop();
+                }
             }
             part => out.push(part),
         }
@@ -554,47 +516,39 @@ fn normalize_path(path: &Path) -> PathBuf {
     out
 }
 
-fn is_inside_root(file: &Path, root: &str) -> bool {
-    if root.is_empty() {
-        return false;
-    }
+fn is_inside_root(candidate: &Path, root: &str) -> bool {
     let root = normalize_path(Path::new(root));
-    file.starts_with(&root) && file != root
+    !root.as_os_str().is_empty() && candidate.starts_with(&root) && candidate != root
 }
 
-fn is_inside_any(file: &Path, roots: &[&str]) -> bool {
-    roots.iter().any(|root| is_inside_root(file, root))
+fn is_inside_any(candidate: &Path, roots: &[&str]) -> bool {
+    roots.iter().any(|root| is_inside_root(candidate, root))
 }
 
-fn push_unique(out: &mut Vec<String>, item: String) {
-    if !out.contains(&item) {
-        out.push(item);
+fn push_unique(out: &mut Vec<String>, value: String) {
+    if !out.contains(&value) {
+        out.push(value);
     }
 }
 
 #[derive(Default)]
-struct Slugger {
-    used: HashSet<String>,
-    counts: HashMap<String, usize>,
+pub(super) struct Slugger {
+    seen: HashMap<String, usize>,
 }
 
 impl Slugger {
-    fn next(&mut self, raw: &str) -> String {
-        let base = heading_slug(raw);
+    pub(super) fn next(&mut self, text: &str) -> String {
+        let base = heading_slug(text);
         if base.is_empty() {
             return base;
         }
-        let count = self.counts.entry(base.clone()).or_insert(0);
-        let mut candidate = if *count == 0 {
-            base.clone()
+        let count = self.seen.entry(base.clone()).or_insert(0);
+        let slug = if *count == 0 {
+            base
         } else {
-            format!("{base}-{count}")
+            format!("{base}-{}", *count)
         };
         *count += 1;
-        while !self.used.insert(candidate.clone()) {
-            candidate = format!("{base}-{}", *count);
-            *count += 1;
-        }
-        candidate
+        slug
     }
 }

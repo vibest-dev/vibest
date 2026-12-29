@@ -1,33 +1,23 @@
 //! From apps/vibest-desktop/crates/app/src/ui/panel/files/link.rs at 90756ef52; changed: a method of the store, and the
 //! files of a conversation.
 //!
-//! A path in the text of a terminal leads to its file, on the machine of the terminal.
+//! A path in the text of a terminal leads to its file, on the machine of the terminal. Markdown links resolve through
+//! the shared confined resolver and check their real target against the allowed roots before probing or reading.
 
-use std::ops::RangeInclusive;
 use std::path::Path;
 
 use vibest_api::Target;
 use vibest_state::file_links::meanings;
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::panel_tabs::{FileMark, FileProject, PanelFile};
+use vibest_state::markdown_files::{Scope, resolve_file_candidates};
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 
 use super::chat_live::files_of;
 use super::{Event, Page, Store};
 use crate::exec::{Command, Output};
 use crate::preview::is_image;
+use crate::prose_files::{FIND_CONFINED, apply_folder};
 use crate::work::blocking;
-
-/// Where a Markdown link or backtick file path resolves when opened.
-#[derive(Clone, Debug, Default)]
-pub struct LinkPlace {
-    pub on: Option<String>,
-    pub base: Option<String>,
-    pub extra_roots: Vec<String>,
-    pub project: Option<FileProject>,
-    pub project_key: Option<ProjectKey>,
-    pub vibest_project: Option<(String, String, String)>,
-    pub prefer_project_base: bool,
-}
 
 const PROBLEM: &str = "Cannot open this link";
 /// Opens a file or a folder of this computer in its own program.
@@ -95,7 +85,7 @@ impl Store {
             put.map_err(|error| error.to_string())
         };
         let open = move |store: &mut Self, path: Result<String, String>| match path {
-            Ok(path) => store.open_found_in(LinkPlace::default(), path, true),
+            Ok(path) => store.open_found(None, None, path, true),
             Err(why) => store.fail(problem, why),
         };
         self.after(path, open).detach();
@@ -115,95 +105,18 @@ impl Store {
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its
     /// machine. What the page cannot show opens in its own program.
     pub fn open_link(&self, on: Option<String>, folder: Option<String>, link: String) {
-        self.open_found_in(
-            LinkPlace {
-                on,
-                base: folder,
-                ..LinkPlace::default()
-            },
-            link,
-            false,
-        );
+        self.open_found(on, folder, link, false);
     }
 
-    /// Opens a Markdown link or backtick file path in the Files page, checking `place.base` first and then
-    /// `place.extra_roots`.
-    pub fn open_link_in(&self, place: LinkPlace, link: String) {
-        self.open_found_in(place, link, false);
-    }
-
-    fn open_found_in(&self, place: LinkPlace, link: String, is_attachment: bool) {
-        let LinkPlace {
-            on,
-            mut base,
-            mut extra_roots,
-            mut project,
-            project_key,
-            vibest_project,
-            prefer_project_base,
-        } = place;
-        let client = self.client.clone();
-        let exec = self.exec.clone();
-        let link_for_find = link.clone();
-        let found = async move {
-            if let Some((environment_id, project_id, label)) = vibest_project
-                && (prefer_project_base || base.is_none())
-                && let Ok(folder) = client
-                    .project_current(&Target::project(&environment_id, &project_id))
-                    .await
-                && !folder.directory.is_empty()
-            {
-                base = Some(folder.directory.clone());
-                if !extra_roots.iter().any(|root| root == &folder.directory) {
-                    extra_roots.push(folder.directory.clone());
-                }
-                if project.is_none() {
-                    project = Some(FileProject {
-                        directory: folder.directory,
-                        label,
-                    });
-                }
-            }
-            let parsed = meanings(&link_for_find);
-            let mut candidates: Vec<(String, Option<RangeInclusive<usize>>)> = parsed
-                .iter()
-                .map(|meaning| (meaning.path.clone(), meaning.lines.clone()))
-                .collect();
-            for root in &extra_roots {
-                if root.is_empty() || Some(root.as_str()) == base.as_deref() {
-                    continue;
-                }
-                let root = root.trim_end_matches('/');
-                for meaning in &parsed {
-                    let raw = meaning.path.as_str();
-                    if raw.is_empty()
-                        || Path::new(raw).is_absolute()
-                        || raw.starts_with("~/")
-                        || raw.starts_with("$HOME/")
-                        || raw.starts_with("$PWD/")
-                    {
-                        continue;
-                    }
-                    let joined = format!("{root}/{raw}");
-                    if !candidates.iter().any(|(existing, _)| existing == &joined) {
-                        candidates.push((joined, meaning.lines.clone()));
-                    }
-                }
-            }
-            let command = {
-                let paths = candidates.iter().map(|(path, _)| path.as_str());
-                let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
-                Command::new(on.as_deref(), base.as_deref(), &argv)
-            };
-            let output = exec.run(command).await;
-            (output, candidates, project)
+    fn open_found(&self, on: Option<String>, folder: Option<String>, link: String, is_attachment: bool) {
+        let candidates = meanings(&link);
+        let command = {
+            let paths = candidates.iter().map(|meaning| meaning.path.as_str());
+            let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
+            Command::new(on.as_deref(), folder.as_deref(), &argv)
         };
-        let open = move |store: &mut Self,
-                         (found, candidates, project): (
-            Result<Output, String>,
-            Vec<(String, Option<RangeInclusive<usize>>)>,
-            Option<FileProject>,
-        )| {
+        let found = self.exec.run(command);
+        let open = move |store: &mut Self, found: Result<Output, String>| {
             let text = match found {
                 Ok(output) => output.text(),
                 Err(why) => return store.fail(PROBLEM, why),
@@ -224,13 +137,86 @@ impl Store {
             let lines = number
                 .checked_sub(1)
                 .and_then(|idx| candidates.get(idx))
+                .and_then(|meaning| meaning.lines.clone());
+            let file = PanelFile {
+                path: path.into(),
+                on,
+                is_attachment,
+                ..PanelFile::default()
+            };
+            store.open_file(file, lines.map(FileMark::Lines));
+            store.events.push(Event::LinkOpened);
+        };
+        self.after(found, open).detach();
+    }
+
+    /// Opens a Markdown link or file path strictly confined to `scope`'s allowed roots on `scope.machine`.
+    pub fn open_markdown_link(&mut self, scope: Scope, link: String) {
+        let Some(on) = scope.machine.panel_on() else {
+            self.fail(PROBLEM, "This machine cannot be reached");
+            return;
+        };
+        let client = self.client.clone();
+        let exec = self.exec.clone();
+        let link_for_find = link.clone();
+        let found = async move {
+            let effective = if let Some((environment_id, project_id, label)) = &scope.vibest_project {
+                let dir = client
+                    .project_current(&Target::project(environment_id, project_id))
+                    .await
+                    .ok()
+                    .map(|folder| folder.directory);
+                apply_folder(&scope, dir.as_deref(), label)
+            } else {
+                scope
+            };
+            let (candidates, command) = {
+                let roots = effective.root_refs();
+                let candidates = resolve_file_candidates(effective.base.as_deref(), &roots, &link_for_find);
+                let command = (!roots.is_empty() && !candidates.is_empty()).then(|| {
+                    let argv: Vec<&str> = ["sh", "-c", FIND_CONFINED, "markdown-link"]
+                        .into_iter()
+                        .chain(roots.iter().copied())
+                        .chain(std::iter::once("--"))
+                        .chain(candidates.iter().map(|(path, _)| path.as_str()))
+                        .collect();
+                    Command::new(on.as_deref(), None, &argv)
+                });
+                (candidates, command)
+            };
+            let output = match command {
+                Some(command) => Some(exec.run(command).await),
+                None => None,
+            };
+            (output, candidates, effective)
+        };
+        let open = move |store: &mut Self, (found, candidates, effective): (_, _, Scope)| {
+            let output = match found {
+                Some(Ok(output)) => output,
+                Some(Err(why)) => return store.fail(PROBLEM, why),
+                None => return store.fail(PROBLEM, format!("Cannot open {link}")),
+            };
+            let text = output.text();
+            let mut fields = text.splitn(3, '\0');
+            let number: Option<usize> = fields.next().and_then(|number| number.parse().ok());
+            let (Some(number), Some(kind), Some(path)) = (number, fields.next(), fields.next()) else {
+                return store.fail(PROBLEM, format!("There is no {link}"));
+            };
+            let on = effective.machine.panel_on().flatten();
+            match (kind, &on) {
+                ("folder", Some(machine)) => {
+                    return store.fail(PROBLEM, format!("{path} is a folder on {machine}"));
+                }
+                ("folder", None) => return store.open_outside(path),
+                ("binary", None) if !is_image(path) => return store.open_outside(path),
+                _ => {}
+            }
+            let lines = number
+                .checked_sub(1)
+                .and_then(|idx| candidates.get(idx))
                 .and_then(|(_, lines)| lines.clone());
-            let file_project = project.filter(|project| {
-                let target = Path::new(path);
-                let root = Path::new(&project.directory);
-                target.starts_with(root) && target != root
-            });
-            if let Some(project_key) = project_key
+            let file_project = effective.file_project_for(path);
+            if let Some(project_key) = effective.project_key
                 && store.group().is_none_or(|group| group.key != project_key)
             {
                 store.open(Page::Project(project_key));
@@ -239,7 +225,6 @@ impl Store {
                 path: path.into(),
                 on,
                 project: file_project,
-                is_attachment,
                 ..PanelFile::default()
             };
             store.open_file(file, lines.map(FileMark::Lines));

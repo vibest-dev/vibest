@@ -12,12 +12,16 @@
   },
   "programs": [
     {
-      "words": ["files", "/home/project/artifacts/arch.svg"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 90\" width=\"180\" height=\"90\"><rect width=\"180\" height=\"90\" rx=\"8\" fill=\"#4a7\"/><rect x=\"20\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/><rect x=\"110\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/></svg>"
+      "words": ["markdown-image", "/home/project/artifacts/arch.svg"],
+      "stdout": "/home/project/artifacts/arch.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 90\" width=\"180\" height=\"90\"><rect width=\"180\" height=\"90\" rx=\"8\" fill=\"#4a7\"/><rect x=\"20\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/><rect x=\"110\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/></svg>"
     },
     {
-      "words": ["files", "/home/project/artifacts/thumb.svg"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 32\" width=\"48\" height=\"32\"><rect width=\"48\" height=\"32\" rx=\"6\" fill=\"#d74\"/><circle cx=\"24\" cy=\"16\" r=\"8\" fill=\"#fff\"/></svg>"
+      "words": ["markdown-image", "/home/project/artifacts/thumb.svg"],
+      "stdout": "/home/project/artifacts/thumb.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 32\" width=\"48\" height=\"32\"><rect width=\"48\" height=\"32\" rx=\"6\" fill=\"#d74\"/><circle cx=\"24\" cy=\"16\" r=\"8\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/arch.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 90\" width=\"180\" height=\"90\"><rect width=\"180\" height=\"90\" rx=\"8\" fill=\"#4a7\"/><rect x=\"20\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/><rect x=\"110\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/></svg>"
     },
     {
       "words": ["files", "/home/project"],
@@ -28,8 +32,17 @@
       "stdout": "f\u0000arch.svg\u0000f\u0000thumb.svg\u0000"
     },
     {
-      "words": ["exists", "/home/project/src/main.rs", "/work/src/main.rs"],
-      "stdout": "0\n1\n"
+      "words": [
+        "exists",
+        "/home/project",
+        "/work/cards",
+        "/work",
+        "--",
+        "/home/project/src/main.rs",
+        "/work/cards/src/main.rs",
+        "/work/src/main.rs"
+      ],
+      "stdout": "0\n0\n1\n"
     }
   ],
   "events": [

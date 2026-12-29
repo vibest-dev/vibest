@@ -13,7 +13,7 @@ mod view;
 use std::sync::Arc;
 
 use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx};
-use vibest_client::prose_files::{ImageLookup, PROSE_FILES};
+use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
@@ -88,28 +88,16 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         &mut app,
         vibest_ui::markdown_files::Hooks {
             effective_scope: |app, scope| app[&PROSE_FILES].effective_scope(&app[&STORE], scope),
-            image: |app, scope, src| match app[&PROSE_FILES].lookup_image(&app[&STORE], scope, src) {
-                ImageLookup::Loading => vibest_ui::markdown_files::ImageFile::Loading,
-                ImageLookup::Missing => vibest_ui::markdown_files::ImageFile::Missing,
-                ImageLookup::Ready { id, path, bytes } => {
-                    vibest_ui::markdown_files::ImageFile::Ready { id, path, bytes }
-                }
-            },
-            favicon: |app, host| match app[&PROSE_FILES].lookup_favicon(&app[&STORE], host) {
-                ImageLookup::Loading => vibest_ui::markdown_files::ImageFile::Loading,
-                ImageLookup::Missing => vibest_ui::markdown_files::ImageFile::Missing,
-                ImageLookup::Ready { id, path, bytes } => {
-                    vibest_ui::markdown_files::ImageFile::Ready { id, path, bytes }
-                }
-            },
+            image: |app, scope, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, src),
             code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
             open_picture: |app, scope, path| {
-                let (file, project_key) = app[&PROSE_FILES].picture_file(scope, path);
-                app[&STORE].open_file_link(file, project_key);
+                if let Some((file, project_key)) = app[&PROSE_FILES].picture_file(scope, path) {
+                    app[&STORE].open_file_link(file, project_key);
+                }
             },
             open_file_link: |app, scope, link| {
-                let place = app[&PROSE_FILES].link_place(scope);
-                app[&STORE].open_link_in(place, link.to_owned());
+                let scope = app[&PROSE_FILES].resolved_scope(scope);
+                app[&STORE].open_markdown_link(scope, link.to_owned());
             },
             open_pull: |app, url| app[&STORE].open_pull(url),
         },

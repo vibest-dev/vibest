@@ -13,7 +13,7 @@ use vibest_state::model::Session;
 use vibest_ui::style::{INPUT_PADDING, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use super::item::{answer_bar, answer_key, asked_by, open_button, open_link};
+use super::item::{answer_bar, answer_key, asked_by, open_button, open_link, pane_size};
 use super::{ATTENTION, Known, TEXT_GAP, column};
 use crate::form::{CLOSED, tells_closed};
 use crate::prose_in;
@@ -80,7 +80,14 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
             session.session.project_id.as_str(),
             Some(session),
         );
-        prose_in(app, cx, &format!("attention-asked-{id}"), &more, scope, k)
+        prose_in(
+            app,
+            &format!("attention-asked-{id}"),
+            &more,
+            scope,
+            pane_size(cx, id, inline),
+            k,
+        )
     });
     let why = why.map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate().w_full());
     // What would run, and right under it why and what else a yes allows.

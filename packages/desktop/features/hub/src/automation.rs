@@ -26,7 +26,8 @@ use vibest_state::watch::List;
 use vibest_ui::beside::ListWidth;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
-    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
+    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -299,7 +300,11 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
                 info.project_id.as_str(),
                 creator.as_ref().and_then(|creator| creator.opens),
             );
-            let words = prose_in(app, cx, &format!("automation-prompt-{id}"), &action.prompt, scope, k);
+            let [w, h] = cx
+                .layout_size("automation-detail-column")
+                .unwrap_or([SIZE_READ + 2.0 * SPACING_3, 640.0]);
+            let room = ((w - 2.0 * SPACING_3).min(SIZE_READ), h);
+            let words = prose_in(app, &format!("automation-prompt-{id}"), &action.prompt, scope, room, k);
             part("Prompt", words, &p)
         }
         AutomationStoredAction::StoredActionCode(action) => {
