@@ -144,11 +144,11 @@
       "wait_s": 2
     },
     {
-      "t": 3.0,
+      "t": 3.6,
       "focus_key": "src/retry.rs"
     },
     {
-      "t": 3.2,
+      "t": 3.8,
       "type": "key",
       "name": "Enter"
     }
@@ -161,7 +161,7 @@
       "all(.elements[]; .role != \"link\" or .key != \"src/missing.rs\")",
       "any(.elements[]; (.text // \"\") | contains(\"![Page](docs/page.svg)\"))"
     ],
-    "2.6": ["any(.elements[]; .key == \"file-image\")", "any(.elements[]; (.text // \"\") | contains(\"page.svg\"))"]
+    "3.2": ["any(.elements[]; .key == \"file-image\")", "any(.elements[]; (.text // \"\") | contains(\"page.svg\"))"]
   },
   "expect": ["any(.elements[]; .key == \"file-code\")", "any(.elements[]; (.text // \"\") | contains(\"retry.rs\"))"]
 }
