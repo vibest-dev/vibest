@@ -741,7 +741,6 @@ export default class Files extends View {
       .size_full()
       .min_h(0)
       .overflow_hidden()
-      .bg(t.background)
       .text_color(t.foreground)
       .text_size(BODY)
       .track_focus(this.handle)

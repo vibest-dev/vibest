@@ -336,7 +336,6 @@ export class DocViewer {
       .id(`library-doc-page-${shown.path}`)
       .size_full()
       .min_h(0)
-      .bg(t.background)
       .child(header)
       .child(
         div()

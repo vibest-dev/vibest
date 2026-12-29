@@ -11,7 +11,7 @@ export const SIDEBAR_RADIUS = 10
 export const SIDEBAR_INSET = 0
 export const SIDEBAR_PAD = 9
 export const SIDEBAR_GAP = 4
-export const SIDEBAR_HEADER = 24
+export const SIDEBAR_HEADER = SIDEBAR_ROW
 export const SIDEBAR_CARD_RADIUS = 12
 
 export const sidebarHover = (t: Theme): Color => (isLightBackground(t) ? `${t.background}ab` : t.hover)

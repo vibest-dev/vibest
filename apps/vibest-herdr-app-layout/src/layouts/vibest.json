@@ -146,9 +146,10 @@
                   "min": 240,
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8
+                  "radius": 12,
+                  "shadow": "sm"
                 },
                 {
                   "id": "right-panel",
@@ -217,9 +218,10 @@
                   "resizable": false,
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8
+                  "radius": 12,
+                  "shadow": "sm"
                 }
               ],
               "divider": {
@@ -242,9 +244,10 @@
                   "background": "background",
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8,
+                  "radius": 12,
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "space-topbar",
@@ -308,9 +311,10 @@
                   "background": "background",
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8,
+                  "radius": 12,
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "first",
@@ -338,9 +342,10 @@
                   "background": "background",
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8,
+                  "radius": 12,
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "hub",

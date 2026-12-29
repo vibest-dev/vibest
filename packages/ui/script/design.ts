@@ -17,6 +17,7 @@ const MARK = /^(?:ours|(?:ours, )?(?:(follows)(?: (\S+))?|(differs)(?: from (\S+
 
 const PHONE = "apps/vibest-mobile/src/type-sizes.ts"
 const DESKTOP = "packages/desktop/crates/ui"
+const LAYOUT_THEMES = "apps/vibest-herdr-app-layout/src/themes"
 const WEBSITE_TOKENS = "apps/website/src/tokens.css"
 
 const GENERATED =
@@ -338,6 +339,8 @@ export const render = (design: string) => {
     [`${DESKTOP}/src/palette.rs`, palette(all)],
     [`${DESKTOP}/assets/themes/vibest-light.json`, themeFile(all, "light")],
     [`${DESKTOP}/assets/themes/vibest-dark.json`, themeFile(all, "dark")],
+    [`${LAYOUT_THEMES}/vibest-light.json`, themeFile(all, "light")],
+    [`${LAYOUT_THEMES}/vibest-dark.json`, themeFile(all, "dark")],
     [WEBSITE_TOKENS, websiteTokens(all)],
   ] as const
 }

@@ -215,7 +215,7 @@ describe("vibest-context-menu items", () => {
   it("calculates exact height and navigates action items while skipping separators", () => {
     const items = projectContextItems({ group, closableCount: 0, isMac: false })
 
-    expect(contextMenuHeight(items)).toBe(12 + 4 * 30 + 2 * 9)
+    expect(contextMenuHeight(items)).toBe(10 + 4 * 28 + 2 * 9)
     expect(firstActionIndex(items)).toBe(0)
     expect(nextContextIndex(items, null, "down")).toBe(0)
     expect(nextContextIndex(items, null, "up")).toBe(5)

@@ -22,7 +22,7 @@ import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
-import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, panelMode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
@@ -56,9 +56,9 @@ const tabBody = (t: Theme, selected: boolean, room: number) =>
     .h(TAB_HEIGHT)
     .max_w(Math.min(room, TAB_MAX_WIDTH))
     .flex_none()
-    .pl(6)
+    .pl(8)
     .pr(2)
-    .gap(3)
+    .gap(6)
     .items_center()
     .text_size(BODY)
     .font_medium()
@@ -217,18 +217,18 @@ export default class PanelTabs extends View {
       )
       .child(
         builtIn
-          ? svg(icon(PANEL_ICONS[item])).size(INLINE_ICON).flex_none()
+          ? svg(icon(PANEL_ICONS[item])).size(CHROME_ICON).flex_none()
           : pull
-            ? svg(icon(PULL_ICONS[pull.state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, pull.state))
+            ? svg(icon(PULL_ICONS[pull.state])).size(CHROME_ICON).flex_none().text_color(pullColor(t, pull.state))
             : issue
-              ? svg(icon(PANEL_ICONS.issues)).size(INLINE_ICON).flex_none()
+              ? svg(icon(PANEL_ICONS.issues)).size(CHROME_ICON).flex_none()
               : fileBadge(t, item.path, true),
       )
       .child(
         h_flex()
           .flex_initial()
           .min_w(0)
-          .gap(3)
+          .gap(6)
           .items_center()
           .child(
             div()
@@ -238,7 +238,7 @@ export default class PanelTabs extends View {
               .child(title),
           )
           .when(badge > 0, (el) =>
-            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
+            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.muted)),
           ),
       )
       .when(closable, (el) =>
@@ -291,7 +291,7 @@ export default class PanelTabs extends View {
           .items_center()
           .map((el) => cardTab(t, el, on))
           .cursor_pointer()
-          .child(svg(icon(PANEL_ICONS[tab])).size(INLINE_ICON).flex_none())
+          .child(svg(icon(PANEL_ICONS[tab])).size(CHROME_ICON).flex_none())
           .when(badge > 0, (el) =>
             el
               .px(INLINE_GAP_TIGHT)
@@ -417,7 +417,6 @@ export default class PanelTabs extends View {
       .gap(GAP)
       .items_center()
       .overflow_hidden()
-      .bg(t.background)
       .id("panel-tabs")
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {

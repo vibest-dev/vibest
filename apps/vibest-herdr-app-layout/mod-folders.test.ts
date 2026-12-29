@@ -49,6 +49,11 @@ it("frames the terminal and right panel like the space card, with a draggable ga
   expect(findNode(project, "workspace-main")).toMatchObject(PANE_CARD)
   expect(findNode(project, RIGHT_PANEL)).toMatchObject(PANE_CARD)
   expect(findNode(layout, "space-card")).toMatchObject(PANE_CARD)
+
+  const design = import.meta.glob(["../../DESIGN.md"], { query: "?raw", import: "default", eager: true })
+  const [, rounded] = /^  pane:\n(?:    .*\n)*?    rounded: (\d+)px/m.exec(String(design["../../DESIGN.md"]))!
+
+  expect(PANE_CARD.radius).toBe(Number(rounded))
 })
 
 it("keeps a copy of each mod with shortcuts shown whatever view or panel is hidden", () => {

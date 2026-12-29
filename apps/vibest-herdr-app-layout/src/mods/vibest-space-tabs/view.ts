@@ -107,7 +107,6 @@ export const spaceTabsView = (t: Theme, state: NamedTabs, win: SpaceTabsWindow, 
     .py(win.pad)
     .gap(4)
     .items_center()
-    .bg(t.background)
     .text_size(BODY)
     .font_medium()
     .when(win.sidebarHidden, (el) => el.child(showSidebarButton(t, "space-toggle-sidebar")))

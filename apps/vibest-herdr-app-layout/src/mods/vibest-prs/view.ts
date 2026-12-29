@@ -8,6 +8,7 @@ import { chevron, countedLabel, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { menuBox, menuItem } from "../../shared/menu.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -21,8 +22,6 @@ import {
   hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
-  MENU_PAD,
-  MENU_ROW_H,
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
@@ -155,26 +154,13 @@ const heading = (t: Theme, ui: PullListUi, group: PullGroup): Element =>
     .child(iconPlace(pullIcon(t, group.state)))
     .child(countedLabel(t, PULL_LABELS[group.state], group.count))
 
-const menuBox = (t: Theme) =>
-  v_flex()
-    .w(208)
-    .p(MENU_PAD)
-    .rounded(RADIUS)
-    .border_1()
-    .border_color(t.border)
-    .shadow_md()
-    .bg(t.popover)
+const filterBox = (t: Theme) =>
+  menuBox(t, v_flex().w(208))
     .text_color(t.foreground)
-    .text_size(BODY)
     .on_mouse_down("left", (_, cx) => cx.stop_propagation())
 
-const menuItem = (t: Theme, el: Element) =>
-  el
-    .h(MENU_ROW_H)
-    .px(CONTROL_INSET_X)
-    .gap(INLINE_GAP)
-    .items_center()
-    .rounded(RADIUS)
+const filterItem = (t: Theme, el: Element) =>
+  menuItem(el)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
 
@@ -186,11 +172,11 @@ const choices = (
 ) => {
   const hasMarks = options.some((option) => Boolean(option.mark))
 
-  return menuBox(t)
+  return filterBox(t)
     .id("prs-filter-" + kind)
     .role("menu")
     .child(
-      menuItem(t, button("prs-filter-back", "Back to filters").role("menu_item"))
+      filterItem(t, button("prs-filter-back", "Back to filters").role("menu_item"))
         .text_color(t.muted)
         .on_click((_, cx) => ui.setMenu("filter", cx))
         .child(iconPlace(svg(icon("chevron-left")).size(INLINE_ICON)))
@@ -203,7 +189,7 @@ const choices = (
       options.map(({ value, label, mark }) => {
         const on = ui[kind].has(value)
 
-        return menuItem(
+        return filterItem(
           t,
           Checkbox.new(`prs-choice-${kind}-${value}`)
             .h_flex()
@@ -255,13 +241,13 @@ const filterMenu = (t: Theme, ui: PullListUi): Element => {
     )
 
   const section = (menu: FilterMenu, label: string, count: number) =>
-    menuItem(t, button("prs-filter-" + menu, label).role("menu_item"))
+    filterItem(t, button("prs-filter-" + menu, label).role("menu_item"))
       .on_click((_, cx) => ui.setMenu(menu, cx))
       .child(div().flex_1().child(label))
       .when(count > 0, (el) => el.child(div().text_size(META).text_color(t.muted).child(String(count))))
       .child(svg(icon("chevron-right")).size(INLINE_ICON).text_color(t.muted))
 
-  return menuBox(t)
+  return filterBox(t)
     .id("prs-filter")
     .role("menu")
     .child(
@@ -361,7 +347,6 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
     .px(PANEL_INSET)
     .pb(PANEL_INSET)
     .gap(CARD_STACK_GAP)
-    .bg(t.background)
     .text_size(BODY)
     .text_color(t.muted)
 
