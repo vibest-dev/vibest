@@ -185,6 +185,7 @@ export interface HarnessDefinition {
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
   readonly switchModel?: SwitchModel
+  readonly switchWithoutModel?: boolean
 }
 
 export interface HarnessEditor {

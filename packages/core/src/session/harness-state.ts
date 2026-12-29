@@ -37,6 +37,19 @@ const make = Effect.gen(function* () {
 
   const of = (id: string) => states.get(keyOf(id, running.get(id))) ?? UNKNOWN
 
+  const reported = (id: string, process: number) => states.has(keyOf(id, process))
+
+  const publish = (sessionId: Session.Id, before: Facts, now: Facts) =>
+    Effect.gen(function* () {
+      if (now.model !== undefined && !Equal.equals(before.model, now.model))
+        yield* bus.publish(Session.Event.ModelSelected, { sessionId, model: now.model })
+
+      if (!Equal.equals(before.usage, now.usage))
+        yield* bus.publish(Session.Event.UsageUpdated, { sessionId, usage: now.usage })
+
+      if (!Equal.equals(before.commands, now.commands)) yield* bus.publish(Command.Event.Updated, { sessionId })
+    })
+
   const merge = Effect.fn("HarnessStates.merge")(function* (
     sessionId: Session.Id,
     process: number,
@@ -50,14 +63,7 @@ const make = Effect.gen(function* () {
 
     if (!current && running.get(sessionId) !== process) return
     running.set(sessionId, process)
-
-    if (now.model !== undefined && !Equal.equals(before.model, now.model))
-      yield* bus.publish(Session.Event.ModelSelected, { sessionId, model: now.model })
-
-    if (!Equal.equals(before.usage, now.usage))
-      yield* bus.publish(Session.Event.UsageUpdated, { sessionId, usage: now.usage })
-
-    if (!Equal.equals(before.commands, now.commands)) yield* bus.publish(Command.Event.Updated, { sessionId })
+    yield* publish(sessionId, before, now)
   })
 
   yield* reactor.on([ProcessEvent.Ended], ({ data }) =>
@@ -67,11 +73,21 @@ const make = Effect.gen(function* () {
       if (running.get(data.sessionId) === data.processId) running.delete(data.sessionId)
     }),
   )
-  yield* reactor.on([SessionEvent.HandedOff], ({ data }) =>
-    data.processId === undefined ? Effect.void : merge(Session.Id.make(data.sessionId), data.processId, {}, true),
-  )
+  yield* reactor.on([SessionEvent.HandedOff], ({ data }) => {
+    const { processId } = data
 
-  return { of, merge }
+    if (processId === undefined) return Effect.void
+
+    return Effect.suspend(() => {
+      const sessionId = Session.Id.make(data.sessionId)
+      const before = of(sessionId)
+      running.set(sessionId, processId)
+
+      return publish(sessionId, before, of(sessionId))
+    })
+  })
+
+  return { of, reported, merge }
 })
 
 export type Interface = Effect.Success<typeof make>

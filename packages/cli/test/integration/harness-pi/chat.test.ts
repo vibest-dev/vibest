@@ -10,11 +10,23 @@ import { TestClock } from "effect/testing"
 
 import { idleRow, session, test, tuiStart } from "./pi-session.ts"
 
-const chatting = (id: Session.Id) =>
+const ON_GLM = {
+  model: { provider: "zai", id: "glm-5.4", api: "openai-completions", reasoning: true },
+  modelRegistry: { find: (provider: string, id: string) => ({ provider, id, reasoning: true }) },
+}
+
+const WITHOUT_MODEL = {
+  model: { provider: "unknown", id: "unknown", api: "unknown", reasoning: false },
+  modelRegistry: {
+    find: (provider: string, id: string) => (provider === "unknown" ? undefined : { provider, id, reasoning: true }),
+  },
+}
+
+const chatting = (id: Session.Id, runsWith: typeof ON_GLM | typeof WITHOUT_MODEL = ON_GLM) =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const sql = yield* SqlClient.SqlClient
-    const row = { id, ...idleRow("pi"), provider: "zai", exitedAt: null }
+    const row = { id, ...idleRow("pi"), provider: runsWith === WITHOUT_MODEL ? null : "zai", exitedAt: null }
     yield* sessionStore.insertSession(row, yield* projectOf("r"))
     const caller = yield* asCli(yield* client, "r")
     const user = caller["server.session"]
@@ -30,10 +42,9 @@ const chatting = (id: Session.Id) =>
 
     const ctx = {
       ...tuiStart,
-      model: { provider: "zai", id: "glm-5.4", reasoning: true },
+      ...runsWith,
       thinkingLevel: "high",
       getContextUsage: () => usage.read(),
-      modelRegistry: { find: (provider: string, id: string) => ({ provider, id, reasoning: true }) },
       compact: ({ onError }: { readonly onError: (error: Error) => void }) =>
         onError(new Error("Nothing to compact (session too small)")),
     }
@@ -42,12 +53,21 @@ const chatting = (id: Session.Id) =>
     yield* s.emit("session_start", { reason: "startup" }, ctx)
     yield* until(contextUsage, (data) => data !== null)
 
+    const current = Effect.map(user["session.get"]({ params }), ({ session }) => session)
+
+    const models = Effect.map(
+      caller["server.harness"]["harness.models"]({ params: { harness: "pi" }, query: {} }),
+      ({ data }) => data.map(({ modelId }) => modelId),
+    )
+
     return {
       s,
       ctx,
       usage,
       contextUsage,
-      session: (yield* user["session.get"]({ params })).session,
+      current,
+      models,
+      session: yield* current,
       commands: (yield* caller["server.command"]["experimental.command.list"]({ query: params })).data,
       switchModel: (model: string, variant: string | null = null) =>
         user["experimental.session.switchModel"]({
@@ -103,6 +123,46 @@ test(
 
     yield* s.emit("session_compact", {}, { ...ctx, getContextUsage: () => ({ tokens: null, contextWindow: 200_000 }) })
     yield* until(contextUsage, (data) => data === null)
+  }),
+)
+
+test(
+  "a Pi that has no model reports none and can still switch to one",
+  Effect.gen(function* () {
+    const { s, session, switchModel } = yield* chatting(
+      Session.Id.make("ses_eeeeeeeeeeee0000000000000H"),
+      WITHOUT_MODEL,
+    )
+
+    assert.deepInclude(session, { provider: null, model: null, variant: null })
+    yield* switchModel("glm-5.4")
+    assert.deepStrictEqual(s.controls, ["model zai/glm-5.4"])
+  }),
+)
+
+test(
+  "a real model outside Pi's registry is shown in use, stays out of the model list, and switching back reaches Pi",
+  Effect.gen(function* () {
+    const { s, ctx, current, models, switchModel } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000I"))
+
+    const listed = yield* models
+    const custom = { provider: "zai", id: "glm-5.4-custom", api: "openai-completions", reasoning: true }
+
+    const onCustom = {
+      ...ctx,
+      model: custom,
+      thinkingLevel: "medium",
+      modelRegistry: { find: () => undefined },
+    }
+
+    yield* s.emit("model_select", {}, onCustom)
+    const now = yield* until(current, (session) => session.model === "glm-5.4-custom")
+    assert.deepInclude(now, { provider: "zai", model: "glm-5.4-custom", variant: "medium" })
+    assert.deepStrictEqual(yield* models, listed)
+    assert.notInclude(listed, "glm-5.4-custom")
+
+    yield* switchModel("glm-5.4")
+    assert.deepStrictEqual(s.controls, ["model zai/glm-5.4"])
   }),
 )
 

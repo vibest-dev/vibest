@@ -63,7 +63,7 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
     let trigger = words
         .children((is_arrow != Some(true)).then_some(says))
         .key(name("runs", pane))
-        .label(format!("Model and effort: {}", said(&runs)))
+        .label(said(&runs))
         .focusable(true)
         .hover_fill(p.accent)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
@@ -79,7 +79,10 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
 fn said(runs: &Runs) -> String {
     let parts = [runs.model.as_deref(), runs.effort.as_deref()];
     let parts: Vec<&str> = parts.into_iter().flatten().collect();
-    parts.join(", ")
+    if parts.is_empty() {
+        return "Model and effort".into();
+    }
+    format!("Model and effort: {}", parts.join(", "))
 }
 
 fn is_open(app: &App, pane: &Field) -> bool {
@@ -105,7 +108,12 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }
         if is_long {
             let of = pane.clone();
-            let more = MenuItem::new("Other models…").key("chat-models");
+            let label = if offers.models.iter().any(|offer| offer.is_now) {
+                "Other models…"
+            } else {
+                "Choose a model…"
+            };
+            let more = MenuItem::new(label).key("chat-models");
             menu = menu.item(more.on_select(move |app: &mut App| choose_model(app, &of)));
         }
     }
@@ -182,4 +190,28 @@ pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
     // Beside it nothing is covered: over it are the model and the button that stops the agent.
     let ring = ring.key(format!("chat-context-{pane}")).help(used.words);
     line.child(ring.help_side(Side::Left))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn runs_with(model: Option<&str>, effort: Option<&str>) -> Runs {
+        Runs {
+            model: model.map(String::from),
+            effort: effort.map(String::from),
+            can_change: true,
+            is_kept: false,
+        }
+    }
+
+    #[test]
+    fn label_omits_empty_place_when_no_model_or_effort_is_known() {
+        assert_eq!(said(&runs_with(None, None)), "Model and effort");
+        assert_eq!(said(&runs_with(Some("GLM 5.4"), None)), "Model and effort: GLM 5.4");
+        assert_eq!(
+            said(&runs_with(Some("GLM 5.4"), Some("High"))),
+            "Model and effort: GLM 5.4, High"
+        );
+    }
 }

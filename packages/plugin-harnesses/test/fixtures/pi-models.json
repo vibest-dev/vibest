@@ -1,0 +1,350 @@
+{
+  "a saved default": [
+    {
+      "id": "vibest-state",
+      "type": "response",
+      "command": "get_state",
+      "success": true,
+      "data": {
+        "model": {
+          "id": "glm-5.4-air",
+          "name": "GLM 5.4 Air",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:9/v1",
+          "reasoning": false,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "thinkingLevel": "off",
+        "isStreaming": false,
+        "isCompacting": false,
+        "steeringMode": "one-at-a-time",
+        "followUpMode": "one-at-a-time",
+        "sessionId": "01a2bfb2-081a-7620-bf9d-419e0901763e",
+        "autoCompactionEnabled": true,
+        "messageCount": 0,
+        "pendingMessageCount": 0
+      }
+    },
+    {
+      "id": "vibest-models",
+      "type": "response",
+      "command": "get_available_models",
+      "success": true,
+      "data": {
+        "models": [
+          {
+            "id": "glm-5.4",
+            "name": "GLM 5.4",
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 16384
+          },
+          {
+            "id": "glm-5.4-air",
+            "name": "GLM 5.4 Air",
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 128000,
+            "maxTokens": 16384
+          }
+        ]
+      }
+    }
+  ],
+  "no saved default": [
+    {
+      "id": "vibest-state",
+      "type": "response",
+      "command": "get_state",
+      "success": true,
+      "data": {
+        "model": {
+          "id": "glm-5.4",
+          "name": "GLM 5.4",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:9/v1",
+          "reasoning": false,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 200000,
+          "maxTokens": 16384
+        },
+        "thinkingLevel": "off",
+        "isStreaming": false,
+        "isCompacting": false,
+        "steeringMode": "one-at-a-time",
+        "followUpMode": "one-at-a-time",
+        "sessionId": "01a2bfb2-0842-7302-9389-762d816be544",
+        "autoCompactionEnabled": true,
+        "messageCount": 0,
+        "pendingMessageCount": 0
+      }
+    },
+    {
+      "id": "vibest-models",
+      "type": "response",
+      "command": "get_available_models",
+      "success": true,
+      "data": {
+        "models": [
+          {
+            "id": "glm-5.4",
+            "name": "GLM 5.4",
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 16384
+          },
+          {
+            "id": "glm-5.4-air",
+            "name": "GLM 5.4 Air",
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 128000,
+            "maxTokens": 16384
+          }
+        ]
+      }
+    }
+  ],
+  "a saved default without a key": [
+    {
+      "id": "vibest-state",
+      "type": "response",
+      "command": "get_state",
+      "success": true,
+      "data": {
+        "model": {
+          "id": "glm-5.4",
+          "name": "GLM 5.4",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:9/v1",
+          "reasoning": false,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 200000,
+          "maxTokens": 16384
+        },
+        "thinkingLevel": "off",
+        "isStreaming": false,
+        "isCompacting": false,
+        "steeringMode": "one-at-a-time",
+        "followUpMode": "one-at-a-time",
+        "sessionId": "01a2bfb2-0873-70f1-955b-2f31c55b22f8",
+        "autoCompactionEnabled": true,
+        "messageCount": 0,
+        "pendingMessageCount": 0
+      }
+    },
+    {
+      "id": "vibest-models",
+      "type": "response",
+      "command": "get_available_models",
+      "success": true,
+      "data": {
+        "models": [
+          {
+            "id": "glm-5.4",
+            "name": "GLM 5.4",
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 16384
+          },
+          {
+            "id": "glm-5.4-air",
+            "name": "GLM 5.4 Air",
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 128000,
+            "maxTokens": 16384
+          }
+        ]
+      }
+    }
+  ],
+  "no model at its start": [
+    {
+      "id": "vibest-state",
+      "type": "response",
+      "command": "get_state",
+      "success": true,
+      "data": {
+        "model": {
+          "id": "unknown",
+          "name": "unknown",
+          "api": "unknown",
+          "provider": "unknown",
+          "baseUrl": "",
+          "reasoning": false,
+          "input": [],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 0,
+          "maxTokens": 0
+        },
+        "thinkingLevel": "off",
+        "isStreaming": false,
+        "isCompacting": false,
+        "steeringMode": "one-at-a-time",
+        "followUpMode": "one-at-a-time",
+        "sessionId": "01a2bfb2-089d-72d5-ac0b-fb1fdfeefd5d",
+        "autoCompactionEnabled": true,
+        "messageCount": 0,
+        "pendingMessageCount": 0
+      }
+    },
+    {
+      "id": "vibest-models",
+      "type": "response",
+      "command": "get_available_models",
+      "success": true,
+      "data": {
+        "models": [
+          {
+            "id": "glm-5.4",
+            "name": "GLM 5.4",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 16384,
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:9/v1"
+          }
+        ]
+      }
+    }
+  ],
+  "no models available": [
+    {
+      "id": "vibest-state",
+      "type": "response",
+      "command": "get_state",
+      "success": true,
+      "data": {
+        "model": {
+          "id": "unknown",
+          "name": "unknown",
+          "api": "unknown",
+          "provider": "unknown",
+          "baseUrl": "",
+          "reasoning": false,
+          "input": [],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 0,
+          "maxTokens": 0
+        },
+        "thinkingLevel": "off",
+        "isStreaming": false,
+        "isCompacting": false,
+        "steeringMode": "one-at-a-time",
+        "followUpMode": "one-at-a-time",
+        "sessionId": "01a2bfbf-d573-75ca-a53d-f772578e5b99",
+        "autoCompactionEnabled": true,
+        "messageCount": 0,
+        "pendingMessageCount": 0
+      }
+    },
+    {
+      "id": "vibest-models",
+      "type": "response",
+      "command": "get_available_models",
+      "success": true,
+      "data": {
+        "models": []
+      }
+    }
+  ]
+}
