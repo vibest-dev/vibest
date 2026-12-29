@@ -35,10 +35,17 @@ impl Fix {
         all.into_iter().find(|fix| refusal.fix == Some(fix.line()))
     }
 
-    /// What helps against an error message from vibestd when no local herdr-core answers.
+    /// What helps against an error message from vibestd when no local herdr-core answers or it is incompatible.
     pub fn of_message(why: &str) -> Option<Self> {
-        let all = [Self::Install, Self::Start, Self::Update];
-        all.into_iter().find(|fix| why.contains(fix.line()))
+        if why.contains(INSTALL) {
+            Some(Self::Install)
+        } else if why.contains(START) {
+            Some(Self::Start)
+        } else if why.contains("update herdr-core") || why.contains(UPDATE) {
+            Some(Self::Update)
+        } else {
+            None
+        }
     }
 
     /// Plain one-line description when herdr-core is missing, stopped or outdated.
@@ -327,10 +334,17 @@ mod tests {
         );
         let stopped =
             format!("the runtime hc is offline (no herdr-core answers at /tmp/core.sock (start one with {START}))");
-        let outdated = format!("herdr-core is too old; run {UPDATE}");
+        let old_gen = "the runtime hc is blocked (herdr-core 0.1.0 speaks protocol generation 0, vibest needs 1: update herdr-core)";
+        let old_ver = "the runtime hc is blocked (herdr-core 0.1.10 is older than the minimum 0.1.20 vibest needs: update herdr-core)";
+        let missing_methods = "the runtime hc is blocked (herdr-core 0.1.18 lacks methods vibest calls (terminal.resize): update herdr-core)";
+        let newer_gen =
+            "the runtime hc is blocked (herdr-core 0.9.0 speaks protocol generation 2, vibest speaks 1: update vibest)";
         assert_eq!(Fix::of_message(&missing), Some(Fix::Install));
         assert_eq!(Fix::of_message(&stopped), Some(Fix::Start));
-        assert_eq!(Fix::of_message(&outdated), Some(Fix::Update));
+        assert_eq!(Fix::of_message(old_gen), Some(Fix::Update));
+        assert_eq!(Fix::of_message(old_ver), Some(Fix::Update));
+        assert_eq!(Fix::of_message(missing_methods), Some(Fix::Update));
+        assert_eq!(Fix::of_message(newer_gen), None);
         assert_eq!(Fix::of_message("pi is not on PATH"), None);
     }
 

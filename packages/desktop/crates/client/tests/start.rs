@@ -157,8 +157,9 @@ async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
         store.has_returned()
     })
     .await;
+    const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
     assert_eq!(
-        store.start_refusal(&ProjectKey::repository("h/cards")),
+        store.start_refusal(&ProjectKey::repository("h/cards"), LOCAL),
         Some(("pi", "pi is not on PATH"))
     );
     assert_eq!(store.take_returned(), [(key.clone(), letter.clone())]);
@@ -227,7 +228,8 @@ async fn installing_herdr_core_clears_start_refusal_and_lets_next_start_proceed(
         store.has_returned()
     })
     .await;
-    let (_, why) = store.start_refusal(&cards).expect("missing herdr-core refusal");
+    const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+    let (_, why) = store.start_refusal(&cards, LOCAL).expect("missing herdr-core refusal");
     assert_eq!(Fix::of_message(why), Some(Fix::Install));
     assert_eq!(store.take_returned(), [(key.clone(), letter.clone())]);
     store.take_events();
@@ -242,7 +244,7 @@ async fn installing_herdr_core_clears_start_refusal_and_lets_next_start_proceed(
     })
     .await;
     assert_eq!(store.core_fixed_count(), 1);
-    assert_eq!(store.start_refusal(&cards), None);
+    assert_eq!(store.start_refusal(&cards, LOCAL), None);
     let events = store.take_events();
     assert!(events.contains(&Event::TerminalChosen));
     assert!(events.contains(&Event::CoreFixed {
@@ -265,5 +267,60 @@ async fn installing_herdr_core_clears_start_refusal_and_lets_next_start_proceed(
         vibestd.asked(LAUNCH).len() == 2
     })
     .await;
-    assert_eq!(store.start_refusal(&cards), None);
+    assert_eq!(store.start_refusal(&cards, LOCAL), None);
+}
+
+#[tokio::test]
+async fn start_refusal_stays_tied_to_the_computer_that_refused() {
+    const LAUNCH: &str = "POST /api/session/launch";
+    const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+    const REMOTE: &str = "00000000-0000-4000-8000-000000000002";
+    let fixture = include_str!("../../../../../packages/state/fixtures/machines.json");
+    let vibestd = FakeVibestd::from_state_fixture(&serde_json::from_str(fixture).unwrap());
+    let pi = json!({ "harnessId": "pi", "binary": "pi", "status": { "type": "available" },
+        "listing": { "type": "pending" } });
+    let answer = json!({ "data": [pi], "cursor": {} });
+    let missing = "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (hc is not installed; install it with curl -fsSL https://releases.herdr.dev/core/install.sh | sh))";
+    for env in [LOCAL, REMOTE] {
+        vibestd
+            .data()
+            .answers
+            .insert(format!("GET /api/harness {env}"), answer.clone());
+    }
+    vibestd.data().answers.insert(
+        LAUNCH.into(),
+        json!({ "_tag": "SessionLaunchError", "message": missing }),
+    );
+    let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    let vibest = ProjectKey::repository("github.com/acme/vibest");
+    until(&woken, || {
+        store.poll();
+        store
+            .group_of(&vibest)
+            .is_some_and(|group| group.members.iter().any(|m| m.place.environment_id == REMOTE))
+    })
+    .await;
+    store.open_start(&vibest, Some(REMOTE));
+    assert_eq!(store.start().unwrap().environment_id, REMOTE);
+    let key = store.start_field().unwrap();
+    until(&woken, || {
+        store.poll();
+        store.start_harness(&vibest).is_some()
+    })
+    .await;
+
+    let letter = Letter {
+        text: "Run on mini".into(),
+        files: vec![],
+    };
+    store.send_chat(&key, letter).unwrap();
+    store.open_start(&vibest, Some(LOCAL));
+    until(&woken, || {
+        store.poll();
+        store.has_returned()
+    })
+    .await;
+    assert_eq!(store.start().unwrap().environment_id, LOCAL);
+    assert_eq!(store.start_refusal(&vibest, LOCAL), None);
+    assert_eq!(store.start_refusal(&vibest, REMOTE), Some(("pi", missing)));
 }

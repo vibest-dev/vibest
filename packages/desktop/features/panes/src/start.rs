@@ -60,7 +60,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     let view = harness_view(&store.snapshot().state, &at.environment_id);
     let chosen = store.start_harness(&group.key);
     let is_local = store.snapshot().state.local_environment_id.as_deref() == Some(at.environment_id.as_str());
-    let refusal = store.start_refusal(&group.key);
+    let refusal = store.start_refusal(&group.key, &at.environment_id);
     let core_fix = refusal.filter(|_| is_local).and_then(|(_, why)| Fix::of_message(why));
     let refused = refusal
         .filter(|_| core_fix.is_none())
