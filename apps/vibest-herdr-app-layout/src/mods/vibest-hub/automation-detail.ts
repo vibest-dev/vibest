@@ -5,13 +5,15 @@ import {
   fenced,
   type HubAutomation,
   nextRun,
+  outputOf,
+  recipientOf,
   runCounts,
   STATUS_TEXT,
   targetText,
   triggerWithZone,
 } from "@vibest/state/automations"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
+import { environmentPlace, isDisconnected, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
@@ -32,6 +34,7 @@ export interface AutomationView {
   readonly group: ProjectGroup | null
   readonly tile: Element | null
   readonly busy: boolean
+  nameOf(ref: SessionRef): string | null
   step(step: AutomationStep, cx: Context): void
   close(cx: Context): void
 }
@@ -95,8 +98,10 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
   const id = automation.automationId
   const action = automation.action
-  const creator = creatorOf(automation, group)
-  const target = targetText(automation, creator)
+  const creator = creatorOf(automation, group, (ref) => view.nameOf(ref))
+  const recipient = recipientOf(automation)
+  const target = targetText(automation, recipient && view.nameOf(recipient), creator)
+  const output = outputOf(automation)
 
   const prose = (key: string, text: string): Element =>
     div().text_size(BODY).text_color(t.foreground).child(TextView.markdown(key, text).raw_html(false).selectable(true))
@@ -184,9 +189,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
           .gap(INLINE_GAP)
           .child(line(lastRun))
           .child(note(runCounts(automation)))
-          .when(automation.lastOutput !== undefined && automation.lastOutput !== "", (el) =>
-            el.child(block(`automation-output-${id}`, automation.lastOutput!)),
-          ),
+          .when(output !== null, (el) => el.child(block(`automation-output-${id}`, output!))),
       ),
     )
     .when(automation.state !== undefined, (el) =>

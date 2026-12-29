@@ -72,6 +72,7 @@ const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
               state.setMenu("", cx)
             } else {
               if (!state.statuses.delete(status)) state.statuses.add(status)
+              state.searchFolds.clear()
               state.match = 0
               state.reveal = true
               cx.notify()

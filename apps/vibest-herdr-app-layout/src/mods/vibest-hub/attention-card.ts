@@ -37,6 +37,7 @@ export type ShownUi =
 export interface Answering {
   readonly sending: boolean
   readonly closed: boolean
+  readonly away?: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
   answer(message: string, cx: Context): void
@@ -148,6 +149,8 @@ export const drawnUi = (
               .child(markdown(t, ui.bodies, item.attentionId, at(d.id), d.text))
 
       case "button": {
+        if (ui.away) return div()
+
         const reply = d.reply
         const missed = !ui.closed && d.blocked !== null && shown.missed === d.id
 
@@ -264,5 +267,17 @@ export const drawnUi = (
 
   const { body, dock } = splitAnswer(tree)
 
-  return { body: node(body), dock: dock ? node(dock) : null }
+  const awayFields =
+    dock !== null && ui.away && dock.kind === "column" ? dock.children.filter((child) => child.kind === "field") : null
+
+  const drawnDock =
+    dock === null
+      ? null
+      : dock.kind === "column" && awayFields !== null
+        ? awayFields.length === 0
+          ? null
+          : node({ ...dock, children: awayFields })
+        : node(dock)
+
+  return { body: node(body), dock: drawnDock }
 }

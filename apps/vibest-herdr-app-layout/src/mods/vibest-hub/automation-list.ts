@@ -17,6 +17,7 @@ import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
 
 export const LIST_ROW_Y = 8
+const FEW = 3
 
 interface RowView {
   readonly automation: HubAutomation
@@ -86,7 +87,8 @@ export const automationSection = (
   fold: (cx: Context) => void,
   row: (item: HubAutomation) => Element,
 ): Element => {
-  const folds = items.length > shown
+  const few = Math.max(shown, FEW)
+  const folds = items.length > few
 
   const toggle = (): Element =>
     button(`automation-fold-${title}`, open ? `Show fewer ${title}` : `Show all ${title}`)
@@ -112,6 +114,6 @@ export const automationSection = (
         .child(div().text_size(META).text_color(t.dim).child(String(items.length))),
     )
     .when(folds && open, (el) => el.child(toggle()))
-    .children((open ? items : items.slice(0, shown)).map(row))
+    .children((open ? items : items.slice(0, few)).map(row))
     .when(folds && !open, (el) => el.child(toggle()))
 }

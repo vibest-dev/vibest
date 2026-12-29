@@ -62,7 +62,7 @@ describe("the popup of the first start", () => {
     const { calls, popup } = setup(false)
 
     popup.follow(stopped)
-    popup.follow({ ...stopped, vibest: "mismatched", popup: false, page: "mismatched" })
+    popup.follow({ ...stopped, vibest: "layout-old", popup: false, page: "layout-old" })
     expect(calls).toEqual(["open", "close o1"])
   })
 })
