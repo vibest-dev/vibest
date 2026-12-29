@@ -109,6 +109,7 @@ export const spaceTabsView = (t: Theme, state: NamedTabs, win: SpaceTabsWindow, 
     .items_center()
     .bg(t.background)
     .text_size(BODY)
+    .font_medium()
     .when(win.sidebarHidden, (el) => el.child(showSidebarButton(t, "space-toggle-sidebar")))
     .when(state.tabs.length > 0, (el) =>
       el.child(

@@ -5,6 +5,7 @@ import { createProject } from "@vibest/core/project/create"
 import { moveProjectHere } from "@vibest/core/project/identity"
 import { type InspectedRepositories, projectInfo, projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
+import { ProjectSuggestions } from "@vibest/core/project/suggestions"
 import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { VibestApi } from "@vibest/protocol/api"
@@ -31,10 +32,12 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       inNoProject,
       ownProject,
       inOwnProject,
+      userOnly,
     } = yield* CallerChecks.Service
 
     const projectStore = yield* ProjectStore.Service
     const project = yield* Project.Service
+    const suggestions = yield* ProjectSuggestions.Service
     const remote = yield* Remote.Service
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -143,6 +146,12 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
 
           return pageReply({ ...listed, data: yield* infos(listed.data) })
         }),
+      )
+      .handle("project.suggestion.list", () =>
+        userOnly("project.suggestion.list").pipe(
+          Effect.andThen(suggestions.list()),
+          Effect.map((data) => pageReply({ data })),
+        ),
       )
       .handle("project.create", ({ payload: { directory, repositories } }) =>
         Effect.gen(function* () {

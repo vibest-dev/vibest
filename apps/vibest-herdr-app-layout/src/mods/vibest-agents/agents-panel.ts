@@ -60,7 +60,7 @@ const tagWidth = (words: string): number => written(words) + TAG_INSET_X * 2
 const agentIcon = (harness: string): Element => toolTile(harnessVisual(harness, []).icon, AGENT_TILE)
 
 const cardAttribute = (t: Theme, text: string): Element =>
-  div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.dim).child(text)
+  div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(text)
 
 const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
   button(`agent-issue-${issue.issueId}`, `Open I-${issue.number} for`, agent)
@@ -137,7 +137,6 @@ const agentCard = (
             .flex_initial()
             .min_w(0)
             .text_size(BODY)
-            .font_medium()
             .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted)
             .tooltip(s.session.title),
         )
@@ -156,9 +155,13 @@ const agentCard = (
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "").flex_none()))
         .child(div().flex_1())
         .when(!s.away, (el) => el.child(statusText(t, shownStatus(s))))
-        .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
+        .child(div().flex_none().text_size(META).text_color(t.muted).child(relativeTime(s.session.activeAt, now))),
     )
-    .when(why !== null, (el) => el.child(cardAttribute(t, why!).id(`${id}-failure`).tooltip(why!)))
+    .when(why !== null, (el) =>
+      el.child(
+        div().id(`${id}-failure`).min_w(0).truncate().text_size(BODY).text_color(t.muted).tooltip(why!).child(why!),
+      ),
+    )
     .when(placed, (el) =>
       el.child(
         h_flex()
@@ -213,14 +216,7 @@ const earlierCard = (
         .items_center()
         .child(agentIcon(session.harness))
         .child(
-          oneLine(title)
-            .id(`${id}-title`)
-            .flex_initial()
-            .min_w(0)
-            .text_size(BODY)
-            .font_medium()
-            .text_color(t.muted)
-            .tooltip(title),
+          oneLine(title).id(`${id}-title`).flex_initial().min_w(0).text_size(BODY).text_color(t.muted).tooltip(title),
         )
         .child(div().flex_1())
         .child(readable("status", "Ended").flex_none().text_size(META).text_color(t.unknown))
@@ -228,7 +224,7 @@ const earlierCard = (
           div()
             .flex_none()
             .text_size(META)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .child(relativeTime(lastSpoke(session), now)),
         ),
     )
@@ -275,7 +271,7 @@ const earlierSection = (
     .on_click((_e, cx) => ui.toggleEarlier(cx))
     .child(chevron(open).text_color(t.muted))
     .child(div().text_size(META).font_medium().text_color(t.muted).child("Earlier"))
-    .child(div().text_size(META).text_color(t.dim).child(String(ui.earlier.length)))
+    .child(div().text_size(META).text_color(t.muted).child(String(ui.earlier.length)))
 
   if (!open) return heading
 
@@ -330,8 +326,8 @@ export const agentsBody = (
         div()
           .id(`offline-${m.environmentId}`)
           .px(CARD_INSET_X)
-          .text_size(META)
-          .text_color(t.dim)
+          .text_size(BODY)
+          .text_color(t.muted)
           .truncate()
           .child(offlineLine(state.environments, m)),
       ),

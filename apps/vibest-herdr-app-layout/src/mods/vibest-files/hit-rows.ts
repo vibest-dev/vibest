@@ -4,7 +4,7 @@ import { div, type Element } from "gpui-kit"
 
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { ROW_X } from "../../shared/metrics.ts"
-import { META } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 import { TREE_ROW_H } from "./rows.ts"
@@ -71,9 +71,9 @@ export const hitRow = (t: Theme, { path, line, before, match, after }: ContentHi
     .items_center()
     .rounded(RADIUS)
     .cursor_pointer()
-    .text_size(META)
+    .text_size(BODY)
     .tooltip(before + match + after)
-    .child(div().flex_none().mr(8).text_color(t.muted).child(String(line)))
+    .child(div().flex_none().mr(8).text_size(META).text_color(t.muted).child(String(line)))
     .child(div().min_w(0).truncate().text_ellipsis_start().child(before))
     .child(div().flex_none().font_semibold().bg(t.selection).child(match))
     .child(div().flex_1().min_w(0).truncate().child(after))

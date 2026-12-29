@@ -22,7 +22,7 @@ import { controlName, environmentName } from "../../shared/control-name.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { part } from "../../shared/part.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import type { AutomationStep } from "../../shared/vibest-source.ts"
@@ -50,6 +50,7 @@ const autoActions = (t: Theme, view: AutomationView, creator: Creator | null, di
     : { label: "Pause", step: "pause" }
 
   return h_flex()
+    .flex_wrap()
     .gap(INLINE_GAP)
     .when(automation.status !== "done", (el) =>
       el.child(
@@ -114,7 +115,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
       .child(prose(key, fenced(text, language)))
 
   const line = (text: string): Element => div().text_size(BODY).text_color(t.foreground).child(text)
-  const note = (text: string): Element => div().text_size(META).text_color(t.dim).child(text)
+  const note = (text: string): Element => div().whitespace_normal().text_size(META).text_color(t.muted).child(text)
 
   const when = [
     triggerWithZone(automation),
@@ -158,7 +159,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             .gap(INLINE_GAP)
             .items_center()
             .text_size(META)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .when(tile !== null, (el) => el.child(tile!))
             .child(
               div()
@@ -171,7 +172,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
         )
         .child(
           div()
-            .text_size(SECTION)
+            .text_size(TITLE)
             .font_semibold()
             .text_color(disconnected ? t.dim : t.foreground)
             .child(automation.name),

@@ -10,7 +10,7 @@ colors:
   light:
     background: "#ffffff" # follows
     canvas: "#fafafa" # ours
-    sidebar: "#eeeeee" # differs: the rows on it are lighter than it
+    sidebar: "#f4f4f4" # differs: the rows on it are lighter than it
     card: "#ffffff" # follows
     popover: "#ffffff" # follows
     raised: "#ffffff" # ours
