@@ -20,7 +20,6 @@ export type ContextMenuAction =
       readonly kind: "open-session"
       readonly session: SessionRef
       readonly projectKey: string
-      readonly terminal: string
       readonly hasPlace: boolean
     }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
@@ -189,7 +188,10 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
   const { group, isMac, soleSession = null } = input
   const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
 
-  const finder: ContextMenuItem[] =
+  const projectDir =
+    localDir ?? (group.members.find((m) => m.project.project.directory)?.project.project.directory || null)
+
+  const location: ContextMenuItem[] =
     isMac && localDir !== null
       ? [
           {
@@ -200,7 +202,17 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
             action: { kind: "open-finder", path: localDir },
           },
         ]
-      : []
+      : projectDir !== null
+        ? [
+            {
+              kind: "action",
+              id: "project-copy-path",
+              label: "Copy path",
+              icon: "files",
+              action: { kind: "copy-text", text: projectDir },
+            },
+          ]
+        : []
 
   const archiveProject: ContextMenuItem = {
     kind: "action",
@@ -213,7 +225,7 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
   if (soleSession !== null) {
     const changes: ContextMenuItem[] = [
       ...(soleSession.terminal === null ? [] : [pinItem(soleSession.terminal)]),
-      ...finder,
+      ...location,
     ]
 
     const more = sessionMoreItems(soleSession.environmentId, soleSession.sessionId, soleSession.running)
@@ -237,7 +249,7 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     },
   ]
 
-  return joinGroups([start, finder, [archiveProject]])
+  return joinGroups([start, location, [archiveProject]])
 }
 
 export interface AgentRowInput extends SessionRef {
@@ -281,7 +293,6 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
           kind: "open-session",
           session: { environmentId, sessionId },
           projectKey,
-          terminal: terminal.address,
           hasPlace,
         },
       },
@@ -634,14 +645,21 @@ export const terminalContextItems = (input: TerminalContextInput): ContextMenuIt
     })
   }
 
-  if (toProgram) {
-    extra.push({
-      kind: "action",
-      id: "terminal-right-click-menu",
-      label: "Use this menu again",
-      action: { kind: "terminal-right-click", terminal, to: "menu" },
-    })
-  }
+  extra.push(
+    toProgram
+      ? {
+          kind: "action",
+          id: "terminal-right-click-menu",
+          label: "Use this menu again",
+          action: { kind: "terminal-right-click", terminal, to: "menu" },
+        }
+      : {
+          kind: "action",
+          id: "terminal-right-click-program",
+          label: "Send right-clicks to app",
+          action: { kind: "terminal-right-click", terminal, to: "program" },
+        },
+  )
 
   return joinGroups([edit, extra])
 }

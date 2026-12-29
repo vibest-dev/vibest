@@ -79,13 +79,18 @@ const openContextMenu = (items: readonly ContextMenuItem[], subject: string): vo
   })
 }
 
-const sessionTerminal = (sessionId: string, address?: string | null): AgentRowInput["terminal"] => {
-  const found = terminals().find(
-    (t) => (address ? t.address === address : false) || t.labels?.["vibest.session"] === sessionId,
-  )
+const findSessionTerminal = (
+  all: ReturnType<typeof terminals>,
+  sessionId: string,
+  address: string | null = null,
+): ReturnType<typeof terminals>[number] | undefined =>
+  all.find((t) => (address !== null && t.address === address) || t.labels?.["vibest.session"] === sessionId)
 
-  return found ? { address: found.address, pinned: isPinned(found) } : null
-}
+const terminalEntry = (term: ReturnType<typeof terminals>[number] | undefined): AgentRowInput["terminal"] =>
+  term ? { address: term.address, pinned: isPinned(term) } : null
+
+const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] =>
+  terminalEntry(findSessionTerminal(terminals(), sessionId))
 
 export const openProjectContextMenu = (group: ProjectGroup, loneAgent: SessionRow | null): void => {
   const isMac = window()?.platform === "macos"
@@ -112,12 +117,8 @@ export const openAgentRowMenu = (
 ): void => {
   const { environmentId, sessionId, title } = session.session
   const all = terminals()
-
-  const term = all.find(
-    (t) => (session.address !== null && t.address === session.address) || t.labels?.["vibest.session"] === sessionId,
-  )
-
-  const terminal = term ? { address: term.address, pinned: isPinned(term) } : null
+  const term = findSessionTerminal(all, sessionId, session.address)
+  const terminal = terminalEntry(term)
   const hasPlace = terminal !== null && panes().some((p) => p.terminal === terminal.address)
   const running = runningInHc(session) && !session.away
 

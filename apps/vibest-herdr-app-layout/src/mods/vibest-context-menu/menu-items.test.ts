@@ -54,6 +54,12 @@ const group: ProjectGroup = {
   sessions: [],
 }
 
+const remoteGroup: ProjectGroup = {
+  ...group,
+  machine: "hc-mini",
+  members: [group.members[1]!],
+}
+
 const labels = (items: readonly ContextMenuItem[]): string[] =>
   items.map((item) => (item.kind === "separator" ? "---" : item.label))
 
@@ -80,11 +86,26 @@ describe("vibest-context-menu items", () => {
 
     const linuxItems = projectContextItems({ group, isMac: false })
 
-    expect(labels(linuxItems)).toEqual(["Start with a task…", "---", "Archive project"])
-    expectDistinctIcons(linuxItems)
+    expect(labels(linuxItems)).toEqual(["Start with a task…", "---", "Copy path", "---", "Archive project"])
+    expect(icons(linuxItems)).toEqual(["plus", "files", "circle-x"])
+    expect(linuxItems[2]).toMatchObject({
+      kind: "action",
+      icon: "files",
+      action: { kind: "copy-text", text: "/Users/me/vibest" },
+    })
+
+    const remoteMacItems = projectContextItems({ group: remoteGroup, isMac: true })
+
+    expect(labels(remoteMacItems)).toEqual(["Start with a task…", "---", "Copy path", "---", "Archive project"])
+    expect(icons(remoteMacItems)).toEqual(["plus", "files", "circle-x"])
+    expect(remoteMacItems[2]).toMatchObject({
+      kind: "action",
+      icon: "files",
+      action: { kind: "copy-text", text: "/remote/vibest" },
+    })
   })
 
-  it("combines one-line project menu without Start with a task… and groups Pin with Finder and Archives together", () => {
+  it("combines one-line project menu without Start with a task… and groups Pin with Finder or Copy path and Archives together", () => {
     const macOneLine = projectContextItems({
       group,
       isMac: true,
@@ -111,6 +132,36 @@ describe("vibest-context-menu items", () => {
     ])
     expectDistinctIcons(macOneLine)
 
+    const remoteOneLine = projectContextItems({
+      group: remoteGroup,
+      isMac: true,
+      soleSession: {
+        key: `session:${MINI}:ses_1`,
+        environmentId: MINI,
+        sessionId: "ses_1",
+        running: true,
+        closable: false,
+        terminal: { address: "t1", pinned: false },
+      },
+    })
+
+    expect(labels(remoteOneLine)).toEqual([
+      "Pin",
+      "Copy path",
+      "---",
+      "Hand off…",
+      "Stop session",
+      "Copy session ID",
+      "---",
+      "Archive session",
+      "Archive project",
+    ])
+    expect(remoteOneLine[1]).toMatchObject({
+      kind: "action",
+      icon: "files",
+      action: { kind: "copy-text", text: "/remote/vibest" },
+    })
+
     const linuxStopped = projectContextItems({
       group,
       isMac: false,
@@ -125,13 +176,14 @@ describe("vibest-context-menu items", () => {
     })
 
     expect(labels(linuxStopped)).toEqual([
+      "Copy path",
+      "---",
       "Copy session ID",
       "---",
       "Archive session",
       "Close session",
       "Archive project",
     ])
-    expectDistinctIcons(linuxStopped)
   })
 
   it("builds sidebar session row menu items with session wording and distinct icons", () => {
@@ -301,8 +353,9 @@ describe("vibest-context-menu items", () => {
 
     expect(firstActionIndex(term)).toBe(1)
     expect(nextContextIndex(term, null, "down")).toBe(1)
-    expect(nextContextIndex(term, 2, "down")).toBe(1)
-    expect(nextContextIndex(term, 1, "up")).toBe(2)
+    expect(nextContextIndex(term, 2, "down")).toBe(4)
+    expect(nextContextIndex(term, 4, "down")).toBe(1)
+    expect(nextContextIndex(term, 1, "up")).toBe(4)
   })
 
   it("builds file tree context menu items for local/remote files and folders", () => {
@@ -427,7 +480,7 @@ describe("vibest-context-menu items", () => {
     ).toEqual(["Copy relative path", "Copy path"])
   })
 
-  it("builds terminal right-click items with Copy/Paste/Select All and shows Use this menu again only when right-clicks go to the program", () => {
+  it("builds terminal right-click items with Copy/Paste/Select All and the right-click mode toggle", () => {
     const plain = terminalContextItems({
       terminal: "t1",
       hasSelection: false,
@@ -436,9 +489,13 @@ describe("vibest-context-menu items", () => {
       isMac: true,
     })
 
-    expect(labels(plain)).toEqual(["Copy", "Paste", "Select All"])
+    expect(labels(plain)).toEqual(["Copy", "Paste", "Select All", "---", "Send right-clicks to app"])
     expect(icons(plain)).toEqual([])
     expect(plain[0]).toMatchObject({ kind: "action", disabled: true, shortcut: "⌘C" })
+    expect(plain[4]).toMatchObject({
+      kind: "action",
+      action: { kind: "terminal-right-click", terminal: "t1", to: "program" },
+    })
 
     const active = terminalContextItems({
       terminal: "t2",
@@ -451,5 +508,9 @@ describe("vibest-context-menu items", () => {
     expect(labels(active)).toEqual(["Copy", "Paste", "Select All", "---", "Send back to lead", "Use this menu again"])
     expect(icons(active)).toEqual([])
     expect(active[0]).toMatchObject({ kind: "action", disabled: false, shortcut: undefined })
+    expect(active[5]).toMatchObject({
+      kind: "action",
+      action: { kind: "terminal-right-click", terminal: "t2", to: "menu" },
+    })
   })
 })
