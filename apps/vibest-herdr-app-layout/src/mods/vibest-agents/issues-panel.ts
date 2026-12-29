@@ -26,12 +26,12 @@ import { besideLayout, isNarrowList, type PageEdge } from "../../shared/beside.t
 import { actionPill, chevron, countedLabel, emptyState, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { listBackPanel, showPanelPull, toggleListPanel } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
-import { agentStatusColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
+import { agentStatusColor, pullToneColor, type Theme, warningIconColor } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_RADIUS,
@@ -105,7 +105,11 @@ const agentLine = (t: Theme, issueId: string, s: VibestSession): Element => {
   const word = waits ? STATUS_LABEL[status] : null
   const title = s.session.title || s.session.sessionId
 
-  const mark = div().size(6).rounded_full().flex_none().bg(tone)
+  const mark = div()
+    .size(6)
+    .rounded_full()
+    .flex_none()
+    .bg(waits ? warningIconColor() : tone)
 
   const base =
     s.address !== null
@@ -213,7 +217,7 @@ const startHoverButton = (t: Theme, row: IssueRow, ui: InspectorUi, board: boole
     .absolute()
     .bottom(inset)
     .right(inset)
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .bg(t.surface)
     .child(
       actionPill(
@@ -620,7 +624,7 @@ const toolbar = (
                   readable("match-count", state.count ? `${state.match + 1} of ${state.count}` : "0 of 0").flex_none(),
                 )
                 .child(
-                  iconButton(t, "issues-clear", "x", "Clear issue search", (cx) => {
+                  inlineIconButton(t, "issues-clear", "x", "Clear issue search", (cx) => {
                     state.search.set_value("")
                     state.search.focus()
                     cx.notify()

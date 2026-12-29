@@ -8,16 +8,16 @@ import { div, type Element, svg } from "gpui-kit"
 import { iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { BADGE_ICON, CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuBox, menuItem, menuSeparator } from "../../shared/menu.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE_PX, META } from "../../shared/text-size.ts"
-import { hoverOnGround, type Theme, tintBg } from "../../shared/theme-colors.ts"
+import { hoverOnGround, pressedColor, type Theme, tintBg } from "../../shared/theme-colors.ts"
 import {
+  CARD_RADIUS,
   HEADING_HEIGHT,
   INLINE_GAP_TIGHT,
-  RADIUS,
   MENU_ITEM_RADIUS,
   TAG_HEIGHT,
   TAG_INSET_X,
@@ -95,7 +95,7 @@ const trigger = (t: Theme, id: string, name: string, tip = name) =>
     .items_center()
     .justify_center()
     .cursor_pointer()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .tooltip(tip)
     .hover((el) => el.bg(hoverOnGround(t)))
 
@@ -124,7 +124,7 @@ export const statusFilter = (t: Theme, state: IssueState) =>
     "filter-status",
     state,
     trigger(t, "issues-filter", "Filter by status")
-      .when(state.statuses.size > 0, (el) => el.bg(t.selected))
+      .when(state.statuses.size > 0, (el) => el.bg(pressedColor(t)))
       .child(
         svg(icon("filter"))
           .size(CHROME_ICON)
@@ -166,9 +166,9 @@ export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue
       .hover((el) => el.bg(hoverOnGround(t)))
       .cursor_pointer()
       .tooltip("Change status")
-      .child(statusIcon(t, issue.status, INLINE_ICON))
+      .child(statusIcon(t, issue.status, BADGE_ICON))
       .child(div().text_size(META).font_medium().text_color(tone).child(issueLabel(issue.status)))
-      .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.muted)),
+      .child(svg(icon("chevron-down")).size(BADGE_ICON).flex_none().text_color(t.muted)),
     () => statusMenu(t, state, issue),
   )
 }

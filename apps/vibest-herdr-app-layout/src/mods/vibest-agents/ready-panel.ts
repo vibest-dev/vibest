@@ -21,7 +21,7 @@ import { button } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import type { ReviewWorkSummary } from "../../shared/git-read.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, icon, INLINE_HIT_BOX, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
@@ -63,7 +63,7 @@ const many = (count: number, singular: string): string => (count === 1 ? `1 ${si
 
 const part = (t: Theme, id: string, label: string) =>
   button(id, label)
-    .h(HIT_BOX)
+    .h(INLINE_HIT_BOX)
     .px(6)
     .rounded(MENU_ITEM_RADIUS)
     .gap(INLINE_GAP_TIGHT)
@@ -232,7 +232,7 @@ const agentRow = (t: Theme, agent: ReadyAgent, ui: ReadyUi): Element => {
   const words = wordsBox
     .w_full()
     .pl(6)
-    .pr(HIT_BOX + INLINE_GAP)
+    .pr(INLINE_HIT_BOX + INLINE_GAP)
     .rounded(MENU_ITEM_RADIUS)
     .child(head)
     .when(agent.reply !== null, (el) =>
@@ -317,7 +317,7 @@ const agentRow = (t: Theme, agent: ReadyAgent, ui: ReadyUi): Element => {
           .top(CARD_PART_GAP)
           .right(6)
           .child(
-            iconButton(t, `ready-seen-${key}`, "check", "Mark as seen", (cx) => ui.dismiss(group, cx)).tooltip(
+            inlineIconButton(t, `ready-seen-${key}`, "check", "Mark as seen", (cx) => ui.dismiss(group, cx)).tooltip(
               "Mark as seen",
             ),
           ),

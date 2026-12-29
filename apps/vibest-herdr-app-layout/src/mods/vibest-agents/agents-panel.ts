@@ -20,7 +20,7 @@ import { openAgentRowMenu } from "../../shared/context-menu.ts"
 import { sessionName } from "../../shared/control-name.ts"
 import { button, oneLine, readable, readableLine } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { icon, iconButton } from "../../shared/icon-button.ts"
+import { icon, inlineIconButton } from "../../shared/icon-button.ts"
 import { CARD_BORDER } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
@@ -143,7 +143,7 @@ const agentCard = (
         )
         .when(item.under > 0, (el) =>
           el.child(
-            iconButton(
+            inlineIconButton(
               t,
               id + "-fold",
               item.folded ? "chevron-right" : "chevron-down",

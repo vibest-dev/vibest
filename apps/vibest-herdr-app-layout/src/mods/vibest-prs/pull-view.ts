@@ -12,9 +12,16 @@ import { type CommentsUi, commentsView, hasComments } from "../../shared/comment
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
 import { type DiffLines, diffView } from "../../shared/diff-view.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { BADGE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
-import { destructiveColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
+import {
+  destructiveColor,
+  destructiveFill,
+  pullToneColor,
+  successIconColor,
+  type Theme,
+  warningIconColor,
+} from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
   cardTab,
@@ -237,7 +244,7 @@ const listRow = (t: Theme, id: string) =>
 const empty = (t: Theme, text: string): Element => readable("pull-empty", text).px(CONTROL_INSET_X).text_color(t.muted)
 
 const checkTone = (t: Theme, state: "pass" | "fail" | "pending") =>
-  ({ pass: t.done, fail: destructiveColor(t), pending: t.blocked })[state]
+  ({ pass: successIconColor(), fail: destructiveFill(t), pending: warningIconColor() })[state]
 
 const CHECK_ICONS = {
   pass: "check",
@@ -387,7 +394,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .when(ui.edge?.kind === "back", (el) =>
       el.child(backButton(t, "pull-back", (cx) => ui.edge?.kind === "back" && ui.edge.onBack(cx))),
     )
-    .child(tintedBadge(t, color, readable("pull-state", PULL_LABELS[state]), pullIcon(t, state)))
+    .child(tintedBadge(t, color, readable("pull-state", PULL_LABELS[state]), pullIcon(t, state, BADGE_ICON)))
     .child(readable("pull-number", `#${ui.number}`).text_size(META).text_color(t.muted))
     .child(div().flex_1())
     .when(!!detail, (el) =>
