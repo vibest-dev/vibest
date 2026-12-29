@@ -304,6 +304,8 @@ export const agentsBody = (
   now: number,
   ui: InspectorUi,
 ): Element => {
+  const group = shown?.group
+
   if (!group) return noProject(t)
 
   const cards = ui.agents
