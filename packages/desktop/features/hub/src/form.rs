@@ -531,7 +531,10 @@ impl Ui<'_> {
                     }
                     (false, false) => each
                         .fold(RadioGroup::new().key(self.name(id)), |group, (name, each)| {
+                            // The kit draws the words on one line and cuts them.
+                            let words = each.label.clone();
                             let item = RadioItem::new(&each.label, each.on).key(name);
+                            let item = item.label_with(move |style, ink| text(words).font(style).color(ink).wrap());
                             group.item(item.on_select(picks(each)))
                         })
                         .gap(INLINE_GAP)
