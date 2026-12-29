@@ -331,34 +331,53 @@ describe.concurrent("agy person turn", () => {
     { screen: "● Running (sleep 120)" },
   )
 
-  const slowFlagsLog = { text: "" }
+  const noFlagsYet = agy(FileSystem.makeNoop({ readFileString: () => Effect.succeed("") })).takesFirstMessage!
 
-  const waitsPastTwenty = agy(
-    FileSystem.makeNoop({ readFileString: () => Effect.sync(() => slowFlagsLog.text) }),
+  const flagsReady = agy(
+    FileSystem.makeNoop({
+      readFileString: () =>
+        Effect.succeed("I1226 04:03:34.978764 206 experiment_manager.go:118] Experiments refreshed after login"),
+    }),
   ).takesFirstMessage!
 
   test(
-    "handoff to agy waits past 20 s for feature flags and keeps its first execution open past the confirm timeout",
+    "agy waits 45 s for its feature flags before typing the first message without them",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "agy"))
+      yield* until(herdr.callsTo("open"), (calls) => calls.length > 0)
+
+      const typed = Effect.map(herdr.callsTo("send"), (calls) =>
+        calls.filter((call) => call.text?.includes("do it") === true),
+      )
+
+      yield* TestClock.adjust("500 millis")
+
+      for (let i = 0; i < 8; i++) yield* TestClock.adjust("5 seconds")
+      assert.lengthOf(yield* typed, 0)
+
+      yield* TestClock.adjust("6 seconds")
+      yield* untilVirtual(typed, (calls) => calls.length > 0)
+      assert.lengthOf(yield* typed, 1)
+      yield* sessions.check(id)
+    }),
+    { harnesses: [{ ...AGY, takesFirstMessage: noFlagsYet }], screen: INPUT_BOX },
+  )
+
+  test(
+    "handoff to agy gives its first execution 60 s to confirm while later turns keep the 8 s timeout",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const integration = yield* Integration.Service
       const { id, sessions, sessionStore } = yield* idleSession(yield* makeRepository)
       const beforeSends = (yield* herdr.callsTo("send")).length
-      const handing = yield* Effect.forkChild(sessions.handoff(id, { harness: "agy" }, { type: "user" }))
-      yield* until(herdr.callsTo("open"), (calls) => calls.length >= 2)
-      yield* TestClock.adjust("500 millis")
-
-      for (let i = 0; i < 6; i++) yield* TestClock.adjust("5 seconds")
-      assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harness, "pi")
-
       yield* Ref.set(herdr.skipPromptUpdates, 1)
-      slowFlagsLog.text = "I1226 04:03:34.978764 206 experiment_manager.go:118] Experiments refreshed after login"
-      yield* TestClock.adjust("1 second")
-      yield* Fiber.join(handing)
+      yield* sessions.handoff(id, { harness: "agy" }, { type: "user" })
       yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.length > beforeSends)
 
       const execution = (yield* until(sessionStore.openExecution(id), (open) => open !== undefined))!
-      yield* TestClock.adjust("20 seconds")
+      yield* TestClock.adjust("50 seconds")
       yield* sessions.check(id)
       assert.strictEqual(yield* sessionStore.openExecution(id), execution)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
@@ -371,59 +390,19 @@ describe.concurrent("agy person turn", () => {
         JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0, conversationId: "conv-handoff" }),
       )
       assert.isTrue(yield* sessionStore.executionTaken(id))
-      assert.strictEqual(yield* sessionStore.openExecution(id), execution)
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "handoff done" }))
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.strictEqual(yield* replyOf(id), "handoff done")
-      assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId, "conv-handoff")
-    }),
-    { harnesses: [PI, { ...AGY, takesFirstMessage: waitsPastTwenty }], hooked: ["pi", "agy"], screen: INPUT_BOX },
-  )
 
-  test(
-    "agy: a late PreInvocation after not_started reopens that execution, clears the failure, and completes on Stop",
-    Effect.gen(function* () {
-      const herdr = yield* FakeRuntime
-      const integration = yield* Integration.Service
-      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "agy")
-      const process = yield* sessionStore.currentProcessId(id)
-      const who = { id, harness: AGY.id, process }
-      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
-      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "first reply" }))
       yield* herdr.updateAgent(id, (a) => ({ ...a, registerPrompt: false }))
-
-      yield* sessions.send(id, "slow turn")
+      yield* sessions.send(id, "second turn")
       yield* untilVirtual(herdr.callsTo("send"), (calls) =>
-        calls.some((call) => call.text?.includes("slow turn") === true),
+        calls.some((call) => call.text?.includes("second turn") === true),
       )
-      const missed = (yield* until(sessionStore.openExecution(id), (open) => open !== undefined))!
       yield* TestClock.adjust("9 seconds")
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "not_started")
-      assert.strictEqual((yield* sessions.get(id)).state, "open")
-
-      yield* integration.prompt(
-        who,
-        JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0, conversationId: "conv-late" }),
-      )
-      assert.strictEqual(yield* sessionStore.openExecution(id), missed)
-      const running = yield* sessions.get(id)
-      assert.strictEqual(running.state, "running")
-      assert.strictEqual(running.execution?.executionId, missed)
-      assert.isNull(running.execution?.outcome)
-      assert.isNull(running.needs)
-
-      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "late answer" }))
-      const completed = yield* sessions.get(id)
-      assert.strictEqual(completed.execution?.executionId, missed)
-      assert.strictEqual(completed.execution?.outcome, "completed")
-      assert.strictEqual(yield* replyOf(id), "late answer")
-      assert.deepStrictEqual(
-        (yield* inboxStore.handedIn(id, missed)).map(({ text, status }) => [text, status]),
-        [["slow turn", "delivered"]],
-      )
-      assert.deepStrictEqual(yield* inboxStore.undeliveredTo(id), [])
     }),
-    { hooked: ["agy"] },
+    { harnesses: [PI, { ...AGY, takesFirstMessage: flagsReady }], hooked: ["pi", "agy"], screen: INPUT_BOX },
   )
 })

@@ -898,14 +898,12 @@ export const make = Effect.gen(function* () {
         tx(
           Effect.gen(function* () {
             const open = yield* openExecution(sql, id)
-            const execution = yield* turnBegan(id, { text: typed, at, reporter: process, newTurn, reopen: true })
+            const execution = yield* turnBegan(id, { text: typed, at, reporter: process, newTurn })
 
             if (execution === undefined) return undefined
             yield* markSeen(sql, publish, id)
 
-            if (typed === undefined) {
-              if (open === undefined) yield* confirmTask(sql, bus, id, execution)
-            } else if (execution !== open) yield* linkLate(sql, publish, id, execution, typed, at)
+            if (typed !== undefined && execution !== open) yield* linkLate(sql, publish, id, execution, typed, at)
 
             return execution
           }),

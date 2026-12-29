@@ -36,7 +36,6 @@ export type Input =
       readonly at: number
       readonly reporter?: number | undefined
       readonly newTurn?: boolean | undefined
-      readonly reopen?: boolean | undefined
     }
   | {
       readonly type: "ended"
@@ -183,7 +182,7 @@ const typed = (
     return { ...next, facts: [...ended, ...next.facts] }
   }
 
-  if (input.text === undefined) return personTurn(sessionId, rows, open, process, input.at, input.reopen === true)
+  if (input.text === undefined) return personTurn(sessionId, rows, open, process, input.at)
 
   if (open !== undefined)
     return {
@@ -221,7 +220,6 @@ const personTurn = (
   open: ExecutionRow | undefined,
   process: ProcessRow | undefined,
   at: number,
-  reopen: boolean,
 ): Transition => {
   const processId = process === undefined ? {} : { processId: process.id }
 
@@ -234,22 +232,6 @@ const personTurn = (
           ],
           verdict: { kind: "typed", execution: open.id },
         }
-
-  const missed = reopen ? rows.at(-1) : undefined
-
-  if (
-    missed !== undefined &&
-    process !== undefined &&
-    missed.process === process.id &&
-    missed.outcome === "not_started" &&
-    !missed.started &&
-    missed.typed === null
-  )
-    return {
-      facts: [{ event: SessionEvent.ExecutionStarted, data: { sessionId, executionId: missed.id, ...processId }, at }],
-      verdict: { kind: "typed", execution: missed.id },
-    }
-
   const executionId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
   const data = { sessionId, executionId, ...processId }
 
@@ -295,16 +277,6 @@ const ended = (
   if (active === undefined) {
     const last = mine.at(-1)
     const reply = input.end.reply ?? ""
-
-    if (
-      !input.needsReady &&
-      last !== undefined &&
-      last.outcome === "not_started" &&
-      !last.started &&
-      last.typed === null &&
-      !mine.some((row) => row.id !== last.id && !confirmed(row.outcome) && row.outcome !== "not_started")
-    )
-      return settle(last, false)
 
     return last !== undefined &&
       confirmed(last.outcome) &&
