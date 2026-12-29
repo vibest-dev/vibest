@@ -55,7 +55,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let failed = has_failed.then(|| {
         let failed = text(LOAD_FAILED).font(TEXT_SM).color(tone);
-        col().px(SPACING_4).pt(SPACING_2).child(selectable(failed))
+        col().px(SPACING_4).child(selectable(failed))
     });
     let [room_w, room_h] = cx.layout_size("notes-room").unwrap_or([760.0, 640.0]);
     let md_key = format!("notes-{project_id}");
@@ -75,7 +75,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         &k,
     )
     .build(&k);
-    let page = col().label("Notes").padding(SPACING_4).child(words);
+    let page = col()
+        .label("Notes")
+        .px(SPACING_4)
+        .pt(SPACING_2)
+        .pb(SPACING_4)
+        .child(words);
     col()
         .key("notes-room")
         .w_full()

@@ -151,7 +151,6 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .shrink()
         .min_h(0.0)
         .pl(PAGE_X)
-        .pt(EDGE)
         .child(names(shown, is_narrow, &p))
         .child(page);
     col()
