@@ -24,11 +24,11 @@ export const markdownView = (id: string, text: string, color: Color, size: numbe
     .size_full()
     .min_h(0)
     .overflow_y_scrollbar()
-    .px(16)
+    .px(20)
     .py(16)
-    .line_height("22px")
     .text_size(size)
     .text_color(color)
+    .line_height("22px")
     .child(TextView.markdown(id, text).selectable(true))
 
 export const isMarkdown = (path: string): boolean => /\.(md|markdown|mdx)$/i.test(path)

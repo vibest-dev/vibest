@@ -471,7 +471,7 @@ export class OverviewAttention {
                   ),
                 ),
               )
-              .child(chevron(isOpen).text_color(t.muted)),
+              .child(chevron(isOpen).text_color(t.dim)),
           ),
       )
       .child(facts)
