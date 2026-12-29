@@ -25,7 +25,7 @@ use vibest_ui::parts::{
     written,
 };
 use vibest_ui::style::{
-    CARD_PADDING, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING,
     SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
@@ -170,7 +170,7 @@ fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGro
     let name = format!("agent-{key}");
     let room = cx.layout_size(&name).map_or(f32::INFINITY, |[width, _]| width);
     let why = failure(s).map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate());
-    let second = second_line(store, room - 2.0 * CARD_PADDING, row_of, group, k, p);
+    let second = second_line(store, room - 2.0 * PANEL_CARD_PADDING, row_of, group, k, p);
     let card = card(p)
         .key(name)
         .w_full()

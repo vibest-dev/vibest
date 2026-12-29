@@ -5,12 +5,13 @@
 //! copies.
 
 use rune::{Beat, Easing, El, Icon, LoopSpec, Sequence, Tx, WakeKey, icon};
+use rune_kit::ControlSize;
 use vibest_kernel::{App, Slot};
 
 use crate::icons;
 use crate::motion::POP;
-use crate::parts::icon_button;
-use crate::style::SIZE_ICON;
+use crate::parts::{icon_button, inline_icon_button};
+use crate::style::{SIZE_ICON, SIZE_ICON_SM};
 
 const POPS: &[Beat] = &[Beat::new(0.0).scale(0.5), Beat::new(0.24).easing(POP)];
 const SHAKES: &[Beat] = &[
@@ -23,7 +24,11 @@ const SHAKES: &[Beat] = &[
 
 /// Says that something was done: it pops in.
 pub fn tick(glyph: &'static Icon) -> El {
-    icon(glyph, SIZE_ICON).looping(LoopSpec::sequence(Sequence::new(POPS)))
+    tick_sized(glyph, SIZE_ICON)
+}
+
+fn tick_sized(glyph: &'static Icon, size: f32) -> El {
+    icon(glyph, size).looping(LoopSpec::sequence(Sequence::new(POPS)))
 }
 
 /// Shakes its head once it has come in, for something that did not work.
@@ -41,9 +46,14 @@ pub(crate) struct Copied(Option<(String, f64)>);
 
 pub(crate) static COPIED: Slot<Copied> = Slot::new();
 
-/// An icon button that copies a text. A tick takes the place of its icon for a while. `name` is its key.
+/// An inline icon button that copies a text. A tick takes the place of its icon for a while. `name` is its key.
 pub fn copy_button(app: &App, name: &str, label: &str, words: String, k: &rune_kit::Kit) -> El {
     copies(last_copied(app).as_deref(), name, label, words, k)
+}
+
+/// A bar-sized icon button that copies a text, matching other icon buttons in a toolbar.
+pub fn copy_bar_button(app: &App, name: &str, label: &str, words: String, k: &rune_kit::Kit) -> El {
+    copies_sized(last_copied(app).as_deref(), name, label, words, ControlSize::Regular, k)
 }
 
 /// The name of the button that copied last, as long as its tick stays.
@@ -53,10 +63,28 @@ pub fn last_copied(app: &App) -> Option<String> {
 
 /// A `copy_button` where there is no app to ask, such as in a text that the kit draws.
 pub fn copies(last_copied: Option<&str>, name: &str, label: &str, words: String, k: &rune_kit::Kit) -> El {
+    copies_sized(last_copied, name, label, words, ControlSize::Small, k)
+}
+
+fn copies_sized(
+    last_copied: Option<&str>,
+    name: &str,
+    label: &str,
+    words: String,
+    size: ControlSize,
+    k: &rune_kit::Kit,
+) -> El {
+    let icon_size = if size == ControlSize::Small {
+        SIZE_ICON_SM
+    } else {
+        SIZE_ICON
+    };
     let button = match last_copied == Some(name) {
-        true => rune_kit::IconButton::from_el(tick(&icons::CHECK).color(k.c.icon_base))
+        true => rune_kit::IconButton::from_el(tick_sized(&icons::CHECK, icon_size).color(k.c.icon_base))
             .variant(rune_kit::IconButtonVariant::GhostMuted)
+            .control_size(size)
             .help("Copied"),
+        false if size == ControlSize::Small => inline_icon_button(&icons::FILES, label, false),
         false => icon_button(&icons::FILES, label, false),
     };
     let copied = name.to_string();

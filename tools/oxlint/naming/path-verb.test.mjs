@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintFindingsOf } from "../findings.mjs"
 
 describe("path-verb", () => {
   it("reports a verb segment in an /api/ path of the contract", () => {
@@ -12,10 +12,14 @@ export const e = "list"
 export const f = "/api/fs/find"
 `
 
-    expect(oxlintFindings(source, "packages/protocol/src/groups/a.ts")).toEqual([
-      "1 vibest(path-verb)",
-      "2 vibest(path-verb)",
-    ])
-    expect(oxlintFindings(source, "packages/core/src/a.ts")).toEqual([])
+    expect(
+      oxlintFindingsOf({
+        "packages/protocol/src/groups/a.ts": source,
+        "packages/core/src/a.ts": source,
+      }),
+    ).toEqual({
+      "packages/protocol/src/groups/a.ts": ["1 vibest(path-verb)", "2 vibest(path-verb)"],
+      "packages/core/src/a.ts": [],
+    })
   })
 })

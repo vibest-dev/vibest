@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, WakeKey, col, el, row};
-use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use vibest_client::attached::Adding;
 use vibest_client::store::{DraftChange, STORE};
 use vibest_client::work::Job;
@@ -19,8 +19,7 @@ use vibest_state::composer::{Attached, Letter, Unsent, mention};
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::parts::{faded, working_mark_in};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
-    RADIUS_MD, SPACING_1,
+    BORDER_LINE, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, SPACING_1,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, lines};
@@ -560,10 +559,10 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
     };
     let button = button
         .variant(IconButtonVariant::Contrast)
+        .control_size(ControlSize::ExtraLarge)
         .skin_with(faded)
-        .side(BUTTON_SM_HEIGHT)
-        .build(k);
-    let button = button.radius(RADIUS_MD).key(name("button", pane));
+        .build(k)
+        .key(name("button", pane));
     // With the kit's inset of a text, one line of it is as high as the field.
     let words = el().key("words").py(SPACING_1).child(area);
     let runs = model::button(app, cx, pane, k, p);

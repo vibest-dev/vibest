@@ -309,7 +309,7 @@ describe("Environment ownership", () => {
       const original = yield* sql`SELECT * FROM event ORDER BY position`
       yield* bus.rebuild
       assert.isUndefined(yield* remote.environment(P))
-      assert.strictEqual((yield* remote.environment(Q))?.connectedAt, 4)
+      assert.strictEqual((yield* remote.environment(Q))?.name, name)
       yield* remote.addEnvironment({
         environmentId: P,
         name: Environment.Name.make(name),

@@ -39,7 +39,7 @@
     "accent": "#2f81f7",
     "accent_foreground": "#ffffff",
     "working": "#51a2ff",
-    "blocked": "#ffb86a",
+    "blocked": "#ffb900",
     "done": "#00d492",
     "idle": "#a1a1a1",
     "unknown": "#737373",

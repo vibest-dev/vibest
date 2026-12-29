@@ -9,11 +9,12 @@ use vibest_client::pulls_page::Section;
 use vibest_kernel::App;
 use vibest_state::pulls::shown_of;
 use vibest_ui::hover;
+use vibest_ui::look::for_tooltip;
 use vibest_ui::style::{CONTROL_INSET_X, SIZE_POPOVER, SPACING_1_5, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 
-use crate::PULLS;
 use crate::page::{cut, file, section_key};
+use crate::{PULLS, Target, standalone};
 
 const HEIGHT: f32 = 320.0;
 
@@ -21,13 +22,20 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(anchor) = hover::open(app) else {
         return;
     };
-    let Some(id) = app[&PULLS]
+    let changes_key = section_key(Section::Changes);
+    let target = app[&PULLS]
         .visible()
-        .find(|id| id.key(&section_key(Section::Changes)) == anchor)
-    else {
+        .map(Target::Page)
+        .chain(
+            (0..2)
+                .filter(|&s| app[&standalone::SLOTS][s].pull.is_some())
+                .map(Target::Slot),
+        )
+        .find(|target| target.key(&changes_key) == anchor);
+    let Some(target) = target else {
         return;
     };
-    let pulls = &app[&PULLS][id];
+    let pulls = target.pulls(app);
     let detail = pulls.page.page().and_then(|page| page.detail.value.as_ref());
     let Some(detail) = detail else {
         return;
@@ -54,5 +62,5 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .open(true)
         .on_hover_tx(hover::content)
         .child(body)
-        .build_overlay(&k, over);
+        .build_overlay(&for_tooltip(&k), over);
 }

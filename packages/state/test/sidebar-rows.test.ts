@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { environmentOf, LOCAL, MINI, projectOf, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
 import { projectGroups } from "../src/project-groups.ts"
-import { activateProjectTab, EMPTY_PROJECT_TABS } from "../src/project-tabs.ts"
+import { activateProjectTab, EMPTY_PROJECT_TABS, renameProjectTab, sessionTabKey } from "../src/project-tabs.ts"
 import { type SidebarRow, sidebarRows, type SidebarRowsInput } from "../src/sidebar-rows.ts"
 import type { ProjectTerminal } from "../src/space-tabs.ts"
 import type { VibestSession, VibestState } from "../src/vibest-model.ts"
@@ -243,5 +243,13 @@ describe("sidebarRows", () => {
       { title: "Plan", label: null, down: null, closable: false },
       { title: "Relay", label: "mini", down: "mini did not answer", closable: true },
     ])
+  })
+
+  it("shows a renamed session's custom name in place of the live title", () => {
+    const state = stateOf([PLAN, agent("b", "Build")])
+    const base = inputOf(state)
+    const renamed = renameProjectTab(base.tabs, KEY, sessionTabKey(PLAN.session), "Release plan")
+
+    expect(drawn({ ...base, tabs: renamed })).toEqual(["shop, open", "- Release plan, working", "- Build", "site"])
   })
 })

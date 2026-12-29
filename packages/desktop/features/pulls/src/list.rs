@@ -26,7 +26,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, filter, note, notice_tone, page, with_page};
+use crate::{PULLS, PageId, filter, list_notice_tone, note, page, with_page};
 
 /// The room of the age, so that the counts stand in one line.
 pub(crate) const AGE: f32 = 36.0;
@@ -70,10 +70,7 @@ fn open(app: &mut App, id: PageId, pull: &PullRow, tx: &mut Tx) {
     let file = PanelFile {
         path: pull.url.clone(),
         on: page.project().and_then(|(_, github)| github.on.clone()),
-        pull: Some(FilePull {
-            number: pull.number,
-            state: pull.state,
-        }),
+        pull: Some(Box::new(FilePull::new(pull.number, pull.state))),
         ..PanelFile::default()
     };
     let url = pull.url.clone();
@@ -104,7 +101,12 @@ pub fn view(app: &App, id: PageId, many: bool, wide_rows: bool, k: &Rc<Kit>, p: 
                 .w_full()
                 .center_y()
                 .gap(INLINE_GAP_TIGHT)
-                .child(note(notice, notice_tone(app, notice, p)).grow(1.0).shrink().min_w(0.0))
+                .child(
+                    note(notice, list_notice_tone(app, id, notice, p))
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0),
+                )
                 .child(refresh(id).build(k).key("prs-refresh")),
             (None, _) => note(
                 &no_folder(&app[&STORE]).unwrap_or_else(|| "Loading pull requests…".into()),
@@ -140,7 +142,9 @@ pub fn view(app: &App, id: PageId, many: bool, wide_rows: bool, k: &Rc<Kit>, p: 
         .min_h(0.0)
         .gap(INLINE_GAP_TIGHT)
         .child(toolbar(app, id, pulls, k))
-        .children((!notice.is_empty()).then(|| page::line(notice, notice_tone(app, notice, p)).key("prs-notice")))
+        .children(
+            (!notice.is_empty()).then(|| page::line(notice, list_notice_tone(app, id, notice, p)).key("prs-notice")),
+        )
         .child(shown)
         .children(searched.map(|searched| page::cut(&searched, p.muted_foreground)))
 }

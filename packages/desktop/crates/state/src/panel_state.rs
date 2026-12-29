@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::{PanelFile, PanelTab, open_tabs};
 use crate::pulls::PullState;
-use crate::split_layout::SplitLayout;
+use crate::split_layout::{Side, SplitLayout};
 use crate::worktrees::holding;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,11 +416,12 @@ impl PanelState {
             && let Some(tab) = file.list_tab()
         {
             if !keep {
-                self.lists.show(tab, file.clone());
-                self.open_item(PanelItem::Tab(tab), true);
-                return;
-            }
-            if self.lists.open(tab).is_some_and(|open| open.same(file)) {
+                if self.layout.place_of(&item).is_none() {
+                    self.lists.show(tab, file.clone());
+                    self.open_item(PanelItem::Tab(tab), true);
+                    return;
+                }
+            } else if self.lists.open(tab).is_some_and(|open| open.same(file)) {
                 self.lists.back(tab);
             }
         }
@@ -541,6 +542,167 @@ impl PanelState {
         self.open_item(item, true);
     }
 
+    /// Whether `item` is already open in any pane as a kept tab (not the transient preview).
+    pub fn is_kept_tab(&self, item: &PanelItem) -> bool {
+        self.layout.place_of(item).is_some() && !self.previews(item)
+    }
+
+    /// Whether `item` is currently visible in the panel, either as an active tab in a pane or opened inside its list
+    /// tab (Issues, PRs, Library).
+    pub fn shows_item(&self, item: &PanelItem) -> bool {
+        if let Some(id) = self.layout.place_of(item) {
+            return self
+                .layout
+                .places
+                .get(id)
+                .is_some_and(|place| place.active().same(item));
+        }
+        if let Some(file) = item.file()
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            return self.layout.visible().any(|each| *each == PanelItem::Tab(tab));
+        }
+        false
+    }
+
+    /// Whether `item` is currently shown in the main (`FIRST`) pane — directly as its active tab or inside its active
+    /// list tab.
+    pub fn is_front_item(&self, item: &PanelItem) -> bool {
+        let Some(first) = self.layout.places.get(FIRST) else {
+            return false;
+        };
+        if first.active().same(item) {
+            return true;
+        }
+        if let Some(file) = item.file()
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            return *first.active() == PanelItem::Tab(tab);
+        }
+        false
+    }
+
+    /// Opens `item` in a right-hand split pane, leaving the main pane on what it shows. Replaces `replacing` in place
+    /// when that exact preview is already open outside the main pane; otherwise splits the main pane to the right.
+    pub fn open_item_right(&mut self, item: PanelItem, replacing: Option<&PanelItem>) {
+        if let PanelItem::File(file) = &item
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            self.lists.back(tab);
+        }
+        let target = replacing.filter(|old| !old.same(&item)).and_then(|old| {
+            self.layout
+                .place_of(old)
+                .filter(|id| *id != FIRST)
+                .map(|id| (id.to_owned(), old))
+        });
+        if let Some(id) = self.layout.place_of(&item).map(str::to_owned) {
+            if id != FIRST {
+                self.layout.tree.focus(&id);
+                if let Some(place) = self.layout.places.get_mut(&id)
+                    && let Some(at) = place.position(&item)
+                {
+                    place.selected = at;
+                }
+                return;
+            }
+            if self.previews(&item) {
+                self.preview = None;
+            }
+            if self.layout.places[FIRST].tabs.len() > 1 {
+                if let Some((other, old)) = target
+                    && let Some(from_at) = self.layout.places[FIRST].position(&item)
+                {
+                    let moved = self.layout.take(FIRST, from_at);
+                    if self.previews(old) {
+                        self.preview = None;
+                    }
+                    if let Some(place) = self.layout.places.get_mut(&other)
+                        && let Some(at) = place.position(old)
+                    {
+                        place.tabs[at] = moved;
+                        place.selected = at;
+                    }
+                    self.layout.tree.focus(&other);
+                } else {
+                    self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
+                }
+            }
+            return;
+        }
+        if let Some((other, old)) = target {
+            if self.previews(old) {
+                self.preview = None;
+            }
+            if let Some(place) = self.layout.places.get_mut(&other)
+                && let Some(at) = place.position(old)
+            {
+                place.tabs[at] = item;
+                place.selected = at;
+            }
+            self.layout.tree.focus(&other);
+            return;
+        }
+        if let Some(first) = self.layout.places.get_mut(FIRST) {
+            first.tabs.push(item.clone());
+        }
+        self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
+    }
+
+    /// If `item` is currently the active tab in the main pane, switches the main pane back to Overview without closing
+    /// `item`.
+    pub fn return_to_overview(&mut self, item: &PanelItem) {
+        if self.layout.places.get(FIRST).is_some_and(|p| p.active().same(item)) {
+            if let Some(first) = self.layout.places.get_mut(FIRST)
+                && let Some(at) = first.position(&OVERVIEW)
+            {
+                first.selected = at;
+            }
+            self.layout.tree.focus(FIRST);
+        }
+    }
+
+    /// Closes an evidence item opened from a question; if it stood active in the main pane (directly or inside its
+    /// list tab), returns that pane to Overview.
+    pub fn close_evidence(&mut self, item: &PanelItem) {
+        if let Some(id) = self.layout.place_of(item).map(str::to_owned) {
+            if id == FIRST {
+                let was_active = self.layout.places[FIRST].active().same(item);
+                if self.previews(item) {
+                    self.close_item(item);
+                }
+                if was_active {
+                    if let Some(first) = self.layout.places.get_mut(FIRST)
+                        && let Some(at) = first.position(&OVERVIEW)
+                    {
+                        first.selected = at;
+                    }
+                    self.layout.tree.focus(FIRST);
+                }
+                return;
+            }
+            self.close_item(item);
+            return;
+        }
+        if let Some(file) = item.file()
+            && let Some(tab) = file.list_tab()
+            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        {
+            self.lists.back(tab);
+            if self.layout.places[FIRST].active() == &PanelItem::Tab(tab) {
+                if let Some(first) = self.layout.places.get_mut(FIRST)
+                    && let Some(at) = first.position(&OVERVIEW)
+                {
+                    first.selected = at;
+                }
+                self.layout.tree.focus(FIRST);
+            }
+        }
+    }
+
     pub fn set_pull_states(&mut self, states: &HashMap<String, PullState>) {
         self.lists.set_pull_states(states);
         let tabs = self.layout.places.values_mut().flat_map(|place| &mut place.tabs);
@@ -555,3 +717,6 @@ impl PanelState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

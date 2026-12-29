@@ -5,6 +5,7 @@ import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "@vibest/state/file-tree"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { visibleFile } from "@vibest/state/panel-state"
 import { hasRepositories } from "@vibest/state/project-groups"
+import { sessionKey } from "@vibest/state/vibest-model"
 import { h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
 import {
   type AsyncContext,
@@ -17,12 +18,12 @@ import {
   svg,
   View,
 } from "gpui-kit"
-import { checking, exec, nextCommand } from "herdr"
+import { checking, exec, nextCommand, panes } from "herdr"
 
 import { iconPlace } from "../../shared/card.ts"
 import { openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { DocViewer } from "../../shared/doc-viewer.ts"
+import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
@@ -40,6 +41,7 @@ import {
   updatePanel,
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
+import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -92,6 +94,7 @@ export default class Files extends View {
     this.search = new ContentSearch((cwd, on, words, roots) => searchContents(exec, cwd, on, words, roots))
     this.goTo = null
     this.doc = new DocViewer()
+    this.doc.init(cx, this.onEditorFocus)
 
     this.filterInput = this.input("")
 
@@ -120,7 +123,7 @@ export default class Files extends View {
     })
     input.on("blur", (_e, blurred) => {
       this.inputFocused = false
-      setPanelFocus("files", this.listFocused() || this.doc.editorFocused)
+      setPanelFocus("files", this.listFocused() || this.doc.focused)
       blurred.notify()
     })
     input.on("change", (_e, changed) => {
@@ -721,10 +724,22 @@ export default class Files extends View {
       onTurn: () => this.showLine(),
     })
 
-    if (!checking()) setPanelFocus("files", this.listFocused() || this.inputFocused || this.doc.editorFocused)
+    if (!checking()) setPanelFocus("files", this.listFocused() || this.inputFocused || this.doc.focused)
+
+    const state = this.folder.feed.state
+    const { chosen, groups, sessions } = panelProject(state)
+    const focus = focusedVibestSession(groups, sessions, panes())
+
+    const docComments: DocCommentContext = {
+      state,
+      groups,
+      currentGroup: chosen?.group ?? null,
+      issues: this.folder.feed.issues,
+      openSessionKey: focus === null ? null : sessionKey(focus.session.session),
+    }
 
     const treeVisible = panel.filesTreeOpen || file === null
-    const viewer = this.doc.view(t, "file", { empty: () => this.emptyViewer(t) })
+    const viewer = this.doc.view(t, "file", { empty: () => this.emptyViewer(t), comments: docComments })
 
     return v_flex()
       .id("files")

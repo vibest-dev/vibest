@@ -17,7 +17,7 @@ use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
 use vibest_ui::style::{
-    BUTTON_XS_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4,
+    BUTTON_SM_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4,
     TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
@@ -106,18 +106,18 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     };
     // The words of its buttons stand on the line of the page, their ground around them.
     let choices = row()
-        .ml(-BUTTON_XS_PADDING)
+        .ml(-BUTTON_SM_PADDING)
         .flex_wrap()
         .gap(INLINE_GAP)
         .children((!view.harnesses.is_empty()).then(|| harness_picker(app, group, chosen.as_deref(), &k)))
         .children(role_picker(app, group, &k))
         .children(machine_picker(app, group, at, &k));
     let chats = app[&PANES].chats;
-    let page = col().px(SPACING_4 - BUTTON_XS_PADDING).center().child(
+    let page = col().px(SPACING_4 - BUTTON_SM_PADDING).center().child(
         col()
             .w_full()
-            .max_w(SIZE_READ + 2.0 * BUTTON_XS_PADDING)
-            .px(BUTTON_XS_PADDING)
+            .max_w(SIZE_READ + 2.0 * BUTTON_SM_PADDING)
+            .px(BUTTON_SM_PADDING)
             .gap(INLINE_GAP)
             .child(heading(app, group, at, &p))
             .children(chats.map(|chats| (chats.task)(app, cx, &key)))

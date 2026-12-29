@@ -12,7 +12,7 @@ use rune::{
     Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _};
 use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
@@ -21,10 +21,10 @@ use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
-use vibest_ui::parts::empty_state;
+use vibest_ui::parts::{empty_state, faded};
 use vibest_ui::style::{
-    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_LG,
-    SPACING_6, TEXT_SM,
+    BUTTON_XS_HEIGHT, CONTROL_INSET_X, INLINE_GAP, OPACITY_JUMP_POPOVER, RADIUS_XS, SIZE_ICON_SM, SIZE_READ,
+    SIZE_TILE_LG, SPACING_6, TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
@@ -580,24 +580,35 @@ fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Ki
 
 /// The way back to the end. It says when something arrived there.
 fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let list = list_key(pane);
     let press = move |_: &mut App, tx: &mut Tx| tx.scroll_to_bottom(list.as_str());
     let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
+    let ground = p.popover.alpha(OPACITY_JUMP_POPOVER);
+    let skin = move |skin: ButtonSkin| ButtonSkin {
+        fill: ground,
+        ..faded(skin)
+    };
     let button = match has_new {
         true => Button::new("New")
-            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .variant(ButtonVariant::Neutral)
+            .skin_with(skin)
             .leading_with(down)
+            .label_with(|_, ink| text("New").font(TEXT_SM_MEDIUM).color(ink))
             .on_press(press)
             .build(k)
             .label("To the end, where something is new"),
         false => IconButton::from_el_with(down)
-            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
+            .variant(IconButtonVariant::Neutral)
+            .skin_with(skin)
             .help("To the end")
             .on_press(press)
             .build(k),
     };
-    let button = button.h(BUTTON_SM_HEIGHT).min_w(BUTTON_SM_HEIGHT);
-    popover::raised(k, button.radius(BUTTON_SM_ROUNDED), BUTTON_SM_ROUNDED)
+    button
+        .radius(BUTTON_XS_HEIGHT / 2.0)
         .key(format!("chat-to-end-{pane}"))
         .transition(fade())
 }

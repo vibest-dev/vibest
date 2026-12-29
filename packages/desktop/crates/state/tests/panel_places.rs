@@ -131,7 +131,7 @@ fn issue_file(number: u64) -> PanelFile {
 fn pull_file(number: u64, state: PullState) -> PanelFile {
     PanelFile {
         path: format!("https://github.com/acme/vibest/pull/{number}"),
-        pull: Some(FilePull { number, state }),
+        pull: Some(Box::new(FilePull::new(number, state))),
         ..PanelFile::default()
     }
 }

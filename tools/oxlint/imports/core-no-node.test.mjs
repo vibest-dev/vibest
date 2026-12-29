@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintBatch } from "../findings.mjs"
 
 describe("core-no-node", () => {
-  const scopedFindings = (source, file) => oxlintFindings(source, file, { scoped: true })
-
   it("core source refuses a node or bun import in every form", () => {
+    const batch = oxlintBatch({ scoped: true })
     const banned = ["1 vibest(core-no-node)"]
     const bare = ["1 unicorn(prefer-node-protocol)", "1 vibest(core-no-node)"]
 
@@ -22,15 +21,10 @@ describe("core-no-node", () => {
       ["export const load = () => import(`node:fs`)\n", "packages/core/src/a.ts", banned],
       [`export type Fs = typeof import("node:fs")\n`, "packages/core/src/a.ts", banned],
       [`import sqlite from "bun:sqlite"\nexport const v = sqlite\n`, "packages/core/src/x.bun.ts", banned],
-    ]
+      [`import fs from "node:fs"\nexport const v = fs\n`, "packages/cli/src/vibestd/helper.ts", []],
+      [`import fs from "node:fs"\nexport const v = fs\n`, "packages/server/src/a.ts", ["1 vibest(no-host-builtins)"]],
+    ].map(([source, file, expected]) => [batch.file(source, file), expected])
 
-    for (const [source, file, expected] of cases) expect(scopedFindings(source, file)).toEqual(expected)
-
-    expect(
-      scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/cli/src/vibestd/helper.ts"),
-    ).toEqual([])
-    expect(scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/server/src/a.ts")).toEqual([
-      "1 vibest(no-host-builtins)",
-    ])
+    for (const [findings, expected] of cases) expect(findings()).toEqual(expected)
   })
 })

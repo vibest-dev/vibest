@@ -10,7 +10,7 @@ use vibest_state::split_layout::Area;
 use vibest_ui::look::quiet_ground;
 use vibest_ui::parts::{Bar, empty_state, icon_button, pane};
 use vibest_ui::split::{divider, place};
-use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP_TIGHT, SIZE_BAR};
+use vibest_ui::style::{BUTTON_ICON_SM_SIZE, EDGE, INLINE_GAP_TIGHT, SIZE_BAR};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -91,7 +91,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: Bar) -> El {
             );
         }
         if store.panel_mode() == PanelMode::Hidden && area.y == 0. && area.x + area.width > 0.999 {
-            line = line.pr(EDGE + BUTTON_ICON_XS_SIZE + INLINE_GAP_TIGHT);
+            line = line.pr(EDGE + BUTTON_ICON_SM_SIZE + INLINE_GAP_TIGHT);
         }
         let heading =
             tabs::view(app, cx, group, leaf, line, wide, ends).key(format!("panel-header-{}-{id}", group.key));
