@@ -2,15 +2,23 @@ import type { IssueFilter } from "@vibest/state/issues"
 import type { PanelAgent } from "@vibest/state/panel-data"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import type { VibestAttention } from "@vibest/state/project-focus"
+import type { VibestSession } from "@vibest/state/vibest-model"
 import type { Context, FocusHandle, KeyEvent } from "gpui-kit"
 
 import type { WorkContextState } from "./context.ts"
 import type { IssueState } from "./issue-state.ts"
 import type { Library } from "./library.ts"
 
+export type ListedSession = VibestSession["session"]
+
 export interface InspectorUi {
   readonly tab: InspectorTab
   readonly agents: readonly PanelAgent[]
+  readonly earlier: readonly ListedSession[]
+  readonly earlierShown: number
+  toggleEarlier(cx: Context): void
+  moreEarlier(cx: Context): void
+  openEarlier(session: ListedSession): void
   readonly library: Library
   readonly work: WorkContextState
   readonly attention: readonly VibestAttention[]
