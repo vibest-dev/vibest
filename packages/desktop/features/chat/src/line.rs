@@ -6,8 +6,8 @@
 use std::rc::Rc;
 use vibest_state::identity::{Field, RowId};
 
-use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Kit, Markdown, ScrollBarStyle};
+use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -21,7 +21,7 @@ use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT,
     LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_TILE_SM, SPACING_2, SPACING_3, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS, markdown_look,
+    TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -144,7 +144,7 @@ impl Drawing<'_> {
 
     /// The agent's words with this id, which it may be writing just now.
     fn words(&self, key: &str, id: &str, words: &str, is_live: bool) -> El {
-        let drawn = markdown(self.app, self.pane, key, words, self.p.foreground, is_live, self.k);
+        let drawn = markdown(self.app, self.pane, key, words, is_live, self.k);
         let drawn = selectable(self.with_named(drawn, id, words).build(self.k));
         col().w_full().px(CONTROL_INSET_X).py(EDGE).child(drawn)
     }
@@ -514,18 +514,12 @@ fn stop(pane: &RowId, k: &Kit) -> El {
 /// The agent's words. A link leads to its page or its file. Words that are being
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
-pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
+pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, is_live: bool, k: &Rc<Kit>) -> Markdown {
     let pane = pane.clone();
-    // Always there under code that is wider than the page: nothing else says that its lines go on.
-    let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
-    let style = markdown_look(k).text(tone).code_scroll_bar(bar);
     prose::markdown(app, &format!("chat-text-{key}"), words, k)
-        .style(style)
         .streaming(is_live)
         .reveal(if is_live { REVEAL } else { 0.0 })
         .stable_block_paths(true)
-        .scroll_wide(true)
-        .wrap_anywhere(true)
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
 }
 

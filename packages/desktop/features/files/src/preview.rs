@@ -276,7 +276,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             document: Some(document),
             ..
         } if !is_code(app, id) => {
-            let md_key = format!("md-{}", files.preview.sheet());
+            let md_key = id.key(&format!("md-{}", files.preview.sheet()));
             let review = files.page.review_key().and_then(|key| app[&STORE].review(&key));
             let words = markdown(app, &md_key, document, k)
                 .highlights(doc_highlights(review, &files.places, p))

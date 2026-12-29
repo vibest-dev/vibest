@@ -8,7 +8,7 @@ use vibest_client::work::{Job, Patience, StreamJob};
 use vibest_kernel::App;
 use vibest_state::folder_chooser::{DirState, InputKind, SuggestionsState, clone_error_line, normalize_path, row_path};
 
-use super::{CHOOSER, LIST, begin_host, current_hosts, finish_added, host_projects, row_el_key};
+use super::{CHOOSER, HostProjects, LIST, begin_host, current_hosts, finish_added, host_projects, row_el_key};
 
 pub(super) struct DirJob {
     pub(super) host_id: String,
@@ -26,7 +26,7 @@ enum CloneMessage {
 pub(crate) struct Cloning {
     pub(crate) host_id: String,
     pub(crate) url: String,
-    pub(crate) target_dir: String,
+    pub(crate) target_dir: Option<String>,
     pub(crate) progress: String,
     stream: StreamJob<CloneMessage>,
 }
@@ -148,6 +148,9 @@ pub fn tick(app: &mut App, _now: f64, tx: &mut Tx) -> bool {
         for (host_id, result) in ready_homes {
             changed = true;
             let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
+            if take_browse_unsupported(app, &host_id, &result, &hp) {
+                continue;
+            }
             let (fetch, mark_scroll) = {
                 let Some(chooser) = app[&CHOOSER].as_mut() else {
                     return true;
@@ -235,6 +238,9 @@ pub fn tick(app: &mut App, _now: f64, tx: &mut Tx) -> bool {
         for (host_id, dir, result) in ready_dirs {
             changed = true;
             let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
+            if take_browse_unsupported(app, &host_id, &result, &hp) {
+                continue;
+            }
             let (fetch, mark_scroll, note_scroll) = {
                 let Some(chooser) = app[&CHOOSER].as_mut() else {
                     return true;
@@ -330,6 +336,37 @@ pub fn tick(app: &mut App, _now: f64, tx: &mut Tx) -> bool {
     changed
 }
 
+fn take_browse_unsupported(
+    app: &mut App,
+    host_id: &str,
+    result: &Result<DirectoryPage, Error>,
+    hp: &HostProjects,
+) -> bool {
+    let Err(error) = result else { return false };
+    let Some(older) = error.unknown_to() else {
+        return false;
+    };
+    let is_local = app[&STORE].snapshot().state.local_environment_id.as_deref() == Some(host_id);
+    let local_home = is_local
+        .then(|| app[&STORE].cores().home())
+        .flatten()
+        .and_then(|p| p.to_str().map(String::from));
+    let Some(chooser) = app[&CHOOSER].as_mut() else {
+        return true;
+    };
+    if chooser.state.host_id == host_id {
+        chooser.home_error = None;
+    }
+    chooser
+        .state
+        .on_browse_unsupported(host_id, older, local_home.as_deref());
+    if chooser.state.host_id == host_id {
+        let text = chooser.field.text.clone();
+        chooser.state.on_text_changed(&text, &hp.dirs, &hp.parents);
+    }
+    true
+}
+
 fn classify_dir_error(error: Error) -> DirState {
     match &error {
         Error::Api { tag, .. } if tag == "DirectoryUnreadable" => DirState::Unreadable,
@@ -357,13 +394,13 @@ pub(super) fn start_project_add(app: &mut App, host_id: String, directory: Strin
     }
 }
 
-pub(super) fn start_project_clone(app: &mut App, host_id: String, url: String, directory: String) {
+pub(super) fn start_project_clone(app: &mut App, host_id: String, url: String, directory: Option<String>) {
     let store = &app[&STORE];
     let client = store.client().clone();
     let target = Target::environment(&host_id);
     let input = ProjectCloneInput {
         url: url.clone(),
-        directory: Some(directory.clone()),
+        directory: directory.clone(),
     };
     let stream = store.work().stream(move |send| async move {
         let mut clones = match client.project_clone(&target, &input).await {

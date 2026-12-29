@@ -53,7 +53,7 @@
     {
       "t": 2.2,
       "type": "double-click",
-      "key": "md-file-sheet--work-README.md/b2/i0/b0",
+      "key": "md-file-sheet--work-README.md-0/b2/i0/b0",
       "wait_s": 2
     },
     {
@@ -77,7 +77,7 @@
     {
       "t": 4.0,
       "type": "drag",
-      "key": "md-file-sheet--work-README.md/b1",
+      "key": "md-file-sheet--work-README.md-0/b1",
       "dx": -100,
       "wait_s": 2
     },
