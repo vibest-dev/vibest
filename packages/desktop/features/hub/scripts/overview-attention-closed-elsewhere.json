@@ -171,24 +171,86 @@
     {
       "t": 0.85,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "ask-att_000000000002FixtureFixture"
     },
     {
-      "t": 1.1,
+      "t": 1.35,
       "type": "tap",
-      "key": "panel-full"
+      "key": "att-att_000000000002FixtureFixture-change"
     },
     {
-      "t": 1.6,
+      "t": 1.85,
+      "type": "type",
+      "text": "Take beta."
+    },
+    {
+      "t": 2.85,
       "type": "tap",
-      "key": "ask-att_000000000003FixtureFixture"
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 3.35,
+      "type": "tap",
+      "key": "resolve-att_000000000003FixtureFixture"
+    },
+    {
+      "t": 3.85,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 4.35,
+      "type": "tap",
+      "key": "ask-ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 4.85,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
+      "t": 5.35,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
     }
   ],
+  "frames": {
+    "5.1": [
+      "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 1\")",
+      "[.elements[] | select(.text == \"closed elsewhere\")] | length == 1 and all(.path | contains(\"/ask-att_000000000002FixtureFixture/\"))",
+      "all(.elements[]; .key != \"resolve-att_000000000002FixtureFixture\")"
+    ]
+  },
   "expect": [
-    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
-    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"attention-answer-open-att_000000000003FixtureFixture\")",
-    "all(.elements[]; .key != \"attention-back\")",
-    "first(.elements[] | select(.key == \"attention-list-column\") | .rect) as $list | first(.elements[] | select(.key == \"attention-detail-column\") | .rect) as $item | $list[2] == 320 and ($list[0] + 320 - $item[0] | fabs) < 1 and $item[2] >= 400"
-  ]
+    "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
+    "any(.elements[]; .text == \"Take beta.\")",
+    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\" and .disabled)"
+  ],
+  "after": {
+    "POST /api/attention/resolve": [
+      {
+        "type": "attention.updated",
+        "data": {
+          "attention": {
+            "attentionId": "att_000000000002FixtureFixture",
+            "projectId": "prj_00000000000cFixtureFixture",
+            "sessionId": "ses_00000000001fFixtureFixture",
+            "issueId": null,
+            "summary": "Which branch?",
+            "ui": {
+              "type": "a2ui",
+              "source": ""
+            },
+            "createdAt": 1,
+            "updatedAt": 2,
+            "resolvedAt": 2
+          }
+        },
+        "eventId": "evt_0000000000f1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  }
 }

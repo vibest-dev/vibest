@@ -31,7 +31,14 @@ use crate::theme::{DARK, LIGHT, Palette};
 
 /// The interface's font and the terminal's; apps/desktop has their files.
 pub const SANS: &str = "Geist";
-pub const MONO: &str = "Geist Mono";
+pub const MONO: &str = "JetBrains Mono";
+/// Also in the app, for whoever chooses it.
+pub const GEIST_MONO: &str = "Geist Mono";
+
+/// The person's font for code and terminals, then the app's own, which shows where theirs is not installed.
+pub fn or_mono(family: &str) -> String {
+    format!("\"{family}\", {MONO}")
+}
 
 /// How much of what is behind the window its frame covers with its own colour. Only a hint shows: over pure white and over
 /// pure black, text in the foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
@@ -98,7 +105,7 @@ pub fn look(app: &App) -> &Look {
 /// Draws the interface with this look from now on.
 pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     tx.set_color_scheme(look.mode);
-    tx.set_font_families(look.sans.as_str(), look.mono.as_str());
+    tx.set_font_families(look.sans.as_str(), or_mono(&look.mono).as_str());
     app[&LOOK] = Worn::new(look);
 }
 

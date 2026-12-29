@@ -43,5 +43,5 @@
   --border-focus: 2px;
   --border-pane: 0.7px;
   --font-sans: "Geist Variable", "Geist", system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 }

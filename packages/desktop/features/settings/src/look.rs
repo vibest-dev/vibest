@@ -10,7 +10,7 @@ use vibest_client::settings::{
     CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, OptionKey, SCROLL_SPEED, ThemeName,
 };
 use vibest_kernel::App;
-use vibest_ui::look::{MONO, SANS};
+use vibest_ui::look::{GEIST_MONO, MONO, SANS};
 
 use crate::Group;
 use crate::rows::{Row, choice, named, number, switch};
@@ -186,9 +186,9 @@ fn zoom(app: &App) -> Row {
     )
 }
 
-/// The app's own two, then those of this computer.
+/// The app's own, then those of this computer.
 fn fonts(_: &App) -> Vec<String> {
-    let own = [SANS, MONO];
+    let own = [SANS, MONO, GEIST_MONO];
     let others = installed_families().iter().map(|family| family.name());
     let others = others.filter(|name| !own.contains(name));
     own.into_iter().chain(others).map(str::to_string).collect()

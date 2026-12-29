@@ -116,7 +116,8 @@ Select a request to see who asked, what would run and what else approval allows.
 For a permission, **Yes** allows this call. **No** tells the agent what to do instead. Without words Claude stops its turn, but a Claude subagent goes on.
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
 if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
-is the only action when the program or server cannot show the request. An item in Overview opens that exact item in the project's own Attention tab.
+is the only action when the program or server cannot show the request. An item in Overview unfolds in place, with the
+same forms and answers as the page Attention.
 An Agents card shows only its agent's own status. It names as many of the agent's issues as fit, the open ones first and the
 newest first, with a "+3" for the rest, and always its computer when that is another.
 

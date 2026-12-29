@@ -122,7 +122,7 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
-  sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
+  sm_mono: { fontFamily: JetBrains Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # differs: the font of the Herdr app
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
   lg_semibold: { fontFamily: Geist, fontSize: 18px, fontWeight: 600, lineHeight: 24px } # differs: it shares a row with buttons
@@ -342,8 +342,8 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it: counts, ages, the state in a word.
-Two weights in a line at most.
+Geist, and JetBrains Mono for code. `sm` for everything that is read, `xs` for facts beside it: counts, ages, the state in a
+word. Two weights in a line at most.
 
 - `lg_semibold` once on a page; `base_semibold` for a dialog, a page section with a body, and an empty page; `xl_semibold` for the
   question an agent asks.
@@ -351,8 +351,8 @@ Two weights in a line at most.
   width.
 - `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
   colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
-- `sm_mono` in the chat, the diff and the terminal alike. The short name of a commit is `xs` in Geist Mono, so that what stands
-  after it begins on one line.
+- `sm_mono` in the chat, the diff and the terminal alike. The short name of a commit is `xs` in JetBrains Mono, so that what
+  stands after it begins on one line.
 - Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
   the text and as bold as a heading.
 
@@ -379,6 +379,7 @@ The steps of `spacing`, and nothing between them.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
   chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
   under the pointer hangs out by its padding, so that its word or icon is on the edge.
+- A list beside its content has no line, its edge is dragged, and both begin at the same height.
 
 ## Elevation & Depth
 

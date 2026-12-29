@@ -92,8 +92,7 @@ impl Recovery {
             return Self::default();
         }
         saved.remove("agentFolds");
-        let mut panels: BTreeMap<String, PanelState> = take(saved, "panels").unwrap_or_default();
-        panels.values_mut().for_each(PanelState::add_attention);
+        let panels: BTreeMap<String, PanelState> = take(saved, "panels").unwrap_or_default();
         Self {
             panels,
             colors: take(saved, "projectColors").unwrap_or_default(),

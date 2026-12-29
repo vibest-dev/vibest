@@ -73,7 +73,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         &mut app,
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
-            show_ask: vibest_feature_hub::show_ask,
+            waiting: vibest_feature_hub::overview_section,
+            show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
         },
     );
@@ -130,7 +131,11 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         },
     );
     panes::join(&mut app, vibest_feature_panes::look_into);
-    vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
+    vibest_feature_alerts::join(
+        &mut app,
+        vibest_feature_panes::close_look,
+        vibest_feature_hub::show_session_ask,
+    );
     let window = reveal::hear_wheel(window, &app);
     window
         .keymap(app.keymap())
