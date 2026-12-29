@@ -141,7 +141,7 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
 
 const FLAGS_ARRIVED = "Experiments refreshed after login"
 
-const FLAGS_WAIT = Duration.seconds(20)
+const FLAGS_WAIT = Duration.seconds(45)
 
 const INPUT_BOX = /^\s*─{8,}\s*\n\s*>[^\n]*\n\s*─{8,}/m
 
