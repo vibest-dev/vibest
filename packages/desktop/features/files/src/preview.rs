@@ -6,7 +6,7 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
-use rune::{Color, Cx, El, Image, LineFill, ScrollSpec, SelectionChange, TextEdit, TextStyle, Tx, col, text};
+use rune::{Color, Cx, El, Image, LineFill, ScrollSpec, SelectionChange, TextEdit, TextStyle, Tx, col, el, text};
 use rune_kit::Kit;
 use rune_kit::code_editor::{
     CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
@@ -22,6 +22,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::comments::code::line_byte_range;
 use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::{at_once, until_turned};
@@ -240,6 +241,21 @@ impl Shown {
         !self.is_unwrapped
     }
 
+    pub(crate) fn folds(&self) -> &[FoldRange] {
+        &self.folds
+    }
+
+    /// Expands any collapsed fold that hides a line in 1-based inclusive `lines`.
+    pub(crate) fn unfold_lines(&mut self, lines: &RangeInclusive<usize>) {
+        let lo = lines.start().saturating_sub(1);
+        let hi = lines.end().saturating_sub(1);
+        for fold in &mut self.folds {
+            if fold.collapsed && (fold.contains_body_line(lo) || fold.contains_body_line(hi)) {
+                fold.collapsed = false;
+            }
+        }
+    }
+
     pub fn toggle_wrap(&mut self) {
         self.is_unwrapped = !self.is_unwrapped;
     }
@@ -421,7 +437,7 @@ fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
     // The code scrolls by itself, for which it has to know how high it is.
     match cx.layout_size(&target.room_key()) {
         None => col(),
-        Some([_, high]) => {
+        Some([room_w, high]) => {
             let name = file_name(path);
             let label = match &shown.marked {
                 Some(FileMark::Hit(hit)) => format!("{name}, line {}", hit.line),
@@ -430,10 +446,10 @@ fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
             let marked = shown
                 .marked
                 .as_ref()
-                .map(|mark| range_of(&shown.code.text, &mark.lines()));
+                .map(|mark| line_byte_range(&shown.code.text, &mark.lines()));
             let style = code_font(&settings.terminal_font, settings.terminal_font_size as f32);
             let gutter = gutter_width(line_digits(&shown.code.text), style);
-            let code = CodeEditor::new(&shown.code)
+            let mut code = CodeEditor::new(&shown.code)
                 .key(CODE)
                 .label(label)
                 .language(language(path))
@@ -458,9 +474,17 @@ fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
                     toggle_fold(&mut target.shown_mut(app).folds, line);
                 })
                 .on_edit(move |app: &mut App| &mut target.shown_mut(app).code);
+            if let Target::Page(id) = target {
+                code = comments::attach_code(app, id, code, room_w, gutter, k, p);
+            }
             let (layout, scroll) = (shown.layout.clone(), target.code_scroll(shown));
             let mut built = code.build(k);
-            narrow_gutter(&mut built, gutter, p.background.alpha(0.0));
+            narrow_gutter(
+                &mut built,
+                gutter,
+                p.background.alpha(0.0),
+                matches!(target, Target::Page(_)),
+            );
             built.on_mount(move |_: &mut App, tx| {
                 let [x, y] = layout.scroll_offset();
                 if x != 0. || y != 0. {
@@ -500,12 +524,6 @@ fn language(path: &str) -> &str {
     }
 }
 
-/// Whole lines of a text, by their numbers from 1.
-fn range_of(text: &str, lines: &RangeInclusive<usize>) -> Range<usize> {
-    let end_of = |count: usize| text.split_inclusive('\n').take(count).map(str::len).sum();
-    end_of(lines.start().saturating_sub(1))..end_of(*lines.end())
-}
-
 /// A line folds the lines under it that stand further to the right.
 fn folds(text: &str) -> Vec<FoldRange> {
     let (mut folds, mut open, mut last) = (vec![], Vec::<(usize, usize)>::new(), 0);
@@ -540,17 +558,28 @@ fn gutter_width(digits: usize, style: TextStyle) -> f32 {
 }
 
 /// Makes up for two Rune faults: fixed gutter/pane padding and unwrapped line numbers that stay left-aligned.
-fn narrow_gutter(part: &mut El, gutter: f32, clear: Color) {
+/// When `drag_lines` is set, vertical drags starting on a line button inside the gutter hand off to the gutter's
+/// line-selection drag handler while plain clicks still press the button.
+fn narrow_gutter(part: &mut El, gutter: f32, clear: Color, drag_lines: bool) {
     match part.key_ref() {
         Some("gutter") => {
             part.set_fill(clear)
                 .set_border(0.0, clear)
                 .set_pl(SPACING_1)
                 .set_pr(SIZE_ICON_SM);
+            if drag_lines {
+                *part = std::mem::replace(part, el()).claims_drag_axis(false);
+            }
             for child in &mut part.children {
                 match child.key_ref() {
                     Some("gutter-numbers") => {
-                        child.set_wrap();
+                        if child.children.is_empty() {
+                            child.set_wrap();
+                        } else {
+                            for seg in &mut child.children {
+                                seg.set_wrap();
+                            }
+                        }
                     }
                     Some(key) if key.starts_with("fold-") => {
                         child.set_w(SIZE_ICON_SM);
@@ -558,6 +587,9 @@ fn narrow_gutter(part: &mut El, gutter: f32, clear: Color) {
                     }
                     Some(key) if key.starts_with("gutter-line-") => {
                         child.set_left_frac(SPACING_1 / gutter);
+                        child.set_right_frac(SIZE_ICON_SM / gutter);
+                    }
+                    Some(key) if key.starts_with("line-button-") => {
                         child.set_right_frac(SIZE_ICON_SM / gutter);
                     }
                     _ => {}
@@ -570,7 +602,7 @@ fn narrow_gutter(part: &mut El, gutter: f32, clear: Color) {
         }
         _ => {
             for child in &mut part.children {
-                narrow_gutter(child, gutter, clear);
+                narrow_gutter(child, gutter, clear, drag_lines);
             }
         }
     }
@@ -610,9 +642,9 @@ mod tests {
     #[test]
     fn lines_are_marked_whole() {
         let text = "one\ntwo\nthree";
-        assert_eq!(&text[range_of(text, &(2..=2))], "two\n");
-        assert_eq!(&text[range_of(text, &(2..=9))], "two\nthree");
-        assert_eq!(range_of(text, &(9..=9)), text.len()..text.len());
+        assert_eq!(&text[line_byte_range(text, &(2..=2))], "two\n");
+        assert_eq!(&text[line_byte_range(text, &(2..=9))], "two\nthree");
+        assert_eq!(line_byte_range(text, &(9..=9)), text.len()..text.len());
     }
 
     #[test]

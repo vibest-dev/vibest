@@ -1,6 +1,8 @@
-//! Shared inline comments UI used by Changes, Pull Requests, and Markdown documents: the inline editor, comment cards,
-//! bottom bar with agent picker, diff annotation helpers, and Markdown document highlight/note placement.
+//! Shared inline comments UI used by Changes, Pull Requests, text files, and Markdown documents: the inline editor,
+//! comment cards, bottom bar with agent picker, diff annotation helpers, code-editor rooms, and Markdown highlight/note
+//! placement.
 
+pub mod code;
 pub mod host;
 pub mod markdown;
 
@@ -174,6 +176,12 @@ fn changed_quote(comment: &Comment, place: Option<&Place>, code_font: TextStyle,
                     .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
             ),
         ),
+        Anchor::TextLines(lines) => Some(col().w_full().children(lines.marked.split('\n').map(|line| {
+            text(if line.is_empty() { " " } else { line })
+                .font(code_font)
+                .color(p.muted_foreground)
+                .truncate()
+        }))),
         Anchor::Passage(passage) => Some(
             col()
                 .w_full()

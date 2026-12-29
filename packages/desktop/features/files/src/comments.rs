@@ -1,11 +1,13 @@
-//! Markdown-document-specific wiring onto the shared comments UI in `vibest_ui::comments`.
+//! Text-file and Markdown-document wiring onto the shared comments UI in `vibest_ui::comments`.
 
 use std::collections::HashMap;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
-use rune::{Cx, El, SelectionChange, TextStyle, Tx};
+use rune::{Cx, El, Key, KeyEvent, SelectionChange, TextStyle, Tx};
 use rune_kit::Kit;
+use rune_kit::code_editor::{CodeEditor, GutterEvent, GutterPhase};
+use rune_kit::line_selection::{Column, LineEvent, LineSelection};
 use vibest_client::live::now;
 use vibest_client::panel_pages::PageId;
 use vibest_client::preview::Content;
@@ -16,8 +18,12 @@ use vibest_state::comments::{Comment, Place};
 use vibest_state::model::Session;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::code_font;
+use vibest_ui::comments::code::{
+    RoomKey, code_fills, code_rooms, comment_range_for, is_writing_placed, plus_button, plus_lines, selected_line_range,
+};
 use vibest_ui::comments::markdown::{NoteAnchor, doc_notes, note_anchor, scroll_key, selected_passage};
 use vibest_ui::comments::{self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay};
+use vibest_ui::style::SPACING_4;
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, preview};
@@ -97,15 +103,9 @@ fn sync_places(app: &mut App, id: PageId) {
     let review = app[&STORE].review(&key).cloned();
     let files = &mut app[&PAGE][id];
     let mut places = HashMap::new();
-    if let (
-        Some(review),
-        Content::Text {
-            document: Some(doc), ..
-        },
-    ) = (&review, files.page.preview().content())
-    {
+    if let (Some(review), Content::Text { text, document }) = (&review, files.page.preview().content()) {
         for comment in review.all() {
-            if let Some(place) = comment.place_in_document(doc) {
+            if let Some(place) = comment.place_in_text(text, document.as_deref()) {
                 places.insert(comment.id, place);
             }
         }
@@ -210,7 +210,177 @@ pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionC
     tx.focus_when_shown(WORDS, false);
 }
 
-fn ensure_preview(app: &mut App, id: PageId) {
+fn write_on_lines(app: &mut App, id: PageId, lines: RangeInclusive<usize>, tx: &mut Tx) {
+    let (file, text) = {
+        let files = &app[&PAGE][id];
+        let Some(file) = files.page.file().cloned() else {
+            return;
+        };
+        let Content::Text { text, .. } = files.page.preview().content() else {
+            return;
+        };
+        (file, text.clone())
+    };
+    let Some(comment) = Comment::on_text_lines(file_name(&file.path).into(), lines.clone(), &text) else {
+        return;
+    };
+    CommentBox::flush_in(
+        app,
+        &STORE,
+        move |app| &app[&PAGE][id].comments,
+        move |app| &mut app[&PAGE][id].comments,
+    );
+    app[&PAGE][id].selection = None;
+    app[&PAGE][id].line_selection = LineSelection::default();
+    app[&PAGE][id].preview.unfold_lines(&lines);
+    let key = doc_review_key(&file);
+    app[&STORE].write_comment(&key, comment);
+    sync(app, id);
+    tx.scroll_into_view(EDITOR);
+    tx.focus_when_shown(WORDS, false);
+}
+
+fn on_code_gutter(app: &mut App, id: PageId, ev: GutterEvent) -> bool {
+    let line_count = app[&PAGE][id].preview.code.text.lines().count();
+    if line_count == 0 {
+        return true;
+    }
+    if ev.phase == GutterPhase::Down && ev.line >= line_count {
+        return true;
+    }
+    let clamped = GutterEvent {
+        line: ev.line.min(line_count - 1),
+        anchor_line: ev.anchor_line.min(line_count - 1),
+        ..ev
+    };
+    let _ = app[&PAGE][id]
+        .line_selection
+        .step(clamped.to_line_event(), |&n| Some(n));
+    true
+}
+
+fn on_code_hover(app: &mut App, id: PageId, hovered: Option<usize>, tx: &mut Tx) {
+    let line_count = app[&PAGE][id].preview.code.text.lines().count();
+    let next = hovered.filter(|&line| line < line_count);
+    if app[&PAGE][id].hovered_line != next {
+        app[&PAGE][id].hovered_line = next;
+    } else {
+        tx.live_only();
+    }
+}
+
+fn on_code_key(app: &mut App, id: PageId, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let files = &app[&PAGE][id];
+    if !files.preview.code.focused {
+        return false;
+    }
+    let line_count = files.preview.code.text.lines().count();
+    let Some(range) = selected_line_range(&files.line_selection, line_count) else {
+        return false;
+    };
+    match event.key {
+        Key::Enter => {
+            write_on_lines(app, id, range, tx);
+            true
+        }
+        Key::Escape => {
+            app[&PAGE][id].line_selection = LineSelection::default();
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Attaches line selection, `+` buttons, comment highlights, and inline comment rooms to a `CodeEditor`.
+pub fn attach_code(
+    app: &App,
+    id: PageId,
+    mut code: CodeEditor,
+    room_w: f32,
+    gutter: f32,
+    k: &Kit,
+    p: &Palette,
+) -> CodeEditor {
+    let (files, store) = (&app[&PAGE][id], &app[&STORE]);
+    let key = files.page.review_key().unwrap_or_default();
+    let review = store.review(&key);
+    let text = files.preview.code.text.as_str();
+    let line_count = text.lines().count();
+    let (line_fills, gutter_fills) = code_fills(text, review, &files.places, &files.line_selection, p);
+    code = code
+        .gutter_line_selection(false)
+        .line_fills(line_fills)
+        .gutter_line_fills(gutter_fills)
+        .on_gutter_press(move |app: &mut App, ev: GutterEvent, _| on_code_gutter(app, id, ev))
+        .on_line_hover(move |app: &mut App, line: Option<usize>, tx: &mut Tx| on_code_hover(app, id, line, tx))
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| on_code_key(app, id, event, tx));
+    for line in plus_lines(files.hovered_line, &files.line_selection, line_count) {
+        let button = plus_button(line, k, p, move |app: &mut App, tx: &mut Tx| {
+            let count = app[&PAGE][id].preview.code.text.lines().count();
+            if tx.mods().shift && app[&PAGE][id].line_selection.selected().is_some() {
+                if line < count {
+                    let at = u32::try_from(line + 1).unwrap_or(u32::MAX);
+                    let _ = app[&PAGE][id].line_selection.step(
+                        LineEvent::Press {
+                            at,
+                            column: Column::Numbers,
+                            shift: true,
+                        },
+                        |&n| Some(n),
+                    );
+                    let _ = app[&PAGE][id].line_selection.step(LineEvent::Release, |_| None);
+                }
+                return;
+            }
+            if let Some(range) = comment_range_for(&app[&PAGE][id].line_selection, line, count) {
+                write_on_lines(app, id, range, tx);
+            }
+        });
+        code = code.line_button(line, button);
+    }
+    let unwrapped_width = (!files.preview.wraps()).then(|| (room_w - gutter - SPACING_4).max(160.0));
+    let actions = actions(id);
+    let (rooms, _) = code_rooms(
+        review,
+        &files.places,
+        files.preview.folds(),
+        &files.comments,
+        &files.room_heights,
+        unwrapped_width,
+        font(app),
+        &actions,
+        move |app: &mut App, room_key: RoomKey, measured: f32, tx: &mut Tx| {
+            let prev = app[&PAGE][id].room_heights.get(&room_key).copied();
+            if prev.is_none_or(|old| (old - measured).abs() > 0.5) {
+                app[&PAGE][id].room_heights.insert(room_key, measured);
+            } else {
+                tx.live_only();
+            }
+        },
+        k,
+    );
+    for room in rooms {
+        code = code.line_room(room.line, room.height, room.el);
+    }
+    code
+}
+
+fn ensure_mode_for(app: &mut App, id: PageId, number: u64) {
+    let want_source = {
+        let files = &app[&PAGE][id];
+        let has_doc = matches!(files.page.preview().content(), Content::Text { document: Some(_), .. });
+        if !has_doc {
+            return;
+        }
+        let Some(key) = files.page.review_key() else {
+            return;
+        };
+        match app[&STORE].review(&key).and_then(|review| review.get(number)) {
+            Some(comment) if comment.text_lines().is_some() => true,
+            Some(comment) if comment.passage().is_some() => false,
+            _ => return,
+        }
+    };
     let Some(item) = app[&PAGE].shown(id).cloned() else {
         return;
     };
@@ -218,7 +388,7 @@ fn ensure_preview(app: &mut App, id: PageId) {
         if let Some(key) = panel.layout.place_of(&item).map(str::to_string)
             && let Some(place) = panel.layout.places.get_mut(&key)
         {
-            place.options.md_source = false;
+            place.options.md_source = want_source;
         }
     });
 }
@@ -231,7 +401,8 @@ fn edit(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
         move |app| &mut app[&PAGE][id].comments,
     );
     app[&PAGE][id].selection = None;
-    ensure_preview(app, id);
+    app[&PAGE][id].line_selection = LineSelection::default();
+    ensure_mode_for(app, id, number);
     if let Some(key) = app[&PAGE][id].page.review_key() {
         app[&STORE].edit_comment(&key, number);
     }
@@ -242,15 +413,13 @@ fn edit(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
 }
 
 fn open(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
-    ensure_preview(app, id);
+    ensure_mode_for(app, id, number);
     app[&PAGE][id].comments.reveal = Some(number);
     reveal(app, id, tx);
 }
 
 fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
-    if preview::is_code(app, id) {
-        return false;
-    }
+    let in_code = preview::is_code(app, id);
     let target = {
         let (files, store) = (&app[&PAGE][id], &app[&STORE]);
         let Some(number) = files.comments.reveal else {
@@ -265,15 +434,23 @@ fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
         let Some(comment) = review.get(number) else {
             return false;
         };
-        if !files.places.contains_key(&comment.id) {
+        let Some(place) = files.places.get(&comment.id) else {
             return false;
-        }
+        };
+        let unfold = match (in_code, place) {
+            (true, Place::TextLines(range)) => Some(range.clone()),
+            (false, Place::Passage(_)) => None,
+            _ => return false,
+        };
         let writing_id = review.writing.as_ref().map(|writing| writing.id);
-        Some((scroll_key(comment, writing_id), writing_id == Some(comment.id)))
+        Some((scroll_key(comment, writing_id), writing_id == Some(comment.id), unfold))
     };
-    let Some((target_key, focus_editor)) = target else {
+    let Some((target_key, focus_editor, unfold)) = target else {
         return false;
     };
+    if let Some(range) = unfold {
+        app[&PAGE][id].preview.unfold_lines(&range);
+    }
     app[&PAGE][id].comments.reveal = None;
     tx.scroll_into_view(target_key);
     if focus_editor {
@@ -317,18 +494,17 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
     let (files, store) = (&app[&PAGE][id], &app[&STORE]);
     let key = files.page.review_key()?;
     let review = store.review(&key)?;
-    let doc = match files.page.preview().content() {
-        Content::Text {
-            document: Some(doc), ..
-        } => Some(doc.as_str()),
-        _ => None,
-    };
-    let in_preview = doc.is_some() && !preview::is_code(app, id);
+    let in_code = preview::is_code(app, id);
     let away_writing = review.writing.as_ref().is_some_and(|comment| {
-        if !in_preview {
-            return true;
+        if in_code {
+            return !is_writing_placed(review, &files.places, files.preview.folds());
         }
-        let Some(doc) = doc else { return true };
+        let Content::Text {
+            document: Some(doc), ..
+        } = files.page.preview().content()
+        else {
+            return true;
+        };
         let Some(range) = files.places.get(&comment.id).and_then(Place::passage) else {
             return true;
         };

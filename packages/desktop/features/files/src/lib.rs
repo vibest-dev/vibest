@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use rune::{Color, Cx, El, Tx, col, icon, row, text};
+use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
@@ -32,6 +33,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
 use vibest_ui::comments::CommentBox;
+use vibest_ui::comments::code::RoomKey;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
@@ -60,6 +62,9 @@ pub(crate) struct Files {
     data_version: u64,
     selection: Option<comments::SavedSelection>,
     suppressed_selection: Option<(String, Range<usize>)>,
+    hovered_line: Option<usize>,
+    line_selection: LineSelection<u32>,
+    room_heights: HashMap<RoomKey, f32>,
     tree_width: ListWidth,
     tree_alone: bool,
 }
@@ -83,6 +88,9 @@ impl Frame<Sheet> for Files {
         self.data_version += 1;
         self.selection = None;
         self.suppressed_selection = None;
+        self.hovered_line = None;
+        self.line_selection = LineSelection::default();
+        self.room_heights.clear();
     }
 }
 
@@ -106,7 +114,8 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     let said = change(&mut page, &app[&STORE]);
     let files = &mut app[&PAGE][id];
     let is_behind = files.preview.is_behind(&page);
-    if is_behind && files.preview.file.as_ref() != page.file() {
+    let file_changed = is_behind && files.preview.file.as_ref() != page.file();
+    if file_changed {
         files.tree_alone = false;
     }
     let arrived = match page.preview().content() {
@@ -119,6 +128,11 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     if is_behind {
         files.data_version += 1;
         files.selection = None;
+        files.line_selection = LineSelection::default();
+        if file_changed {
+            files.hovered_line = None;
+            files.room_heights.clear();
+        }
         comments::sync(app, id);
     }
     said

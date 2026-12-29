@@ -5,8 +5,9 @@ mod diff;
 mod passage;
 #[cfg(test)]
 mod tests;
+mod text_lines;
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use serde::{Deserialize, Serialize};
 use vibest_api::types::IssueInfo;
@@ -22,12 +23,14 @@ use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
 pub use self::passage::{CHANGED_PASSAGE, Passage, short_quote};
+pub use self::text_lines::{TextLines, format_line_range};
 
-/// What a comment hangs on: lines of a diff, or words of a document.
+/// What a comment hangs on: lines of a diff, lines of a text file, or words of a Markdown document.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Anchor {
     Lines(LineAnchor),
+    TextLines(TextLines),
     Passage(Passage),
 }
 
@@ -46,6 +49,7 @@ pub struct Comment {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
     Lines { group: Option<GroupKind>, lines: Lines },
+    TextLines(RangeInclusive<usize>),
     Passage(Range<usize>),
 }
 
@@ -53,14 +57,21 @@ impl Place {
     pub fn lines(&self) -> Option<(Option<GroupKind>, Lines)> {
         match self {
             Self::Lines { group, lines } => Some((*group, *lines)),
-            Self::Passage(_) => None,
+            Self::TextLines(_) | Self::Passage(_) => None,
+        }
+    }
+
+    pub fn text_lines(&self) -> Option<&RangeInclusive<usize>> {
+        match self {
+            Self::TextLines(range) => Some(range),
+            Self::Lines { .. } | Self::Passage(_) => None,
         }
     }
 
     pub fn passage(&self) -> Option<&Range<usize>> {
         match self {
             Self::Passage(range) => Some(range),
-            Self::Lines { .. } => None,
+            Self::Lines { .. } | Self::TextLines(_) => None,
         }
     }
 }
@@ -88,6 +99,17 @@ impl Comment {
         })
     }
 
+    /// A comment on these lines of a text file, which says nothing yet.
+    pub fn on_text_lines(file: String, lines: RangeInclusive<usize>, text: &str) -> Option<Self> {
+        let anchor = TextLines::on(file, lines, text)?;
+        Some(Self {
+            id: 0,
+            anchor: Anchor::TextLines(anchor),
+            text: String::new(),
+            sent: None,
+        })
+    }
+
     /// A comment on these words of a Markdown document, which says nothing yet.
     pub fn on_passage(file: String, quote: String, range: Range<usize>, document: &str) -> Option<Self> {
         let anchor = Passage::on(file, quote, range, document)?;
@@ -107,20 +129,28 @@ impl Comment {
     pub fn line_anchor(&self) -> Option<&LineAnchor> {
         match &self.anchor {
             Anchor::Lines(anchor) => Some(anchor),
-            Anchor::Passage(_) => None,
+            Anchor::TextLines(_) | Anchor::Passage(_) => None,
+        }
+    }
+
+    pub fn text_lines(&self) -> Option<&TextLines> {
+        match &self.anchor {
+            Anchor::TextLines(lines) => Some(lines),
+            Anchor::Lines(_) | Anchor::Passage(_) => None,
         }
     }
 
     pub fn passage(&self) -> Option<&Passage> {
         match &self.anchor {
             Anchor::Passage(passage) => Some(passage),
-            Anchor::Lines(_) => None,
+            Anchor::Lines(_) | Anchor::TextLines(_) => None,
         }
     }
 
     pub fn path(&self) -> &str {
         match &self.anchor {
             Anchor::Lines(line) => &line.path,
+            Anchor::TextLines(lines) => &lines.file,
             Anchor::Passage(passage) => &passage.file,
         }
     }
@@ -141,9 +171,13 @@ impl Comment {
         Some(Place::Lines { group: None, lines })
     }
 
-    /// Where its words are in the Markdown document now.
-    pub fn place_in_document(&self, document: &str) -> Option<Place> {
-        self.passage()?.place(document).map(Place::Passage)
+    /// Where its lines or words are in an open text file now (`document` is the frontmatter-stripped Markdown body, if any).
+    pub fn place_in_text(&self, text: &str, document: Option<&str>) -> Option<Place> {
+        match &self.anchor {
+            Anchor::TextLines(lines) => lines.place(text).map(Place::TextLines),
+            Anchor::Passage(passage) => passage.place(document?).map(Place::Passage),
+            Anchor::Lines(_) => None,
+        }
     }
 
     /// The place shown at the top of a card or editor.
@@ -159,6 +193,16 @@ impl Comment {
                     false => at,
                 }
             }
+            Anchor::TextLines(lines) => {
+                let at = match place.and_then(Place::text_lines) {
+                    Some(range) => format_line_range(range),
+                    None => CHANGED_PASSAGE.into(),
+                };
+                match with_file {
+                    true => format!("{}, {at}", lines.file),
+                    false => at,
+                }
+            }
             Anchor::Passage(passage) => match (place.is_some(), with_file) {
                 (true, true) => format!("{}, “{}”", passage.file, short_quote(&passage.quote)),
                 (true, false) => format!("“{}”", passage::one_line(&passage.quote)),
@@ -171,6 +215,7 @@ impl Comment {
     fn sort_key(&self) -> (&str, usize) {
         match &self.anchor {
             Anchor::Lines(line) => (&line.path, line.lines.start.number),
+            Anchor::TextLines(lines) => (&lines.file, lines.start),
             Anchor::Passage(passage) => (&passage.file, passage.offset),
         }
     }
@@ -301,19 +346,16 @@ pub fn message(subject: Subject<'_>, comments: &[(&Comment, Option<&Place>)]) ->
                     line.path, line.marked
                 );
             }
+            Anchor::TextLines(lines) => {
+                let quoted = quote_lines(lines.marked.split('\n'));
+                let head = match place.and_then(Place::text_lines) {
+                    Some(range) => format!("{}, {}:", lines.file, format_line_range(range)),
+                    None => format!("{}, {CHANGED_PASSAGE}:", lines.file),
+                };
+                text += &format!("\n{head}\n{quoted}\n{said}\n");
+            }
             Anchor::Passage(passage) => {
-                let quoted = passage
-                    .quote
-                    .lines()
-                    .map(|line| {
-                        if line.is_empty() {
-                            ">".into()
-                        } else {
-                            format!("> {line}")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                let quoted = quote_lines(passage.quote.lines());
                 let head = match place {
                     Some(_) => format!("{}:", passage.file),
                     None => format!("{}, {CHANGED_PASSAGE}:", passage.file),
@@ -323,6 +365,19 @@ pub fn message(subject: Subject<'_>, comments: &[(&Comment, Option<&Place>)]) ->
         }
     }
     text
+}
+
+fn quote_lines<'a>(lines: impl Iterator<Item = &'a str>) -> String {
+    lines
+        .map(|line| {
+            if line.is_empty() {
+                ">".into()
+            } else {
+                format!("> {line}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The session a person explicitly chose for a review, if it is still live.

@@ -251,14 +251,14 @@ fn a_passage_comment_follows_its_words_and_formats_document_message() {
     )
     .unwrap();
     comment.text = "Make it sticky on phones too.".into();
-    assert_eq!(comment.place_in_document(doc), Some(Place::Passage(start..end)));
+    assert_eq!(comment.place_in_text(doc, Some(doc)), Some(Place::Passage(start..end)));
 
     let shifted = format!("Intro paragraph.\n\n{doc}");
-    let moved = comment.place_in_document(&shifted).unwrap();
+    let moved = comment.place_in_text(&shifted, Some(&shifted)).unwrap();
     assert_eq!(moved, Place::Passage((start + 18)..(end + 18)));
 
     let edited = doc.replace("checkout button visible.", "pay button hidden.");
-    assert_eq!(comment.place_in_document(&edited), None);
+    assert_eq!(comment.place_in_text(&edited, Some(&edited)), None);
 
     assert_eq!(
         message(Subject::Document { path: "/work/plan.md" }, &[(&comment, Some(&moved))]),
@@ -281,6 +281,169 @@ Make it sticky on phones too.
     review.keep_writing();
     let kept = serde_json::to_string(&review).unwrap();
     assert_eq!(serde_json::from_str::<Review>(&kept).unwrap(), review);
+}
+
+#[test]
+fn text_line_comments_follow_lines_and_format_the_exact_message() {
+    let log = "\
+09:41:10  info   starting build
+09:41:10  info   reading pricing.json
+09:41:11  info   rendering /
+09:41:11  info   rendering /pricing
+09:41:12  error  /pricing: price of \"Team\" is missing
+09:41:12  error  1 page was left out
+09:41:12  info   done
+";
+    let mut multi = Comment::on_text_lines("build.log".into(), 5..=6, log).unwrap();
+    multi.text = "Why did this not stop the build?".into();
+    let place = multi.place_in_text(log, None).unwrap();
+    assert_eq!(place, Place::TextLines(5..=6));
+    assert_eq!(multi.location_label(Some(&place), true), "build.log, lines 5-6");
+    assert_eq!(multi.location_label(Some(&place), false), "lines 5-6");
+    assert_eq!(
+        message(
+            Subject::Document {
+                path: "/work/artifacts/build.log",
+            },
+            &[(&multi, Some(&place))],
+        ),
+        "Please go through these comments on /work/artifacts/build.log.
+
+build.log, lines 5-6:
+> 09:41:12  error  /pricing: price of \"Team\" is missing
+> 09:41:12  error  1 page was left out
+Why did this not stop the build?
+"
+    );
+
+    // Single line uses "line 5".
+    let mut single = Comment::on_text_lines("build.log".into(), 5..=5, log).unwrap();
+    single.text = "Fail fast on missing prices.".into();
+    let one_place = single.place_in_text(log, None).unwrap();
+    assert_eq!(one_place, Place::TextLines(5..=5));
+    assert_eq!(single.location_label(Some(&one_place), true), "build.log, line 5");
+    assert_eq!(single.location_label(Some(&one_place), false), "line 5");
+    assert_eq!(
+        message(
+            Subject::Document {
+                path: "/work/artifacts/build.log",
+            },
+            &[(&single, Some(&one_place))],
+        ),
+        "Please go through these comments on /work/artifacts/build.log.
+
+build.log, line 5:
+> 09:41:12  error  /pricing: price of \"Team\" is missing
+Fail fast on missing prices.
+"
+    );
+
+    // Lines inserted above shift the reported line numbers.
+    let shifted = format!("09:41:09  info   cache warm\n{log}");
+    let moved = multi.place_in_text(&shifted, None).unwrap();
+    assert_eq!(moved, Place::TextLines(6..=7));
+
+    // Edited or deleted lines fall back to "this passage has changed since".
+    let edited = log.replace("1 page was left out", "0 pages left out");
+    assert_eq!(multi.place_in_text(&edited, None), None);
+    assert_eq!(
+        multi.location_label(None, true),
+        "build.log, this passage has changed since"
+    );
+    assert_eq!(multi.location_label(None, false), "this passage has changed since");
+    assert_eq!(
+        message(
+            Subject::Document {
+                path: "/work/artifacts/build.log",
+            },
+            &[(&multi, None)],
+        ),
+        "Please go through these comments on /work/artifacts/build.log.
+
+build.log, this passage has changed since:
+> 09:41:12  error  /pricing: price of \"Team\" is missing
+> 09:41:12  error  1 page was left out
+Why did this not stop the build?
+"
+    );
+
+    // Preserves indentation and blank lines verbatim.
+    let code = "fn a() {\n    first();\n\n    second();\n}\n";
+    let mut indented = Comment::on_text_lines("lib.rs".into(), 2..=4, code).unwrap();
+    indented.text = "Combine these.".into();
+    let code_place = indented.place_in_text(code, None).unwrap();
+    assert_eq!(code_place, Place::TextLines(2..=4));
+    assert_eq!(
+        message(
+            Subject::Document { path: "/work/lib.rs" },
+            &[(&indented, Some(&code_place))]
+        ),
+        "Please go through these comments on /work/lib.rs.
+
+lib.rs, lines 2-4:
+>     first();
+>
+>     second();
+Combine these.
+"
+    );
+
+    // Duplicate blocks are disambiguated by context, and round-trip cleanly alongside stored passages and diff anchors.
+    let dup = "fn one() {\n    go();\n}\n\nfn two() {\n    go();\n}\n";
+    let on_two = Comment::on_text_lines("dup.rs".into(), 6..=6, dup).unwrap();
+    assert_eq!(
+        on_two.place_in_text(&format!("// top\n{dup}"), None),
+        Some(Place::TextLines(7..=7))
+    );
+    assert_eq!(on_two.place_in_text("fn one() {\n    go();\n}\n", None), None);
+
+    let mut review = Review {
+        comments: vec![],
+        writing: Some(multi),
+        ..Review::default()
+    };
+    review.keep_writing();
+    let kept = serde_json::to_string(&review).unwrap();
+    assert_eq!(serde_json::from_str::<Review>(&kept).unwrap(), review);
+}
+
+#[test]
+fn stored_diff_and_passage_reviews_still_deserialize() {
+    let stored = json!({
+        "comments": [
+            {
+                "id": 1,
+                "path": "a.rs",
+                "lines": {
+                    "start": { "side": "new", "number": 2 },
+                    "end": { "side": "new", "number": 2 }
+                },
+                "marked": "+    new();",
+                "above": [" fn main() {"],
+                "below": ["     last();"],
+                "others": 0,
+                "text": "Keep this",
+                "sent": null
+            },
+            {
+                "id": 2,
+                "file": "plan.md",
+                "quote": "Keep the button visible.",
+                "marked": "Keep the button visible.",
+                "before": "# Plan\n\n",
+                "after": "\n",
+                "others": 0,
+                "offset": 8,
+                "text": "On mobile too",
+                "sent": null
+            }
+        ],
+        "writing": null,
+        "recipient": null
+    });
+    let loaded: Review = serde_json::from_value(stored).unwrap();
+    assert!(loaded.comments[0].line_anchor().is_some());
+    assert!(loaded.comments[1].passage().is_some());
 }
 
 #[test]
