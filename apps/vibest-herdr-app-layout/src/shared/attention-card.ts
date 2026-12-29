@@ -20,8 +20,8 @@ import { actionPill } from "./card.ts"
 import type { Inputs } from "./inputs.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { BODY, BODY_LINE, META, META_LINE } from "./text-size.ts"
-import { destructiveColor, type Theme } from "./theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "./tokens.ts"
+import { controlBorderColor, destructiveColor, type Theme } from "./theme-colors.ts"
+import { CARD_RADIUS, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SMALL } from "./tokens.ts"
 
 export type ShownUi =
   | { readonly state: "loading" | "summary" }
@@ -74,7 +74,7 @@ export const mark = (t: Theme, round: boolean, on: boolean): Box =>
     .justify_center()
     .rounded(round ? MARK / 2 : RADIUS_SMALL)
     .border(1)
-    .border_color(on ? t.accent : t.input)
+    .border_color(on ? t.accent : controlBorderColor(t))
     .bg(on ? t.accent : t.background)
     .text_size(META)
     .text_color(t.accent_foreground)
@@ -147,7 +147,7 @@ export const drawnUi = (
       case "card":
         return grown(v_flex(), d.grow)
           .p(UI_INSET)
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .border(1)
           .border_color(t.border)
           .bg(t.background)
@@ -211,7 +211,7 @@ export const drawnUi = (
 
         const frame = div()
           .px(CONTROL_INSET_X)
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .border(1)
           .border_color(t.input)
           .bg(t.background)

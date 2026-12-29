@@ -6,12 +6,21 @@ import { actionPill, chevron, iconPlace } from "./card.ts"
 import { button, oneLine, readable } from "./controls.ts"
 import type { DiffLines } from "./diff-view.ts"
 import { harnessVisual } from "./harness-visual.ts"
-import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "./icon-button.ts"
+import { CHROME_ICON, icon, INLINE_ICON, inlineIconButton } from "./icon-button.ts"
 import { describedMenuRow, menuLabel, menuPopover, menuRow } from "./menu.ts"
 import type { CommentLineMarks, CommentsUi, PlacedComment } from "./review-controller.ts"
 import { BODY, META, monoFont } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CARD_RADIUS, CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "./tokens.ts"
+import {
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
+  CARD_RADIUS,
+  CLEAR,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  RADIUS,
+} from "./tokens.ts"
 import { toolTile } from "./tool-tile.ts"
 
 export type { CommentsUi, PlacedComment }
@@ -156,10 +165,14 @@ const listedCommentCard = (t: Theme, { comment, place }: PlacedComment, ui: Comm
     .child(oneLine(location).id(`listed-lines-${comment.id}`).flex_1().min_w(0).text_size(META).text_color(t.muted))
     .when(sent, (el) => el.child(readable(`listed-sent-${comment.id}`, "Sent").text_size(META).text_color(t.muted)))
     .child(
-      iconButton(t, `listed-edit-${comment.id}`, "square-pen", "Edit", (cx) => ui.edit(comment.id, cx)).tooltip("Edit"),
+      inlineIconButton(t, `listed-edit-${comment.id}`, "square-pen", "Edit", (cx) => ui.edit(comment.id, cx)).tooltip(
+        "Edit",
+      ),
     )
     .child(
-      iconButton(t, `listed-remove-${comment.id}`, "x", "Remove", (cx) => ui.remove(comment.id, cx)).tooltip("Remove"),
+      inlineIconButton(t, `listed-remove-${comment.id}`, "x", "Remove", (cx) => ui.remove(comment.id, cx)).tooltip(
+        "Remove",
+      ),
     )
 
   const body = div().w_full().whitespace_normal().text_size(BODY).text_color(t.foreground).child(comment.text)
@@ -189,11 +202,11 @@ const agentPicker = (t: Theme, ui: CommentsUi): Element => {
   const hasOptions = ui.agentOptions.length > 0
 
   const trigger = button("comments-agent", accessible)
-    .h(ROW_HEIGHT)
-    .px(CONTROL_INSET_X)
+    .h(BUTTON_SM_HEIGHT)
+    .px(BUTTON_SM_PAD_X)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .max_w(AGENT_MAX_W)
     .min_w(0)
     .text_size(BODY)
@@ -264,11 +277,11 @@ const bar = (t: Theme, ui: CommentsUi): Element => {
     .child(
       button("comments-count", label)
         .flex_none()
-        .h(ROW_HEIGHT)
-        .px(CONTROL_INSET_X)
+        .h(BUTTON_SM_HEIGHT)
+        .px(BUTTON_SM_PAD_X)
         .gap(INLINE_GAP_TIGHT)
         .items_center()
-        .rounded(RADIUS)
+        .rounded(CARD_RADIUS)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => ui.unfold(cx))

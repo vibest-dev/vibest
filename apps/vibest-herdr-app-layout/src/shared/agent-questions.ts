@@ -26,7 +26,7 @@ import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart } from "./session-ui.ts"
 import { BODY, BODY_LINE, META, META_LINE, TITLE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, RADIUS, SECTION_GAP } from "./tokens.ts"
+import { CARD_RADIUS, CONTROL_INSET_X, INLINE_GAP, SECTION_GAP } from "./tokens.ts"
 import { toolTile } from "./tool-tile.ts"
 import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
 
@@ -224,7 +224,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
         const words = draft.words.get(field.key)
 
         const frame = div()
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .border(1)
           .border_color(t.input)
           .bg(t.background)
