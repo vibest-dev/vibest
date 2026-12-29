@@ -290,7 +290,7 @@ const make = Effect.gen(function* () {
         files: input.files,
       })
       .pipe(
-        Effect.catchTag("NoRuntime", (e) => new NoRuntime({ message: `${who}: ${e.message}` })),
+        Effect.catchTag("NoRuntime", (e) => new NoRuntime({ message: `${self.name}: ${e.message}` })),
         Effect.catchTag("LinkRefused", Effect.die),
         Effect.catchTag("AmbiguousSession", Effect.die),
         Effect.catchTags({ IssueNotFound: Effect.die, AmbiguousIssue: Effect.die }),

@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { COMMIT, MB, REPOSITORY, twoMachines } from "@vibest/cli/fakes/machines-fakes"
+import { COMMIT, MB, REPOSITORY, repoStack, ssh, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
+import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Environments } from "@vibest/core/environment/environments"
 import { Inbound } from "@vibest/core/environment/inbound"
 import { databaseWithBusAndSql } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
@@ -18,16 +20,12 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { Session } from "@vibest/schema/session"
-import { Effect, Layer } from "effect"
+import { Effect, Fiber, Layer, Predicate } from "effect"
+import { TestClock } from "effect/testing"
 
-describe("unreachable environment error texts", () => {
-  it.effect("uses the environment name, or its id when unnamed, across run and forwarded reads", () =>
+describe("error texts for computers and sessions", () => {
+  it.effect("uses the environment name, or its id when unnamed or duplicated, across run and forwarded reads", () =>
     Effect.gen(function* () {
-      const unnamed = <T extends { readonly name: Environment.Name }>(row: T): T => ({
-        ...row,
-        name: "" as Environment.Name,
-      })
-
       const named = yield* twoMachines()
       named.net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* named.net.cutAll("b-host")
@@ -44,12 +42,15 @@ describe("unreachable environment error texts", () => {
         ),
       )
 
-      assert.strictEqual(namedRun._tag, "EnvironmentUnavailable")
-      assert.strictEqual(
-        namedRun.message,
-        `${MB} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
-      )
-      assert.strictEqual(namedRun.action, `Run it again once vibest environment ls shows ${MB} as connected.`)
+      assert.isTrue(Predicate.isTagged(namedRun, "EnvironmentUnavailable"))
+
+      if (Predicate.isTagged(namedRun, "EnvironmentUnavailable")) {
+        assert.strictEqual(
+          namedRun.message,
+          `${MB} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
+        )
+        assert.strictEqual(namedRun.action, `Run it again once vibest environment ls shows ${MB} as connected.`)
+      }
 
       const namedGet = yield* Effect.flip(
         withHeaders(named.a.raw["server.session"]["session.get"]({ params: { sessionId: "ses_deadbeef" } }), {
@@ -58,22 +59,78 @@ describe("unreachable environment error texts", () => {
         }),
       )
 
-      assert.strictEqual(namedGet._tag, "EnvironmentUnavailable")
-      assert.strictEqual(
-        namedGet.message,
-        `${MB} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
+      assert.isTrue(Predicate.isTagged(namedGet, "EnvironmentUnavailable"))
+
+      if (Predicate.isTagged(namedGet, "EnvironmentUnavailable")) {
+        assert.strictEqual(
+          namedGet.message,
+          `${MB} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
+        )
+        assert.strictEqual(namedGet.action, `Run it again once vibest environment ls shows ${MB} as connected.`)
+      }
+
+      const dup = yield* twoMachines()
+      const second = yield* repoStack(dup.net)
+      dup.net.route("c-host", second.layout.socket)
+      yield* dup.a.cli(
+        dup.a.raw["server.environment"]["environment.add"]({ payload: { name: MB, target: ssh("c-host") } }),
       )
-      assert.strictEqual(namedGet.action, `Run it again once vibest environment ls shows ${MB} as connected.`)
+      dup.net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+      yield* dup.net.cutAll("b-host")
+      yield* until(
+        dup.a.cli(dup.a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows.find((row) => row.environmentId === dup.b.id)?.status === "unreachable",
+      )
+
+      const dupRun = yield* Effect.flip(
+        dup.asEntry(
+          dup.a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", environmentId: dup.b.id, prompt: "x", callerEnv: {} },
+          }),
+        ),
+      )
+
+      assert.isTrue(Predicate.isTagged(dupRun, "EnvironmentUnavailable"))
+
+      if (Predicate.isTagged(dupRun, "EnvironmentUnavailable")) {
+        assert.strictEqual(
+          dupRun.message,
+          `${dup.b.id} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
+        )
+        assert.strictEqual(dupRun.action, `Run it again once vibest environment ls shows ${dup.b.id} as connected.`)
+      }
+
+      const dupGet = yield* Effect.flip(
+        withHeaders(dup.a.raw["server.session"]["session.get"]({ params: { sessionId: "ses_deadbeef" } }), {
+          ...sessionHeaders({ sessionId: dup.entryId, projectId: dup.a.project }),
+          [ENVIRONMENT_ID_HEADER]: dup.b.id,
+        }),
+      )
+
+      assert.isTrue(Predicate.isTagged(dupGet, "EnvironmentUnavailable"))
+
+      if (Predicate.isTagged(dupGet, "EnvironmentUnavailable")) {
+        assert.strictEqual(
+          dupGet.message,
+          `${dup.b.id} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
+        )
+        assert.strictEqual(dupGet.action, `Run it again once vibest environment ls shows ${dup.b.id} as connected.`)
+      }
+
+      const unnamed = <T extends { readonly name: Environment.Name }>(row: T): T => ({
+        ...row,
+        name: "" as Environment.Name,
+      })
+
+      let hideName = false
 
       const blank = yield* twoMachines({
         a: {
           remoteStore: (store) => ({
             ...store,
-            environments: Effect.map(store.environments, (rows) => rows.map(unnamed)),
+            environments: Effect.map(store.environments, (rows) => (hideName ? rows.map(unnamed) : rows)),
             environment: (id) =>
-              Effect.map(store.environment(id), (row) => (row === undefined ? undefined : unnamed(row))),
-            addEnvironment: (row) =>
-              Effect.map(store.addEnvironment(row), (added) => (added === undefined ? undefined : unnamed(added))),
+              Effect.map(store.environment(id), (row) => (hideName && row !== undefined ? unnamed(row) : row)),
           }),
         },
       })
@@ -84,35 +141,33 @@ describe("unreachable environment error texts", () => {
         blank.a.cli(blank.a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows[0]?.status === "unreachable",
       )
+      hideName = true
+      const blankId = Environment.Id.make(newUuid())
 
-      const blankRun = yield* Effect.flip(
-        blank.asEntry(
-          blank.a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", environmentId: blank.b.id, prompt: "x", callerEnv: {} },
-          }),
-        ),
-      )
+      const blankLink = yield* blank.a.run(
+        Effect.gen(function* () {
+          const store = yield* RemoteStore.Service
+          const envs = yield* Environments.Service
 
-      assert.strictEqual(blankRun._tag, "EnvironmentUnavailable")
-      assert.strictEqual(
-        blankRun.message,
-        `${blank.b.id} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
-      )
-      assert.strictEqual(blankRun.action, `Run it again once vibest environment ls shows ${blank.b.id} as connected.`)
+          yield* store.addEnvironment({
+            name: MB,
+            target: ssh("blank-host"),
+            environmentId: blankId,
+          })
 
-      const blankGet = yield* Effect.flip(
-        withHeaders(blank.a.raw["server.session"]["session.get"]({ params: { sessionId: "ses_deadbeef" } }), {
-          ...sessionHeaders({ sessionId: blank.entryId, projectId: blank.a.project }),
-          [ENVIRONMENT_ID_HEADER]: blank.b.id,
+          const waiting = yield* Effect.forkChild(Effect.flip(envs.link(blankId)))
+          yield* TestClock.adjust("30 seconds")
+
+          return yield* Fiber.join(waiting)
         }),
       )
 
-      assert.strictEqual(blankGet._tag, "EnvironmentUnavailable")
-      assert.strictEqual(
-        blankGet.message,
-        `${blank.b.id} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
-      )
-      assert.strictEqual(blankGet.action, `Run it again once vibest environment ls shows ${blank.b.id} as connected.`)
+      assert.isTrue(Predicate.isTagged(blankLink, "EnvironmentUnavailable"))
+
+      if (Predicate.isTagged(blankLink, "EnvironmentUnavailable")) {
+        assert.strictEqual(blankLink.message, `still connecting to ${blankId}`)
+        assert.strictEqual(blankLink.action, `Run it again once vibest environment ls shows ${blankId} as connected.`)
+      }
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
@@ -167,24 +222,30 @@ describe("unreachable environment error texts", () => {
 
           const expectedName = callsMe || selfName || selfId
           const noRepo = yield* Effect.flip(run(url, COMMIT))
-          assert.strictEqual(noRepo._tag, "NoProject")
-          assert.strictEqual(noRepo.message, `${expectedName} has no checkout of ${url}`)
-          assert.strictEqual(
-            noRepo.action,
-            `Run vibest project clone ${url} --environment ${expectedName}, then run it again; no session was started.`,
-          )
+          assert.isTrue(Predicate.isTagged(noRepo, "NoProject"))
+
+          if (Predicate.isTagged(noRepo, "NoProject")) {
+            assert.strictEqual(noRepo.message, `${expectedName} has no checkout of ${url}`)
+            assert.strictEqual(
+              noRepo.action,
+              `Run vibest project clone ${url} --environment ${expectedName}, then run it again; no session was started.`,
+            )
+          }
 
           const checkout = `${yield* tempDirectory("vibest-shop-")}/my shop`
           yield* git.repository(checkout, { ...REPOSITORY, origin: url })
           yield* projects.createProject(checkout, [{ path: checkout, url }])
 
           const noCommit = yield* Effect.flip(run(url, "3f2a91c"))
-          assert.strictEqual(noCommit._tag, "NoCommit")
-          assert.strictEqual(noCommit.message, `${expectedName}'s checkout ${checkout} does not have 3f2a91c`)
-          assert.strictEqual(
-            noCommit.action,
-            `Push it, run git -C '${checkout}' fetch on ${expectedName}, then run it again; no session was started.`,
-          )
+          assert.isTrue(Predicate.isTagged(noCommit, "NoCommit"))
+
+          if (Predicate.isTagged(noCommit, "NoCommit")) {
+            assert.strictEqual(noCommit.message, `${expectedName}'s checkout ${checkout} does not have 3f2a91c`)
+            assert.strictEqual(
+              noCommit.action,
+              `Push it, run git -C '${checkout}' fetch on ${expectedName}, then run it again; no session was started.`,
+            )
+          }
         })
 
       yield* check("host-b", "work")
@@ -204,9 +265,12 @@ describe("unreachable environment error texts", () => {
         asEntry(a.raw["server.session"]["session.get"]({ params: { sessionId: missingId } })),
       )
 
-      assert.strictEqual(got._tag, "SessionNotFound")
-      assert.strictEqual(got.message, `No session ${missingId} here`)
-      assert.strictEqual(got.action, wantAction)
+      assert.isTrue(Predicate.isTagged(got, "SessionNotFound"))
+
+      if (Predicate.isTagged(got, "SessionNotFound")) {
+        assert.strictEqual(got.message, `No session ${missingId} here`)
+        assert.strictEqual(got.action, wantAction)
+      }
 
       const sent = yield* Effect.flip(
         asEntry(
@@ -218,24 +282,32 @@ describe("unreachable environment error texts", () => {
         ),
       )
 
-      assert.strictEqual(sent._tag, "SessionNotFound")
-      assert.strictEqual(sent.message, `No session ${missingId} here`)
-      assert.strictEqual(sent.action, wantAction)
+      assert.isTrue(Predicate.isTagged(sent, "SessionNotFound"))
+
+      if (Predicate.isTagged(sent, "SessionNotFound")) {
+        assert.strictEqual(sent.message, `No session ${missingId} here`)
+        assert.strictEqual(sent.action, wantAction)
+      }
 
       const resumed = yield* Effect.flip(
-        a.cli(
+        withHeaders(
           a.raw["server.session"]["session.attach"]({
-            payload: { callerEnv: {}, sessionId: missingId, harnessSession: "continue" },
+            headers: {},
+            payload: { callerEnv: {}, runtime: "herdr", sessionId: missingId, harnessSession: "continue" },
           }),
+          cliHeaders(a.project),
         ),
       )
 
-      assert.strictEqual(resumed._tag, "SessionNotFound")
-      assert.strictEqual(
-        resumed.message,
-        `no session ${missingId} in this project; vibest ls --stopped lists its sessions`,
-      )
-      assert.strictEqual(resumed.action, "")
+      assert.isTrue(Predicate.isTagged(resumed, "SessionNotFound"))
+
+      if (Predicate.isTagged(resumed, "SessionNotFound")) {
+        assert.strictEqual(
+          resumed.message,
+          `no session ${missingId} in this project; vibest ls --stopped lists its sessions`,
+        )
+        assert.strictEqual(resumed.action, "")
+      }
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })
