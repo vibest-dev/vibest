@@ -11,11 +11,14 @@ mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
+use vibest_client::github::GitHub;
+use vibest_client::pulls_page::Pull;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_data::LOADING;
+use vibest_state::panel_tabs::{IssueRef, PanelFile};
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
@@ -67,10 +70,32 @@ pub struct Asking {
     pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
 
-/// Hands over that card and known pull requests, before the window opens.
-pub fn join(app: &mut App, asking: Asking, pulls: fn(&App) -> &[PullRow]) {
+/// Pull request target passed to a standalone viewer slot on the page Attention.
+pub type StandalonePull = (ProjectKey, String, String, GitHub, Pull);
+/// Action called when closing a standalone viewer slot on the page Attention.
+pub type OnClose = fn(&mut App);
+/// Renders a standalone file or pull request viewer slot on the page Attention.
+pub type SlotView = fn(&App, &mut Cx<App>, usize, bool, OnClose) -> El;
+/// Renders a standalone issue viewer on the page Attention.
+pub type IssueView = fn(&App, &mut Cx<App>, &IssueRef, bool, OnClose) -> El;
+
+/// Standalone viewers for files, pull requests and issues shown above a question on the page Attention, wired from the
+/// real `files`, `pulls` and `project` features via [`join`].
+#[derive(Clone, Copy)]
+pub struct Viewers {
+    pub sync_file: fn(&mut App, usize, Option<PanelFile>) -> bool,
+    pub view_file: SlotView,
+    pub sync_pull: fn(&mut App, usize, Option<StandalonePull>) -> bool,
+    pub view_pull: SlotView,
+    pub sync_issue: fn(&mut App, Option<&IssueRef>),
+    pub view_issue: IssueView,
+}
+
+/// Hands over the asking card, known pull requests, and standalone evidence viewers before the window opens.
+pub fn join(app: &mut App, asking: Asking, pulls: fn(&App) -> &[PullRow], viewers: Viewers) {
     app[&attention::ATTENTION].asking = Some(asking);
     app[&attention::ATTENTION].pulls_fn = Some(pulls);
+    app[&attention::ATTENTION].viewers = Some(viewers);
 }
 
 pub fn register(app: &mut Builder) {
@@ -88,7 +113,7 @@ pub fn register(app: &mut Builder) {
 }
 
 /// The page Automation under the window's first bar.
-pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
         Page::Automation => automation::view(app, &cx.kit(), bar),
         _ => attention::attention_view(app, cx, bar),

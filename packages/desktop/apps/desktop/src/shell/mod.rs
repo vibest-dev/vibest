@@ -120,7 +120,15 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         view: vibest_feature_chat::asked_card,
         follow: vibest_feature_chat::follow_asked,
     };
-    vibest_feature_hub::join(&mut app, asking, vibest_feature_pulls::known);
+    let viewers = vibest_feature_hub::Viewers {
+        sync_file: vibest_feature_files::sync_standalone,
+        view_file: vibest_feature_files::view_standalone,
+        sync_pull: vibest_feature_pulls::sync_standalone,
+        view_pull: vibest_feature_pulls::view_standalone,
+        sync_issue: vibest_feature_project::sync_issue_standalone,
+        view_issue: vibest_feature_project::view_issue_standalone,
+    };
+    vibest_feature_hub::join(&mut app, asking, vibest_feature_pulls::known, viewers);
     vibest_feature_sidebar::join(
         &mut app,
         vibest_feature_sidebar::Rows {

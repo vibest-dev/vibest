@@ -366,8 +366,15 @@ impl PanelState {
         self.open_item(item, true);
     }
 
-    /// Opens `item` in a right-hand split pane, leaving the left pane on what it shows.
-    pub fn open_item_right(&mut self, item: PanelItem) {
+    /// Opens `item` in a right-hand split pane, leaving the main pane on what it shows. Replaces `replacing` in place
+    /// when that exact preview is already open outside the main pane; otherwise splits the main pane to the right.
+    pub fn open_item_right(&mut self, item: PanelItem, replacing: Option<&PanelItem>) {
+        let target = replacing.filter(|old| !old.same(&item)).and_then(|old| {
+            self.layout
+                .place_of(old)
+                .filter(|id| *id != FIRST)
+                .map(|id| (id.to_owned(), old))
+        });
         if let Some(id) = self.layout.place_of(&item).map(str::to_owned) {
             if id != FIRST {
                 self.layout.tree.focus(&id);
@@ -382,24 +389,35 @@ impl PanelState {
                 self.preview = None;
             }
             if self.layout.places[FIRST].tabs.len() > 1 {
-                if let Some(other) = self.other_place() {
-                    let at = self.layout.places[&other].tabs.len();
-                    self.layout.move_tab(&item, &other, TabDrop::Row(at));
+                if let Some((other, old)) = target
+                    && let Some(from_at) = self.layout.places[FIRST].position(&item)
+                {
+                    let moved = self.layout.take(FIRST, from_at);
+                    if self.previews(old) {
+                        self.preview = None;
+                    }
+                    if let Some(place) = self.layout.places.get_mut(&other)
+                        && let Some(at) = place.position(old)
+                    {
+                        place.tabs[at] = moved;
+                        place.selected = at;
+                    }
+                    self.layout.tree.focus(&other);
                 } else {
                     self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
                 }
             }
             return;
         }
-        if let Some(other) = self.other_place() {
-            if let Some(place) = self.layout.places.get_mut(&other) {
-                if place.tabs.len() == 1 && !place.tabs[0].fixed() {
-                    place.tabs[0] = item;
-                    place.selected = 0;
-                } else {
-                    place.selected = place.tabs.len();
-                    place.tabs.push(item);
-                }
+        if let Some((other, old)) = target {
+            if self.previews(old) {
+                self.preview = None;
+            }
+            if let Some(place) = self.layout.places.get_mut(&other)
+                && let Some(at) = place.position(old)
+            {
+                place.tabs[at] = item;
+                place.selected = at;
             }
             self.layout.tree.focus(&other);
             return;
@@ -410,25 +428,25 @@ impl PanelState {
         self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
     }
 
-    fn other_place(&self) -> Option<String> {
-        self.layout.places.keys().find(|id| id.as_str() != FIRST).cloned()
-    }
-
-    /// Closes an evidence item opened from a question; if it stood in the main pane, returns that pane to Overview.
+    /// Closes an evidence item opened from a question; if it stood active in the main pane, returns that pane to
+    /// Overview.
     pub fn close_evidence(&mut self, item: &PanelItem) {
         let Some(id) = self.layout.place_of(item).map(str::to_owned) else {
             return;
         };
         if id == FIRST {
+            let was_active = self.layout.places[FIRST].active().same(item);
             if self.previews(item) {
                 self.close_item(item);
             }
-            if let Some(first) = self.layout.places.get_mut(FIRST)
-                && let Some(at) = first.position(&OVERVIEW)
-            {
-                first.selected = at;
+            if was_active {
+                if let Some(first) = self.layout.places.get_mut(FIRST)
+                    && let Some(at) = first.position(&OVERVIEW)
+                {
+                    first.selected = at;
+                }
+                self.layout.tree.focus(FIRST);
             }
-            self.layout.tree.focus(FIRST);
             return;
         }
         self.close_item(item);
@@ -460,23 +478,70 @@ mod tests {
     }
 
     #[test]
-    fn open_item_right_splits_and_close_evidence_returns_to_overview() {
+    fn open_item_right_splits_replaces_only_own_preview_and_close_evidence_returns_to_overview() {
         let mut panel = PanelState::default();
         let doc = file("/a/prices.md");
         let pic = file("/a/after.png");
+        let other_pic = file("/a/before.png");
         panel.open_item(doc.clone(), false);
         assert_eq!(panel.focused().active(), &doc);
-        panel.open_item_right(pic.clone());
+        panel.open_item_right(pic.clone(), None);
         assert!(panel.layout.tree.is_split());
         assert_eq!(panel.layout.places[FIRST].active(), &doc);
-        let right = panel.other_place().unwrap();
+        let right = panel.layout.place_of(&pic).unwrap().to_owned();
+        assert_ne!(right, FIRST);
         assert_eq!(panel.layout.places[&right].active(), &pic);
 
-        panel.close_evidence(&pic);
+        // Opening another right preview for the same question replaces only its earlier right preview.
+        panel.open_item_right(other_pic.clone(), Some(&pic));
+        assert_eq!(panel.layout.place_of(&pic), None);
+        assert_eq!(panel.layout.place_of(&other_pic), Some(right.as_str()));
+
+        panel.close_evidence(&other_pic);
         assert!(!panel.layout.tree.is_split());
         assert_eq!(panel.layout.places[FIRST].active(), &doc);
 
         panel.close_evidence(&doc);
         assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);
+    }
+
+    #[test]
+    fn open_item_right_never_replaces_unrelated_panes_or_kept_tabs() {
+        let mut panel = PanelState::default();
+        let changes = PanelItem::Tab(PanelTab::Changes);
+        panel.open_item(changes.clone(), true);
+        panel.layout.move_tab(&changes, FIRST, TabDrop::Edge(Side::Down));
+        let bottom = panel.layout.place_of(&changes).unwrap().to_owned();
+
+        let kept = file("/a/kept.rs");
+        panel.layout.tree.focus(FIRST);
+        panel.open_item(kept.clone(), true);
+        panel.layout.move_tab(&kept, FIRST, TabDrop::Edge(Side::Right));
+        let kept_pane = panel.layout.place_of(&kept).unwrap().to_owned();
+
+        panel.layout.tree.focus(FIRST);
+        let pic = file("/a/after.png");
+        panel.open_item_right(pic.clone(), None);
+
+        // Both Changes (in the bottom pane) and the kept file remain untouched.
+        assert_eq!(panel.layout.place_of(&changes), Some(bottom.as_str()));
+        assert_eq!(panel.layout.place_of(&kept), Some(kept_pane.as_str()));
+        let pic_pane = panel.layout.place_of(&pic).unwrap();
+        assert_ne!(pic_pane, FIRST);
+        assert_ne!(pic_pane, bottom);
+        assert_ne!(pic_pane, kept_pane);
+    }
+
+    #[test]
+    fn close_evidence_on_inactive_preview_keeps_current_tab() {
+        let mut panel = PanelState::default();
+        let doc = file("/a/prices.md");
+        panel.open_item(doc.clone(), false);
+        panel.open_item(PanelItem::Tab(PanelTab::Agents), true);
+        assert_eq!(panel.layout.places[FIRST].active(), &PanelItem::Tab(PanelTab::Agents));
+
+        panel.close_evidence(&doc);
+        assert_eq!(panel.layout.place_of(&doc), None);
+        assert_eq!(panel.layout.places[FIRST].active(), &PanelItem::Tab(PanelTab::Agents));
     }
 }

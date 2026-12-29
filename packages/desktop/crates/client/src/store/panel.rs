@@ -7,7 +7,7 @@ use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
 use vibest_state::identity::ProjectKey;
 use vibest_state::machine_links::is_away;
-use vibest_state::model::Session;
+use vibest_state::model::{Session, out_of_core};
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
 use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
@@ -23,6 +23,14 @@ pub const SIDEBAR_MIN: f32 = 208.;
 pub const SIDEBAR_MAX: f32 = 400.;
 /// The conversation's part of the room it has with the panel, until the person drags it.
 pub const MAIN_SHARE: f32 = 0.5;
+
+/// Outcome of opening a pull request in a project's panel for a specific environment and project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PullOpen {
+    Opened(PanelFile),
+    NoRemote,
+    Failed,
+}
 
 /// A folder of a project on one of its machines. None on a machine whose files cannot be read.
 fn folder_in(group: &ProjectGroup, page: &StartPlace, folder: &str) -> Option<Place> {
@@ -41,16 +49,32 @@ impl Store {
         place_in(self.group()?, self.followed(), None, Some(&place))
     }
 
-    /// The GitHub configuration of any project group, including when the page Attention is open.
-    pub fn github_for(&self, group: &ProjectGroup) -> Option<GitHub> {
-        let member = active_project_member(group, None)?;
-        let place = place_in(group, None, None, Some(&launch::place_of(member)))?;
-        (!place.github.is_empty()).then_some(GitHub {
+    /// The GitHub configuration of an exact project member, or why that machine cannot be read.
+    pub fn github_for(
+        &self,
+        group: &ProjectGroup,
+        environment_id: &str,
+        project_id: &str,
+    ) -> Result<Option<GitHub>, String> {
+        let Some(member) = group
+            .members
+            .iter()
+            .find(|m| m.place.environment_id == environment_id && m.project.id() == project_id)
+        else {
+            return Ok(None);
+        };
+        if let Some(why) = out_of_core(&self.snapshot.state, &member.place) {
+            return Err(why);
+        }
+        let Some(place) = place_in(group, None, None, Some(&launch::place_of(member))) else {
+            return Ok(None);
+        };
+        Ok((!place.github.is_empty()).then_some(GitHub {
             on: place.place.on,
             root: place.root,
             repositories: place.github,
             owners: place.place.owners,
-        })
+        }))
     }
 
     /// Nothing on this hc machine can be read now. None is this computer.
@@ -191,12 +215,13 @@ impl Store {
         }
     }
 
-    /// Opens an item in the panel's right-hand split pane.
-    pub fn open_item_right(&mut self, item: PanelItem) {
+    /// Opens an item in the panel's right-hand split pane, optionally replacing an earlier preview from the same
+    /// question in place.
+    pub fn open_item_right(&mut self, item: PanelItem, replacing: Option<&PanelItem>) {
         let Some(project) = self.group().map(|group| group.key.clone()) else {
             return;
         };
-        self.update_panel(&project, |panel| panel.open_item_right(item));
+        self.update_panel(&project, |panel| panel.open_item_right(item, replacing));
         self.panel_mode = match self.panel_mode {
             PanelMode::Chat => PanelMode::Panel,
             PanelMode::Hidden => PanelMode::Split,
@@ -207,11 +232,6 @@ impl Store {
     /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
     /// page then.
     pub fn open_pull(&mut self, url: &str) -> bool {
-        self.open_pull_in(url, true, false)
-    }
-
-    /// Opens a pull request in preview or kept mode, optionally into the right split pane.
-    pub fn open_pull_in(&mut self, url: &str, keep: bool, right: bool) -> bool {
         let place = self.project_place().filter(|place| !place.github.is_empty());
         let Some((place, pull)) = place.zip(github_pull(url)) else {
             return false;
@@ -226,12 +246,50 @@ impl Store {
             }),
             ..PanelFile::default()
         };
-        if right {
-            self.open_item_right(PanelItem::File(file));
-        } else {
-            self.open_item(PanelItem::File(file), keep);
-        }
+        self.open_item(PanelItem::File(file), true);
         true
+    }
+
+    /// Opens a pull request for an exact project member in preview or kept mode, optionally into the right split pane.
+    pub fn open_pull_for(
+        &mut self,
+        environment_id: &str,
+        project_id: &str,
+        url: &str,
+        keep: bool,
+        right: bool,
+        replacing: Option<&PanelItem>,
+    ) -> PullOpen {
+        let Some(pull) = github_pull(url) else {
+            return PullOpen::NoRemote;
+        };
+        let Some(group) = self.group() else {
+            return PullOpen::NoRemote;
+        };
+        let github = match self.github_for(group, environment_id, project_id) {
+            Ok(Some(github)) => github,
+            Ok(None) => return PullOpen::NoRemote,
+            Err(why) => {
+                self.fail(format!("Couldn't open {url}"), why);
+                return PullOpen::Failed;
+            }
+        };
+        let file = PanelFile {
+            path: url.into(),
+            on: github.on,
+            pull: Some(FilePull {
+                number: pull.number,
+                state: PullState::Open,
+            }),
+            ..PanelFile::default()
+        };
+        let item = PanelItem::File(file.clone());
+        if right {
+            self.open_item_right(item, replacing);
+        } else {
+            self.open_item(item, keep);
+        }
+        PullOpen::Opened(file)
     }
 
     pub fn has_lines(&self, file: &PanelFile) -> bool {

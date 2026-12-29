@@ -11,6 +11,9 @@ mod filter;
 mod list;
 mod next;
 mod page;
+mod standalone;
+
+pub use self::standalone::{sync as sync_standalone, view as view_standalone};
 
 use rune::{Color, Cx, El, TextEdit, Tx, col, text};
 use rune_kit::diff::{DiffState, parse};
@@ -20,6 +23,7 @@ use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::identity::ProjectKey;
 use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
@@ -47,8 +51,58 @@ pub(crate) struct Pulls {
 
 pub(crate) static PULLS: Slot<Pages<Pulls>> = Slot::new();
 
+#[derive(Clone, Copy)]
+pub(crate) enum Target {
+    Page(PageId),
+    Slot(usize),
+}
+
+impl Target {
+    pub(crate) fn key(self, name: &str) -> String {
+        match self {
+            Self::Page(id) => id.key(name),
+            Self::Slot(slot) => format!("{name}-hub-{slot}"),
+        }
+    }
+
+    pub(crate) fn pulls(self, app: &App) -> &Pulls {
+        match self {
+            Self::Page(id) => &app[&PULLS][id],
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].pulls,
+        }
+    }
+
+    pub(crate) fn pulls_mut(self, app: &mut App) -> &mut Pulls {
+        match self {
+            Self::Page(id) => &mut app[&PULLS][id],
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].pulls,
+        }
+    }
+
+    pub(crate) fn project_env(self, app: &App) -> Option<(ProjectKey, String)> {
+        match self {
+            Self::Page(_) => None,
+            Self::Slot(slot) => {
+                let entry = &app[&standalone::SLOTS][slot];
+                entry.project.clone().zip(entry.environment_id.clone())
+            }
+        }
+    }
+
+    pub(crate) fn notice_tone(self, app: &App, notice: &str, p: &Palette) -> Color {
+        match self {
+            Self::Page(_) => notice_tone(app, notice, p),
+            Self::Slot(slot) => {
+                let on = app[&standalone::SLOTS][slot].pulls.page.on();
+                unread_tone(is_no_failure(notice, on) || app[&STORE].is_away(on), p)
+            }
+        }
+    }
+}
+
 pub fn register(app: &mut Builder) {
     app.slot(&PULLS)
+        .slot(&standalone::SLOTS)
         .on_poll(poll)
         .layer(Layer::Menu, filter::menu)
         .layer(Layer::Menu, card::view);
@@ -56,9 +110,13 @@ pub fn register(app: &mut Builder) {
 
 /// Lets the page follow the store. The search and the diff on screen follow the page.
 fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &Store) -> T) -> T {
-    let mut page = std::mem::take(&mut app[&PULLS][id].page);
+    with_target(app, Target::Page(id), change)
+}
+
+pub(crate) fn with_target<T>(app: &mut App, target: Target, change: impl FnOnce(&mut PullsPage, &Store) -> T) -> T {
+    let mut page = std::mem::take(&mut target.pulls_mut(app).page);
     let said = change(&mut page, &app[&STORE]);
-    let pulls = &mut app[&PULLS][id];
+    let pulls = target.pulls_mut(app);
     pulls.page = page;
     let patch = match pulls.page.page().map(|page| &page.patch) {
         Some(Patch::Read(patch)) => patch.as_str(),
@@ -141,6 +199,7 @@ fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
             changed = true;
         }
     }
+    changed |= standalone::poll(app);
     changed
 }
 

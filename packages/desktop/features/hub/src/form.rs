@@ -29,9 +29,9 @@ use crate::attention::words;
 use crate::attention::{ATTENTION, Typed, answer_bar, resolve, sending};
 use crate::{PART_GAP, prose};
 
-/// The lines a long field shows, and how many it grows to before it scrolls.
-const LINES: usize = 5;
-const MAX_LINES: usize = 12;
+/// The lines a long body field shows, and how many it grows to before it scrolls.
+const LINES: usize = 3;
+const MAX_LINES: usize = 6;
 /// Up to four choices with no more letters than this stand in one control.
 const SHORT_WORDS: usize = 32;
 
@@ -163,6 +163,7 @@ pub(crate) fn view(
     away: Option<&str>,
     expanded: bool,
     words_width: f32,
+    dock_max_lines: usize,
     k: &Kit,
 ) -> Option<FormView> {
     let p = k.ext::<Palette>();
@@ -193,12 +194,13 @@ pub(crate) fn view(
                 is_sending,
                 is_closed: is_kept && !is_sending,
                 away,
+                dock_max_lines,
                 k,
             };
             let FormParts { words, controls, dock } = parts(filled.drawn());
             let cut = words::view(&ask.1, &words, words_width, expanded, &|node| ui.node(node), k);
             let (words, words_cut) = match cut {
-                Some(cut) => (Some(cut.el), cut.is_cut),
+                Some(cut) => (cut.el, cut.is_cut),
                 None => (None, false),
             };
             let controls = controls.iter().map(|node| ui.node(node)).collect();
@@ -313,6 +315,7 @@ struct Ui<'a> {
     is_closed: bool,
     /// Why its machine takes no answer now. The buttons are gone until it does.
     away: Option<&'a str>,
+    dock_max_lines: usize,
     k: &'a Kit,
 }
 
@@ -354,7 +357,7 @@ impl Ui<'_> {
             let area = self
                 .area(field)?
                 .placeholder(words.collect::<Vec<_>>().join(" · "))
-                .auto_grow(1, MAX_LINES)
+                .auto_grow(1, self.dock_max_lines)
                 .invalid(is_wrong)
                 .plain();
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))

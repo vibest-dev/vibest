@@ -8,8 +8,11 @@ use vibest_state::identity::{Field, RowId};
 use vibest_ui::style::{BORDER_LINE, COMPOSER_PADDING, COMPOSER_ROUNDED, SPACING_1};
 use vibest_ui::theme::Palette;
 
-use crate::field::{self, DRAFTS, MAX_ROWS};
+use crate::field::{self, DRAFTS};
 use crate::request;
+
+/// Caps the asking card's inline field so a long draft never crushes the question pane's controls or buttons.
+const MAX_ASKING_ROWS: usize = 4;
 
 fn place(pane: &RowId) -> Field {
     Field::Answer { row: pane.clone() }
@@ -33,7 +36,7 @@ pub fn view(app: &App, cx: &Cx<App>, pane: &RowId) -> Option<El> {
         let area = TextArea::new(&draft.edit)
             .label(asks)
             .placeholder(asks)
-            .auto_grow(1, MAX_ROWS)
+            .auto_grow(1, MAX_ASKING_ROWS)
             .plain()
             .width(None)
             .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)

@@ -30,8 +30,16 @@ use vibest_ui::prose::readable;
 use vibest_ui::stories::Story;
 use vibest_ui::theme::Palette;
 
+pub use issue_page::view_standalone as view_issue_standalone;
 pub use panel::{page, tabs};
 pub use places::view as places;
+
+/// Reads linked sessions and headings for an issue shown standalone on the page Attention.
+pub fn sync_issue_standalone(app: &mut App, at: Option<&IssueRef>) {
+    if let Some(at) = at {
+        issues::sync_issue(app, at);
+    }
+}
 
 pub use workflow_stories::STORIES as WORKFLOW_STORIES;
 

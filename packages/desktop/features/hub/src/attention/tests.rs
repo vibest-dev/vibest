@@ -330,3 +330,28 @@ async fn overview_count_falls_back_to_section_after_open_item_was_answered_on_th
     store.open(Page::Project(project));
     assert_eq!(alone(&shown, &overview, &store), (vec![other], None));
 }
+
+#[tokio::test]
+async fn switching_or_putting_away_project_question_queues_closing_its_panel_evidence() {
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let vibestd = focus();
+    let (mut store, _woken) = asking(&vibestd, &json!([ask(first), ask(newer)])).await;
+    let project = ProjectKey::repository("h/focus");
+    let overview = Place::Overview(project.clone());
+    store.open(Page::Project(project.clone()));
+    store.show_tab(PanelTab::Overview);
+
+    let mut shown = Attention::default();
+    shown.select(overview.clone(), key.clone());
+    assert!(shown.close_in_panel.is_empty());
+
+    // Switching from A to B queues closing what A opened in the panel.
+    shown.select(overview.clone(), other.clone());
+    assert_eq!(shown.close_in_panel, vec![(project.clone(), key)]);
+    shown.close_in_panel.clear();
+
+    // Putting away B queues closing what B opened in the panel.
+    shown.put_away(overview);
+    assert_eq!(shown.close_in_panel, vec![(project, other)]);
+}

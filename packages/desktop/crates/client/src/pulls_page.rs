@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::OnceCell;
 use vibest_state::finish::{Act, Errand, LOOKS, PullNext};
+use vibest_state::identity::ProjectKey;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::FilePull;
@@ -169,6 +170,7 @@ struct Shown {
     project: Option<(String, GitHub)>,
     /// None shows the list.
     pull: Option<Pull>,
+    environment_id: Option<String>,
 }
 
 impl Shown {
@@ -176,6 +178,7 @@ impl Shown {
     /// ignoring `GitHub.owners`, which changes with every live session in the project.
     fn same_target(&self, other: &Self) -> bool {
         self.pull == other.pull
+            && self.environment_id == other.environment_id
             && match (&self.project, &other.project) {
                 (None, None) => true,
                 (Some((a_id, a)), Some((b_id, b))) => {
@@ -249,6 +252,7 @@ fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
             tab: file.pull.clone()?,
         })
     });
+    let environment_id = project.as_ref().map(|place| place.place.environment_id.clone());
     Some(Shown {
         project: project.map(|place| {
             let github = GitHub {
@@ -260,6 +264,16 @@ fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
             (place.place.project, github)
         }),
         pull,
+        environment_id,
+    })
+}
+
+fn standalone_shown(target: Option<(&str, &str, &GitHub, &Pull)>) -> Option<Shown> {
+    let (environment_id, project, github, pull) = target?;
+    Some(Shown {
+        project: Some((project.to_owned(), github.clone())),
+        pull: Some(pull.clone()),
+        environment_id: Some(environment_id.to_owned()),
     })
 }
 
@@ -281,16 +295,38 @@ impl PullsPage {
 
     /// Whether `poll` has something to do.
     pub fn has_news(&self, store: &Store, item: Option<&PanelItem>, watch: PullsWatch) -> bool {
+        self.has_news_shown(store, wanted(store, item), watch)
+    }
+
+    /// Whether `poll_for` has something to do for a standalone pull request target.
+    pub fn has_news_for(&self, store: &Store, target: Option<(&str, &str, &GitHub, &Pull)>, watch: PullsWatch) -> bool {
+        self.has_news_shown(store, standalone_shown(target), watch)
+    }
+
+    fn has_news_shown(&self, store: &Store, wanted: Option<Shown>, watch: PullsWatch) -> bool {
         self.asking.as_ref().is_some_and(Asking::is_ready)
             || self.detail.acting.as_ref().is_some_and(Job::is_ready)
             || self.errands_over != store.errands_over()
             || matches!(&self.detail.patch, Patch::Reading(job) if job.is_ready())
-            || self.is_behind(wanted(store, item).as_ref(), watch)
+            || self.is_behind(wanted.as_ref(), watch)
     }
 
     /// Takes what came. Says the states of the pull requests GitHub told of, for the tabs that show them.
     pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>, watch: PullsWatch) -> PullUpdate {
-        let wanted = wanted(store, item);
+        self.poll_shown(store, wanted(store, item), watch)
+    }
+
+    /// Polls a standalone pull request page for a specific project environment.
+    pub fn poll_for(
+        &mut self,
+        store: &Store,
+        target: Option<(&str, &str, &GitHub, &Pull)>,
+        watch: PullsWatch,
+    ) -> PullUpdate {
+        self.poll_shown(store, standalone_shown(target), watch)
+    }
+
+    fn poll_shown(&mut self, store: &Store, wanted: Option<Shown>, watch: PullsWatch) -> PullUpdate {
         if self.is_behind(wanted.as_ref(), watch) {
             self.locate(store, wanted, watch);
         }
@@ -372,6 +408,10 @@ impl PullsPage {
             return;
         };
         let target_changed = !self.shown.same_target(&shown);
+        if target_changed && self.shown.pull != shown.pull {
+            self.detail = PullPage::default();
+            self.asking = None;
+        }
         self.shown = shown;
         if was.is_none() && self.shown.project.is_none() {
             // The person may have added a remote since.
@@ -540,13 +580,28 @@ impl PullsPage {
         }));
     }
 
+    /// The hc machine of the shown pull request; None for this computer.
+    pub fn on(&self) -> Option<&str> {
+        self.shown.project.as_ref().and_then(|(_, github)| github.on.as_deref())
+    }
+
     /// The session that works on the branch of the open pull request; None for one from a fork.
     pub fn worker<'a>(&self, store: &'a Store, errand: &Errand) -> Option<&'a Session> {
+        self.worker_in(store, None, errand)
+    }
+
+    pub fn worker_in<'a>(
+        &self,
+        store: &'a Store,
+        project: Option<&ProjectKey>,
+        errand: &Errand,
+    ) -> Option<&'a Session> {
         let page = self.page()?;
         let mut trees = page.worktrees.iter();
         let tree = trees.find(|tree| errand.branch.is_some() && tree.branch == errand.branch)?;
         let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();
-        store.worker(&store.project_place()?.place.environment_id, &folders, &tree.path)
+        let env_id = self.shown.environment_id.as_deref()?;
+        store.worker_in(project, env_id, &folders, &tree.path)
     }
 
     /// Asks at once, also for a diff that GitHub did not give. What was said of the last answer goes.

@@ -4,7 +4,7 @@ use vibest_api::Target;
 use vibest_api::types::SessionSendInput;
 use vibest_state::composer::Letter;
 use vibest_state::finish::Errand;
-use vibest_state::identity::RowId;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
 use vibest_state::worktrees::{holding, owns_worktree};
 
@@ -22,7 +22,18 @@ impl Store {
     /// The session that works in one of the worktrees of a repository, else one whose folder holds it beside others; first
     /// the one on screen. One that ended goes on with the next message, so it counts when no other is there.
     pub fn worker(&self, environment_id: &str, worktrees: &[&str], folder: &str) -> Option<&Session> {
-        let sessions = self.group().into_iter().flat_map(|group| &group.sessions);
+        self.worker_in(None, environment_id, worktrees, folder)
+    }
+
+    pub fn worker_in(
+        &self,
+        project: Option<&ProjectKey>,
+        environment_id: &str,
+        worktrees: &[&str],
+        folder: &str,
+    ) -> Option<&Session> {
+        let group = project.and_then(|key| self.group_of(key)).or_else(|| self.group());
+        let sessions = group.into_iter().flat_map(|group| &group.sessions);
         let is_in = |session: &Session| holding(worktrees.iter().copied(), &session.session.directory) == Some(folder);
         let works_there = |session: &&Session| {
             session.environment_id() == environment_id
@@ -35,9 +46,16 @@ impl Store {
     /// Has the agent in a pane do something, in the words of the person, and shows it. Without one the start page of a
     /// new one opens with the words.
     pub fn send_errand(&mut self, pane: Option<&RowId>, errand: Errand) {
+        self.send_errand_in(None, pane, errand);
+    }
+
+    pub fn send_errand_in(&mut self, project: Option<(ProjectKey, String)>, pane: Option<&RowId>, errand: Errand) {
         let session = pane.and_then(|pane| self.session_at(pane)).cloned();
         let Some((pane, session)) = pane.zip(session) else {
-            self.open_start_with(errand.name, errand.task, None);
+            match project {
+                Some((project, env_id)) => self.open_start_in(project, &env_id, errand.name, errand.task, None),
+                None => self.open_start_with(errand.name, errand.task, None),
+            }
             return;
         };
         self.open_session(session.environment_id(), session.id());

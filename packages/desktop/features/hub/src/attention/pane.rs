@@ -16,22 +16,23 @@ use vibest_ui::changed::pull_icon;
 use vibest_ui::parts::{auto_pane, file_glyph, icon_button, ringed};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_ICON_XS_SIZE, BUTTON_SM_HEIGHT, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM,
-    SIZE_READ, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, BUTTON_ICON_XS_SIZE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD,
+    SIZE_ICON_SM, SIZE_READ, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons, motion};
 
 use super::choice::{Place, waiting_key};
-use super::evidence::{MenuOf, toggle_evidence};
-use super::item::{answer_key, asked_by, issue_link, item_parts, open_issue_in_project, target_session};
-use super::{ATTENTION, agent, is_away, is_closed, resolve, sending, why_away};
+use super::evidence::{MenuOf, exact_member, toggle_evidence, toggle_issue_in_project, waiting_project_id};
+use super::item::{answer_key, asked_by, issue_link, item_parts, target_session};
+use super::{
+    ATTENTION, agent, is_away, is_closed, put_away_ask, resolve, select_ask, sending, toggle_hub_issue_ask, why_away,
+};
 
 /// Minimum upper-pane width at which "Open to the right" is offered on evidence chips.
 pub(super) const SPLIT_MIN: f32 = 800.0;
 const CHIP_MAX_WIDTH: f32 = 300.0;
-/// Space reserved for header + facts + evidence + answer bar when deciding whether controls alone overflow.
-const OVERHEAD_MIN: f32 = 170.0;
 
 /// What evidence is named in or attached to a waiting item, in chip order (PRs, documents, pictures).
 pub(super) fn evidence_of(app: &App, waiting: &Waiting) -> Vec<Evidence> {
@@ -71,11 +72,7 @@ fn agent_issues<'a>(
     group: &vibest_state::groups::ProjectGroup,
     session: &Session,
 ) -> Vec<&'a vibest_api::types::IssueInfo> {
-    let Some(member) = group
-        .members
-        .iter()
-        .find(|m| m.place.environment_id == session.environment_id())
-    else {
+    let Some(member) = exact_member(group, session.environment_id(), session.session.project_id.as_str()) else {
         return vec![];
     };
     let listed = store
@@ -96,7 +93,7 @@ fn agent_issues<'a>(
 }
 
 /// Renders the open question pane for `place`, sized up to half (or two thirds when expanded with controls) of
-/// `panel_h`. Returns `None` when nothing is open in `place`.
+/// `panel_h`. Title, facts, evidence chips, field and buttons stay pinned while the middle takes what remains.
 pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h: f32) -> Option<El> {
     let k = cx.kit();
     let p = k.ext::<Palette>();
@@ -112,8 +109,14 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
     let prev = pos.checked_sub(1).and_then(|at| listed.get(at)).map(waiting_key);
     let next = listed.get(pos + 1).map(waiting_key);
 
+    let head_key = format!("question-head-{id}");
+    let facts_key = format!("question-facts-{id}");
+    let look_key = format!("question-look-{id}");
+    let ans_key = answer_key(&id);
+    let more_key = format!("attention-more-{id}");
     let words_key = format!("question-words-box-{id}");
     let controls_key = format!("question-controls-{id}");
+
     let default_w = if is_page {
         (upper_w - 2.0 * EDGE).min(SIZE_READ)
     } else {
@@ -122,8 +125,10 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
     let words_w = cx
         .layout_size(&words_key)
         .map_or(default_w, |[w, _]| w)
-        .min(SIZE_READ)
-        .max(120.0);
+        .clamp(120.0, SIZE_READ);
+
+    let base_max_h = (panel_h * 0.5).max(200.0);
+    let dock_max_lines = ((base_max_h * 0.22) / TEXT_SM.line_height).floor().clamp(1.0, 4.0) as usize;
 
     let evidence = evidence_of(app, &shown);
     let pulls = app[&ATTENTION].pulls(app);
@@ -131,18 +136,51 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
 
     let is_agent = matches!(&shown, Waiting::Agent { .. });
     let (title, tone, facts, words, words_cut, controls, answer, has_controls, resolvable) = match &shown {
-        Waiting::Item(ask) => build_item(app, cx, ask, is_page, expanded, words_w, &k, &p),
+        Waiting::Item(ask) => build_item(app, cx, ask, is_page, expanded, words_w, dock_max_lines, &k, &p),
         Waiting::Agent { session, .. } => build_agent(app, cx, &shown, session, is_page, &k, &p),
     };
 
     let height_fraction = if expanded && has_controls { 2.0 / 3.0 } else { 0.5 };
     let max_pane_h = (panel_h * height_fraction).max(200.0);
 
-    let head = header(place, &key, &title, tone, total, prev, next, resolvable, &k, &p);
+    let has_middle =
+        (is_agent && words.is_some()) || (!is_agent && (words.is_some() || words_cut || !controls.is_empty()));
+    let child_count = 2 + usize::from(has_middle) + usize::from(!evidence.is_empty()) + usize::from(answer.is_some());
+    let head_h = cx.layout_size(&head_key).map_or(BUTTON_ICON_XS_SIZE, |[_, h]| h);
+    let facts_h = cx.layout_size(&facts_key).map_or(TEXT_XS.line_height, |[_, h]| h);
+    let look_h = if !evidence.is_empty() {
+        cx.layout_size(&look_key)
+            .map_or(TEXT_XS_MEDIUM.line_height + SPACING_1 + BUTTON_SM_HEIGHT, |[_, h]| h)
+    } else {
+        0.0
+    };
+    let answer_h = if answer.is_some() {
+        cx.layout_size(&ans_key).map_or(COMPOSER_HEIGHT + SPACING_1, |[_, h]| h)
+    } else {
+        0.0
+    };
+    let gaps_h = child_count.saturating_sub(1) as f32 * SPACING_2;
+    let chrome_h = 2.0 * SPACING_2 + gaps_h + head_h + facts_h + look_h + answer_h;
+    let remaining = (max_pane_h - chrome_h).max(0.0);
+
+    let head = header(place, &key, &title, tone, total, prev, next, resolvable, &k, &p)
+        .key(head_key)
+        .shrink_by(0.0);
+    let facts = facts.key(facts_key).shrink_by(0.0);
+
     let middle = if is_agent {
-        // An agent card manages its own inner scroll boxes (command/edit/options) so facts, field and buttons stay
-        // pinned outside them.
-        words.map(|body| col().w_full().max_w(SIZE_READ).shrink().min_h(0.0).child(body))
+        words.map(|body| {
+            k.scroll_bar(
+                col()
+                    .key(format!("question-agent-scroll-{id}"))
+                    .w_full()
+                    .max_w(SIZE_READ)
+                    .shrink()
+                    .min_h(0.0)
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .child(body),
+            )
+        })
     } else {
         let more_button = words_cut.then(|| {
             let toggle_key = key.clone();
@@ -151,41 +189,46 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
                 .variant(ButtonVariant::GhostMuted)
                 .on_press(move |app: &mut App| app[&ATTENTION].toggle_expanded(toggle_key.clone()))
                 .build(&k)
-                .key(format!("attention-more-{id}"))
+                .key(more_key.clone())
                 .pl(0.0)
                 .self_start()
+                .shrink_by(0.0)
         });
 
-        let words_block = words.map(|words| {
-            let inner = readable(col().w_full().max_w(SIZE_READ).child(words));
-            let scroll = col()
-                .key(words_key.clone())
-                .w_full()
-                .shrink()
-                .min_h(0.0)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .child(inner);
-            k.scroll_bar(scroll)
-        });
-
+        let has_words = words.is_some();
         let controls_block = (!controls.is_empty()).then(|| {
             col()
                 .key(controls_key.clone())
                 .w_full()
                 .max_w(SIZE_READ)
                 .gap(SPACING_2)
+                .shrink_by(0.0)
                 .children(controls)
         });
 
-        // Rule 3: if controls alone exceed available height, scroll words and controls together while title, field and
-        // buttons stay pinned. Otherwise words give way first so controls stay in view.
-        let controls_h = cx.layout_size(&controls_key).map_or(0.0, |[_, h]| h);
-        let available = (max_pane_h - OVERHEAD_MIN).max(120.0);
-        if controls_h > available && controls_block.is_some() {
+        let more_h = if words_cut {
+            cx.layout_size(&more_key).map_or(BUTTON_SM_HEIGHT, |[_, h]| h) + SPACING_2
+        } else {
+            0.0
+        };
+        let words_min = if has_words {
+            TEXT_SM.line_height + SPACING_2
+        } else {
+            0.0
+        };
+        let controls_measured = cx.layout_size(&controls_key).map(|[_, h]| h);
+        // If controls do not fit cleanly into the real remaining middle height (or have not been measured yet),
+        // scroll words and controls together so controls are never clipped and pinned chrome stays in sight.
+        let controls_overflow =
+            controls_block.is_some() && controls_measured.is_none_or(|h| h + more_h + words_min > remaining);
+
+        if controls_overflow {
+            let words_plain =
+                words.map(|words| readable(col().key(words_key.clone()).w_full().max_w(SIZE_READ).child(words)));
             let combined = col()
                 .w_full()
                 .gap(SPACING_2)
-                .children(words_block)
+                .children(words_plain)
                 .children(more_button)
                 .children(controls_block);
             Some(
@@ -200,6 +243,17 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
                 ),
             )
         } else {
+            let words_block = words.map(|words| {
+                let inner = readable(col().w_full().max_w(SIZE_READ).child(words));
+                let scroll = col()
+                    .key(words_key.clone())
+                    .w_full()
+                    .shrink()
+                    .min_h(0.0)
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .child(inner);
+                k.scroll_bar(scroll)
+            });
             let has_any = words_block.is_some() || more_button.is_some() || controls_block.is_some();
             has_any.then(|| {
                 col()
@@ -214,10 +268,13 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
         }
     };
 
-    let look =
-        (!evidence.is_empty()).then(|| evidence_section(app, place, &key, &shown, &evidence, pulls, can_split, &p));
+    let look = (!evidence.is_empty()).then(|| {
+        evidence_section(app, place, &key, &shown, &evidence, pulls, can_split, &p)
+            .key(look_key)
+            .shrink_by(0.0)
+    });
 
-    let answer = answer.map(|answer| col().key(answer_key(&id)).w_full().pt(SPACING_1).child(answer));
+    let answer = answer.map(|answer| col().key(ans_key).w_full().pt(SPACING_1).shrink_by(0.0).child(answer));
 
     let body = col()
         .key(format!("question-pane-{id}"))
@@ -264,6 +321,7 @@ fn build_item(
     is_page: bool,
     expanded: bool,
     words_w: f32,
+    dock_max_lines: usize,
     k: &Kit,
     p: &Palette,
 ) -> (
@@ -286,7 +344,7 @@ fn build_item(
     } else {
         p.foreground
     };
-    let parts = item_parts(app, cx, ask, is_kept, expanded, words_w, k);
+    let parts = item_parts(app, cx, ask, is_kept, expanded, words_w, dock_max_lines, k);
     let open_key = parts
         .has_form_view
         .then(|| target_session(store, ask).map(|_| format!("attention-open-{}", info.attention_id.as_str())))
@@ -302,9 +360,9 @@ fn build_item(
             is_active,
             move |app: &mut App| {
                 if is_page {
-                    app[&ATTENTION].toggle_hub_issue(ask_key.clone(), at.clone());
+                    toggle_hub_issue_ask(app, ask_key.clone(), at.clone());
                 } else {
-                    open_issue_in_project(app, &project, &at);
+                    toggle_issue_in_project(app, &ask_key, &project, &at);
                 }
             },
             p,
@@ -410,7 +468,7 @@ fn header(
             .disabled(prev.is_none())
             .on_press(move |app: &mut App| {
                 if let Some(prev) = prev.clone() {
-                    app[&ATTENTION].select(place_prev.clone(), prev);
+                    select_ask(app, place_prev.clone(), prev);
                 }
             })
             .build(k)
@@ -420,7 +478,7 @@ fn header(
             .disabled(next.is_none())
             .on_press(move |app: &mut App| {
                 if let Some(next) = next.clone() {
-                    app[&ATTENTION].select(place_next.clone(), next);
+                    select_ask(app, place_next.clone(), next);
                 }
             })
             .build(k)
@@ -438,7 +496,7 @@ fn header(
     let put_away_place = place.clone();
     let put_away = icon_button(&icons::CHEVRON_DOWN, "Put away", false)
         .side(BUTTON_ICON_XS_SIZE)
-        .on_press(move |app: &mut App| app[&ATTENTION].put_away(put_away_place.clone()))
+        .on_press(move |app: &mut App| put_away_ask(app, put_away_place.clone()))
         .build(k)
         .key("attention-put-away");
     row()
@@ -479,10 +537,7 @@ fn evidence_section(
 ) -> El {
     let is_page = *place == Place::Page;
     let project_key = waiting.group().key.clone();
-    let project_id = match waiting {
-        Waiting::Item(open) => Some(open.ask.info.project_id.to_string()),
-        Waiting::Agent { session, .. } => Some(session.session.project_id.to_string()),
-    };
+    let project_id = waiting_project_id(waiting).to_owned();
     let chips = items.iter().map(|ev| {
         let active = app[&ATTENTION].is_evidence_open(app, is_page, ask, ev);
         let mark = match &ev.kind {
@@ -528,15 +583,7 @@ fn evidence_section(
                         .min_w(0.0),
                 )
                 .on_press(move |app: &mut App, tx: &mut Tx| {
-                    toggle_evidence(
-                        app,
-                        is_page,
-                        &ask_click,
-                        &proj_click,
-                        pid_click.as_deref(),
-                        &ev_click,
-                        tx,
-                    );
+                    toggle_evidence(app, is_page, &ask_click, &proj_click, &pid_click, &ev_click, tx);
                 }),
             p,
         );

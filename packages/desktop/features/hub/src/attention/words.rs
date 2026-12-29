@@ -18,7 +18,7 @@ const MAX_LINES: usize = 4;
 const LIST_INDENT: f32 = 18.0;
 
 pub(crate) struct CutWords {
-    pub el: El,
+    pub el: Option<El>,
     pub is_cut: bool,
 }
 
@@ -53,7 +53,13 @@ pub(crate) fn view(
             .w_full()
             .gap(PART_GAP)
             .children(nodes.iter().map(render));
-        return Some(CutWords { el: drawn, is_cut });
+        return Some(CutWords {
+            el: Some(drawn),
+            is_cut,
+        });
+    }
+    if pieces.is_empty() {
+        return Some(CutWords { el: None, is_cut: true });
     }
     let p = k.ext::<Palette>();
     let drawn = col()
@@ -62,7 +68,7 @@ pub(crate) fn view(
         .gap(SPACING_2)
         .children(pieces.iter().map(|piece| draw_piece(piece, &p)));
     Some(CutWords {
-        el: drawn,
+        el: Some(drawn),
         is_cut: true,
     })
 }
@@ -72,6 +78,11 @@ fn collect(nodes: &[Drawn], width: f32) -> (Vec<Piece>, bool) {
     let mut left = MAX_LINES;
     let mut cut = false;
     collect_nodes(nodes, width, &mut left, &mut out, &mut cut);
+    if cut {
+        while matches!(out.last(), Some(Piece::Heading(_) | Piece::Rule)) {
+            out.pop();
+        }
+    }
     (out, cut)
 }
 
@@ -199,14 +210,19 @@ fn collect_blocks(blocks: &[Block], width: f32, left: &mut usize, out: &mut Vec<
             }
             Block::Quote(inner) => collect_blocks(inner, (width - LIST_INDENT).max(80.0), left, out, cut),
             Block::Code(code) | Block::Diff(code) => {
-                let raw: Vec<&str> = code.lines().collect();
-                let count = raw.len().max(1);
+                let trimmed = code.trim_end();
+                let code_width = (width - 2.0 * (INLINE_GAP + BORDER_LINE)).max(60.0);
+                let lines = measure_lines(trimmed, TEXT_SM_MONO, code_width);
+                let count = lines.len().max(1);
                 if count <= *left {
                     *left -= count;
-                    out.push(Piece::Code(code.trim_end().to_owned()));
+                    out.push(Piece::Code(trimmed.to_owned()));
                 } else if *left == MAX_LINES {
-                    let kept = raw[..*left].join("\n");
-                    out.push(Piece::Code(kept));
+                    let mut end = lines[*left - 1].end.min(trimmed.len());
+                    while end > 0 && !trimmed.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    out.push(Piece::Code(trimmed[..end].trim_end().to_owned()));
                     *left = 0;
                     *cut = true;
                 } else {
@@ -354,7 +370,20 @@ fn draw_inline(inline: &Inline, style: TextStyle, p: &Palette) -> El {
 
 #[cfg(test)]
 mod tests {
+    use rune::text::{FontsGuard, with_fonts};
+
     use super::*;
+
+    const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+    const GEIST_SEMIBOLD: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-SemiBold.ttf");
+    const JETBRAINS_MONO: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/JetBrainsMono-Variable.ttf");
+
+    fn app_fonts() -> FontsGuard {
+        with_fonts(
+            &[GEIST_REGULAR, GEIST_SEMIBOLD, JETBRAINS_MONO],
+            ("Geist", "JetBrains Mono"),
+        )
+    }
 
     fn text_node(words: &str, caption: bool) -> Drawn {
         Drawn::Text {
@@ -367,6 +396,7 @@ mod tests {
 
     #[test]
     fn short_words_are_not_cut() {
+        let _fonts = app_fonts();
         let nodes = [
             text_node("The cart asks the carrier for its price.", false),
             text_node("No new version is published.", true),
@@ -377,6 +407,7 @@ mod tests {
 
     #[test]
     fn cuts_before_a_lone_bold_heading_after_the_opening_paragraph() {
+        let _fonts = app_fonts();
         let body = "**38 of 100 people** who reach the card form leave without paying. On an iPhone it is every second one. Apple Pay skips that form, because the name, the address and the card come from the phone.\n\n**What changes**\n\n- **One button**, only where Apple Pay works.\n- **The address comes from the phone.**";
         let nodes = [text_node(body, false)];
         let (pieces, is_cut) = collect(&nodes, 520.0);
@@ -391,11 +422,49 @@ mod tests {
 
     #[test]
     fn keeps_opening_heading_when_body_lines_follow() {
+        let _fonts = app_fonts();
         let body = "### Background\n\nThree services share the token format and read a different header.\n\n### Risks\n\n- Mobile ignores unknown headers.\n- Background jobs refresh tokens.\n- Rollback is one flag.\n- Extra bullet.";
         let nodes = [text_node(body, false)];
         let (pieces, is_cut) = collect(&nodes, 640.0);
         assert!(is_cut);
         assert!(matches!(&pieces[0], Piece::Heading(inline) if inline.text == "Background"));
         assert!(pieces.len() >= 2);
+    }
+
+    #[test]
+    fn drops_heading_when_table_after_it_is_dropped() {
+        let _fonts = app_fonts();
+        let body = "One short line.\n\n### Prices\n\n| City | Fee |\n|---|---|\n| Berlin | €3.80 |";
+        let nodes = [text_node(body, false)];
+        let (pieces, is_cut) = collect(&nodes, 600.0);
+        assert!(is_cut);
+        assert_eq!(pieces.len(), 1);
+        assert!(matches!(&pieces[0], Piece::Para(_)));
+    }
+
+    #[test]
+    fn drops_leading_heading_before_table_without_leaving_it_alone() {
+        let _fonts = app_fonts();
+        let body = "### Prices\n\n| City | Fee |\n|---|---|\n| Berlin | €3.80 |";
+        let nodes = [text_node(body, false)];
+        let (pieces, is_cut) = collect(&nodes, 600.0);
+        assert!(is_cut);
+        assert!(pieces.is_empty(), "heading alone before dropped table: {pieces:?}");
+    }
+
+    #[test]
+    fn counts_wrapped_code_lines_and_drops_heading_before_overflowing_code() {
+        let _fonts = app_fonts();
+        let long_line = "cargo test --locked --all-targets --manifest-path packages/desktop/Cargo.toml -- --nocapture --test-threads=1";
+        let body = format!("One short line.\n\n### Command\n\n```\n{long_line}\n```");
+        let nodes = [text_node(&body, false)];
+        let (pieces, is_cut) = collect(&nodes, 280.0);
+        assert!(is_cut);
+        assert_eq!(
+            pieces.len(),
+            1,
+            "code wrapping past remaining lines must drop heading too: {pieces:?}"
+        );
+        assert!(matches!(&pieces[0], Piece::Para(_)));
     }
 }

@@ -26,7 +26,23 @@ use crate::issue_card::{AGE_WIDTH, changed, open_link, pull_mark, title_field};
 use crate::issues::{ISSUES, links, opens_statuses, start_agent, start_rename};
 use crate::{scrolls, unread_tone};
 
+#[derive(Clone, Copy)]
+struct StandaloneBar {
+    is_right: bool,
+    on_close: fn(&mut App),
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
+    view_with(app, cx, at, None)
+}
+
+/// Renders an issue page standalone (front or right split on the page Attention) with its own back/close action.
+pub fn view_standalone(app: &App, cx: &mut Cx<App>, at: &IssueRef, is_right: bool, on_close: fn(&mut App)) -> El {
+    view_with(app, cx, at, Some(StandaloneBar { is_right, on_close }))
+        .key(format!("hub-issue-{}", usize::from(is_right)))
+}
+
+fn view_with(app: &App, cx: &mut Cx<App>, at: &IssueRef, standalone: Option<StandaloneBar>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
@@ -36,7 +52,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
             Some(problem) => pane_text(&problem, unread_tone(app, &at.environment_id, &p)),
             None => pane_text("Loading issue…", p.muted_foreground),
         };
-        return col().w_full().child(bar(&k).px(EDGE)).child(words);
+        return col().w_full().child(bar(standalone, &k).px(EDGE)).child(words);
     };
     let edited = issues.rename.as_ref();
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
@@ -103,16 +119,32 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
         .min_h(0.0)
         .px(EDGE)
         .pb(EDGE)
-        .child(header(app, at, issue.status, &k, &p))
+        .child(header(app, at, issue.status, standalone, &k, &p))
         .child(body)
 }
 
 /// The row above the page, with the way back in it.
-fn bar(k: &Kit) -> El {
-    let back = icon_button(&icons::CHEVRON_LEFT, "Back to Issues", false)
-        .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Issues))
-        .build(k)
-        .key("issue-back");
+fn bar(standalone: Option<StandaloneBar>, k: &Kit) -> El {
+    let back = match standalone {
+        None => icon_button(&icons::CHEVRON_LEFT, "Back to Issues", false)
+            .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Issues))
+            .build(k)
+            .key("issue-back"),
+        Some(StandaloneBar {
+            is_right: false,
+            on_close,
+        }) => icon_button(&icons::CHEVRON_LEFT, "Back to list", false)
+            .on_press(on_close)
+            .build(k)
+            .key("attention-ev-back"),
+        Some(StandaloneBar {
+            is_right: true,
+            on_close,
+        }) => icon_button(&icons::X, "Close split", false)
+            .on_press(on_close)
+            .build(k)
+            .key("attention-ev-close-right"),
+    };
     // In a narrow place what has no room beside the status goes below it.
     row()
         .w_full()
@@ -123,7 +155,14 @@ fn bar(k: &Kit) -> El {
         .child(back)
 }
 
-fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -> El {
+fn header(
+    app: &App,
+    at: &IssueRef,
+    status: IssueStatus,
+    standalone: Option<StandaloneBar>,
+    k: &Kit,
+    p: &Palette,
+) -> El {
     let status = issue_badge(status, k)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground))
         .key("issue-page-status")
@@ -140,7 +179,7 @@ fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -
         .on_press(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, true, tx))
         .build(k)
         .key("issue-page-rename");
-    bar(k)
+    bar(standalone, k)
         .child(opens_statuses(&app[&ISSUES], at, true, status, k))
         .child(
             text(format!("I-{}", at.number))

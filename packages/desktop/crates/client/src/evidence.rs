@@ -1,5 +1,5 @@
-//! Bounded on-demand cache of files, project folders and pull requests for hover quick-looks and Attention-page
-//! evidence previews.
+//! Bounded on-demand cache of project folders, files and pull requests for hover quick-looks and artifact path
+//! resolution.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -40,28 +40,22 @@ impl<T> Load<T> {
     }
 }
 
-pub struct PullCacheEntry {
-    pub detail: Load<Result<PullDetail, String>>,
-    pub patch: Option<Load<Result<Option<String>, String>>>,
-}
+type PullKey = (String, String, String, u64);
 
 #[derive(Default)]
 pub struct EvidenceCache {
     folders: HashMap<(String, String), Load<Result<ProjectFolder, String>>>,
     files: HashMap<(Option<String>, String), Load<Content>>,
     file_order: VecDeque<(Option<String>, String)>,
-    pulls: HashMap<(String, u64), PullCacheEntry>,
-    pull_order: VecDeque<(String, u64)>,
+    pulls: HashMap<PullKey, Load<Result<PullDetail, String>>>,
+    pull_order: VecDeque<PullKey>,
 }
 
 impl EvidenceCache {
     pub fn has_news(&self) -> bool {
         self.folders.values().any(Load::is_ready)
             || self.files.values().any(Load::is_ready)
-            || self
-                .pulls
-                .values()
-                .any(|entry| entry.detail.is_ready() || entry.patch.as_ref().is_some_and(Load::is_ready))
+            || self.pulls.values().any(Load::is_ready)
     }
 
     pub fn poll(&mut self) -> bool {
@@ -72,11 +66,8 @@ impl EvidenceCache {
         for load in self.files.values_mut() {
             changed |= load.poll();
         }
-        for entry in self.pulls.values_mut() {
-            changed |= entry.detail.poll();
-            if let Some(patch) = &mut entry.patch {
-                changed |= patch.poll();
-            }
+        for load in self.pulls.values_mut() {
+            changed |= load.poll();
         }
         changed
     }
@@ -87,10 +78,13 @@ impl EvidenceCache {
             .and_then(Load::value)
     }
 
-    pub fn ensure_folder(&mut self, store: &Store, environment_id: &str, project_id: &str) {
+    pub fn ensure_folder(&mut self, store: &Store, environment_id: &str, project_id: &str, retry_err: bool) {
         let key = (environment_id.to_owned(), project_id.to_owned());
-        if self.folders.contains_key(&key) {
-            return;
+        if let Some(existing) = self.folders.get(&key) {
+            if !retry_err || !matches!(existing, Load::Ready(Err(_))) {
+                return;
+            }
+            self.folders.remove(&key);
         }
         let client = store.client().clone();
         let target = Target::project(environment_id, project_id);
@@ -109,10 +103,14 @@ impl EvidenceCache {
             .and_then(Load::value)
     }
 
-    pub fn ensure_file(&mut self, store: &Store, on: Option<&str>, path: &str) {
+    pub fn ensure_file(&mut self, store: &Store, on: Option<&str>, path: &str, refresh: bool) {
         let key = (on.map(str::to_owned), path.to_owned());
-        if self.files.contains_key(&key) {
-            return;
+        if let Some(existing) = self.files.get(&key) {
+            if !refresh || matches!(existing, Load::Loading(_)) {
+                return;
+            }
+            self.files.remove(&key);
+            self.file_order.retain(|k| k != &key);
         }
         while self.file_order.len() >= MAX_ENTRIES {
             if let Some(old) = self.file_order.pop_front() {
@@ -129,55 +127,65 @@ impl EvidenceCache {
         self.file_order.push_back(key);
     }
 
-    pub fn pull(&self, repository: &str, number: u64) -> Option<&PullCacheEntry> {
-        self.pulls.get(&(repository.to_ascii_lowercase(), number))
+    pub fn pull(
+        &self,
+        environment_id: &str,
+        project_id: &str,
+        repository: &str,
+        number: u64,
+    ) -> Option<&Result<PullDetail, String>> {
+        self.pulls
+            .get(&(
+                environment_id.to_owned(),
+                project_id.to_owned(),
+                repository.to_ascii_lowercase(),
+                number,
+            ))
+            .and_then(Load::value)
     }
 
-    pub fn ensure_pull(&mut self, store: &Store, group: &ProjectGroup, repository: &str, number: u64) {
-        let key = (repository.to_ascii_lowercase(), number);
-        if self.pulls.contains_key(&key) {
-            return;
+    #[allow(clippy::too_many_arguments)]
+    pub fn ensure_pull(
+        &mut self,
+        store: &Store,
+        group: &ProjectGroup,
+        environment_id: &str,
+        project_id: &str,
+        repository: &str,
+        number: u64,
+        refresh: bool,
+    ) {
+        let key = (
+            environment_id.to_owned(),
+            project_id.to_owned(),
+            repository.to_ascii_lowercase(),
+            number,
+        );
+        if let Some(existing) = self.pulls.get(&key) {
+            if !refresh || matches!(existing, Load::Loading(_)) {
+                return;
+            }
+            self.pulls.remove(&key);
+            self.pull_order.retain(|k| k != &key);
         }
-        let Some(github) = store.github_for(group) else {
-            return;
-        };
         while self.pull_order.len() >= MAX_ENTRIES {
             if let Some(old) = self.pull_order.pop_front() {
                 self.pulls.remove(&old);
             }
         }
-        let exec = store.exec().clone();
-        let repo = repository.to_owned();
-        let job = store
-            .work()
-            .start(async move { github.pull(&exec, &repo, number).await.map(|now| now.detail) });
-        self.pulls.insert(
-            key.clone(),
-            PullCacheEntry {
-                detail: Load::Loading(job),
-                patch: None,
-            },
-        );
+        let load = match store.github_for(group, environment_id, project_id) {
+            Ok(Some(github)) => {
+                let exec = store.exec().clone();
+                let repo = repository.to_owned();
+                let job = store
+                    .work()
+                    .start(async move { github.pull(&exec, &repo, number).await.map(|now| now.detail) });
+                Load::Loading(job)
+            }
+            Ok(None) => Load::Ready(Err("No GitHub remote for this project.".into())),
+            Err(why) => Load::Ready(Err(why)),
+        };
+        self.pulls.insert(key.clone(), load);
         self.pull_order.push_back(key);
-    }
-
-    pub fn ensure_diff(&mut self, store: &Store, group: &ProjectGroup, repository: &str, number: u64) {
-        self.ensure_pull(store, group, repository, number);
-        let key = (repository.to_ascii_lowercase(), number);
-        let Some(entry) = self.pulls.get_mut(&key) else {
-            return;
-        };
-        if entry.patch.is_some() {
-            return;
-        }
-        let Some(github) = store.github_for(group) else {
-            return;
-        };
-        let exec = store.exec().clone();
-        let repo = repository.to_owned();
-        let job = store
-            .work()
-            .start(async move { github.diff(&exec, &repo, number).await });
-        entry.patch = Some(Load::Loading(job));
     }
 }

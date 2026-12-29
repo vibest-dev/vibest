@@ -12,6 +12,7 @@ pub mod library;
 mod menu;
 mod path;
 mod preview;
+mod standalone;
 mod tree;
 
 use rune::{Color, Cx, El, Tx, col, icon, row, text};
@@ -36,8 +37,9 @@ use vibest_ui::tile::Arriving;
 
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
+pub use self::standalone::{sync as sync_standalone, view as view_standalone};
 
-const MACHINE: f32 = 80.0;
+pub(crate) const MACHINE: f32 = 80.0;
 
 #[derive(Default)]
 pub(crate) struct Files {
@@ -74,6 +76,7 @@ pub(crate) static PAGE: Slot<Pages<Files, Sheet>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
+        .slot(&standalone::SLOTS)
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
@@ -143,6 +146,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         changed |= preview::poll(app, id, tx);
     }
+    changed |= standalone::poll(app);
     changed
 }
 

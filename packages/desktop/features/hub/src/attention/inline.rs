@@ -18,9 +18,9 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use super::ATTENTION;
 use super::choice::{Place, waiting_key};
 use super::list::{AGE_WIDTH, resolve_button, row_info};
+use super::{ATTENTION, toggle_overview_ask};
 use crate::unread;
 
 /// The "N waiting for you" section of Overview; None when nothing waits and every machine answered.
@@ -133,7 +133,7 @@ fn wait_row(app: &App, waiting: &Waiting, is_open: bool, k: &Kit) -> El {
                     .child(text(age).font(TEXT_XS).color(p.muted_foreground)),
             )
             .on_press(move |app: &mut App| {
-                app[&ATTENTION].toggle_overview(project.clone(), toggle_key.clone());
+                toggle_overview_ask(app, project.clone(), toggle_key.clone());
             }),
         &p,
     );

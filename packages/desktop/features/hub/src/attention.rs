@@ -17,7 +17,6 @@ use vibest_state::evidence::Evidence;
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, environment_place, is_disconnected};
-use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, unread_lines};
@@ -30,16 +29,17 @@ use vibest_ui::tile::Arriving;
 use vibest_ui::{messages, reading};
 
 use self::choice::{Choice, Known, Place, chosen, find, key_of, waiting_key};
-use self::evidence::{HubEvidence, HubTarget, MenuOf, ensure_evidence_loaded, matching_panel_item};
+use self::evidence::{MenuOf, OpenedChip, PanelSlots, PendingPanelOpen, drain_panel_closes, ensure_evidence_loaded};
+use self::hub_slots::{HubEvidence, HubTarget, hub_slot_view, sync_hub_viewers};
 use self::item::answer_key;
 use self::list::{asks, section_of};
 use crate::form::Form;
-use crate::{Asking, PAGE_X, PART_GAP, SECTION_GAP, empty, unread};
+use crate::{Asking, PAGE_X, PART_GAP, SECTION_GAP, Viewers, empty, unread};
 
 mod agent;
 mod choice;
 mod evidence;
-mod evidence_view;
+mod hub_slots;
 mod inline;
 mod item;
 mod list;
@@ -77,6 +77,7 @@ pub(crate) struct Attention {
     known: HashMap<AskKey, Known>,
     pub asking: Option<Asking>,
     pub pulls_fn: Option<fn(&App) -> &[PullRow]>,
+    pub viewers: Option<Viewers>,
     /// The project the person comes from, until an item is chosen on the page.
     from: Option<ProjectKey>,
     sent: Vec<Sent>,
@@ -86,14 +87,18 @@ pub(crate) struct Attention {
     expanded: HashSet<AskKey>,
     /// What stands above a question on the page Attention (in front, and optionally in the right split).
     hub_evidence: HashMap<AskKey, HubEvidence>,
-    hub_md_source: bool,
-    hub_pull_tab: evidence_view::PullTab,
-    /// Bounded on-demand cache of files, folders and PRs for hover quick-looks and Attention-page previews.
+    /// Bounded on-demand cache of folders, files and PRs for hover quick-looks and artifact path resolution.
     evidence: EvidenceCache,
-    /// Decoded picture previews keyed by (machine, full path).
+    /// Decoded picture previews keyed by (machine, full path) for hover quick-looks.
     decoded: HashMap<(Option<String>, String), Arriving>,
-    /// Evidence items opened from a question in a project's panel, closed when that question is answered.
-    opened_in_panel: HashMap<AskKey, Vec<Evidence>>,
+    /// Exact panel items opened by each question in a project's panel, closed when switching away or answering.
+    panel_opened: HashMap<AskKey, PanelSlots>,
+    /// Artifact open waiting on `project_current` for a project's panel.
+    pending_panel_open: Option<PendingPanelOpen>,
+    /// Panel previews queued for closing after leaving or answering a project's question.
+    close_in_panel: Vec<(ProjectKey, AskKey)>,
+    /// Last hovered evidence anchor so re-hovering a chip reads fresh.
+    last_hover: Option<String>,
     /// Context menu state (right-click "Open to the right").
     menu: MenuState,
     menu_of: Option<MenuOf>,
@@ -113,13 +118,28 @@ struct Sent {
 }
 
 impl Attention {
-    pub(super) fn pulls<'a>(&self, app: &'a App) -> &'a [PullRow] {
+    fn pulls<'a>(&self, app: &'a App) -> &'a [PullRow] {
         self.pulls_fn.map_or(&[], |f| f(app))
     }
 
-    pub(super) fn select(&mut self, place: Place, ask: AskKey) {
+    fn note_left(&mut self, place: &Place, prev: AskKey) {
+        match place {
+            Place::Page => {
+                self.hub_evidence.remove(&prev);
+            }
+            Place::Overview(project) => {
+                self.close_in_panel.push((project.clone(), prev));
+            }
+        }
+    }
+
+    fn select(&mut self, place: Place, ask: AskKey) {
+        let prev = self.choices.get(&place).and_then(|c| c.key.clone());
+        let is_another = prev.as_ref() != Some(&ask);
+        if let Some(prev) = prev.filter(|_| is_another) {
+            self.note_left(&place, prev);
+        }
         let choice = self.choices.entry(place).or_default();
-        let is_another = choice.key.as_ref() != Some(&ask);
         choice.key = Some(ask);
         choice.is_open = true;
         choice.dismissed = false;
@@ -145,12 +165,16 @@ impl Attention {
     }
 
     /// Puts the open question pane away without answering it.
-    pub(super) fn put_away(&mut self, place: Place) {
+    fn put_away(&mut self, place: Place) {
         let is_page = place == Place::Page;
+        let prev = self.choices.get(&place).and_then(|c| c.key.clone());
         if let Some(choice) = self.choices.get_mut(&place) {
             choice.key = None;
             choice.is_open = false;
             choice.dismissed = is_page;
+        }
+        if let Some(prev) = prev {
+            self.note_left(&place, prev);
         }
         self.leave();
         self.followed = None;
@@ -161,13 +185,13 @@ impl Attention {
         self.select(Place::Overview(project), ask);
     }
 
-    pub(super) fn toggle_expanded(&mut self, ask: AskKey) {
+    fn toggle_expanded(&mut self, ask: AskKey) {
         if !self.expanded.remove(&ask) {
             self.expanded.insert(ask);
         }
     }
 
-    pub(super) fn open_menu(&mut self, of: MenuOf) {
+    fn open_menu(&mut self, of: MenuOf) {
         self.menu = MenuState::with_open(true);
         self.menu_of = Some(of);
     }
@@ -181,13 +205,13 @@ impl Attention {
         false
     }
 
-    pub(super) fn decoded_image(&self, on: Option<&str>, path: &str) -> Option<&Image> {
+    fn decoded_image(&self, on: Option<&str>, path: &str) -> Option<&Image> {
         self.decoded
             .get(&(on.map(str::to_owned), path.to_owned()))
             .and_then(|arriving| arriving.image.as_ref())
     }
 
-    pub(super) fn toggle_hub_issue(&mut self, ask: AskKey, at: IssueRef) {
+    fn toggle_hub_issue(&mut self, ask: AskKey, at: IssueRef) {
         let target = HubTarget::Issue(at);
         let slot = self.hub_evidence.entry(ask).or_default();
         if slot.right.as_ref() == Some(&target) {
@@ -199,7 +223,7 @@ impl Attention {
         }
     }
 
-    pub(super) fn close_hub_front(&mut self) {
+    fn close_hub_front(&mut self) {
         if let Some(key) = self.choices.get(&Place::Page).and_then(|c| c.key.clone())
             && let Some(slot) = self.hub_evidence.get_mut(&key)
         {
@@ -207,7 +231,7 @@ impl Attention {
         }
     }
 
-    pub(super) fn close_hub_right(&mut self) {
+    fn close_hub_right(&mut self) {
         if let Some(key) = self.choices.get(&Place::Page).and_then(|c| c.key.clone())
             && let Some(slot) = self.hub_evidence.get_mut(&key)
         {
@@ -215,21 +239,18 @@ impl Attention {
         }
     }
 
-    pub(super) fn is_issue_open(&self, app: &App, is_page: bool, ask: &AskKey, at: &IssueRef) -> bool {
+    fn is_issue_open(&self, app: &App, is_page: bool, ask: &AskKey, at: &IssueRef) -> bool {
         if is_page {
             return self.hub_evidence.get(ask).is_some_and(|slot| {
                 let target = HubTarget::Issue(at.clone());
                 slot.front.as_ref() == Some(&target) || slot.right.as_ref() == Some(&target)
             });
         }
-        app[&STORE]
-            .panel()
-            .layout
-            .visible()
-            .any(|item| item.file().and_then(|f| f.issue.as_deref()) == Some(at))
+        let chip = OpenedChip::Issue(at.clone());
+        self.is_panel_chip_visible(app, ask, &chip)
     }
 
-    pub(super) fn is_evidence_open(&self, app: &App, is_page: bool, ask: &AskKey, ev: &Evidence) -> bool {
+    fn is_evidence_open(&self, app: &App, is_page: bool, ask: &AskKey, ev: &Evidence) -> bool {
         if is_page {
             return self.hub_evidence.get(ask).is_some_and(|slot| {
                 let matches_target = |t: &Option<HubTarget>| {
@@ -238,7 +259,20 @@ impl Attention {
                 matches_target(&slot.front) || matches_target(&slot.right)
             });
         }
-        matching_panel_item(&app[&STORE], ev).is_some()
+        let chip = OpenedChip::Evidence(ev.kind.clone());
+        self.is_panel_chip_visible(app, ask, &chip)
+    }
+
+    fn is_panel_chip_visible(&self, app: &App, ask: &AskKey, chip: &OpenedChip) -> bool {
+        let Some(slot) = self.panel_opened.get(ask) else {
+            return false;
+        };
+        let is_vis = |opened: &Option<evidence::PanelOpened>| {
+            opened
+                .as_ref()
+                .is_some_and(|o| o.chip == *chip && app[&STORE].panel().layout.visible().any(|v| v.same(&o.item)))
+        };
+        is_vis(&slot.front) || is_vis(&slot.right)
     }
 
     /// Lets go of what was closed elsewhere, once the person was told that their words were not sent.
@@ -276,7 +310,7 @@ impl Attention {
     }
 
     /// What the list of a place has, and which of it is shown.
-    pub(super) fn listed<'a>(
+    fn listed<'a>(
         &'a self,
         place: &Place,
         store: &'a Store,
@@ -292,6 +326,7 @@ impl Attention {
         let mut known = self.known.iter();
         self.forms.values().any(Form::has_news)
             || self.evidence.has_news()
+            || !self.close_in_panel.is_empty()
             || known.any(|(key, known)| known.is_closed && !known.has_unsent(self.forms.get(key)))
     }
 
@@ -327,12 +362,12 @@ impl Attention {
         self.forms.retain(|key, _| known.contains_key(key));
         self.expanded.retain(|key| known.contains_key(key));
 
-        let Some(at) = &self.at else { return };
+        let Some(at) = self.at.clone() else { return };
         let listed = at.listed(store, waiting, &self.known);
         let choice = self.choices.entry(at.clone()).or_default();
         let previous = choice.key.clone();
         let selected = choice.key.as_ref();
-        let next = match at {
+        let next = match &at {
             Place::Page if choice.dismissed && !choice.is_open => None,
             Place::Page => {
                 // Opened from a project, the page begins with an item of that one.
@@ -360,21 +395,19 @@ impl Attention {
             }
         };
         let Some(next) = next else {
-            if let Some(prev) = previous {
-                self.hub_evidence.remove(&prev);
-            }
             choice.key = None;
             choice.is_open = false;
             choice.index = 0;
+            if let Some(prev) = previous {
+                self.note_left(&at, prev);
+            }
             return;
         };
         let key = waiting_key(&next);
-        if let Some(prev) = previous.filter(|prev| prev != &key) {
-            self.hub_evidence.remove(&prev);
-        }
         choice.index = listed.iter().position(|each| waiting_key(each) == key).unwrap_or(0);
         choice.key = Some(key.clone());
         choice.is_open = true;
+        let left = previous.filter(|prev| prev != &key);
         if let Waiting::Item(ask) = &next
             && asks_form(ask.ask.info)
             && !is_away(store, ask)
@@ -385,6 +418,9 @@ impl Attention {
         }
         let fresh = Known::new(store, &next);
         self.known.entry(key).or_insert(fresh);
+        if let Some(prev) = left {
+            self.note_left(&at, prev);
+        }
     }
 
     /// Closes an item, with an answer for its session when its form gave one.
@@ -406,6 +442,28 @@ impl Attention {
         let ask = ask.clone();
         self.sent.push(Sent { ask, what, job });
     }
+}
+
+fn select_ask(app: &mut App, place: Place, ask: AskKey) {
+    app[&ATTENTION].select(place, ask);
+    drain_panel_closes(app);
+    sync_hub_viewers(app);
+}
+
+fn put_away_ask(app: &mut App, place: Place) {
+    app[&ATTENTION].put_away(place);
+    drain_panel_closes(app);
+    sync_hub_viewers(app);
+}
+
+fn toggle_overview_ask(app: &mut App, project: ProjectKey, ask: AskKey) {
+    app[&ATTENTION].toggle_overview(project, ask);
+    drain_panel_closes(app);
+}
+
+fn toggle_hub_issue_ask(app: &mut App, ask: AskKey, at: IssueRef) {
+    app[&ATTENTION].toggle_hub_issue(ask, at);
+    sync_hub_viewers(app);
 }
 
 /// Where the shown item is answered.
@@ -461,7 +519,7 @@ pub fn show_ask(app: &mut App, ask: AskKey) {
         Some(Place::Overview(_)) => app[&STORE].show_tab(PanelTab::Overview),
         Some(Place::Page) | None => app[&STORE].open(Page::Attention),
     }
-    app[&ATTENTION].select(overview.unwrap_or(Place::Page), ask);
+    select_ask(app, overview.unwrap_or(Place::Page), ask);
 }
 
 /// Opens Overview and scrolls the "N waiting for you" section to the top of the view.
@@ -504,7 +562,7 @@ pub(crate) fn next(app: &mut App, tx: &mut Tx) {
     let shown = page.and_then(|choice| choice.key.clone());
     match app[&STORE].go_to_next_needed(shown.as_ref()) {
         Next::Session => {}
-        Next::Ask(ask) => app[&ATTENTION].select(Place::Page, ask),
+        Next::Ask(ask) => select_ask(app, Place::Page, ask),
         Next::Nothing(why) => messages::done(app, why, tx),
     }
 }
@@ -517,18 +575,8 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             Some(Ok(_)) => {
                 app[&ATTENTION].forms.remove(&ask);
                 app[&ATTENTION].hub_evidence.remove(&ask);
-                if let Some(opened) = app[&ATTENTION].opened_in_panel.remove(&ask) {
-                    let items: Vec<PanelItem> = opened
-                        .iter()
-                        .filter_map(|ev| matching_panel_item(&app[&STORE], ev))
-                        .collect();
-                    if !items.is_empty() {
-                        app[&STORE].change_panel(|panel| {
-                            for item in &items {
-                                panel.close_evidence(item);
-                            }
-                        });
-                    }
+                if let Some(project) = app[&STORE].group().map(|group| group.key.clone()) {
+                    evidence::close_panel_opened(app, &project, &ask);
                 }
                 app[&STORE].answered(ask);
             }
@@ -551,10 +599,11 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         page.followed = Some(version);
         page.follow(&app[&STORE]);
         app[&ATTENTION] = page;
+        drain_panel_closes(app);
         agent::follow_cards(app, tx);
         has_changed = true;
     }
-    ensure_evidence_loaded(app);
+    has_changed |= ensure_evidence_loaded(app, tx);
     if matches!(app[&ATTENTION].at, Some(Place::Overview(_)))
         && app[&ATTENTION].scroll_to_section
         && app[&ATTENTION].scroll_section_mounted
@@ -574,7 +623,7 @@ pub fn question_pane(app: &App, cx: &Cx<App>, upper_w: f32, panel_h: f32) -> Opt
 
 /// The page Attention: top rounded pane with the single-column list (or opened evidence above, plus optional right split
 /// from 800 points) and bottom rounded pane with the open question.
-pub fn attention_view(app: &App, cx: &Cx<App>, bar: El) -> El {
+pub fn attention_view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
@@ -603,7 +652,7 @@ pub fn attention_view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let top_bar = bar.gap(PART_GAP).child(title);
 
     let main_body = match (front, shown.as_ref()) {
-        (Some(target), Some(waiting)) => evidence_view::view(app, cx, waiting.group(), target, false),
+        (Some(target), Some(waiting)) => hub_slot_view(app, cx, waiting.group(), target, 0),
         _ => {
             let list = match listed.is_empty() {
                 true => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(LIST_ROW_PADDING),
@@ -656,7 +705,7 @@ pub fn attention_view(app: &App, cx: &Cx<App>, bar: El) -> El {
                 .w_full()
                 .h_full()
                 .min_h(0.0)
-                .child(evidence_view::view(app, cx, waiting.group(), target, true)),
+                .child(hub_slot_view(app, cx, waiting.group(), target, 1)),
         )
         .grow(1.0)
         .shrink()
@@ -695,10 +744,12 @@ pub fn attention_view(app: &App, cx: &Cx<App>, bar: El) -> El {
                     {
                         if slot.front.is_some() {
                             slot.front = None;
+                            sync_hub_viewers(app);
                             return true;
                         }
                         if slot.right.is_some() {
                             slot.right = None;
+                            sync_hub_viewers(app);
                             return true;
                         }
                     }

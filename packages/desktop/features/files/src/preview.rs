@@ -13,7 +13,7 @@ use rune_kit::code_editor::{
 };
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
-use vibest_client::preview::Content;
+use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -29,7 +29,68 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
 use crate::find::{self, Find};
-use crate::{PAGE, PageId};
+use crate::{PAGE, PageId, standalone};
+
+#[derive(Clone, Copy)]
+pub(crate) enum Target {
+    Page(PageId),
+    Slot(usize),
+}
+
+impl Target {
+    fn room_key(self) -> String {
+        match self {
+            Self::Page(id) => id.key(ROOM),
+            Self::Slot(slot) => format!("hub-file-room-{slot}"),
+        }
+    }
+
+    fn preview(self, app: &App) -> &Preview {
+        match self {
+            Self::Page(id) => app[&PAGE][id].page.preview(),
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].preview,
+        }
+    }
+
+    fn shown(self, app: &App) -> &Shown {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].preview,
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].shown,
+        }
+    }
+
+    fn shown_mut(self, app: &mut App) -> &mut Shown {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].preview,
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].shown,
+        }
+    }
+
+    fn md_source(self, app: &App) -> bool {
+        match self {
+            Self::Page(id) => app[&PAGE].place(&app[&STORE], id).options.md_source,
+            Self::Slot(slot) => app[&standalone::SLOTS][slot].md_source,
+        }
+    }
+
+    fn sheet_key(self, shown: &Shown) -> String {
+        match self {
+            Self::Page(_) => shown.sheet(),
+            Self::Slot(slot) => format!("{}-s{slot}", shown.sheet()),
+        }
+    }
+
+    fn code_scroll(self, shown: &Shown) -> String {
+        format!("{}/{CODE}/scroll-scroll-area/scroll", self.sheet_key(shown))
+    }
+
+    fn is_code(self, app: &App) -> bool {
+        match self.preview(app).content() {
+            Content::Text { document, .. } => document.is_none() || self.md_source(app),
+            _ => false,
+        }
+    }
+}
 
 const CODE: &str = "file-code";
 /// Where every file of the page is drawn, whatever it holds.
@@ -69,31 +130,40 @@ impl Shown {
     }
 
     pub fn is_behind(&self, page: &FilesPage) -> bool {
-        self.version != page.preview().version()
+        self.is_behind_preview(page.preview())
+    }
+
+    pub fn is_behind_preview(&self, preview: &Preview) -> bool {
+        self.version != preview.version()
     }
 
     /// Takes over what the page has read. A text that changed on the disk stays where it is scrolled to.
     pub fn follow(&mut self, page: &FilesPage, image: Option<Image>) {
-        let reloaded = self.is_behind(page);
-        if reloaded {
-            self.reload(page, image);
-        }
+        let reloaded = self.follow_preview(page.preview(), image);
         if let Some(Ok(found)) = page.search.as_ref().and_then(Search::result) {
             self.follow_hit(found, reloaded);
         }
     }
 
-    fn reload(&mut self, page: &FilesPage, image: Option<Image>) {
-        if self.file.as_ref() != page.file() {
+    pub fn follow_preview(&mut self, preview: &Preview, image: Option<Image>) -> bool {
+        let reloaded = self.is_behind_preview(preview);
+        if reloaded {
+            self.reload_preview(preview, image);
+        }
+        reloaded
+    }
+
+    fn reload_preview(&mut self, preview: &Preview, image: Option<Image>) {
+        if self.file.as_ref() != preview.file() {
             *self = Shown {
-                file: page.file().cloned(),
+                file: preview.file().cloned(),
                 is_unwrapped: self.is_unwrapped,
                 ..Shown::default()
             };
         }
-        self.version = page.preview().version();
+        self.version = preview.version();
         self.image = image;
-        if let Content::Text { text, .. } = page.preview().content() {
+        if let Content::Text { text, .. } = preview.content() {
             let mut folds = folds(text);
             for fold in &mut folds {
                 fold.collapsed = self
@@ -201,10 +271,13 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 }
 
 /// A link in a document leads to a file, from the folder of the document, or to a page of the web.
-fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
+fn follow_link(app: &mut App, target: Target, link: &str, tx: &mut Tx) {
     if link.starts_with("mailto:") || (link.contains("://") && !link.starts_with("file:")) {
         return drop(tx.open_url(link));
     }
+    let Target::Page(id) = target else {
+        return;
+    };
     // A file opens at its lines, `#L5`, but not at a heading.
     let is_line = |part: &str| part.starts_with('L') && part[1..].starts_with(|digit: char| digit.is_ascii_digit());
     let link = match link.split_once('#') {
@@ -225,42 +298,54 @@ fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
 
 /// What is around the file stays when another one takes its place: only the sheet is another.
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    let files = &app[&PAGE][id];
+    view_target(app, Target::Page(id), cx, k, p)
+}
+
+pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    let shown = target.shown(app);
+    let preview = target.preview(app);
     let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let sheet = part()
-        .key(files.preview.sheet())
-        .child(at_once(content(app, id, cx, k, p)));
-    let sheet = until_turned(at_once(sheet), files.page.preview().is_late());
-    let find = &files.preview.find;
-    let bar = (find.is_open && is_code(app, id)).then(|| find::view(id, find, k, p));
+        .key(target.sheet_key(shown))
+        .child(at_once(content(app, target, cx, k, p)));
+    let sheet = until_turned(at_once(sheet), preview.is_late());
+    let bar = match target {
+        Target::Page(id) => {
+            let find = &shown.find;
+            (find.is_open && target.is_code(app)).then(|| find::view(id, find, k, p))
+        }
+        Target::Slot(_) => None,
+    };
     col()
         .w_full()
         .h_full()
         .min_h(0.0)
         .children(bar)
-        .child(part().key(id.key(ROOM)).child(sheet))
+        .child(part().key(target.room_key()).child(sheet))
 }
 
-fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    let files = &app[&PAGE][id];
+fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    let shown = target.shown(app);
+    let preview = target.preview(app);
     let message = |words: &str, tone| {
         let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().key("file-message").w_full().padding(EDGE).child(words)
     };
-    match files.page.preview().content() {
+    match preview.content() {
         Content::Message(words) => message(words, p.muted_foreground),
         Content::Unread(why) => {
-            let on = files.page.file().and_then(|file| file.on.as_deref());
+            let on = preview.file().and_then(|file| file.on.as_deref());
             message(why, unread_tone(app[&STORE].is_away(on), p))
         }
-        Content::Image(_) => image(&files.preview, p),
+        Content::Image(_) => image(shown, p),
         Content::Text {
             document: Some(document),
             ..
-        } if !is_code(app, id) => {
-            let path = files.page.file().map_or("", |file| file.path.as_str());
-            let words = markdown(app, &format!("file-{path}"), document, k)
-                .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow(app, id, link, tx));
+        } if !target.is_code(app) => {
+            let sheet_key = target.sheet_key(shown);
+            let path = preview.file().map_or("", |file| file.path.as_str());
+            let words = markdown(app, &format!("file-{sheet_key}-{path}"), document, k)
+                .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow_link(app, target, link, tx));
             let page = col()
                 .w_full()
                 .h_full()
@@ -270,20 +355,20 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             k.scroll_bar(vibest_ui::reading::remember(
                 page,
                 "files",
-                &format!("{}-scroll", files.preview.sheet()),
+                &format!("{sheet_key}-scroll"),
             ))
             .key("file-document")
         }
-        Content::Text { .. } => code(app, id, cx, k, p),
+        Content::Text { .. } => code(app, target, cx, k, p),
     }
 }
 
-fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    let shown = &app[&PAGE][id].preview;
+fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    let shown = target.shown(app);
     let settings = app[&FILES].settings();
     let path = shown.file.as_ref().map_or("", |file| file.path.as_str());
     // The code scrolls by itself, for which it has to know how high it is.
-    match cx.layout_size(&id.key(ROOM)) {
+    match cx.layout_size(&target.room_key()) {
         None => col(),
         Some([_, high]) => {
             let name = file_name(path);
@@ -319,10 +404,10 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .text_highlights(matches(&shown.find, p))
                 .folds(&shown.folds)
                 .on_fold_toggle(move |app: &mut App, line, _| {
-                    toggle_fold(&mut app[&PAGE][id].preview.folds, line);
+                    toggle_fold(&mut target.shown_mut(app).folds, line);
                 })
-                .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.code);
-            let (layout, scroll) = (shown.layout.clone(), shown.code_scroll());
+                .on_edit(move |app: &mut App| &mut target.shown_mut(app).code);
+            let (layout, scroll) = (shown.layout.clone(), target.code_scroll(shown));
             let mut built = code.build(k);
             narrow_gutter(&mut built, gutter, p.background.alpha(0.0));
             built.on_mount(move |_: &mut App, tx| {

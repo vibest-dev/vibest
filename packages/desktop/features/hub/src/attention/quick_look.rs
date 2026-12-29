@@ -14,7 +14,7 @@ use vibest_state::model::{millis, relative_time};
 use vibest_state::pulls::PullRow;
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::{line_counts, pull_color, pull_icon};
-use vibest_ui::parts::{file_glyph, icon_place, list_line, status_icon};
+use vibest_ui::parts::{file_glyph, icon_place, list_line, status_icon, unread_tone};
 use vibest_ui::prose::markdown;
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, INLINE_GAP, LIST_ROW_HEIGHT, SIZE_ICON, SIZE_ICON_SM, SPACING_1_5, SPACING_2,
@@ -25,7 +25,7 @@ use vibest_ui::{hover, icons};
 
 use super::ATTENTION;
 use super::choice::{Place, waiting_key};
-use super::evidence::resolve_evidence_path;
+use super::evidence::{ResolvedFile, exact_member, resolve_evidence_file, waiting_project_id};
 use super::pane::evidence_of;
 
 const CARD_WIDTH: f32 = 420.0;
@@ -142,12 +142,11 @@ fn anchor_element_key(target: &Hovered<'_>) -> String {
 
 fn evidence_body(app: &App, waiting: &Waiting, ev: &Evidence, max_h: f32, k: &Kit, p: &Palette) -> El {
     let key = waiting_key(waiting);
-    let project_id = match waiting {
-        Waiting::Item(open) => Some(open.ask.info.project_id.as_str()),
-        Waiting::Agent { session, .. } => Some(session.session.project_id.as_str()),
-    };
+    let project_id = waiting_project_id(waiting);
     match &ev.kind {
-        EvidenceKind::Pull { repository, number, .. } => pull_card(app, repository, *number, max_h, p),
+        EvidenceKind::Pull { repository, number, .. } => {
+            pull_card(app, &key.0, project_id, repository, *number, max_h, p)
+        }
         EvidenceKind::Document { path, artifact } => {
             doc_card(app, waiting.group(), &key.0, project_id, path, *artifact, max_h, k, p)
         }
@@ -178,15 +177,22 @@ fn head_row(sign: El, title: &str, meta: &str, p: &Palette) -> El {
         .child(text(meta).font(TEXT_XS).color(p.muted_foreground))
 }
 
-fn pull_card(app: &App, repository: &str, number: u64, max_h: f32, p: &Palette) -> El {
+fn pull_card(
+    app: &App,
+    environment_id: &str,
+    project_id: &str,
+    repository: &str,
+    number: u64,
+    max_h: f32,
+    p: &Palette,
+) -> El {
     let pulls: &[PullRow] = app[&ATTENTION].pulls(app);
     let known = pulls
         .iter()
         .find(|row| row.number == number && row.repository.eq_ignore_ascii_case(repository));
     let cached = app[&ATTENTION]
         .evidence
-        .pull(repository, number)
-        .and_then(|e| e.detail.value());
+        .pull(environment_id, project_id, repository, number);
     let (title, state) = match (cached, known) {
         (Some(Ok(detail)), _) => (detail.title.as_str(), Some(detail.state)),
         (_, Some(row)) => (row.title.as_str(), Some(row.state)),
@@ -252,7 +258,7 @@ fn doc_card(
     app: &App,
     group: &vibest_state::groups::ProjectGroup,
     environment_id: &str,
-    project_id: Option<&str>,
+    project_id: &str,
     path: &str,
     artifact: bool,
     max_h: f32,
@@ -261,39 +267,59 @@ fn doc_card(
 ) -> El {
     let name = vibest_state::panel_tabs::file_name(path);
     let head = head_row(file_glyph(path, p), name, "", p);
-    let resolved = resolve_evidence_path(app, group, environment_id, project_id, path, artifact);
-    let body = match resolved.and_then(|(on, full)| app[&ATTENTION].evidence.file(on.as_deref(), &full).cloned()) {
-        None => col()
+    let body = match resolve_evidence_file(app, group, environment_id, project_id, path, artifact) {
+        ResolvedFile::Unavailable(why) => {
+            let on = exact_member(group, environment_id, project_id).and_then(|m| m.place.machine.as_deref());
+            let tone = unread_tone(app[&STORE].is_away(on), p);
+            col()
+                .px(CONTROL_INSET_X)
+                .py(SPACING_2)
+                .child(text(why).font(TEXT_XS).color(tone).wrap())
+        }
+        ResolvedFile::Loading => col()
             .px(CONTROL_INSET_X)
             .py(SPACING_2)
             .child(text("Loading preview…").font(TEXT_XS).color(p.muted_foreground)),
-        Some(Content::Text {
-            document: Some(doc), ..
-        }) => {
-            let excerpt: String = doc.chars().take(1800).collect();
-            col()
-                .w_full()
-                .max_h((max_h - 56.0).max(80.0))
-                .px(SPACING_3)
+        ResolvedFile::Ready(file) => match app[&ATTENTION].evidence.file(file.on.as_deref(), &file.path) {
+            None => col()
+                .px(CONTROL_INSET_X)
                 .py(SPACING_2)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .child(markdown(app, &format!("ql-doc-{path}"), &excerpt, k).build(k))
-        }
-        Some(Content::Text { text: raw, .. }) => {
-            let excerpt: String = raw.chars().take(1200).collect();
-            col()
-                .w_full()
-                .max_h((max_h - 56.0).max(80.0))
-                .px(SPACING_3)
+                .child(text("Loading preview…").font(TEXT_XS).color(p.muted_foreground)),
+            Some(Content::Text {
+                document: Some(doc), ..
+            }) => {
+                let excerpt: String = doc.chars().take(1800).collect();
+                col()
+                    .w_full()
+                    .max_h((max_h - 56.0).max(80.0))
+                    .px(SPACING_3)
+                    .py(SPACING_2)
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .child(markdown(app, &format!("ql-doc-{}", file.path), &excerpt, k).build(k))
+            }
+            Some(Content::Text { text: raw, .. }) => {
+                let excerpt: String = raw.chars().take(1200).collect();
+                col()
+                    .w_full()
+                    .max_h((max_h - 56.0).max(80.0))
+                    .px(SPACING_3)
+                    .py(SPACING_2)
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .child(text(excerpt).font(TEXT_XS).color(p.foreground).wrap().w_full())
+            }
+            Some(Content::Message(words)) => col()
+                .px(CONTROL_INSET_X)
                 .py(SPACING_2)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .child(text(excerpt).font(TEXT_XS).color(p.foreground).wrap().w_full())
-        }
-        Some(Content::Message(words)) | Some(Content::Unread(words)) => col()
-            .px(CONTROL_INSET_X)
-            .py(SPACING_2)
-            .child(text(words).font(TEXT_XS).color(p.muted_foreground).wrap()),
-        Some(Content::Image(_)) => col(),
+                .child(text(words.as_str()).font(TEXT_XS).color(p.muted_foreground).wrap()),
+            Some(Content::Unread(words)) => {
+                let tone = unread_tone(app[&STORE].is_away(file.on.as_deref()), p);
+                col()
+                    .px(CONTROL_INSET_X)
+                    .py(SPACING_2)
+                    .child(text(words.as_str()).font(TEXT_XS).color(tone).wrap())
+            }
+            Some(Content::Image(_)) => col(),
+        },
     };
     col().w_full().child(head).child(body)
 }
@@ -303,7 +329,7 @@ fn pic_card(
     app: &App,
     group: &vibest_state::groups::ProjectGroup,
     environment_id: &str,
-    project_id: Option<&str>,
+    project_id: &str,
     path: &str,
     artifact: bool,
     max_h: f32,
@@ -311,29 +337,52 @@ fn pic_card(
 ) -> El {
     let name = vibest_state::panel_tabs::file_name(path);
     let head = head_row(file_glyph(path, p), name, "", p);
-    let resolved = resolve_evidence_path(app, group, environment_id, project_id, path, artifact);
-    let img = resolved
-        .as_ref()
-        .and_then(|(on, full)| app[&ATTENTION].decoded_image(on.as_deref(), full));
     let pic_h = (max_h - 56.0).clamp(80.0, PIC_MAX_HEIGHT);
-    let body = match img {
-        Some(image) if image.error().is_none() => {
-            let [iw, ih] = image.intrinsic_size().unwrap_or([CARD_WIDTH - 24.0, pic_h]);
-            let scale = ((CARD_WIDTH - 24.0) / iw.max(1.0)).min(pic_h / ih.max(1.0)).min(1.0);
-            row().w_full().padding(SPACING_2).center().child(
-                el().size((iw * scale).max(1.0), (ih * scale).max(1.0))
-                    .pixels_fit(image.pixels(), SurfaceFit::Fit),
-            )
+    let body = match resolve_evidence_file(app, group, environment_id, project_id, path, artifact) {
+        ResolvedFile::Unavailable(why) => {
+            let on = exact_member(group, environment_id, project_id).and_then(|m| m.place.machine.as_deref());
+            let tone = unread_tone(app[&STORE].is_away(on), p);
+            col()
+                .px(CONTROL_INSET_X)
+                .py(SPACING_2)
+                .child(text(why).font(TEXT_XS).color(tone).wrap())
         }
-        Some(_) => col().px(CONTROL_INSET_X).py(SPACING_2).child(
-            text("Unable to load image preview")
-                .font(TEXT_XS)
-                .color(p.destructive_foreground),
-        ),
-        None => col()
+        ResolvedFile::Loading => col()
             .px(CONTROL_INSET_X)
             .py(SPACING_2)
             .child(text("Loading image…").font(TEXT_XS).color(p.muted_foreground)),
+        ResolvedFile::Ready(file) => match app[&ATTENTION].decoded_image(file.on.as_deref(), &file.path) {
+            Some(image) if image.error().is_none() => {
+                let [iw, ih] = image.intrinsic_size().unwrap_or([CARD_WIDTH - 24.0, pic_h]);
+                let scale = ((CARD_WIDTH - 24.0) / iw.max(1.0)).min(pic_h / ih.max(1.0)).min(1.0);
+                row().w_full().padding(SPACING_2).center().child(
+                    el().size((iw * scale).max(1.0), (ih * scale).max(1.0))
+                        .pixels_fit(image.pixels(), SurfaceFit::Fit),
+                )
+            }
+            Some(_) => col().px(CONTROL_INSET_X).py(SPACING_2).child(
+                text("Unable to load image preview")
+                    .font(TEXT_XS)
+                    .color(p.destructive_foreground),
+            ),
+            None => match app[&ATTENTION].evidence.file(file.on.as_deref(), &file.path) {
+                Some(Content::Message(words)) => col()
+                    .px(CONTROL_INSET_X)
+                    .py(SPACING_2)
+                    .child(text(words.as_str()).font(TEXT_XS).color(p.muted_foreground).wrap()),
+                Some(Content::Unread(words)) => {
+                    let tone = unread_tone(app[&STORE].is_away(file.on.as_deref()), p);
+                    col()
+                        .px(CONTROL_INSET_X)
+                        .py(SPACING_2)
+                        .child(text(words.as_str()).font(TEXT_XS).color(tone).wrap())
+                }
+                _ => col()
+                    .px(CONTROL_INSET_X)
+                    .py(SPACING_2)
+                    .child(text("Loading image…").font(TEXT_XS).color(p.muted_foreground)),
+            },
+        },
     };
     col().w_full().child(head).child(body)
 }

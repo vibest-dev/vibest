@@ -1,40 +1,53 @@
-//! Opening, toggling, stepping through, right-splitting and loading evidence ("To look at": pull requests, documents
-//! and pictures) for both a project's panel and the page Attention.
+//! Opening, toggling, stepping through, right-splitting, loading and rendering evidence ("To look at": pull requests,
+//! documents and pictures) for both a project's panel and the page Attention.
 
 use rune::{Cx, El, Tx};
 use rune_kit::{KitCx as _, Menu, MenuItem};
 use vibest_client::preview::Content;
-use vibest_client::store::{AskKey, Page, STORE, Store};
+use vibest_client::store::{AskKey, Page, PullOpen, STORE};
 use vibest_kernel::App;
 use vibest_state::evidence::{Evidence, EvidenceKind};
 use vibest_state::focus::Waiting;
-use vibest_state::groups::ProjectGroup;
+use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::identity::ProjectKey;
+use vibest_state::model::out_of_core;
 use vibest_state::panel_data::artifact_file;
 use vibest_state::panel_state::{FIRST, PanelItem};
 use vibest_state::panel_tabs::{IssueRef, PanelFile};
-use vibest_state::pulls::github_pull;
-use vibest_ui::icons;
 use vibest_ui::look::for_menu;
 use vibest_ui::tile::Arriving;
+use vibest_ui::{icons, messages};
 
 use super::choice::{Place, waiting_key};
-use super::{ATTENTION, evidence_view, pane, quick_look};
+use super::hub_slots::{HubTarget, sync_hub_viewers};
+use super::{ATTENTION, pane, quick_look};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum HubTarget {
-    Evidence {
-        evidence: Evidence,
-        environment_id: String,
-        project_id: Option<String>,
-    },
+pub(super) enum OpenedChip {
+    Evidence(EvidenceKind),
     Issue(IssueRef),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PanelOpened {
+    pub chip: OpenedChip,
+    pub item: PanelItem,
+}
+
 #[derive(Default)]
-pub(super) struct HubEvidence {
-    pub front: Option<HubTarget>,
-    pub right: Option<HubTarget>,
+pub(super) struct PanelSlots {
+    pub front: Option<PanelOpened>,
+    pub right: Option<PanelOpened>,
+}
+
+#[derive(Clone)]
+pub(super) struct PendingPanelOpen {
+    pub ask: AskKey,
+    pub project: ProjectKey,
+    pub environment_id: String,
+    pub project_id: String,
+    pub evidence: Evidence,
+    pub right: bool,
 }
 
 pub(super) enum MenuOf {
@@ -42,73 +55,72 @@ pub(super) enum MenuOf {
         is_page: bool,
         ask: AskKey,
         project: ProjectKey,
-        project_id: Option<String>,
+        project_id: String,
         evidence: Evidence,
         x: f32,
         y: f32,
     },
 }
 
-/// Resolves an evidence file path to `(machine, full_path)` using the project folder cache when it is an artifact.
-pub(super) fn resolve_evidence_path(
+pub(super) enum ResolvedFile {
+    Loading,
+    Ready(PanelFile),
+    Unavailable(String),
+}
+
+pub(super) fn exact_member<'a>(
+    group: &'a ProjectGroup,
+    environment_id: &str,
+    project_id: &str,
+) -> Option<&'a ProjectMember> {
+    group
+        .members
+        .iter()
+        .find(|m| m.place.environment_id == environment_id && m.project.id() == project_id)
+}
+
+pub(super) fn waiting_project_id<'a>(waiting: &'a Waiting<'_, '_>) -> &'a str {
+    match waiting {
+        Waiting::Item(open) => open.ask.info.project_id.as_str(),
+        Waiting::Agent { session, .. } => session.session.project_id.as_str(),
+    }
+}
+
+/// Resolves an evidence file path to an exact `PanelFile` using the exact `(environment_id, project_id)` member and
+/// the `out_of_core` guard so a remote unmapped machine never reads from this computer.
+pub(super) fn resolve_evidence_file(
     app: &App,
     group: &ProjectGroup,
     environment_id: &str,
-    project_id: Option<&str>,
+    project_id: &str,
     path: &str,
     artifact: bool,
-) -> Option<(Option<String>, String)> {
-    let member = group
-        .members
-        .iter()
-        .find(|m| m.place.environment_id == environment_id)
-        .or_else(|| group.members.first())?;
+) -> ResolvedFile {
+    let store = &app[&STORE];
+    let Some(member) = exact_member(group, environment_id, project_id) else {
+        return ResolvedFile::Unavailable("This project folder is not available.".into());
+    };
+    if let Some(why) = out_of_core(&store.snapshot().state, &member.place) {
+        return ResolvedFile::Unavailable(why);
+    }
     let on = member.place.machine.clone();
     if artifact {
-        let pid = project_id.unwrap_or_else(|| member.project.id());
-        let folder = app[&ATTENTION].evidence.folder(environment_id, pid)?;
-        let folder = folder.as_ref().ok()?;
-        let file = artifact_file(folder, path, on.as_deref(), &group.label);
-        return Some((file.on, file.path));
+        return match app[&ATTENTION].evidence.folder(environment_id, project_id) {
+            None => ResolvedFile::Loading,
+            Some(Err(why)) => ResolvedFile::Unavailable(why.clone()),
+            Some(Ok(folder)) => ResolvedFile::Ready(artifact_file(folder, path, on.as_deref(), &group.label)),
+        };
     }
-    if path.starts_with('/') {
-        return Some((on, path.to_owned()));
-    }
-    let root = member.project.project.directory.trim_end_matches('/');
-    Some((on, format!("{root}/{path}")))
-}
-
-pub(super) fn matching_panel_item(store: &Store, ev: &Evidence) -> Option<PanelItem> {
-    store
-        .panel()
-        .layout
-        .visible()
-        .find_map(|item| panel_item_matches(item, ev).then(|| item.clone()))
-}
-
-fn panel_item_matches(item: &PanelItem, ev: &Evidence) -> bool {
-    let Some(file) = item.file() else {
-        return false;
+    let full = if path.starts_with('/') {
+        path.to_owned()
+    } else {
+        format!("{}/{path}", member.project.project.directory.trim_end_matches('/'))
     };
-    match &ev.kind {
-        EvidenceKind::Pull {
-            url,
-            repository,
-            number,
-        } => {
-            file.pull.is_some()
-                && (file.path == *url
-                    || github_pull(&file.path)
-                        .is_some_and(|p| p.number == *number && p.repository.eq_ignore_ascii_case(repository)))
-        }
-        EvidenceKind::Document { path, artifact } | EvidenceKind::Picture { path, artifact } => {
-            file.pull.is_none()
-                && file.issue.is_none()
-                && (file.path == *path
-                    || (*artifact && file.project.is_some() && file.path.ends_with(&format!("/{path}")))
-                    || (!*artifact && file.path.ends_with(&format!("/{path}"))))
-        }
-    }
+    ResolvedFile::Ready(PanelFile {
+        path: full,
+        on,
+        ..PanelFile::default()
+    })
 }
 
 /// Opens or toggles an evidence chip above the question (in the panel's preview in a project, or in place of the list
@@ -118,7 +130,7 @@ pub(super) fn toggle_evidence(
     is_page: bool,
     ask: &AskKey,
     project: &ProjectKey,
-    project_id: Option<&str>,
+    project_id: &str,
     ev: &Evidence,
     tx: &mut Tx,
 ) {
@@ -126,23 +138,87 @@ pub(super) fn toggle_evidence(
         let target = HubTarget::Evidence {
             evidence: ev.clone(),
             environment_id: ask.0.clone(),
-            project_id: project_id.map(str::to_owned),
+            project_id: project_id.to_owned(),
         };
-        let slot = app[&ATTENTION].hub_evidence.entry(ask.clone()).or_default();
-        if slot.right.as_ref() == Some(&target) {
-            slot.right = None;
-        } else if slot.front.as_ref() == Some(&target) {
-            slot.front = None;
-        } else {
-            slot.front = Some(target);
+        let opening = {
+            let slot = app[&ATTENTION].hub_evidence.entry(ask.clone()).or_default();
+            if slot.right.as_ref() == Some(&target) {
+                slot.right = None;
+                false
+            } else if slot.front.as_ref() == Some(&target) {
+                slot.front = None;
+                false
+            } else {
+                slot.front = Some(target);
+                true
+            }
+        };
+        if opening
+            && matches!(
+                ev.kind,
+                EvidenceKind::Document { artifact: true, .. } | EvidenceKind::Picture { artifact: true, .. }
+            )
+        {
+            retry_folder(app, &ask.0, project_id);
         }
+        sync_hub_viewers(app);
         return;
     }
-    if let Some(open) = matching_panel_item(&app[&STORE], ev) {
-        app[&STORE].change_panel(|panel| panel.close_evidence(&open));
+    let chip = OpenedChip::Evidence(ev.kind.clone());
+    if close_matching_panel_chip(app, ask, &chip) {
         return;
     }
     open_evidence_in_project(app, ask, project, project_id, ev, false, tx);
+}
+
+/// Opens or toggles an issue link from a question in a project's panel, tracking its exact `PanelFile`.
+pub(super) fn toggle_issue_in_project(app: &mut App, ask: &AskKey, project: &ProjectKey, at: &IssueRef) {
+    let chip = OpenedChip::Issue(at.clone());
+    if close_matching_panel_chip(app, ask, &chip) {
+        return;
+    }
+    if app[&STORE].group().is_none_or(|group| group.key != *project) {
+        app[&STORE].open(Page::Project(project.clone()));
+    }
+    let page = PanelFile {
+        path: at.issue_id.clone(),
+        issue: Some(at.clone().into()),
+        ..PanelFile::default()
+    };
+    let item = PanelItem::File(page);
+    app[&STORE].open_item(item.clone(), false);
+    record_panel_open(app, ask, chip, item, false);
+}
+
+fn close_matching_panel_chip(app: &mut App, ask: &AskKey, chip: &OpenedChip) -> bool {
+    let visible = |app: &App, item: &PanelItem| app[&STORE].panel().layout.visible().any(|v| v.same(item));
+    let found_right = app[&ATTENTION]
+        .panel_opened
+        .get(ask)
+        .and_then(|slot| slot.right.as_ref())
+        .filter(|opened| opened.chip == *chip && visible(app, &opened.item))
+        .map(|opened| opened.item.clone());
+    if let Some(item) = found_right {
+        app[&STORE].change_panel(|panel| panel.close_evidence(&item));
+        if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(ask) {
+            slot.right = None;
+        }
+        return true;
+    }
+    let found_front = app[&ATTENTION]
+        .panel_opened
+        .get(ask)
+        .and_then(|slot| slot.front.as_ref())
+        .filter(|opened| opened.chip == *chip && visible(app, &opened.item))
+        .map(|opened| opened.item.clone());
+    if let Some(item) = found_front {
+        app[&STORE].change_panel(|panel| panel.close_evidence(&item));
+        if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(ask) {
+            slot.front = None;
+        }
+        return true;
+    }
+    false
 }
 
 fn open_evidence_right(
@@ -150,7 +226,7 @@ fn open_evidence_right(
     is_page: bool,
     ask: &AskKey,
     project: &ProjectKey,
-    project_id: Option<&str>,
+    project_id: &str,
     ev: &Evidence,
     tx: &mut Tx,
 ) {
@@ -158,23 +234,54 @@ fn open_evidence_right(
         let target = HubTarget::Evidence {
             evidence: ev.clone(),
             environment_id: ask.0.clone(),
-            project_id: project_id.map(str::to_owned),
+            project_id: project_id.to_owned(),
         };
-        let slot = app[&ATTENTION].hub_evidence.entry(ask.clone()).or_default();
-        if slot.front.as_ref() == Some(&target) {
-            slot.front = None;
+        {
+            let slot = app[&ATTENTION].hub_evidence.entry(ask.clone()).or_default();
+            if slot.front.as_ref() == Some(&target) {
+                slot.front = None;
+            }
+            slot.right = Some(target);
         }
-        slot.right = Some(target);
+        if matches!(
+            ev.kind,
+            EvidenceKind::Document { artifact: true, .. } | EvidenceKind::Picture { artifact: true, .. }
+        ) {
+            retry_folder(app, &ask.0, project_id);
+        }
+        sync_hub_viewers(app);
         return;
     }
     open_evidence_in_project(app, ask, project, project_id, ev, true, tx);
+}
+
+fn retry_folder(app: &mut App, environment_id: &str, project_id: &str) {
+    let mut cache = std::mem::take(&mut app[&ATTENTION].evidence);
+    cache.ensure_folder(&app[&STORE], environment_id, project_id, true);
+    app[&ATTENTION].evidence = cache;
+}
+
+fn record_panel_open(app: &mut App, ask: &AskKey, chip: OpenedChip, item: PanelItem, right: bool) {
+    let slot = app[&ATTENTION].panel_opened.entry(ask.clone()).or_default();
+    let opened = PanelOpened { chip, item };
+    if right {
+        if slot.front.as_ref().is_some_and(|f| f.item.same(&opened.item)) {
+            slot.front = None;
+        }
+        slot.right = Some(opened);
+    } else {
+        if slot.right.as_ref().is_some_and(|r| r.item.same(&opened.item)) {
+            slot.right = None;
+        }
+        slot.front = Some(opened);
+    }
 }
 
 fn open_evidence_in_project(
     app: &mut App,
     ask: &AskKey,
     project: &ProjectKey,
-    project_id: Option<&str>,
+    project_id: &str,
     ev: &Evidence,
     right: bool,
     tx: &mut Tx,
@@ -182,58 +289,106 @@ fn open_evidence_in_project(
     if app[&STORE].group().is_none_or(|g| g.key != *project) {
         app[&STORE].open(Page::Project(project.clone()));
     }
+    let replacing = right
+        .then(|| {
+            app[&ATTENTION]
+                .panel_opened
+                .get(ask)
+                .and_then(|slot| slot.right.as_ref())
+                .map(|opened| opened.item.clone())
+        })
+        .flatten();
+    let chip = OpenedChip::Evidence(ev.kind.clone());
     match &ev.kind {
         EvidenceKind::Pull { url, .. } => {
-            if app[&STORE].open_pull_in(url, false, right) {
-                app[&ATTENTION]
-                    .opened_in_panel
-                    .entry(ask.clone())
-                    .or_default()
-                    .push(ev.clone());
-            } else {
-                drop(tx.open_url(url));
-            }
-        }
-        EvidenceKind::Document { path, artifact: true } | EvidenceKind::Picture { path, artifact: true } => {
-            let pid = project_id.map(str::to_owned).or_else(|| {
-                app[&STORE]
-                    .group()
-                    .and_then(|g| g.members.iter().find(|m| m.place.environment_id == ask.0))
-                    .map(|m| m.project.id().to_owned())
-            });
-            if let Some(pid) = pid {
-                app[&STORE].open_artifact_in(&ask.0, &pid, path, false, right);
-                app[&ATTENTION]
-                    .opened_in_panel
-                    .entry(ask.clone())
-                    .or_default()
-                    .push(ev.clone());
-            }
-        }
-        EvidenceKind::Document { path, artifact: false } | EvidenceKind::Picture { path, artifact: false } => {
-            let resolved = app[&STORE]
-                .group()
-                .cloned()
-                .and_then(|group| resolve_evidence_path(app, &group, &ask.0, project_id, path, false));
-            if let Some((on, full_path)) = resolved {
-                let file = PanelFile {
-                    path: full_path,
-                    on,
-                    ..PanelFile::default()
-                };
-                let item = PanelItem::File(file);
-                if right {
-                    app[&STORE].open_item_right(item);
-                } else {
-                    app[&STORE].open_item(item, false);
+            match app[&STORE].open_pull_for(&ask.0, project_id, url, false, right, replacing.as_ref()) {
+                PullOpen::Opened(file) => {
+                    record_panel_open(app, ask, chip, PanelItem::File(file), right);
                 }
-                app[&ATTENTION]
-                    .opened_in_panel
-                    .entry(ask.clone())
-                    .or_default()
-                    .push(ev.clone());
+                PullOpen::NoRemote => drop(tx.open_url(url)),
+                PullOpen::Failed => {}
             }
         }
+        EvidenceKind::Document { path, artifact } | EvidenceKind::Picture { path, artifact } => {
+            let Some(group) = app[&STORE].group().cloned() else {
+                return;
+            };
+            match resolve_evidence_file(app, &group, &ask.0, project_id, path, *artifact) {
+                ResolvedFile::Ready(file) => {
+                    let item = PanelItem::File(file);
+                    if right {
+                        app[&STORE].open_item_right(item.clone(), replacing.as_ref());
+                    } else {
+                        app[&STORE].open_item(item.clone(), false);
+                    }
+                    record_panel_open(app, ask, chip, item, right);
+                }
+                ResolvedFile::Loading => {
+                    retry_folder(app, &ask.0, project_id);
+                    app[&ATTENTION].pending_panel_open = Some(PendingPanelOpen {
+                        ask: ask.clone(),
+                        project: project.clone(),
+                        environment_id: ask.0.clone(),
+                        project_id: project_id.to_owned(),
+                        evidence: ev.clone(),
+                        right,
+                    });
+                }
+                ResolvedFile::Unavailable(why) => {
+                    if *artifact
+                        && matches!(app[&ATTENTION].evidence.folder(&ask.0, project_id), Some(Err(_)))
+                        && exact_member(&group, &ask.0, project_id)
+                            .is_some_and(|m| out_of_core(&app[&STORE].snapshot().state, &m.place).is_none())
+                    {
+                        retry_folder(app, &ask.0, project_id);
+                        app[&ATTENTION].pending_panel_open = Some(PendingPanelOpen {
+                            ask: ask.clone(),
+                            project: project.clone(),
+                            environment_id: ask.0.clone(),
+                            project_id: project_id.to_owned(),
+                            evidence: ev.clone(),
+                            right,
+                        });
+                    } else {
+                        messages::failed(app, format!("Couldn't open {path}"), why, tx);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Closes whatever previews `ask` opened in `project`'s panel when leaving, answering, or putting away `ask`.
+pub(super) fn close_panel_opened(app: &mut App, project: &ProjectKey, ask: &AskKey) {
+    if app[&ATTENTION]
+        .pending_panel_open
+        .as_ref()
+        .is_some_and(|pending| pending.ask == *ask)
+    {
+        app[&ATTENTION].pending_panel_open = None;
+    }
+    let Some(slot) = app[&ATTENTION].panel_opened.remove(ask) else {
+        return;
+    };
+    let items: Vec<PanelItem> = [slot.right, slot.front]
+        .into_iter()
+        .flatten()
+        .map(|opened| opened.item)
+        .collect();
+    if items.is_empty() {
+        return;
+    }
+    app[&STORE].update_panel(project, |panel| {
+        for item in &items {
+            panel.close_evidence(item);
+        }
+    });
+}
+
+pub(super) fn drain_panel_closes(app: &mut App) {
+    let closes = std::mem::take(&mut app[&ATTENTION].close_in_panel);
+    for (project, ask) in closes {
+        close_panel_opened(app, &project, &ask);
     }
 }
 
@@ -253,10 +408,7 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
         };
         let key = waiting_key(&shown);
         let project_key = shown.group().key.clone();
-        let project_id = match &shown {
-            Waiting::Item(open) => Some(open.ask.info.project_id.to_string()),
-            Waiting::Agent { session, .. } => Some(session.session.project_id.to_string()),
-        };
+        let project_id = waiting_project_id(&shown).to_owned();
         let all = pane::evidence_of(app, &shown);
         if all.len() < 2 {
             return false;
@@ -270,40 +422,43 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
                     _ => None,
                 })
         } else {
-            let first = store.panel().layout.places.get(FIRST).map(|place| place.active());
-            first.and_then(|active| {
-                all.iter()
-                    .find(|ev| panel_item_matches(active, ev))
-                    .map(|ev| ev.kind.clone())
-            })
+            let first_active = store.panel().layout.places.get(FIRST).map(|place| place.active());
+            app[&ATTENTION]
+                .panel_opened
+                .get(&key)
+                .and_then(|slot| slot.front.as_ref())
+                .filter(|opened| first_active.is_some_and(|active| active.same(&opened.item)))
+                .and_then(|opened| match &opened.chip {
+                    OpenedChip::Evidence(kind) => Some(kind.clone()),
+                    OpenedChip::Issue(_) => None,
+                })
         };
         let Some(front_kind) = front_kind else {
             return false;
         };
-        let walkable: Vec<Evidence> = if is_page {
-            let right_kind = app[&ATTENTION]
+        let right_kind: Option<EvidenceKind> = if is_page {
+            app[&ATTENTION]
                 .hub_evidence
                 .get(&key)
                 .and_then(|slot| match &slot.right {
                     Some(HubTarget::Evidence { evidence, .. }) => Some(evidence.kind.clone()),
                     _ => None,
-                });
-            all.into_iter()
-                .filter(|ev| right_kind.as_ref() != Some(&ev.kind))
-                .collect()
+                })
         } else {
-            let other_active: Vec<&PanelItem> = store
-                .panel()
-                .layout
-                .places
-                .iter()
-                .filter(|(id, _)| id.as_str() != FIRST)
-                .map(|(_, place)| place.active())
-                .collect();
-            all.into_iter()
-                .filter(|ev| !other_active.iter().any(|item| panel_item_matches(item, ev)))
-                .collect()
+            app[&ATTENTION]
+                .panel_opened
+                .get(&key)
+                .and_then(|slot| slot.right.as_ref())
+                .filter(|opened| store.panel().layout.visible().any(|v| v.same(&opened.item)))
+                .and_then(|opened| match &opened.chip {
+                    OpenedChip::Evidence(kind) => Some(kind.clone()),
+                    OpenedChip::Issue(_) => None,
+                })
         };
+        let walkable: Vec<Evidence> = all
+            .into_iter()
+            .filter(|ev| right_kind.as_ref() != Some(&ev.kind))
+            .collect();
         let Some(idx) = walkable.iter().position(|ev| ev.kind == front_kind) else {
             return false;
         };
@@ -323,8 +478,9 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
             project_id,
         };
         app[&ATTENTION].hub_evidence.entry(ask_key).or_default().front = Some(target);
+        sync_hub_viewers(app);
     } else {
-        open_evidence_in_project(app, &ask_key, &project_key, project_id.as_deref(), next, false, tx);
+        open_evidence_in_project(app, &ask_key, &project_key, &project_id, next, false, tx);
     }
     if tx.focused() == Some(old_key.as_str()) {
         tx.focus(next_key, true);
@@ -332,98 +488,142 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
     true
 }
 
-/// Ensures cached folders, files and PRs are loaded for any active hover quick-look or Attention-page evidence pane.
-pub(super) fn ensure_evidence_loaded(app: &mut App) {
-    let mut needed: Vec<(ProjectGroup, String, Option<String>, Evidence, bool)> = vec![];
-    if let Some((_, quick_look::Hovered::Evidence { waiting, evidence })) = quick_look::hovered(app) {
-        let key = waiting_key(&waiting);
-        let pid = match &waiting {
-            Waiting::Item(open) => Some(open.ask.info.project_id.to_string()),
-            Waiting::Agent { session, .. } => Some(session.session.project_id.to_string()),
-        };
-        needed.push((waiting.group().clone(), key.0, pid, evidence, false));
+/// Polls pending artifact opens, loads hover quick-look evidence on demand, and keeps Attention's standalone viewers
+/// synchronized.
+pub(super) fn ensure_evidence_loaded(app: &mut App, tx: &mut Tx) -> bool {
+    let mut changed = resolve_pending_panel_open(app, tx);
+    changed |= load_hovered_evidence(app);
+    changed |= sync_hub_viewers(app);
+    changed
+}
+
+fn resolve_pending_panel_open(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(pending) = app[&ATTENTION].pending_panel_open.clone() else {
+        return false;
+    };
+    if app[&ATTENTION].current() != Some(&pending.ask)
+        || app[&STORE].group().is_none_or(|group| group.key != pending.project)
+    {
+        app[&ATTENTION].pending_panel_open = None;
+        return false;
     }
-    if *app[&STORE].page() == Page::Attention {
-        let want_diff = app[&ATTENTION].hub_pull_tab == evidence_view::PullTab::Changes;
-        let current = app[&ATTENTION].choices.get(&Place::Page).and_then(|c| c.key.clone());
-        if let Some(key) = current
-            && let Some(slot) = app[&ATTENTION].hub_evidence.get(&key)
-        {
-            let targets: Vec<HubTarget> = [slot.front.clone(), slot.right.clone()].into_iter().flatten().collect();
-            let group = app[&ATTENTION]
-                .listed(&Place::Page, &app[&STORE], false)
-                .1
-                .map(|w| w.group().clone());
-            if let Some(group) = group {
-                for target in targets {
-                    if let HubTarget::Evidence {
-                        evidence,
-                        environment_id,
-                        project_id,
-                    } = target
-                    {
-                        needed.push((group.clone(), environment_id, project_id, evidence, want_diff));
-                    }
-                }
+    let Some(result) = app[&ATTENTION]
+        .evidence
+        .folder(&pending.environment_id, &pending.project_id)
+        .cloned()
+    else {
+        return false;
+    };
+    app[&ATTENTION].pending_panel_open = None;
+    let (EvidenceKind::Document { path, .. } | EvidenceKind::Picture { path, .. }) = &pending.evidence.kind else {
+        return false;
+    };
+    match result {
+        Ok(folder) => {
+            let Some(group) = app[&STORE].group().cloned() else {
+                return false;
+            };
+            let Some(member) = exact_member(&group, &pending.environment_id, &pending.project_id) else {
+                return false;
+            };
+            if let Some(why) = out_of_core(&app[&STORE].snapshot().state, &member.place) {
+                messages::failed(app, format!("Couldn't open {path}"), why, tx);
+                return true;
             }
+            let file = artifact_file(&folder, path, member.place.machine.as_deref(), &group.label);
+            let item = PanelItem::File(file);
+            let replacing = pending
+                .right
+                .then(|| {
+                    app[&ATTENTION]
+                        .panel_opened
+                        .get(&pending.ask)
+                        .and_then(|slot| slot.right.as_ref())
+                        .map(|opened| opened.item.clone())
+                })
+                .flatten();
+            if pending.right {
+                app[&STORE].open_item_right(item.clone(), replacing.as_ref());
+            } else {
+                app[&STORE].open_item(item.clone(), false);
+            }
+            let chip = OpenedChip::Evidence(pending.evidence.kind.clone());
+            record_panel_open(app, &pending.ask, chip, item, pending.right);
+            true
+        }
+        Err(why) => {
+            messages::failed(app, format!("Couldn't open {path}"), why, tx);
+            true
         }
     }
-    if needed.is_empty() {
-        return;
-    }
-    let mut files_to_decode: Vec<(Option<String>, String, std::sync::Arc<[u8]>)> = vec![];
-    let mut page = std::mem::take(&mut app[&ATTENTION]);
+}
+
+fn load_hovered_evidence(app: &mut App) -> bool {
+    let hovered = quick_look::hovered(app).map(|(anchor, target)| match target {
+        quick_look::Hovered::Evidence { waiting, evidence } => {
+            let key = waiting_key(&waiting);
+            let pid = waiting_project_id(&waiting).to_owned();
+            (anchor, Some((waiting.group().clone(), key.0, pid, evidence)))
+        }
+        quick_look::Hovered::Issue { .. } => (anchor, None),
+    });
+    let anchor = hovered.as_ref().map(|(anchor, _)| anchor.clone());
+    let fresh = anchor.is_some() && app[&ATTENTION].last_hover != anchor;
+    app[&ATTENTION].last_hover = anchor;
+    let Some((_, Some((group, env_id, project_id, evidence)))) = hovered else {
+        return false;
+    };
+    let mut to_decode: Option<(Option<String>, String, std::sync::Arc<[u8]>)> = None;
+    let mut cache = std::mem::take(&mut app[&ATTENTION].evidence);
     {
         let store = &app[&STORE];
-        for (group, env_id, pid, ev, want_diff) in needed {
-            match &ev.kind {
-                EvidenceKind::Pull { repository, number, .. } => {
-                    if want_diff {
-                        page.evidence.ensure_diff(store, &group, repository, *number);
-                    } else {
-                        page.evidence.ensure_pull(store, &group, repository, *number);
-                    }
-                }
-                EvidenceKind::Document { path, artifact } | EvidenceKind::Picture { path, artifact } => {
-                    let member = group
-                        .members
-                        .iter()
-                        .find(|m| m.place.environment_id == env_id)
-                        .or_else(|| group.members.first());
-                    let Some(member) = member else { continue };
+        match &evidence.kind {
+            EvidenceKind::Pull { repository, number, .. } => {
+                cache.ensure_pull(store, &group, &env_id, &project_id, repository, *number, fresh);
+            }
+            EvidenceKind::Document { path, artifact } | EvidenceKind::Picture { path, artifact } => {
+                if let Some(member) = exact_member(&group, &env_id, &project_id)
+                    && out_of_core(&store.snapshot().state, &member.place).is_none()
+                {
                     let on = member.place.machine.clone();
                     let full_path = if *artifact {
-                        let project_id = pid.as_deref().unwrap_or_else(|| member.project.id());
-                        page.evidence.ensure_folder(store, &env_id, project_id);
-                        let Some(Ok(folder)) = page.evidence.folder(&env_id, project_id) else {
-                            continue;
-                        };
-                        artifact_file(folder, path, on.as_deref(), &group.label).path
+                        cache.ensure_folder(store, &env_id, &project_id, fresh);
+                        cache
+                            .folder(&env_id, &project_id)
+                            .and_then(|res| res.as_ref().ok())
+                            .map(|folder| artifact_file(folder, path, on.as_deref(), &group.label).path)
                     } else if path.starts_with('/') {
-                        path.clone()
+                        Some(path.clone())
                     } else {
-                        format!("{}/{path}", member.project.project.directory.trim_end_matches('/'))
+                        Some(format!(
+                            "{}/{path}",
+                            member.project.project.directory.trim_end_matches('/')
+                        ))
                     };
-                    page.evidence.ensure_file(store, on.as_deref(), &full_path);
-                    if let Some(Content::Image(bytes)) = page.evidence.file(on.as_deref(), &full_path) {
-                        let key = (on.clone(), full_path.clone());
-                        let needs_decode = page.decoded.get(&key).is_none_or(|a| !a.is_of(bytes));
-                        if needs_decode {
-                            files_to_decode.push((on, full_path, bytes.clone()));
+                    if let Some(full_path) = full_path {
+                        cache.ensure_file(store, on.as_deref(), &full_path, fresh);
+                        if let Some(Content::Image(bytes)) = cache.file(on.as_deref(), &full_path) {
+                            let key = (on.clone(), full_path.clone());
+                            let needs_decode = app[&ATTENTION].decoded.get(&key).is_none_or(|a| !a.is_of(bytes));
+                            if needs_decode {
+                                to_decode = Some((on, full_path, bytes.clone()));
+                            }
                         }
                     }
                 }
             }
         }
     }
-    app[&ATTENTION] = page;
-    for (on, path, bytes) in files_to_decode {
+    app[&ATTENTION].evidence = cache;
+    if let Some((on, path, bytes)) = to_decode {
         if app[&ATTENTION].decoded.len() >= 32 {
             app[&ATTENTION].decoded.clear();
         }
         let arriving = Arriving::new(app, bytes);
         app[&ATTENTION].decoded.insert((on, path), arriving);
+        return true;
     }
+    fresh
 }
 
 /// Context menu for right-clicking a "To look at" chip ("Open to the right").
@@ -456,7 +656,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("attention-open-right")
                 .icon(&icons::SPLIT_RIGHT)
                 .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                    open_evidence_right(app, is_page, &ask, &project, project_id.as_deref(), &evidence, tx);
+                    open_evidence_right(app, is_page, &ask, &project, &project_id, &evidence, tx);
                 }),
         )
         .open_state(&attention.menu, |app: &mut App| &mut app[&ATTENTION].menu)

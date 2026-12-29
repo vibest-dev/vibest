@@ -19,7 +19,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::choice::Place;
-use super::{ATTENTION, Known, ROW_GAP, TITLE, agent, is_closed, resolve, sending, waiting_key};
+use super::{ATTENTION, Known, ROW_GAP, TITLE, agent, is_closed, resolve, select_ask, sending, waiting_key};
 
 pub(super) const AGE_WIDTH: f32 = 28.0;
 
@@ -194,6 +194,6 @@ pub(super) fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, 
         .focus_on_press()
         .focus_selected(is_on)
         .on_press(move |app: &mut App| {
-            app[&ATTENTION].select(Place::Page, key.clone());
+            select_ask(app, Place::Page, key.clone());
         })
 }

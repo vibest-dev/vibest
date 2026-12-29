@@ -14,7 +14,6 @@ use vibest_state::attention::attention_target;
 use vibest_state::automations::ago;
 use vibest_state::focus::OpenAsk;
 use vibest_state::model::{HERE_WITHIN, Session, environment_place};
-use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::pill;
 use vibest_ui::prose::readable;
@@ -50,6 +49,7 @@ pub(super) fn item_parts(
     is_kept: bool,
     expanded: bool,
     words_width: f32,
+    dock_max_lines: usize,
     k: &Kit,
 ) -> ItemParts {
     let p = k.ext::<Palette>();
@@ -78,6 +78,7 @@ pub(super) fn item_parts(
                 away.as_deref(),
                 expanded,
                 words_width,
+                dock_max_lines,
                 k,
             )
         })
@@ -134,11 +135,10 @@ pub(super) fn issue_link(
         )
         .focusable(true)
         .on_press(on_press);
-    let link = match is_active {
+    match is_active {
         true => link.fill(p.selected),
         false => hover::trigger(link, format!("issue-look-{id}"), 0.4, 0.3),
-    };
-    link
+    }
 }
 
 /// The session that asks, when, on which machine, optionally its issue number and (on the page Attention) its project.
@@ -365,12 +365,4 @@ pub(crate) fn answer_bar(first: Option<El>, buttons: Vec<El>, is_wrong: bool, ty
         Some(frame) => answer.key(frame),
         None => answer,
     }
-}
-
-/// Opens an issue in the panel (jumping to its project when on another page).
-pub(super) fn open_issue_in_project(app: &mut App, project: &vibest_state::identity::ProjectKey, at: &IssueRef) {
-    if app[&STORE].group().is_none_or(|group| group.key != *project) {
-        app[&STORE].open(Page::Project(project.clone()));
-    }
-    app[&STORE].show_issue(at);
 }
