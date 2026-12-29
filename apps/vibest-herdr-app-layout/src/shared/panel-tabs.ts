@@ -9,13 +9,13 @@ import {
   openItem,
   type PanelItem,
   type PanelState,
-  patchPanel,
   projectPanel,
   replacePanel,
   selectItem,
   toggleList,
 } from "@vibest/state/panel-state"
 import type { PanelTab } from "@vibest/state/panel-tabs"
+import { hasRepositories } from "@vibest/state/project-groups"
 import { run, setShared, shared, window } from "herdr"
 
 import { type ChangesSignal, type ChangesTarget } from "./changes-target.ts"
@@ -32,11 +32,19 @@ import {
 import { liveLayout } from "./live-layout.ts"
 import { keepsPanelFocus } from "./panel-focus-state.ts"
 import { clearPanelFocus } from "./panel-focus.ts"
-import { panelProject } from "./project-selection.ts"
+import { memberKeyOf, panelProject } from "./project-selection.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
-export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
+export const readPanel = (key?: string): PanelState => {
+  const project = panelProject()
+  const shown = key ?? project.key
+  const panels = viewState.panels.get()
+  const state = projectPanel(panels, shown)
+  const member = project.groups.flatMap((group) => group.members).find((each) => memberKeyOf(each) === shown)
+
+  return panels[shown] || !hasRepositories(member ?? null) ? state : { ...state, open: [...state.open, "prs"] }
+}
 
 export const panelShownAt = (): number => Number(shared(SIGNAL.panelShownAt) ?? 0)
 
@@ -45,7 +53,7 @@ export const setPanel = (next: PanelState, key = panelProject().key): void => {
 }
 
 export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
-  viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch))
+  setPanel({ ...readPanel(key), ...patch }, key)
 }
 
 export const FILE_CHILD = "files"

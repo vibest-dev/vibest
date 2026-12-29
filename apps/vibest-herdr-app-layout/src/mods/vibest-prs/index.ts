@@ -279,7 +279,8 @@ export default class PullRequests extends View {
         t,
         pullListView(t, {
           ...this.listUi(new ProjectPulls(), null, now),
-          notice: "Select a GitHub project to see pull requests",
+          notice:
+            "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests.",
           refresh: null,
         }),
       )
