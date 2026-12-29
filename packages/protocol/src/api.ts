@@ -10,6 +10,7 @@ import { CodeModeGroup } from "./groups/codemode.ts"
 import { CommandGroup } from "./groups/command.ts"
 import { CredentialGroup } from "./groups/credential.ts"
 import { DebugGroup } from "./groups/debug.ts"
+import { DeviceGroup } from "./groups/device.ts"
 import { EnvironmentGroup } from "./groups/environment.ts"
 import { EventGroup } from "./groups/event.ts"
 import { FsGroup } from "./groups/fs.ts"
@@ -58,6 +59,7 @@ const groups = [
   AttentionGroup,
   UsageGroup,
   EnvironmentGroup,
+  DeviceGroup,
   RemoteGroup,
   EventGroup,
   DebugGroup,

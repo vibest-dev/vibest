@@ -3,7 +3,7 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { expect, it } from "vitest"
 
-import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
+import { answerFor, askKey, asksForm, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 
 const item: VibestAttention = {
   environmentId: LOCAL,
@@ -66,6 +66,12 @@ it("keeps an open form answerable when its session stops, without offering a new
   expect(answerFor({ ...group, sessions: [], tops: [] }, item, false)).toMatchObject({ canAnswer: true, target: null })
   expect(answerFor(group, item, true)).toMatchObject({ canAnswer: false, target: null })
   expect(answerFor(group, { ...item, sessionId: null }, false).canAnswer).toBe(false)
+})
+
+it("marks an attention item as having a form only when both a form and a session are present", () => {
+  expect(asksForm(item)).toBe(true)
+  expect(asksForm({ ...item, sessionId: null })).toBe(false)
+  expect(asksForm({ ...item, ui: null })).toBe(false)
 })
 
 it.each([

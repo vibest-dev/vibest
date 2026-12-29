@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /changes/00000000-0000-4000-8000-000000000001/ses_000000000021DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "2 files.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: changes
+- tapOn: "src/retry.ts, .*"
+- waitForAnimationToEnd
+- takeScreenshot: changes-folded

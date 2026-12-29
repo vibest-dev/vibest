@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "vibest",
+    "name": "Vibest",
     "slug": "vibest-mobile",
     "scheme": "vibest",
     "version": "0.0.1",
@@ -9,7 +9,11 @@
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "dev.vibest.mobile",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Vibest connects directly to your own computer when both are on the same network.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "dev.vibest.mobile",
@@ -18,6 +22,47 @@
         "backgroundColor": "#000000"
       }
     },
-    "plugins": ["expo-secure-store", "expo-router"]
+    "plugins": [
+      "expo-secure-store",
+      "expo-router",
+      "./plugins/tablet-orientation.js",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/adaptive-icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#000000"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Vibest takes photos you send to an agent, and scans the code that connects this phone.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Vibest reads the photos you pick to send them to an agent.",
+          "cameraPermission": "Vibest takes photos you send to an agent, and scans the code that connects this phone.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "17.5"
+          },
+          "android": {
+            "packagingOptions": {
+              "exclude": ["/darwin-aarch64/**", "/linux-aarch64/**", "/linux-x86-64/**", "/win32-x86-64/**"]
+            }
+          }
+        }
+      ]
+    ]
   }
 }

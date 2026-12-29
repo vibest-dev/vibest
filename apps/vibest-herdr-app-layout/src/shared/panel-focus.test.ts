@@ -49,7 +49,7 @@ describe("panel focus state", () => {
   })
 
   it("tells a press in the panel under the tab strip from a press elsewhere", () => {
-    const strip = { width: 400, height: 34 }
+    const strip = { width: 400, height: 40 }
 
     expect(pressedBelow({ x: 120, y: 300 }, strip)).toBe(true)
     expect(pressedBelow({ x: -50, y: 300 }, strip)).toBe(false)

@@ -79,6 +79,9 @@ export const showAttentionIssue = (
   show.issue(issueId, `${environmentId}:${projectId}`)
 }
 
+export const asksForm = (item: Pick<VibestAttention, "ui" | "sessionId">): boolean =>
+  item.ui?.type === "a2ui" && item.sessionId !== null
+
 export const answerFor = (group: ProjectGroup | null, item: VibestAttention, disconnected: boolean) => {
   const context =
     group?.sessions.find(
