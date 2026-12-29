@@ -1,49 +1,270 @@
 :root {
   color-scheme: light dark;
-  --canvas: light-dark(#fafafa, #111111);
-  --pane: light-dark(#ffffff, #141414);
-  --raised: light-dark(#ffffff, #242424);
-  --fg: light-dark(#262626, #f5f5f5);
-  --muted: light-dark(#686868, #999999);
-  --dim: light-dark(#737373, #8a8a8a);
-  --line: light-dark(#00000014, #ffffff14);
-  --pane-line: light-dark(#00000018, #ffffff24);
-  --accent: light-dark(#0000000a, #ffffff0a);
-  --selected: light-dark(#0000000f, #ffffff14);
-  --solid: light-dark(#262626, #f5f5f5);
-  --on-solid: light-dark(#fafafa, #262626);
-  --work: light-dark(#1447e6, #51a2ff);
-  --need: light-dark(#ba3e0c, #ffb86a);
-  --prog: light-dark(#b7950b, #f2c94c);
-  --closed: light-dark(#5e6ad2, #8b95e8);
+  --claude: #fb5f34;
+  --pi: #4cc79b;
+  --grok: #fbcb3a;
+  --antigravity: #5f8af7;
+  --opencode: #f9a3c6;
+  --black: #0a0a0a;
+  --white: #fff;
+  --bg: light-dark(#e6e9eb, #000);
+  --fg: light-dark(#0a0a0a, #f4f5f6);
+  --soft: light-dark(#50565b, #a3a9ae);
+  --place: light-dark(#d3d8db, #17191b);
+  --rest: light-dark(#0a0a0a, #24272a);
+  --rest-mark: light-dark(#e6e9eb, #8d9499);
+  --code-bg: light-dark(#fff, #24272a);
+  --code-fg: var(--fg);
   --sans: "Geist Variable", system-ui, sans-serif;
-  --mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  --mono: "Geist Mono Variable", ui-monospace, monospace;
+  --in: 20px;
+}
+
+@media (min-width: 760px) {
+  :root {
+    --in: 36px;
+  }
+}
+
+[class*="on-"] {
+  background: var(--bg);
+  color: var(--fg);
+  --code-bg: var(--white);
+  --code-fg: var(--black);
+  --soft: var(--fg);
+}
+
+.on-claude {
+  --bg: var(--claude);
+  --fg: var(--black);
+}
+
+.on-pi {
+  --bg: var(--pi);
+  --fg: var(--black);
+}
+
+.on-grok {
+  --bg: var(--grok);
+  --fg: var(--black);
+}
+
+.on-antigravity {
+  --bg: var(--antigravity);
+  --fg: var(--black);
+}
+
+.on-opencode {
+  --bg: var(--opencode);
+  --fg: var(--black);
+}
+
+.on-white {
+  --bg: light-dark(#fff, #f4f5f6);
+  --fg: var(--black);
+}
+
+.on-black {
+  --bg: light-dark(#0a0a0a, #101112);
+  --fg: #f4f5f6;
+  --rest: #24272a;
+  --rest-mark: #8d9499;
+  --place: #1b1d1f;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
 }
 
 html {
-  background: var(--canvas);
+  background: var(--bg);
   color: var(--fg);
-  font: 400 16px/1.5 var(--sans);
+  font: 400 17px / 1.5 var(--sans);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
-  text-rendering: optimizeLegibility;
 }
 
 body {
-  margin: 0;
+  container-type: inline-size;
 }
 
 code,
 pre {
   font-family: var(--mono);
+  font-feature-settings: "liga" 0;
+}
+
+svg {
+  fill: currentColor;
+  display: block;
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--fg);
+  outline-offset: 3px;
 }
 
 a {
   color: inherit;
-  text-underline-offset: 3px;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 2px;
 }
 
-:focus-visible {
-  outline: 2px solid var(--work);
-  outline-offset: 2px;
+a:hover {
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: 0 0 0 3px var(--fg);
+  text-decoration-color: transparent;
+}
+
+.button {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  min-width: 88px;
+  min-height: 48px;
+  padding: 0 16px;
+  background: var(--code-fg);
+  color: var(--code-bg);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--pi);
+  transform: scale(0);
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.button::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+}
+
+.button:hover,
+.button.done {
+  color: var(--black);
+}
+
+.button:hover::before,
+.button.done::before {
+  transform: none;
+}
+
+.button:hover::after,
+.button.done::after {
+  background: var(--white);
+}
+
+.line {
+  display: flex;
+  align-items: stretch;
+  background: var(--code-bg);
+  color: var(--code-fg);
+}
+
+.line code {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+code span {
+  white-space: nowrap;
+}
+
+.top {
+  display: flex;
+  align-items: stretch;
+  height: 64px;
+  padding: 0 var(--in);
+  background: var(--bg);
+}
+
+.top a {
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.top a:hover,
+.top a[aria-current] {
+  box-shadow: none;
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.top a:focus-visible {
+  outline-offset: -3px;
+}
+
+.top .home {
+  gap: 10px;
+  margin: 0 auto 0 -18px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.top .home svg {
+  width: 24px;
+  height: 20px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  padding: 28px var(--in);
+  font-size: 15px;
+}
+
+.foot span {
+  flex: 1 1 20em;
+}
+
+.foot a {
+  padding: 6px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -17,11 +17,10 @@ npx wrangler@4.177.0 dev                # in apps/website, after a build: the si
 
 ## Landing page
 
-`src/landing`. The five scenes show the shop of the picture on the first screen: its agents, issues and branches. The
-model names in `Scenes.tsx` change with new models.
+`src/landing`. The scenes show the shop of the V on the first screen across the five coding agents.
 
-The pictures are WebP files in `src/landing/media`. `public/card.jpg` is the exception: programs that show a link to the
-site ask for it by its address, and not all of them read WebP.
+The pictures are WebP files in `src/landing/media`, mapped in `src/landing/media.ts`. `public/card.jpg` is the
+exception: programs that show a link to the site ask for it by its address, and not all of them read WebP.
 
 ## Cloudflare
 
