@@ -9,7 +9,7 @@ import {
   harnessProblem,
   harnessView,
 } from "../src/harness-list.ts"
-import { MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "../src/vibest-model.ts"
+import { LAYOUT_TOO_OLD, NOT_CONNECTED, REFUSED, type WatchedState } from "../src/vibest-model.ts"
 import { emptyState } from "../src/watch-state.ts"
 
 const info = (id: string, status: HarnessInfo["status"]): HarnessInfo => ({
@@ -72,7 +72,7 @@ describe("harness lists", () => {
     expect(view(connected, LOCAL)).toEqual({ harnesses: [], loading: true, failed: false })
     expect(view(connected, MINI).loading).toBe(true)
     expect(view({ ...connected, note: NOT_CONNECTED }, LOCAL).failed).toBe(true)
-    expect(view({ ...connected, note: MODS_OUTDATED }, LOCAL).failed).toBe(true)
+    expect(view({ ...connected, note: LAYOUT_TOO_OLD }, LOCAL).failed).toBe(true)
     expect(view({ ...connected, note: REFUSED }, LOCAL).failed).toBe(true)
     expect(view(connected, DEVBOX).failed).toBe(true)
     expect(view(connected, "unknown").failed).toBe(true)

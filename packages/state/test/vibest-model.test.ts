@@ -6,27 +6,34 @@ import {
   downEnvironments,
   environmentDown,
   hiddenTerminalNote,
-  MODS_OUTDATED,
+  LAYOUT_TOO_OLD,
   NOT_CONNECTED,
   REFUSED,
   refusalNote,
   runningAgents,
   shownStatus,
+  VIBEST_TOO_OLD,
   withAway,
 } from "../src/vibest-model.ts"
 
 describe("watch notes", () => {
-  it("tells the person to update the mods when vibest refuses their protocol", () => {
-    expect(refusalNote("ProtocolRejected")).toBe("This layout doesn't match your Vibest")
+  it("says which of the two is too old when vibest refuses the layout's protocol", () => {
+    expect(refusalNote("ProtocolRejected", 76, 75)).toBe("This layout is too old")
+    expect(refusalNote("ProtocolRejected", 74, 75)).toBe("Vibest is too old")
+    expect(refusalNote("ProtocolRejected", 75, 75)).toBe("vibest refused the connection")
+    expect(refusalNote("ProtocolRejected", 0, 75)).toBe("vibest refused the connection")
+    expect(refusalNote("ProtocolRejected", 74, 75, 44)).toBe("vibest refused the connection")
   })
 
   it("says vibest refused the connection for any other refusal, never the daemon's own words", () => {
-    expect(refusalNote("Unauthorized")).toBe("vibest refused the connection")
-    expect(refusalNote("")).toBe("vibest refused the connection")
+    expect(refusalNote("Unauthorized", 0, 75)).toBe("vibest refused the connection")
+    expect(refusalNote("", 0, 75)).toBe("vibest refused the connection")
   })
 
   it("counts every failed connection as not watching, and waiting or live as watching", () => {
-    expect([NOT_CONNECTED, MODS_OUTDATED, REFUSED].map(cannotWatch)).toEqual([true, true, true])
+    const failed = [NOT_CONNECTED, LAYOUT_TOO_OLD, VIBEST_TOO_OLD, REFUSED]
+
+    expect(failed.map(cannotWatch)).toEqual([true, true, true, true])
     expect(["", "Connecting…", "Reconnecting to vibest…"].map(cannotWatch)).toEqual([false, false, false])
   })
 })

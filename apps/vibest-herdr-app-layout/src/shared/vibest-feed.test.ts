@@ -1,8 +1,9 @@
 import type { Socket } from "net"
 
 import type { Attention } from "@vibest/schema/attention"
+import { PROTOCOL } from "@vibest/schema/version"
 import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { environmentPlace, MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
+import { environmentPlace, LAYOUT_TOO_OLD, NOT_CONNECTED, REFUSED, VIBEST_TOO_OLD } from "@vibest/state/vibest-model"
 import { type Item, RECONNECTING, type Rows, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
@@ -62,33 +63,42 @@ it("reads vibestd's address again after the connection drops and reconnects to i
   expect(connected).toEqual([1000, 2000])
 })
 
-it("shares the version of the vibestd that refuses the layout's protocol", async () => {
-  const stored = new Map<string, string>()
-  const refusal = 'HTTP/1.0 409 Conflict\r\n\r\n{"_tag":"ProtocolRejected","version":"1.2.3"}'
-  const frames = [new TextEncoder().encode(refusal)]
+it.each([
+  { protocol: PROTOCOL + 1, generation: undefined, note: LAYOUT_TOO_OLD },
+  { protocol: PROTOCOL - 1, generation: undefined, note: VIBEST_TOO_OLD },
+  { protocol: PROTOCOL - 1, generation: 44, note: REFUSED },
+])(
+  "shares the version of the vibestd that refuses the layout, and says $note",
+  async ({ protocol, generation, note }) => {
+    const stored = new Map<string, string>()
+    const extra = generation === undefined ? "" : `,"generation":${generation}`
+    const refusal = `{"_tag":"ProtocolRejected","protocol":${protocol}${extra},"version":"1.2.3"}`
 
-  const host: FeedHost = {
-    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
-    connect: async () => ({
-      write: async () => undefined,
-      read: async () => frames.shift() ?? null,
-      close: () => undefined,
-    }),
-    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
-    read: (key) => stored.get(key) ?? "",
-    write: (key, value) => void stored.set(key, value),
-    rows: async () => NO_ROWS,
-    lists: async () => NO_LISTS,
-  }
+    const frames = [new TextEncoder().encode(`HTTP/1.0 409 Conflict\r\n\r\n${refusal}`)]
 
-  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
-  const feed = new VibestFeed(host)
+    const host: FeedHost = {
+      server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+      connect: async () => ({
+        write: async () => undefined,
+        read: async () => frames.shift() ?? null,
+        close: () => undefined,
+      }),
+      inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+      read: (key) => stored.get(key) ?? "",
+      write: (key, value) => void stored.set(key, value),
+      rows: async () => NO_ROWS,
+      lists: async () => NO_LISTS,
+    }
 
-  feed.start(cx as never)
-  await expect.poll(() => feed.state.note).toBe(MODS_OUTDATED)
-  feed.stop()
-  expect(VIEW.vibestdVersion.parse(host.read(VIEW.vibestdVersion.key))).toBe("1.2.3")
-})
+    const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+    const feed = new VibestFeed(host)
+
+    feed.start(cx as never)
+    await expect.poll(() => feed.state.note).toBe(note)
+    feed.stop()
+    expect(VIEW.vibestdVersion.parse(host.read(VIEW.vibestdVersion.key))).toBe("1.2.3")
+  },
+)
 
 const SESSION = (title: string) => sessionOf({ title, sessionId: "s1", address: "t1" }).session
 
