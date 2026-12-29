@@ -94,7 +94,6 @@ export function SettingsSheet({
   open: boolean
   onClose: () => void
 }) {
-  const theme = useTheme()
   const { settings, fill } = chat
   const name = harnessName(harness)
   const note = noteOf(chat, name)
@@ -112,11 +111,7 @@ export function SettingsSheet({
           />
         </Section>
       )}
-      {note === null ? null : (
-        <Txt color={theme.mutedForeground} kind="footnote">
-          {note}
-        </Txt>
-      )}
+      {note === null ? null : <Txt kind="small">{note}</Txt>}
     </Sheet>
   )
 }

@@ -127,6 +127,14 @@ typography:
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
   lg_semibold: { fontFamily: Geist, fontSize: 18px, fontWeight: 600, lineHeight: 24px } # differs: it shares a row with buttons
   xl_semibold: { fontFamily: Geist, fontSize: 20px, fontWeight: 600, lineHeight: 28px } # follows
+phone: # ours
+  title: { fontSize: 20px, fontWeight: 600, lineHeight: 25px }
+  text: { fontSize: 17px, fontWeight: 400, lineHeight: 22px }
+  label: { fontSize: 17px, fontWeight: 500, lineHeight: 22px }
+  prose: { fontSize: 17px, fontWeight: 400, lineHeight: 24px }
+  code: { fontSize: 15px, fontWeight: 400, lineHeight: 20px }
+  small: { fontSize: 15px, fontWeight: 400, lineHeight: 20px }
+  group: { fontSize: 15px, fontWeight: 500, lineHeight: 20px }
 rounded:
   xs: 4px # follows checkbox.rounded
   sm: 6px # follows
@@ -287,7 +295,8 @@ The one place for the look of Vibest. Every value stands once, above. The deskto
 page and the phone app are to follow.
 
 - To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
-  desktop client (`tokens.rs`, `palette.rs`) and Vibest's two theme files. Never change those by hand: a test compares them.
+  desktop client (`tokens.rs`, `palette.rs`), Vibest's two theme files, and the text sizes of the phone app
+  (`type-sizes.ts`). Never change those by hand: a test compares them.
 - The remark after a value says where it stands with [coss ui](https://coss.com/ui): `follows` has coss ui's value, `differs`
   has its own for the reason given, `ours` has no counterpart. The counterpart has the same name, or the one the remark names.
   Follow, unless there is a reason.
@@ -352,6 +361,22 @@ Two weights in a line at most.
   after it begins on one line.
 - Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
   the text and as bold as a heading.
+
+### On the phone
+
+The phone app has three sizes of its own, `phone` above, in the system's font. They are larger because a phone is read at arm's
+length, where 14 is small: iOS sets text at 17, and 20 and 15 stand to it as 16 and 12 stand to 14.
+
+| Size | Says                                                                              | Styles                                                                                                  |
+| ---- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 20   | what the whole page or dialog is                                                  | `title`; also the first heading of Markdown                                                             |
+| 17   | a name, the words of a button, an answer, a sentence that is read for itself      | `text`; `label` for a button, the title of a card and the text of a question; `prose` for several lines |
+| 15   | what explains the name beside or above it, or states a fact about it, in the grey | `small`; `group` for the heading of a group and a badge                                                 |
+
+- `code` is 15 too, also inside a sentence: at 17 too little of a line would stand on a phone.
+- All follow the text size the reader has set in the phone. Where there is no room a view limits how far, but never stops it.
+- What the system draws keeps the system's sizes: the bar with the title of a page, the bar of tabs, the switch on iOS. In that
+  bar the name of an agent is `label`.
 
 ## Layout
 

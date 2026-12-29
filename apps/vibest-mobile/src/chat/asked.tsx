@@ -83,7 +83,7 @@ function Facts({ facts }: { facts: readonly string[] }) {
   return facts.map((fact) => (
     <View key={fact} style={styles.fact}>
       <Icon color={theme.warning} name={ICONS.error} size={15} />
-      <Txt kind="footnote" style={styles.factText}>
+      <Txt kind="small" style={styles.factText}>
         {fact}
       </Txt>
     </View>
@@ -261,14 +261,8 @@ function Choice({
     >
       <Icon color={picked ? theme.foreground : theme.faint} name={icon} size={20} />
       <View style={styles.choiceText}>
-        <Txt kind="subhead" style={styles.strong}>
-          {label}
-        </Txt>
-        {description === undefined ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote">
-            {description}
-          </Txt>
-        )}
+        <Txt>{label}</Txt>
+        {description === undefined ? null : <Txt kind="small">{description}</Txt>}
       </View>
     </Pressable>
   )
@@ -330,7 +324,7 @@ function Questions({ form, detail, open, busy, onToggle, onAnswer }: PartProps &
         open={open}
         title={header ?? "A question for you"}
       >
-        <Txt kind="headline">{words}</Txt>
+        <Txt kind="label">{words}</Txt>
         <Facts facts={form.facts} />
       </DockCard>
       {open && question.ownWords ? (
@@ -365,7 +359,6 @@ export function AskedCard({ ask, ...props }: AskedCardProps): ReactNode {
 }
 
 const styles = StyleSheet.create({
-  strong: { fontWeight: "600" },
   pressed: { opacity: 0.55 },
   plan: { paddingHorizontal: space.lg },
   side: { flexDirection: "row", gap: space.sm },

@@ -8,7 +8,7 @@ import { Linking, Platform, StyleSheet, View } from "react-native"
 import type { ComputerStore } from "./credentials.ts"
 import { ICONS } from "./icon.tsx"
 import { radius, space, useTheme } from "./theme.ts"
-import { Button, Callout, Coded, Field, Muted, Screen, Section, Txt } from "./ui.tsx"
+import { Button, Callout, Coded, Field, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
 
@@ -69,7 +69,7 @@ export function Connect({
     return (
       <Screen>
         <Head text="This link signs this phone in to the computer. It can then read and steer your agents there." />
-        <Txt kind="headline">{`Connect to ${asked.host}?`}</Txt>
+        <Txt kind="label">{`Connect to ${asked.host}?`}</Txt>
         <View style={styles.actions}>
           <Button onPress={() => connect(link)} testID="connect-go">
             Connect
@@ -101,7 +101,7 @@ export function Connect({
             : "Run `vibest device add` on the computer, then scan the code it shows."
         }
       />
-      {store.demoOnly ? null : <Muted>Says unknown command? Update Vibest on that computer first.</Muted>}
+      {store.demoOnly ? null : <Txt kind="small">Says unknown command? Update Vibest on that computer first.</Txt>}
       {problem === "" ? null : (
         <Callout
           action={
@@ -149,7 +149,7 @@ export function Connect({
 function Head({ text }: { text: string }) {
   return (
     <View style={styles.head}>
-      <Txt accessibilityRole="header" kind="largeTitle">
+      <Txt accessibilityRole="header" kind="title">
         Connect
       </Txt>
       <Txt color={useTheme().mutedForeground}>

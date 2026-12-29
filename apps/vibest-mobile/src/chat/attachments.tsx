@@ -32,7 +32,7 @@ export function AttachmentStrip({ files, onRemove }: { files: readonly Attachmen
           ) : (
             <View style={[styles.file, { backgroundColor: theme.fill }]}>
               <Icon color={theme.mutedForeground} name={ICONS.file} size={18} />
-              <Txt kind="caption" numberOfLines={2} style={styles.name}>
+              <Txt kind="small" numberOfLines={2} style={styles.name}>
                 {file.name}
               </Txt>
             </View>
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   attachments: { gap: space.sm, paddingHorizontal: space.md, paddingTop: space.md },
   attachment: { width: 72, height: 72 },
   thumb: { width: 72, height: 72, borderRadius: 14 },
-  file: { flex: 1, padding: space.sm, borderRadius: 14, borderCurve: "continuous", justifyContent: "space-between" },
+  file: { flex: 1, padding: 6, borderRadius: 14, borderCurve: "continuous", justifyContent: "space-between" },
   name: { flexShrink: 1 },
   remove: {
     position: "absolute",

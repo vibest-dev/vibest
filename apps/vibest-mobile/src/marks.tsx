@@ -207,7 +207,7 @@ export function StatusPill({ tone, children }: { tone: ToneName; children: strin
 
   return (
     <View style={[styles.pill, { backgroundColor: fill }]}>
-      <Text maxFontSizeMultiplier={1.6} numberOfLines={1} style={[type.caption, styles.pillText, { color: text }]}>
+      <Text maxFontSizeMultiplier={1.6} numberOfLines={1} style={[type.group, { color: text }]}>
         {children}
       </Text>
     </View>
@@ -237,5 +237,4 @@ const styles = StyleSheet.create({
   },
   mark: { fontWeight: "700", letterSpacing: -0.2 },
   pill: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, flexShrink: 0 },
-  pillText: { fontWeight: "600" },
 })

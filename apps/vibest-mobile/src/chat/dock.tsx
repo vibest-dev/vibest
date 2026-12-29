@@ -25,7 +25,7 @@ function Says({ children }: { children: string }) {
       style={[styles.says, { backgroundColor: theme.raised }]}
     >
       <Icon color={theme.mutedForeground} name={ICONS.details} size={15} />
-      <Txt color={theme.mutedForeground} kind="footnote" style={styles.words}>
+      <Txt color={theme.mutedForeground} style={styles.words}>
         {children}
       </Txt>
     </View>
@@ -117,9 +117,7 @@ export function Dock({
       {open ? null : <Waiting disabled={!connected} messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} />}
       {conversation.asksUnread && agent.status === "blocked" ? (
         <View style={[styles.says, { backgroundColor: theme.raised }]}>
-          <Txt kind="subhead" style={styles.words}>
-            Couldn't load the agent's question
-          </Txt>
+          <Txt style={styles.words}>Couldn't load the agent's question</Txt>
           <Button disabled={!connected} kind="secondary" onPress={conversation.readAsks} small>
             Try again
           </Button>

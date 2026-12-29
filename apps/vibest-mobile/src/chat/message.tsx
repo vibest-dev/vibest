@@ -1,7 +1,7 @@
 import { noticeLine, type Said } from "@vibest/app-api/turns"
 import { oneLine } from "@vibest/state/attention"
 import { useState } from "react"
-import { Pressable, StyleSheet, Text, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { IOS } from "../platform.ts"
@@ -47,7 +47,7 @@ export function ShowAll({ open, onPress }: { open: boolean; onPress: () => void 
       }}
       style={styles.all}
     >
-      <Txt color={theme.info} kind="subhead" style={styles.strong}>
+      <Txt color={theme.info} kind="label">
         {open ? "Show less" : "Show all"}
       </Txt>
     </Pressable>
@@ -67,7 +67,7 @@ function OwnMessage({ said }: { said: Said }) {
         accessibilityLabel={`You: ${said.text}${said.taken ? "" : ", on its way"}`}
         style={[styles.bubble, { backgroundColor: theme.tintFill, opacity: said.taken ? 1 : 0.6 }]}
       >
-        <Txt numberOfLines={long && !open ? OWN_LINES : undefined} selectable>
+        <Txt kind="prose" numberOfLines={long && !open ? OWN_LINES : undefined} selectable>
           {said.text}
         </Txt>
         {long ? <ShowAll onPress={() => setOpen(!open)} open={open} /> : null}
@@ -93,15 +93,11 @@ function AgentMessage({ said, from }: { said: Said; from: Extract<Said["from"], 
         style={({ pressed }) => [styles.sender, pressed && IOS ? styles.pressed : null]}
       >
         <Icon color={theme.mutedForeground} name={ICONS.agents} size={17} />
-        <Txt kind="subhead" numberOfLines={1} style={[styles.strong, styles.title]}>
+        <Txt kind="label" numberOfLines={1} style={styles.title}>
           {from.title}
-          <Text style={[styles.plain, { color: theme.mutedForeground }]}> to this agent</Text>
+          <Txt kind="small"> to this agent</Txt>
         </Txt>
-        {said.sentAt === null ? null : (
-          <Txt color={theme.faint} kind="footnote">
-            {timeOf(said.sentAt)}
-          </Txt>
-        )}
+        {said.sentAt === null ? null : <Txt kind="small">{timeOf(said.sentAt)}</Txt>}
         <Icon color={theme.faint} name={ICONS.chevron} size={13} />
       </Pressable>
       <Markdown text={long && !open ? beginning(said.text, OTHER_LINES) : said.text} />
@@ -140,8 +136,6 @@ export function Message({ said }: { said: Said }) {
 }
 
 const styles = StyleSheet.create({
-  strong: { fontWeight: "600" },
-  plain: { fontWeight: "400" },
   pressed: { opacity: 0.55 },
   all: { alignSelf: "flex-start", paddingTop: 6 },
   own: { alignItems: "flex-end", paddingTop: space.lg, paddingBottom: space.sm },

@@ -88,9 +88,7 @@ export function SettingsScreen() {
       </Section>
       <View style={styles.foot}>
         <Logo size={40} />
-        <Txt color={theme.mutedForeground} kind="footnote">
-          Vibest
-        </Txt>
+        <Txt kind="small">Vibest</Txt>
       </View>
     </Screen>
   )

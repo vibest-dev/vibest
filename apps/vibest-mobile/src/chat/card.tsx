@@ -88,11 +88,11 @@ export function DockCard({
         style={({ pressed }) => [styles.head, pressed && IOS ? styles.pressed : null]}
       >
         <Icon color={text} name={icon} size={20} />
-        <Txt kind="subhead" maxFontSizeMultiplier={2} numberOfLines={open && !typing ? 3 : 1} style={styles.title}>
+        <Txt kind="label" maxFontSizeMultiplier={2} numberOfLines={open && !typing ? 3 : 1} style={styles.title}>
           {title}
         </Txt>
         {detail === undefined ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote" maxFontSizeMultiplier={1.6} style={styles.detail}>
+          <Txt kind="small" maxFontSizeMultiplier={1.6} style={styles.detail}>
             {detail}
           </Txt>
         )}
@@ -127,12 +127,7 @@ export function DockCard({
             {large ? choices : null}
           </ScrollView>
           {moved || hidden === null ? null : (
-            <Txt
-              color={theme.mutedForeground}
-              kind="footnote"
-              maxFontSizeMultiplier={2}
-              style={[styles.below, large ? styles.last : null]}
-            >
+            <Txt kind="small" maxFontSizeMultiplier={2} style={[styles.below, large ? styles.last : null]}>
               {hidden}
             </Txt>
           )}
@@ -146,7 +141,7 @@ export function DockCard({
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 48, paddingHorizontal: space.lg },
   pressed: { opacity: 0.55 },
-  title: { flex: 1, fontWeight: "600", paddingVertical: space.sm },
+  title: { flex: 1, paddingVertical: space.sm },
   detail: { fontVariant: ["tabular-nums"] },
   turned: { transform: [{ rotate: "180deg" }] },
   body: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md },

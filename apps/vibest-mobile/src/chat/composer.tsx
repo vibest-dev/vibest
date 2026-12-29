@@ -38,10 +38,8 @@ function Commands({ chat }: { chat: AgentChat }) {
           }}
           style={({ pressed }) => [styles.command, pressed && IOS ? { backgroundColor: theme.pressed } : null]}
         >
-          <Txt kind="subhead" style={styles.strong}>
-            /{name}
-          </Txt>
-          <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1} style={styles.about}>
+          <Txt>/{name}</Txt>
+          <Txt kind="small" numberOfLines={1} style={styles.about}>
             {description}
           </Txt>
         </Pressable>
@@ -108,7 +106,7 @@ export function Composer({
                   style={({ pressed }) => [styles.setting, { opacity: pressed || chat.changing ? 0.55 : 1 }]}
                   testID="settings"
                 >
-                  <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={1} style={styles.chosen}>
+                  <Txt color={theme.mutedForeground} numberOfLines={1} style={styles.chosen}>
                     {chosen}
                   </Txt>
                   <Icon color={theme.faint} name={ICONS.dropdown} size={12} />
@@ -133,7 +131,6 @@ export function Composer({
 }
 
 const styles = StyleSheet.create({
-  strong: { fontWeight: "600" },
   command: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 44, paddingHorizontal: space.lg },
   about: { flex: 1 },
   settings: { flex: 1, flexDirection: "row" },

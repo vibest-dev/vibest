@@ -43,7 +43,7 @@ function FileChip({ file: { name, place } }: { file: Attached }) {
       style={({ pressed }) => [styles.file, { backgroundColor: pressed && IOS ? theme.pressed : theme.fill }]}
     >
       {open.isPending ? <Spinner /> : <Icon color={theme.mutedForeground} name={ICONS.file} size={18} />}
-      <Txt kind="subhead" numberOfLines={1} style={styles.name}>
+      <Txt numberOfLines={1} style={styles.name}>
         {name}
       </Txt>
     </Pressable>

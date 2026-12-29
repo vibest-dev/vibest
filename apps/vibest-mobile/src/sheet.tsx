@@ -47,7 +47,7 @@ export function Sheet({
 
   const head = (
     <View style={styles.head}>
-      <Txt accessibilityRole="header" kind="headline" style={styles.title}>
+      <Txt accessibilityRole="header" kind="title" style={styles.title}>
         {title}
       </Txt>
       <IconButton label="Close" name={ICONS.close} onPress={onClose} />

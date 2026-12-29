@@ -41,7 +41,7 @@ function Words({ icon, children, trailing }: Pick<StepLine, "icon" | "children" 
   return (
     <>
       <Icon color={theme.mutedForeground} name={icon} size={16} />
-      <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={1} style={styles.words}>
+      <Txt color={theme.mutedForeground} numberOfLines={1} style={styles.words}>
         {children}
       </Txt>
       {trailing}
@@ -111,13 +111,13 @@ export function DiffLines({ lines }: { lines: readonly DiffLine[] }) {
 
         return (
           <View key={n} style={[styles.diffLine, { backgroundColor: back }]}>
-            <Txt color={theme.faint} kind="mono" style={styles.number}>
+            <Txt color={theme.faint} kind="code" style={styles.number}>
               {String(line.number ?? "").padStart(digits)}
             </Txt>
-            <Txt color={color} kind="mono">
+            <Txt color={color} kind="code">
               {sign}
             </Txt>
-            <Txt color={line.kind === "gap" ? theme.faint : theme.foreground} kind="mono" selectable>
+            <Txt color={line.kind === "gap" ? theme.faint : theme.foreground} kind="code" selectable>
               {textOf(line)}
             </Txt>
           </View>
@@ -143,7 +143,7 @@ export function LineCounts({ added, removed }: { added: number; removed: number 
   const theme = useTheme()
 
   return (
-    <Txt kind="footnote" style={styles.numbers}>
+    <Txt kind="small" style={styles.numbers}>
       <Text style={{ color: theme.added.text }}>+{added}</Text>{" "}
       <Text style={{ color: theme.removed.text }}>−{removed}</Text>
     </Txt>
@@ -159,20 +159,12 @@ function StepEnd({ step }: { step: Step }) {
     <>
       {step.added + step.removed === 0 ? null : <LineCounts added={step.added} removed={step.removed} />}
       {step.state === "failed" ? (
-        <Txt color={theme.destructive} kind="footnote" style={styles.numbers}>
+        <Txt color={theme.destructive} kind="small" style={styles.numbers}>
           {failureOf(step)}
         </Txt>
       ) : null}
-      {step.state === "stopped" ? (
-        <Txt color={theme.mutedForeground} kind="footnote">
-          stopped
-        </Txt>
-      ) : null}
-      {took === null ? null : (
-        <Took color={theme.faint} kind="footnote">
-          {took}
-        </Took>
-      )}
+      {step.state === "stopped" ? <Txt kind="small">stopped</Txt> : null}
+      {took === null ? null : <Took>{took}</Took>}
       {step.state === "running" ? <Spinner /> : null}
     </>
   )
@@ -230,8 +222,8 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
     children: (
       <>
         {verb === "" ? null : `${verb} `}
-        <Text style={[{ color: theme.foreground }, code ? styles.code : null]}>{object}</Text>
-        {folder === "" ? null : <Text style={{ color: theme.faint }}>{`  ${folder}`}</Text>}
+        <Text style={[{ color: theme.foreground }, code ? inlineCode : null]}>{object}</Text>
+        {folder === "" ? null : <Txt kind="small">{`  ${folder}`}</Txt>}
       </>
     ),
   }
@@ -257,7 +249,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.55 },
   words: { flex: 1 },
   turned: { transform: [{ rotate: "180deg" }] },
-  code: { fontFamily: IOS ? "ui-monospace" : "monospace", fontSize: 13 },
   numbers: { fontVariant: ["tabular-nums"] },
   diff: { flexGrow: 1 },
   diffLine: { flexDirection: "row", gap: space.sm, paddingRight: space.md },

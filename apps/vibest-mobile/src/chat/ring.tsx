@@ -28,7 +28,7 @@ export function ContextRing({ fill: { percent }, onPress }: { fill: Fill; onPres
       style={styles.ring}
     >
       {percent < NEARLY ? null : (
-        <Txt color={color} kind="caption" maxFontSizeMultiplier={1.4} style={styles.number}>
+        <Txt color={color} kind="small" maxFontSizeMultiplier={1.4} style={styles.number}>
           {percent}%
         </Txt>
       )}

@@ -24,7 +24,7 @@ export function Segment({ options, value, onChange }: SegmentProps) {
             }}
             style={[styles.item, on ? { backgroundColor: theme.dark ? theme.tintFill : theme.raised } : null]}
           >
-            <Text style={[type.subhead, { color: on ? theme.foreground : theme.mutedForeground }]}>{option.label}</Text>
+            <Text style={[type.label, { color: on ? theme.foreground : theme.mutedForeground }]}>{option.label}</Text>
           </Pressable>
         )
       })}

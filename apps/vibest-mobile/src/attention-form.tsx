@@ -38,7 +38,7 @@ function Problem({ text }: { text: string | null }) {
   const theme = useTheme()
 
   return text === null || text === "" ? null : (
-    <Txt accessibilityRole="alert" color={theme.destructive} kind="footnote">
+    <Txt accessibilityRole="alert" color={theme.destructive} kind="small">
       {text}
     </Txt>
   )
@@ -47,11 +47,7 @@ function Problem({ text }: { text: string | null }) {
 function Labelled({ label, error, children }: { label: string; error: string | null; children: ReactNode }) {
   return (
     <View style={styles.labelled}>
-      {label === "" ? null : (
-        <Txt kind="subhead" style={styles.label}>
-          {label}
-        </Txt>
-      )}
+      {label === "" ? null : <Txt kind="label">{label}</Txt>}
       {children}
       <Problem text={error} />
     </View>
@@ -128,13 +124,7 @@ function Node({ node, host }: { node: Drawn; host: Host }) {
     case "divider":
       return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.separator }} />
     case "text":
-      return node.caption ? (
-        <Txt color={theme.mutedForeground} kind="footnote">
-          {node.text}
-        </Txt>
-      ) : (
-        <Markdown text={node.text} />
-      )
+      return node.caption ? <Txt kind="small">{node.text}</Txt> : <Markdown text={node.text} />
     case "field":
       return (
         <Labelled error={host.tried ? node.error : null} label={node.label}>
@@ -292,10 +282,10 @@ export function SessionAsks({ environmentId, sessionId }: { environmentId: strin
             testID="session-ask"
           >
             <Icon color={theme.tones["needs-you"].text} name={ICONS.attention} size={20} />
-            <Txt kind="subhead" numberOfLines={2} style={styles.askText}>
+            <Txt kind="label" numberOfLines={2} style={styles.fill}>
               {ask.summary}
             </Txt>
-            <Txt color={theme.tones["needs-you"].text} kind="subhead" style={styles.label}>
+            <Txt color={theme.tones["needs-you"].text} kind="label">
               Answer
             </Txt>
           </RowPress>
@@ -314,9 +304,7 @@ const styles = StyleSheet.create({
   cell: { flexGrow: 1, flexShrink: 1 },
   card: { borderRadius: radius.group, borderCurve: "continuous", padding: space.lg },
   labelled: { gap: space.sm },
-  label: { fontWeight: "600" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   asks: { gap: space.sm },
   ask: { borderRadius: IOS ? radius.group : radius.control, borderCurve: "continuous", overflow: "hidden" },
-  askText: { flex: 1, fontWeight: "600" },
 })
