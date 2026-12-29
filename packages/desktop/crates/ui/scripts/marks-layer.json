@@ -1,0 +1,119 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "marks-layer",
+  "events": [
+    {
+      "t": 0.3,
+      "type": "tap",
+      "key": "marks-page-action"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "marks-demo-mark-3"
+    },
+    {
+      "t": 0.9,
+      "type": "tap",
+      "key": "marks-tool-box"
+    },
+    {
+      "t": 1.1,
+      "type": "drag",
+      "x": 96,
+      "y": 490,
+      "dx": 150,
+      "dy": 55,
+      "dur": 0.3
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "marks-tool-arrow"
+    },
+    {
+      "t": 1.8,
+      "type": "drag",
+      "x": 270,
+      "y": 500,
+      "dx": 110,
+      "dy": 45,
+      "dur": 0.2
+    },
+    {
+      "t": 2.2,
+      "type": "tap",
+      "key": "marks-tool-pen"
+    },
+    {
+      "t": 2.4,
+      "type": "drag",
+      "x": 420,
+      "y": 505,
+      "dx": 90,
+      "dy": 35,
+      "dur": 0.2
+    },
+    {
+      "t": 2.8,
+      "type": "tap",
+      "key": "marks-tool-point"
+    },
+    {
+      "t": 3.0,
+      "type": "tap",
+      "x": 560,
+      "y": 520
+    },
+    {
+      "t": 3.3,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 3.6,
+      "type": "wheel",
+      "key": "marks-page-scroll",
+      "dx": 0,
+      "dy": -960
+    }
+  ],
+  "frames": {
+    "0.2": [
+      "any(.elements[]; .key == \"marks-demo-mark-1\")",
+      "any(.elements[]; .key == \"marks-demo-mark-2\")",
+      "any(.elements[]; .key == \"marks-demo-mark-3\")",
+      "any(.elements[]; .key == \"marks-demo-mark-4\")",
+      "all(.elements[]; .key != \"marks-demo-mark-5\")",
+      "any(.elements[]; .key == \"marks-demo-outline\")",
+      "any(.elements[]; .key == \"marks-comment-card\")",
+      "all(.elements[]; .key != \"marks-demo-capture\")"
+    ],
+    "0.8": [
+      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Page clicks: 1\")) and ((.text // \"\") | contains(\"Selected: 3\")))",
+      "any(.elements[]; (.text // \"\") == \"Comment #3 · Answered\")"
+    ],
+    "1.25": ["any(.elements[]; .key == \"marks-demo-draft\")"],
+    "1.55": [
+      "any(.elements[]; .key == \"marks-demo-mark-6\")",
+      "any(.elements[]; .key == \"marks-demo-shape-6\")",
+      "all(.elements[]; .key != \"marks-demo-draft\")",
+      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Tool: Box\")) and ((.text // \"\") | contains(\"Marks: 6\")))"
+    ],
+    "2.15": ["any(.elements[]; .key == \"marks-demo-mark-7\")", "any(.elements[]; .key == \"marks-demo-shape-7\")"],
+    "2.75": ["any(.elements[]; .key == \"marks-demo-mark-8\")", "any(.elements[]; .key == \"marks-demo-shape-8\")"],
+    "3.2": [
+      "any(.elements[]; .key == \"marks-demo-mark-9\")",
+      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Tool: Point\")) and ((.text // \"\") | contains(\"Marks: 9\")))"
+    ],
+    "3.5": [
+      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Tool: None\")))",
+      "all(.elements[]; .key != \"marks-demo-capture\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"marks-demo-mark-5\")",
+    "all(.elements[]; .key != \"marks-demo-mark-1\")",
+    "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Scroll: 0\") | not))"
+  ]
+}

@@ -233,7 +233,7 @@ pub(crate) fn instead_of(icon: &Icon) -> Option<&'static Icon> {
 }
 
 /// Rune's kit in the colours, sizes and times of the client.
-fn kit(p: &Palette) -> Kit {
+pub(crate) fn kit(p: &Palette) -> Kit {
     let seed = PaletteSeed {
         bg: p.background,
         fg: p.foreground,
