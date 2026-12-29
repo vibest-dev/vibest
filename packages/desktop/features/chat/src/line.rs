@@ -516,10 +516,11 @@ fn stop(pane: &RowId, k: &Kit) -> El {
 /// what it becomes.
 pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, is_live: bool, k: &Rc<Kit>) -> Markdown {
     let pane = pane.clone();
-    prose::markdown(app, &format!("chat-text-{key}"), words, k)
+    prose::chat_markdown(app, &format!("chat-text-{pane}-{key}"), words, is_live, k)
         .streaming(is_live)
         .reveal(if is_live { REVEAL } else { 0.0 })
         .stable_block_paths(true)
+        .on_link_key(pane.clone())
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
 }
 
