@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintFindingsOf } from "../findings.mjs"
 
 describe("error-tag", () => {
   it("reports a tagged or guided error of the contract whose tag ends in Error", () => {
@@ -12,11 +12,14 @@ export class D extends Schema.TaggedError<D>()("McpAuthRequired", {}) {}
 export class E extends GuidedError<E>()("InvalidRequestError", {}, 400, () => ({ action: "" })) {}
 `
 
-    expect(oxlintFindings(source, "packages/schema/src/a.ts")).toEqual([
-      "2 vibest(error-tag)",
-      "3 vibest(error-tag)",
-      "4 vibest(error-tag)",
-    ])
-    expect(oxlintFindings(source, "packages/core/src/a.ts")).toEqual([])
+    expect(
+      oxlintFindingsOf({
+        "packages/schema/src/a.ts": source,
+        "packages/core/src/a.ts": source,
+      }),
+    ).toEqual({
+      "packages/schema/src/a.ts": ["2 vibest(error-tag)", "3 vibest(error-tag)", "4 vibest(error-tag)"],
+      "packages/core/src/a.ts": [],
+    })
   })
 })
