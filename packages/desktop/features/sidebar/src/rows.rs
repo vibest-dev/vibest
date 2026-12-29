@@ -222,25 +222,34 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     let clicked = project.clone();
     let empty = !framed && alone.is_none() && hidden.is_empty();
     let active = store.group().is_some_and(|g| g.key == project);
-    let without_row = empty && store.sidebar_item().is_none();
-    let is_current = active && (alone.is_some() || without_row || (!framed && store.start().is_some()));
+    let used = store.sidebar_item();
+    let without_row = empty && used.is_none();
+    let is_current = match alone {
+        Some(item) => used.as_ref() == Some(item) || (active && used.is_none()),
+        None => active && (without_row || (!framed && store.start().is_some())),
+    };
     let ink = if is_current {
         sidebar_selected_ink(k)
     } else {
         p.foreground
     };
-    let source = if let Some(item @ Item::Row(row)) = alone {
+    let source = if let Some(item) = alone {
+        let (_, tab) = store.item_entry(item)?;
+        let row = &tab.row;
         if let Some(field) = (rows.field)(app, row, k) {
             return Some(line.child(field));
         }
-        let chosen = row.clone();
+        let chosen = item.clone();
         let rename = (project.clone(), row.clone());
-        let label = store.item_entry(item)?.1.label();
+        let label = tab.label();
         line = line
             .child(name(&group.label, &p).color(ink).grow(1.))
             .label(format!("{} · {label}", group.label))
             .children(status_word(store.item_status(item), &p))
-            .on_press(move |app: &mut App| app[&STORE].select_tab(&clicked, &chosen))
+            .on_press(move |app: &mut App| match &chosen {
+                Item::Row(row) => app[&STORE].select_tab(&clicked, row),
+                Item::Split { .. } => app[&STORE].show_item(chosen.clone()),
+            })
             .on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &rename.0, &rename.1, tx));
         Moved::Item(item.clone())
     } else if empty {

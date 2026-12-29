@@ -7,7 +7,7 @@ use vibest_state::model::{AgentStatus, loudest};
 use vibest_state::pins::Pins;
 use vibest_state::splits::{Item, Split};
 
-/// A line that stands for an item of its own. A project with one session is that session's line.
+/// A line that stands for an item of its own. A project with one entry is that entry's line.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
     Project(ProjectKey, Item),
@@ -167,11 +167,24 @@ impl Store {
         }))
     }
 
+    /// The sole local item of a project when every sidebar row of it stands in that one entry.
+    pub fn sole_item(&self, project: &ProjectKey) -> Option<Item> {
+        self.sole_in(&self.group_rows(project))
+    }
+
+    fn sole_in(&self, rows: &[&vibest_state::project_tabs::TabEntry]) -> Option<Item> {
+        let first = rows.first()?;
+        let item = self.item_of(&first.row);
+        let all_in_one = rows.iter().all(|tab| self.item_of(&tab.row) == item);
+        (all_in_one && self.item_projects(&item).len() == 1).then_some(item)
+    }
+
     /// The full order, independent of disclosure and scrolling. An item stands only at its anchor.
     pub fn sidebar_rows(&self) -> SidebarRows {
         let mut pinned = vec![];
         let sections = self.groups.iter().map(|group| {
             let rows = self.group_rows(&group.key);
+            let sole = self.sole_in(&rows);
             let mut section = Section {
                 project: group.key.clone(),
                 mixed: vec![],
@@ -183,7 +196,7 @@ impl Store {
                     continue;
                 }
                 let row = match self.item_of(&tab.row) {
-                    item @ Item::Row(_) if rows.len() == 1 => Row::Project(group.key.clone(), item),
+                    item if sole.as_ref() == Some(&item) => Row::Project(group.key.clone(), item),
                     item @ Item::Split { .. } if self.item_projects(&item).len() > 1 => Row::Mixed(item),
                     item => Row::Item(item),
                 };
@@ -216,7 +229,7 @@ impl Store {
             Item::Split { .. } => item.clone(),
         };
         let project = self.item_entry(&item)?.0;
-        let is_alone = matches!(item, Item::Row(_)) && self.group_rows(project).len() == 1;
+        let is_alone = self.sole_item(project).as_ref() == Some(&item);
         let is_shown = self.is_pinned(&item)
             || self.expanded(project)
             || self.sidebar_item().as_ref() == Some(&item)
@@ -245,7 +258,10 @@ impl Store {
     pub(super) fn forget_folds(&mut self) {
         let mut projects = std::mem::take(&mut self.sidebar.projects);
         for home in &mut projects {
-            home.open = home.open || self.group_rows(&home.project).len() < 2;
+            if !home.open {
+                let rows = self.group_rows(&home.project);
+                home.open = rows.is_empty() || self.sole_in(&rows).is_some();
+            }
         }
         self.sidebar.projects = projects;
     }

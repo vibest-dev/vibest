@@ -271,10 +271,8 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             app[&STORE].open_start(project, None);
         }));
     let mut ends = vec![];
-    if let ([tab], Some(rows)) = (store.group_rows(&open.project).as_slice(), app[&SIDEBAR].rows)
-        && store.split_of(&tab.row).is_none()
-    {
-        let (does, last) = (rows.menu)(app, &open.project, &Item::Row(tab.key()), cx.window_size());
+    if let (Some(sole), Some(rows)) = (store.sole_item(&open.project), app[&SIDEBAR].rows) {
+        let (does, last) = (rows.menu)(app, &open.project, &sole, cx.window_size());
         menu = of_row(menu.separator(), does);
         ends = last;
     } else if let Some(used) = store.focused_row()
@@ -434,12 +432,16 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let body = col()
                 .key("split-preview")
                 .w_full()
-                .max_h(room)
+                .shrink()
+                .min_h(0.)
                 .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
                 .children(owner.map(|owner| owner.px(SIDEBAR_MENU_BUTTON_PADDING).py(INLINE_GAP_TIGHT)))
                 .child(rows::panes(store, item, &k));
-            (CARD_WIDTH, body, None)
+            match pointed {
+                Row::Project(..) => (CARD_WIDTH, body, starts(app, project, &k)),
+                _ => (CARD_WIDTH, body, None),
+            }
         }
     } else if let Some(section) = heading {
         let Some(group) = store.group_of(&section.project) else {

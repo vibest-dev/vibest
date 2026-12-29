@@ -52,9 +52,9 @@ pub fn register(app: &mut Builder) {
 
 fn rename(store: &Store, project: &ProjectKey, key: &RowId) -> MenuEntry {
     // The menu of a project with one row is about both.
-    let label = match (store.group_rows(project).len(), key.address()) {
-        (1, None) => "Rename session…",
-        (1, Some(_)) => "Rename terminal…",
+    let label = match (store.sole_item(project).is_some(), key.address()) {
+        (true, None) => "Rename session…",
+        (true, Some(_)) => "Rename terminal…",
         _ => "Rename…",
     };
     let (project, key) = (project.clone(), key.clone());
