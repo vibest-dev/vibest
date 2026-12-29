@@ -767,7 +767,7 @@ describe("phone app", () => {
     expect(screen.getByText("The session was archived")).toBeTruthy()
   })
 
-  it("says Search by name on Agents and hides Projects search when there is only one project", async () => {
+  it("hides Agents and Projects search when there is only one item", async () => {
     const app = open()
     const home = app.show(<HomeScreen />)
 
@@ -780,6 +780,13 @@ describe("phone app", () => {
     await button("vibest")
     expect(search.placeholder).toBe("Search projects")
     many.unmount()
+    cleanup()
+
+    const oneAgent = open({}, DEMO_LAPTOP).show(<HomeScreen />)
+
+    await screen.findByText("Sync conflicts")
+    expect(search.placeholder).toBeUndefined()
+    oneAgent.unmount()
     cleanup()
 
     open({}, DEMO_LAPTOP).show(<ProjectsScreen />)

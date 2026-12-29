@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { newQueryClient } from "@vibest/app-api/context"
+import { DEMO_COMPUTERS } from "@vibest/app-api/demo"
 import type { Computer } from "@vibest/app-api/pairing"
 import { useOpenAttention, useResolve } from "@vibest/app-api/project-data"
 import { attentionKey } from "@vibest/app-api/queries"
@@ -15,9 +16,11 @@ import { Connection } from "../src/connection.tsx"
 import { type ComputerStore, deviceStore } from "../src/credentials.ts"
 import { readLastSeen, writeLastSeen } from "../src/last-seen.ts"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
+import { SettingsScreen } from "../src/screens/settings.tsx"
 import { readStored } from "../src/storage"
 import { ThemeProvider } from "../src/theme.ts"
 import { SCANNED } from "./camera.tsx"
+import { pushed } from "./expo-router.tsx"
 import { COMPUTER_THERE } from "./iroh.ts"
 
 const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/"] } as const
@@ -45,7 +48,11 @@ const memoryStore = (demoOnly = false) => {
     read: async () => [...saved],
     add: async (computer) => void saved.push(computer),
     signedOut: async () => undefined,
-    remove: async () => void saved.pop(),
+    remove: async (id) => {
+      const at = saved.findIndex((each) => each.id === id)
+
+      if (at !== -1) saved.splice(at, 1)
+    },
   }
 
   return { saved, store }
@@ -220,6 +227,42 @@ describe("the computers of this phone", () => {
 
     expect(Object.keys(readLastSeen(later))).toEqual([STUDIO.id])
     expect(later.getQueryData(attentionKey(STUDIO.id))).toEqual([])
+  })
+
+  it("returns to Connect when leaving the demo with no paired environment, and stays on Settings when one is paired", async () => {
+    const user = userEvent.setup()
+    const { saved, store } = memoryStore()
+
+    saved.push(DEMO_COMPUTERS[0]!)
+    pushed.length = 0
+    render(
+      <ThemeProvider>
+        <Connection store={store}>
+          <SettingsScreen />
+        </Connection>
+      </ThemeProvider>,
+    )
+
+    await user.click(await screen.findByRole("button", { name: "Leave the demo" }))
+    await vi.waitFor(() => expect(pushed).toEqual(["/connect"]))
+    expect(saved).toEqual([])
+    cleanup()
+
+    answering("")
+    saved.push(MINI, DEMO_COMPUTERS[0]!)
+    pushed.length = 0
+    render(
+      <ThemeProvider>
+        <Connection store={store}>
+          <SettingsScreen />
+        </Connection>
+      </ThemeProvider>,
+    )
+
+    await user.click(await screen.findByRole("button", { name: "Leave the demo" }))
+    await screen.findByText("Show the demo")
+    expect(pushed).toEqual([])
+    expect(saved).toEqual([MINI])
   })
 })
 
