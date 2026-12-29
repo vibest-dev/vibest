@@ -23,7 +23,10 @@ runs:
           echo "::warning::apt-get failed on the default mirror; retrying with archive.ubuntu.com"
           sudo dpkg --configure -a || true
           shopt -s nullglob
-          sources=(/etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources)
+          sources=()
+          for f in /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$f" ] && sources+=("$f")
+          done
           if [ "${#sources[@]}" -gt 0 ]; then
             sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' "${sources[@]}"
           fi
