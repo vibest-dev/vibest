@@ -289,6 +289,8 @@ export class DocViewer {
     selection: TextViewSelection | null,
     cx: Context,
   ): void {
+    console.error("WALK_MD_SEL", JSON.stringify(selection))
+
     if (!this.reviews || selection === null || !selection.range || selection.text.trim() === "") return
 
     const { range } = selection
