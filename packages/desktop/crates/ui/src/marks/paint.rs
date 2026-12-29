@@ -25,14 +25,12 @@
 //! OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //! SOFTWARE.
 
-use std::sync::Arc;
-
-use rune::{Color, Cursor, El, LineCap, Shape, Tx, el, icon, text};
+use rune::{Color, Cursor, El, LineCap, Shape, Transition, Tx, el, icon, text};
 use rune_kit::{Kit, Loader};
 use vibest_kernel::App;
 
 use super::stroke::{build_outline, outline_bounds};
-use super::{Mark, MarkShape, MarkState, Placement, badge_rect, normalize_rect};
+use super::{Mark, MarkShape, MarkState, Placement, PressFn, badge_rect, normalize_rect};
 use crate::icons;
 use crate::look::tint;
 use crate::style::{
@@ -188,7 +186,7 @@ pub(crate) fn paint_badge(
     interactive: bool,
     static_spinner: bool,
     key_prefix: &str,
-    on_press: Option<Arc<dyn Fn(&mut App, usize, &mut Tx)>>,
+    on_press: Option<PressFn>,
 ) -> Option<El> {
     let [x, y, w, h] = badge_rect(mark, placement)?;
     let (fill, fg) = state_colors(mark.state, p, dark);
@@ -211,6 +209,7 @@ pub(crate) fn paint_badge(
         .fill(fill)
         .border(BORDER_LINE, p.background)
         .shadow(s.y, s.blur, s.color)
+        .transition(Transition::none())
         .center()
         .child(face);
     if selected {
