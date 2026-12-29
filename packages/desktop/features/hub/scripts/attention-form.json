@@ -262,7 +262,8 @@
     "all(.elements[]; .text != \"Your answer\")",
     "(first(.elements[] | select(.text == \"Both are ready.\") | .rect) | .[1] + .[3] + 16) as $next | any(.elements[]; .text == \"Note\" and (.rect[1] - $next | fabs) < 1)",
     "any(.elements[]; .key == \"attention-open-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
+    "all(.elements[]; .key != \"resolve-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"attention-pane-resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
     "any(.elements[]; .text == \"Asker\")",
     "all(.elements[]; .text != \"Working on\")",
     "any(.elements[]; .role == \"textbox\" and .label == \"Note\" and .focused)"

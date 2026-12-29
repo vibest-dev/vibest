@@ -276,7 +276,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     let words = why_away(&app[&STORE], ask).unwrap_or_else(|| match info.session_id {
         Some(_) if info.ui.is_some() => "This form cannot be shown here. Open the session to answer.".into(),
         Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
-        None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
+        None => "No agent asked this, so there is no one to answer. Resolve it when it is done.".into(),
     });
     let words = text(words)
         .font(TEXT_SM)

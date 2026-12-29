@@ -33,5 +33,9 @@
       "wait_s": 2
     }
   ],
-  "expect": ["any(.elements[]; .key == \"library-message\" and .text == \"No project files yet.\")"]
+  "expect": [
+    "any(.elements[]; .key == \"library-message\" and .text == \"No project files yet.\")",
+    "any(.elements[]; .key == \"library-refresh\")",
+    "all(.elements[]; .text != \"Recent files\")"
+  ]
 }

@@ -250,6 +250,9 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .separator();
         (vec![], vec![])
     };
+    if !changes.is_empty() {
+        menu = of_row(menu, changes).separator();
+    }
     let colors = MenuItem::new("Color")
         .key("project-menu-color")
         .icon(&icons::SQUARE)
@@ -259,7 +262,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 menu.shows_colors = shows;
             }
         });
-    menu = of_row(menu, changes).item(colors);
+    menu = menu.item(colors);
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
         menu = menu.item(action("finder", &icons::FOLDER, "Open in Finder", move |app, _, tx| {
@@ -268,7 +271,11 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    let anchor = of_row(menu.separator(), ends)
+    menu = menu.separator();
+    if !ends.is_empty() {
+        menu = of_row(menu, ends).separator();
+    }
+    let anchor = menu
         .item(action(
             "archive",
             &icons::CIRCLE_X,

@@ -33,7 +33,7 @@ const WORDS_WIDTH: f32 = 140.0;
 
 /// Something a control does to the app.
 type Change = Rc<dyn Fn(&mut App)>;
-type Names = Rc<dyn Fn(&App) -> Vec<String>>;
+type Options = Rc<dyn Fn(&App) -> Vec<(String, String)>>;
 type Choose = Rc<dyn Fn(&mut App, &str, &mut Tx)>;
 
 pub struct Row {
@@ -58,7 +58,8 @@ enum Control {
     },
     List {
         chosen: String,
-        names: Names,
+        chosen_label: String,
+        options: Options,
         choose: Choose,
     },
     Own(El),
@@ -90,9 +91,25 @@ impl Row {
         names: impl Fn(&App) -> Vec<String> + 'static,
         choose: impl Fn(&mut App, &str, &mut Tx) + 'static,
     ) -> Self {
+        Self::options(
+            title,
+            (chosen, chosen),
+            move |app| names(app).into_iter().map(|name| (name.clone(), name)).collect(),
+            choose,
+        )
+    }
+
+    /// A row with a list of `(value, label)` options, storing `value` while displaying `label`.
+    pub fn options(
+        title: &str,
+        chosen: (&str, &str),
+        options: impl Fn(&App) -> Vec<(String, String)> + 'static,
+        choose: impl Fn(&mut App, &str, &mut Tx) + 'static,
+    ) -> Self {
         let list = Control::List {
-            chosen: chosen.into(),
-            names: Rc::new(names),
+            chosen: chosen.0.into(),
+            chosen_label: chosen.1.into(),
+            options: Rc::new(options),
             choose: Rc::new(choose),
         };
         Self::new(title, list)
@@ -111,8 +128,21 @@ impl Row {
 
     /// The open list of its values, over the window.
     pub fn open_list(self, app: &App, k: &Kit, over: &mut Vec<El>) {
-        if let Control::List { chosen, names, choose } = self.control {
-            list(app, (&self.key, &self.title), &chosen, &names(app), choose).build_overlay(&for_list(k), over);
+        if let Control::List {
+            chosen,
+            chosen_label,
+            options,
+            choose,
+        } = self.control
+        {
+            list(
+                app,
+                (&self.key, &self.title),
+                (&chosen, &chosen_label),
+                &options(app),
+                choose,
+            )
+            .build_overlay(&for_list(k), over);
         }
     }
 }
@@ -148,6 +178,41 @@ pub fn named(
     let list = Row::list(title, &chosen, names, move |app, name, _| {
         app[&FILES].change(|settings| set(settings, name));
     });
+    list.usual(chosen == usual, move |app| {
+        app[&FILES].change(|settings| back(settings, &usual));
+    })
+}
+
+/// One of a list of names, displaying a formatted label while keeping the raw name in settings.
+pub fn labeled(
+    app: &App,
+    title: &str,
+    names: impl Fn(&App) -> Vec<String> + 'static,
+    label: fn(&str) -> String,
+    get: impl Fn(&Settings) -> String,
+    set: impl Fn(&mut Settings, &str) + 'static,
+) -> Row {
+    let chosen = get(app[&FILES].settings());
+    let usual = get(&Settings::default());
+    let back = Rc::new(set);
+    let set = back.clone();
+    let chosen_label = label(&chosen);
+    let list = Row::options(
+        title,
+        (&chosen, &chosen_label),
+        move |app| {
+            names(app)
+                .into_iter()
+                .map(|name| {
+                    let display = label(&name);
+                    (name, display)
+                })
+                .collect()
+        },
+        move |app, name, _| {
+            app[&FILES].change(|settings| set(settings, name));
+        },
+    );
     list.usual(chosen == usual, move |app| {
         app[&FILES].change(|settings| back(settings, &usual));
     })
@@ -256,39 +321,53 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             .on_toggle(move |app: &mut App| app[&FILES].change(|settings| set(settings, !is_on)))
             .build(k),
         // Its values are read once it is open: there can be hundreds of fonts.
-        Control::List { chosen, choose, .. } => list(app, (&key, &title), &chosen, &[], choose)
+        Control::List {
+            chosen,
+            chosen_label,
+            choose,
+            ..
+        } => list(app, (&key, &title), (&chosen, &chosen_label), &[], choose)
             .build_trigger(k)
             .h(INPUT_HEIGHT),
         Control::Own(control) => control,
     }
 }
 
-fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], choose: Choose) -> Select {
+fn list(
+    app: &App,
+    (key, title): (&str, &str),
+    (chosen, chosen_label): (&str, &str),
+    options: &[(String, String)],
+    choose: Choose,
+) -> Select {
     let (of, now) = (key.to_string(), select_option_key(key, chosen));
-    Select::options(key, names.iter().map(|name| SelectOption::new(name, name)))
-        .label(title)
-        .appearance(SelectAppearance::Field)
-        // The one with the padding of a field.
-        .control_size(ControlSize::ExtraLarge)
-        .width(LIST_WIDTH)
-        .match_trigger_width()
-        .current(Some(chosen))
-        .current_label(Some(chosen))
-        .open(app[&OPEN].list.as_deref() == Some(key))
-        .on_toggle_tx(move |app: &mut App, tx: &mut Tx| {
-            let list = &mut app[&OPEN].list;
-            *list = match list.take() {
-                Some(open) if open == of => None,
-                _ => Some(of.clone()),
-            };
-            // Shown from the start: the first arrow would only show which row has the keyboard.
-            if list.is_some() {
-                tx.focus(now.clone(), true);
-            }
-        })
-        .on_close(|app: &mut App| app[&OPEN].list = None)
-        .on_choose(move |app: &mut App, name: &str, tx: &mut Tx| {
-            app[&OPEN].list = None;
-            choose(app, name, tx);
-        })
+    Select::options(
+        key,
+        options.iter().map(|(value, label)| SelectOption::new(value, label)),
+    )
+    .label(title)
+    .appearance(SelectAppearance::Field)
+    // The one with the padding of a field.
+    .control_size(ControlSize::ExtraLarge)
+    .width(LIST_WIDTH)
+    .match_trigger_width()
+    .current(Some(chosen))
+    .current_label(Some(chosen_label))
+    .open(app[&OPEN].list.as_deref() == Some(key))
+    .on_toggle_tx(move |app: &mut App, tx: &mut Tx| {
+        let list = &mut app[&OPEN].list;
+        *list = match list.take() {
+            Some(open) if open == of => None,
+            _ => Some(of.clone()),
+        };
+        // Shown from the start: the first arrow would only show which row has the keyboard.
+        if list.is_some() {
+            tx.focus(now.clone(), true);
+        }
+    })
+    .on_close(|app: &mut App| app[&OPEN].list = None)
+    .on_choose(move |app: &mut App, name: &str, tx: &mut Tx| {
+        app[&OPEN].list = None;
+        choose(app, name, tx);
+    })
 }

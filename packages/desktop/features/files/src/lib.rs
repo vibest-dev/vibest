@@ -201,20 +201,23 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         } else {
             app[&PAGE].place(&app[&STORE], id).options.files_tree_open
         };
-    let page = if narrow && has_tree {
-        col()
-            .w_full()
-            .grow(1.)
-            .shrink()
-            .min_h(0.)
-            .child(tree::view(app, id, &k, &p))
+    let (page, has_diff_link) = if narrow && has_tree {
+        (
+            col()
+                .w_full()
+                .grow(1.)
+                .shrink()
+                .min_h(0.)
+                .child(tree::view(app, id, &k, &p)),
+            false,
+        )
     } else {
-        let shown = match is_open {
-            true => preview::view(app, id, cx, &k, &p),
+        let (shown, has_diff_link) = match is_open {
+            true => (preview::view(app, id, cx, &k, &p), false),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
-        beside(
+        let page = beside(
             cx,
             Side::Right,
             shown,
@@ -222,7 +225,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             "files-tree-edge",
             files.tree_width,
             move |app| &mut app[&PAGE][id].tree_width,
-        )
+        );
+        (page, has_diff_link)
     };
     // Another page of the panel is there at once.
     at_once(
@@ -232,7 +236,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .child(toolbar(app, id, has_tree, narrow, &k, &p))
+            .child(toolbar(app, id, has_tree, narrow, has_diff_link, &k, &p))
             .child(page),
     )
 }
@@ -336,7 +340,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
     is_document.then(|| segmented(modes, k))
 }
 
-fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {
+fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: bool, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     let root = files.page.folder().map(|folder| folder.root());
     let file = files.page.file();
@@ -360,7 +364,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
     };
     let actions = match file {
         Some(_) => Some(actions_button(id, files, k)),
-        None => app[&STORE].has_repositories().then(|| {
+        None => (app[&STORE].has_repositories() && !has_diff_link).then(|| {
             icon_button(&icons::GIT_COMPARE, "Show changes", false)
                 .on_press(|app: &mut App| app[&STORE].show_changes())
                 .build(k)
