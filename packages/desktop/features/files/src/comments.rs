@@ -19,7 +19,8 @@ use vibest_state::model::Session;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::code_font;
 use vibest_ui::comments::code::{
-    RoomKey, code_fills, code_rooms, comment_range_for, is_writing_placed, plus_button, plus_lines, selected_line_range,
+    RoomKey, code_fills, code_rooms, comment_range_for, is_writing_placed, plus_button, plus_lines,
+    selected_line_range, visible_room_spans,
 };
 use vibest_ui::comments::markdown::{NoteAnchor, doc_notes, note_anchor, scroll_key, selected_passage};
 use vibest_ui::comments::{self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay};
@@ -168,7 +169,7 @@ pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionC
         app[&PAGE][id].suppressed_selection = None;
         return;
     };
-    let (file, doc, rendered) = {
+    let (file, doc, selected) = {
         let files = &app[&PAGE][id];
         let Some(file) = files.page.file().cloned() else {
             return;
@@ -179,10 +180,10 @@ pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionC
         else {
             return;
         };
-        (file, doc.clone(), files.preview.rendered())
-    };
-    let Some(selected) = selected_passage(&rendered, &doc, md_key, selection) else {
-        return;
+        let Some(selected) = selected_passage(&files.preview.rendered(), doc, md_key, selection) else {
+            return;
+        };
+        (file, doc.clone(), selected)
     };
     if let Some(suppressed) = app[&PAGE][id].suppressed_selection.take()
         && selected.single_piece.as_ref() == Some(&suppressed)
@@ -232,6 +233,8 @@ fn write_on_lines(app: &mut App, id: PageId, lines: RangeInclusive<usize>, tx: &
     );
     app[&PAGE][id].selection = None;
     app[&PAGE][id].line_selection = LineSelection::default();
+    let caret = app[&PAGE][id].preview.code.focus;
+    app[&PAGE][id].preview.code.set_caret(caret);
     app[&PAGE][id].preview.unfold_lines(&lines);
     let key = doc_review_key(&file);
     app[&STORE].write_comment(&key, comment);
@@ -241,7 +244,7 @@ fn write_on_lines(app: &mut App, id: PageId, lines: RangeInclusive<usize>, tx: &
 }
 
 fn on_code_gutter(app: &mut App, id: PageId, ev: GutterEvent) -> bool {
-    let line_count = app[&PAGE][id].preview.code.text.lines().count();
+    let line_count = app[&PAGE][id].preview.line_count();
     if line_count == 0 {
         return true;
     }
@@ -253,14 +256,21 @@ fn on_code_gutter(app: &mut App, id: PageId, ev: GutterEvent) -> bool {
         anchor_line: ev.anchor_line.min(line_count - 1),
         ..ev
     };
-    let _ = app[&PAGE][id]
-        .line_selection
-        .step(clamped.to_line_event(), |&n| Some(n));
-    true
+    let files = &mut app[&PAGE][id];
+    if ev.phase == GutterPhase::Up {
+        let at = u32::try_from(clamped.line_number()).unwrap_or(u32::MAX);
+        let _ = files.line_selection.step(LineEvent::Move { at }, |_| None);
+    }
+    let _ = files.line_selection.step(clamped.to_line_event(), |&n| Some(n));
+    if ev.phase == GutterPhase::Up && files.line_selection.selected().is_none() {
+        let caret = files.preview.code.focus;
+        files.preview.code.set_caret(caret);
+    }
+    false
 }
 
 fn on_code_hover(app: &mut App, id: PageId, hovered: Option<usize>, tx: &mut Tx) {
-    let line_count = app[&PAGE][id].preview.code.text.lines().count();
+    let line_count = app[&PAGE][id].preview.line_count();
     let next = hovered.filter(|&line| line < line_count);
     if app[&PAGE][id].hovered_line != next {
         app[&PAGE][id].hovered_line = next;
@@ -274,7 +284,7 @@ fn on_code_key(app: &mut App, id: PageId, event: &KeyEvent, tx: &mut Tx) -> bool
     if !files.preview.code.focused {
         return false;
     }
-    let line_count = files.preview.code.text.lines().count();
+    let line_count = files.preview.line_count();
     let Some(range) = selected_line_range(&files.line_selection, line_count) else {
         return false;
     };
@@ -284,11 +294,28 @@ fn on_code_key(app: &mut App, id: PageId, event: &KeyEvent, tx: &mut Tx) -> bool
             true
         }
         Key::Escape => {
-            app[&PAGE][id].line_selection = LineSelection::default();
+            let files = &mut app[&PAGE][id];
+            files.line_selection = LineSelection::default();
+            let caret = files.preview.code.focus;
+            files.preview.code.set_caret(caret);
             true
         }
         _ => false,
     }
+}
+
+/// Sorted `(0-based source line, total height)` spans of visible inline comment rooms for `id`.
+pub(crate) fn visible_rooms(app: &App, id: PageId) -> Vec<(usize, f32)> {
+    let (files, store) = (&app[&PAGE][id], &app[&STORE]);
+    let Some(key) = files.page.review_key() else {
+        return vec![];
+    };
+    visible_room_spans(
+        store.review(&key),
+        &files.places,
+        files.preview.folds(),
+        &files.room_heights,
+    )
 }
 
 /// Attaches line selection, `+` buttons, comment highlights, and inline comment rooms to a `CodeEditor`.
@@ -304,23 +331,28 @@ pub fn attach_code(
     let (files, store) = (&app[&PAGE][id], &app[&STORE]);
     let key = files.page.review_key().unwrap_or_default();
     let review = store.review(&key);
-    let text = files.preview.code.text.as_str();
-    let line_count = text.lines().count();
-    let (line_fills, gutter_fills) = code_fills(text, review, &files.places, &files.line_selection, p);
+    let line_count = files.preview.line_count();
+    let (line_fills, gutter_fills) = code_fills(&files.preview.lines, review, &files.places, &files.line_selection, p);
     code = code
-        .gutter_line_selection(false)
         .line_fills(line_fills)
         .gutter_line_fills(gutter_fills)
         .on_gutter_press(move |app: &mut App, ev: GutterEvent, _| on_code_gutter(app, id, ev))
+        .on_input_selection(move |app: &mut App, _| {
+            let files = &mut app[&PAGE][id];
+            if !files.line_selection.tracking() && files.line_selection.selected().is_some() {
+                files.line_selection = LineSelection::default();
+            }
+        })
         .on_line_hover(move |app: &mut App, line: Option<usize>, tx: &mut Tx| on_code_hover(app, id, line, tx))
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| on_code_key(app, id, event, tx));
     for line in plus_lines(files.hovered_line, &files.line_selection, line_count) {
         let button = plus_button(line, k, p, move |app: &mut App, tx: &mut Tx| {
-            let count = app[&PAGE][id].preview.code.text.lines().count();
+            let count = app[&PAGE][id].preview.line_count();
             if tx.mods().shift && app[&PAGE][id].line_selection.selected().is_some() {
                 if line < count {
                     let at = u32::try_from(line + 1).unwrap_or(u32::MAX);
-                    let _ = app[&PAGE][id].line_selection.step(
+                    let files = &mut app[&PAGE][id];
+                    let _ = files.line_selection.step(
                         LineEvent::Press {
                             at,
                             column: Column::Numbers,
@@ -328,7 +360,12 @@ pub fn attach_code(
                         },
                         |&n| Some(n),
                     );
-                    let _ = app[&PAGE][id].line_selection.step(LineEvent::Release, |_| None);
+                    let _ = files.line_selection.step(LineEvent::Release, |_| None);
+                    if let Some(range) = selected_line_range(&files.line_selection, count) {
+                        let bytes = files.preview.lines.byte_range(&range);
+                        files.preview.code.focused = true;
+                        files.preview.code.set_selection(bytes.start, bytes.end);
+                    }
                 }
                 return;
             }

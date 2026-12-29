@@ -408,6 +408,36 @@ Combine these.
 }
 
 #[test]
+fn repeated_log_lines_cap_context_and_stay_anchored_until_changed() {
+    let repeated = "ok\n".repeat(200);
+    let comment = Comment::on_text_lines("build.log".into(), 100..=100, &repeated).unwrap();
+    let anchor = comment.text_lines().unwrap();
+    assert!(anchor.above.len() <= text_lines::MAX_AROUND);
+    assert!(anchor.below.len() <= text_lines::MAX_AROUND);
+    assert_eq!(
+        comment.place_in_text(&repeated, None),
+        Some(Place::TextLines(100..=100))
+    );
+
+    let mut lines: Vec<&str> = repeated.lines().collect();
+    lines[99] = "error";
+    let changed = lines.join("\n");
+    assert_eq!(comment.place_in_text(&changed, None), None);
+
+    // A repeated line with a distinguishing neighbor within the cap still tracks shifts accurately.
+    let mut with_marker: Vec<&str> = vec!["ok"; 80];
+    with_marker[30] = "checkpoint";
+    let text = with_marker.join("\n");
+    let near_marker = Comment::on_text_lines("build.log".into(), 40..=40, &text).unwrap();
+    assert!(near_marker.text_lines().unwrap().above.len() <= text_lines::MAX_AROUND);
+    let shifted = format!("start\nstart\n{text}");
+    assert_eq!(
+        near_marker.place_in_text(&shifted, None),
+        Some(Place::TextLines(42..=42))
+    );
+}
+
+#[test]
 fn stored_diff_and_passage_reviews_still_deserialize() {
     let stored = json!({
         "comments": [

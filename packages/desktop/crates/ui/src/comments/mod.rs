@@ -37,6 +37,7 @@ pub const BAR: &str = "comments-bar";
 const ROWS: (usize, usize) = (2, 12);
 const MAX_LIST: f32 = 240.0;
 const MAX_AGENT: f32 = 240.0;
+const MAX_CHANGED_QUOTE: f32 = 100.0;
 
 type EditWords = Rc<dyn Fn(&mut App) -> &mut TextEdit>;
 pub(super) type Action = Rc<dyn Fn(&mut App)>;
@@ -168,34 +169,38 @@ fn changed_quote(comment: &Comment, place: Option<&Place>, code_font: TextStyle,
     if place.is_some() {
         return None;
     }
-    match &comment.anchor {
-        Anchor::Lines(line) => Some(
-            col().w_full().children(
-                line.marked
-                    .lines()
-                    .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
-            ),
+    let inner = match &comment.anchor {
+        Anchor::Lines(line) => col().w_full().children(
+            line.marked
+                .lines()
+                .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
         ),
-        Anchor::TextLines(lines) => Some(col().w_full().children(lines.marked.split('\n').map(|line| {
+        Anchor::TextLines(lines) => col().w_full().children(lines.marked.split('\n').map(|line| {
             text(if line.is_empty() { " " } else { line })
                 .font(code_font)
                 .color(p.muted_foreground)
                 .truncate()
-        }))),
-        Anchor::Passage(passage) => Some(
-            col()
-                .w_full()
-                .pl(INLINE_GAP)
-                .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
-                .child(
-                    text(passage.quote.as_str())
-                        .font(TEXT_XS)
-                        .color(p.muted_foreground)
-                        .wrap()
-                        .w_full(),
-                ),
-        ),
-    }
+        })),
+        Anchor::Passage(passage) => col()
+            .w_full()
+            .pl(INLINE_GAP)
+            .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
+            .child(
+                text(passage.quote.as_str())
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .wrap()
+                    .w_full(),
+            ),
+    };
+    Some(
+        col()
+            .key("changed-quote")
+            .w_full()
+            .max_h(MAX_CHANGED_QUOTE)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .child(inner),
+    )
 }
 
 /// The inline comment editor card. When `copy_on_empty` is `Some`, Cmd+C copies those selected words while the new
@@ -668,5 +673,55 @@ mod tests {
         assert!(find_key(&el, "comments").is_some());
         assert!(find_key(&el, "comments-agent").is_none());
         assert!(find_key(&el, "comments-send").is_none());
+    }
+
+    #[test]
+    fn long_changed_quote_is_capped_and_keeps_editor_buttons_in_view() {
+        fn view((comment, words): &(Comment, TextEdit), _: &mut Cx<(Comment, TextEdit)>) -> El {
+            let kit = Kit::neutral(false);
+            let actions = dummy_actions();
+            col()
+                .w_full()
+                .child(editor(comment, None, words, TEXT_SM, None, &actions, &kit))
+        }
+
+        let long_log = (1..=30).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+        let comment = Comment::on_text_lines("build.log".into(), 1..=30, &long_log).unwrap();
+        let mut rt = rune::Runtime::new(
+            (comment, TextEdit::new("")),
+            view,
+            (400.0, 360.0),
+            rune::Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+
+        let quote = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("changed-quote"))
+            .unwrap()
+            .rect;
+        let keep = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("comment-keep"))
+            .unwrap()
+            .rect;
+        let cancel = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("comment-cancel"))
+            .unwrap()
+            .rect;
+        assert!(
+            quote[3] <= MAX_CHANGED_QUOTE + 0.5,
+            "changed quote must stay bounded: {quote:?}"
+        );
+        assert!(
+            keep[1] + keep[3] < 360.0 && cancel[1] + cancel[3] < 360.0,
+            "Comment and Cancel must stay inside the viewport: keep={keep:?} cancel={cancel:?}"
+        );
     }
 }

@@ -256,7 +256,10 @@ impl LineAnchor {
             .map(|line| line.get(1..).unwrap_or_default())
             .collect();
         let len = marked.len();
-        let at = unique_match(&texts, &marked, &self.above, &self.below, self.others, |at| {
+        let fallback = rows
+            .iter()
+            .position(|row| row.on(self.lines.start.side) == Some(self.lines.start));
+        let at = unique_match(&texts, &marked, &self.above, &self.below, self.others, fallback, |at| {
             rows[at].on(self.lines.start.side).is_some() && rows[at + len - 1].on(self.lines.end.side).is_some()
         })?;
         Some(Lines {
