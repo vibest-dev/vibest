@@ -297,7 +297,11 @@ pub(super) type ModelsOf = (String, String, Option<String>);
 pub(super) fn letter_of(back: SessionInboxItemCancelled) -> Letter {
     let files = back.payload.files.into_iter().filter_map(|file| {
         let bytes = STANDARD.decode(file.content).ok()?.into();
-        Some(Attached { name: file.name, bytes })
+        Some(Attached {
+            name: file.name,
+            bytes,
+            path: None,
+        })
     });
     let files = files.collect();
     Letter {

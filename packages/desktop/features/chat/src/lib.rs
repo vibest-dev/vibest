@@ -31,7 +31,7 @@ use vibest_state::model::millis;
 pub use asking::{follow as follow_asked, view as asked_card};
 pub use attach::drops;
 pub use conversation::view;
-pub use field::{choose, keep_unsent, task};
+pub use field::{choose, follow_unsent, keep_unsent, ready, task};
 pub use stories::STORIES;
 
 pub fn register(app: &mut Builder) {
