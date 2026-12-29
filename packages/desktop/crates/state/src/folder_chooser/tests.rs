@@ -362,7 +362,7 @@ fn unreadable_folder_disables_add_and_shows_inline_note() {
     )));
     chooser.mark = Some("h:/Users/mira/Documents".into());
     let action = chooser.action("", &projects, &[]).unwrap();
-    assert!(action.target_dir.is_none());
+    assert!(action.target.is_none());
 }
 
 #[test]
@@ -404,4 +404,73 @@ fn tab_completes_common_prefix_and_appends_slash_for_plain_folder() {
     assert_eq!(done, "~/co");
     let (done, _) = chooser.tab_complete("~/cod", &projects, &[]).unwrap();
     assert_eq!(done, "~/code/");
+}
+
+#[test]
+fn older_vibest_shows_update_note_and_accepts_typed_path_or_url() {
+    let mut chooser = ChooserState::default();
+    let projects = HashSet::from(["/work/existing".into()]);
+    chooser.begin_host(&local_host(), None, "");
+    chooser.on_browse_unsupported("env-local", Older::Here, Some("/Users/mira"));
+
+    assert_eq!(
+        chooser.browse_unsupported_note(),
+        Some(format!("Update Vibest on {HERE_WITHIN} to browse its folders."))
+    );
+    assert!(chooser.tree_lines(&projects).is_empty());
+
+    let fetch = chooser.on_text_changed("/work/kiln", &projects, &[]);
+    assert!(fetch.is_empty());
+    let action = chooser.action("/work/kiln", &projects, &[]).unwrap();
+    assert_eq!(action.verb, ActionVerb::Add);
+    assert_eq!(action.name, "kiln");
+    assert_eq!(action.target, Some(ActionTarget::Dir("/work/kiln".into())));
+    assert!(action.primary);
+    assert!(action.enter_acts);
+
+    let tilde = chooser.action("~/code/kiln", &projects, &[]).unwrap();
+    assert_eq!(tilde.target, Some(ActionTarget::Dir("/Users/mira/code/kiln".into())));
+    assert!(tilde.enter_acts);
+
+    let existing = chooser.action("/work/existing", &projects, &[]).unwrap();
+    assert_eq!(existing.verb, ActionVerb::Open);
+    assert_eq!(existing.target, Some(ActionTarget::Dir("/work/existing".into())));
+
+    let root = chooser.action("/", &projects, &[]).unwrap();
+    assert!(root.target.is_none());
+    assert!(root.refused);
+
+    let devbox = HostOption {
+        environment_id: "env-devbox".into(),
+        label: "devbox".into(),
+        is_local: false,
+        kind: EnvironmentInfoKind::Cloud,
+        offline: None,
+    };
+    chooser.begin_host(&devbox, None, "");
+    chooser.on_browse_unsupported("env-devbox", Older::There, None);
+    assert_eq!(
+        chooser.browse_unsupported_note().as_deref(),
+        Some("Update Vibest on devbox to browse its folders.")
+    );
+    let remote_tilde = chooser.action("~/code/kiln", &projects, &[]).unwrap();
+    assert!(remote_tilde.target.is_none());
+    assert_eq!(
+        remote_tilde.note.as_deref(),
+        Some("Enter the full path on devbox, starting with /.")
+    );
+
+    let url = "git@git.example.com:mira/tern.git";
+    let clone = chooser.action(url, &projects, &[]).unwrap();
+    assert_eq!(clone.verb, ActionVerb::Clone);
+    assert_eq!(clone.name, "tern");
+    assert_eq!(clone.target, Some(ActionTarget::DefaultClone));
+    assert!(clone.enter_acts);
+
+    // Local 0.0.11 forwarding to a remote computer blames this computer, not the remote one.
+    chooser.on_browse_unsupported("env-devbox", Older::Here, None);
+    assert_eq!(
+        chooser.browse_unsupported_note(),
+        Some(format!("Update Vibest on {HERE_WITHIN} to browse its folders."))
+    );
 }

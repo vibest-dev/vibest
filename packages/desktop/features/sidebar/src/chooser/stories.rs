@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use vibest_api::types::{EnvironmentInfoKind, PageCursor};
-use vibest_api::{DirectoryEntry, DirectoryPage};
+use vibest_api::{DirectoryEntry, DirectoryPage, Older};
 use vibest_kernel::App;
 use vibest_state::folder_chooser::{DirState, HostOption, SuggestionsState};
 use vibest_state::model::HERE;
@@ -23,6 +23,7 @@ pub const STORIES: &[Story] = &[
     ("add-project-denied", |app| open_story(app, Scene::Denied)),
     ("add-project-offline", |app| open_story(app, Scene::Offline)),
     ("add-project-one", |app| open_story(app, Scene::OneComputer)),
+    ("add-project-older-vibest", |app| open_story(app, Scene::OlderVibest)),
 ];
 
 enum Scene {
@@ -32,6 +33,7 @@ enum Scene {
     Denied,
     Offline,
     OneComputer,
+    OlderVibest,
 }
 
 fn dir(name: &str) -> DirectoryEntry {
@@ -102,6 +104,11 @@ fn open_story(app: &mut App, scene: Scene) {
     chooser
         .state
         .begin_host(&local, Some(&format!("{HOME}/code/atlas")), "");
+    if matches!(scene, Scene::OlderVibest) {
+        chooser.state.on_browse_unsupported(LOCAL_ID, Older::Here, Some(HOME));
+        app[&CHOOSER] = Some(chooser);
+        return;
+    }
     chooser.state.on_suggestions(
         LOCAL_ID,
         SuggestionsState::Loaded(vec![
@@ -146,7 +153,7 @@ fn open_story(app: &mut App, scene: Scene) {
     );
 
     match scene {
-        Scene::Default | Scene::Offline | Scene::OneComputer => {}
+        Scene::Default | Scene::Offline | Scene::OneComputer | Scene::OlderVibest => {}
         Scene::Deep => {
             chooser.state.on_suggestions(LOCAL_ID, SuggestionsState::Unsupported);
             chooser.state.on_dir_loaded(
