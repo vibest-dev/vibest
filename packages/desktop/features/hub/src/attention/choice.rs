@@ -11,7 +11,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use super::agent;
 use crate::form::Form;
 
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Place {
     Page,
     Overview(ProjectKey),

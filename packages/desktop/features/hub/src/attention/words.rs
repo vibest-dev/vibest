@@ -17,7 +17,7 @@ use crate::PART_GAP;
 const MAX_LINES: usize = 4;
 const LIST_INDENT: f32 = 18.0;
 
-pub(super) struct CutWords {
+pub(crate) struct CutWords {
     pub el: El,
     pub is_cut: bool,
 }
@@ -35,7 +35,7 @@ enum Piece {
 /// Renders the words before the first control. When `expanded` is false and the words exceed four whole lines, renders
 /// only the kept whole lines and reports `is_cut = true`; when `expanded` is true, renders all words and still reports
 /// whether they exceeded four lines so "Show less" stays only while needed.
-pub(super) fn view(
+pub(crate) fn view(
     id: &str,
     nodes: &[Drawn],
     width: f32,
