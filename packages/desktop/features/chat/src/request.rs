@@ -446,7 +446,7 @@ fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// A choice and under it what it means. The kit draws that on lines of 11, too tight for more than one.
+/// A choice and under it what it means. The kit draws the first on one line and the other on lines of 11.
 fn explained(choice: &str, about: &str, p: &Palette) -> El {
     let choice = text(choice).font(TEXT_SM).color(p.foreground).wrap();
     let about = (!about.is_empty()).then(|| text(about).font(TEXT_XS).color(p.muted_foreground).wrap());
@@ -678,14 +678,12 @@ impl Drawn<'_> {
                 .w_full()
                 .gap(INLINE_GAP)
                 .children(options.map(|(at, option)| {
-                    let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
-                    let check = match &option.description {
-                        Some(about) => check
-                            .description(about)
-                            .content(explained(&option.label, about, self.p)),
-                        None => check,
-                    };
-                    check
+                    let about = option.description.as_deref().unwrap_or_default();
+                    Checkbox::new(taken.contains(&at))
+                        .label(&option.label)
+                        .description(about)
+                        .content(explained(&option.label, about, self.p))
+                        .wrap()
                         .on_toggle(picks(at))
                         .build(k)
                         .key(self.name(&format!("choice-{at}")))
@@ -695,10 +693,8 @@ impl Drawn<'_> {
                 let group = options.fold(group, |group, (at, option)| {
                     let item =
                         RadioItem::new(&option.label, taken.contains(&at)).key(self.name(&format!("choice-{at}")));
-                    let item = match &option.description {
-                        Some(about) => item.description(about).content(explained(&option.label, about, self.p)),
-                        None => item,
-                    };
+                    let about = option.description.as_deref().unwrap_or_default();
+                    let item = item.description(about).content(explained(&option.label, about, self.p));
                     group.item(item.on_select(picks(at)))
                 });
                 group.gap(INLINE_GAP).label(question.words).hide_label().build(k)

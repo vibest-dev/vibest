@@ -748,7 +748,14 @@ pub const STORIES: &[Story] = &[
         let mut one = question(
             "Settings",
             "Overwrite the settings of this project?",
-            &[("Yes", ""), ("No", "")],
+            &[
+                ("Yes", ""),
+                (
+                    "No, keep what is in them, and write into the pull request which of them this project needs, so that \
+                     whoever reads it later knows why they differ",
+                    "",
+                ),
+            ],
             false,
         );
         one["custom"] = json!(false);
