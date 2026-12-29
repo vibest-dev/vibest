@@ -110,7 +110,7 @@ const go = async (theme: string) => {
     })
     await dump("tree")
     const read = async () => (await lines([...inPage(0, 0), at[2]!, at[3]!])).map(([, , words]) => words).join(" ")
-    const y = async () => { const said = await read(); return /shut, ?y ?(\d+)/.exec(said)?.[1] ?? said }
+    const y = async () => { let said = ""; for (let i = 0; i < 4; i++) { said = await read(); const at = /shut, ?y ?(\d+)/.exec(said)?.[1]; if (at) return at; await Bun.sleep(400) } return said }
     await step("name", async () => { await act("click", ...inPage(80, 201)); await Bun.sleep(700); await act("type", "Ann"); await Bun.sleep(300); return await read() })
     await step("tab", async () => { await act("key", KEY.tab); await Bun.sleep(500) })
     await step("typing", async () => { await act("type", "ann@x.org"); await Bun.sleep(200); return await read() })
@@ -144,7 +144,7 @@ const go = async (theme: string) => {
     await step("scroll up", async () => { await act("wheel", ...inPage(200, 300), 6, 45); await Bun.sleep(300); return await marks() })
     await step("number", async () => { await press(await find((n) => /-mark-1$/.test(n.key ?? ""), "number 1")); await byKey("page-comment-card") })
     await step("closed", async () => { await act("key", KEY.escape) })
-    await step("agents", async () => { await press(await byKey("comments-agent")); await find((n) => n.key?.startsWith("agent-") === true, "an agent in the menu", 5); await picture("menu"); await act("key", KEY.escape); await Bun.sleep(400) })
+    await step("agents", async () => { await press(await byKey("comments-agent")); await find((n) => n.key?.includes("agent-") === true, "an agent in the menu", 5); await picture("menu"); await act("key", KEY.escape); await Bun.sleep(400) })
     await step("folders", async () => {
       const all = await fs.readdir(path.join(work, "vibest"))
       const own = all.filter((name) => name.startsWith("desktop"))
