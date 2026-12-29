@@ -60,11 +60,12 @@ describe("who the TCP listener admits", () => {
     assert.deepInclude(admit("/api/nosuch", { host }, { cookie: true }), { status: 403 })
   })
 
-  it("pages need the cookie and this Host; /auth/enter needs only the Host", () => {
+  it("pages need the cookie and this Host; /auth/enter needs only the Host, and no bearer enters", () => {
     const navigation = { host, "sec-fetch-site": "none" }
     assert.strictEqual(admit("/", navigation, { cookie: true }).type, "page")
     assert.strictEqual(admit("/auth/enter", navigation).type, "page")
     assert.deepInclude(admit("/", navigation), { status: 401 })
+    assert.deepInclude(admit("/auth/enter", navigation, { bearer: true }), { status: 401 })
     assert.deepInclude(admit("/", { host: "evil.example:4100" }, { cookie: true }), { status: 403 })
     assert.deepInclude(admit("/", { host, origin: "http://evil.example" }, { cookie: true }), { status: 403 })
   })

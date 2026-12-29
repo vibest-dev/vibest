@@ -164,6 +164,25 @@ export const GuestRemoved = Event.durable({ type: "guest.removed", ...current, s
 
 export type GuestRemoved = Event.Payload<typeof GuestRemoved>
 
+const device = { durable: { aggregate: "deviceId", version: 1 } } as const
+const ofDevice = { deviceId: Id }
+
+export const DeviceAdded = Event.durable({
+  type: "device.added",
+  ...device,
+  schema: { ...ofDevice, publicKey: Text, name: Text },
+})
+
+export type DeviceAdded = Event.Payload<typeof DeviceAdded>
+
+export const DeviceUsed = Event.durable({ type: "device.used", ...device, schema: ofDevice })
+
+export type DeviceUsed = Event.Payload<typeof DeviceUsed>
+
+export const DeviceRemoved = Event.durable({ type: "device.removed", ...device, schema: ofDevice })
+
+export type DeviceRemoved = Event.Payload<typeof DeviceRemoved>
+
 export const RemoteSeen = Event.durable({
   type: "remote.seen",
   ...remote,
@@ -202,4 +221,14 @@ export const Durable = Event.inventory(Added, Removed)
 
 export const Public = Event.inventory(Event.omit(Added, ["target"]), Removed)
 
-export const Internal = Event.inventory(Connected, GuestAdded, GuestRemoved, RemoteSeen, OutboxQueued, OutboxAcked)
+export const Internal = Event.inventory(
+  Connected,
+  GuestAdded,
+  GuestRemoved,
+  DeviceAdded,
+  DeviceUsed,
+  DeviceRemoved,
+  RemoteSeen,
+  OutboxQueued,
+  OutboxAcked,
+)

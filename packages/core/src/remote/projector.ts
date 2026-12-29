@@ -30,6 +30,17 @@ export const layer = Layer.effectDiscard(
       EnvironmentEvent.GuestRemoved,
       ({ data }) => sql`DELETE FROM guest WHERE environment_id=${data.environmentId}`,
     )
+    yield* bus.project(
+      EnvironmentEvent.DeviceAdded,
+      ({ data, created }) => sql`INSERT INTO device (id, public_key, name, created_at, used_at)
+        VALUES (${data.deviceId}, ${data.publicKey}, ${data.name}, ${created}, ${created})
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name, used_at = excluded.used_at`,
+    )
+    yield* bus.project(
+      EnvironmentEvent.DeviceUsed,
+      ({ data, created }) => sql`UPDATE device SET used_at=${created} WHERE id=${data.deviceId}`,
+    )
+    yield* bus.project(EnvironmentEvent.DeviceRemoved, ({ data }) => sql`DELETE FROM device WHERE id=${data.deviceId}`)
 
     yield* bus.project(
       EnvironmentEvent.Connected,
