@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
 use rune::{El, Key, KeyEvent, TextEdit, TextHighlight, Tx, row, text};
-use rune_kit::markdown::Highlight;
+use rune_kit::markdown::{Highlight, Rendered};
 use rune_kit::search::Fold;
 use rune_kit::{Kit, Markdown, TextInput};
 use vibest_client::preview::Content;
@@ -51,6 +51,10 @@ impl Find {
 
     pub fn active(&self) -> usize {
         self.at.get()
+    }
+
+    pub fn rendered(&self) -> Rendered {
+        self.cache.borrow().doc.rendered().clone()
     }
 
     /// Keeps code-view matches aligned with the currently shown code text and version.
@@ -186,7 +190,10 @@ fn sync_active(app: &App, id: PageId) {
 }
 
 fn close(app: &mut App, id: PageId) {
-    app[&PAGE][id].preview.find = Find::default();
+    let find = &mut app[&PAGE][id].preview.find;
+    find.is_open = false;
+    find.words = TextEdit::default();
+    clear_matches(&mut find.cache.borrow_mut(), &find.at);
 }
 
 fn changed(app: &mut App, id: PageId, tx: &mut Tx) {

@@ -89,7 +89,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
     store.show_tab(PanelTab::Changes);
     let mut changes = ChangesPage::default();
     until(&woken, || {
-        changes.poll(&store);
+        changes.poll(&mut store);
         changes.next(&store).is_some()
     })
     .await;
@@ -110,7 +110,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
     is_open.store(true, Ordering::Relaxed);
     until(&woken, || {
         store.poll();
-        changes.poll(&store);
+        changes.poll(&mut store);
         matches!(changes.next(&store), Some(ChangesNext::Show(pull)) if pull.url == PULL)
     })
     .await;

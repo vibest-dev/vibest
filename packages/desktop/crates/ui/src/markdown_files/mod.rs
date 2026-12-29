@@ -106,6 +106,11 @@ impl DocumentSearch {
         self.signature
     }
 
+    /// Prepared rendered projection of the document, including the active dialect, block keys, and image transforms.
+    pub fn rendered(&self) -> &Rendered {
+        &self.rendered
+    }
+
     /// Finds matches of `query` in the rendered text of `document`, leaving out hits inside block pictures drawn as
     /// pixels (whose alt text is not visible on screen).
     pub fn find(&self, document: &str, query: &str) -> Vec<Vec<Range<usize>>> {
@@ -234,6 +239,7 @@ fn attach_inner(
             signature: digest(&(digest(&words), words.len())),
             drawn_images: Vec::new(),
         });
+        let signature = digest(&(tag, signature));
         if search.signature != signature {
             *search = DocumentSearch {
                 signature,

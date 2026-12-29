@@ -9,6 +9,7 @@ pub mod apps;
 pub mod beside;
 pub mod changed;
 pub mod choose;
+pub mod comments;
 pub mod dialog;
 pub mod drag;
 pub mod feedback;
@@ -62,6 +63,7 @@ pub fn register(app: &mut Builder) {
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)
         .on_start(tile::start)
+        .on_start(|app, _| messages::keep_off(app, |_| vec![comments::BAR.into()]))
         .layer(Layer::Menu, markdown_files::draw_link_menu)
         .layer(Layer::Dialog, picture::draw)
         .layer(Layer::Dialog, choose::draw)
