@@ -208,10 +208,10 @@ def run_walk():
     tabs_row = find_el(lambda r: r["name"].startswith("Overview") and r["y"] - win["y"] <= 56, wait=5, spots=tab_spots())
     panel_left = (tabs_row["x"] - win["x"] - 10) if tabs_row else (win["w"] - 680)
 
-    # Line 5..6 in Editor: y = 174 -> 194 (window-relative)
+    # Line 5..6 in Editor: y = 194 -> 214 (window-relative)
     drag_x1 = win["x"] + panel_left + 90
     drag_x2 = win["x"] + panel_left + 290
-    drag_xy(drag_x1, win["y"] + 174, drag_x2, win["y"] + 194, pause=1.0)
+    drag_xy(drag_x1, win["y"] + 194, drag_x2, win["y"] + 214, pause=1.0)
 
     keep_btn = find_button("Comment", wait=6, spots=[(panel_left + 380, win["h"] - 40), (panel_left + 320, win["h"] - 40)])
     check("Marking build.log lines 5-6 opens comment editor", keep_btn is not None, str(keep_btn))
@@ -235,6 +235,9 @@ def run_walk():
             dump_ax("after-build-log-save", panel_left)
             check("Listed comment card shows build.log, lines 5-6 and typed text", listed is not None, str(listed))
             shot("02-build-log-comment-saved")
+            if listed is not None:
+                click(listed, pause=0.7)
+                shot("02b-build-log-comment-reveal")
 
         open_panel_tab("Overview")
         time.sleep(0.6)
