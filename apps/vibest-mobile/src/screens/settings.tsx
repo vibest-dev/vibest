@@ -25,7 +25,7 @@ const APPEARANCES: readonly { readonly id: Preferences["appearance"]; readonly l
 const WAYS: Readonly<Record<Way, string | undefined>> = {
   direct: undefined,
   through: "Through another environment",
-  signed_out: "Through another environment · this phone is signed out",
+  signed_out: "Phone signed out, connected through another environment",
 }
 
 function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment) {
@@ -38,6 +38,7 @@ function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment
       detail={text}
       label={`${name}, ${text}`}
       leading={<RowIcon name={computerIcon(kind)} />}
+      lines={3}
       onPress={() => router.push(computerHref(environmentId))}
       subtitle={WAYS[useWay(environmentId)]}
       title={name}

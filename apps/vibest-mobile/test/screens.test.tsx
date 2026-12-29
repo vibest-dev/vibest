@@ -622,7 +622,7 @@ describe("phone app", () => {
       server!.live.signedOut()
     })
     expect(await button("Build server, Connected")).toBeTruthy()
-    expect(screen.getByText("Through another environment · this phone is signed out")).toBeTruthy()
+    expect(screen.getByText("Phone signed out, connected through another environment")).toBeTruthy()
     settings.unmount()
 
     app.show(<ComputerScreen environmentId={DEMO_SERVER} />)
