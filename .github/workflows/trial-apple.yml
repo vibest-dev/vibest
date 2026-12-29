@@ -15,9 +15,17 @@ defaults:
 
 jobs:
   hardened:
-    name: vibestd under the hardened runtime
-    runs-on: macos-latest
+    name: vibestd under the hardened runtime, ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-26-intel }
+    env:
+      ARCHIVE: vibest-darwin-${{ matrix.arch }}.tar.gz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -25,11 +33,11 @@ jobs:
       - run: |
           set +e
           cd "$RUNNER_TEMP"
-          curl -fsSLO https://github.com/vibest-dev/vibest/releases/download/v0.0.11/vibest-darwin-arm64.tar.gz
+          curl -fsSLO "https://github.com/vibest-dev/vibest/releases/download/v0.0.11/$ARCHIVE"
           for way in with without; do
             echo "=================== $way the entitlements"
             mkdir "$way"
-            tar -xzf vibest-darwin-arm64.tar.gz -C "$way"
+            tar -xzf "$ARCHIVE" -C "$way"
             entitlements=()
             [ "$way" = with ] && entitlements=(--entitlements "$GITHUB_WORKSPACE/packages/desktop/scripts/vibestd-entitlements.plist")
             codesign --force --options runtime --sign - "$way/bin/vibest"
@@ -49,8 +57,8 @@ jobs:
 
   # The steps of the job `build` in ios-testflight.yml, on the phone app that is not on main yet.
   archive:
-    runs-on: macos-latest
-    timeout-minutes: 90
+    runs-on: macos-26-intel
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: apps/vibest-mobile
@@ -60,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: feat/phone-iroh
+          ref: feat/phone-session-api
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Set the build number
