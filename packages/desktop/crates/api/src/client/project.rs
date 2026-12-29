@@ -1,22 +1,16 @@
 //! Projects.
 
-use std::collections::VecDeque;
-
-use http_body_util::BodyExt;
 use hyper::Method;
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::event::{FAILURE_EVENT, SseStream};
 use super::{Client, Error, Target, encode, json_body};
-use crate::sse::{Frame, SseReader};
-use crate::transport::Body;
 pub use crate::types::ProjectSuggestion;
 use crate::types::{
     ProjectAddInput, ProjectArchiveInput, ProjectArchived, ProjectCloneInput, ProjectFolder, ProjectInfo,
     ProjectSuggestionPage,
 };
-
-const FAILURE_EVENT: &str = "effect/http-api/stream/failure";
 
 /// One frame of `POST /api/project/clone`: progress lines, then the project that was cloned.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -34,30 +28,20 @@ pub enum CloneStep {
 
 /// The SSE stream of [`Client::project_clone`].
 pub struct ProjectClones {
-    body: Body,
-    reader: SseReader,
-    ready: VecDeque<Frame>,
+    stream: SseStream,
 }
 
 impl ProjectClones {
     /// The next progress line or final cloned project; `None` once the stream ends.
     pub async fn next(&mut self) -> Option<Result<CloneStep, Error>> {
-        loop {
-            if let Some(frame) = self.ready.pop_front() {
-                if frame.event.as_deref() == Some(FAILURE_EVENT) {
-                    return Some(Err(Error::Stream(stream_failure_message(&frame.data))));
-                }
-                return Some(serde_json::from_str(&frame.data).map_err(Error::Decode));
-            }
-            match self.body.frame().await? {
-                Ok(frame) => {
-                    if let Ok(data) = frame.into_data() {
-                        self.ready.extend(self.reader.push(&data));
-                    }
-                }
-                Err(error) => return Some(Err(error)),
-            }
+        let frame = match self.stream.next_frame().await? {
+            Ok(frame) => frame,
+            Err(error) => return Some(Err(error)),
+        };
+        if frame.event.as_deref() == Some(FAILURE_EVENT) {
+            return Some(Err(Error::Stream(stream_failure_message(&frame.data))));
         }
+        Some(serde_json::from_str(&frame.data).map_err(Error::Decode))
     }
 }
 
@@ -110,9 +94,7 @@ impl Client {
             .send(Method::POST, "/api/project/clone".into(), target, body)
             .await?;
         Ok(ProjectClones {
-            body,
-            reader: SseReader::default(),
-            ready: VecDeque::new(),
+            stream: SseStream::new(body),
         })
     }
 

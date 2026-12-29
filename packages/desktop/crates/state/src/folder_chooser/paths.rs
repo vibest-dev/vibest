@@ -2,47 +2,48 @@
 
 use std::collections::HashSet;
 
+use crate::panel_tabs::file_name;
+use crate::start::short_path;
+use crate::worktrees::trimmed;
+
 pub fn normalize_path(path: &str) -> String {
-    let trimmed = path.trim_end_matches('/');
-    if trimmed.is_empty() { "/".into() } else { trimmed.into() }
+    let clean = trimmed(path);
+    if clean.is_empty() || clean.bytes().all(|b| b == b'/') {
+        "/".into()
+    } else {
+        clean.into()
+    }
 }
 
 pub fn base_name(path: &str) -> &str {
-    path.trim_end_matches('/')
-        .rsplit('/')
-        .find(|part| !part.is_empty())
-        .unwrap_or("/")
+    let clean = trimmed(path);
+    if clean.is_empty() || clean.bytes().all(|b| b == b'/') {
+        "/"
+    } else {
+        file_name(clean)
+    }
 }
 
 pub fn parent_dir(path: &str) -> String {
-    let trimmed = path.trim_end_matches('/');
-    match trimmed.rfind('/') {
+    let clean = trimmed(path);
+    match clean.rfind('/') {
         Some(0) | None => "/".into(),
-        Some(at) => trimmed[..at].into(),
+        Some(at) => clean[..at].into(),
     }
 }
 
 pub fn join_path(dir: &str, name: &str) -> String {
     let name = name.trim_start_matches('/');
-    if dir == "/" {
+    let clean = trimmed(dir);
+    if clean.is_empty() || clean.bytes().all(|b| b == b'/') {
         format!("/{name}")
     } else {
-        format!("{}/{name}", dir.trim_end_matches('/'))
+        format!("{clean}/{name}")
     }
 }
 
 pub fn display_path(path: &str, home: Option<&str>) -> String {
-    let Some(home) = home.filter(|h| !h.is_empty()) else {
-        return path.into();
-    };
-    let home = home.trim_end_matches('/');
-    if path == home {
-        "~".into()
-    } else if let Some(rest) = path.strip_prefix(home).filter(|rest| rest.starts_with('/')) {
-        format!("~{rest}")
-    } else {
-        path.into()
-    }
+    short_path(path, home.map_or("", trimmed))
 }
 
 pub fn field_prefix(dir: &str, home: Option<&str>) -> String {
@@ -51,21 +52,6 @@ pub fn field_prefix(dir: &str, home: Option<&str>) -> String {
     } else {
         format!("{}/", display_path(dir, home))
     }
-}
-
-pub fn expand_tilde(input: &str, home: Option<&str>) -> String {
-    if input == "~" {
-        return home.unwrap_or("/").into();
-    }
-    if let Some(rest) = input.strip_prefix("~/") {
-        let home = home.unwrap_or("/").trim_end_matches('/');
-        return if rest.is_empty() {
-            format!("{home}/")
-        } else {
-            format!("{home}/{rest}")
-        };
-    }
-    input.into()
 }
 
 pub fn is_forbidden_root(path: &str, home: Option<&str>) -> bool {

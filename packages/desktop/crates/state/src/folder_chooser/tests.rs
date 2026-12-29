@@ -106,43 +106,66 @@ fn single_child_chain_opens_until_choice_or_repository() {
 }
 
 #[test]
-fn typed_path_requests_all_levels_and_marks_prefix_match() {
+fn typing_tilde_stays_in_home_and_never_opens_whole_disk() {
+    let mut chooser = ChooserState::default();
+    let projects = HashSet::new();
+    chooser.begin_host(&local_host(), None, "");
+    chooser.on_home_loaded("env-local", home_page(vec![dir("code")]), None, &projects, "");
+
+    for typed in ["~", "~/"] {
+        let fetch = chooser.on_text_changed(typed, &projects, &[]);
+        assert!(fetch.is_empty(), "typing {typed:?} must not fetch anything");
+        assert_eq!(chooser.mark.as_deref(), Some("h:/Users/mira"));
+        let cache = chooser.cache().unwrap();
+        assert!(!cache.dirs.contains_key("/"));
+        assert!(!cache.dirs.contains_key("/Users"));
+        assert!(!cache.open.contains("d:/"));
+    }
+}
+
+#[test]
+fn typed_path_walks_verified_parents_and_marks_prefix_match() {
     let mut chooser = ChooserState::default();
     let projects = HashSet::from(["/Users/mira/code/atlas".into()]);
     chooser.begin_host(&local_host(), Some("/Users/mira/code/atlas"), "");
-    chooser.on_home_loaded(
+    let initial = chooser.on_home_loaded(
         "env-local",
         home_page(vec![dir("code")]),
         Some("/Users/mira/code/atlas"),
         &projects,
         "",
     );
+    assert_eq!(initial, vec!["/Users/mira/code"]);
+
     let fetch = chooser.on_text_changed("~/code/clients/northwind/port", &projects, &[]);
-    assert_eq!(
-        fetch,
-        vec!["/Users/mira/code/clients", "/Users/mira/code/clients/northwind"]
+    assert!(
+        fetch.is_empty(),
+        "waits for /Users/mira/code before requesting clients or northwind"
     );
-    chooser.on_dir_loaded(
+    let fetch = chooser.on_dir_loaded(
         "env-local",
         "/Users/mira/code",
         DirState::Loaded(vec![repo("atlas"), dir("clients")]),
         &projects,
         "~/code/clients/northwind/port",
     );
-    chooser.on_dir_loaded(
+    assert_eq!(fetch, vec!["/Users/mira/code/clients"]);
+    let fetch = chooser.on_dir_loaded(
         "env-local",
         "/Users/mira/code/clients",
         DirState::Loaded(vec![dir("northwind")]),
         &projects,
         "~/code/clients/northwind/port",
     );
-    chooser.on_dir_loaded(
+    assert_eq!(fetch, vec!["/Users/mira/code/clients/northwind"]);
+    let fetch = chooser.on_dir_loaded(
         "env-local",
         "/Users/mira/code/clients/northwind",
         DirState::Loaded(vec![repo("port-reader")]),
         &projects,
         "~/code/clients/northwind/port",
     );
+    assert!(fetch.is_empty());
     assert_eq!(
         chooser.mark.as_deref(),
         Some("h:/Users/mira/code/clients/northwind/port-reader")
@@ -155,27 +178,86 @@ fn typed_path_requests_all_levels_and_marks_prefix_match() {
 }
 
 #[test]
-fn typed_path_inside_repository_stops_at_repository() {
+fn typed_path_inside_repository_stops_without_reading_descendants() {
     let mut chooser = ChooserState::default();
     let projects = HashSet::from(["/Users/mira/code/atlas".into()]);
-    chooser.begin_host(&local_host(), Some("/Users/mira/code/atlas"), "");
-    chooser.on_home_loaded(
-        "env-local",
-        home_page(vec![dir("code")]),
-        Some("/Users/mira/code/atlas"),
-        &projects,
-        "",
-    );
-    chooser.on_dir_loaded(
+    chooser.begin_host(&local_host(), None, "");
+    chooser.on_home_loaded("env-local", home_page(vec![dir("code")]), None, &projects, "");
+
+    let fetch = chooser.on_text_changed("~/code/atlas/src/module", &projects, &[]);
+    assert_eq!(fetch, vec!["/Users/mira/code"]);
+    assert!(!chooser.cache().unwrap().dirs.contains_key("/Users/mira/code/atlas"));
+    assert!(!chooser.cache().unwrap().dirs.contains_key("/Users/mira/code/atlas/src"));
+
+    let fetch = chooser.on_dir_loaded(
         "env-local",
         "/Users/mira/code",
         DirState::Loaded(vec![repo("atlas")]),
         &projects,
-        "",
+        "~/code/atlas/src/module",
     );
-    chooser.on_text_changed("~/code/atlas/src", &projects, &[]);
+    assert!(fetch.is_empty(), "must never read inside a repository or project");
+    assert!(!chooser.cache().unwrap().dirs.contains_key("/Users/mira/code/atlas"));
+    assert!(!chooser.cache().unwrap().dirs.contains_key("/Users/mira/code/atlas/src"));
     assert_eq!(chooser.mark.as_deref(), Some("h:/Users/mira/code/atlas"));
-    assert_eq!(chooser.say.as_deref(), Some("~/code/atlas/src is part of atlas."));
+    assert_eq!(
+        chooser.say.as_deref(),
+        Some("~/code/atlas/src/module is part of atlas.")
+    );
+}
+
+#[test]
+fn typed_path_and_tab_use_canonical_case_spelling() {
+    let mut chooser = ChooserState::default();
+    let projects = HashSet::new();
+    chooser.begin_host(&local_host(), None, "");
+    chooser.on_home_loaded("env-local", home_page(vec![dir("GitHub")]), None, &projects, "");
+
+    let fetch = chooser.on_text_changed("~/github/vibest", &projects, &[]);
+    assert_eq!(fetch, vec!["/Users/mira/GitHub"]);
+    let cache = chooser.cache().unwrap();
+    assert!(!cache.dirs.contains_key("/Users/mira/github"));
+    assert!(cache.dirs.contains_key("/Users/mira/GitHub"));
+
+    let fetch = chooser.on_dir_loaded(
+        "env-local",
+        "/Users/mira/GitHub",
+        DirState::Loaded(vec![repo("vibest")]),
+        &projects,
+        "~/github/vibest",
+    );
+    assert!(fetch.is_empty());
+    assert_eq!(chooser.mark.as_deref(), Some("h:/Users/mira/GitHub/vibest"));
+    let lines = chooser.tree_lines(&projects);
+    assert!(
+        lines
+            .iter()
+            .any(|l| matches!(l, TreeLine::Row(r) if r.key == "h:/Users/mira/GitHub/vibest"))
+    );
+
+    let (done, fetch) = chooser.tab_complete("~/github/vib", &projects, &[]).unwrap();
+    assert_eq!(done, "~/GitHub/vibest");
+    assert!(fetch.is_empty());
+    assert_eq!(chooser.mark.as_deref(), Some("h:/Users/mira/GitHub/vibest"));
+}
+
+#[test]
+fn host_is_mac_only_when_known_to_be_mac() {
+    let remote = |kind| HostOption {
+        environment_id: "env-remote".into(),
+        label: "remote".into(),
+        is_local: false,
+        kind,
+        offline: None,
+    };
+    assert!(remote(EnvironmentInfoKind::MacMini).is_mac());
+    assert!(remote(EnvironmentInfoKind::MacStudio).is_mac());
+    assert!(!remote(EnvironmentInfoKind::Linux).is_mac());
+    assert!(!remote(EnvironmentInfoKind::Cloud).is_mac());
+    assert!(!remote(EnvironmentInfoKind::Server).is_mac());
+    assert!(!remote(EnvironmentInfoKind::Laptop).is_mac());
+    assert!(!remote(EnvironmentInfoKind::Desktop).is_mac());
+    assert_eq!(local_host().is_mac(), cfg!(target_os = "macos"));
 }
 
 #[test]

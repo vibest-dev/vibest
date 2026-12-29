@@ -17,9 +17,9 @@ use crate::model::{HERE, HERE_WITHIN, Watched, environment_place, is_connected};
 /// Maximum single-child folders opened automatically in one press or Right arrow.
 const SINGLE_CHILD_LIMIT: u8 = 20;
 /// Maximum likely repositories shown above the tree.
-pub(super) const MAX_LIKELY: usize = 4;
+const MAX_LIKELY: usize = 4;
 /// Maximum suggested clone destinations shown above the tree.
-pub(super) const MAX_DESTS: usize = 3;
+const MAX_DESTS: usize = 3;
 
 /// One computer offered at the top right of the chooser.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +36,15 @@ impl HostOption {
     /// Phrase used inside a sentence ("this Mac" / "this computer" / "devbox").
     pub fn within_sentence(&self) -> &str {
         if self.is_local { HERE_WITHIN } else { &self.label }
+    }
+
+    /// Whether this computer is known to run macOS.
+    pub fn is_mac(&self) -> bool {
+        if self.is_local {
+            cfg!(target_os = "macos")
+        } else {
+            matches!(self.kind, EnvironmentInfoKind::MacMini | EnvironmentInfoKind::MacStudio)
+        }
     }
 }
 
@@ -195,6 +204,17 @@ pub struct Action {
     pub refused: bool,
 }
 
+/// Single-pass snapshot of the chooser's visible sections and current action.
+#[derive(Clone, Debug)]
+pub struct ChooserList {
+    pub kind: InputKind,
+    pub shows_near: bool,
+    pub near: Vec<Row>,
+    pub tree: Vec<TreeLine>,
+    pub matches: Vec<Row>,
+    pub action: Option<Action>,
+}
+
 /// What network calls a state transition needs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FetchPlan {
@@ -220,6 +240,7 @@ pub struct ChooserState {
     pub host_id: String,
     pub host_label: String,
     pub is_local: bool,
+    pub is_mac: bool,
     pub force_url: bool,
     pub mark: Option<String>,
     pub say: Option<String>,
@@ -229,11 +250,12 @@ pub struct ChooserState {
 
 impl ChooserState {
     pub fn kind(&self, text: &str) -> InputKind {
+        let trimmed = text.trim();
         if self.force_url || is_git_url(text) {
             InputKind::Url
-        } else if text.starts_with('~') || text.starts_with('/') {
+        } else if trimmed == "~" || trimmed.starts_with("~/") || trimmed.starts_with('/') {
             InputKind::Dir
-        } else if !text.trim().is_empty() {
+        } else if !trimmed.is_empty() {
             InputKind::Find
         } else {
             InputKind::Pick
@@ -257,6 +279,7 @@ impl ChooserState {
         self.host_id = host.environment_id.clone();
         self.host_label = host.label.clone();
         self.is_local = host.is_local;
+        self.is_mac = host.is_mac();
         self.say = None;
         self.mark = None;
         self.follow_single = None;
@@ -452,7 +475,7 @@ impl ChooserState {
     }
 }
 
-pub(super) fn open_ancestors(cache: &mut HostCache, target: &str, home: Option<&str>) -> Vec<String> {
+fn open_ancestors(cache: &mut HostCache, target: &str, home: Option<&str>) -> Vec<String> {
     let norm = normalize_path(target);
     let prefix = root_prefix(&norm, home);
     let mut fetch = vec![];
@@ -466,7 +489,7 @@ pub(super) fn open_ancestors(cache: &mut HostCache, target: &str, home: Option<&
     fetch
 }
 
-pub(super) fn visible_entries<'a>(cache: &'a HostCache, path: &str) -> Vec<&'a DirectoryEntry> {
+fn visible_entries<'a>(cache: &'a HostCache, path: &str) -> Vec<&'a DirectoryEntry> {
     let norm = normalize_path(path);
     let Some(DirState::Loaded(entries)) = cache.dirs.get(&norm) else {
         return vec![];

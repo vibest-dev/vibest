@@ -1,11 +1,16 @@
 //! Rendering of the "Add project" folder chooser dialog from DESIGN.md.
 
-use rune::{Color, Cursor, Cx, El, LiveRegion, ScrollSpec, Span, Tx, col, el, icon, rich, row, text};
+use std::rc::Rc;
+
+use rune::{
+    Color, Cursor, Cx, El, FocusGroupAxis, FocusGroupMove, LiveRegion, ScrollSpec, Span, Tx, col, el, icon, rich, row,
+    text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, TextInput, headless, popover};
 use vibest_kernel::App;
 use vibest_state::folder_chooser::{
-    Action, ActionVerb, FolderNote, HostOption, InputKind, Row, RowMark, SuggestionsState, TreeLine, display_path,
-    repo_name_from_url,
+    Action, ActionVerb, ChooserList, FolderNote, HostOption, InputKind, Row, RowMark, SuggestionsState, TreeLine,
+    display_path, repo_name_from_url,
 };
 use vibest_ui::dialog::large;
 use vibest_ui::parts::{faded, icon_button, machine_icon, solid};
@@ -20,9 +25,9 @@ use vibest_ui::tile::project_tile;
 use vibest_ui::{icons, motion, tree};
 
 use super::{
-    BACK, CANCEL, CHOOSER, CLONE_URL, Chooser, DIALOG, FIELD, GO, HOSTS, LIST, close, current_action, current_hosts,
-    enter_url_mode, host_el_key, host_projects, leave_url_mode, on_field_change, on_key, press_row, project_group_at,
-    row_el_key, select_host, submit,
+    BACK, CANCEL, CHOOSER, CLONE_URL, Chooser, DIALOG, FIELD, GO, HOSTS, LIST, close, current_hosts, enter_url_mode,
+    host_el_key, host_projects, leave_url_mode, on_field_change, on_key, press_row, project_group_at, row_el_key,
+    select_host, submit,
 };
 use crate::projects;
 
@@ -44,8 +49,9 @@ pub(super) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 
     let hosts = current_hosts(app, chooser.story.as_ref());
     let hp = host_projects(app, &chooser.state.host_id, chooser.story.as_ref());
-    let action = current_action(app);
-    let kind = chooser.state.kind(&chooser.field.text);
+    let listed = chooser.state.list(&chooser.field.text, &hp.dirs, &hp.parents);
+    let kind = listed.kind;
+    let action = listed.action.clone();
 
     let sheet = col()
         .w(width)
@@ -54,7 +60,7 @@ pub(super) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_key_preview(on_key)
         .child(header(chooser, &hosts, &p))
         .child(input_line(chooser, kind, &k))
-        .child(scroll_body(app, chooser, kind, &hp.dirs, &hp.parents, &k, &p))
+        .child(scroll_body(app, chooser, listed, &k, &p))
         .child(status_line(chooser, action.as_ref(), &p))
         .child(footer(chooser, kind, action.as_ref(), &k, &p));
 
@@ -101,6 +107,7 @@ fn host_group(chooser: &Chooser, hosts: &[HostOption], p: &Palette) -> El {
             .role("radio")
             .label(label)
             .checked(selected)
+            .focus_selected(selected)
             .h(LIST_ROW_HEIGHT)
             .px(BUTTON_SM_PADDING)
             .gap(INLINE_GAP)
@@ -148,6 +155,23 @@ fn host_group(chooser: &Chooser, hosts: &[HostOption], p: &Palette) -> El {
         .key(HOSTS)
         .role("radiogroup")
         .label("Computer")
+        .focus_group()
+        .focus_group_axis(FocusGroupAxis::Horizontal)
+        .focus_group_wrap(true)
+        .on_focus_group_move(|app: &mut App, mv: FocusGroupMove, tx: &mut Tx| {
+            let Some(env_id) = mv.key.as_deref().and_then(|key| key.strip_prefix("chooser-host-")) else {
+                return;
+            };
+            let host = {
+                let story = app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref());
+                current_hosts(app, story)
+                    .into_iter()
+                    .find(|h| h.environment_id == env_id)
+            };
+            if let Some(host) = host {
+                select_host(app, host, tx);
+            }
+        })
         .flex_wrap()
         .justify_end()
         .gap(SPACING_1)
@@ -189,15 +213,7 @@ fn input_line(chooser: &Chooser, kind: InputKind, k: &Kit) -> El {
         .child(col().grow(1.0).shrink().min_w(0.0).child(field))
 }
 
-fn scroll_body(
-    app: &App,
-    chooser: &Chooser,
-    kind: InputKind,
-    projects: &std::collections::HashSet<String>,
-    project_parents: &[String],
-    k: &Kit,
-    p: &Palette,
-) -> El {
+fn scroll_body(app: &App, chooser: &Chooser, listed: ChooserList, k: &Rc<Kit>, p: &Palette) -> El {
     let body = if let Some(cloning) = &chooser.cloning {
         let dest = display_path(&cloning.target_dir, chooser.state.home());
         col().key("chooser-cloning").w_full().px(SPACING_2).pt(SPACING_2).child(
@@ -263,13 +279,12 @@ fn scroll_body(
                     ),
             )
     } else {
-        let near = chooser
-            .state
-            .shows_near(&chooser.field.text)
-            .then(|| near_section(app, chooser, kind, projects, project_parents, k, p));
-        let lower = match kind {
-            InputKind::Find => find_section(app, chooser, projects, k, p),
-            _ => tree_section(app, chooser, projects, k, p),
+        let near = listed
+            .shows_near
+            .then(|| near_section(app, chooser, listed.kind, &listed.near, k, p));
+        let lower = match listed.kind {
+            InputKind::Find => find_section(&chooser.field.text, listed.matches, k, p),
+            _ => tree_section(listed.tree, k),
         };
         col().key("chooser-sections").w_full().children(near).child(lower)
     };
@@ -297,16 +312,7 @@ fn scroll_body(
         .child(k.scroll_bar(list).w_full().grow(1.0).shrink().min_h(0.0))
 }
 
-fn near_section(
-    app: &App,
-    chooser: &Chooser,
-    kind: InputKind,
-    projects: &std::collections::HashSet<String>,
-    project_parents: &[String],
-    k: &Kit,
-    p: &Palette,
-) -> El {
-    let rows = chooser.state.near_rows(&chooser.field.text, projects, project_parents);
+fn near_section(app: &App, chooser: &Chooser, kind: InputKind, rows: &[Row], k: &Kit, p: &Palette) -> El {
     let content = match kind {
         InputKind::Url if repo_name_from_url(&chooser.field.text).is_none() => col().w_full().px(SPACING_2).child(
             col()
@@ -371,34 +377,42 @@ fn caption(words: &str, p: &Palette) -> El {
         )
 }
 
-fn tree_section(
-    app: &App,
-    chooser: &Chooser,
-    projects: &std::collections::HashSet<String>,
-    k: &Kit,
-    p: &Palette,
-) -> El {
-    let lines = chooser.state.tree_lines(projects);
-    let items = lines.into_iter().map(|line| match line {
-        TreeLine::Row(r) => chooser_row(app, chooser, &r, true, k, p),
-        TreeLine::Note { key, depth, note } => folder_note(chooser, &key, depth, &note, p),
-    });
-    col()
-        .key("chooser-tree")
-        .w_full()
-        .px(SPACING_2)
-        .pt(SPACING_2)
-        .children(items)
+fn tree_section(lines: Vec<TreeLine>, k: &Rc<Kit>) -> El {
+    let count = lines.len();
+    let lines = Rc::new(lines);
+    let keys = lines.clone();
+    let heights = lines.clone();
+    let kit = k.clone();
+    col().key("chooser-tree").w_full().px(SPACING_2).pt(SPACING_2).child(
+        col()
+            .key("chooser-tree-rows")
+            .w_full()
+            .virtual_rows(
+                count,
+                LIST_ROW_HEIGHT,
+                move |_: &App, at| match &keys[at] {
+                    TreeLine::Row(r) => row_el_key(&r.key).into(),
+                    TreeLine::Note { key, .. } => format!("chooser-note-{key}").into(),
+                },
+                move |app: &App, at| {
+                    let Some(chooser) = app[&CHOOSER].as_ref() else {
+                        return el();
+                    };
+                    let p = kit.ext::<Palette>();
+                    match &lines[at] {
+                        TreeLine::Row(r) => chooser_row(app, chooser, r, true, &kit, &p),
+                        TreeLine::Note { key, depth, note } => folder_note(chooser, key, *depth, note, &p),
+                    }
+                },
+            )
+            .virtual_row_heights(move |_: &App, at| match &heights[at] {
+                TreeLine::Row(_) => Some(LIST_ROW_HEIGHT),
+                TreeLine::Note { .. } => None,
+            }),
+    )
 }
 
-fn find_section(
-    app: &App,
-    chooser: &Chooser,
-    projects: &std::collections::HashSet<String>,
-    k: &Kit,
-    p: &Palette,
-) -> El {
-    let hits = chooser.state.find_rows(&chooser.field.text, projects);
+fn find_section(query: &str, hits: Vec<Row>, k: &Rc<Kit>, p: &Palette) -> El {
     let rows_box = if hits.is_empty() {
         col()
             .w_full()
@@ -406,16 +420,29 @@ fn find_section(
             .pr(LIST_ROW_PADDING)
             .py(SPACING_2)
             .child(
-                text(format!("Nothing found for {}.", chooser.field.text.trim()))
+                text(format!("Nothing found for {}.", query.trim()))
                     .font(TEXT_SM)
                     .color(p.muted_foreground)
                     .wrap()
                     .w_full(),
             )
     } else {
-        col()
-            .w_full()
-            .children(hits.iter().map(|r| chooser_row(app, chooser, r, false, k, p)))
+        let count = hits.len();
+        let hits = Rc::new(hits);
+        let keys = hits.clone();
+        let kit = k.clone();
+        col().key("chooser-find-rows").w_full().virtual_rows(
+            count,
+            LIST_ROW_HEIGHT,
+            move |_: &App, at| row_el_key(&keys[at].key).into(),
+            move |app: &App, at| {
+                let Some(chooser) = app[&CHOOSER].as_ref() else {
+                    return el();
+                };
+                let p = kit.ext::<Palette>();
+                chooser_row(app, chooser, &hits[at], false, &kit, &p)
+            },
+        )
     };
     let explain = col()
         .w_full()
@@ -511,13 +538,15 @@ fn folder_note(chooser: &Chooser, key: &str, depth: u32, note: &FolderNote, p: &
             .wrap()
             .w_full(),
         FolderNote::Reading => {
-            let words = if chooser.state.is_local && cfg!(target_os = "macos") {
-                "Reading… macOS may be asking you whether Vibest may read it.".to_owned()
-            } else if !chooser.state.is_local {
-                format!(
-                    "Reading… {} may be asking whether Vibest may read it.",
-                    chooser.state.there()
-                )
+            let words = if chooser.state.is_mac {
+                if chooser.state.is_local {
+                    "Reading… macOS may be asking you whether Vibest may read it.".to_owned()
+                } else {
+                    format!(
+                        "Reading… {} may be asking whether Vibest may read it.",
+                        chooser.state.there()
+                    )
+                }
             } else {
                 "Reading…".to_owned()
             };
@@ -525,23 +554,31 @@ fn folder_note(chooser: &Chooser, key: &str, depth: u32, note: &FolderNote, p: &
         }
         FolderNote::Unreadable => {
             let lead = "Vibest may not read this folder.";
-            let rest = if chooser.state.is_local {
-                " Allow it in System Settings, Privacy & Security, Files and Folders.".to_owned()
+            if chooser.state.is_mac {
+                let rest = if chooser.state.is_local {
+                    " Allow it in System Settings, Privacy & Security, Files and Folders.".to_owned()
+                } else {
+                    format!(
+                        " Allow it in System Settings, Privacy & Security, Files and Folders on {}.",
+                        chooser.state.there()
+                    )
+                };
+                let all = format!("{lead}{rest}");
+                let span = Span::new(0, lead.len())
+                    .color(p.destructive_foreground)
+                    .weight(TEXT_XS_MEDIUM.weight);
+                rich(all, vec![span])
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .wrap()
+                    .w_full()
             } else {
-                format!(
-                    " Allow it in System Settings, Privacy & Security, Files and Folders on {}.",
-                    chooser.state.there()
-                )
-            };
-            let all = format!("{lead}{rest}");
-            let span = Span::new(0, lead.len())
-                .color(p.destructive_foreground)
-                .weight(TEXT_XS_MEDIUM.weight);
-            rich(all, vec![span])
-                .font(TEXT_XS)
-                .color(p.muted_foreground)
-                .wrap()
-                .w_full()
+                text(lead)
+                    .font(TEXT_XS_MEDIUM)
+                    .color(p.destructive_foreground)
+                    .wrap()
+                    .w_full()
+            }
         }
         FolderNote::Error(why) => text(why.as_str())
             .font(TEXT_XS)

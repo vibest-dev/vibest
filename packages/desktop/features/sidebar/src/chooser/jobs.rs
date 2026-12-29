@@ -17,7 +17,7 @@ pub(super) struct DirJob {
     pub(super) job: Job<Result<DirectoryPage, Error>>,
 }
 
-pub(super) enum CloneMessage {
+enum CloneMessage {
     Progress(String),
     Done(String),
     Failed(String),
@@ -28,7 +28,7 @@ pub(crate) struct Cloning {
     pub(crate) url: String,
     pub(crate) target_dir: String,
     pub(crate) progress: String,
-    pub(super) stream: StreamJob<CloneMessage>,
+    stream: StreamJob<CloneMessage>,
 }
 
 pub(super) type SuggestJob = (String, Job<Result<Vec<ProjectSuggestion>, Error>>);
@@ -97,14 +97,27 @@ pub(super) fn start_dirs(app: &mut App, host_id: &str, dirs: Vec<String>) {
     }
 }
 
-pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
-    let Some(chooser) = app[&CHOOSER].as_mut() else {
+pub fn tick(app: &mut App, _now: f64, tx: &mut Tx) -> bool {
+    let Some(chooser) = app[&CHOOSER].as_ref() else {
         return false;
     };
-    chooser.clock = now;
+    let needs_host = chooser.state.host_id.is_empty() && chooser.story.is_none();
+    let home_ready = chooser.home_jobs.iter().any(|(_, j)| j.is_ready());
+    let suggest_ready = chooser.suggest_jobs.iter().any(|(_, j)| j.is_ready());
+    let dir_ready = chooser
+        .dir_jobs
+        .iter()
+        .any(|j| j.job.is_ready() || j.patience.has_news());
+    let add_ready = chooser.adding.as_ref().is_some_and(|(_, j)| j.is_ready());
+    let clone_ready = chooser.cloning.as_ref().is_some_and(|c| c.stream.has_news());
+
+    if !needs_host && !home_ready && !suggest_ready && !dir_ready && !add_ready && !clone_ready {
+        return false;
+    }
+
     let mut changed = false;
 
-    if chooser.state.host_id.is_empty() && chooser.story.is_none() {
+    if needs_host {
         let hosts = current_hosts(app, None);
         if let Some(host) = hosts
             .iter()
@@ -117,149 +130,153 @@ pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    let mut ready_homes = vec![];
-    if let Some(chooser) = app[&CHOOSER].as_mut() {
-        let mut idx = 0;
-        while idx < chooser.home_jobs.len() {
-            if chooser.home_jobs[idx].1.is_ready() {
-                let (host_id, mut job) = chooser.home_jobs.remove(idx);
-                if let Some(res) = job.take() {
-                    ready_homes.push((host_id, res));
-                }
-            } else {
-                idx += 1;
-            }
-        }
-    }
-    for (host_id, result) in ready_homes {
-        changed = true;
-        let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
-        let (fetch, mark_scroll) = {
-            let Some(chooser) = app[&CHOOSER].as_mut() else {
-                return true;
-            };
-            match result {
-                Ok(page) => {
-                    if chooser.state.host_id == host_id {
-                        chooser.home_error = None;
-                    }
-                    let text = chooser.field.text.clone();
-                    let fetch = chooser
-                        .state
-                        .on_home_loaded(&host_id, page, hp.last_dir.as_deref(), &hp.dirs, &text);
-                    let mark = (chooser.state.host_id == host_id && chooser.state.kind(&text) == InputKind::Dir)
-                        .then(|| chooser.state.mark.clone())
-                        .flatten();
-                    (fetch, mark)
-                }
-                Err(error) => {
-                    if chooser.state.host_id == host_id {
-                        chooser.home_error = Some(error.message());
-                    }
-                    (vec![], None)
-                }
-            }
-        };
-        if !fetch.is_empty() {
-            start_dirs(app, &host_id, fetch);
-        }
-        if let Some(key) = mark_scroll {
-            tx.scroll_into_view_in(LIST, row_el_key(&key));
-        }
-    }
-
-    let mut ready_suggests = vec![];
-    if let Some(chooser) = app[&CHOOSER].as_mut() {
-        let mut idx = 0;
-        while idx < chooser.suggest_jobs.len() {
-            if chooser.suggest_jobs[idx].1.is_ready() {
-                let (host_id, mut job) = chooser.suggest_jobs.remove(idx);
-                if let Some(res) = job.take() {
-                    ready_suggests.push((host_id, res));
-                }
-            } else {
-                idx += 1;
-            }
-        }
-    }
-    for (host_id, result) in ready_suggests {
-        changed = true;
+    if home_ready {
+        let mut ready_homes = vec![];
         if let Some(chooser) = app[&CHOOSER].as_mut() {
-            let state = match result {
-                Ok(items) => SuggestionsState::Loaded(items.into_iter().map(|s| s.directory).collect()),
-                Err(_) => SuggestionsState::Unsupported,
-            };
-            chooser.state.on_suggestions(&host_id, state);
+            let mut idx = 0;
+            while idx < chooser.home_jobs.len() {
+                if chooser.home_jobs[idx].1.is_ready() {
+                    let (host_id, mut job) = chooser.home_jobs.remove(idx);
+                    if let Some(res) = job.take() {
+                        ready_homes.push((host_id, res));
+                    }
+                } else {
+                    idx += 1;
+                }
+            }
         }
-    }
-
-    let mut ready_dirs = vec![];
-    if let Some(chooser) = app[&CHOOSER].as_mut() {
-        let mut idx = 0;
-        while idx < chooser.dir_jobs.len() {
-            if chooser.dir_jobs[idx].job.is_ready() {
-                let mut item = chooser.dir_jobs.remove(idx);
-                if let Some(res) = item.job.take() {
-                    ready_dirs.push((item.host_id, item.dir, res));
+        for (host_id, result) in ready_homes {
+            changed = true;
+            let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
+            let (fetch, mark_scroll) = {
+                let Some(chooser) = app[&CHOOSER].as_mut() else {
+                    return true;
+                };
+                match result {
+                    Ok(page) => {
+                        if chooser.state.host_id == host_id {
+                            chooser.home_error = None;
+                        }
+                        let text = chooser.field.text.clone();
+                        let fetch =
+                            chooser
+                                .state
+                                .on_home_loaded(&host_id, page, hp.last_dir.as_deref(), &hp.dirs, &text);
+                        let mark = (chooser.state.host_id == host_id && chooser.state.kind(&text) == InputKind::Dir)
+                            .then(|| chooser.state.mark.clone())
+                            .flatten();
+                        (fetch, mark)
+                    }
+                    Err(error) => {
+                        if chooser.state.host_id == host_id {
+                            chooser.home_error = Some(error.message());
+                        }
+                        (vec![], None)
+                    }
                 }
-            } else {
-                if chooser.dir_jobs[idx].patience.has_news() {
-                    chooser.dir_jobs[idx].patience.poll();
-                    let h = chooser.dir_jobs[idx].host_id.clone();
-                    let d = chooser.dir_jobs[idx].dir.clone();
-                    changed |= chooser.state.mark_loading_slow(&h, &d);
-                }
-                idx += 1;
+            };
+            if !fetch.is_empty() {
+                start_dirs(app, &host_id, fetch);
+            }
+            if let Some(key) = mark_scroll {
+                tx.scroll_into_view_in(LIST, row_el_key(&key));
             }
         }
     }
-    for (host_id, dir, result) in ready_dirs {
-        changed = true;
-        let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
-        let (fetch, mark_scroll, note_scroll) = {
-            let Some(chooser) = app[&CHOOSER].as_mut() else {
-                return true;
-            };
-            let state = match result {
-                Ok(page) => DirState::Loaded(page.data),
-                Err(error) => classify_dir_error(error),
-            };
-            let has_note = matches!(state, DirState::Unreadable | DirState::NotFound | DirState::Failed(_))
-                || matches!(&state, DirState::Loaded(items) if items.is_empty());
-            let text = chooser.field.text.clone();
-            let before_mark = chooser.state.mark.clone();
-            let fetch = chooser.state.on_dir_loaded(&host_id, &dir, state, &hp.dirs, &text);
-            let scroll = (chooser.state.host_id == host_id && chooser.state.mark != before_mark)
-                .then(|| chooser.state.mark.clone())
-                .flatten();
-            let note = (chooser.state.host_id == host_id && has_note)
-                .then(|| {
-                    let norm = normalize_path(&dir);
-                    chooser
-                        .state
-                        .mark
-                        .as_deref()
-                        .filter(|k| normalize_path(row_path(k)) == norm)
-                        .map(|k| format!("chooser-note-n:{k}"))
-                })
-                .flatten();
-            (fetch, scroll, note)
-        };
-        if !fetch.is_empty() {
-            start_dirs(app, &host_id, fetch);
+
+    if suggest_ready {
+        let mut ready_suggests = vec![];
+        if let Some(chooser) = app[&CHOOSER].as_mut() {
+            let mut idx = 0;
+            while idx < chooser.suggest_jobs.len() {
+                if chooser.suggest_jobs[idx].1.is_ready() {
+                    let (host_id, mut job) = chooser.suggest_jobs.remove(idx);
+                    if let Some(res) = job.take() {
+                        ready_suggests.push((host_id, res));
+                    }
+                } else {
+                    idx += 1;
+                }
+            }
         }
-        if let Some(key) = mark_scroll {
-            tx.scroll_into_view_in(LIST, row_el_key(&key));
-        }
-        if let Some(note_key) = note_scroll {
-            tx.scroll_into_view_in(LIST, note_key);
+        for (host_id, result) in ready_suggests {
+            changed = true;
+            if let Some(chooser) = app[&CHOOSER].as_mut() {
+                let state = match result {
+                    Ok(items) => SuggestionsState::Loaded(items.into_iter().map(|s| s.directory).collect()),
+                    Err(_) => SuggestionsState::Unsupported,
+                };
+                chooser.state.on_suggestions(&host_id, state);
+            }
         }
     }
 
-    let add_done = app[&CHOOSER]
-        .as_ref()
-        .is_some_and(|c| c.adding.as_ref().is_some_and(|(_, job)| job.is_ready()));
-    if add_done {
+    if dir_ready {
+        let mut ready_dirs = vec![];
+        if let Some(chooser) = app[&CHOOSER].as_mut() {
+            let mut idx = 0;
+            while idx < chooser.dir_jobs.len() {
+                if chooser.dir_jobs[idx].job.is_ready() {
+                    let mut item = chooser.dir_jobs.remove(idx);
+                    if let Some(res) = item.job.take() {
+                        ready_dirs.push((item.host_id, item.dir, res));
+                    }
+                } else {
+                    if chooser.dir_jobs[idx].patience.has_news() {
+                        chooser.dir_jobs[idx].patience.poll();
+                        let h = chooser.dir_jobs[idx].host_id.clone();
+                        let d = chooser.dir_jobs[idx].dir.clone();
+                        changed |= chooser.state.mark_loading_slow(&h, &d);
+                    }
+                    idx += 1;
+                }
+            }
+        }
+        for (host_id, dir, result) in ready_dirs {
+            changed = true;
+            let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
+            let (fetch, mark_scroll, note_scroll) = {
+                let Some(chooser) = app[&CHOOSER].as_mut() else {
+                    return true;
+                };
+                let state = match result {
+                    Ok(page) => DirState::Loaded(page.data),
+                    Err(error) => classify_dir_error(error),
+                };
+                let has_note = matches!(state, DirState::Unreadable | DirState::NotFound | DirState::Failed(_))
+                    || matches!(&state, DirState::Loaded(items) if items.is_empty());
+                let text = chooser.field.text.clone();
+                let before_mark = chooser.state.mark.clone();
+                let fetch = chooser.state.on_dir_loaded(&host_id, &dir, state, &hp.dirs, &text);
+                let scroll = (chooser.state.host_id == host_id && chooser.state.mark != before_mark)
+                    .then(|| chooser.state.mark.clone())
+                    .flatten();
+                let note = (chooser.state.host_id == host_id && has_note)
+                    .then(|| {
+                        let norm = normalize_path(&dir);
+                        chooser
+                            .state
+                            .mark
+                            .as_deref()
+                            .filter(|k| normalize_path(row_path(k)) == norm)
+                            .map(|k| format!("chooser-note-n:{k}"))
+                    })
+                    .flatten();
+                (fetch, scroll, note)
+            };
+            if !fetch.is_empty() {
+                start_dirs(app, &host_id, fetch);
+            }
+            if let Some(key) = mark_scroll {
+                tx.scroll_into_view_in(LIST, row_el_key(&key));
+            }
+            if let Some(note_key) = note_scroll {
+                tx.scroll_into_view_in(LIST, note_key);
+            }
+        }
+    }
+
+    if add_ready {
         changed = true;
         let finished = app[&CHOOSER]
             .as_mut()
@@ -277,10 +294,7 @@ pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    let clone_news = app[&CHOOSER]
-        .as_ref()
-        .is_some_and(|c| c.cloning.as_ref().is_some_and(|cl| cl.stream.has_news()));
-    if clone_news {
+    if clone_ready {
         changed = true;
         let (host_id, url, messages) = {
             let Some(chooser) = app[&CHOOSER].as_mut() else {

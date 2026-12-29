@@ -7,11 +7,151 @@ use vibest_api::DirectoryEntry;
 use crate::model::locale_compare;
 
 use super::{
-    Action, ActionVerb, ChooserState, DirState, FolderNote, HostCache, InputKind, MAX_DESTS, MAX_LIKELY, Row, RowKind,
-    RowMark, SuggestionsState, TreeLine, ancestor_dirs, base_name, display_path, expand_tilde, field_prefix,
-    is_forbidden_root, join_path, normalize_path, open_ancestors, parent_dir, repo_name_from_url, root_prefix,
-    tree_key, visible_entries,
+    Action, ActionVerb, ChooserList, ChooserState, DirState, FolderNote, HostCache, InputKind, MAX_DESTS, MAX_LIKELY,
+    Row, RowKind, RowMark, SuggestionsState, TreeLine, base_name, display_path, field_prefix, is_forbidden_root,
+    join_path, normalize_path, open_ancestors, parent_dir, repo_name_from_url, tree_key, visible_entries,
 };
+
+struct ParsedPath<'a> {
+    prefix: &'static str,
+    start: String,
+    segments: Vec<&'a str>,
+    rest: &'a str,
+}
+
+fn split_segments(tail: &str) -> (Vec<&str>, &str) {
+    if tail.is_empty() {
+        return (vec![], "");
+    }
+    match tail.rfind('/') {
+        Some(at) => {
+            let segs = tail[..at].split('/').filter(|s| !s.is_empty()).collect();
+            (segs, &tail[at + 1..])
+        }
+        None => (vec![], tail),
+    }
+}
+
+fn parse_typed_path<'a>(text: &'a str, home: &str, is_mac: bool) -> ParsedPath<'a> {
+    let home = normalize_path(home);
+    let trimmed = text.trim();
+    if trimmed == "~" {
+        return ParsedPath {
+            prefix: "h:",
+            start: home,
+            segments: vec![],
+            rest: "",
+        };
+    }
+    if let Some(after_tilde) = trimmed.strip_prefix("~/") {
+        let (segments, rest) = split_segments(after_tilde);
+        return ParsedPath {
+            prefix: "h:",
+            start: home,
+            segments,
+            rest,
+        };
+    }
+    let matches_home = home != "/"
+        && trimmed.len() >= home.len()
+        && (trimmed.starts_with(&home)
+            || (is_mac && trimmed.as_bytes()[..home.len()].eq_ignore_ascii_case(home.as_bytes())))
+        && (trimmed.len() == home.len() || trimmed.as_bytes()[home.len()] == b'/');
+    if matches_home {
+        let after_home = trimmed[home.len()..].trim_start_matches('/');
+        let (segments, rest) = split_segments(after_home);
+        return ParsedPath {
+            prefix: "h:",
+            start: home,
+            segments,
+            rest,
+        };
+    }
+    let after_root = trimmed.trim_start_matches('/');
+    let (segments, rest) = split_segments(after_root);
+    ParsedPath {
+        prefix: "d:",
+        start: "/".into(),
+        segments,
+        rest,
+    }
+}
+
+fn find_entry<'a>(entries: &'a [DirectoryEntry], seg: &str) -> Option<&'a DirectoryEntry> {
+    entries
+        .iter()
+        .find(|e| e.name == seg)
+        .or_else(|| entries.iter().find(|e| e.name.eq_ignore_ascii_case(seg)))
+}
+
+fn resolve_canonical_dir(
+    cache: &HostCache,
+    start: &str,
+    segments: &[&str],
+    projects: &HashSet<String>,
+) -> Option<String> {
+    let mut at = start.to_owned();
+    for seg in segments {
+        let DirState::Loaded(entries) = cache.dirs.get(&at)? else {
+            return None;
+        };
+        let entry = find_entry(entries, seg)?;
+        at = join_path(&at, &entry.name);
+        if entry.repository || projects.contains(&at) {
+            return None;
+        }
+    }
+    Some(at)
+}
+
+fn request_dir(cache: &mut HostCache, dir: &str) -> Vec<String> {
+    use std::collections::hash_map::Entry;
+    if let Entry::Vacant(slot) = cache.dirs.entry(dir.into()) {
+        slot.insert(DirState::Loading { slow: false });
+        vec![dir.into()]
+    } else {
+        vec![]
+    }
+}
+
+impl ChooserList {
+    /// All selectable rows in display order.
+    pub fn rows(&self) -> Vec<&Row> {
+        match self.kind {
+            InputKind::Find => self.matches.iter().collect(),
+            InputKind::Dir => self
+                .tree
+                .iter()
+                .filter_map(|line| match line {
+                    TreeLine::Row(row) => Some(row),
+                    TreeLine::Note { .. } => None,
+                })
+                .collect(),
+            InputKind::Pick | InputKind::Url => self
+                .near
+                .iter()
+                .chain(self.tree.iter().filter_map(|line| match line {
+                    TreeLine::Row(row) => Some(row),
+                    TreeLine::Note { .. } => None,
+                }))
+                .collect(),
+        }
+    }
+
+    /// Finds a selectable row by its key without rebuilding the list.
+    pub fn row(&self, key: &str) -> Option<&Row> {
+        self.near
+            .iter()
+            .find(|r| r.key == key)
+            .or_else(|| self.matches.iter().find(|r| r.key == key))
+            .or_else(|| {
+                self.tree.iter().find_map(|line| match line {
+                    TreeLine::Row(r) if r.key == key => Some(r),
+                    _ => None,
+                })
+            })
+    }
+}
 
 impl ChooserState {
     /// Updates mark, open folders, and status note whenever the field text changes.
@@ -41,165 +181,131 @@ impl ChooserState {
         }
     }
 
-    /// Opens the tree down to a typed path, requesting all missing ancestor levels at once.
+    /// Walks a typed path from its root, asking for the next directory only once its parent names it.
     pub fn resolve_typed_path(&mut self, text: &str, projects: &HashSet<String>) -> Vec<String> {
         let Some(home) = self.home().map(String::from) else {
             return vec![];
         };
         self.say = None;
-        let trimmed = text.trim();
-        let full = expand_tilde(trimmed, Some(&home));
-        let (dir_raw, rest) = match full.rfind('/') {
-            Some(0) => ("/", &full[1..]),
-            Some(at) => (&full[..at], &full[at + 1..]),
-            None => ("/", full.as_str()),
-        };
-        let dir_norm = normalize_path(dir_raw);
-        let prefix = root_prefix(&dir_norm, Some(&home));
-        let start = if prefix == "h:" {
-            normalize_path(&home)
-        } else {
-            "/".into()
-        };
-        let segments: Vec<&str> = if start == "/" {
-            dir_norm
-                .trim_start_matches('/')
-                .split('/')
-                .filter(|s| !s.is_empty())
-                .collect()
-        } else {
-            dir_norm
-                .strip_prefix(&start)
-                .unwrap_or("")
-                .trim_start_matches('/')
-                .split('/')
-                .filter(|s| !s.is_empty())
-                .collect()
-        };
+        let parsed = parse_typed_path(text, &home, self.is_mac);
+        let prefix = parsed.prefix;
+        let mut at = parsed.start;
 
-        let mut to_fetch = vec![];
-        for ancestor in ancestor_dirs(&dir_norm, Some(&home)) {
-            if let Some(cache) = self.caches.get_mut(&self.host_id)
-                && !cache.dirs.contains_key(&ancestor)
-            {
-                cache.dirs.insert(ancestor.clone(), DirState::Loading { slow: false });
-                to_fetch.push(ancestor);
-            }
-        }
-
-        let mut at = start;
-        let mut inside_leaf: Option<String> = None;
-        let mut missing: Option<String> = None;
-        let mut pending = false;
-
-        for (idx, seg) in segments.iter().enumerate() {
+        for (idx, seg) in parsed.segments.iter().enumerate() {
             let Some(cache) = self.caches.get_mut(&self.host_id) else {
-                return to_fetch;
+                return vec![];
             };
             cache.open.insert(format!("{prefix}{at}"));
             match cache.dirs.get(&at) {
-                Some(DirState::Loaded(entries)) => {
-                    let found = entries
-                        .iter()
-                        .find(|e| e.name == *seg)
-                        .or_else(|| entries.iter().find(|e| e.name.eq_ignore_ascii_case(seg)))
-                        .cloned();
-                    let Some(entry) = found else {
-                        missing = Some(join_path(&at, seg));
-                        break;
-                    };
-                    if entry.name.starts_with('.') {
-                        cache.dots.insert(at.clone());
-                    }
-                    at = join_path(&at, &entry.name);
-                    if entry.repository || projects.contains(&at) {
-                        if idx + 1 < segments.len() || !rest.is_empty() {
-                            inside_leaf = Some(at.clone());
-                        }
-                        self.mark = Some(format!("{prefix}{at}"));
-                        break;
-                    }
-                }
-                Some(DirState::Loading { .. }) | None => {
-                    pending = true;
-                    break;
-                }
+                None => return request_dir(cache, &at),
+                Some(DirState::Loading { .. }) => return vec![],
                 Some(DirState::NotFound) => {
-                    missing = Some(at.clone());
-                    break;
+                    self.mark = None;
+                    self.say = Some(format!(
+                        "There is no folder {} on {}.",
+                        display_path(&at, Some(&home)),
+                        self.there()
+                    ));
+                    return vec![];
                 }
                 Some(DirState::Unreadable | DirState::Failed(_)) => {
                     self.mark = Some(format!("{prefix}{at}"));
-                    return to_fetch;
+                    return vec![];
+                }
+                Some(DirState::Loaded(entries)) => {
+                    let Some(entry) = find_entry(entries, seg) else {
+                        let miss = join_path(&at, seg);
+                        self.mark = None;
+                        self.say = Some(format!(
+                            "There is no folder {} on {}.",
+                            display_path(&miss, Some(&home)),
+                            self.there()
+                        ));
+                        return vec![];
+                    };
+                    let name = entry.name.clone();
+                    let is_repo = entry.repository;
+                    if name.starts_with('.') {
+                        cache.dots.insert(at.clone());
+                    }
+                    at = join_path(&at, &name);
+                    if is_repo || projects.contains(&at) {
+                        self.mark = Some(format!("{prefix}{at}"));
+                        if idx + 1 < parsed.segments.len() || !parsed.rest.is_empty() {
+                            let mut typed_full = at.clone();
+                            for more in &parsed.segments[idx + 1..] {
+                                typed_full = join_path(&typed_full, more);
+                            }
+                            if !parsed.rest.is_empty() {
+                                typed_full = join_path(&typed_full, parsed.rest);
+                            }
+                            self.say = Some(format!(
+                                "{} is part of {}.",
+                                display_path(&typed_full, Some(&home)),
+                                base_name(&at)
+                            ));
+                        }
+                        return vec![];
+                    }
                 }
             }
-        }
-
-        if let Some(miss) = missing {
-            self.mark = None;
-            self.say = Some(format!(
-                "There is no folder {} on {}.",
-                display_path(&miss, Some(&home)),
-                self.there()
-            ));
-            return to_fetch;
-        }
-        if let Some(leaf) = inside_leaf {
-            let typed_full = if rest.is_empty() {
-                dir_norm.clone()
-            } else {
-                join_path(&dir_norm, rest)
-            };
-            self.say = Some(format!(
-                "{} is part of {}.",
-                display_path(&typed_full, Some(&home)),
-                base_name(&leaf)
-            ));
-            return to_fetch;
-        }
-        if pending {
-            return to_fetch;
-        }
-        if self.mark.is_some() {
-            return to_fetch;
         }
 
         let Some(cache) = self.caches.get_mut(&self.host_id) else {
-            return to_fetch;
+            return vec![];
         };
         cache.open.insert(format!("{prefix}{at}"));
-        if rest.is_empty() {
+        if parsed.rest.is_empty() {
             self.mark = Some(format!("{prefix}{at}"));
-            return to_fetch;
+            return request_dir(cache, &at);
         }
-        if rest.starts_with('.') {
+        if parsed.rest.starts_with('.') {
             cache.dots.insert(at.clone());
         }
-        if let Some(DirState::Loaded(_)) = cache.dirs.get(&at) {
-            let visible = visible_entries(cache, &at);
-            let rest_lower = rest.to_lowercase();
-            let matched = visible
-                .iter()
-                .find(|e| e.name.eq_ignore_ascii_case(rest))
-                .or_else(|| visible.iter().find(|e| e.name.to_lowercase().starts_with(&rest_lower)));
-            match matched {
-                Some(found) => {
-                    let full_child = join_path(&at, &found.name);
-                    self.mark = Some(format!("{prefix}{full_child}"));
+        match cache.dirs.get(&at) {
+            None => request_dir(cache, &at),
+            Some(DirState::Loading { .. }) => vec![],
+            Some(DirState::NotFound) => {
+                self.mark = None;
+                self.say = Some(format!(
+                    "There is no folder {} on {}.",
+                    display_path(&at, Some(&home)),
+                    self.there()
+                ));
+                vec![]
+            }
+            Some(DirState::Unreadable | DirState::Failed(_)) => {
+                self.mark = Some(format!("{prefix}{at}"));
+                vec![]
+            }
+            Some(DirState::Loaded(_)) => {
+                let visible = visible_entries(cache, &at);
+                let rest_lower = parsed.rest.to_lowercase();
+                let matched = visible
+                    .iter()
+                    .find(|e| e.name == parsed.rest)
+                    .or_else(|| visible.iter().find(|e| e.name.eq_ignore_ascii_case(parsed.rest)))
+                    .or_else(|| visible.iter().find(|e| e.name.to_lowercase().starts_with(&rest_lower)));
+                match matched {
+                    Some(found) => {
+                        let full_child = join_path(&at, &found.name);
+                        self.mark = Some(format!("{prefix}{full_child}"));
+                    }
+                    None => {
+                        self.mark = None;
+                        self.say = Some(format!(
+                            "Nothing in {} begins with {}.",
+                            display_path(&at, Some(&home)),
+                            parsed.rest
+                        ));
+                    }
                 }
-                None => {
-                    self.mark = None;
-                    self.say = Some(format!(
-                        "Nothing in {} begins with {rest}.",
-                        display_path(&at, Some(&home))
-                    ));
-                }
+                vec![]
             }
         }
-        to_fetch
     }
 
-    /// Tab-completes a typed path segment in `InputKind::Dir`.
+    /// Tab-completes a typed path segment in `InputKind::Dir` using the resolved canonical spelling.
     pub fn tab_complete(
         &mut self,
         text: &str,
@@ -210,22 +316,17 @@ impl ChooserState {
             return None;
         }
         let home = self.home()?.to_owned();
-        let full = expand_tilde(text, Some(&home));
-        let (dir_raw, rest) = match full.rfind('/') {
-            Some(0) => ("/", &full[1..]),
-            Some(at) => (&full[..at], &full[at + 1..]),
-            None => return None,
-        };
-        if rest.is_empty() {
+        let parsed = parse_typed_path(text, &home, self.is_mac);
+        if parsed.rest.is_empty() {
             return None;
         }
-        let dir_norm = normalize_path(dir_raw);
         let cache = self.caches.get(&self.host_id)?;
+        let dir_norm = resolve_canonical_dir(cache, &parsed.start, &parsed.segments, projects)?;
         let DirState::Loaded(entries) = cache.dirs.get(&dir_norm)? else {
             return None;
         };
-        let rest_lower = rest.to_lowercase();
-        let want_dot = rest.starts_with('.');
+        let rest_lower = parsed.rest.to_lowercase();
+        let want_dot = parsed.rest.starts_with('.');
         let matches: Vec<&DirectoryEntry> = entries
             .iter()
             .filter(|e| e.name.starts_with('.') == want_dot)
@@ -263,6 +364,35 @@ impl ChooserState {
         self.mark = Some(key.clone());
         self.say = None;
         (key, fetch)
+    }
+
+    /// Builds the visible sections and the current row's action in a single pass.
+    pub fn list(&self, text: &str, projects: &HashSet<String>, project_parents: &[String]) -> ChooserList {
+        let kind = self.kind(text);
+        let shows_near = self.shows_near(text);
+        let near = if shows_near {
+            self.near_rows(text, projects, project_parents)
+        } else {
+            vec![]
+        };
+        let (tree, matches) = match kind {
+            InputKind::Find => (vec![], self.find_rows(text, projects)),
+            _ => (self.tree_lines(projects), vec![]),
+        };
+        let mut listed = ChooserList {
+            kind,
+            shows_near,
+            near,
+            tree,
+            matches,
+            action: None,
+        };
+        listed.action = self
+            .mark
+            .as_deref()
+            .and_then(|mark| listed.row(mark))
+            .and_then(|row| self.action_for_row(text, kind, row));
+        listed
     }
 
     /// Top section rows (likely repos in Pick mode, suggested clone destinations in Url mode).
@@ -426,42 +556,16 @@ impl ChooserState {
         hits
     }
 
-    /// All selectable rows in display order for the current input mode.
-    pub fn selectable_rows(&self, text: &str, projects: &HashSet<String>, project_parents: &[String]) -> Vec<Row> {
-        match self.kind(text) {
-            InputKind::Find => self.find_rows(text, projects),
-            InputKind::Dir => self
-                .tree_lines(projects)
-                .into_iter()
-                .filter_map(|line| match line {
-                    TreeLine::Row(row) => Some(row),
-                    TreeLine::Note { .. } => None,
-                })
-                .collect(),
-            InputKind::Pick | InputKind::Url => {
-                let mut rows = self.near_rows(text, projects, project_parents);
-                rows.extend(self.tree_lines(projects).into_iter().filter_map(|line| match line {
-                    TreeLine::Row(row) => Some(row),
-                    TreeLine::Note { .. } => None,
-                }));
-                rows
-            }
-        }
-    }
-
-    pub fn marked_row(&self, text: &str, projects: &HashSet<String>, project_parents: &[String]) -> Option<Row> {
-        let mark = self.mark.as_deref()?;
-        self.selectable_rows(text, projects, project_parents)
-            .into_iter()
-            .find(|r| r.key == mark)
-    }
-
     /// Computes what the status line and primary button say and do for the marked row.
     pub fn action(&self, text: &str, projects: &HashSet<String>, project_parents: &[String]) -> Option<Action> {
-        let row = self.marked_row(text, projects, project_parents)?;
+        self.list(text, projects, project_parents).action
+    }
+
+    /// Computes what the status line and primary button say and do for `row`.
+    pub fn action_for_row(&self, text: &str, kind: InputKind, row: &Row) -> Option<Action> {
         let home = self.home();
         let name = base_name(&row.path).to_owned();
-        if self.kind(text) == InputKind::Url {
+        if kind == InputKind::Url {
             let repo_name = repo_name_from_url(text)?;
             let dest = if row.kind == RowKind::CloneDest {
                 row.path.clone()
@@ -470,7 +574,7 @@ impl ChooserState {
             };
             if row.mark != RowMark::None {
                 return Some(Action {
-                    path: row.path,
+                    path: row.path.clone(),
                     target_dir: None,
                     verb: ActionVerb::Clone,
                     name: repo_name,
@@ -505,7 +609,7 @@ impl ChooserState {
         }
         if is_forbidden_root(&row.path, home) {
             return Some(Action {
-                path: row.path,
+                path: row.path.clone(),
                 target_dir: None,
                 verb: ActionVerb::Add,
                 name,
@@ -518,7 +622,7 @@ impl ChooserState {
         if row.mark == RowMark::Project {
             return Some(Action {
                 path: row.path.clone(),
-                target_dir: Some(row.path),
+                target_dir: Some(row.path.clone()),
                 verb: ActionVerb::Open,
                 name,
                 primary: true,
@@ -530,7 +634,7 @@ impl ChooserState {
         if row.mark == RowMark::Repository {
             return Some(Action {
                 path: row.path.clone(),
-                target_dir: Some(row.path),
+                target_dir: Some(row.path.clone()),
                 verb: ActionVerb::Add,
                 name,
                 primary: true,
@@ -544,7 +648,7 @@ impl ChooserState {
             Some(DirState::Unreadable | DirState::NotFound | DirState::Failed(_))
         ) {
             return Some(Action {
-                path: row.path,
+                path: row.path.clone(),
                 target_dir: None,
                 verb: ActionVerb::Add,
                 name,
@@ -570,7 +674,7 @@ impl ChooserState {
         };
         Some(Action {
             path: row.path.clone(),
-            target_dir: Some(row.path),
+            target_dir: Some(row.path.clone()),
             verb: ActionVerb::Add,
             name,
             primary: false,

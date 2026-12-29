@@ -6,6 +6,7 @@ mod stories;
 mod view;
 
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 use rune::{Cx, El, TextEdit, Tx};
 use vibest_api::{DirectoryPage, Error};
@@ -13,8 +14,8 @@ use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::folder_chooser::{
-    Action, ActionVerb, ChooserState, HostOption, InputKind, hosts as state_hosts, is_host_connected, normalize_path,
-    parent_dir, project_parents, tree_key,
+    Action, ActionVerb, ChooserList, ChooserState, HostOption, InputKind, hosts as state_hosts, is_host_connected,
+    normalize_path, parent_dir, project_parents, tree_key,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Project;
@@ -56,16 +57,15 @@ pub(crate) struct StoryData {
 pub(crate) struct Chooser {
     pub(crate) state: ChooserState,
     pub(crate) field: TextEdit,
-    pub(super) home_jobs: Vec<(String, Job<Result<DirectoryPage, Error>>)>,
-    pub(super) dir_jobs: Vec<DirJob>,
-    pub(super) suggest_jobs: Vec<SuggestJob>,
+    home_jobs: Vec<(String, Job<Result<DirectoryPage, Error>>)>,
+    dir_jobs: Vec<DirJob>,
+    suggest_jobs: Vec<SuggestJob>,
     pub(crate) adding: Option<(String, Job<Result<String, String>>)>,
     pub(crate) cloning: Option<Cloning>,
     pub(crate) clone_error: Option<String>,
     pub(crate) home_error: Option<String>,
-    pub(super) typeahead: String,
-    pub(super) typeahead_at: f64,
-    pub(super) clock: f64,
+    typeahead: String,
+    typeahead_at: Option<Instant>,
     pub(crate) story: Option<StoryData>,
 }
 
@@ -82,8 +82,7 @@ impl Chooser {
             clone_error: None,
             home_error: None,
             typeahead: String::new(),
-            typeahead_at: 0.0,
-            clock: 0.0,
+            typeahead_at: None,
             story: None,
         }
     }
@@ -183,14 +182,21 @@ pub(crate) fn project_group_at<'a>(app: &'a App, host_id: &str, dir: &str) -> Op
     })
 }
 
-pub(super) fn opens_at_key(app: &App, chooser: &Chooser) -> Option<String> {
-    let hp = host_projects(app, &chooser.state.host_id, chooser.story.as_ref());
+fn opens_at_key(chooser: &Chooser, last_dir: Option<&str>) -> Option<String> {
     let home = chooser.state.home()?;
-    let target = hp.last_dir.as_deref().map(parent_dir).unwrap_or_else(|| home.into());
+    let target = last_dir.map(parent_dir).unwrap_or_else(|| home.into());
     Some(tree_key(&target, Some(home)))
 }
 
-pub(super) fn begin_host(app: &mut App, host: &HostOption) {
+fn current_list(app: &App) -> Option<(String, HostProjects, ChooserList)> {
+    let chooser = app[&CHOOSER].as_ref()?;
+    let host_id = chooser.state.host_id.clone();
+    let hp = host_projects(app, &host_id, chooser.story.as_ref());
+    let listed = chooser.state.list(&chooser.field.text, &hp.dirs, &hp.parents);
+    Some((host_id, hp, listed))
+}
+
+fn begin_host(app: &mut App, host: &HostOption) {
     let hp = host_projects(
         app,
         &host.environment_id,
@@ -241,7 +247,7 @@ pub(crate) fn select_host(app: &mut App, host: HostOption, tx: &mut Tx) {
     tx.focus(host_el_key(&host.environment_id), tx.by_keys());
 }
 
-pub(super) fn finish_added(app: &mut App, host_id: String, project_id: String) {
+fn finish_added(app: &mut App, host_id: String, project_id: String) {
     app[&SIDEBAR].added = Some((host_id, project_id));
     app[&CHOOSER] = None;
     projects::open_added(app);
@@ -293,39 +299,30 @@ pub(crate) fn leave_url_mode(app: &mut App, tx: &mut Tx) {
 }
 
 pub(crate) fn press_row(app: &mut App, key: &str, twice: bool, tx: &mut Tx) {
-    let Some((host_id, text, is_busy)) = app[&CHOOSER].as_ref().map(|c| {
-        (
-            c.state.host_id.clone(),
-            c.field.text.clone(),
-            c.cloning.is_some() || c.adding.is_some(),
-        )
-    }) else {
-        return;
-    };
+    let is_busy = app[&CHOOSER]
+        .as_ref()
+        .is_none_or(|c| c.cloning.is_some() || c.adding.is_some());
     if is_busy {
         return;
     }
-    let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
-    let (kind, row) = {
-        let Some(chooser) = app[&CHOOSER].as_ref() else { return };
-        let kind = chooser.state.kind(&text);
-        let row = chooser
-            .state
-            .selectable_rows(&text, &hp.dirs, &hp.parents)
-            .into_iter()
-            .find(|r| r.key == key);
-        (kind, row)
+    let Some((host_id, hp, listed)) = current_list(app) else {
+        return;
     };
-    let Some(row) = row else { return };
+    let kind = listed.kind;
+    let Some(row) = listed.row(key).cloned() else { return };
 
     if twice {
         if row.is_leaf_action() {
-            if let Some(chooser) = app[&CHOOSER].as_mut() {
+            let action = {
+                let Some(chooser) = app[&CHOOSER].as_mut() else { return };
                 chooser.state.mark = Some(row.key.clone());
                 chooser.state.say = None;
                 chooser.clone_error = None;
+                chooser.state.action_for_row(&chooser.field.text, kind, &row)
+            };
+            if let Some(action) = action {
+                submit_action(app, host_id, &action);
             }
-            submit(app, tx);
             return;
         }
         if kind == InputKind::Find {
@@ -354,7 +351,7 @@ pub(crate) fn press_row(app: &mut App, key: &str, twice: bool, tx: &mut Tx) {
     tx.focus(LIST, false);
 }
 
-pub(super) fn reveal_match(app: &mut App, path: &str, tx: &mut Tx) {
+fn reveal_match(app: &mut App, path: &str, tx: &mut Tx) {
     let Some(host_id) = app[&CHOOSER].as_ref().map(|c| c.state.host_id.clone()) else {
         return;
     };
@@ -371,18 +368,20 @@ pub(super) fn reveal_match(app: &mut App, path: &str, tx: &mut Tx) {
     tx.focus(LIST, true);
 }
 
-pub(crate) fn current_action(app: &App) -> Option<Action> {
-    let chooser = app[&CHOOSER].as_ref()?;
-    let hp = host_projects(app, &chooser.state.host_id, chooser.story.as_ref());
-    chooser.state.action(&chooser.field.text, &hp.dirs, &hp.parents)
+pub(crate) fn submit(app: &mut App, _tx: &mut Tx) {
+    let Some((host_id, _, listed)) = current_list(app) else {
+        return;
+    };
+    let Some(action) = listed.action else { return };
+    submit_action(app, host_id, &action);
 }
 
-pub(crate) fn submit(app: &mut App, _tx: &mut Tx) {
-    let Some(action) = current_action(app) else { return };
-    let Some(target_dir) = action.target_dir else { return };
-    let Some((host_id, url, is_busy)) = app[&CHOOSER].as_ref().map(|c| {
+fn submit_action(app: &mut App, host_id: String, action: &Action) {
+    let Some(target_dir) = action.target_dir.clone() else {
+        return;
+    };
+    let Some((url, is_busy)) = app[&CHOOSER].as_ref().map(|c| {
         (
-            c.state.host_id.clone(),
             c.field.text.trim().to_owned(),
             c.adding.is_some() || c.cloning.is_some(),
         )
