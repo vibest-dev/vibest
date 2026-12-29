@@ -10,12 +10,18 @@ import {
   commentOn,
   commentPlace,
   commentsMessage,
+  diffVersion,
+  diffVersions,
+  followSeen,
+  isSeen,
   keepWriting,
   lineLabel,
+  newFileVersion,
   NO_REVIEW,
   reviewed,
   reviewKey,
   startWriting,
+  toggleSeen,
   withoutSent,
   writeText,
 } from "../src/comments.ts"
@@ -160,6 +166,46 @@ describe("writing", () => {
     const more = keepWriting(writeText(startWriting(review, on(4)), "And this?"))
 
     expect(texts(withoutSent(more, review.comments).comments)).toEqual(["And this?"])
+  })
+})
+
+describe("a file that was seen", () => {
+  const patch = (path: string, hashes: string): string =>
+    `diff --git a/${path} b/${path}\nindex ${hashes} 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`
+
+  const review = toggleSeen(NO_REVIEW, file, diffVersion(patch("a.rs", "11..22")))
+
+  const after = (diff: string, group: "staged" | "unstaged") =>
+    followSeen(review, review.seen, diffVersions(diff, group, ["a.rs", "b.rs"]))
+
+  it("keeps its mark while the change is the same, also when it is staged", () => {
+    const both = patch("b.rs", "33..44") + patch("a.rs", "11..22")
+
+    expect(after(both, "unstaged").seen).toEqual(review.seen)
+    expect(isSeen(after(both, "staged"), { group: "staged", path: "a.rs" })).toBe(true)
+    expect(isSeen(after(both, "staged"), file)).toBe(false)
+  })
+
+  it("loses its mark when the change is another one or is gone", () => {
+    expect(after(patch("a.rs", "11..55"), "unstaged").seen).toEqual([])
+    expect(after("", "unstaged").seen).toEqual([])
+  })
+
+  it("is judged only by what was asked about it, and a second click takes the mark away", () => {
+    expect(followSeen(review, [], []).seen).toEqual(review.seen)
+    expect(toggleSeen(review, file, "").seen).toEqual([])
+  })
+
+  it("is the same version before and after a new file is staged", () => {
+    const staged = `diff --git a/a.rs b/a.rs\nnew file mode 100644\nindex 0000..abcd\n--- /dev/null\n+++ b/a.rs\n@@ -0,0 +1 @@\n+new\n`
+
+    expect(diffVersion(staged)).toBe(newFileVersion("abcd"))
+  })
+
+  it("keeps its mark while comments are written and sent", () => {
+    const written = keepWriting(writeText(startWriting(review, on(3)), "Why?"))
+
+    expect(withoutSent(written, written.comments)).toEqual(review)
   })
 })
 

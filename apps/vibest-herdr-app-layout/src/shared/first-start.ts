@@ -1,4 +1,4 @@
-import { MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
+import { LAYOUT_TOO_OLD, NOT_CONNECTED, VIBEST_TOO_OLD } from "@vibest/state/vibest-model"
 
 export type InTheMiddle = "terminal" | "page" | "loading" | "nothing"
 
@@ -13,7 +13,7 @@ export interface FirstStartFacts {
   readonly asked: boolean
 }
 
-export type VibestIs = "waiting" | "looking" | "stopped" | "missing" | "mismatched" | "ready"
+export type VibestIs = "waiting" | "looking" | "stopped" | "missing" | "layout-old" | "vibest-old" | "ready"
 
 export type FirstPage = Exclude<VibestIs, "ready"> | "folder" | "last-project"
 
@@ -26,7 +26,9 @@ export interface FirstStart {
 const vibestIs = ({ note, installed }: FirstStartFacts): VibestIs => {
   if (note === "") return "ready"
 
-  if (note === MODS_OUTDATED) return "mismatched"
+  if (note === LAYOUT_TOO_OLD) return "layout-old"
+
+  if (note === VIBEST_TOO_OLD) return "vibest-old"
 
   if (note !== NOT_CONNECTED) return "waiting"
 

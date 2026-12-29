@@ -1,7 +1,7 @@
 import { harnessFixLabel, harnessProblem } from "@vibest/state/harness-list"
 import { projectMark } from "@vibest/state/project-mark"
 import { shortPath, usable } from "@vibest/state/start"
-import { MODS_OUTDATED, type VibestHarness } from "@vibest/state/vibest-model"
+import { LAYOUT_TOO_OLD, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
 import { home } from "herdr"
@@ -17,8 +17,9 @@ import { menuHint, menuLabel } from "../../shared/menu.ts"
 import { noAgentLinks, noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
+import { thisComputer } from "../../shared/this-computer.ts"
 import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
-import { INSTALL_LINE } from "./install-line.ts"
+import { INSTALL_LINE, UPGRADE_LINE } from "./install-line.ts"
 import type { Folder, Offered } from "./start.ts"
 
 const BUTTON_HEIGHT = 32
@@ -46,7 +47,7 @@ export interface ProgramShown {
   readonly failed: boolean
   readonly copied: boolean
   readonly start: Click
-  readonly copy: Click
+  readonly copy: (line: string, cx: Context) => void
 }
 
 export interface PageShown {
@@ -76,15 +77,15 @@ const startButton = (t: Theme, { starting, start }: ProgramShown): Element =>
     ? bigButton(t, "vibest-start", "Starting…", false, true, start)
     : bigButton(t, "vibest-start", "Start Vibest", true, false, start)
 
-const copyButton = (t: Theme, { copied, copy }: ProgramShown): Element =>
-  bigButton(t, "install-copy", copied ? "Copied" : "Copy", true, false, copy)
+const copyButton = (t: Theme, { copied, copy }: ProgramShown, line: string): Element =>
+  bigButton(t, "line-copy", copied ? "Copied" : "Copy", true, false, (cx) => copy(line, cx))
 
-const installLine = (t: Theme): Element =>
+const lineCard = (t: Theme, line: string): Element =>
   raisedSurface(t, div().w_full().px(CARD_INSET_X).py(10))
     .font_family(monoFont())
     .text_size(META)
     .text_color(t.foreground)
-    .child(INSTALL_LINE)
+    .child(line)
 
 const failure = (t: Theme, text: string): Element => div().text_size(META).text_color(t.blocked).child(text)
 
@@ -172,8 +173,10 @@ const pageContent = (t: Theme, shown: PageShown): Element[] => {
   if (page === "missing")
     return [
       ...words(t, "Vibest isn't installed yet", GIVE_LINE),
-      div().mt(INLINE_GAP).w(LINE_WIDTH).max_w_full().child(installLine(t)),
-      div().mt(INLINE_GAP).child(copyButton(t, program)),
+      div().mt(INLINE_GAP).w(LINE_WIDTH).max_w_full().child(lineCard(t, INSTALL_LINE)),
+      div()
+        .mt(INLINE_GAP)
+        .child(copyButton(t, program, INSTALL_LINE)),
     ]
 
   if (page === "folder")
@@ -185,7 +188,17 @@ const pageContent = (t: Theme, shown: PageShown): Element[] => {
       foundHarnesses(t, shown),
     ]
 
-  if (page === "mismatched") return words(t, MODS_OUTDATED, "")
+  if (page === "layout-old")
+    return words(t, LAYOUT_TOO_OLD, `Vibest on ${thisComputer()} is newer than the layout. Update the layout.`)
+
+  if (page === "vibest-old")
+    return [
+      ...words(t, `Vibest on ${thisComputer()} is too old`, "Update it, then the layout connects by itself."),
+      div().mt(INLINE_GAP).child(lineCard(t, UPGRADE_LINE)),
+      div()
+        .mt(INLINE_GAP)
+        .child(copyButton(t, program, UPGRADE_LINE)),
+    ]
 
   return []
 }
@@ -296,8 +309,8 @@ const popupContent = (t: Theme, shown: PopupShown): Element[] => {
   if (page === "missing")
     return [
       div().mt(16).child(`Vibest isn't installed yet. ${GIVE_LINE}`),
-      div().mt(INLINE_GAP).child(installLine(t)),
-      popupEnd(t, "", copyButton(t, program)),
+      div().mt(INLINE_GAP).child(lineCard(t, INSTALL_LINE)),
+      popupEnd(t, "", copyButton(t, program, INSTALL_LINE)),
     ]
 
   if (page !== null) return []

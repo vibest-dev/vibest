@@ -67,7 +67,7 @@ const madeBy = answers("creatorOf", (i: { automation: HubAutomation; scenario: S
 })
 
 const target = answers("targetText", (i: { automation: HubAutomation; creator: Creator | null }) =>
-  targetText(i.automation, i.creator),
+  targetText(i.automation, null, i.creator),
 )
 
 const block = answers("fenced", (i: { text: string; language: string }) => fenced(i.text, i.language))
