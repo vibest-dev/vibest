@@ -7,6 +7,7 @@ use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::Area;
+use vibest_ui::look::quiet_ground;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{divider, place};
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP_TIGHT, SIZE_BAR};
@@ -121,7 +122,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
                 .absolute(0., 0.)
                 .w_full()
                 .h_full()
-                .fill(p.canvas.alpha(fade))
+                .fill(quiet_ground(k.dark, &p).alpha(fade))
                 .inert()
                 .a11y_hidden()
                 .transition(motion::fade())

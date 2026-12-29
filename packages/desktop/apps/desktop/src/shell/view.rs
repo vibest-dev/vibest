@@ -73,8 +73,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .fill(p.sidebar)
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
-        .child(reveal::edge())
         .children(drawer)
+        // Over the sidebar beside the page too, which reaches to the window's edge: whether the pointer is there is asked
+        // as it is hidden.
+        .child(reveal::edge())
         .child(page);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.

@@ -309,7 +309,7 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 | Name                            | For                                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | `sidebar`                       | the window behind the panes and the sidebar                                          |
-| `canvas`                        | the ground of code in a page; what fades a pane without the keyboard                 |
+| `canvas`                        | the ground of code in a page; in light also what fades a pane without the keyboard   |
 | `background`                    | a pane, the terminal in it, and a field                                              |
 | `card`                          | a card, an outlined button                                                           |
 | `raised`                        | the field that sends a message                                                       |
