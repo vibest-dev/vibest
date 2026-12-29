@@ -299,15 +299,12 @@ fn draw_into_png_renders_all_shapes_and_states_at_1x_and_2x() {
         assert!(out.starts_with(b"\x89PNG\r\n\x1a\n"), "valid PNG signature");
 
         let limits = ImageLimits::new();
-        let expected_info = probe_raster(base, limits).expect("probe base");
-        let out_info = probe_raster(&out, limits).expect("probe output");
-        assert_eq!(
-            (out_info.width, out_info.height),
-            (expected_info.width, expected_info.height)
-        );
+        let expected_size = probe_raster(base, limits).expect("probe base").encoded_size;
+        let out_size = probe_raster(&out, limits).expect("probe output").encoded_size;
+        assert_eq!(out_size, expected_size);
 
-        let (_, _, rgba) = raster_rgba_contain(&out, out_info.width, out_info.height, limits).expect("decode output");
-        let changed_pixels = rgba.chunks_exact(4).filter(|px| *px != bg_rgba).count();
+        let (_, _, rgba) = raster_rgba_contain(&out, out_size[0], out_size[1], limits).expect("decode output");
+        let changed_pixels = rgba.as_chunks::<4>().0.iter().filter(|&&px| px != bg_rgba).count();
         assert!(
             changed_pixels > 50,
             "mark {} ({:?}) should paint visible pixels onto PNG (changed={changed_pixels})",
