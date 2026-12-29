@@ -104,7 +104,7 @@ export const spaceTabsView = (t: Theme, state: NamedTabs, win: SpaceTabsWindow, 
     .min_w(0)
     .pl(win.inset > 0 ? win.inset : EDGE)
     .pr(EDGE)
-    .pt(win.pad)
+    .py(win.pad)
     .gap(4)
     .items_center()
     .bg(t.background)

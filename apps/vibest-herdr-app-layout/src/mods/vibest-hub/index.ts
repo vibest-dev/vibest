@@ -16,9 +16,9 @@ import { type AsyncContext, type Context, div, type Element, type FocusHandle, V
 import { checking, notify, run, window } from "herdr"
 
 import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
-import { askDetail } from "../../shared/ask-detail.ts"
+import { askDetail, dismissOrResolveButton } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
-import { answerFor, askKey, AttentionSelection } from "../../shared/attention-selection.ts"
+import { answerFor, askKey, asksForm, AttentionSelection } from "../../shared/attention-selection.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -53,7 +53,6 @@ import { viewState } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
-const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
@@ -313,7 +312,7 @@ export default class Hub extends View {
     const facts = [
       ...(closed ? ["Closed elsewhere"] : []),
       ...(disconnected ? ["disconnected"] : []),
-      ...("agent" in item ? [item.agent.session.title] : item.ui ? ["Form"] : []),
+      ...("agent" in item ? [item.agent.session.title] : asksForm(item) ? ["Form"] : []),
       ago(item.updatedAt, Date.now()),
       ...(machine === null ? [] : [machine]),
     ]
@@ -357,15 +356,7 @@ export default class Hub extends View {
           .child(div().truncate().text_size(META).text_color(t.muted).child(facts.join(" · "))),
       )
       .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) =>
-        el.child(
-          iconButton(
-            t,
-            `attention-resolve-${resolve!.attentionId}`,
-            "check",
-            controlName("Resolve", item.summary),
-            (cx) => this.send(resolve!, null, cx),
-          ),
-        ),
+        el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(resolve!, null, cx))),
       )
   }
 
@@ -657,7 +648,6 @@ export default class Hub extends View {
       .min_h(0)
       .justify_center()
       .px(PAGE_X)
-      .pt(PAGE_TOP)
       .child(
         v_flex()
           .w_full()
@@ -679,7 +669,7 @@ export default class Hub extends View {
           .h(BAR_HEIGHT)
           .pl(inset > 0 ? inset : PAGE_X)
           .pr(EDGE)
-          .pt(BAR_PAD)
+          .py(BAR_PAD)
           .items_center()
           .gap(INLINE_GAP * 2)
           .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))

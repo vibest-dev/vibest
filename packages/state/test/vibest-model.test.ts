@@ -34,7 +34,7 @@ describe("watch notes", () => {
     const failed = [NOT_CONNECTED, LAYOUT_TOO_OLD, VIBEST_TOO_OLD, REFUSED]
 
     expect(failed.map(cannotWatch)).toEqual([true, true, true, true])
-    expect(["", "Connecting…", "Reconnecting to vibest…"].map(cannotWatch)).toEqual([false, false, false])
+    expect(["", "Connecting…", "Reconnecting…"].map(cannotWatch)).toEqual([false, false, false])
   })
 })
 
@@ -112,6 +112,6 @@ describe("environmentDown", () => {
 
     expect(environmentDown(state, LOCAL)).toBe(NOT_CONNECTED)
     expect([...downEnvironments(state)]).toEqual([LOCAL, MINI])
-    expect([...downEnvironments({ ...state, note: "Reconnecting to vibest…" })]).toEqual([])
+    expect([...downEnvironments({ ...state, note: "Reconnecting…" })]).toEqual([])
   })
 })
