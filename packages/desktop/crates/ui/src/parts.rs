@@ -25,10 +25,10 @@ use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
     BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_HOVER_LIGHT,
-    PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
-    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
+    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT,
+    OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT,
+    SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
 
@@ -69,6 +69,16 @@ pub fn sidebar_selected(line: El, k: &Kit) -> El {
         line.fill(p.background)
             .hover_fill(p.background)
             .shadow(s.y, s.blur, s.color)
+    }
+}
+
+/// The fill of an open project group: a low-opacity black over the sidebar in the light (#E9E9E9 on #F4F4F4), and the
+/// dark surface tint in the dark.
+pub fn sidebar_group_fill(k: &Kit) -> Color {
+    if k.dark {
+        k.ext::<Palette>().accent
+    } else {
+        Color::BLACK.alpha(OPACITY_SIDEBAR_GROUP_LIGHT)
     }
 }
 
