@@ -158,6 +158,11 @@ export const vibestOn = (w: World, aEnv: Record<string, string>) => {
   return { onA, okA }
 }
 
+export const unavailableEnvironment = (stderr: string, name: string) =>
+  stderr.includes("EnvironmentUnavailable:") &&
+  (stderr.includes(`${name} is unreachable`) || stderr.includes(`still connecting to ${name}`)) &&
+  stderr.includes(`Next: Run it again once vibest environment ls shows ${name} as connected.`)
+
 export const environmentIdOn = async (ok: (args: ReadonlyArray<string>) => Promise<string>) =>
   (JSON.parse(await ok(["environment", "ls"])) as { environmentId: string }).environmentId
 
@@ -793,12 +798,12 @@ const checks: ReadonlyArray<Check> = [
 
         const lost = await s.onA(["api", "experimental.environment.load", "--environment-id", s.bId])
         expect(
-          lost.code !== 0 && lost.stdout.trim() === "" && lost.stderr.includes(s.bId),
+          lost.code !== 0 && lost.stdout.trim() === "" && unavailableEnvironment(lost.stderr, "mb"),
           `M10 mb down reads as a load: ${lost.stdout}${lost.stderr}`,
         )
         const down = await s.onA(["harness", "ls", "--environment", s.bId])
         expect(
-          down.code !== 0 && down.stdout.trim() === "" && down.stderr.includes(s.bId),
+          down.code !== 0 && down.stdout.trim() === "" && unavailableEnvironment(down.stderr, "mb"),
           `B down: ${down.stderr}${down.stdout}`,
         )
       } finally {
