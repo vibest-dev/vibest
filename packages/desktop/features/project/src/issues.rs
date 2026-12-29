@@ -16,6 +16,7 @@ use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::start::issue_task;
+use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, narrow_list};
 use vibest_ui::look::for_menu;
 use vibest_ui::parts::{
     chevron, counted_label, empty_state, icon_button, icon_place, list_row, pane_text, pill, status_icon,
@@ -28,7 +29,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
 
 use crate::issue_card::Cards;
-use crate::{change_panel, pulls, scrolls, scrolls_beyond, unread_tone};
+use crate::{change_panel, issue_page, pulls, scrolls, scrolls_beyond, unread_tone};
 
 /// From so many columns on the toolbar has room for those out of sight.
 const WIDE: usize = 4;
@@ -63,7 +64,6 @@ pub(crate) struct Rename {
     pub title: TextEdit,
 }
 
-#[derive(Default)]
 pub(crate) struct Issues {
     search: TextEdit,
     /// What the search looks for, and which project the rest is of.
@@ -72,8 +72,24 @@ pub(crate) struct Issues {
     links: Links,
     /// The issues whose page shows the agents that ended.
     pub ended: HashSet<String>,
+    list_width: ListWidth,
     menu: MenuState,
     menu_of: Option<MenuOf>,
+}
+
+impl Default for Issues {
+    fn default() -> Self {
+        Self {
+            search: TextEdit::default(),
+            looked: IssueSearch::default(),
+            rename: None,
+            links: Links::default(),
+            ended: HashSet::new(),
+            list_width: ListWidth::of(SIZE_LIST),
+            menu: MenuState::default(),
+            menu_of: None,
+        }
+    }
 }
 
 pub(crate) static ISSUES: Slot<Issues> = Slot::new();
@@ -148,7 +164,16 @@ fn follow(app: &mut App) -> bool {
     }
     let mut links = std::mem::take(&mut app[&ISSUES].links);
     let store = &app[&STORE];
-    let pages = store.panel().layout.visible().filter_map(PanelItem::file);
+    let list_open = store
+        .shows(PanelTab::Issues)
+        .then(|| store.panel().lists.open(PanelTab::Issues))
+        .flatten();
+    let pages = store
+        .panel()
+        .layout
+        .visible()
+        .filter_map(PanelItem::file)
+        .chain(list_open);
     for at in pages.filter_map(|file| file.issue.as_ref()) {
         if let Some(issue) = store.issue(at) {
             links.read(store, &at.environment_id, issue);
@@ -235,23 +260,63 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let Some(data) = store.project() else {
         return pane_text(NO_PROJECT, p.muted_foreground);
     };
-    let problem = data.problem.as_deref();
-    let tone = unread_tone(app, &data.member.place.environment_id, &p);
-    let problem = problem.map(|problem| text(problem).font(TEXT_SM).color(tone).wrap().w_full());
-    let body = col()
+    let outer = col()
         .key(PAGE)
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .padding(EDGE)
-        .gap(SPACING_1)
         .on_layout(|app: &mut App, [_, _, width, _]| {
             let columns = fitting(width);
             if app[&ISSUES].looked.columns != columns {
                 app[&ISSUES].looked.columns = columns;
             }
         });
+    let open = store
+        .panel()
+        .lists
+        .open(PanelTab::Issues)
+        .and_then(|file| file.issue.as_deref());
+    let Some(at) = open else {
+        return outer.child(list_body(app, cx, data, None, false, &k, &p));
+    };
+    if narrow_list(cx, PAGE) {
+        return outer.child(issue_page::view(app, cx, at, Some(PageEdge::Back)));
+    }
+    let list_shown = store.panel().lists.list_shown(PanelTab::Issues);
+    let shown = issue_page::view(app, cx, at, Some(PageEdge::ListToggle(list_shown)));
+    let side = list_shown.then(|| list_body(app, cx, data, Some(at), true, &k, &p));
+    outer.child(beside(
+        cx,
+        Side::Right,
+        shown,
+        side,
+        "issues-list-edge",
+        issues.list_width,
+        |app| &mut app[&ISSUES].list_width,
+    ))
+}
+
+fn list_body(
+    app: &App,
+    cx: &Cx<App>,
+    data: &vibest_client::store::ProjectData,
+    open: Option<&IssueRef>,
+    is_side: bool,
+    k: &Kit,
+    p: &Palette,
+) -> El {
+    let (store, issues) = (&app[&STORE], &app[&ISSUES]);
+    let problem = data.problem.as_deref();
+    let tone = unread_tone(app, &data.member.place.environment_id, p);
+    let problem = problem.map(|problem| text(problem).font(TEXT_SM).color(tone).wrap().w_full());
+    let body = col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .padding(EDGE)
+        .gap(SPACING_1);
     if data.issues.is_empty() {
         return match (problem, data.loading) {
             (Some(problem), _) => body.child(problem),
@@ -263,25 +328,30 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                     empty_state(
                         "Nothing to track yet",
                         "Ask your agent to create an issue and track its progress here.",
-                        &p,
+                        p,
                     )
                     .h_fit(),
                 )
-                .child(pill(NEW, true).on_press(new_issue).build(&k).key("issues-new")),
+                .child(pill(NEW, true).on_press(new_issue).build(k).key("issues-new")),
         };
     }
-    let columns = cx.layout_size(PAGE).map_or(0, |[width, _]| fitting(width));
+    let columns = if is_side {
+        1
+    } else {
+        cx.layout_size(PAGE).map_or(0, |[width, _]| fitting(width))
+    };
     let results = results(app, columns);
-    let is_board = issues.looked.view(columns, store.panel()) == IssuesView::Board;
+    let is_board = !is_side && issues.looked.view(columns, store.panel()) == IssuesView::Board;
     let cards = Cards {
         app,
         environment_id: &data.member.place.environment_id,
         issues,
         current: results.hits.get(issues.looked.hit).copied(),
+        open,
         is_board,
-        with_age: is_board || columns > 1,
-        k: &k,
-        p: &p,
+        with_age: !is_side && (is_board || columns > 1),
+        k,
+        p,
     };
     let (board, away) = match is_board {
         true => results.columns(issues.looked.first, columns),
@@ -293,7 +363,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .label("Columns out of sight")
             .flex_wrap()
             .gap(INLINE_GAP_TIGHT)
-            .children(away.into_iter().map(|group| counter(group, &p)))
+            .children(away.into_iter().map(|group| counter(group, p)))
     });
     let (beside, below) = match columns >= WIDE {
         true => (away, None),
@@ -314,16 +384,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .gap(GAP)
             .items_start()
             .children(board.into_iter().map(|group| column(&cards, group))),
-        false => scrolls(app, "issues-list", list(&cards, &results.groups), &k),
+        false => scrolls(app, "issues-list", list(&cards, &results.groups), k),
     };
     body.children(problem)
         .child(toolbar(
             issues,
             results.hits.len(),
-            (columns > 1).then_some(is_board),
+            (!is_side && columns > 1).then_some(is_board),
             beside,
-            &k,
-            &p,
+            k,
+            p,
         ))
         .children(below)
         .child(content)

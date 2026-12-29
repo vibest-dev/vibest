@@ -87,7 +87,8 @@ async fn a_pull_request_has_a_page_in_a_project_on_github() {
     let (mut store, _) = store_over(&vibestd, &json!([])).await;
     store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     assert!(store.open_pull(PULL));
-    let page = store.panel().focused().active().file().unwrap();
+    assert_eq!(store.panel().focused().active(), &PanelItem::Tab(PanelTab::Prs));
+    let page = store.panel().lists.open(PanelTab::Prs).unwrap();
     assert_eq!((page.path.as_str(), page.pull.as_ref().unwrap().number), (PULL, 31));
 }
 

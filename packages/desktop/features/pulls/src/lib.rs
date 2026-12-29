@@ -24,16 +24,16 @@ use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
+use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, narrow_list};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::unread_tone;
 use vibest_ui::prose::selectable;
-use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, SIZE_LIST, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 const NO_GITHUB: &str =
     "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests.";
 
-#[derive(Default)]
 pub(crate) struct Pulls {
     page: PullsPage,
     search: TextEdit,
@@ -41,6 +41,20 @@ pub(crate) struct Pulls {
     /// The diff of the open pull request, and the text it is made of.
     diff: DiffState,
     patch: String,
+    list_width: ListWidth,
+}
+
+impl Default for Pulls {
+    fn default() -> Self {
+        Self {
+            page: PullsPage::default(),
+            search: TextEdit::default(),
+            filter: MenuState::default(),
+            diff: DiffState::default(),
+            patch: String::new(),
+            list_width: ListWidth::of(SIZE_LIST),
+        }
+    }
 }
 
 pub(crate) static PULLS: Slot<Pages<Pulls>> = Slot::new();
@@ -81,10 +95,16 @@ fn shows_pulls(store: &Store, item: &PanelItem) -> bool {
     if item.page() != PanelTab::Issues {
         return false;
     }
-    match item.file().and_then(|file| file.issue.as_ref()) {
-        Some(at) => store.issue(at).is_some_and(has_pull),
-        None => store.project().is_some_and(|data| data.issues.iter().any(has_pull)),
-    }
+    let open = match item {
+        PanelItem::Tab(PanelTab::Issues) => store.panel().lists.open(PanelTab::Issues),
+        _ => item.file(),
+    };
+    let open_has = open
+        .and_then(|file| file.issue.as_ref())
+        .is_some_and(|at| store.issue(at).is_some_and(has_pull));
+    let list_has = *item == PanelItem::Tab(PanelTab::Issues)
+        && store.project().is_some_and(|data| data.issues.iter().any(has_pull));
+    open_has || list_has
 }
 
 fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
@@ -114,30 +134,58 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let Some(id) = app[&PULLS].id(item) else { return col() };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let page = &app[&PULLS][id].page;
+    let pulls = &app[&PULLS][id];
+    let page = &pulls.page;
+    let is_tab = *item == PanelItem::Tab(PanelTab::Prs);
+    let room = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let shown = match (page.project(), page.pull()) {
-        (None, _) => note(
+        (None, _) => room().padding(EDGE).child(note(
             &no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()),
             p.muted_foreground,
-        ),
-        (Some(_), Some(pull)) => page::view(app, cx, id, pull, &k, &p),
-        (Some((_, github)), None) => list::view(app, id, github.repositories.len() > 1, &k, &p),
-    };
-    // The bar of a pull request stands right under the tabs, as that of an issue does.
-    let top = if page.pull().is_some() { 0.0 } else { EDGE };
-    // Another page of the panel is there at once.
-    at_once(
-        col()
-            .key("prs")
-            .w_full()
-            .grow(1.0)
-            .shrink()
-            .min_h(0.0)
+        )),
+        (Some((_, github)), None) => {
+            room()
+                .padding(EDGE)
+                .child(list::view(app, id, github.repositories.len() > 1, true, &k, &p))
+        }
+        (Some(_), Some(pull)) if !is_tab => room()
             .px(EDGE)
-            .pt(top)
             .pb(EDGE)
-            .child(at_once(shown)),
-    )
+            .child(page::view(app, cx, id, pull, None, &k, &p)),
+        (Some((_, github)), Some(pull)) => {
+            if narrow_list(cx, "prs") {
+                room()
+                    .px(EDGE)
+                    .pb(EDGE)
+                    .child(page::view(app, cx, id, pull, Some(PageEdge::Back), &k, &p))
+            } else {
+                let list_shown = app[&STORE].panel().lists.list_shown(PanelTab::Prs);
+                let detail = room().px(EDGE).pb(EDGE).child(page::view(
+                    app,
+                    cx,
+                    id,
+                    pull,
+                    Some(PageEdge::ListToggle(list_shown)),
+                    &k,
+                    &p,
+                ));
+                let wide_rows = drawn_width(cx, "prs-list-edge", pulls.list_width) >= 380.0;
+                let many = github.repositories.len() > 1;
+                let side = list_shown.then(|| room().padding(EDGE).child(list::view(app, id, many, wide_rows, &k, &p)));
+                beside(
+                    cx,
+                    Side::Right,
+                    detail,
+                    side,
+                    "prs-list-edge",
+                    pulls.list_width,
+                    move |app| &mut app[&PULLS][id].list_width,
+                )
+            }
+        }
+    };
+    // Another page of the panel is there at once.
+    at_once(room().key("prs").child(at_once(shown)))
 }
 
 /// The colour of why GitHub gave no answer.

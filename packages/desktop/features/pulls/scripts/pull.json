@@ -70,7 +70,7 @@
     },
     {
       "t": 2.1,
-      "type": "tap",
+      "type": "double-click",
       "key": "pull-https://github.com/acme/vibest/pull/31",
       "wait_s": 2
     },

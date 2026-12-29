@@ -81,7 +81,11 @@ impl<T, S> IndexMut<PageId> for Pages<T, S> {
 impl<T: Frame<S> + Default + 'static, S: Default + 'static> Pages<T, S> {
     /// Only a visible tab starts work. A hidden one can finish what it started.
     pub fn sync(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab) -> Vec<PageId> {
-        Self::sync_with(app, slot, tab, |_, _| false, Self::turn)
+        Self::sync_tabs(app, slot, &[tab])
+    }
+
+    pub fn sync_tabs(app: &mut App, slot: &'static Slot<Self>, tabs: &[PanelTab]) -> Vec<PageId> {
+        Self::sync_with(app, slot, tabs, |_, _| false, Self::turn)
     }
 
     /// The page in the place of the item goes on with it. What is on screen there stays, unless the item was kept.
@@ -114,7 +118,7 @@ impl<T: Frame<S> + Default + 'static, S: Default + 'static> Pages<T, S> {
             let mut pages = self.entries.iter().filter(|(_, page)| page.project == *project);
             pages.find(|(_, page)| fits(page)).map(|(id, _)| *id)
         };
-        find(&|page| page.place.as_deref() == here)
+        find(&|page| page.place.as_deref() == here && page.item.page() == item.page())
             .or_else(|| find(&|page| page.item.same(item) && is_left(page.place.as_deref())))
     }
 
@@ -153,7 +157,7 @@ impl<T: Frame<S> + Default + 'static, S: Default + 'static> Pages<T, S> {
 impl<T: Default + 'static, S: Default + 'static> Pages<T, S> {
     /// `draws` says of the item of another tab that it shows what the tab itself knows, which then works for both.
     pub fn sync_for(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab, draws: Draws) -> Vec<PageId> {
-        Self::sync_with(app, slot, tab, draws, |pages, _, project, item| {
+        Self::sync_with(app, slot, &[tab], draws, |pages, _, project, item| {
             let own = pages.find(project, item);
             own.unwrap_or_else(|| pages.insert(project, item))
         })
@@ -162,7 +166,7 @@ impl<T: Default + 'static, S: Default + 'static> Pages<T, S> {
     fn sync_with(
         app: &mut App,
         slot: &'static Slot<Self>,
-        tab: PanelTab,
+        tabs: &[PanelTab],
         draws: Draws,
         turn: Turn<T, S>,
     ) -> Vec<PageId> {
@@ -170,27 +174,27 @@ impl<T: Default + 'static, S: Default + 'static> Pages<T, S> {
         if app[slot].version != Some(version) {
             let mut pages = std::mem::take(&mut app[slot]);
             pages.version = Some(version);
-            pages.follow(&app[&STORE], tab, draws, turn);
+            pages.follow(&app[&STORE], tabs, draws, turn);
             app[slot] = pages;
         }
         app[slot].entries.keys().copied().collect()
     }
 
-    fn follow(&mut self, store: &Store, tab: PanelTab, draws: Draws, turn: Turn<T, S>) {
+    fn follow(&mut self, store: &Store, tabs: &[PanelTab], draws: Draws, turn: Turn<T, S>) {
         for page in self.entries.values_mut() {
             page.visible = false;
         }
-        self.show(store, tab, draws, turn);
+        self.show(store, tabs, draws, turn);
         let group = store.group().map(|group| &group.key);
         let panel = store.panel();
-        let own = PanelItem::Tab(tab);
+        let own = tabs.first().copied().map(PanelItem::Tab);
         let mut open = panel.layout.places.values().flat_map(|place| &place.tabs);
         let is_drawn = open.any(|item| draws(store, item));
         self.entries.retain(|_, page| {
             if group != Some(&page.project) {
                 return store.group_of(&page.project).is_some();
             }
-            panel.layout.place_of(&page.item).is_some() || (is_drawn && page.item == own)
+            panel.layout.place_of(&page.item).is_some() || (is_drawn && own.as_ref() == Some(&page.item))
         });
         self.kept.retain(|kept| match group == Some(&kept.project) {
             true => panel.layout.place_of(&kept.file).is_some(),
@@ -198,15 +202,25 @@ impl<T: Default + 'static, S: Default + 'static> Pages<T, S> {
         });
     }
 
-    fn show(&mut self, store: &Store, tab: PanelTab, draws: Draws, turn: Turn<T, S>) {
+    fn show(&mut self, store: &Store, tabs: &[PanelTab], draws: Draws, turn: Turn<T, S>) {
         let group = store.group().map(|group| &group.key);
         let Some(project) = group.filter(|_| store.panel_visible()) else {
             return;
         };
         let panel = store.panel();
-        let own = PanelItem::Tab(tab);
-        let drawn = panel.layout.visible().any(|item| draws(store, item)).then_some(&own);
-        for item in panel.layout.visible().filter(|item| item.page() == tab).chain(drawn) {
+        let own = tabs.first().copied().map(PanelItem::Tab);
+        let drawn = panel
+            .layout
+            .visible()
+            .any(|item| draws(store, item))
+            .then_some(own.as_ref())
+            .flatten();
+        for item in panel
+            .layout
+            .visible()
+            .filter(|item| tabs.contains(&item.page()))
+            .chain(drawn)
+        {
             let id = turn(self, store, project, item);
             if let Some(page) = self.entries.get_mut(&id) {
                 page.visible = true;

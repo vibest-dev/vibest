@@ -85,7 +85,7 @@ pub fn register(app: &mut Builder) {
 /// The page Attention or Automation under the window's first bar.
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
-        Page::Automation => automation::view(app, &cx.kit(), bar),
+        Page::Automation => automation::view(app, cx, &cx.kit(), bar),
         _ => attention::view(app, cx, bar),
     }
 }
@@ -139,6 +139,7 @@ fn empty(app: &App, list: &List, (title, description): (&str, &str), p: &Palette
 
 /// A list beside the item chosen from it; the list has the whole page while none is.
 fn list_and_detail(
+    cx: &Cx<App>,
     name: &str,
     list: Vec<El>,
     detail: Option<El>,
@@ -166,6 +167,7 @@ fn list_and_detail(
         Some(detail) => {
             let detail = column("detail", readable(col().child(detail)));
             row().ml(-LIST_ROW_PADDING).grow(1.0).shrink().min_h(0.0).child(beside(
+                cx,
                 Side::Left,
                 detail,
                 Some(list),

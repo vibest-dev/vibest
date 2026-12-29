@@ -12,8 +12,10 @@ use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::model::relative_time;
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
+use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
@@ -43,7 +45,7 @@ pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
 }
 
-pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palette) -> El {
+pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageEdge>, k: &Kit, p: &Palette) -> El {
     let page = app[&PULLS][id].page.page();
     let detail = page.and_then(|page| page.detail.value.as_ref());
     let state = detail.map_or(pull.tab.state, |detail| detail.state);
@@ -58,7 +60,7 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
     let head = col()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(header(app, id, pull, state, detail, k, p));
+        .child(header(app, id, pull, state, detail, edge, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let (words, tone) = match notice {
             "" => ("Loading pull request…", p.muted_foreground),
@@ -94,21 +96,38 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .child(at_once(part(app, id, pull, page, detail, k, p)))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn header(
     app: &App,
     id: PageId,
     pull: &Pull,
     state: PullState,
     detail: Option<&PullDetail>,
+    edge: Option<PageEdge>,
     k: &Kit,
     p: &Palette,
 ) -> El {
+    let back = (edge == Some(PageEdge::Back)).then(|| {
+        back_button()
+            .on_press(|app: &mut App| app[&STORE].change_panel(|panel| panel.lists.back(PanelTab::Prs)))
+            .build(k)
+            .key("pull-back")
+    });
+    let toggle = match edge {
+        Some(PageEdge::ListToggle(shown)) => Some(
+            list_button(shown, "list")
+                .on_press(|app: &mut App| app[&STORE].change_panel(|panel| panel.lists.toggle_list(PanelTab::Prs)))
+                .build(k)
+                .key("prs-toggle-list"),
+        ),
+        _ => None,
+    };
     let badge = badge(pull_icon(state, p), state.label(), pull_color(state, p), k);
     let url = pull.url.clone();
     let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
         .on_press(move |_: &mut App, tx: &mut Tx| drop(tx.open_url(url.as_str())));
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh", false)
-        .on_press(move |app: &mut App| with_page(app, id, PullsPage::refresh));
+        .on_press(move |app: &mut App| with_page(app, id, PullsPage::refresh_page));
     let start = detail.map(|detail| {
         let name = format!("#{} {}", pull.tab.number, detail.title);
         let task = pull_task(pull.tab.number, &detail.title, &detail.head);
@@ -117,12 +136,14 @@ fn header(
             .build(k)
             .key("pull-start-agent")
     });
+    let left = if back.is_some() { 0.0 } else { CONTROL_INSET_X };
     row()
         .w_full()
         .h(SIZE_TOOLBAR)
-        .pl(CONTROL_INSET_X)
+        .pl(left)
         .gap(INLINE_GAP)
         .center_y()
+        .children(back)
         .child(badge.key("pull-state"))
         .child(
             text(format!("#{}", pull.tab.number))
@@ -136,7 +157,8 @@ fn header(
                 .gap(INLINE_GAP_TIGHT)
                 .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
                 .child(open.build(k).key("pull-open"))
-                .child(refresh.build(k).key("pull-refresh")),
+                .child(refresh.build(k).key("pull-refresh"))
+                .children(toggle),
         )
 }
 

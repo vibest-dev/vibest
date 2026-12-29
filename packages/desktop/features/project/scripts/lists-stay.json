@@ -1,0 +1,483 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "number": 14,
+          "title": "Keep the retry wait in milliseconds",
+          "status": "in_review",
+          "sessions": ["ses_2ab7c0315001Qm4RtY8uIoPaSd"],
+          "artifacts": ["plan.md"],
+          "createdAt": 1799990000000,
+          "updatedAt": 1799999000000
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "number": 15,
+          "title": "Keep the list open while reading",
+          "status": "in_progress",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1799991000000,
+          "updatedAt": 1799998000000
+        },
+        {
+          "issueId": "iss_000000000003FixtureFixture",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "number": 16,
+          "title": "Cover a zero wait on Linux",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1799992000000,
+          "updatedAt": 1799997000000
+        },
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "number": 17,
+          "title": "Show pull requests beside their list",
+          "status": "backlog",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1799993000000,
+          "updatedAt": 1799996000000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/fs/find": {
+      "data": [
+        {
+          "path": "artifacts",
+          "type": "directory",
+          "size": 0,
+          "modifiedAt": 1766300000000
+        },
+        {
+          "path": "artifacts/plan.md",
+          "type": "file",
+          "size": 2048,
+          "modifiedAt": 1766500000000
+        },
+        {
+          "path": "artifacts/review.md",
+          "type": "file",
+          "size": 1420,
+          "modifiedAt": 1766400000000
+        },
+        {
+          "path": "notes.md",
+          "type": "file",
+          "size": 640,
+          "modifiedAt": 1766200000000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/fs/read": "# Retry fix plan\n\nConvert seconds to milliseconds before sleeping, and cover a zero wait in tests.\n"
+  },
+  "programs": [
+    {
+      "words": ["files", "/home/project/artifacts/plan.md"],
+      "stdout": "# Retry fix plan\n\nConvert seconds to milliseconds before sleeping, and cover a zero wait in tests.\n\n## Checks\n\n- Keep the backoff capped at 30 seconds.\n- Cover Linux timers with a zero wait.\n"
+    },
+    {
+      "words": ["files", "/home/project/notes.md"],
+      "stdout": "# Shop notes\n\nShared notes for the retry and checkout fixes.\n\n- `src/retry.ts` owns backoff timing.\n- Keep tests deterministic without real sleeps.\n"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":2,\"nodes\":[{\"number\":31,\"title\":\"Convert retry wait to milliseconds\",\"url\":\"https://github.com/me/shop/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":29,\"deletions\":3,\"updatedAt\":\"2026-12-28T12:00:00Z\",\"headRefName\":\"fix/retry\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"APPROVED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}},{\"number\":30,\"title\":\"Keep list open while reading items\",\"url\":\"https://github.com/me/shop/pull/30\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":148,\"deletions\":52,\"updatedAt\":\"2026-12-27T12:00:00Z\",\"headRefName\":\"feat/lists-stay\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":1,\"nodes\":[{\"number\":28,\"title\":\"Cap backoff at thirty seconds\",\"url\":\"https://github.com/me/shop/pull/28\",\"state\":\"MERGED\",\"isDraft\":false,\"additions\":12,\"deletions\":4,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"fix/backoff-cap\"}]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequest(number: 31) {\n      number title url state isDraft body author { login } headRefName baseRefName additions deletions\n      files(first: 100) { totalCount nodes { path additions deletions } }\n      commits(first: 100) { totalCount nodes { commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } } }\n      tip: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { totalCount nodes {\n        __typename ... on CheckRun { name conclusion } ... on StatusContext { context state }\n      } } } } } }\n      reviews(first: 100) { totalCount nodes { author { login } state body submittedAt } }\n    } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequest\":{\"number\":31,\"title\":\"Convert retry wait to milliseconds\",\"url\":\"https://github.com/me/shop/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"body\":\"The retry helper passed seconds into `sleep`, which expects milliseconds.\\n\\n- multiply by 1000 before sleeping\\n- add a test for zero wait\\n\",\"author\":{\"login\":\"sam\"},\"headRefName\":\"fix/retry\",\"baseRefName\":\"main\",\"additions\":29,\"deletions\":3,\"files\":{\"totalCount\":2,\"nodes\":[{\"path\":\"src/retry.ts\",\"additions\":4,\"deletions\":2},{\"path\":\"test/retry.test.ts\",\"additions\":25,\"deletions\":1}]},\"commits\":{\"totalCount\":1,\"nodes\":[{\"commit\":{\"abbreviatedOid\":\"a1b2c3d\",\"messageHeadline\":\"Convert retry wait to milliseconds\",\"committedDate\":\"2026-12-28T10:00:00Z\",\"author\":{\"name\":\"Sam\",\"user\":null}}}]},\"tip\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"totalCount\":1,\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\",\"conclusion\":\"SUCCESS\"}]}}}}]},\"reviews\":{\"totalCount\":1,\"nodes\":[{\"author\":{\"login\":\"kim\"},\"state\":\"APPROVED\",\"body\":\"Looks good.\",\"submittedAt\":\"2026-12-28T11:00:00Z\"}]}}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequest(number: 30) {\n      number title url state isDraft body author { login } headRefName baseRefName additions deletions\n      files(first: 100) { totalCount nodes { path additions deletions } }\n      commits(first: 100) { totalCount nodes { commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } } }\n      tip: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { totalCount nodes {\n        __typename ... on CheckRun { name conclusion } ... on StatusContext { context state }\n      } } } } } }\n      reviews(first: 100) { totalCount nodes { author { login } state body submittedAt } }\n    } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequest\":{\"number\":30,\"title\":\"Keep list open while reading items\",\"url\":\"https://github.com/me/shop/pull/30\",\"state\":\"OPEN\",\"isDraft\":false,\"body\":\"Issues, pull requests and library documents now stay inside their own list tab.\\n\\n- wide panels show the item beside its list\\n- narrow panels return via the header back arrow\\n\",\"author\":{\"login\":\"alex\"},\"headRefName\":\"feat/lists-stay\",\"baseRefName\":\"main\",\"additions\":148,\"deletions\":52,\"files\":{\"totalCount\":2,\"nodes\":[{\"path\":\"src/panel.rs\",\"additions\":90,\"deletions\":32},{\"path\":\"src/beside.rs\",\"additions\":58,\"deletions\":20}]},\"commits\":{\"totalCount\":1,\"nodes\":[{\"commit\":{\"abbreviatedOid\":\"d4e5f6a\",\"messageHeadline\":\"Show items beside their list\",\"committedDate\":\"2026-12-27T10:00:00Z\",\"author\":{\"name\":\"Alex\",\"user\":null}}}]},\"tip\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"totalCount\":1,\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"desktop\",\"conclusion\":null}]}}}}]},\"reviews\":{\"totalCount\":0,\"nodes\":[]}}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(headRefName: \"fix/retry\", first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft headRefOid isCrossRepository } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"nodes\":[{\"number\":31,\"url\":\"https://github.com/me/shop/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"headRefOid\":\"1111111111\",\"isCrossRepository\":false}]}}}}"
+    },
+    {
+      "words": ["gh", "graphql"],
+      "stdout": "{\"data\":{\"r0\":{\"viewerPermission\":\"WRITE\",\"squashMergeAllowed\":true,\"mergeCommitAllowed\":true,\"rebaseMergeAllowed\":false,\"pullRequest\":{\"id\":\"PR_31\",\"headRefOid\":\"a1b2c3d\",\"isCrossRepository\":false,\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"reviewDecision\":\"APPROVED\"}}}}"
+    },
+    {
+      "words": ["gh", "repos/me/shop/pulls/31"],
+      "stdout": "diff --git a/src/retry.ts b/src/retry.ts\nindex 1111111..2222222 100644\n--- a/src/retry.ts\n+++ b/src/retry.ts\n@@ -1,3 +1,3 @@\n export async function wait(seconds: number) {\n-  await sleep(seconds);\n+  await sleep(seconds * 1000);\n }\n"
+    },
+    {
+      "words": ["gh", "repos/me/shop/pulls/30"],
+      "stdout": "diff --git a/src/beside.rs b/src/beside.rs\nindex 1111111..2222222 100644\n--- a/src/beside.rs\n+++ b/src/beside.rs\n@@ -1,3 +1,3 @@\n-const SIDE: bool = false;\n+const SIDE: bool = true;\n"
+    },
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /home/me/shop\nHEAD 1111111111\nbranch refs/heads/fix/retry\n\n"
+    },
+    {
+      "words": ["for-each-ref", "--format=%(refname)%09%(symref)"],
+      "stdout": "refs/heads/main\t\n"
+    },
+    {
+      "words": ["for-each-ref"],
+      "stdout": "fix/retry\nmain\n"
+    },
+    {
+      "words": ["merge-base"],
+      "stdout": "base000\n"
+    },
+    {
+      "words": ["rev-list", "--not"],
+      "stdout": "0\n"
+    },
+    {
+      "words": ["rev-list"],
+      "stdout": "1\n"
+    },
+    {
+      "words": ["--cached", "--name-status"],
+      "stdout": ""
+    },
+    {
+      "words": ["--cached", "--numstat"],
+      "stdout": ""
+    },
+    {
+      "words": ["base000", "HEAD", "--name-status"],
+      "stdout": "M\u0000src/retry.ts\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--numstat"],
+      "stdout": "1\t1\tsrc/retry.ts\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--", "src/retry.ts"],
+      "stdout": "diff --git a/src/retry.ts b/src/retry.ts\nindex 1111..2222 100644\n--- a/src/retry.ts\n+++ b/src/retry.ts\n@@ -1,3 +1,3 @@\n export async function wait(seconds: number) {\n-  await sleep(seconds);\n+  await sleep(seconds * 1000);\n }\n"
+    },
+    {
+      "words": ["diff", "--name-status"],
+      "stdout": "M\u0000src/retry.ts\u0000"
+    },
+    {
+      "words": ["diff", "--numstat"],
+      "stdout": "1\t1\tsrc/retry.ts\u0000"
+    },
+    {
+      "words": ["diff", "--", "src/retry.ts"],
+      "stdout": "diff --git a/src/retry.ts b/src/retry.ts\nindex 1111..2222 100644\n--- a/src/retry.ts\n+++ b/src/retry.ts\n@@ -1,3 +1,3 @@\n export async function wait(seconds: number) {\n-  await sleep(seconds);\n+  await sleep(seconds * 1000);\n }\n"
+    },
+    {
+      "words": ["sh", "-c"],
+      "stdout": ""
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop",
+      "wait_s": 2
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-issues",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "issue-iss_000000000001FixtureFixture"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "issue-back"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "issue-iss_000000000002FixtureFixture"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "tab-issues"
+    },
+    {
+      "t": 3.6,
+      "type": "tap",
+      "key": "tab-prs",
+      "wait_s": 2
+    },
+    {
+      "t": 4.1,
+      "type": "tap",
+      "key": "pull-https://github.com/me/shop/pull/31",
+      "wait_s": 2
+    },
+    {
+      "t": 4.6,
+      "type": "tap",
+      "key": "pull-back"
+    },
+    {
+      "t": 5.1,
+      "type": "tap",
+      "key": "pull-https://github.com/me/shop/pull/30",
+      "wait_s": 2
+    },
+    {
+      "t": 5.6,
+      "type": "tap",
+      "key": "pull-back"
+    },
+    {
+      "t": 6.1,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 6.6,
+      "type": "tap",
+      "key": "panel-add-item1",
+      "wait_s": 2
+    },
+    {
+      "t": 7.1,
+      "type": "tap",
+      "key": "library:artifacts",
+      "wait_s": 2
+    },
+    {
+      "t": 7.6,
+      "type": "tap",
+      "key": "library:artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 8.1,
+      "type": "tap",
+      "key": "library-back"
+    },
+    {
+      "t": 8.6,
+      "type": "tap",
+      "key": "library:notes.md",
+      "wait_s": 2
+    },
+    {
+      "t": 9.1,
+      "type": "tap",
+      "key": "library-back"
+    },
+    {
+      "t": 9.6,
+      "type": "tap",
+      "key": "panel-full"
+    },
+    {
+      "t": 10.1,
+      "type": "tap",
+      "key": "tab-issues"
+    },
+    {
+      "t": 10.6,
+      "type": "tap",
+      "key": "issue-iss_000000000001FixtureFixture"
+    },
+    {
+      "t": 11.1,
+      "type": "tap",
+      "key": "issue-iss_000000000002FixtureFixture"
+    },
+    {
+      "t": 11.6,
+      "type": "tap",
+      "key": "tab-issues"
+    },
+    {
+      "t": 12.1,
+      "type": "tap",
+      "key": "tab-prs"
+    },
+    {
+      "t": 12.6,
+      "type": "tap",
+      "key": "pull-https://github.com/me/shop/pull/31",
+      "wait_s": 2
+    },
+    {
+      "t": 13.1,
+      "type": "tap",
+      "key": "pull-https://github.com/me/shop/pull/30",
+      "wait_s": 2
+    },
+    {
+      "t": 13.6,
+      "type": "tap",
+      "key": "tab-prs"
+    },
+    {
+      "t": 14.1,
+      "type": "tap",
+      "key": "tab-library"
+    },
+    {
+      "t": 14.6,
+      "type": "tap",
+      "key": "library:artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 15.1,
+      "type": "tap",
+      "key": "library:notes.md",
+      "wait_s": 2
+    },
+    {
+      "t": 15.6,
+      "type": "tap",
+      "key": "tab-library"
+    },
+    {
+      "t": 16.1,
+      "type": "tap",
+      "key": "panel-restore"
+    },
+    {
+      "t": 16.6,
+      "type": "tap",
+      "key": "chat-ended-files-turn-4/end",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "1.9": [
+      "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
+      "any(.elements[]; .key == \"issue-back\")",
+      "any(.elements[]; .key == \"page-iss_000000000001FixtureFixture\")",
+      "all(.elements[]; .key != \"issues-list\")",
+      "all(.elements[]; ((.key // \"\") | startswith(\"tab-file-\")) | not)"
+    ],
+    "4.4": [
+      "any(.elements[]; .key == \"tab-prs\" and .itemSelected)",
+      "any(.elements[]; .key == \"pull-back\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Convert retry wait to milliseconds\"))",
+      "all(.elements[]; .key != \"prs-list\")",
+      "all(.elements[]; ((.key // \"\") | startswith(\"tab-file-\")) | not)"
+    ],
+    "7.9": [
+      "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
+      "any(.elements[]; .key == \"library-back\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Retry fix plan\"))",
+      "all(.elements[]; .key != \"library\")",
+      "all(.elements[]; ((.key // \"\") | startswith(\"tab-file-\")) | not)"
+    ],
+    "10.9": [
+      "any(.elements[]; .key == \"page-iss_000000000001FixtureFixture\")",
+      "any(.elements[]; .key == \"issues-list\")",
+      "any(.elements[]; .key == \"issues-toggle-list\")",
+      "any(.elements[]; .key == \"issues-list-edge\")",
+      "any(.elements[]; .key == \"issue-iss_000000000001FixtureFixture\" and .itemSelected)",
+      "all(.elements[]; .key != \"issues-board\" and .key != \"issue-back\")",
+      "first(.elements[] | select(.key == \"page-iss_000000000001FixtureFixture\") | .rect) as $item | first(.elements[] | select(.key == \"issues-list\") | .rect) as $list | $item[0] + $item[2] <= $list[0]"
+    ],
+    "11.4": [
+      "any(.elements[]; .key == \"page-iss_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"issue-iss_000000000002FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .key == \"issues-list\")"
+    ],
+    "11.9": [
+      "any(.elements[]; .key == \"issues-board\")",
+      "all(.elements[]; .key != \"page-iss_000000000002FixtureFixture\")"
+    ],
+    "12.9": [
+      "any(.elements[]; .key == \"pull-section-Description\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Convert retry wait to milliseconds\"))",
+      "any(.elements[]; .key == \"prs-list\")",
+      "any(.elements[]; .key == \"prs-toggle-list\")",
+      "any(.elements[]; .key == \"prs-list-edge\")",
+      "any(.elements[]; .key == \"pull-https://github.com/me/shop/pull/31\" and .itemSelected)",
+      "all(.elements[]; .key != \"pull-back\")"
+    ],
+    "13.4": [
+      "any(.elements[]; (.text // \"\") | contains(\"Keep list open while reading items\"))",
+      "any(.elements[]; .key == \"pull-https://github.com/me/shop/pull/30\" and .itemSelected)",
+      "any(.elements[]; .key == \"prs-list\")"
+    ],
+    "14.9": [
+      "any(.elements[]; (.text // \"\") | contains(\"Retry fix plan\"))",
+      "any(.elements[]; .key == \"library\")",
+      "any(.elements[]; .key == \"library-toggle-list\")",
+      "any(.elements[]; .key == \"library-list-edge\")",
+      "any(.elements[]; .key == \"library:artifacts/plan.md\" and .itemSelected)",
+      "all(.elements[]; .key != \"library-recent\" and .key != \"library-back\")"
+    ],
+    "15.4": [
+      "any(.elements[]; (.text // \"\") | contains(\"Shop notes\"))",
+      "any(.elements[]; .key == \"library:notes.md\" and .itemSelected)",
+      "any(.elements[]; .key == \"library\")"
+    ],
+    "16.9": [
+      "any(.elements[]; .key == \"tab-changes\" and .itemSelected)",
+      "any(.elements[]; .key == \"changes-diff\")",
+      "any(.elements[]; .key == \"changes-list\")",
+      "any(.elements[]; (.text // \"\") | contains(\"src/retry.ts\"))"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"tab-changes\" and .itemSelected)",
+    "any(.elements[]; .key == \"changes-diff\")",
+    "any(.elements[]; .key == \"changes-list\")",
+    "any(.elements[]; (.text // \"\") | contains(\"src/retry.ts\"))"
+  ]
+}

@@ -38,6 +38,8 @@ pub(crate) struct Cards<'a> {
     pub issues: &'a Issues,
     /// The issue the search stands at.
     pub current: Option<&'a IssueInfo>,
+    /// The issue open beside the list.
+    pub open: Option<&'a IssueRef>,
     pub is_board: bool,
     pub with_age: bool,
     pub k: &'a Kit,
@@ -50,6 +52,7 @@ impl Cards<'_> {
         let issue_id = issue.issue_id.as_str();
         let at = IssueRef::of(self.environment_id, issue);
         let is_current = self.current.is_some_and(|current| current.issue_id == issue.issue_id);
+        let is_open = self.open.is_some_and(|open| open == &at);
         let edited = self.issues.rename.as_ref();
         let edited = edited.filter(|edited| !edited.on_page && edited.at == at);
         let tone = match is_closed_issue(issue.status) {
@@ -126,7 +129,11 @@ impl Cards<'_> {
                     .child(end.child(number).children(self.with_age.then_some(age)))
             }
         };
-        let card = if is_current { card.fill(p.selected) } else { card };
+        let card = if is_open || is_current {
+            card.fill(p.selected)
+        } else {
+            card
+        };
         let secondary = at.clone();
         let card = card
             .key(key(issue_id))
@@ -143,8 +150,12 @@ impl Cards<'_> {
         if edited.is_some() {
             return card;
         }
+        let (shown, kept) = (at.clone(), at);
         card.focusable(true)
-            .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
+            .a11y_selected(is_open)
+            .focus_selected(is_open)
+            .on_press(move |app: &mut App| app[&STORE].show_issue(&shown))
+            .on_double_press(move |app: &mut App| app[&STORE].keep_issue(&kept))
     }
 
     fn status_button(&self, at: &IssueRef, status: IssueStatus) -> El {

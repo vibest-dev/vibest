@@ -160,6 +160,20 @@ impl Store {
             return;
         };
         self.update_panel(&project, |panel| panel.open_item(item, keep));
+        self.reveal_panel();
+    }
+
+    /// Clicks a tab in the strip: selects it, or goes back to the whole list when that list tab is already on screen.
+    pub fn click_panel_tab(&mut self, item: PanelItem) {
+        let visible = self.panel_mode != PanelMode::Chat;
+        let Some(project) = self.group().map(|group| group.key.clone()) else {
+            return;
+        };
+        self.update_panel(&project, |panel| panel.click_tab(&item, visible));
+        self.reveal_panel();
+    }
+
+    fn reveal_panel(&mut self) {
         self.panel_mode = match self.panel_mode {
             PanelMode::Chat => PanelMode::Panel,
             PanelMode::Hidden => PanelMode::Split,
@@ -195,7 +209,7 @@ impl Store {
             }),
             ..PanelFile::default()
         };
-        self.open_item(PanelItem::File(file), true);
+        self.open_item(PanelItem::File(file), false);
         true
     }
 
@@ -257,14 +271,23 @@ impl Store {
         self.picks.insert(project, key);
     }
 
-    /// Opens the page of an issue of the project on screen. One that is not kept gives way to the next.
+    /// Opens the page of an issue of the project on screen inside Issues.
     pub fn show_issue(&mut self, at: &IssueRef) {
+        self.open_issue(at, false);
+    }
+
+    /// Opens an issue in a kept tab of its own, as a double-click on a file does.
+    pub fn keep_issue(&mut self, at: &IssueRef) {
+        self.open_issue(at, true);
+    }
+
+    fn open_issue(&mut self, at: &IssueRef, keep: bool) {
         let page = PanelFile {
             path: at.issue_id.clone(),
             issue: Some(at.clone().into()),
             ..PanelFile::default()
         };
-        self.open_item(PanelItem::File(page), false);
+        self.open_item(PanelItem::File(page), keep);
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

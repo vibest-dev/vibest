@@ -125,7 +125,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-file-:iss_000000000002FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
+    "all(.elements[]; .key != \"tab-file-:iss_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"page-iss_000000000002FixtureFixture\")"
   ]
 }
