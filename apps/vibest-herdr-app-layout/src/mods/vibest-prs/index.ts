@@ -60,6 +60,7 @@ import { ReviewController } from "../../shared/review-controller.ts"
 import { sendPullComments } from "../../shared/send-comments.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { DIALOG_WIDTH } from "../../shared/tokens.ts"
 import { sendMessage, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
@@ -635,7 +636,7 @@ export default class PullRequests extends View {
           openOverlay({
             mod: "confirm",
             kind: "dialog",
-            width: 420,
+            width: DIALOG_WIDTH,
             height: 185,
             props: { ...act.question, command: { name: "vibest-prs.confirm-merge" } },
           })

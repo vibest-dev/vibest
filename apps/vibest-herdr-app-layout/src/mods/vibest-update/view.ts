@@ -75,7 +75,6 @@ export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element =>
     .w_full()
     .p(DIALOG_PAD)
     .gap(DIALOG_GAP)
-    .bg(t.popover)
     .text_size(BODY)
     .text_color(t.foreground)
     .on_key_down((e, cx) => {

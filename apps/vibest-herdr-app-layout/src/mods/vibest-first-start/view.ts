@@ -374,7 +374,6 @@ export const terminalBar = (t: Theme, title: string, dismiss: Click): Element =>
     .pr(INLINE_GAP_TIGHT)
     .gap(INLINE_GAP)
     .items_center()
-    .bg(t.background)
     .text_size(BODY)
     .text_color(t.foreground)
     .child(div().flex_1().min_w(0).truncate().child(title))
