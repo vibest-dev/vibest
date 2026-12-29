@@ -160,6 +160,29 @@ impl Store {
             return;
         };
         self.update_panel(&project, |panel| panel.open_item(item, keep));
+        self.reveal_panel();
+    }
+
+    /// Keeps an item that is open inside `tab` as a tab of its own. False when that item is no longer open there.
+    pub fn keep_list_item(&mut self, tab: PanelTab, file: PanelFile) -> bool {
+        if !self.panel().lists.open(tab).is_some_and(|open| open.same(&file)) {
+            return false;
+        }
+        self.open_item(PanelItem::File(file), true);
+        true
+    }
+
+    /// Clicks a tab in the strip: selects it, or goes back to the whole list when that list tab is already on screen.
+    pub fn click_panel_tab(&mut self, item: PanelItem) {
+        let visible = self.panel_mode != PanelMode::Chat;
+        let Some(project) = self.group().map(|group| group.key.clone()) else {
+            return;
+        };
+        self.update_panel(&project, |panel| panel.click_tab(&item, visible));
+        self.reveal_panel();
+    }
+
+    fn reveal_panel(&mut self) {
         self.panel_mode = match self.panel_mode {
             PanelMode::Chat => PanelMode::Panel,
             PanelMode::Hidden => PanelMode::Split,
@@ -195,7 +218,7 @@ impl Store {
             }),
             ..PanelFile::default()
         };
-        self.open_item(PanelItem::File(file), true);
+        self.open_item(PanelItem::File(file), false);
         true
     }
 
@@ -263,7 +286,7 @@ impl Store {
         self.picks.insert(project, key);
     }
 
-    /// Opens the page of an issue of the project on screen. One that is not kept gives way to the next.
+    /// Opens the page of an issue of the project on screen inside Issues.
     pub fn show_issue(&mut self, at: &IssueRef) {
         let page = PanelFile {
             path: at.issue_id.clone(),

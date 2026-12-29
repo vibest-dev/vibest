@@ -118,7 +118,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-file-:https://github.com/me/shop/pull/14\")",
+    "any(.elements[]; .key == \"tab-prs\" and .itemSelected)",
+    "all(.elements[]; .key != \"tab-file-:https://github.com/me/shop/pull/14\")",
     "any(.elements[]; .text == \"Wait longer before each retry\")"
   ]
 }

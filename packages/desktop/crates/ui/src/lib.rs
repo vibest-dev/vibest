@@ -45,6 +45,7 @@ pub fn register(app: &mut Builder) {
         .slot(&feedback::COPIED)
         .slot(&split::OVER)
         .slot(&reading::POSITIONS)
+        .slot(&beside::OPENED)
         .slot(&tab_row::ROWS)
         .slot(&hover::CARD)
         .on_poll(hover::poll)

@@ -57,8 +57,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/second.md\" and .itemSelected)",
-    "any(.elements[]; .key == \"tab-file-:iss_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
+    "all(.elements[]; .key != \"tab-file-:/home/project/artifacts/second.md\")",
     "any(.elements[]; (.text // \"\") | contains(\"What comes next.\"))"
   ]
 }

@@ -77,7 +77,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/second.md\")",
+    "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
+    "any(.elements[]; .key == \"library-back\")",
+    "all(.elements[]; .key != \"tab-file-:/home/project/artifacts/second.md\")",
     "all(.elements[]; .key != \"library\")"
   ]
 }
