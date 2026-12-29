@@ -20,34 +20,22 @@ use crate::{Files, open_file};
 /// How many changed files are listed.
 const CHANGED: usize = 60;
 
-fn changed_in(
-    files: &Files,
-) -> Option<(
-    &vibest_client::folder::Folder,
-    Vec<(&str, vibest_state::changes::FileStatus)>,
-)> {
-    let folder = files.page.folder()?;
+pub fn view(files: &Files, k: &Kit, p: &Palette) -> (El, bool) {
+    let Some(folder) = files.page.folder() else {
+        return (col(), false);
+    };
     let (root, marks) = (folder.root(), folder.marks());
     let inside = format!("{}/", root.cwd.as_deref().unwrap_or_default().trim_end_matches('/'));
-    let changed = marks
+    let mut changed: Vec<_> = marks
         .marks
         .iter()
         .filter_map(|(path, status)| Some((path.strip_prefix(&inside)?, *status)))
         .collect();
-    Some((folder, changed))
-}
-
-pub fn has_changes(files: &Files) -> bool {
-    changed_in(files).is_some_and(|(_, changed)| !changed.is_empty())
-}
-
-pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
-    let Some((folder, mut changed)) = changed_in(files) else {
-        return col();
-    };
-    let (root, marks) = (folder.root(), folder.marks());
     if changed.is_empty() {
-        return empty_state("No file open", "Pick or filter a file on the right", p);
+        return (
+            empty_state("No file open", "Pick or filter a file on the right", p),
+            false,
+        );
     }
     changed.sort_by(|(a, _), (b, _)| locale_compare(a, b));
     let total = match marks.more {
@@ -116,5 +104,5 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
                 .children(rows),
         )
         .children(more);
-    k.scroll_bar(page)
+    (k.scroll_bar(page), true)
 }

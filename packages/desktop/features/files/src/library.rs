@@ -155,7 +155,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>, k: &Kit, p: &Palette) -> El {
     let library = &app[&LIBRARY];
     let entries = library.page.entries();
-    let recent = (!small).then(|| recent_files(entries)).unwrap_or_default();
+    let recent = if small { Vec::new() } else { recent_files(entries) };
     let title = (!small).then(|| {
         let refresh = icon_button(&icons::REFRESH_CW, "Refresh library", false)
             .on_press(|app: &mut App| with_page(app, LibraryPage::refresh))

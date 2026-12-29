@@ -97,7 +97,11 @@ fn wait_row(app: &App, waiting: &Waiting, is_open: bool, k: &Kit) -> El {
     } else {
         None
     };
-    let resolve = (!is_open).then(|| resolve_button(app, &info, false, k)).flatten();
+    let resolve = if is_open {
+        None
+    } else {
+        resolve_button(app, &info, false, k)
+    };
     let project = waiting.group().key.clone();
     let toggle_key = key.clone();
     let line = ringed(

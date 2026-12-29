@@ -157,20 +157,21 @@ fn effort_name(effort: &str) -> String {
 pub struct Used {
     /// From 0 to 1.
     pub share: f32,
-    /// Compact percentage shown beside the ring.
-    pub short: String,
     pub words: String,
 }
 
-/// None for a program that does not say how much there is, or before any tokens are measured.
+/// None for a program that does not say how much there is, or while the shown percentage rounds to zero.
 pub fn used(context: &SessionContextUsage) -> Option<Used> {
     let window = Some(&context.window).filter(|window| window.limit > 0 && window.measured > 0)?;
     let tokens = window.measured.clamp(0, window.limit);
     let share = tokens as f32 / window.limit as f32;
-    let (percent, of) = ((share * 100.0).round(), thousands(window.limit));
+    let percent = (share * 100.0).round() as u32;
+    if percent == 0 {
+        return None;
+    }
+    let of = thousands(window.limit);
     Some(Used {
         share,
-        short: format!("{percent}%"),
         words: format!("{percent}% of the context used · {} of {of}", thousands(tokens)),
     })
 }
@@ -292,8 +293,9 @@ mod tests {
         };
         let words = used(84_300, 200_000);
         assert_eq!(words.as_deref(), Some("42% of the context used · 84k of 200k"));
-        let words = used(900, 1_000_000);
-        assert_eq!(words.as_deref(), Some("0% of the context used · 900 of 1M"));
+        let words = used(5_000, 1_000_000);
+        assert_eq!(words.as_deref(), Some("1% of the context used · 5k of 1M"));
+        assert_eq!(used(900, 1_000_000), None);
         assert_eq!(used(0, 100_000), None);
         assert_eq!(used(900, 0), None);
         assert_eq!(thousands(1_250_000), "1.2M");

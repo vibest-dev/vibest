@@ -160,7 +160,11 @@ pub(super) fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, 
         None
     };
     let age = relative_time(Some(waiting.at() as i64), now());
-    let button = (!is_on).then(|| resolve_button(app, &info, false, k)).flatten();
+    let button = if is_on {
+        None
+    } else {
+        resolve_button(app, &info, false, k)
+    };
     let key = info.key;
     let label = if info.summary.is_empty() {
         "Attention".into()
