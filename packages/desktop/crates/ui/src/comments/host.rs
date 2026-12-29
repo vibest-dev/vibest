@@ -1,5 +1,5 @@
 //! Shared comment field ownership, loading/flushing, recipient caching, actions, and menu overlay used across
-//! Changes, Pull Requests, and Markdown documents.
+//! Changes, Pull Requests, text files, and Markdown documents.
 
 use std::rc::Rc;
 
