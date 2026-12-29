@@ -33,7 +33,7 @@ jobs:
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 90
     defaults:
       run:
