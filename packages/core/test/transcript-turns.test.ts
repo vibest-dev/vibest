@@ -648,4 +648,69 @@ describe("Transcript turns", () => {
       ])
     }).pipe(Effect.provide(layer)),
   )
+
+  it.effect(
+    "delivered keeps delivery order when a steer goes ahead of a queued message, by text, by message ids and when spilled",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, list, execution: first, send, deliver } = yield* start
+        yield* deliver([(yield* inbox.untakenTask(S))!.id])
+        say("user", 100_500, text("Fix the test"))
+        say("assistant", 101_000, text("Where?"))
+        yield* TestClock.setTime(110_000)
+        yield* store.closeExecution(S, first, "interrupted")
+
+        const steer = (value: string) =>
+          Effect.map(inbox.sendOnce(S, value, { type: "user" }, undefined, "steer"), (sent) => sent!.row!)
+
+        const queued = yield* send("On the receipt too.")
+        const answer = yield* steer("At the checkout")
+        const { execution: second } = yield* store.startExecution(S, 120_000)
+        yield* deliver([queued.id, answer.id], second)
+        say("user", 120_500, text("At the checkout\n\nOn the receipt too."))
+        say("assistant", 121_000, text("Noted."))
+        yield* TestClock.setTime(130_000)
+        yield* store.closeExecution(S, second, "completed")
+
+        const queuedTwo = yield* send("After that, push.")
+        const steerTwo = yield* steer("Check the price first.")
+        const { execution: third } = yield* store.startExecution(S, 140_000)
+        yield* deliver([queuedTwo.id, steerTwo.id], third)
+        given(
+          140_500,
+          "Check the price first.\n\nAfter that, push.",
+          "Check the price first.\n\nAfter that, push.",
+          steerTwo.id,
+          queuedTwo.id,
+        )
+        say("assistant", 141_000, text("Checked."))
+        yield* TestClock.setTime(150_000)
+        yield* store.closeExecution(S, third, "completed")
+
+        const queuedThree = yield* send("Second note")
+        const steerThree = yield* steer("First answer")
+        const { execution: fourth } = yield* store.startExecution(S, 160_000)
+        yield* deliver([queuedThree.id, steerThree.id], fourth)
+        say("user", 160_500, text("vibest: you have new messages [abc123]"))
+
+        assert.deepStrictEqual(delivered(yield* list()), [
+          [[1, undefined, "Fix the test"]],
+          undefined,
+          [
+            [answer.id, undefined, "At the checkout"],
+            [queued.id, undefined, "On the receipt too."],
+          ],
+          undefined,
+          [
+            [steerTwo.id, undefined, "Check the price first."],
+            [queuedTwo.id, undefined, "After that, push."],
+          ],
+          undefined,
+          [
+            [steerThree.id, undefined, "First answer"],
+            [queuedThree.id, undefined, "Second note"],
+          ],
+        ])
+      }).pipe(Effect.provide(layer)),
+  )
 })

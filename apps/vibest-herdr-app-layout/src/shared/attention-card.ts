@@ -2,10 +2,6 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
-import { actionPill } from "../../shared/card.ts"
-import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { askKey } from "./attention-selection.ts"
 import {
   type Choice,
@@ -20,8 +16,12 @@ import {
   splitAnswer,
   type Surface,
 } from "./attention-ui.ts"
+import { actionPill } from "./card.ts"
 import type { Inputs } from "./inputs.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
+import { BODY, META } from "./text-size.ts"
+import type { Theme } from "./theme-colors.ts"
+import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "./tokens.ts"
 
 export type ShownUi =
   | { readonly state: "loading" | "summary" }

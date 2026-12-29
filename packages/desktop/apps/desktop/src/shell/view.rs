@@ -21,9 +21,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::{self, FRAME_COVER};
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{
-    DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane, working_mark,
-};
+use vibest_ui::parts::{Bar, DRAWER, bar, beside_lights, divider, icon_button, is_on_sidebar, pane, working_mark};
 use vibest_ui::split::{Over, hint, lands};
 use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR, TEXT_SM};
 use vibest_ui::theme::Palette;
@@ -52,7 +50,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .motion_snaps()
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
-    let chrome = match cx.system_reduced_transparency() {
+    let chrome = match cx.system_reduced_transparency() || !k.dark {
         true => p.sidebar,
         false => p.sidebar.alpha(FRAME_COVER),
     };
@@ -73,15 +71,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         0.
     };
-    // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
-    let shell = el()
-        .w_full()
-        .h_full()
-        .fill(p.sidebar)
-        .system_material(SystemMaterial::Sidebar)
-        .child(sidebar_toggle(cx, is_open))
-        .children(drawer)
-        .child(page);
+    // On a Mac the material takes the place of its element's fill, and only dark lets it show through.
+    let shell = el().w_full().h_full().fill(p.sidebar);
+    let shell = match k.dark {
+        true => shell.system_material(SystemMaterial::Sidebar),
+        false => shell,
+    };
+    let shell = shell.child(sidebar_toggle(cx, is_open)).children(drawer).child(page);
     let shell = reveal::watch(app, shell, top, zoom);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
@@ -192,7 +188,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let store = &app[&STORE];
     let mode = store.panel_mode();
     let is_full = store.project().is_some() && mode.is_full();
-    let first = first_bar(app, cx).key("main-bar");
+    let first = first_bar(app, cx);
     if store.snapshot().problem == Some(Problem::SettingUp) {
         let p = k.ext::<Palette>();
         let body = row()
@@ -204,22 +200,31 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
             .gap(INLINE_GAP)
             .child(working_mark(&p))
             .child(text("Setting up Vibest…").font(TEXT_SM).color(p.muted_foreground));
-        let main = pane(&k, col().w_full().h_full().child(first).child(body))
-            .key("main")
-            .grow(1.0)
-            .shrink();
+        let main = pane(
+            &k,
+            col()
+                .w_full()
+                .h_full()
+                .child(first.into_el().key("main-bar"))
+                .child(body),
+        )
+        .key("main")
+        .grow(1.0)
+        .shrink();
         return row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
     }
-    let projects = |cx: &mut Cx<App>, bar: El| {
+    let projects = |cx: &mut Cx<App>, bar: Bar| {
         let projects = vibest_feature_panes::view(app, cx, bar);
         col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
     };
     let main = |contents| pane(&k, contents).key("main").grow(1.0).shrink();
     let main = match (store.page(), store.project().and(Some(mode))) {
-        (Page::Attention | Page::Automation, _) => main(vibest_feature_hub::view(app, cx, first)),
-        (Page::Settings, _) => main(vibest_feature_settings::view(app, cx, first)),
+        (Page::Attention | Page::Automation, _) => {
+            main(vibest_feature_hub::view(app, cx, first.into_el().key("main-bar")))
+        }
+        (Page::Settings, _) => main(vibest_feature_settings::view(app, cx, first.into_el().key("main-bar"))),
         (_, Some(PanelMode::Panel)) => hears_clicks(
-            vibest_feature_project::places(app, cx, first, panel_page)
+            vibest_feature_project::places(app, cx, first.into_el().key("main-bar"), panel_page)
                 .key("main")
                 .grow(1.)
                 .shrink(),
@@ -227,8 +232,8 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         // The panel's tabs stand over the conversation then.
         (_, Some(PanelMode::Chat)) => {
             let id = store.panel().layout.tree.focused();
-            let tabs = vibest_feature_project::tabs(app, cx, first, id, true, true);
-            main(col().child(hears_clicks(tabs)).child(projects(cx, bar())))
+            let tabs = vibest_feature_project::tabs(app, cx, first.into_el().key("main-bar"), id, true, true);
+            main(col().child(hears_clicks(tabs)).child(projects(cx, Bar::pane())))
         }
         // The joined item shares one room.
         _ => {
@@ -325,10 +330,10 @@ fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
 
 /// A page's first bar. With the sidebar hidden it leaves room for the traffic lights and the button beside them, unless
 /// they stand over the banner above it.
-fn first_bar(app: &App, cx: &Cx<App>) -> El {
+fn first_bar(app: &App, cx: &Cx<App>) -> Bar {
     let store = &app[&STORE];
     match store.sidebar_open() || banner::is_shown(app) {
-        true => bar(),
-        false => bar().pl(beside_toggle(cx)),
+        true => Bar::pane(),
+        false => Bar::pane().beside_toggle(cx),
     }
 }

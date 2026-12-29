@@ -67,8 +67,10 @@ export const sendWhere = (sql: SqlClient.SqlClient, sessionId: string, status: I
   sql`m.recipient_session_id = ${sessionId} AND m.status = ${status}
     AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
 
+export const sendOrder = (sql: SqlClient.SqlClient) => sql`handoff DESC, m.delivery = 'steer' DESC, m.id`
+
 export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) =>
-  inboxWhere(sql, sendWhere(sql, sessionId, status), sql`handoff DESC, m.delivery = 'steer' DESC, m.id`)
+  inboxWhere(sql, sendWhere(sql, sessionId, status), sendOrder(sql))
 
 export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: number) =>
   inboxWhere(
