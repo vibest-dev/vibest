@@ -240,7 +240,7 @@ export class Library {
               .child(recent.length > 0 ? "Recent files" : ""),
           )
           .child(
-            iconButton(t, "library-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh library", (cx) => {
+            iconButton(t, "library-refresh", "refresh-cw", "Refresh library", (cx) => {
               this.files = undefined
               cx.notify()
             }).tooltip("Refresh library"),

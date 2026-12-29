@@ -90,7 +90,7 @@ const chip = (
           .rounded_full()
           .flex_none()
           .bg(target.session ? t[STATUS_TONE[shownStatus(target.session)]] : t.dim)
-      : svg(target.type === "pr" ? "mods/vibest-agents/pull-request.svg" : icon("file-text"))
+      : svg(icon(target.type === "pr" ? "pull-request" : "file-text"))
           .size(INLINE_ICON)
           .flex_none()
 
@@ -224,7 +224,7 @@ const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
     .child(div().font_semibold().text_color(t.foreground).child(issueLabel(g.status)))
     .child(readable("count", String(g.count)).text_size(META).text_color(t.dim))
     .when(board && !g.folded, (el) =>
-      el.child(div().flex_1()).child(svg("mods/vibest-agents/eye.svg").size(CHROME_ICON).text_color(t.muted)),
+      el.child(div().flex_1()).child(svg(icon("eye")).size(CHROME_ICON).text_color(t.muted)),
     )
 }
 
@@ -374,7 +374,7 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
       iconButton(
         t,
         "issues-view",
-        ui.issueFilter.view === "board" ? "mods/vibest-agents/view-list.svg" : "mods/vibest-agents/view-board.svg",
+        ui.issueFilter.view === "board" ? "view-list" : "view-board",
         ui.issueFilter.view === "board" ? "Show issue list" : "Show issue board",
         (cx) => ui.toggleIssuesView(cx),
       ),

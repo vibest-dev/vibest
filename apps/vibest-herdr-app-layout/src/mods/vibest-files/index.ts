@@ -458,7 +458,7 @@ export default class Files extends View {
       .when(file !== null || (git && folder.changed.shown.length === 0), (el) =>
         el.child(
           file
-            ? tool(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", () =>
+            ? tool(t, "files-more-actions", "ellipsis", "File actions", () =>
                 openFileToolbarContextMenu({
                   fullPath: file.path,
                   relPath: relativeFilePath(file, folder.where.cwd),
@@ -485,7 +485,7 @@ export default class Files extends View {
           tool(
             t,
             "files-toggle-tree",
-            "sidebar",
+            "panel-right",
             treeVisible ? "Hide files" : "Show files",
             (cx) => this.setTreeOpen(!treeVisible, cx),
             treeVisible,
@@ -710,7 +710,7 @@ export default class Files extends View {
             el.child(tool(t, "files-collapse-all", "minus", "Collapse all folders", (cx) => folder.collapseAll(cx))),
           )
           .child(
-            tool(t, "files-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh files", (cx) => {
+            tool(t, "files-refresh", "refresh-cw", "Refresh files", (cx) => {
               folder.changes += 1
               folder.refresh(cx)
               cx.notify()
@@ -851,7 +851,7 @@ export default class Files extends View {
       .justify_center()
       .px(20)
       .text_color(t.dim)
-      .child(svg("mods/files/folder.svg").size(EMPTY_STATE_ICON).text_color(t.muted))
+      .child(svg(icon("folder")).size(EMPTY_STATE_ICON).text_color(t.muted))
       .child(div().font_semibold().text_size(BODY).text_color(t.foreground).child(rootLabelOf(cwd)))
       .child(readable("file-hint", "Pick or filter a file on the right").text_size(META))
   }

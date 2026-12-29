@@ -49,6 +49,10 @@ export const build = async (version?: string): Promise<void> => {
       await fs.copyFile(path.join(src, mod, file), path.join(dist, mod, file))
     }
   }
+
+  for (const file of new Bun.Glob("*.svg").scanSync(path.join(src, "shared/icons"))) {
+    await fs.copyFile(path.join(src, "shared/icons", file), path.join(dist, "mods/vibest-sidebar", file))
+  }
 }
 
 if (import.meta.main) await build()

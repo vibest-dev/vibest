@@ -79,6 +79,33 @@ describe("mod folders", () => {
     expect(crossings).toEqual([])
   })
 
+  it("has a bundled Hugeicons SVG for every short icon name used in the layout", () => {
+    const bundled = new Set(
+      Object.keys(
+        import.meta.glob(["./src/shared/icons/*.svg"], { query: "?raw", import: "default", eager: true }),
+      ).map((file) =>
+        file
+          .split("/")
+          .at(-1)!
+          .replace(/\.svg$/, ""),
+      ),
+    )
+
+    const missing: string[] = []
+
+    for (const [file, text] of Object.entries(sources)) {
+      if (file.endsWith(".test.ts")) continue
+
+      for (const match of text.matchAll(/\bicon\(\s*"([a-z0-9_-]+)"\s*\)/g)) {
+        const name = match[1]!
+
+        if (!bundled.has(name)) missing.push(`${file}: ${name}`)
+      }
+    }
+
+    expect(missing).toEqual([])
+  })
+
   it("has no import cycles", () => {
     const cycles: string[] = []
 

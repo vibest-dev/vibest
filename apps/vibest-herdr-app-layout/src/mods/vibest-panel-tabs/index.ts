@@ -196,7 +196,7 @@ export default class PanelTabs extends View {
         builtIn
           ? svg(icon(PANEL_ICONS[item])).size(INLINE_ICON).flex_none()
           : pull
-            ? svg(PULL_ICONS[pull.state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, pull.state))
+            ? svg(icon(PULL_ICONS[pull.state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, pull.state))
             : fileBadge(t, item.path, true),
       )
       .child(
@@ -410,9 +410,7 @@ export default class PanelTabs extends View {
       })
       .when(noSidebar, (el) =>
         el.child(
-          iconButton(t, "panel-sidebar", "mods/vibest-panel-tabs/panel-left.svg", "Show sidebar", () =>
-            run("layout.show", { id: "sidebar" }),
-          ),
+          iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
         ),
       )
       .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, 0))
@@ -432,12 +430,8 @@ export default class PanelTabs extends View {
         ),
       )
       .child(
-        iconButton(
-          t,
-          "panel-full-screen",
-          full ? "mods/vibest-panel-tabs/minimize.svg" : "mods/vibest-panel-tabs/maximize.svg",
-          fullLabel,
-          () => setPanelMode(full ? "split" : "panel"),
+        iconButton(t, "panel-full-screen", full ? "minimize" : "maximize", fullLabel, () =>
+          setPanelMode(full ? "split" : "panel"),
         ).tooltip(fullLabel),
       )
       .child(

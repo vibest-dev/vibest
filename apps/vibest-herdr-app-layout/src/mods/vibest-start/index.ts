@@ -20,7 +20,7 @@ import { readableLine } from "../../shared/controls.ts"
 import { runFix } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, harnessRowIcon, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { describedMenuRow, menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
 import { heldConversation } from "../../shared/project-tabs-store.ts"
@@ -413,14 +413,8 @@ export default class Start extends View {
   }
 
   sendButton(t: Theme, enabled: boolean): Element {
-    return actionPill(
-      t,
-      "start-send",
-      "Send",
-      svg("mods/vibest-start/arrow-up.svg").size(SEND_ICON),
-      true,
-      !enabled,
-      (cx) => this.send(cx),
+    return actionPill(t, "start-send", "Send", svg(icon("arrow-up")).size(SEND_ICON), true, !enabled, (cx) =>
+      this.send(cx),
     )
       .w(ROW_HEIGHT)
       .px(0)

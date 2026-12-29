@@ -371,16 +371,14 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
       el.child(actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)),
     )
     .child(
-      iconButton(t, "pull-copy-link", "mods/vibest-prs/link.svg", "Copy link", (cx) =>
-        cx.write_to_clipboard(ui.url),
-      ).tooltip("Copy link"),
+      iconButton(t, "pull-copy-link", "link", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip("Copy link"),
     )
     .child(
-      iconButton(t, "pull-open", "mods/vibest-prs/external-link.svg", "Open on GitHub", (cx) =>
-        cx.open_url(ui.url),
-      ).tooltip("Open on GitHub"),
+      iconButton(t, "pull-open", "external-link", "Open on GitHub", (cx) => cx.open_url(ui.url)).tooltip(
+        "Open on GitHub",
+      ),
     )
-    .child(iconButton(t, "pull-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh", ui.refresh).tooltip("Refresh"))
+    .child(iconButton(t, "pull-refresh", "refresh-cw", "Refresh", ui.refresh).tooltip("Refresh"))
 
   const page = v_flex()
     .id("pull")

@@ -439,7 +439,7 @@ export default class VibestNewMenu extends View {
             this.row(
               t,
               "new-menu-worktree-new",
-              svg("mods/workspace-chrome/branch.svg")
+              svg(icon("git-branch"))
                 .size(16)
                 .flex_none()
                 .text_color(hasSpace ? t.foreground : t.dim),
@@ -453,7 +453,7 @@ export default class VibestNewMenu extends View {
             this.row(
               t,
               "new-menu-worktree-open",
-              svg("mods/workspace-chrome/branch.svg")
+              svg(icon("git-branch"))
                 .size(16)
                 .flex_none()
                 .text_color(hasSpace ? t.foreground : t.dim),

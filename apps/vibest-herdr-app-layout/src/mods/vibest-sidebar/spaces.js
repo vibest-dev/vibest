@@ -26,7 +26,7 @@ import {
 } from "herdr"
 
 import { button } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import {
   chooseKind,
   chosenKinds,
@@ -597,11 +597,11 @@ export default class Spaces {
                     showTabs()
                     run("space.new", { machine: m ?? "" })
                   })
-                  .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
+                  .child(svg(icon("plus")).size(CHROME_ICON)),
               ),
             )
             .child(
-              svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`)
+              svg(icon(`chevron-${folded ? "right" : "down"}`))
                 .size(INLINE_ICON)
                 .flex_none(),
             ),
@@ -671,11 +671,9 @@ export default class Spaces {
             .rounded(RADIUS)
             .justify_center()
             .tooltip(`New space on ${m ?? "this computer"}`)
-            .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
+            .child(svg(icon("plus")).size(CHROME_ICON)),
         )
-        .when(!collapsed, (el) =>
-          el.child(svg("mods/workspace-chrome/plus.svg").size(INLINE_ICON)).child("New space there"),
-        )
+        .when(!collapsed, (el) => el.child(svg(icon("plus")).size(INLINE_ICON)).child("New space there"))
       if (!collapsed && rebuilt) {
         before += 1
         return [head]
@@ -812,7 +810,7 @@ export default class Spaces {
           .gap(8)
           .items_center()
           .when(Boolean(tree), (el) =>
-            el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
+            el.pl(16).child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
           .when(!tree, (el) =>
             el.child(spaceTile(fill, HAS_LETTER.test(w.name) ? projectMark(w.name).text : chosenText(w.name))),
@@ -899,7 +897,7 @@ export default class Spaces {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .cursor_pointer()
           .on_click(() => (showTabs(), run("space.new")))
-          .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
+          .child(svg(icon("plus")).size(CHROME_ICON)),
       )
     return {
       header,

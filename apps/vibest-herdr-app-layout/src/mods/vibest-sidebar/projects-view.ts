@@ -427,7 +427,7 @@ export class ProjectsView {
 
     return this.row(`hub-${page}`, label, on, () => showHub(page))
       .child(
-        svg(`mods/vibest-sidebar/${page}.svg`)
+        svg(icon(page))
           .size(CHROME_ICON)
           .flex_none()
           .text_color(on ? t.foreground : t.muted),

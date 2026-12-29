@@ -342,20 +342,14 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         )
         .when(ui.hasProject, (el) =>
           el.child(
-            iconButton(
-              t,
-              "changes-refresh",
-              "mods/vibest-agents/refresh-cw.svg",
-              "Refresh changes",
-              ui.refresh,
-            ).tooltip("Refresh changes"),
+            iconButton(t, "changes-refresh", "refresh-cw", "Refresh changes", ui.refresh).tooltip("Refresh changes"),
           ),
         )
         .when(hasFiles, (el) => {
           const label = ui.listShown ? "Hide files" : "Show files"
 
           return el.child(
-            iconButton(t, "changes-toggle-list", "sidebar", label, (cx) => ui.showList(!ui.listShown, cx), {
+            iconButton(t, "changes-toggle-list", "panel-right", label, (cx) => ui.showList(!ui.listShown, cx), {
               on: ui.listShown,
             }).tooltip(label),
           )

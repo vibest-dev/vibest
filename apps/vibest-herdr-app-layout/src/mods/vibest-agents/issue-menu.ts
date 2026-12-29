@@ -127,7 +127,7 @@ export const statusFilter = (t: Theme, state: IssueState) =>
     trigger(t, "issues-filter", "Filter by status")
       .when(state.statuses.size > 0, (el) => el.bg(t.border))
       .child(
-        svg("mods/vibest-agents/filter.svg")
+        svg(icon("filter"))
           .size(CHROME_ICON)
           .text_color(state.statuses.size ? t.accent : t.muted),
       ),

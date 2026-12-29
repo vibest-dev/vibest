@@ -26,7 +26,7 @@ import {
 } from "../../shared/tokens.ts"
 
 export const pullIcon = (t: Theme, state: PullState) =>
-  svg(PULL_ICONS[state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
+  svg(icon(PULL_ICONS[state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
 
 export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
   h_flex()
@@ -60,7 +60,7 @@ export interface PullListUi {
 }
 
 const refreshButton = (t: Theme, refresh: (cx: Context) => void): Element =>
-  iconButton(t, "prs-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh", refresh).tooltip("Refresh")
+  iconButton(t, "prs-refresh", "refresh-cw", "Refresh", refresh).tooltip("Refresh")
 
 const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
   const done = pull.state === "merged" || pull.state === "closed"
@@ -283,7 +283,7 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
       ui.setMenu(open ? "" : "filter", cx)
     })
     .child(
-      svg("mods/vibest-agents/filter.svg")
+      svg(icon("filter"))
         .size(CHROME_ICON)
         .text_color(filtered ? t.accent : t.muted),
     )
