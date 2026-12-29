@@ -1,10 +1,13 @@
 import { ago } from "@vibest/state/automations"
 import type { Evidence } from "@vibest/state/evidence"
+import type { VibestAttention } from "@vibest/state/project-focus"
 import type { PullRow } from "@vibest/state/pulls"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { settings } from "herdr"
 
+import { asksForm } from "./attention-selection.ts"
+import { controlName } from "./control-name.ts"
 import { button, oneLine } from "./controls.ts"
 import { fileGlyph } from "./file-badge.ts"
 import { harnessVisual } from "./harness-visual.ts"
@@ -31,6 +34,19 @@ const READ_MAX = 760
 const CHIP_MAX_W = 300
 const PANE_PAD_X = 12
 const PANE_PAD_Y = 8
+
+export const dismissOrResolveButton = (t: Theme, item: VibestAttention, onPress: (cx: Context) => void): Element => {
+  const dismiss = asksForm(item)
+  const verb = dismiss ? "Dismiss" : "Resolve"
+
+  return iconButton(
+    t,
+    `attention-resolve-${item.attentionId}`,
+    dismiss ? "x" : "check",
+    controlName(verb, item.summary),
+    onPress,
+  ).tooltip(verb)
+}
 
 export interface WaitRowProps {
   readonly id: string

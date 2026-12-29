@@ -1,26 +1,25 @@
-import { surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
-import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
-import { ago, automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
-import type { VibestAttention } from "@vibest/state/project-focus"
+import { groupByProject, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
+import { automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
+import type { Evidence } from "@vibest/state/evidence"
+import type { FileIssue } from "@vibest/state/panel-file"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import {
-  environmentPlace,
-  isDisconnected,
-  sessionKey,
-  type SessionRef,
-  type VibestState,
-} from "@vibest/state/vibest-model"
+  EMPTY_CHOICE,
+  followQueue,
+  nextEvidence,
+  putAwayInQueue,
+  type QueueChoice,
+  selectInQueue,
+} from "@vibest/state/question-queue"
+import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, View } from "gpui-kit"
-import { checking, notify, run, window } from "herdr"
+import { checking, notify, run, settings, window } from "herdr"
 
-import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
-import { askDetail, dismissOrResolveButton } from "../../shared/ask-detail.ts"
-import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
-import { answerFor, askKey, asksForm, AttentionSelection } from "../../shared/attention-selection.ts"
-import { controlName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
+import { answerFor, askKey } from "../../shared/attention-selection.ts"
+import { readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { HubPage, HubView } from "../../shared/hub-data.ts"
 import { iconButton } from "../../shared/icon-button.ts"
@@ -29,34 +28,41 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import type { QuestionAnswer } from "../../shared/question-answer.ts"
+import {
+  buildQuestionPane,
+  readLinkedAsker,
+  sendAttentionAnswer,
+  waitingEvidenceKey,
+  waitingProjectId,
+} from "../../shared/question-model.ts"
+import {
+  dismissOrResolveButton,
+  emptyMeasurements,
+  pinnedPaneHeight,
+  type QuestionMeasurements,
+  questionPane,
+  surfaceCard,
+  waitRow,
+} from "../../shared/question-pane.ts"
+import { maxQuestionHeight, shouldScrollAll } from "../../shared/question-sizing.ts"
 import { ShownBodies } from "../../shared/selectable-text.ts"
 import { hubPage } from "../../shared/session-ui.ts"
-import { type AskContext, type AskIssue, asks } from "../../shared/shared-asks.ts"
+import { asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, SECTION_GAP } from "../../shared/tokens.ts"
-import {
-  answerSession,
-  attentionUi,
-  type AutomationStep,
-  issueOf,
-  linkedSession,
-  replyAttention,
-  resolveAttention,
-  type SessionAnswer,
-  SharedVibestState,
-  stepAutomation,
-} from "../../shared/vibest-source.ts"
+import { INLINE_GAP, INLINE_GAP_TIGHT, PANE_GAP, PANE_DIVIDER, SECTION_GAP } from "../../shared/tokens.ts"
+import { type AutomationStep, linkedSession, SharedVibestState, stepAutomation } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
-import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
+import { automationRow, automationSection } from "./automation-list.ts"
+import { HubEvidenceViewer, type HubTarget, sameHubTarget } from "./hub-evidence.ts"
 
 const PAGE_X = 16
 const LIST_WIDTH = 320
-const LIST_TITLE_MAX = 40
+const READ_MAX = 760
 const PROJECT_TILE = 22
+const CARD_GAP = PANE_GAP - PANE_DIVIDER
 
 const autoKey = (automation: HubAutomation): string => `${automation.environmentId}:${automation.automationId}`
 
@@ -92,20 +98,28 @@ const hubData = (): HubView | null => {
 }
 
 export default class Hub extends View {
-  feed: SharedVibestState
-  on: boolean
-  seen: string | null
-  inputs: Inputs
-  busy: Set<string>
-  tiles: ProjectTiles
-  cx: AsyncContext
-  card: FocusHandle
-  selection: AttentionSelection
-  bodies: ShownBodies
-  selectedAutomation: string | null
-  hovered: string | null
-  opened: Set<string>
-  names: Map<string, string | null>
+  feed!: SharedVibestState
+  on = false
+  seen: string | null = null
+  inputs!: Inputs
+  busy!: Set<string>
+  tiles!: ProjectTiles
+  cx!: AsyncContext
+  card!: FocusHandle
+  bodies!: ShownBodies
+  evidence!: HubEvidenceViewer
+  choice: QueueChoice = EMPTY_CHOICE
+  expanded = new Set<string>()
+  frontByQuestion = new Map<string, HubTarget>()
+  lastEvKey: string | null = null
+  measured: QuestionMeasurements = emptyMeasurements()
+  measuredKey = ""
+  pageW = 1040
+  pageH = 760
+  selectedAutomation: string | null = null
+  hovered: string | null = null
+  opened!: Set<string>
+  names!: Map<string, string | null>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
@@ -116,8 +130,9 @@ export default class Hub extends View {
     this.seen = null
     this.inputs = new Inputs(cx, () => undefined)
     this.tiles = new ProjectTiles(cx)
-    this.selection = new AttentionSelection()
     this.bodies = new ShownBodies()
+    this.evidence = new HubEvidenceViewer(cx)
+    this.evidence.init()
     this.selectedAutomation = null
     this.hovered = null
     this.opened = new Set()
@@ -134,6 +149,7 @@ export default class Hub extends View {
   }
 
   close(): void {
+    this.evidence.close()
     this.inputs.release()
     this.card.release()
   }
@@ -142,8 +158,11 @@ export default class Hub extends View {
     if (!this.on) return
 
     this.on = false
-    this.selection.leave()
+    this.choice = { ...this.choice, dismissed: false }
     this.see(null)
+    this.frontByQuestion.clear()
+    this.lastEvKey = null
+    this.evidence.reset()
     this.inputs.release()
     asks.questions.retry()
   }
@@ -152,7 +171,7 @@ export default class Hub extends View {
     if (this.seen !== null && this.seen !== closed) {
       asks.forget(this.seen)
 
-      if (this.selection.selected === this.seen) this.selection.selected = null
+      if (this.choice.key === this.seen) this.choice = { ...this.choice, key: null }
     }
 
     this.seen = closed
@@ -193,176 +212,98 @@ export default class Hub extends View {
     })
   }
 
-  uiOf(item: VibestAttention): ShownUi | null {
-    if (item.ui?.type !== "a2ui" || checking()) return null
-
-    const key = askKey(item)
-    const known = asks.uis.get(key)
-
-    if (known) return known
-
-    const loading: ShownUi = { state: "loading" }
-
-    asks.uis.set(key, loading)
-
-    const reading = async () => {
-      const result = await attentionUi(item.projectId, item.environmentId, item.attentionId).then(
-        (answer): ShownUi => {
-          if (answer === null) return { state: "failed", why: "No response from vibest." }
-          const surface = surfaceOf(answer.messages)
-
-          return surface === null ? { state: "summary" } : mountUi(surface)
-        },
-        (cause: unknown): ShownUi => ({ state: "failed", why: cause instanceof Error ? cause.message : String(cause) }),
-      )
-
-      if (asks.uis.get(key) !== loading) return
-
-      asks.uis.set(key, result)
-      asks.redraw()
-    }
-
-    this.cx.spawn(reading, { owner: null })
-
-    return loading
-  }
-
-  send(item: VibestAttention, message: string | null, cx: Context): void {
-    const key = askKey(item)
-
-    if (asks.busy.has(key)) return
-
-    asks.busy.add(key)
-    cx.notify()
-
-    const sending = async () => {
-      try {
-        if (message === null) await resolveAttention(item.projectId, item.environmentId, item.attentionId)
-        else await replyAttention(item.projectId, item.environmentId, item.attentionId, message)
-
-        asks.uis.set(key, { state: "summary" })
-        asks.busy.delete(key)
-        asks.redraw()
-      } catch {
-        asks.busy.delete(key)
-        asks.redraw()
-        notify({
-          title: `Couldn't ${message === null ? "resolve" : "answer"} ${oneLine(item.summary)}`,
-          level: "error",
-        })
-      }
-    }
-
-    this.cx.spawn(sending, { owner: null })
-  }
-
-  answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void {
-    const sending = async () => {
-      await draft.send(payload, answerSession)
-      asks.redraw()
-    }
-
-    this.cx.spawn(sending, { owner: null })
-    cx.notify()
-  }
-
   quiet(t: Theme, text: string): Element {
     return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.muted)
   }
 
-  issueOfItem(item: VibestAttention, disconnected: boolean): AskIssue | null | "loading" {
-    if (item.issueId === null || checking()) return null
+  private topBar(t: Theme, title: string): Element {
+    const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)
+    const inset = barInset(sidebarHidden)
 
-    const update = issueUpdate(this.feed.issues, item)
-
-    if (update !== null) return { number: update.number, title: update.title, status: update.status }
-
-    const key = `${item.environmentId}:${item.issueId}`
-
-    if (disconnected) {
-      const known = asks.issues.peek(key)
-
-      return known === undefined ? null : known.loading ? "loading" : known.value
-    }
-
-    const entry = asks.issues.read(key, (finish) => {
-      this.cx.spawn(
-        async () => {
-          const found = await issueOf(item.projectId, item.environmentId, item.issueId!).then(
-            (issue): AskIssue | null =>
-              issue === null ? null : { number: issue.number, title: issue.title, status: issue.status },
-            (): AskIssue | null => null,
-          )
-
-          finish(found)
-          asks.redraw()
-        },
-        { owner: null },
+    return h_flex()
+      .flex_none()
+      .h(BAR_HEIGHT)
+      .pl(inset > 0 ? inset : PAGE_X)
+      .pr(EDGE)
+      .py(BAR_PAD)
+      .items_center()
+      .gap(INLINE_GAP * 2)
+      .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
+      .child(div().flex_1().min_w(0).truncate().text_size(TITLE).font_semibold().text_color(t.foreground).child(title))
+      .when(Boolean(window()?.buttons), (el) =>
+        el
+          .child(iconButton(t, "hub-minimize", "minus", "Minimize window", () => run("window.minimize")))
+          .child(iconButton(t, "hub-maximize", "square", "Maximize window", () => run("window.maximize")))
+          .child(iconButton(t, "hub-close-window", "x", "Close window", () => run("window.close"))),
       )
-    })
-
-    return entry.loading ? "loading" : entry.value
   }
 
-  listRow(t: Theme, state: VibestState, item: Waiting, on: boolean, closed = false): Element {
-    const disconnected = isDisconnected(state, item.environmentId)
-    const machine = environmentPlace(state, item.environmentId).label
+  private listRow(
+    t: Theme,
+    state: VibestState,
+    group: ProjectGroup | null,
+    item: Waiting,
+    selected: boolean,
+    closed: boolean,
+    now: number,
+  ): Element {
     const key = askKey(item)
+    const disconnected = isDisconnected(state, item.environmentId)
     const busy = asks.busy.has(key)
 
-    const facts = [
-      ...(closed ? ["Closed elsewhere"] : []),
-      ...(disconnected ? ["disconnected"] : []),
-      ...("agent" in item ? [item.agent.session.title] : asksForm(item) ? ["Form"] : []),
-      ago(item.updatedAt, Date.now()),
-      ...(machine === null ? [] : [machine]),
-    ]
+    const id = "agent" in item ? `${sessionKey(item.agent.session)}-${item.requestId ?? "wait"}` : item.attentionId
 
-    const resolve = closed || "agent" in item ? null : item
+    const info = "agent" in item ? null : answerFor(group, item, disconnected)
+    const liveAsker = "agent" in item ? item.agent.session : (info?.context ?? null)
 
-    return button(`attention-${key}`, controlName("Show", item.summary))
-      .flex_row()
-      .items_start()
-      .gap(INLINE_GAP)
-      .px(CARD_INSET_X)
-      .py(LIST_ROW_Y)
-      .rounded(RADIUS)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
-      .on_hover((hovered, cx) => {
-        this.hovered = hovered ? key : this.hovered === key ? null : this.hovered
+    const asker =
+      liveAsker ?? (!("agent" in item) && info?.canAnswer ? readLinkedAsker(this.cx, item, disconnected) : null)
+
+    const draft = "agent" in item ? asks.questions.drafts.get(key) : undefined
+    const request = draft?.request
+    const agentForm = request && "fields" in request ? request : null
+    const summary = oneLine("agent" in item ? (agentForm?.title ?? item.summary) : item.summary)
+    const status = disconnected ? "disconnected" : closed ? "closed elsewhere" : null
+
+    const resolveBtn =
+      !("agent" in item) && !closed && !disconnected && !busy && (selected || this.hovered === key)
+        ? dismissOrResolveButton(t, item, (cx) => {
+            sendAttentionAnswer(this.cx, item, null)
+            cx.notify()
+          })
+        : null
+
+    return waitRow(t, {
+      id,
+      summary,
+      harness: asker?.harness ?? null,
+      sender: asker?.title ?? null,
+      status,
+      updatedAt: item.updatedAt,
+      now,
+      selected,
+      muted: disconnected || closed,
+      resolveButton: resolveBtn,
+      onHover: (over, cx) => {
+        this.hovered = over ? key : this.hovered === key ? null : this.hovered
         cx.notify()
-      })
-      .on_click((_e, cx) => {
-        this.selection.selected = key
+      },
+      onPress: (cx) => {
+        if (this.choice.key !== key && this.lastEvKey !== null) this.frontByQuestion.delete(this.lastEvKey)
+
+        this.choice = selectInQueue(this.choice, key)
 
         if ("agent" in item) asks.questions.retry(item.agent.session)
+
         cx.notify()
-      })
-      .child(
-        v_flex()
-          .flex_1()
-          .min_w(0)
-          .gap(INLINE_GAP_TIGHT)
-          .child(
-            div()
-              .max_h(LIST_TITLE_MAX)
-              .overflow_hidden()
-              .text_size(BODY)
-              .text_color(disconnected ? t.muted : t.foreground)
-              .child(oneLine(item.summary)),
-          )
-          .child(div().truncate().text_size(META).text_color(t.muted).child(facts.join(" · "))),
-      )
-      .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) =>
-        el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(resolve!, null, cx))),
-      )
+      },
+    })
   }
 
-  sectionList<T extends { readonly environmentId: string; readonly projectId: string }>(
+  private sectionList(
     t: Theme,
-    sections: readonly ProjectSection<T>[],
-    row: (item: T) => Element,
+    sections: readonly ProjectSection<Waiting>[],
+    row: (group: ProjectGroup | null, item: Waiting) => Element,
   ): Element {
     return v_flex()
       .w_full()
@@ -390,137 +331,230 @@ export default class Hub extends View {
                 )
                 .child(div().text_size(META).text_color(t.muted).child(String(section.items.length))),
             )
-            .children(section.items.map(row)),
+            .children(section.items.map((item) => row(section.group, item))),
         ),
       )
   }
 
-  linkedAsker({ environmentId, sessionId }: VibestAttention, disconnected: boolean): AskContext | null {
-    if (sessionId === null || checking()) return null
-    const ref = { environmentId, sessionId }
-    const key = sessionKey(ref)
+  private toggleTarget(evKey: string, target: HubTarget, cx: Context): void {
+    const current = this.frontByQuestion.get(evKey) ?? null
 
-    if (disconnected) {
-      const known = asks.askers.peek(key)
+    if (sameHubTarget(current, target)) this.frontByQuestion.delete(evKey)
+    else this.frontByQuestion.set(evKey, target)
 
-      return known && !known.loading ? known.value : null
+    cx.notify()
+  }
+
+  private attentionView(t: Theme, data: HubView | null, state: VibestState): Element {
+    if (data === null) {
+      return surfaceCard(t, v_flex().size_full())
+        .child(this.topBar(t, "Attention"))
+        .child(div().px(PAGE_X).child(this.quiet(t, "Loading…")))
     }
 
-    const entry = asks.askers.read(key, (finish) => {
-      this.cx.spawn(
-        async () => {
-          const session = await linkedSession(ref).catch((): null => null)
+    const groups = projectGroups(state)
 
-          finish(session)
-          asks.redraw()
-        },
-        { owner: null },
-      )
-    })
+    if (!checking()) this.tiles.find(groups)
 
-    return entry.loading ? null : entry.value
-  }
-
-  askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention, closed: boolean): Element {
-    const disconnected = isDisconnected(state, item.environmentId)
-    const key = askKey(item)
-    const { context: live, canAnswer, target } = answerFor(group, item, disconnected)
-    const shown = closed || disconnected ? asks.uis.get(key) : canAnswer ? this.uiOf(item) : null
-
-    return askDetail(t, state, {
-      group,
-      tile: group === null ? null : this.tiles.tile(group, null, t.background),
-      item,
-      closed,
-      issue: this.issueOfItem(item, disconnected),
-      context: live ?? (canAnswer ? this.linkedAsker(item, disconnected) : null),
-      target,
-      shown,
-      sending: asks.busy.has(key),
-      isBeside: false,
-      bodies: this.bodies,
-      inputs: this.inputs,
-      retry: (cx) => {
-        asks.uis.delete(key)
-        cx.notify()
-      },
-      send: (message, cx) => this.send(item, message, cx),
-    })
-  }
-
-  detail(t: Theme, state: VibestState, group: ProjectGroup | null, item: Waiting, closed: boolean): Element {
-    const key = askKey(item)
-
-    if ("agent" in item) {
-      const draft = asks.questions.drafts.get(key)
-
-      return agentDetail(
-        t,
-        group,
-        item,
-        draft,
-        closed,
-        asks.questions.status(state, item.agent.session),
-        false,
-        this.bodies,
-        this.inputs,
-        (d, payload, cx) => this.answer(d, payload, cx),
-      ).track_focus(this.card)
-    }
-
-    return this.askDetail(t, state, group, item, closed).track_focus(this.card)
-  }
-
-  attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
+    const now = Date.now()
     const open = asks.questions.rows(state, data, this.cx, () => true)
-    asks.unlisted(open)
-    const sections = groupByProject(open, groups)
-    const items = sections.flatMap((section) => section.items)
+    const unlisted = new Set(asks.unlisted(open))
+    const all = [...unlisted, ...open].sort((a, b) => b.updatedAt - a.updatedAt)
+    const sections = groupByProject(all, groups)
+    const listed = sections.flatMap((section) => section.items)
+    const listedKeys = listed.map(askKey)
+    const step = followQueue(this.choice, listedKeys, true)
 
-    const chosen = this.selection.follow(
-      items,
-      (key) => asks.filled(key),
-      (item) => asks.isClosed(state, item),
+    this.choice = step.choice
+
+    const currentItem = step.current !== null ? (listed.find((each) => askKey(each) === step.current) ?? null) : null
+    const currentKey = currentItem ? askKey(currentItem) : null
+    const closed = currentItem !== null && unlisted.has(currentItem) && asks.isClosed(state, currentItem)
+
+    this.see(closed ? currentKey : null)
+
+    const evKey = currentItem ? waitingEvidenceKey(currentItem) : null
+
+    if (this.lastEvKey !== null && this.lastEvKey !== evKey) {
+      this.frontByQuestion.delete(this.lastEvKey)
+      this.evidence.reset()
+    }
+
+    this.lastEvKey = evKey
+
+    const projectOf = projectFinder(groups)
+    const currentGroup = currentItem ? projectOf(currentItem) : null
+    const front = evKey !== null ? (this.frontByQuestion.get(evKey) ?? null) : null
+
+    const topCard = surfaceCard(t, v_flex().flex_1().min_h(0).w_full().overflow_hidden()).child(
+      front !== null && currentItem !== null && evKey !== null
+        ? this.evidence.render(
+            t,
+            state,
+            groups,
+            currentGroup,
+            this.feed.issues,
+            front,
+            (cx) => {
+              this.frontByQuestion.delete(evKey)
+              cx.notify()
+            },
+            (nextTarget, cx) => {
+              this.frontByQuestion.set(evKey, nextTarget)
+              cx.notify()
+            },
+          )
+        : v_flex()
+            .size_full()
+            .min_h(0)
+            .child(this.topBar(t, "Attention"))
+            .child(
+              v_flex()
+                .id("attention-list")
+                .flex_1()
+                .min_h(0)
+                .w_full()
+                .overflow_y_scrollbar()
+                .px(PAGE_X)
+                .pb(PAGE_X)
+                .child(
+                  h_flex()
+                    .w_full()
+                    .justify_center()
+                    .child(
+                      v_flex()
+                        .w_full()
+                        .max_w(READ_MAX)
+                        .child(
+                          listed.length === 0
+                            ? this.quiet(t, "Nothing needs you right now.")
+                            : this.sectionList(t, sections, (group, item) =>
+                                this.listRow(
+                                  t,
+                                  state,
+                                  group,
+                                  item,
+                                  askKey(item) === currentKey,
+                                  unlisted.has(item) && asks.isClosed(state, item),
+                                  now,
+                                ),
+                              ).pb(NOTIFICATION_SPACE),
+                        ),
+                    ),
+                ),
+            ),
     )
 
-    const { closed } = this.selection
-    this.see(chosen && closed ? askKey(chosen) : null)
+    if (currentItem === null || currentKey === null || evKey === null) {
+      this.inputs.release()
 
-    if (!chosen) return [this.quiet(t, "Nothing needs you right now.")]
+      return v_flex().size_full().min_h(0).child(topCard)
+    }
 
-    return [
-      h_flex()
-        .w_full()
-        .flex_1()
-        .min_h(0)
-        .items_start()
-        .gap(INLINE_GAP)
-        .child(
-          v_flex()
-            .id("attention-list")
-            .w(LIST_WIDTH)
-            .flex_none()
-            .h_full()
-            .overflow_y_scroll()
-            .child(
-              this.sectionList(t, sections, (item) =>
-                this.listRow(t, state, item, askKey(item) === this.selection.selected),
-              ).pb(NOTIFICATION_SPACE),
-            ),
-        )
-        .child(
-          h_flex()
-            .flex_1()
-            .min_w(0)
-            .h_full()
-            .items_start()
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .child(this.detail(t, state, projectFinder(groups)(chosen), chosen, closed)),
-        ),
-    ]
+    const expanded = this.expanded.has(currentKey)
+    const measureId = `${currentKey}:${expanded ? 1 : 0}`
+
+    if (measureId !== this.measuredKey) {
+      this.measuredKey = measureId
+      this.measured = emptyMeasurements()
+    }
+
+    const targetOf = (ev: Evidence): HubTarget => ({
+      kind: "evidence",
+      evidence: ev,
+      environmentId: currentItem.environmentId,
+      projectId: waitingProjectId(currentItem),
+    })
+
+    const issueTargetOf = (ref: FileIssue): HubTarget => ({
+      kind: "issue",
+      issue: ref,
+      projectId: waitingProjectId(currentItem),
+    })
+
+    const built = buildQuestionPane(t, {
+      cx: this.cx,
+      feed: this.feed,
+      state,
+      group: currentGroup,
+      item: currentItem,
+      closed,
+      isPage: true,
+      beside: null,
+      total: step.total,
+      hasPrev: step.prev !== null,
+      hasNext: step.next !== null,
+      expanded,
+      widthPx: Math.min(READ_MAX, Math.max(240, this.pageW - 48)),
+      scrollAll: false,
+      maxHeight: null,
+      pulls: [],
+      now,
+      bodies: this.bodies,
+      inputs: this.inputs,
+      isEvidenceActive: (ev) => sameHubTarget(front, targetOf(ev)),
+      isIssueActive: (ref) => sameHubTarget(front, issueTargetOf(ref)),
+      onPrev: (cx) => {
+        if (step.prev === null) return
+
+        this.frontByQuestion.delete(evKey)
+        this.choice = selectInQueue(this.choice, step.prev)
+        cx.notify()
+      },
+      onNext: (cx) => {
+        if (step.next === null) return
+
+        this.frontByQuestion.delete(evKey)
+        this.choice = selectInQueue(this.choice, step.next)
+        cx.notify()
+      },
+      onPutAway: (cx) => {
+        this.frontByQuestion.delete(evKey)
+        this.choice = putAwayInQueue(this.choice, true)
+        this.inputs.release()
+        cx.notify()
+      },
+      onToggleExpanded: (cx) => {
+        if (!this.expanded.delete(currentKey)) this.expanded.add(currentKey)
+
+        cx.notify()
+      },
+      onToggleEvidence: (ev, cx) => this.toggleTarget(evKey, targetOf(ev), cx),
+      onStepEvidence: (delta, cx) => {
+        const active = built.evidence.find((ev) => sameHubTarget(front, targetOf(ev))) ?? null
+        const target = nextEvidence(built.evidence, active, delta)
+
+        if (target !== null) {
+          this.frontByQuestion.set(evKey, targetOf(target))
+          cx.notify()
+        }
+      },
+      onToggleIssue: (ref, cx) => this.toggleTarget(evKey, issueTargetOf(ref), cx),
+      onAnswered: () => {
+        this.frontByQuestion.delete(evKey)
+      },
+      onMeasure: (part, height, cx) => {
+        if (Math.abs(this.measured[part] - height) < 1) return
+
+        this.measured[part] = height
+        cx.notify()
+      },
+    })
+
+    const maxPaneH = maxQuestionHeight(this.pageH, expanded, built.hasControls)
+    const pinnedH = pinnedPaneHeight(this.measured)
+    const hasMiddle = built.props.words !== null || built.props.wordsCut || built.props.controls.length > 0
+    const scrollAll = shouldScrollAll(maxPaneH, pinnedH, this.measured.controls, hasMiddle)
+
+    return v_flex()
+      .size_full()
+      .min_h(0)
+      .gap(CARD_GAP)
+      .child(topCard)
+      .child(questionPane(t, { ...built.props, scrollAll, maxHeight: maxPaneH }).track_focus(this.card))
   }
 
-  automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
+  private automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
     if (data.automations.length === 0)
       return [this.quiet(t, "No automations yet. Agents create them with vibest automation.")]
 
@@ -610,16 +644,37 @@ export default class Hub extends View {
     ]
   }
 
-  content(t: Theme, page: HubPage, data: HubView | null, state: VibestState): Element[] {
-    if (data === null) return [this.quiet(t, "Loading…")]
+  private automationView(t: Theme, data: HubView | null, state: VibestState): Element {
+    const copy = PAGE_COPY.get("automation")!
+    const blurb = div().flex_none().text_size(BODY).text_color(t.muted).child(copy.description)
 
-    const groups = projectGroups(state)
+    const content = (() => {
+      if (data === null) return [this.quiet(t, "Loading…")]
 
-    if (!checking()) this.tiles.find(groups)
+      const groups = projectGroups(state)
 
-    if (page === "attention") return this.attention(t, data, state, groups)
+      if (!checking()) this.tiles.find(groups)
 
-    return this.automation(t, data, state, groups)
+      return this.automation(t, data, state, groups)
+    })()
+
+    return surfaceCard(t, v_flex().size_full())
+      .child(this.topBar(t, copy.title))
+      .child(
+        h_flex()
+          .flex_1()
+          .min_h(0)
+          .justify_center()
+          .px(PAGE_X)
+          .child(
+            v_flex()
+              .w_full()
+              .h_full()
+              .gap(SECTION_GAP * 2)
+              .child(blurb)
+              .children(content),
+          ),
+      )
   }
 
   render(): Element {
@@ -629,57 +684,23 @@ export default class Hub extends View {
     if (page === "attention") this.on = true
     else this.leave()
 
-    const copy = PAGE_COPY.get(page ?? "attention")!
     const state = this.feed.state
-
-    const heading = div()
-      .flex_1()
-      .min_w(0)
-      .truncate()
-      .text_size(TITLE)
-      .font_semibold()
-      .text_color(t.foreground)
-      .child(copy.title)
-
-    const blurb = div().flex_none().text_size(BODY).text_color(t.muted).child(copy.description)
-
-    const body = h_flex()
-      .flex_1()
-      .min_h(0)
-      .justify_center()
-      .px(PAGE_X)
-      .child(
-        v_flex()
-          .w_full()
-          .h_full()
-          .gap(SECTION_GAP * 2)
-          .when(page === "automation", (el) => el.child(blurb))
-          .children(page ? this.content(t, page, hubData(), state) : []),
-      )
-
-    const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)
-    const inset = barInset(sidebarHidden)
+    const data = hubData()
 
     return v_flex()
       .size_full()
-      .child(
-        h_flex()
-          .flex_none()
-          .h(BAR_HEIGHT)
-          .pl(inset > 0 ? inset : PAGE_X)
-          .pr(EDGE)
-          .py(BAR_PAD)
-          .items_center()
-          .gap(INLINE_GAP * 2)
-          .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
-          .child(heading)
-          .when(Boolean(window()?.buttons), (el) =>
-            el
-              .child(iconButton(t, "hub-minimize", "minus", "Minimize window", () => run("window.minimize")))
-              .child(iconButton(t, "hub-maximize", "square", "Maximize window", () => run("window.maximize")))
-              .child(iconButton(t, "hub-close-window", "x", "Close window", () => run("window.close"))),
-          ),
-      )
-      .child(body)
+      .min_h(0)
+      .on_size_change((size, cx) => {
+        const zoom = Number(settings().zoom ?? 1)
+        const w = size.width / zoom
+        const h = size.height / zoom
+
+        if (Math.abs(w - this.pageW) < 1 && Math.abs(h - this.pageH) < 1) return
+
+        this.pageW = w
+        this.pageH = h
+        cx.notify()
+      })
+      .child(page === "automation" ? this.automationView(t, data, state) : this.attentionView(t, data, state))
   }
 }

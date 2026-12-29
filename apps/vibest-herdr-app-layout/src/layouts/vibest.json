@@ -160,69 +160,108 @@
                     "weight": 1.4
                   },
                   "min": 280,
-                  "background": "background",
+                  "background": "chrome",
+                  "gap": 4,
+                  "resizable": false,
                   "children": [
                     {
-                      "id": "right-tabs",
-                      "type": "block",
+                      "id": "right-card",
+                      "type": "column",
                       "size": {
-                        "px": 40
+                        "weight": 1
                       },
-                      "content": {
-                        "mod": "vibest-panel-tabs"
+                      "min": 140,
+                      "background": "background",
+                      "resizable": false,
+                      "border": {
+                        "width": 1,
+                        "color": "input"
                       },
-                      "window_drag": true
-                    },
-                    {
-                      "id": "right-body",
-                      "type": "row",
+                      "radius": 12,
+                      "shadow": "sm",
                       "children": [
                         {
-                          "id": "right-stack",
-                          "type": "stack",
-                          "active": "agents",
+                          "id": "right-tabs",
+                          "type": "block",
+                          "size": {
+                            "px": 40
+                          },
+                          "content": {
+                            "mod": "vibest-panel-tabs"
+                          },
+                          "window_drag": true
+                        },
+                        {
+                          "id": "right-body",
+                          "type": "row",
                           "children": [
                             {
-                              "id": "changes",
-                              "type": "block",
-                              "content": {
-                                "mod": "vibest-changes"
-                              }
-                            },
-                            {
-                              "id": "prs",
-                              "type": "block",
-                              "content": {
-                                "mod": "vibest-prs"
-                              }
-                            },
-                            {
-                              "id": "files",
-                              "type": "block",
-                              "content": {
-                                "mod": "vibest-files"
-                              }
-                            },
-                            {
-                              "id": "agents",
-                              "type": "block",
-                              "content": {
-                                "mod": "vibest-agents"
-                              }
+                              "id": "right-stack",
+                              "type": "stack",
+                              "active": "agents",
+                              "children": [
+                                {
+                                  "id": "changes",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "vibest-changes"
+                                  }
+                                },
+                                {
+                                  "id": "prs",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "vibest-prs"
+                                  }
+                                },
+                                {
+                                  "id": "files",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "vibest-files"
+                                  }
+                                },
+                                {
+                                  "id": "agents",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "vibest-agents"
+                                  }
+                                }
+                              ]
                             }
-                          ]
+                          ],
+                          "resizable": false
                         }
-                      ],
-                      "resizable": false
+                      ]
+                    },
+                    {
+                      "id": "question-card",
+                      "type": "column",
+                      "hidden": true,
+                      "size": {
+                        "weight": 0.65
+                      },
+                      "min": 120,
+                      "background": "background",
+                      "resizable": false,
+                      "border": {
+                        "width": 1,
+                        "color": "input"
+                      },
+                      "radius": 12,
+                      "shadow": "sm",
+                      "children": [
+                        {
+                          "id": "question-pane",
+                          "type": "block",
+                          "content": {
+                            "mod": "vibest-question"
+                          }
+                        }
+                      ]
                     }
-                  ],
-                  "resizable": false,
-                  "border": {
-                    "width": 1,
-                    "color": "input"
-                  },
-                  "radius": 12,
-                  "shadow": "sm"
+                  ]
                 }
               ],
               "divider": {
@@ -340,13 +379,7 @@
                   "id": "hub-card",
                   "type": "column",
                   "resizable": false,
-                  "background": "background",
-                  "border": {
-                    "width": 1,
-                    "color": "input"
-                  },
-                  "radius": 12,
-                  "shadow": "sm",
+                  "background": "chrome",
                   "children": [
                     {
                       "id": "hub",

@@ -10,7 +10,6 @@ import {
   type Json,
   layout,
   setAt,
-  splitAnswer,
   type Surface,
 } from "@vibest/a2ui/surface"
 import { cutLeadingWords } from "@vibest/a2ui/words"
@@ -328,29 +327,4 @@ export const drawnFormParts = (
   const dock = dockElement(node, parts.dock, Boolean(ui.away))
 
   return { words, wordsCut: cut.isCut, controls, dock, hasControls: controls.length > 0 }
-}
-
-export const drawnUi = (
-  t: Theme,
-  item: VibestAttention,
-  shown: Extract<ShownUi, { state: "drawn" }>,
-  tree: Drawn,
-  ui: Answering,
-) => {
-  const node = renderTreeNode(t, item, shown, ui)
-  const { body, dock } = splitAnswer(tree)
-
-  const awayFields =
-    dock !== null && ui.away && dock.kind === "column" ? dock.children.filter((child) => child.kind === "field") : null
-
-  const drawnDock =
-    dock === null
-      ? null
-      : dock.kind === "column" && awayFields !== null
-        ? awayFields.length === 0
-          ? null
-          : node({ ...dock, children: awayFields })
-        : node(dock)
-
-  return { body: node(body), dock: drawnDock }
 }

@@ -42,6 +42,7 @@ import {
   updatePanel,
 } from "../../shared/panel-tabs.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
+import { projectQuestionKey, syncQuestionCardVisible } from "../../shared/question-signal.ts"
 import { showOverviewAttention } from "../../shared/session-ui.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -368,7 +369,10 @@ export default class PanelTabs extends View {
       this.scroll.scroll_to_item(reveal)
     }
 
-    if (!checking()) setPanelFocus("panel-tabs", this.handle.is_focused())
+    if (!checking()) {
+      setPanelFocus("panel-tabs", this.handle.is_focused())
+      syncQuestionCardVisible(chosen !== null && projectQuestionKey(chosen.group.key) !== null)
+    }
 
     const noSidebar = full && Boolean(findNode(layout, "sidebar")?.hidden)
     const project = chosen ? fullName(chosen.group) : "Chat"

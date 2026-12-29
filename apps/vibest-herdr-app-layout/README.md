@@ -252,9 +252,16 @@ read at once. Overview keeps the last branch and numbers of each folder and show
 Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
 
 In a project's Overview (`vibest-agents`), what waits for that project on all its machines stands below the project's
-facts, folded until clicked, using the same forms and answers from `src/shared/`. Because Herdr gives each mod its own
-memory, unsent answers stay in memory in the place where they were typed (surviving folding, unfolding and changing tabs
-there) and are not exchanged between Overview and the sidebar's Attention page.
+facts as compact rows. Clicking a row opens the question in a bottom pane (`vibest-question`) under the right panel,
+which stays open across panel tabs until put away or answered; answering advances to the next waiting item. On the
+Attention page (`vibest-hub`), waiting items stand in one centered column above the same bottom question pane. Leading
+words before the first control cut after four lines with **Show more**, controls stay whole, the answer bar stays pinned
+at the bottom (scrolling everything above it together when vertical room is short), and **To look at** chips open named
+pull requests, documents, pictures and issues above the question one after another by name (a second click returns to
+Overview or the Attention list; Left and Right step through them). Right-split evidence opening ("Open to the right")
+and floating hover quick-look cards are omitted in the single-pane Herdr layout (chips carry tooltips instead). Because
+Herdr gives each mod its own memory, unsent answers stay in memory in the place where they were typed (`vibest-question`
+or `vibest-hub`) and are not exchanged between them.
 
 Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you

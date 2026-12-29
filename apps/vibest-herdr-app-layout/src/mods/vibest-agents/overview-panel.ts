@@ -204,20 +204,13 @@ export const overviewBody = (
   if (working > 0 || openIssues > 0) children.push(elsewhere(t, working, openIssues))
 
   const base = children.length
-  const rendered = ui.overviewAttention.render(t, state, ui.groups, group, now, ui.overviewVisible)
+  const rendered = ui.overviewAttention.render(t, state, group, now, ui.overviewVisible)
 
   for (const el of rendered.elements) children.push(el)
 
-  const headingIndex = rendered.headingOffset === null ? null : base + rendered.headingOffset
-  const cardIndexes = new Map<string, number>()
-
-  for (const [key, offset] of rendered.cardOffsets) cardIndexes.set(key, base + offset)
-
-  const scrollTarget = ui.overviewAttention.selection.takeScrollIndex(headingIndex, cardIndexes, (key) =>
-    ui.overviewAttention.isFormLoading(key),
-  )
-
-  if (scrollTarget !== null) ui.overviewScroll.scroll_to_item(scrollTarget)
+  if (rendered.shouldScrollSection && rendered.headingOffset !== null) {
+    ui.overviewScroll.scroll_to_item(base + rendered.headingOffset)
+  }
 
   return v_flex()
     .id("overview")

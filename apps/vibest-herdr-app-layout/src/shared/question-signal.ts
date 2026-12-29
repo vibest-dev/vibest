@@ -43,12 +43,14 @@ export const projectClosedKey = (projectKey: string): string | null => readQuest
 export const selectProjectQuestion = (projectKey: string, key: string): void => {
   const current = readQuestionSignal()
 
-  if (current.open[projectKey] === key) return
+  if (current.open[projectKey] !== key) {
+    writeQuestionSignal({
+      open: { ...current.open, [projectKey]: key },
+      closed: current.closed,
+    })
+  }
 
-  writeQuestionSignal({
-    open: { ...current.open, [projectKey]: key },
-    closed: current.closed,
-  })
+  syncQuestionCardVisible(true)
 }
 
 export const toggleProjectQuestion = (projectKey: string, key: string): void => {
@@ -59,17 +61,20 @@ export const toggleProjectQuestion = (projectKey: string, key: string): void => 
     open: { ...current.open, [projectKey]: nextKey },
     closed: nextKey === null ? { ...current.closed, [projectKey]: null } : current.closed,
   })
+  syncQuestionCardVisible(nextKey !== null)
 }
 
 export const putAwayProjectQuestion = (projectKey: string): void => {
   const current = readQuestionSignal()
 
-  if ((current.open[projectKey] ?? null) === null && (current.closed[projectKey] ?? null) === null) return
+  if ((current.open[projectKey] ?? null) !== null || (current.closed[projectKey] ?? null) !== null) {
+    writeQuestionSignal({
+      open: { ...current.open, [projectKey]: null },
+      closed: { ...current.closed, [projectKey]: null },
+    })
+  }
 
-  writeQuestionSignal({
-    open: { ...current.open, [projectKey]: null },
-    closed: { ...current.closed, [projectKey]: null },
-  })
+  syncQuestionCardVisible(false)
 }
 
 export const setProjectClosedKey = (projectKey: string, key: string | null): void => {

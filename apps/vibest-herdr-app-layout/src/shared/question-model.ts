@@ -20,14 +20,18 @@ import { type AsyncContext, type Context, div } from "gpui-kit"
 import { checking, notify } from "herdr"
 
 import { agentBodyParts } from "./agent-questions.ts"
-import { dismissOrResolveButton } from "./ask-detail.ts"
 import { drawnFormParts, mountUi, type ShownUi } from "./attention-card.ts"
 import { answerFor, askKey } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import { controlName, environmentName } from "./control-name.ts"
 import type { Inputs } from "./inputs.ts"
 import type { QuestionAnswer } from "./question-answer.ts"
-import { askFactsLine, type QuestionMeasurements, type QuestionPaneProps } from "./question-pane.ts"
+import {
+  askFactsLine,
+  dismissOrResolveButton,
+  type QuestionMeasurements,
+  type QuestionPaneProps,
+} from "./question-pane.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart } from "./session-ui.ts"
 import { type AskContext, asks } from "./shared-asks.ts"

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { chosenColor } from "./src/shared/chosen-color.ts"
-import { findNode, type LayoutNode, RIGHT_PANEL } from "./src/shared/layout-tree.ts"
+import { findNode, type LayoutNode, QUESTION_CARD, RIGHT_CARD, RIGHT_PANEL } from "./src/shared/layout-tree.ts"
 import { PANE_CARD, PANE_SPLIT } from "./src/shared/tokens.ts"
 
 declare global {
@@ -53,7 +53,9 @@ it("frames the terminal and right panel like the space card, with a draggable ga
   expect(project).toMatchObject(PANE_SPLIT)
   expect(project).not.toHaveProperty("border")
   expect(findNode(project, "workspace-main")).toMatchObject(PANE_CARD)
-  expect(findNode(project, RIGHT_PANEL)).toMatchObject(PANE_CARD)
+  expect(findNode(project, RIGHT_PANEL)).not.toHaveProperty("border")
+  expect(findNode(project, RIGHT_CARD)).toMatchObject(PANE_CARD)
+  expect(findNode(project, QUESTION_CARD)).toMatchObject(PANE_CARD)
   expect(findNode(layout, "space-card")).toMatchObject(PANE_CARD)
 
   const design = import.meta.glob(["../../DESIGN.md"], { query: "?raw", import: "default", eager: true })

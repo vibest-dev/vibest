@@ -119,7 +119,7 @@ export default class Agents extends View {
     )
     this.work = new WorkContextState(readWorkContext)
     this.issues = new IssueState(cx)
-    this.overviewAttention = new OverviewAttention(cx, this.feed)
+    this.overviewAttention = new OverviewAttention(cx)
     this.overviewScroll = ScrollHandle.new()
     this.tiles = new ProjectTiles(cx)
     this.reads = new ProjectReads({
@@ -362,11 +362,7 @@ export default class Agents extends View {
         : []
 
     if (!checking()) {
-      const focused =
-        this.handle.is_focused() ||
-        this.library.focused ||
-        this.issues.inputFocused ||
-        this.overviewAttention.inputFocused
+      const focused = this.handle.is_focused() || this.library.focused || this.issues.inputFocused
 
       if (showingIssues && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused, keptIssue ?? openIssue)

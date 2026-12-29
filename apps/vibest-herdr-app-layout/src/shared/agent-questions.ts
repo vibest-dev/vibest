@@ -1,5 +1,4 @@
 import { type AgentQuestion, type OpenRequest, waiting } from "@vibest/state/asked"
-import { ago } from "@vibest/state/automations"
 import { isAsking, waitingAgents } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
@@ -11,15 +10,14 @@ import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import { button } from "./controls.ts"
-import { harnessVisual } from "./harness-visual.ts"
 import { type HubView, readRequests } from "./hub-data.ts"
 import type { Inputs } from "./inputs.ts"
 import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart } from "./session-ui.ts"
-import { BODY, BODY_LINE, META, META_LINE, TITLE } from "./text-size.ts"
+import { BODY, BODY_LINE, META, META_LINE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "./tokens.ts"
+import { CONTROL_INSET_X, INLINE_GAP, RADIUS, SECTION_GAP } from "./tokens.ts"
 import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
 
 export const NOTIFICATION_SPACE = 96
@@ -317,65 +315,4 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
     )
 
   return { fieldsCol, dock: dock.child(actions), form }
-}
-
-export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
-  const { fieldsCol, dock } = agentBodyParts(t, { ...options, inline: true })
-
-  return v_flex().w_full().gap(12).child(fieldsCol).child(dock)
-}
-
-export const agentDetail = (
-  t: Theme,
-  group: ProjectGroup | null,
-  item: AgentQuestion,
-  draft: QuestionAnswer | undefined,
-  isClosed: boolean,
-  status: Read["status"],
-  isBeside: boolean,
-  bodies: ShownBodies,
-  inputs: Inputs,
-  answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
-): Element => {
-  const { agent, summary, updatedAt } = item
-  const { session } = agent
-  const key = askKey(item)
-  const request = draft?.request
-  const form = request && "fields" in request ? request : null
-  const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
-  const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
-
-  const who = [session.title, subagent, harnessVisual(session.harness, []).label, ago(updatedAt, Date.now())].filter(
-    Boolean,
-  )
-
-  const { fieldsCol, dock } = agentBodyParts(t, {
-    group,
-    item,
-    draft,
-    isClosed,
-    status,
-    isBeside,
-    inline: false,
-    bodies,
-    inputs,
-    answer,
-  })
-
-  const content = v_flex()
-    .flex_none()
-    .gap(SECTION_GAP * 2)
-    .child(small(who.join(" · ")))
-    .child(
-      div()
-        .text_size(TITLE)
-        .font_semibold()
-        .text_color(t.foreground)
-        .child(plain("attention-title-" + key, form?.title ?? summary)),
-    )
-    .child(fieldsCol)
-
-  return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
-    .p(CARD_INSET_X * 2)
-    .child(scrolledDetail("attention-detail-" + key, content.child(dock).pb(NOTIFICATION_SPACE)))
 }
