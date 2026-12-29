@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vibest — 18 flipping agent cards</title>
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: Geist;
+        src: url("assets/fonts/geist.woff2") format("woff2");
+        font-weight: 100 900;
+      }
+
+      :root {
+        --canvas: #fafafa;
+        --foreground: #262626;
+        --muted: #525252;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      html,
+      body {
+        width: 1080px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--canvas);
+        color: var(--foreground);
+        font-family: Geist, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #film {
+        position: relative;
+        width: 1080px;
+        height: 1080px;
+        overflow: hidden;
+        isolation: isolate;
+        background: var(--canvas);
+      }
+
+      #v {
+        position: absolute;
+        left: 102px;
+        top: 148px;
+        width: 876px;
+        height: 728px;
+        z-index: 2;
+      }
+
+      .slot {
+        position: absolute;
+        width: 136px;
+        height: 136px;
+        perspective: 720px;
+        perspective-origin: 50% 50%;
+        z-index: 2;
+      }
+
+      .hopper {
+        position: absolute;
+        inset: 0;
+        transform-style: preserve-3d;
+        transform-origin: 50% 80%;
+      }
+
+      .ground-shadow {
+        position: absolute;
+        left: -8px;
+        right: -8px;
+        top: 4px;
+        bottom: -14px;
+        border-radius: 44px;
+        background: radial-gradient(
+          ellipse at 50% 52%,
+          rgba(0, 0, 0, 0.2) 0%,
+          rgba(0, 0, 0, 0.09) 52%,
+          rgba(0, 0, 0, 0) 76%
+        );
+        pointer-events: none;
+        opacity: 0.42;
+      }
+
+      .card-3d {
+        position: absolute;
+        inset: 0;
+        transform-style: preserve-3d;
+        transform-origin: 50% 50%;
+      }
+
+      /* Physical 3D card thickness: 9 stacked core slabs + perpendicular side walls (strictly within straight edge) */
+      .edge-slab {
+        position: absolute;
+        inset: 1px;
+        border-radius: 37px;
+        pointer-events: none;
+        opacity: 0;
+      }
+      .edge-s1 {
+        background: #6b6b74;
+        transform: translateZ(-3.5px);
+      }
+      .edge-s2 {
+        background: #85858f;
+        transform: translateZ(-2.6px);
+      }
+      .edge-s3 {
+        background: #a0a0aa;
+        transform: translateZ(-1.75px);
+      }
+      .edge-s4 {
+        background: #bcbcc6;
+        transform: translateZ(-0.9px);
+      }
+      .edge-s5 {
+        background: #d6d6de;
+        transform: translateZ(0px);
+      }
+      .edge-s6 {
+        background: #bcbcc6;
+        transform: translateZ(0.9px);
+      }
+      .edge-s7 {
+        background: #a0a0aa;
+        transform: translateZ(1.75px);
+      }
+      .edge-s8 {
+        background: #85858f;
+        transform: translateZ(2.6px);
+      }
+      .edge-s9 {
+        background: #6b6b74;
+        transform: translateZ(3.5px);
+      }
+
+      .side-wall {
+        position: absolute;
+        left: 64.5px;
+        top: 38px;
+        width: 7px;
+        height: 60px;
+        background: linear-gradient(180deg, #8a8a94 0%, #c6c6ce 35%, #dcdce4 50%, #b4b4be 75%, #7c7c86 100%);
+        pointer-events: none;
+        opacity: 0;
+      }
+      .side-right {
+        transform: rotateY(90deg) translateZ(66.5px);
+      }
+      .side-left {
+        transform: rotateY(-90deg) translateZ(66.5px);
+      }
+
+      .face {
+        position: absolute;
+        inset: 0;
+        border-radius: 38px;
+        overflow: hidden;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+      }
+
+      .face-front {
+        transform: translateZ(4px);
+      }
+
+      .face-back {
+        transform: rotateY(180deg) translateZ(4px);
+      }
+
+      .skin {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+      }
+
+      .skin-logo {
+        background: #262626;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+      }
+
+      .skin-agent {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.14),
+          inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+      }
+
+      .skin-agent.is-light {
+        box-shadow:
+          inset 0 0 0 1.25px rgba(0, 0, 0, 0.12),
+          inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      }
+
+      .mark {
+        display: block;
+        flex: none;
+      }
+      .m-54 {
+        width: 54%;
+        height: 54%;
+      }
+      .m-58 {
+        width: 58%;
+        height: 58%;
+      }
+      .m-62 {
+        width: 62%;
+        height: 62%;
+      }
+      .m-64 {
+        width: 64%;
+        height: 64%;
+      }
+      .m-66 {
+        width: 66%;
+        height: 66%;
+      }
+      .m-70 {
+        width: 70%;
+        height: 70%;
+      }
+      .m-74 {
+        width: 74%;
+        height: 74%;
+      }
+      .m-100 {
+        width: 100%;
+        height: 100%;
+      }
+
+      /* Turning lighting overlays */
+      .shade-dark {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.18) 65%, rgba(0, 0, 0, 0.06) 100%);
+        pointer-events: none;
+        opacity: 0;
+      }
+
+      .shade-gloss {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: linear-gradient(
+          112deg,
+          rgba(255, 255, 255, 0) 15%,
+          rgba(255, 255, 255, 0.36) 48%,
+          rgba(255, 255, 255, 0) 82%
+        );
+        pointer-events: none;
+        opacity: 0;
+      }
+
+      /* Flying notes layer */
+      #notes {
+        position: absolute;
+        left: 102px;
+        top: 148px;
+        width: 876px;
+        height: 728px;
+        z-index: 40;
+        pointer-events: none;
+      }
+
+      .note-wrap {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+        opacity: 0;
+      }
+
+      .note-arc {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transform-origin: 50% 50%;
+      }
+
+      .note-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        height: 46px;
+        padding: 0 18px 0 14px;
+        border-radius: 15px;
+        background: #ffffff;
+        color: #171717;
+        font:
+          550 22px/26px Geist,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        box-shadow:
+          inset 0 0 0 1.25px rgba(0, 0, 0, 0.12),
+          0 14px 28px rgba(0, 0, 0, 0.16),
+          0 3px 8px rgba(0, 0, 0, 0.09);
+        margin-left: -50%;
+        margin-top: -23px;
+      }
+
+      .note-pill svg {
+        width: 20px;
+        height: 16px;
+        flex: none;
+        display: block;
+      }
+
+      .note-mini {
+        width: 40px;
+        height: 28px;
+        margin-left: -20px;
+        margin-top: -14px;
+        border-radius: 8px;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow:
+          inset 0 0 0 1.25px rgba(0, 0, 0, 0.14),
+          0 12px 24px rgba(0, 0, 0, 0.17),
+          0 3px 7px rgba(0, 0, 0, 0.1);
+      }
+
+      .note-mini svg {
+        width: 24px;
+        height: 18px;
+        display: block;
+      }
+
+      #brand-url {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 938px;
+        text-align: center;
+        font:
+          500 44px/1.2 Geist,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+        color: var(--muted);
+        opacity: 0;
+        z-index: 10;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main
+      id="film"
+      data-composition-id="film"
+      data-start="0"
+      data-duration="12"
+      data-width="1080"
+      data-height="1080"
+      data-fps="60"
+      data-layout-allow-overlap
+      data-layout-allow-overflow
+    >
+      <div id="v" data-layout-allow-overflow></div>
+      <div id="notes" data-layout-allow-overflow></div>
+      <div id="brand-url">vibest.dev</div>
+    </main>
+
+    <script>
+      ;(() => {
+        const DURATION = 12
+        const B = 136
+        const G = 12
+        const STEP = B + G
+
+        const AGENTS = {
+          claude: {
+            name: "Claude Code",
+            bg: "#D97757",
+            light: false,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-64"><path fill="#FFFFFF" fill-rule="evenodd" clip-rule="evenodd" d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z"/></svg>',
+          },
+          grok: {
+            name: "Grok Build",
+            bg: "#000000",
+            light: false,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-62"><path fill="#FFFFFF" d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>',
+          },
+          pi: {
+            name: "Pi",
+            bg: "#000000",
+            light: false,
+            svg: '<svg viewBox="0 0 560 560" class="mark m-54"><path fill="#FFFFFF" d="M420 280H280V140H0V0H420V280Z"/><path fill="#FFFFFF" d="M560 560H420V280H560V560Z"/><path fill="#FFFFFF" d="M140 560H0V140H140V280H280V420H140V560Z"/></svg>',
+          },
+          antigravity: {
+            name: "Antigravity",
+            bg: "#FFFFFF",
+            light: true,
+            svg: '<svg viewBox="0 0 207 207" fill="none" class="mark m-74">\n<path d="M175.277 181.636C185.19 189.071 200.06 184.115 186.429 170.484C145.536 130.83 154.211 21.7824 103.404 21.7824C52.598 21.7824 61.2723 130.83 20.3794 170.484C5.50927 185.354 21.6186 189.071 31.532 181.636C69.9465 155.614 67.4682 109.764 103.404 109.764C139.341 109.764 136.862 155.614 175.277 181.636Z" fill="white"/>\n<mask id="mask0___UID__" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="14" y="21" width="178" height="165">\n<path d="M175.277 181.636C185.19 189.071 200.06 184.115 186.429 170.484C145.536 130.83 154.211 21.7824 103.404 21.7824C52.598 21.7824 61.2723 130.83 20.3794 170.484C5.50927 185.354 21.6186 189.071 31.532 181.636C69.9465 155.614 67.4682 109.764 103.404 109.764C139.341 109.764 136.862 155.614 175.277 181.636Z" fill="white"/>\n</mask>\n<g mask="url(#mask0___UID__)">\n<g filter="url(#filter0_f___UID__)">\n<ellipse cx="48.4073" cy="56.9522" rx="48.4073" ry="56.9522" transform="matrix(-0.112784 0.99362 -0.99362 -0.112781 125.451 -50.4012)" fill="#FFE432"/>\n</g>\n<g filter="url(#filter1_f___UID__)">\n<ellipse cx="189.699" cy="57.2113" rx="62.6685" ry="64.0462" transform="rotate(76.9243 189.699 57.2113)" fill="#FC413D"/>\n</g>\n<g filter="url(#filter2_f___UID__)">\n<ellipse cx="3.91232" cy="71.109" rx="65.4966" ry="84.8483" transform="rotate(74.1257 3.91232 71.109)" fill="#00B95C"/>\n</g>\n<g filter="url(#filter3_f___UID__)">\n<ellipse cx="3.91232" cy="71.109" rx="65.4966" ry="84.8483" transform="rotate(74.1257 3.91232 71.109)" fill="#00B95C"/>\n</g>\n<g filter="url(#filter4_f___UID__)">\n<ellipse cx="8.56518" cy="73.714" rx="64.1966" ry="70.6746" transform="rotate(45.6065 8.56518 73.714)" fill="#00B95C"/>\n</g>\n<g filter="url(#filter5_f___UID__)">\n<ellipse cx="145.653" cy="205.274" rx="61.6425" ry="59.3594" transform="rotate(76.9243 145.653 205.274)" fill="#3186FF"/>\n</g>\n<g filter="url(#filter6_f___UID__)">\n<ellipse cx="71.3047" cy="75.2095" rx="71.3047" ry="75.2095" transform="matrix(-0.409539 0.912293 -0.912294 -0.409537 199.817 -49.6213)" fill="#FBBC04"/>\n</g>\n<g filter="url(#filter7_f___UID__)">\n<path d="M-9.81393 300.598C-48.8579 285.271 17.8672 159.164 34.4594 116.899C51.0516 74.6342 96.1536 52.7971 135.198 68.1246C174.242 83.4522 220.519 167.874 203.927 210.139C187.335 252.404 29.23 315.926 -9.81393 300.598Z" fill="#3186FF"/>\n</g>\n<g filter="url(#filter8_f___UID__)">\n<path d="M226.758 143.638C216.305 155.838 189.027 149.617 165.831 129.743C142.634 109.868 132.304 83.867 142.757 71.667C153.209 59.4669 180.487 65.6881 203.684 85.5624C226.88 105.437 237.211 131.438 226.758 143.638Z" fill="#749BFF"/>\n</g>\n<g filter="url(#filter9_f___UID__)">\n<ellipse cx="181.461" cy="33.1492" rx="93.9817" ry="58.4218" transform="rotate(34.0763 181.461 33.1492)" fill="#FC413D"/>\n</g>\n<g filter="url(#filter10_f___UID__)">\n<ellipse cx="34.6362" cy="45.4552" rx="50.3612" ry="29.2875" transform="rotate(112.516 34.6362 45.4552)" fill="#FFEE48"/>\n</g>\n</g>\n<defs>\n<filter id="filter0_f___UID__" x="-9.66333" y="-73.4677" width="146.133" height="129.483" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="8.10535" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter1_f___UID__" x="47.3387" y="-83.9129" width="284.721" height="282.248" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="39.1851" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter2_f___UID__" x="-146.284" y="-62.6694" width="300.391" height="267.557" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="33.3112" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter3_f___UID__" x="-146.284" y="-62.6694" width="300.391" height="267.557" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="33.3112" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter4_f___UID__" x="-125.64" y="-60.3535" width="268.41" height="268.135" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="33.3112" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter5_f___UID__" x="22.8499" y="80.4218" width="245.606" height="249.703" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="31.6554" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter6_f___UID__" x="-29.9644" y="-144.74" width="263.932" height="258.738" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="28.6888" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter7_f___UID__" x="-73.1258" y="11.985" width="331.76" height="342.19" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="25.6203" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter8_f___UID__" x="92.8269" y="19.5709" width="183.861" height="176.163" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="22.9254" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter9_f___UID__" x="58.2661" y="-77.0932" width="246.39" height="220.485" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="19.3633" result="effect1_foregroundBlur___UID__"/>\n</filter>\n<filter id="filter10_f___UID__" x="-46.5224" y="-50.3416" width="162.317" height="191.594" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">\n<feFlood flood-opacity="0" result="BackgroundImageFix"/>\n<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>\n<feGaussianBlur stdDeviation="23.9654" result="effect1_foregroundBlur___UID__"/>\n</filter>\n</defs>\n</svg>',
+          },
+          opencode: {
+            name: "OpenCode",
+            bg: "#000000",
+            light: false,
+            svg: '<svg viewBox="0 0 300 300" fill="none" class="mark m-58"><g transform="translate(30, 0)"><path d="M180 240H60V120H180V240Z" fill="#4B4B4B"/><path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="#EEEEEE"/></g></svg>',
+          },
+          codex: {
+            name: "Codex",
+            bg: "#FFFFFF",
+            light: true,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-64"><path fill-rule="evenodd" clip-rule="evenodd" d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z" fill="url(#codex___UID__)"/><defs><linearGradient id="codex___UID__" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#B1A7FF"/><stop offset="0.5" stop-color="#7A9DFF"/><stop offset="1" stop-color="#3941FF"/></linearGradient></defs></svg>',
+          },
+          cursor: {
+            name: "Cursor",
+            bg: "#14120B",
+            light: false,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-62"><path fill="#EDECEC" fill-rule="evenodd" d="M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z"/></svg>',
+          },
+          gemini: {
+            name: "Gemini",
+            bg: "#FFFFFF",
+            light: true,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-66"><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="#3186FF"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#gem_a___UID__)"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#gem_b___UID__)"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#gem_c___UID__)"/><defs><linearGradient id="gem_a___UID__" x1="7" x2="11" y1="15.5" y2="12" gradientUnits="userSpaceOnUse"><stop stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient><linearGradient id="gem_b___UID__" x1="8" x2="11.5" y1="5.5" y2="11" gradientUnits="userSpaceOnUse"><stop stop-color="#F94543"/><stop offset="1" stop-color="#F94543" stop-opacity="0"/></linearGradient><linearGradient id="gem_c___UID__" x1="3.5" x2="17.5" y1="13.5" y2="12" gradientUnits="userSpaceOnUse"><stop stop-color="#FABC12"/><stop offset="0.46" stop-color="#FABC12" stop-opacity="0"/></linearGradient></defs></svg>',
+          },
+          copilot: {
+            name: "Copilot",
+            bg: "#000000",
+            light: false,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-64"><path fill="#FFFFFF" d="M23.922 16.992c-.861 1.495-5.859 5.023-11.922 5.023-6.063 0-11.061-3.528-11.922-5.023A.641.641 0 0 1 0 16.736v-2.869a.841.841 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.195 10.195 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952 1.399-1.136 3.392-2.093 6.122-2.093 2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.832.832 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256ZM12.172 11h-.344a4.323 4.323 0 0 1-.355.508C10.703 12.455 9.555 13 7.965 13c-1.725 0-2.989-.359-3.782-1.259a2.005 2.005 0 0 1-.085-.104L4 11.741v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.323 4.323 0 0 1-.355-.508h-.016.016Zm.641-2.935c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/><path fill="#FFFFFF" d="M14.5 14.25a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Zm-5 0a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Z"/></svg>',
+          },
+          amp: {
+            name: "Amp",
+            bg: "#000000",
+            light: false,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-58"><path fill="#F34E3F" d="M15.087 23.18L12.03 24l-2.097-7.823-5.738 5.738-2.251-2.251 5.718-5.719-7.769-2.082.82-3.057 11.294 3.08 3.08 11.295z"/><path fill="#F34E3F" d="M19.505 18.762l-3.057.82-2.564-9.573-9.572-2.564.819-3.057 11.295 3.079 3.08 11.295z"/><path fill="#F34E3F" d="M23.893 14.374l-3.057.82-2.565-9.572L8.7 3.057 9.52 0l11.295 3.08 3.079 11.294z"/></svg>',
+          },
+          kimi: {
+            name: "Kimi",
+            bg: "#000000",
+            light: false,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-58"><path fill="#1783FF" d="M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z"/><path fill="#FFFFFF" d="M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z"/></svg>',
+          },
+          kiro: {
+            name: "Kiro",
+            bg: "#9046FF",
+            light: false,
+            svg: '<svg viewBox="0 0 1200 1200" fill="none" class="mark m-100"><path d="M398.554 818.914C316.315 1001.03 491.477 1046.74 620.672 940.156C658.687 1059.66 801.052 970.473 852.234 877.795C964.787 673.567 919.318 465.357 907.64 422.374C827.637 129.443 427.623 128.946 358.8 423.865C342.651 475.544 342.402 534.18 333.458 595.051C328.986 625.86 325.507 645.488 313.83 677.785C306.873 696.424 297.68 712.819 282.773 740.645C259.915 783.881 269.604 867.113 387.87 823.883L399.051 818.914H398.554Z" fill="white"/><path d="M636.123 549.353C603.328 549.353 598.359 510.097 598.359 486.742C598.359 465.623 602.086 448.977 609.293 438.293C615.504 428.852 624.697 424.131 636.123 424.131C647.555 424.131 657.492 428.852 664.447 438.541C672.398 449.474 676.623 466.12 676.623 486.742C676.623 525.998 661.471 549.353 636.375 549.353H636.123Z" fill="black"/><path d="M771.24 549.353C738.445 549.353 733.477 510.097 733.477 486.742C733.477 465.623 737.203 448.977 744.41 438.293C750.621 428.852 759.814 424.131 771.24 424.131C782.672 424.131 792.609 428.852 799.564 438.541C807.516 449.474 811.74 466.12 811.74 486.742C811.74 525.998 796.588 549.353 771.492 549.353H771.24Z" fill="black"/></svg>',
+          },
+          goose: {
+            name: "Goose",
+            bg: "#FFFFFF",
+            light: true,
+            svg: '<svg viewBox="80 80 440 440" class="mark m-70"><path fill="#000000" d="M455.145 485.687C473.786 481.639 493.559 470.622 493.559 470.622L458.952 442.115C441.844 428.034 427.282 411.116 415.898 392.108C400.167 365.845 378.431 343.683 352.485 327.445L339.813 320.066C335.471 317.048 332.444 312.344 332.013 307.037C331.737 303.615 332.557 300.556 334.47 297.864C341.068 288.564 375.172 248.097 381.422 242.926C389.471 236.273 398.44 230.739 406.761 224.403C407.944 223.501 409.131 222.604 410.3 221.689C410.341 221.648 410.4 221.616 410.436 221.58C413.106 219.472 415.626 217.233 417.629 214.578C424.862 206.202 426.62 198.797 427.051 195.52C426.072 192.366 423.153 185.314 415.018 177.179C420.117 177.492 426.29 181.525 431.887 186.27C435.644 180.265 439.578 173.92 443.507 167.562C446.131 163.315 442.238 160.138 442.129 160.039L442.107 160.034C442.107 160.034 442.107 160.016 442.102 160.012C442.002 159.903 438.825 156.01 434.588 158.634C425.528 164.24 416.473 169.851 408.42 174.949C408.42 174.949 398.875 174.75 387.572 184.512C384.912 186.52 382.673 189.039 380.57 191.704C380.529 191.745 380.493 191.799 380.461 191.84C379.541 193.005 378.644 194.192 377.747 195.38C371.406 203.705 365.877 212.67 359.224 220.719C354.057 226.973 313.586 261.072 304.286 267.671C301.594 269.584 298.539 270.408 295.113 270.127C289.811 269.701 285.102 266.669 282.083 262.328L274.705 249.656C258.467 223.701 236.305 201.974 210.042 186.243C191.034 174.859 174.12 160.292 160.035 143.188L131.519 108.581C131.519 108.581 120.497 128.35 116.454 146.995C122.078 153.834 136.749 170.807 153.826 183.769C135.466 175.135 121.893 168.459 111.188 162.876C109.538 175.085 110.182 193.549 111.881 207.848C123.47 212.919 143.202 220.732 163.289 224.884C147.222 228.641 129.597 229.325 115.987 229.058C118.385 237.909 121.72 246.937 126.207 256.019C128.115 260.22 130.204 264.322 132.461 268.337C139.663 270.318 167.939 274.437 182.985 271.056C168.016 276.4 142.885 285.378 142.885 285.378C162.187 309.393 183.52 328.931 183.52 328.931C215.969 311.483 223.366 309.099 247.703 293.182C208.292 325.251 198.063 338.344 187 351.8L179.291 362.618C175.285 368.238 171.809 374.207 168.904 380.465C159.183 401.381 145.423 445.949 145.423 445.949C142.967 453.717 148.659 459.41 156.2 456.727C156.2 456.727 200.76 442.967 221.684 433.246C227.939 430.336 233.917 426.86 239.532 422.858L250.35 415.149C253.98 412.163 257.588 409.235 261.549 405.782C261.549 405.782 288.782 438.045 316.776 459.269C316.776 459.269 325.755 434.139 331.098 419.169C327.712 434.22 331.832 462.496 333.817 469.693C337.823 471.95 341.934 474.039 346.135 475.947C355.222 480.438 364.245 483.77 373.097 486.167C372.834 472.553 373.514 454.932 377.271 438.866C381.422 458.952 389.231 478.689 394.307 490.273C408.605 491.973 427.069 492.616 439.279 490.966C433.695 480.262 427.019 466.679 418.386 448.329C431.347 465.406 448.32 480.076 455.159 485.7L455.145 485.687Z"/></svg>',
+          },
+          crush: {
+            name: "Crush",
+            bg: "#6B50FF",
+            light: false,
+            svg: '<svg viewBox="0 0 50.47 42.99" class="mark m-64">\n  <polygon class="heart" fill="#ff6daa" points="22.87 7.13 22.87 3.48 20.3 3.48 20.3 0 7.59 0 7.59 3.48 3.66 3.48 3.66 7.13 0 7.13 0 25.24 3.66 25.24 3.66 30.73 7.59 30.73 7.59 35.49 12.99 35.49 12.99 38.05 17.38 38.05 17.38 40.24 20.85 40.24 20.85 42.99 29.62 42.99 29.62 40.24 33.09 40.24 33.09 38.05 37.48 38.05 37.48 35.49 42.88 35.49 42.88 30.73 46.81 30.73 46.81 25.24 50.47 25.24 50.47 7.13 46.81 7.13 46.81 3.48 42.88 3.48 42.88 0 30.17 0 30.17 3.48 27.6 3.48 27.6 7.13 22.87 7.13"/>\n  <rect x="30.32" y="16.07" width="2.16" height="5.85"/>\n  <path d="M32.53,21.98h-2.27v-5.96h2.27v5.96Z"/>\n  <rect x="17.99" y="16.07" width="2.16" height="5.85"/>\n  <path d="M20.21,21.98h-2.27v-5.96h2.27v5.96Z"/>\n  <rect fill="#ff13a9" x="14.44" y="22.11" width="2.16" height="2.16"/>\n  <path fill="#ff388b" d="M14.5,24.21h2.05v-2.05h-2.05v2.05Z"/>\n  <rect fill="#ff13a9" x="33.87" y="22.11" width="2.16" height="2.16"/>\n  <path fill="#ff388b" d="M36.08,24.32h-2.27v-2.27h2.27v2.27Z"/>\n  <rect x="23.43" y="22.11" width="3.62" height="2.16"/>\n  <path d="M27.1,24.32h-3.73v-2.27h3.73v2.27Z"/>\n</svg>',
+          },
+          qoder: {
+            name: "Qoder",
+            bg: "#000000",
+            light: false,
+            svg: '<svg viewBox="0 0 24 24" class="mark m-62"><path fill="#2ADB5C" d="M23.376 14.458v-4.056c0-2.304-1.003-4.154-2.748-5.075L11.612.574l-.046.086-.045.086c1.68.886 2.644 2.673 2.644 4.902v4.056a7.928 7.928 0 01-.014.454l-.005.061c-.005.081-.01.164-.018.245a4.897 4.897 0 01-.011.1l-.01.076c-.008.068-.015.135-.025.203l-.018.113-.01.058a9.99 9.99 0 01-.098.513l-.007.03a7.209 7.209 0 01-.074.294l-.024.086c-.027.099-.056.197-.087.296l-.027.085a9.592 9.592 0 01-.111.323l-.033.085-.018.046c-.032.082-.064.166-.098.248-.019.048-.04.096-.061.145l-.007.017a6 6 0 01-.084.187c-.024.056-.05.11-.077.165-.03.061-.058.122-.089.182a9.423 9.423 0 01-.176.332c-.03.056-.062.111-.094.167-.031.053-.062.108-.095.16-.033.055-.066.11-.101.164-.033.053-.065.104-.1.155-.034.055-.07.107-.111.169l-.099.144a15.193 15.193 0 01-.34.457c-.04.05-.08.102-.121.151l-.107.128-.007.008a6.987 6.987 0 01-.262.298l-.149.16-.116.12a9.562 9.562 0 01-.204.198l-.03.03-.072.069a9.05 9.05 0 01-.263.235l-.025.022-.029.026-.042.035a11.7 11.7 0 01-.22.18l-.07.055-.018.013a8.904 8.904 0 01-.194.146c-.029.02-.057.042-.086.063a7.7 7.7 0 01-.22.152l-.057.04a8.865 8.865 0 01-.293.185l-.062.037a10.424 10.424 0 01-.307.173l-.037.02-.196.103-.108.052-.012.006a6.196 6.196 0 01-.315.143c-.065.028-.13.054-.196.08l-.035.014-.086.034c-.07.026-.143.05-.215.075l-.039.014-.064.023a8.056 8.056 0 01-.323.097l-.63.173a7.285 7.285 0 01-.33.08l-.07.015c-.053.012-.104.023-.157.032l-.065.011-.085.015a2.332 2.332 0 01-.194.027l-.085.01a4.715 4.715 0 01-.16.018l-.034.003a4.861 4.861 0 01-.246.016h-.033a2.714 2.714 0 01-.155.005h-.106a3.384 3.384 0 01-.225-.007H4.86l-.15-.012-.066-.006a5.586 5.586 0 01-.187-.02l-.04-.005a5.14 5.14 0 01-.219-.035l-.054-.01a6.943 6.943 0 01-.347-.082l-.03-.008-.038-.01a5.034 5.034 0 01-.269-.086l-.063-.023a4.216 4.216 0 01-.188-.073l-.071-.031-.016-.007a4.959 4.959 0 01-.16-.074l-.026-.013a.164.164 0 00-.014-.007l-.671-.351.486.486h.016l8.995 4.742.093.048.03.014.02.01c.056.026.111.052.169.076l.016.008.073.032.195.076.022.008a.718.718 0 01.03.012l.014.004a4.693 4.693 0 00.323.1l.027.007c.073.02.147.038.22.055l.018.004.027.006.066.013.088.016c.075.014.15.026.226.038l.042.004c.064.009.128.016.193.022l.126.012.06.003.05.002.098.005c.046.002.094.002.14.003h.12c.05 0 .1-.002.161-.005h.033l.07-.004a6.17 6.17 0 00.184-.014l.033-.003a.753.753 0 00.058-.005l.108-.012.081-.01.08-.01.129-.021.082-.014.071-.012c.054-.01.107-.021.16-.033l.066-.013.059-.013c.096-.022.192-.046.287-.073l.63-.172a7.354 7.354 0 00.397-.122l.04-.015c.075-.025.149-.051.222-.078.032-.011.062-.024.093-.037l.03-.012c.067-.027.135-.054.2-.082l.128-.056.195-.09.021-.01.102-.05c.068-.034.135-.069.202-.105l.037-.02.073-.038c.08-.044.16-.092.24-.139l.026-.015a8.086 8.086 0 00.322-.2l.065-.045 1.98.902a1.748 1.748 0 002.472-1.59v-7.33l.004.004z"/><path fill="#FFFFFF" d="M11.617.576a3.904 3.904 0 00-.093-.047c-.016-.009-.033-.016-.05-.024a5.854 5.854 0 00-.166-.077l-.09-.04a4.094 4.094 0 00-.194-.074c-.017-.006-.035-.015-.053-.02l-.013-.005a5.18 5.18 0 00-.277-.088l-.07-.019a4.034 4.034 0 00-.219-.053c-.015-.003-.03-.008-.044-.012L10.253.1l-.057-.011a5.177 5.177 0 00-.225-.036L9.928.047a5.972 5.972 0 00-.191-.022L9.669.02a1.33 1.33 0 00-.058-.005L9.515.009a4.058 4.058 0 00-.111-.005C9.354 0 9.304 0 9.254 0h-.109c-.052 0-.106.004-.16.004L8.884.01A5.32 5.32 0 008.7.022l-.083.006h-.008c-.05.005-.1.013-.15.019l-.12.014c-.056.008-.112.018-.169.028-.037.006-.074.011-.11.018a7.054 7.054 0 00-.572.133l-.63.172c-.111.031-.22.064-.33.1-.037.011-.072.025-.108.037a12.91 12.91 0 00-.345.126c-.067.027-.133.054-.2.083l-.128.055a11.916 11.916 0 00-.318.15 7.376 7.376 0 00-.311.163c-.082.045-.16.092-.24.14a9.424 9.424 0 00-.35.218l-.016.01-.06.04a9.242 9.242 0 00-.51.37 12.54 12.54 0 00-.315.254l-.043.034-.01.007-.045.041c-.09.078-.18.158-.268.24l-.106.101c-.07.067-.139.135-.207.204l-.056.054-.063.067-.153.164-.12.133-.148.17c-.024.03-.049.057-.073.086l-.043.053a5.96 5.96 0 00-.123.155l-.118.151c-.04.053-.08.106-.118.16l-.075.101-.038.056-.107.155-.11.164a9.91 9.91 0 00-.168.265c-.012.02-.023.043-.037.063a12.43 12.43 0 00-.192.335l-.09.168c-.019.034-.04.07-.057.105-.011.022-.02.043-.032.065l-.092.188-.08.167a19.15 19.15 0 00-.083.192c-.017.038-.035.076-.05.115-.008.016-.014.034-.021.051-.035.083-.067.167-.1.253l-.051.134c-.04.11-.077.22-.113.33l-.02.057c0 .002 0 .005-.002.007l-.008.026c-.032.1-.06.2-.09.301l-.023.089c-.027.1-.052.2-.075.301l-.007.03a7.63 7.63 0 00-.057.267l-.008.048c-.015.074-.026.148-.038.223L.082 8.4c-.011.078-.02.156-.029.234-.006.051-.013.103-.017.154a6.57 6.57 0 00-.02.26c-.003.044-.007.086-.009.13-.004.128-.007.257-.007.386v4.056c0 1.478.42 2.741 1.138 3.692A4.75 4.75 0 002.73 18.67l9.015 4.753c-1.656-.874-2.728-2.685-2.73-5.051v-4.056c0-.13.004-.26.01-.39.002-.043.006-.085.01-.128.005-.088.01-.174.019-.261l.017-.155c.01-.077.018-.155.029-.234l.026-.164c.013-.074.025-.15.039-.223.02-.105.04-.21.064-.313l.008-.031c.023-.1.048-.201.075-.301l.023-.088c.028-.1.058-.202.09-.302l.008-.025.021-.063c.036-.11.073-.22.113-.33l.052-.134c.031-.085.065-.169.1-.253.022-.056.047-.111.07-.166a13.856 13.856 0 01.164-.358c.03-.063.06-.126.092-.188l.088-.172a9.22 9.22 0 01.187-.338l.096-.164c.034-.057.069-.112.104-.168l.1-.159a10.49 10.49 0 01.567-.786l.123-.155.116-.139c.05-.057.098-.115.148-.171a14.092 14.092 0 01.272-.297 9.706 9.706 0 01.432-.425c.088-.083.177-.163.268-.241l.054-.048a10.08 10.08 0 01.553-.435l.092-.068c.075-.053.15-.105.226-.156.019-.013.038-.028.06-.04a9.18 9.18 0 01.362-.227c.08-.047.16-.094.241-.139l.11-.058a7.643 7.643 0 01.521-.256l.126-.056a7.509 7.509 0 01.546-.208l.107-.037c.11-.036.22-.069.33-.1l.63-.172c.095-.026.191-.05.287-.072l.097-.02c.062-.014.125-.029.187-.04l.114-.018c.055-.01.11-.02.166-.028.04-.006.08-.01.12-.014.053-.007.105-.014.157-.019l.083-.006c.061-.005.123-.01.184-.013.034-.003.067-.003.101-.004l.16-.006h.11a3.187 3.187 0 01.261.008l.153.01.067.007c.064.006.128.013.192.022l.043.005a5.232 5.232 0 01.281.047l.141.03c.073.016.146.035.218.053l.07.019c.094.026.187.055.278.087l.067.025a4.326 4.326 0 01.449.19l.143.072L11.617.576z"/></svg>',
+          },
+        }
+
+        // V by rows: 110011, 110011, 011110, 011110, 001100
+        const GRID = [
+          { r: 1, c: 1 },
+          { r: 1, c: 2 },
+          { r: 1, c: 5 },
+          { r: 1, c: 6 },
+          { r: 2, c: 1 },
+          { r: 2, c: 2 },
+          { r: 2, c: 5 },
+          { r: 2, c: 6 },
+          { r: 3, c: 2 },
+          { r: 3, c: 3 },
+          { r: 3, c: 4 },
+          { r: 3, c: 5 },
+          { r: 4, c: 2 },
+          { r: 4, c: 3 },
+          { r: 4, c: 4 },
+          { r: 4, c: 5 },
+          { r: 5, c: 3 },
+          { r: 5, c: 4 },
+        ]
+
+        const INITIAL = [
+          "pi",
+          "claude",
+          "gemini",
+          "opencode",
+          "antigravity",
+          "kiro",
+          "amp",
+          "codex",
+          "grok",
+          "crush",
+          "pi",
+          "antigravity",
+          "kimi",
+          "goose",
+          "qoder",
+          "grok",
+          "opencode",
+          "claude",
+        ]
+
+        // Act 3: 11 strictly sequential one-by-one flips (zero overlap, irregular gaps, zero adjacent equals)
+        // Word notes use only approved words from the last film and stay readable at full opacity for >= 1.30s.
+        const WORK_FLIPS = [
+          { start: 2.68, dur: 0.42, idx: 4, to: "cursor" },
+          { start: 3.28, dur: 0.42, idx: 1, to: "copilot", note: { from: 6, launch: 2.72 } },
+          { start: 4.0, dur: 0.42, idx: 9, to: "claude", note: { from: 0, launch: 2.58, text: "Cart" } },
+          { start: 4.5, dur: 0.4, idx: 15, to: "kiro" },
+          { start: 5.06, dur: 0.42, idx: 3, to: "crush", note: { from: 7, launch: 4.48 } },
+          { start: 5.6, dur: 0.42, idx: 2, to: "pi", note: { from: 16, launch: 4.18, text: "Speed test" } },
+          { start: 6.32, dur: 0.42, idx: 5, to: "antigravity" },
+          { start: 6.81, dur: 0.36, idx: 12, to: "antigravity" },
+          { start: 7.22, dur: 0.42, idx: 7, to: "grok", note: { from: 12, launch: 5.76, text: "Review" } },
+          { start: 7.94, dur: 0.42, idx: 11, to: "opencode", note: { from: 2, launch: 7.36 } },
+          { start: 8.54, dur: 0.42, idx: 6, to: "claude" },
+        ]
+
+        // Final note arrives at block #17 and triggers the closing wave back to plain logo
+        const FINAL_NOTE = { from: 5, to: 17, launch: 7.88, arrive: 9.3, text: "Fast checkout" }
+
+        const vEl = document.getElementById("v")
+        const notesEl = document.getElementById("notes")
+        let uid = 0
+
+        const centerOf = (i) => ({
+          x: (GRID[i].c - 1) * STEP + B / 2,
+          y: (GRID[i].r - 1) * STEP + B / 2,
+        })
+
+        // Plan which skins each card's Front (even turns) and Back (odd turns) need
+        const frontSkins = GRID.map(() => new Set(["logo"]))
+        const backSkins = GRID.map(() => new Set(["logo"]))
+        const plannedTurns = new Array(18).fill(0)
+
+        // Wave 1: turn 0 -> 1 (Back gets INITIAL[i])
+        for (let i = 0; i < 18; i++) {
+          backSkins[i].add(INITIAL[i])
+          plannedTurns[i] = 1
+        }
+        // Act 3 flips
+        for (const f of WORK_FLIPS) {
+          plannedTurns[f.idx] += 1
+          if (plannedTurns[f.idx] % 2 === 0) frontSkins[f.idx].add(f.to)
+          else backSkins[f.idx].add(f.to)
+        }
+        // Wave 2: turn -> +1 (logo already present in both sets)
+
+        const makeSkinEl = (key) => {
+          const div = document.createElement("div")
+          if (key === "logo") {
+            div.className = "skin skin-logo"
+          } else {
+            const spec = AGENTS[key]
+            div.className = "skin skin-agent" + (spec.light ? " is-light" : "")
+            div.style.backgroundColor = spec.bg
+            div.innerHTML = spec.svg.replace(/__UID__/g, "u" + ++uid)
+          }
+          div.dataset.skin = key
+          return div
+        }
+
+        const makeFace = (sideClass, skinSet) => {
+          const face = document.createElement("div")
+          face.className = "face " + sideClass
+          const skins = {}
+          for (const k of skinSet) {
+            const sk = makeSkinEl(k)
+            face.appendChild(sk)
+            skins[k] = sk
+          }
+          const dark = document.createElement("div")
+          dark.className = "shade-dark"
+          face.appendChild(dark)
+          const gloss = document.createElement("div")
+          gloss.className = "shade-gloss"
+          face.appendChild(gloss)
+          return { el: face, skins, dark, gloss }
+        }
+
+        // Build 18 3D cards
+        const cards = GRID.map((g, i) => {
+          const slot = document.createElement("div")
+          slot.className = "slot"
+          slot.id = "slot-" + i
+          slot.style.left = (g.c - 1) * STEP + "px"
+          slot.style.top = (g.r - 1) * STEP + "px"
+
+          const hopper = document.createElement("div")
+          hopper.className = "hopper"
+
+          const shadow = document.createElement("div")
+          shadow.className = "ground-shadow"
+          hopper.appendChild(shadow)
+
+          const card3d = document.createElement("div")
+          card3d.className = "card-3d"
+
+          const slabs = []
+          for (let s = 1; s <= 9; s++) {
+            const sl = document.createElement("div")
+            sl.className = "edge-slab edge-s" + s
+            card3d.appendChild(sl)
+            slabs.push(sl)
+          }
+          const walls = []
+          const sideR = document.createElement("div")
+          sideR.className = "side-wall side-right"
+          card3d.appendChild(sideR)
+          walls.push(sideR)
+          const sideL = document.createElement("div")
+          sideL.className = "side-wall side-left"
+          card3d.appendChild(sideL)
+          walls.push(sideL)
+
+          const front = makeFace("face-front", frontSkins[i])
+          const back = makeFace("face-back", backSkins[i])
+          card3d.appendChild(front.el)
+          card3d.appendChild(back.el)
+
+          hopper.appendChild(card3d)
+          slot.appendChild(hopper)
+          vEl.appendChild(slot)
+
+          return {
+            idx: i,
+            r: g.r,
+            c: g.c,
+            slot,
+            hopper,
+            shadow,
+            card3d,
+            slabs,
+            walls,
+            front,
+            back,
+            turns: 0,
+            angle: 0,
+            frontSkin: "logo",
+            backSkin: "logo",
+          }
+        })
+
+        const tl = gsap.timeline({ paused: true })
+
+        // Initial state at t = 0: plain logo V, completely still
+        tl.set("#brand-url", { opacity: 0, y: 12 }, 0)
+        cards.forEach((c) => {
+          tl.set(c.slot, { zIndex: 2 }, 0)
+          tl.set(c.hopper, { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }, 0)
+          tl.set(c.shadow, { x: 0, y: 0, scale: 1, opacity: 0.48 }, 0)
+          tl.set(c.card3d, { rotateY: 0, rotateX: 0, z: 0, scale: 1 }, 0)
+          tl.set(c.slabs, { opacity: 0 }, 0)
+          tl.set(c.walls, { opacity: 0 }, 0)
+          tl.set(c.front.el, { opacity: 1 }, 0)
+          tl.set(c.back.el, { opacity: 0 }, 0)
+          tl.set([c.front.dark, c.front.gloss, c.back.dark, c.back.gloss], { opacity: 0 }, 0)
+          for (const [k, el] of Object.entries(c.front.skins)) tl.set(el, { opacity: k === "logo" ? 1 : 0 }, 0)
+          for (const [k, el] of Object.entries(c.back.skins)) tl.set(el, { opacity: k === "logo" ? 1 : 0 }, 0)
+        })
+
+        // Real physical 3D card flip: perspective + 7px beveled thickness + dynamic shading + midpoint cutover + overshoot
+        const addFlip = (c, toSkin, start, dur, dir = 1, elevateZ = 20) => {
+          const isFrontOut = c.turns % 2 === 0
+          const outFace = isFrontOut ? c.front : c.back
+          const inFace = isFrontOut ? c.back : c.front
+          const prevInSkin = isFrontOut ? c.backSkin : c.frontSkin
+
+          // Swap hidden face skin safely before turning starts
+          if (prevInSkin !== toSkin) {
+            tl.set(inFace.skins[prevInSkin], { opacity: 0 }, Math.max(0.01, start - 0.02))
+            tl.set(inFace.skins[toSkin], { opacity: 1 }, Math.max(0.01, start - 0.02))
+            if (isFrontOut) c.backSkin = toSkin
+            else c.frontSkin = toSkin
+          }
+
+          const a0 = c.angle
+          const aMid = a0 + dir * 90
+          const aOver = a0 + dir * 193 // 13-degree physical overshoot
+          const aUnder = a0 + dir * 178.5
+          const a1 = a0 + dir * 180
+
+          const tMid = start + dur * 0.42
+          const tOver = start + dur * 0.76
+          const tUnder = start + dur * 0.9
+          const tEnd = start + dur
+
+          tl.set(c.slot, { zIndex: elevateZ }, start)
+          tl.set(c.slot, { zIndex: 2 }, tEnd + 0.01)
+
+          // Reveal 3D core slabs during turn; show perpendicular side walls only near edge-on (zero corner poke-out)
+          tl.fromTo(
+            c.slabs,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.03, ease: "none", immediateRender: false },
+            start + 0.015,
+          )
+          tl.to(c.slabs, { opacity: 0, duration: 0.04, ease: "none" }, tEnd - 0.045)
+
+          const wallIn = start + dur * 0.3
+          const wallOut = start + dur * 0.56
+          tl.fromTo(
+            c.walls,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.03, ease: "none", immediateRender: false },
+            wallIn,
+          )
+          tl.to(c.walls, { opacity: 0, duration: 0.03, ease: "none" }, wallOut)
+
+          // Primary 3D rotation with physical spring overshoot
+          tl.to(c.card3d, { rotateY: aMid, duration: tMid - start, ease: "power2.in" }, start)
+          tl.to(c.card3d, { rotateY: aOver, duration: tOver - tMid, ease: "power2.out" }, tMid)
+          tl.to(c.card3d, { rotateY: aUnder, duration: tUnder - tOver, ease: "sine.inOut" }, tOver)
+          tl.to(c.card3d, { rotateY: a1, duration: tEnd - tUnder, ease: "sine.out" }, tUnder)
+
+          // Physical Z-lift, subtle pitch tilt & ground shadow spread while turning
+          tl.to(c.card3d, { z: 26, scale: 1.07, rotateX: 5.5, duration: tMid - start, ease: "power2.out" }, start)
+          tl.to(c.card3d, { z: 4, scale: 1.01, rotateX: -1.5, duration: tOver - tMid, ease: "power2.inOut" }, tMid)
+          tl.to(c.card3d, { z: 0, scale: 1.0, rotateX: 0, duration: tEnd - tOver, ease: "sine.out" }, tOver)
+
+          tl.to(
+            c.shadow,
+            { y: 12, x: dir * 6, scale: 1.12, opacity: 0.66, duration: tMid - start, ease: "power2.out" },
+            start,
+          )
+          tl.to(c.shadow, { y: 0, x: 0, scale: 1.0, opacity: 0.48, duration: tEnd - tMid, ease: "power2.inOut" }, tMid)
+
+          // Strict midpoint face visibility cutover: other side NEVER visible before middle
+          tl.set(outFace.el, { opacity: 0 }, tMid)
+          tl.set(inFace.el, { opacity: 1 }, tMid)
+
+          // Dynamic lighting shade on outgoing & incoming faces
+          tl.fromTo(
+            outFace.dark,
+            { opacity: 0 },
+            { opacity: 0.92, duration: tMid - start, ease: "power1.in", immediateRender: false },
+            start,
+          )
+          tl.set(outFace.dark, { opacity: 0 }, tMid + 0.01)
+
+          tl.set(inFace.dark, { opacity: 0.84 }, tMid)
+          tl.to(inFace.dark, { opacity: 0, duration: (tOver - tMid) * 0.72, ease: "power2.out" }, tMid)
+
+          // Overhead specular light catch sweeping across the newly revealed face
+          tl.fromTo(
+            inFace.gloss,
+            { opacity: 0 },
+            { opacity: 0.85, duration: (tOver - tMid) * 0.45, ease: "power1.out", immediateRender: false },
+            tMid + 0.01,
+          )
+          tl.to(
+            inFace.gloss,
+            { opacity: 0, duration: (tEnd - tMid) * 0.55, ease: "power2.in" },
+            tMid + (tOver - tMid) * 0.45,
+          )
+
+          c.turns += 1
+          c.angle = a1
+        }
+
+        // Playful sender nudge when tossing a note
+        const addToss = (c, at, dir) => {
+          tl.to(
+            c.hopper,
+            { y: -7, scaleY: 1.04, scaleX: 0.97, rotation: dir * 2.2, duration: 0.09, ease: "power2.out" },
+            at,
+          )
+          tl.to(
+            c.hopper,
+            { y: 0, scaleY: 1.0, scaleX: 1.0, rotation: 0, duration: 0.14, ease: "power2.inOut" },
+            at + 0.09,
+          )
+        }
+
+        // Playful receiver catch-hop right when a note lands
+        const addHop = (c, at, dir) => {
+          tl.to(
+            c.hopper,
+            { y: -18, scaleY: 1.06, scaleX: 0.96, rotation: dir * 2.8, duration: 0.14, ease: "power2.out" },
+            at,
+          )
+          tl.to(
+            c.hopper,
+            { y: 2, scaleY: 0.94, scaleX: 1.05, rotation: 0, duration: 0.13, ease: "power2.in" },
+            at + 0.14,
+          )
+          tl.to(c.hopper, { y: 0, scaleY: 1.0, scaleX: 1.0, rotation: 0, duration: 0.11, ease: "sine.out" }, at + 0.27)
+        }
+
+        // Build and animate one flying note along a smooth parabolic arc
+        const ENVELOPE_SVG =
+          '<svg viewBox="0 0 22 16" fill="none" stroke="#525252" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="1" width="20" height="14" rx="3"/><path d="M2.2 2.5L11 9.2L19.8 2.5"/></svg>'
+
+        const addNote = (fromIdx, toIdx, launch, arrive, text) => {
+          const a = centerOf(fromIdx)
+          const b = centerOf(toIdx)
+          const dur = arrive - launch
+          const isWord = Boolean(text)
+          const dir = b.x >= a.x ? 1 : -1
+
+          const wrap = document.createElement("div")
+          wrap.className = "note-wrap"
+
+          const arc = document.createElement("div")
+          arc.className = "note-arc"
+          if (isWord) {
+            const pill = document.createElement("div")
+            pill.className = "note-pill"
+            pill.innerHTML = ENVELOPE_SVG + "<span>" + text + "</span>"
+            arc.appendChild(pill)
+          } else {
+            const mini = document.createElement("div")
+            mini.className = "note-mini"
+            mini.innerHTML = ENVELOPE_SVG
+            arc.appendChild(mini)
+          }
+          wrap.appendChild(arc)
+          notesEl.appendChild(wrap)
+
+          const dist = Math.hypot(b.x - a.x, b.y - a.y)
+          const arcH = Math.min(72, Math.max(38, dist * 0.16))
+
+          tl.set(wrap, { x: a.x, y: a.y, opacity: 0 }, 0)
+          tl.set(arc, { y: 0, scale: 0.4, rotation: 0 }, 0)
+
+          // Sender gives a cute toss nudge
+          addToss(cards[fromIdx], launch, dir)
+
+          // Linear-sine baseline travel
+          tl.fromTo(
+            wrap,
+            { x: a.x, y: a.y },
+            { x: b.x, y: b.y, duration: dur, ease: "sine.inOut", immediateRender: false },
+            launch,
+          )
+          // Parabolic vertical arc lift on inner wrapper
+          tl.to(arc, { y: -arcH, duration: dur * 0.5, ease: "sine.out" }, launch)
+          tl.to(arc, { y: 0, duration: dur * 0.5, ease: "sine.in" }, launch + dur * 0.5)
+
+          // Snappy pop-in & pop-out so word notes stay at full opacity & scale for >= 1.30s
+          const popIn = 0.06
+          const popOut = 0.06
+          tl.fromTo(
+            wrap,
+            { opacity: 0 },
+            { opacity: 1, duration: popIn, ease: "power2.out", immediateRender: false },
+            launch,
+          )
+          tl.to(wrap, { opacity: 0, duration: popOut, ease: "power2.in" }, arrive - popOut)
+
+          tl.fromTo(
+            arc,
+            { scale: 0.45 },
+            { scale: 1, duration: popIn, ease: "back.out(1.6)", immediateRender: false },
+            launch,
+          )
+          tl.to(arc, { scale: 0.45, duration: popOut, ease: "power2.in" }, arrive - popOut)
+
+          // Gentle airy tilt (nearly level on word notes for effortless reading; playful tumble on mini notes)
+          const tilt = isWord ? 2.5 : 13
+          tl.fromTo(
+            arc,
+            { rotation: -dir * tilt },
+            { rotation: dir * tilt * 0.85, duration: dur * 0.72, ease: "sine.inOut", immediateRender: false },
+            launch,
+          )
+          tl.to(arc, { rotation: 0, duration: dur * 0.28, ease: "sine.out" }, launch + dur * 0.72)
+        }
+
+        // =========================================================================
+        // ACT 1 (0.00 - 0.92s): Plain logo V, still
+        // ACT 2 (0.92 - 2.52s): Diagonal opening wave flips all 18 cards to agents
+        // =========================================================================
+        const waveInOrder = cards
+          .map((c) => ({ c, score: (c.r - 1) * 1.05 + (c.c - 1) * 0.78 }))
+          .sort((a, b) => a.score - b.score)
+
+        const minIn = waveInOrder[0].score
+        const maxIn = waveInOrder[waveInOrder.length - 1].score
+        waveInOrder.forEach(({ c, score }, rank) => {
+          const frac = (score - minIn) / (maxIn - minIn)
+          const start = 0.92 + frac * 1.12 // 0.92s .. 2.04s, settles by 2.50s
+          addFlip(c, INITIAL[c.idx], start, 0.46, 1, 10 + rank)
+        })
+
+        // =========================================================================
+        // ACT 3 (2.58 - 9.30s): Team works — notes fly, cards hop & flip one by one
+        // =========================================================================
+        WORK_FLIPS.forEach((f) => {
+          const target = cards[f.idx]
+          let dir = f.idx % 2 === 0 ? 1 : -1
+          if (f.note) {
+            const arrive = f.start - 0.02
+            dir = centerOf(f.idx).x >= centerOf(f.note.from).x ? 1 : -1
+            addNote(f.note.from, f.idx, f.note.launch, arrive, f.note.text || null)
+            addHop(target, arrive, dir)
+          }
+          addFlip(target, f.to, f.start, f.dur, dir, 28)
+        })
+
+        // Final note flies into tip block #17
+        const finalDir = centerOf(FINAL_NOTE.to).x >= centerOf(FINAL_NOTE.from).x ? 1 : -1
+        addNote(FINAL_NOTE.from, FINAL_NOTE.to, FINAL_NOTE.launch, FINAL_NOTE.arrive, FINAL_NOTE.text)
+        addHop(cards[FINAL_NOTE.to], FINAL_NOTE.arrive, finalDir)
+
+        // =========================================================================
+        // ACT 4 (9.36 - 12.00s): Closing wave flips all cards back + vibest.dev + loop
+        // =========================================================================
+        const tip = centerOf(FINAL_NOTE.to)
+        const waveOutOrder = cards
+          .map((c) => {
+            const p = centerOf(c.idx)
+            return { c, dist: Math.hypot(p.x - tip.x, p.y - tip.y) }
+          })
+          .sort((a, b) => a.dist - b.dist)
+
+        const maxDist = waveOutOrder[waveOutOrder.length - 1].dist
+        waveOutOrder.forEach(({ c, dist }, rank) => {
+          const frac = dist / maxDist
+          const start = 9.36 + frac * 0.78 // 9.36s .. 10.14s, last settles by 10.58s
+          addFlip(c, "logo", start, 0.44, -1, 10 + rank)
+        })
+
+        // vibest.dev rises cleanly under the plain V, holds past t=11.0s, fades smoothly before t=12.0s
+        tl.fromTo(
+          "#brand-url",
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: 0.34, ease: "power3.out", immediateRender: false },
+          10.42,
+        )
+        tl.to("#brand-url", { opacity: 0, y: 8, duration: 0.34, ease: "power2.in" }, 11.5)
+
+        // Anchor exact 12.0s duration (t=12.00 is visually identical to t=0.00)
+        tl.set("#film", { opacity: 1 }, DURATION)
+
+        // Prime GSAP start/end caches and park strictly at t = 0
+        tl.progress(1).progress(0)
+        window.__timelines = window.__timelines || {}
+        window.__timelines.film = tl
+
+        const seekTo = (t) => {
+          if (!Number.isFinite(t)) return
+          tl.time(Math.max(0, Math.min(DURATION, t)))
+        }
+
+        const seekHash = () => {
+          if (!location.hash) return
+          seekTo(parseFloat(location.hash.slice(1)))
+        }
+
+        seekHash()
+        window.addEventListener("hashchange", seekHash)
+        window.addEventListener("message", (ev) => {
+          if (ev.data && typeof ev.data.t === "number") seekTo(ev.data.t)
+        })
+      })()
+    </script>
+  </body>
+</html>

@@ -1,0 +1,106 @@
+# Render v-film flip on GitHub Actions (Linux x86_64). Never merged.
+# Use: on branch walk/v-film-flip, add this file as .github/workflows/render-flip.yml and copy film files to film/.
+name: Render v-film flip
+
+on:
+  push:
+    branches: [walk/v-film-flip]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check and render flip film
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]]
+          test -f film/index.html
+          root=$PWD
+          out=$root/out
+          mkdir -p "$out/verify"
+          test ! -e "$out/flip.mp4"
+          tools=$(mktemp -d)
+          export HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 PUPPETEER_SKIP_DOWNLOAD=true PRODUCER_FFMPEG_THREADS=3
+          export npm_config_audit=false npm_config_fund=false
+          cd "$tools"
+          npm install --no-save node@24 hyperframes@0.10.56 @sparticuz/chromium@141 @ffprobe-installer/linux-x64
+          export PATH="$tools/node_modules/.bin:$tools:$PATH"
+          node --version
+          if ! command -v ffmpeg >/dev/null; then
+            python3 -m pip install --target "$tools/codec" imageio-ffmpeg==0.6.0
+            ln -s "$tools"/codec/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-* "$tools/ffmpeg"
+          fi
+          if ! command -v ffprobe >/dev/null; then
+            ln -s "$tools/node_modules/@ffprobe-installer/linux-x64/ffprobe" "$tools/ffprobe"
+          fi
+          if command -v google-chrome >/dev/null; then
+            PUPPETEER_EXECUTABLE_PATH=$(command -v google-chrome)
+          else
+            PUPPETEER_EXECUTABLE_PATH=$(node --input-type=module -e 'import chromium from "@sparticuz/chromium";console.log(await chromium.executablePath())')
+          fi
+          export PUPPETEER_EXECUTABLE_PATH
+          cd "$root"
+          hyperframes check film --json > "$tools/check.json" || { tail -c 2600 "$tools/check.json"; exit 1; }
+          hyperframes render film --output "$out/flip.mp4" --fps 60 --workers 2 --quality delivery > "$tools/render.log" 2>&1 || { tail -c 3500 "$tools/render.log"; exit 1; }
+          tail -c 800 "$tools/render.log"
+
+          # Verify stream metadata, integrity, size, and frames
+          ffprobe -v error -show_entries format=duration,size,bit_rate:stream=index,codec_type,codec_name,profile,pix_fmt,width,height,nb_frames,r_frame_rate,avg_frame_rate,duration -of json "$out/flip.mp4" | tee "$out/verify/ffprobe.json"
+          ffmpeg -v error -xerror -i "$out/flip.mp4" -f null -
+
+          # Contact sheet (12 square frames, 4x3 lossless PNG)
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,0)+eq(n,30)+eq(n,96)+eq(n,120)+eq(n,180)+eq(n,300)+eq(n,387)+eq(n,390)+eq(n,420)+eq(n,540)+eq(n,597)+eq(n,660)',scale=360:360,tile=4x3:padding=4:color=0xaaa9a1" -frames:v 1 "$out/contact-sheet.png"
+
+          # Full-resolution decoded frames for loop & key moment verification
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,0)'" -vsync 0 -frames:v 1 "$out/verify/frame-0.png"
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,120)'" -vsync 0 -frames:v 1 "$out/verify/frame-120.png"
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,300)'" -vsync 0 -frames:v 1 "$out/verify/frame-300.png"
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,390)'" -vsync 0 -frames:v 1 "$out/verify/frame-390.png"
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,660)'" -vsync 0 -frames:v 1 "$out/verify/frame-660.png"
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,719)'" -vsync 0 -frames:v 1 "$out/verify/frame-719.png"
+
+          # Quantitative comparison of decoded first vs last frame + size/stream check
+          ffmpeg -i "$out/verify/frame-0.png" -i "$out/verify/frame-719.png" -lavfi "ssim;psnr" -f null - 2>&1 | grep -E 'SSIM|PSNR' | tee "$out/verify/loop-metrics.txt" || true
+          stat -c '%s %n' "$out/flip.mp4" "$out/contact-sheet.png" | tee "$out/verify/sizes.txt"
+          sha256sum "$out/flip.mp4" "$out/contact-sheet.png" | tee "$out/verify/sha256.txt"
+
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const size = Number(data.format.size);
+            const videos = data.streams.filter((s) => s.codec_type === "video");
+            const audios = data.streams.filter((s) => s.codec_type === "audio");
+            if (videos.length !== 1 || audios.length !== 0) throw new Error("Expected 1 video and 0 audio streams");
+            const v = videos[0];
+            if (v.width !== 1080 || v.height !== 1080) throw new Error("Bad dimensions: " + v.width + "x" + v.height);
+            if (v.codec_name !== "h264" || v.pix_fmt !== "yuv420p") throw new Error("Bad codec/pix_fmt: " + v.codec_name + "/" + v.pix_fmt);
+            if (v.r_frame_rate !== "60/1") throw new Error("Bad fps: " + v.r_frame_rate);
+            const dur = Number(data.format.duration);
+            if (Math.abs(dur - 12.0) > 0.05) throw new Error("Bad duration: " + dur);
+            if (size >= 15 * 1024 * 1024) throw new Error("Too large: " + size);
+            console.log("VERIFIED_OK", { width: v.width, height: v.height, fps: v.r_frame_rate, frames: v.nb_frames, duration: dur, codec: v.codec_name, pix_fmt: v.pix_fmt, audioStreams: audios.length, sizeBytes: size });
+          ' "$out/verify/ffprobe.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: v-film-flip
+          path: |
+            out/flip.mp4
+            out/contact-sheet.png
+            out/verify/
+          if-no-files-found: error
+          retention-days: 7
