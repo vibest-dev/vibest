@@ -355,6 +355,7 @@ async fn a_message_that_vibestd_refuses_goes_back_into_the_field() {
     let picture = Attached {
         name: "a.png".into(),
         bytes: b"png".as_slice().into(),
+        path: None,
     };
     let sent = Letter {
         files: vec![picture],

@@ -209,7 +209,7 @@ pub fn on_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
 }
 
 /// Takes what came from other threads and from the person's files, and has the window follow it.
-fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&FILES].has_news() {
         app[&FILES].poll();
     }
@@ -224,9 +224,19 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
     let is_new_minute = follow_minute(app, tx);
+    vibest_feature_chat::follow_unsent(app, now, tx);
     keep(app);
     count_in_dock(app);
     has_news || is_new || is_new_minute || prose_news
+}
+
+#[cfg(feature = "tooling")]
+pub fn ready(app: &App) -> bool {
+    let frame = &app[&FRAME];
+    frame
+        .keeper
+        .as_ref()
+        .is_none_or(|keeper| keeper.is_settled() && frame.store == app.version(&STORE) && !frame.has_moved)
 }
 
 /// Wakes the window at the next wall-clock minute and asks for one redraw when the minute changes.
@@ -343,7 +353,7 @@ mod tests {
             Exec::played(&json!([])),
             work,
         );
-        let mut app = App::new(&[vibest_ui::register, register]);
+        let mut app = App::new(&[vibest_ui::register, register, vibest_feature_chat::register]);
         app.put(&DRAWS, Cell::new(0));
         app.put(&STORE, store);
         app.put(&FILES, files);
