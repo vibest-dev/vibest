@@ -117,7 +117,7 @@ describe("Connect", () => {
     const there = answering(SIGNED_IN)
     const connected = open(store, LINK)
 
-    await screen.findByText("Connect to this machine?")
+    await screen.findByText("Connect to this environment?")
     expect(there.asked).toEqual([])
     await userEvent.setup().click(screen.getByRole("button", { name: "Connect" }))
     await vi.waitFor(() => expect(connected).toEqual([MINI]))

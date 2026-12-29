@@ -90,7 +90,7 @@ export const signOut = async (computer: Computer, phone: Phone): Promise<boolean
 
 const bare = ManagedRuntime.make(Layer.empty)
 
-const THERE = { name: "The machine" }
+const THERE = { name: "The environment" }
 
 export const signIn = async (link: string, phoneName: string, phone: Phone): Promise<Computer> => {
   const invite = inviteOf(link)

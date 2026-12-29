@@ -779,7 +779,7 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText(/^Stopped after/)).toBeTruthy()
   })
 
-  it("hides an empty context ring, labels a non-zero ring inline, and drops a sole-model menu", async () => {
+  it("hides an empty context ring, keeps the ring alone above zero, and drops a sole-model menu", async () => {
     let readUsage = false
 
     open(DEMO.chats.markdown, {
@@ -799,7 +799,7 @@ describe("the conversation of an agent", () => {
     open(DEMO.chats.markdown, {
       contextUsage: async () => ({ window: { measured: 50_000, limit: 200_000 } }),
     })
-    expect(await screen.findByText("25%")).toBeTruthy()
-    expect(screen.getByLabelText("Context 25 percent full")).toBeTruthy()
+    expect(await screen.findByLabelText("Context 25 percent full")).toBeTruthy()
+    expect(screen.queryByText("25%")).toBeNull()
   })
 })

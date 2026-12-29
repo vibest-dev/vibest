@@ -34,7 +34,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   if (environment === undefined) {
     return (
       <Screen>
-        <EmptyState icon={ICONS.computer} title="This machine was removed" />
+        <EmptyState icon={ICONS.computer} title="This environment was removed" />
       </Screen>
     )
   }
@@ -74,7 +74,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
           {environment.name}
         </Txt>
         <StatusPill tone={look.tone}>{look.text}</StatusPill>
-        {way === "direct" ? null : <Txt kind="small">Through another machine</Txt>}
+        {way === "direct" ? null : <Txt kind="small">Through another environment</Txt>}
         {why === undefined ? null : (
           <Txt color={theme.mutedForeground} style={styles.centered}>
             <Coded>{why}</Coded>

@@ -248,7 +248,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
 
   const { projectId } = place.member.project.project
   const computer = environmentPlace(state, environmentId).label
-  const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the machine"
+  const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the environment"
   const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null && online
   const canPickRole = (roles.data?.length ?? 0) > 1
   const canPickModel = setting.options.length > 1

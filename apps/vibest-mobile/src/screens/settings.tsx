@@ -24,8 +24,8 @@ const APPEARANCES: readonly { readonly id: Preferences["appearance"]; readonly l
 
 const WAYS: Readonly<Record<Way, string | undefined>> = {
   direct: undefined,
-  through: "Through another machine",
-  signed_out: "Phone signed out, connected through another machine",
+  through: "Through another environment",
+  signed_out: "Phone signed out, connected through another environment",
 }
 
 function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment) {
@@ -56,7 +56,11 @@ export function SettingsScreen() {
 
   return (
     <Screen>
-      <Section footer={demo ? "The demo runs on this phone alone." : undefined} inset={ICON_ROW_INSET} title="Machines">
+      <Section
+        footer={demo ? "The demo runs on this phone alone." : undefined}
+        inset={ICON_ROW_INSET}
+        title="Environments"
+      >
         {environments.map((environment) => (
           <EnvironmentRow key={environment.environmentId} {...environment} />
         ))}
@@ -65,7 +69,7 @@ export function SettingsScreen() {
             leading={<RowIcon color={theme.tint} name={ICONS.add} />}
             onPress={() => router.push(CONNECT)}
             testID="add-computer"
-            title="Add a machine"
+            title="Add an environment"
           />
         )}
       </Section>
@@ -85,7 +89,7 @@ export function SettingsScreen() {
         <ListRow
           leading={<RowIcon name={demo ? ICONS.leave : ICONS.demo} />}
           onPress={() => void (demo ? leaveDemo() : showDemo())}
-          subtitle={demo ? undefined : "Made-up machines and agents. Yours come back when you leave it."}
+          subtitle={demo ? undefined : "Made-up environments and agents. Yours come back when you leave it."}
           testID="demo"
           title={demo ? "Leave the demo" : "Show the demo"}
         />

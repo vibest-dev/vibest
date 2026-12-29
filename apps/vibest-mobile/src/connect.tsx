@@ -70,7 +70,7 @@ export function Connect({
     return (
       <Screen>
         <Head text="This link connects this phone. It can then read and steer your agents there." />
-        <Txt kind="label">Connect to this machine?</Txt>
+        <Txt kind="label">Connect to this environment?</Txt>
         <View style={styles.actions}>
           <Button onPress={() => connect(link)} testID="connect-go">
             Connect

@@ -3,7 +3,6 @@ import { Pressable, StyleSheet } from "react-native"
 import Svg, { Circle } from "react-native-svg"
 
 import { useTheme } from "../theme.ts"
-import { Txt } from "../ui.tsx"
 
 const NEARLY = 70
 
@@ -30,9 +29,6 @@ export function ContextRing({ fill: { percent }, onPress }: { fill: Fill; onPres
       onPress={onPress}
       style={styles.ring}
     >
-      <Txt color={color} kind="small" maxFontSizeMultiplier={1.4} style={styles.number}>
-        {percent}%
-      </Txt>
       <Svg height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE}>
         <Circle cx={SIZE / 2} cy={SIZE / 2} fill="none" r={RADIUS} stroke={theme.separator} strokeWidth={WIDTH} />
         <Circle
@@ -60,5 +56,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 5,
   },
-  number: { fontVariant: ["tabular-nums"] },
 })
