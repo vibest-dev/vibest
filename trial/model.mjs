@@ -69,6 +69,11 @@ const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 
 // Each has the words of the person, then what the model does after 0, 1, 2 … finished steps.
 const ASKS = [
+  [/Update Saturday bakery menu/i, [
+    { write: ["menu.md", "# Saturday Bakery Menu\n\nOpening: 07:30 to 16:00\n\n## Breads & Pastries\n\n- Country sourdough: £4.50\n- Rye loaf: £4.50\n- Cinnamon bun: £3.20\n"], words: "Update menu.md" },
+    { write: ["allergens.txt", "All breads contain wheat gluten.\nNut-free kitchen: no almonds used in any loaf.\nCheck counter board before opening.\n"], words: "Update allergens.txt" },
+    { say: "Updated Saturday opening to 07:30, sourdough to £4.50, and refreshed allergens.txt." }]],
+  [/Check Saturday poster/i, [{ say: "Received the Saturday poster and checked it against menu.md." }]],
   [/Lead the bookshop reading/i, [{say: "I am ready to coordinate the New Year reading."}]],
   [/Split the reading prep/i, [
     {shell: 'vibest run --harness pi --title Signage --worktree "$(cat /tmp/shop-lead)" --issue 2 -- "Wait for the chair count from Stage and prepare the door poster." | tee /tmp/signage.json', words: "Assign Signage on I-2"},

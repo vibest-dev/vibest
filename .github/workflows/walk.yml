@@ -1,7 +1,7 @@
-name: Round 30 · phone team, issues, attention, automation, restart
+name: Round 31 · phone bakery walk (Lines 4, 15, 30)
 on:
   push:
-    branches: ["walk/round-30-team-phone"]
+    branches: ["walk/round-31-phone"]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    name: Android · ses_d3e5afce4ffe7t1CgE7l9ER5Xa
+    name: Android · ses_d3db6274bffeInmcPe82yCKFLc
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -55,7 +55,7 @@ jobs:
           script: |
             adb shell settings put system show_touches 1
             OUT=$PWD/walk-out APK=kit/vibest.apk STEPS=pair MAESTRO_CLI_NO_ANALYTICS=1 node trial/proof.mjs android direct
-            sh -c '. "$HOME/.agents-env"; OUT="$PWD/walk-out" node trial/team-walk.mjs'
+            sh -c '. "$HOME/.agents-env"; OUT="$PWD/walk-out" node trial/bakery-walk.mjs'
       - if: always() && steps.phone.outcome != 'skipped'
         name: Resize screenshots for inspection
         run: |
@@ -73,15 +73,14 @@ jobs:
           path: |
             walk-out/sheets/
             walk-out/proof.jsonl
-            walk-out/team-summary.json
-            walk-out/automation-created.json
+            walk-out/bakery-summary.json
             walk-out/start.txt
-            walk-out/restart.txt
             walk-out/final.txt
             walk-out/final-*.json
             walk-out/inputs.txt
             walk-out/inputs-start.txt
             walk-out/sessions.json
+            walk-out/poster.png
             walk-out/maestro-team/**/*.mp4
           if-no-files-found: ignore
           retention-days: 7

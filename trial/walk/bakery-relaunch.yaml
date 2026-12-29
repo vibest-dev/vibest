@@ -1,0 +1,19 @@
+appId: dev.vibest.mobile
+---
+- startRecording: bakery-relaunch-film
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 09-home-after-relaunch
+- tapOn:
+    id: "agent-.*"
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 10-draft-after-relaunch
+- stopRecording

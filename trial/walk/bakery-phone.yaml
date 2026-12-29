@@ -1,0 +1,90 @@
+appId: dev.vibest.mobile
+---
+- startRecording: bakery-phone-film
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01-home
+- tapOn:
+    id: "agent-.*"
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 02-lead-chat
+
+# Journey 15: inspect Changes on Android (and verify F166 short-line scrollbar fix)
+- runFlow:
+    when:
+      visible: ".*2 files.*"
+    commands:
+      - tapOn: ".*2 files.*"
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - takeScreenshot: 03-changes-open
+      - back
+      - waitForAnimationToEnd
+
+# Journey 4a: '/' slash menu
+- tapOn:
+    id: message
+- inputText: "/"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 04-slash-menu
+- eraseText: 3
+- waitForAnimationToEnd
+
+# Journey 4b: '@menu' file mention check
+- inputText: "@menu"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 05-at-menu
+- eraseText: 8
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd
+
+# Journey 4c: attach poster.png and check thumbnail + send
+- tapOn:
+    id: add-files
+- waitForAnimationToEnd
+- tapOn: Choose files
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow:
+    when:
+      notVisible: "poster.png"
+    commands:
+      - tapOn: "Show roots"
+      - waitForAnimationToEnd
+      - tapOn: "Downloads"
+      - waitForAnimationToEnd
+- tapOn: "poster.png"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 06-photo-attached
+- tapOn:
+    id: message
+- inputText: "Check Saturday poster"
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: ".*Received the Saturday poster.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- hideKeyboard:
+    optional: true
+- takeScreenshot: 07-photo-sent
+
+# Journey 30: leave unsent draft before force-stop & relaunch
+- tapOn:
+    id: message
+- inputText: "Hold the rye loaf update until Monday morning"
+- waitForAnimationToEnd
+- takeScreenshot: 08-draft-before-kill
+- stopRecording
