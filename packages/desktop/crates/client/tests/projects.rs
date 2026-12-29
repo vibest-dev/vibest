@@ -755,15 +755,20 @@ async fn renaming_title_names_session_or_terminal() {
     }));
     let mut store = Store::new(snapshots, service.client(), cores, Exec::played(&json!([])), work);
     store.follow_news(news);
+    let cards = ProjectKey::repository("h/cards");
+    let mut session = None;
     until(&woken, || {
         if store.has_news() {
             store.poll();
         }
-        !store.groups().is_empty() && store.snapshot().state.note.is_empty()
+        session = store
+            .all_tabs(&cards)
+            .find(|tab| tab.row.address().is_none())
+            .map(TabEntry::key);
+        session.is_some()
     })
     .await;
-    let cards = ProjectKey::repository("h/cards");
-    let session = store.group_rows(&cards)[0].key();
+    let session = session.unwrap();
     assert_eq!(store.renaming_tab(&cards, &session).unwrap().title, "Rename session");
     let on = store.start_place(&cards, None).unwrap().environment_id;
     store.new_terminal(&cards, Some(&on), None);
