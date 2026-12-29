@@ -52,7 +52,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .motion_snaps()
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
-    let chrome = match cx.system_reduced_transparency() {
+    let chrome = match cx.system_reduced_transparency() || !k.dark {
         true => p.sidebar,
         false => p.sidebar.alpha(FRAME_COVER),
     };
@@ -73,15 +73,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         0.
     };
-    // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
-    let shell = el()
-        .w_full()
-        .h_full()
-        .fill(p.sidebar)
-        .system_material(SystemMaterial::Sidebar)
-        .child(sidebar_toggle(cx, is_open))
-        .children(drawer)
-        .child(page);
+    // On a Mac the material takes the place of its element's fill, and only dark lets it show through.
+    let shell = el().w_full().h_full().fill(p.sidebar);
+    let shell = match k.dark {
+        true => shell.system_material(SystemMaterial::Sidebar),
+        false => shell,
+    };
+    let shell = shell.child(sidebar_toggle(cx, is_open)).children(drawer).child(page);
     let shell = reveal::watch(app, shell, top, zoom);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.

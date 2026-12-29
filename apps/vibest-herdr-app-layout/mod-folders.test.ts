@@ -69,7 +69,7 @@ it("gives the light theme the darker sidebar chrome and 4.5:1 status tones from 
 
   expect(light.colors).toMatchObject({
     canvas: "#fafafa",
-    chrome: "#e8e8e8",
+    chrome: "#eeeeee",
     border: "#00000014",
     blocked: "#ba3e0c",
     done: "#007650",
