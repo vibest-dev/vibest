@@ -161,7 +161,7 @@ pub fn automation_sections<'a>(
     [
         ("Active", None, active),
         ("Paused", Some(5), paused),
-        ("Finished", Some(0), over),
+        ("Done", Some(0), over),
     ]
     .into_iter()
     .filter(|(_, _, items)| !items.is_empty())
@@ -187,6 +187,21 @@ pub fn automation_now(automation: &AutomationInfo, now: i64) -> String {
     match at(automation.last_run_at.as_ref()) {
         None => "Never ran".into(),
         Some(at) => format!("Ran {}", ago(at, now)),
+    }
+}
+
+pub fn last_run_text(automation: &AutomationInfo, now: i64) -> String {
+    let Some(at) = at(automation.last_run_at.as_ref()) else {
+        return "Hasn't run yet".into();
+    };
+    let when = ago(at, now);
+    match automation.last_outcome {
+        None | Some(AutomationOutcome::Fired) => format!("Ran {when}"),
+        Some(AutomationOutcome::Late) => format!("Ran {when} · late"),
+        Some(AutomationOutcome::Skipped) => format!("{when} · skipped"),
+        Some(AutomationOutcome::Disabled) => format!("{when} · disabled"),
+        Some(AutomationOutcome::Failed) => format!("{when} · failed"),
+        Some(AutomationOutcome::Expired) => format!("{when} · expired"),
     }
 }
 
@@ -398,5 +413,26 @@ mod tests {
             session_to_open(&automation(by_session, to_run), HERE, group).map(Session::id),
             Some(CREATOR)
         );
+    }
+
+    #[test]
+    fn sections_and_last_run_use_consistent_plain_words() {
+        use super::{automation_sections, last_run_text};
+        use vibest_api::types::{AutomationOutcome, AutomationStatus};
+
+        let mut pending = automation(json!({ "type": "user" }), None);
+        assert_eq!(last_run_text(&pending, 1000), "Hasn't run yet");
+
+        pending.last_run_at = Some(serde_json::from_value(json!(1000)).unwrap());
+        pending.last_outcome = Some(AutomationOutcome::Fired);
+        assert_eq!(last_run_text(&pending, 1000), "Ran now");
+
+        pending.last_outcome = Some(AutomationOutcome::Failed);
+        assert_eq!(last_run_text(&pending, 1000), "now · failed");
+
+        pending.status = AutomationStatus::Done;
+        let sections = automation_sections([(HERE, &pending)], 1000);
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0].title, "Done");
     }
 }

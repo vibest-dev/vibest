@@ -233,12 +233,22 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .placement(Placement::RightStart)
         .gutter(0.)
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None);
-    let (changes, ends) = if let (Some(sole), Some(rows)) = (store.sole_item(&open.project), app[&SIDEBAR].rows) {
+    if let (Some(sole), Some(rows)) = (store.sole_item(&open.project), app[&SIDEBAR].rows) {
         let (places, changes, ends) = (rows.menu)(app, &open.project, &sole, cx.window_size());
-        if !places.is_empty() {
-            menu = of_row(menu, places).separator();
+        let has_places = !places.is_empty();
+        let has_row = !changes.is_empty() || !ends.is_empty();
+        if has_places {
+            menu = of_row(menu, places);
+            if has_row {
+                menu = menu.separator();
+            }
         }
-        (changes, ends)
+        if has_row {
+            menu = of_row(of_row(menu, changes), ends);
+        }
+        if has_places || has_row {
+            menu = menu.separator();
+        }
     } else {
         menu = menu
             .item(action(
@@ -248,8 +258,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 |app, project, _| app[&STORE].open_start(project, None),
             ))
             .separator();
-        (vec![], vec![])
-    };
+    }
     let colors = MenuItem::new("Color")
         .key("project-menu-color")
         .icon(&icons::SQUARE)
@@ -259,7 +268,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 menu.shows_colors = shows;
             }
         });
-    menu = of_row(menu, changes).item(colors);
+    menu = menu.item(colors);
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
         menu = menu.item(action("finder", &icons::FOLDER, "Open in Finder", move |app, _, tx| {
@@ -268,7 +277,8 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    let anchor = of_row(menu.separator(), ends)
+    let anchor = menu
+        .separator()
         .item(action(
             "archive",
             &icons::CIRCLE_X,

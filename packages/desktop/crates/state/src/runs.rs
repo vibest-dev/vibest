@@ -35,7 +35,9 @@ pub struct Runs {
     /// None as long as the agent did not say it.
     pub model: Option<String>,
     pub effort: Option<String>,
-    /// Not where it can only be changed in the agent's terminal.
+    /// Whether an effort choice is offered or shown for this model.
+    pub has_efforts: bool,
+    /// Not where it can only be changed in the agent's terminal, or when there is only one choice.
     pub can_change: bool,
     /// The harness keeps a change for the sessions that start later, too.
     pub is_kept: bool,
@@ -56,16 +58,35 @@ pub fn in_use(session: &SessionInfo) -> Option<SessionModel> {
     })
 }
 
-/// What an agent runs with. `models` are those its harness has, and `switches` is what a change from outside changes
-/// there.
-pub fn runs(has: Option<&SessionModel>, models: &[HarnessModel], switches: Option<HarnessSwitchModel>) -> Runs {
+/// What an agent runs with. `models` are those its harness has, `switches` is what a change from outside changes
+/// there, and `allow_efforts` is false on the start page where effort is not picked.
+pub fn runs(
+    has: Option<&SessionModel>,
+    models: &[HarnessModel],
+    switches: Option<HarnessSwitchModel>,
+    allow_efforts: bool,
+) -> Runs {
     let listed = has.and_then(|has| models.iter().find(|each| is_now(has, each)));
     let effort = has.and_then(|has| has.variant.as_deref());
+    let efforts = if allow_efforts {
+        listed.map_or(0, |each| each.variants.len())
+    } else {
+        0
+    };
+    let has_efforts = efforts > 0 || (allow_efforts && effort.is_some());
+    let has_model_choice = models.len() > 1 || (models.len() == 1 && listed.is_none());
+    let has_effort_choice = efforts > 1
+        || (efforts == 1
+            && listed
+                .and_then(|each| each.variants.first())
+                .map(|variant| variant.id.as_str())
+                != effort);
     Runs {
         // One that the harness does not list goes by its id.
         model: listed.map(|each| &each.name).or(has.map(|has| &has.id)).cloned(),
         effort: effort.map(effort_name),
-        can_change: switches.is_some() && !models.is_empty(),
+        has_efforts,
+        can_change: switches.is_some() && (has_model_choice || has_effort_choice),
         is_kept: switches == Some(HarnessSwitchModel::Default),
     }
 }
@@ -136,17 +157,20 @@ fn effort_name(effort: &str) -> String {
 pub struct Used {
     /// From 0 to 1.
     pub share: f32,
+    /// Compact percentage shown beside the ring.
+    pub short: String,
     pub words: String,
 }
 
-/// None for a program that does not say how much there is.
+/// None for a program that does not say how much there is, or before any tokens are measured.
 pub fn used(context: &SessionContextUsage) -> Option<Used> {
-    let window = Some(&context.window).filter(|window| window.limit > 0)?;
+    let window = Some(&context.window).filter(|window| window.limit > 0 && window.measured > 0)?;
     let tokens = window.measured.clamp(0, window.limit);
     let share = tokens as f32 / window.limit as f32;
     let (percent, of) = ((share * 100.0).round(), thousands(window.limit));
     Some(Used {
         share,
+        short: format!("{percent}%"),
         words: format!("{percent}% of the context used · {} of {of}", thousands(tokens)),
     })
 }
@@ -188,12 +212,12 @@ mod tests {
     #[test]
     fn the_model_has_its_name_and_what_can_be_chosen_is_offered() {
         let has = has(None, "opus");
-        let runs = runs(Some(&has), &models(), Some(HarnessSwitchModel::Session));
+        let runs = runs(Some(&has), &models(), Some(HarnessSwitchModel::Session), true);
         assert_eq!(
             (runs.model.as_deref(), runs.effort.as_deref()),
             (Some("Opus 5.6"), Some("High"))
         );
-        assert_eq!((runs.can_change, runs.is_kept), (true, false));
+        assert_eq!((runs.has_efforts, runs.can_change, runs.is_kept), (true, true, false));
         let Offers { models, efforts } = offers(Some(&has), &models());
         assert_eq!((chosen(&models), chosen(&efforts)), (vec!["Opus 5.6"], vec!["High"]));
         let to = |offer: &Offer| (offer.to.id.clone(), offer.to.variant.clone());
@@ -206,22 +230,41 @@ mod tests {
     fn an_agent_starts_with_the_model_of_its_harness_until_another_is_chosen() {
         let says = |model: Option<&str>, models: &[HarnessModel]| {
             let has = starts(None, model, models);
-            let runs = runs(has.as_ref(), models, Some(HarnessSwitchModel::Session));
-            (runs.model, runs.can_change)
+            let runs = runs(has.as_ref(), models, Some(HarnessSwitchModel::Session), false);
+            (runs.model, runs.has_efforts, runs.can_change)
         };
-        assert_eq!(says(None, &models()), (Some("Opus 5.6".into()), true));
-        assert_eq!(says(Some("haiku"), &models()), (Some("Haiku 5.5".into()), true));
+        assert_eq!(says(None, &models()), (Some("Opus 5.6".into()), false, true));
+        assert_eq!(says(Some("haiku"), &models()), (Some("Haiku 5.5".into()), false, true));
         let without_default = &models()[1..];
-        assert_eq!(says(None, without_default), (None, true));
-        assert_eq!(says(Some("own"), &[]), (Some("own".into()), false));
+        assert_eq!(says(None, without_default), (None, false, true));
+        assert_eq!(
+            says(Some("haiku"), without_default),
+            (Some("Haiku 5.5".into()), false, false)
+        );
+        assert_eq!(says(Some("own"), &[]), (Some("own".into()), false, false));
+        let sole_with_efforts = &models()[..1];
+        let start = runs(
+            starts(None, None, sole_with_efforts).as_ref(),
+            sole_with_efforts,
+            Some(HarnessSwitchModel::Session),
+            false,
+        );
+        assert_eq!((start.has_efforts, start.can_change), (false, false));
+        let live = runs(
+            Some(&has(None, "opus")),
+            sole_with_efforts,
+            Some(HarnessSwitchModel::Session),
+            true,
+        );
+        assert_eq!((live.has_efforts, live.can_change), (true, true));
     }
 
     #[test]
     fn what_can_only_be_changed_in_the_terminal_is_said_and_not_offered() {
-        let fixed = runs(Some(&has(None, "opus")), &models(), None);
+        let fixed = runs(Some(&has(None, "opus")), &models(), None, true);
         assert_eq!((fixed.model.as_deref(), fixed.can_change), (Some("Opus 5.6"), false));
         let own = has(None, "own");
-        let kept = runs(Some(&own), &models(), Some(HarnessSwitchModel::Default));
+        let kept = runs(Some(&own), &models(), Some(HarnessSwitchModel::Default), true);
         assert_eq!((kept.model.as_deref(), kept.is_kept), (Some("own"), true));
         let Offers { models, efforts } = offers(Some(&own), &models());
         assert!(chosen(&models).is_empty() && efforts.is_empty());
@@ -251,6 +294,7 @@ mod tests {
         assert_eq!(words.as_deref(), Some("42% of the context used · 84k of 200k"));
         let words = used(900, 1_000_000);
         assert_eq!(words.as_deref(), Some("0% of the context used · 900 of 1M"));
+        assert_eq!(used(0, 100_000), None);
         assert_eq!(used(900, 0), None);
         assert_eq!(thousands(1_250_000), "1.2M");
     }

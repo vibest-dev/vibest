@@ -17,6 +17,23 @@ use vibest_ui::theme;
 pub const LIGHT: &str = "vibest-light";
 pub const DARK: &str = "vibest-dark";
 
+/// A readable theme name for display, keeping the stored file stem as the value.
+pub fn theme_label(id: &str) -> String {
+    id.split(['-', '_'])
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) if first.is_ascii_lowercase() => {
+                    format!("{}{}", first.to_ascii_uppercase(), chars.as_str())
+                }
+                _ => part.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorMode {
@@ -239,5 +256,15 @@ mod tests {
         assert_eq!(next_zoom(1.1, -1), 1.);
         assert_eq!(next_zoom(3., 1), 3.);
         assert_eq!(next_zoom(1.7, 0), 1.);
+    }
+
+    #[test]
+    fn theme_labels_read_as_words() {
+        assert_eq!(theme_label(LIGHT), "Vibest Light");
+        assert_eq!(theme_label(DARK), "Vibest Dark");
+        assert_eq!(theme_label("ink"), "Ink");
+        assert_eq!(theme_label("moss"), "Moss");
+        assert_eq!(theme_label("atom-one-dark"), "Atom One Dark");
+        assert_eq!(theme_label("Catppuccin"), "Catppuccin");
     }
 }

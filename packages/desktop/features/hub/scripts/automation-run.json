@@ -192,5 +192,9 @@
       "key": "automation-run-aut_000000000001FixtureFixture"
     }
   ],
-  "expect": ["any(.elements[]; .text == \"4 successful runs\")", "any(.elements[]; .text == \"now · fired\")"]
+  "expect": [
+    "any(.elements[]; .text == \"4 successful runs\")",
+    "any(.elements[]; .text == \"Ran now\")",
+    "all(.elements[]; (.text // \"\") | contains(\"fired\") | not)"
+  ]
 }

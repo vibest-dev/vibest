@@ -20,16 +20,32 @@ use crate::{Files, open_file};
 /// How many changed files are listed.
 const CHANGED: usize = 60;
 
+fn changed_in(
+    files: &Files,
+) -> Option<(
+    &vibest_client::folder::Folder,
+    Vec<(&str, vibest_state::changes::FileStatus)>,
+)> {
+    let folder = files.page.folder()?;
+    let (root, marks) = (folder.root(), folder.marks());
+    let inside = format!("{}/", root.cwd.as_deref().unwrap_or_default().trim_end_matches('/'));
+    let changed = marks
+        .marks
+        .iter()
+        .filter_map(|(path, status)| Some((path.strip_prefix(&inside)?, *status)))
+        .collect();
+    Some((folder, changed))
+}
+
+pub fn has_changes(files: &Files) -> bool {
+    changed_in(files).is_some_and(|(_, changed)| !changed.is_empty())
+}
+
 pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
-    let Some(folder) = files.page.folder() else {
+    let Some((folder, mut changed)) = changed_in(files) else {
         return col();
     };
     let (root, marks) = (folder.root(), folder.marks());
-    let inside = format!("{}/", root.cwd.as_deref().unwrap_or_default().trim_end_matches('/'));
-    let changed = marks.marks.iter();
-    let mut changed: Vec<_> = changed
-        .filter_map(|(path, status)| Some((path.strip_prefix(&inside)?, *status)))
-        .collect();
     if changed.is_empty() {
         return empty_state("No file open", "Pick or filter a file on the right", p);
     }

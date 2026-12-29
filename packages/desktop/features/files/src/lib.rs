@@ -360,7 +360,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
     };
     let actions = match file {
         Some(_) => Some(actions_button(id, files, k)),
-        None => app[&STORE].has_repositories().then(|| {
+        None => (app[&STORE].has_repositories() && ((narrow && has_tree) || !empty::has_changes(files))).then(|| {
             icon_button(&icons::GIT_COMPARE, "Show changes", false)
                 .on_press(|app: &mut App| app[&STORE].show_changes())
                 .build(k)

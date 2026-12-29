@@ -10,7 +10,7 @@ use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::look::for_menu;
 use vibest_ui::parts::menu_note;
 use vibest_ui::style::{
-    BUTTON_SM_HEIGHT, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
+    BUTTON_SM_HEIGHT, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
@@ -58,7 +58,7 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
         .center_y()
         .radius(RADIUS_MD);
     if !runs.can_change {
-        return Some(words.child(says));
+        return Some(words.key(name("runs", pane)).label(said(&runs)).child(says));
     }
     let is_arrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < WORDS_FROM);
     let trigger = words
@@ -78,12 +78,13 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
 }
 
 fn said(runs: &Runs) -> String {
+    let prefix = if runs.has_efforts { "Model and effort" } else { "Model" };
     let parts = [runs.model.as_deref(), runs.effort.as_deref()];
     let parts: Vec<&str> = parts.into_iter().flatten().collect();
     if parts.is_empty() {
-        return "Model and effort".into();
+        return prefix.into();
     }
-    format!("Model and effort: {}", parts.join(", "))
+    format!("{prefix}: {}", parts.join(", "))
 }
 
 fn is_open(app: &App, pane: &Field) -> bool {
@@ -141,7 +142,7 @@ fn item(pane: &Field, offer: &Offer) -> MenuItem {
     let (pane, to) = (pane.clone(), offer.to.clone());
     MenuItem::new(&offer.name)
         .key(format!("chat-run-{}", offer.id()))
-        .radio(offer.is_now)
+        .checked(offer.is_now)
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
             app[&STORE].switch_model(&pane, to.clone());
             field::choose(&pane, tx);
@@ -176,32 +177,41 @@ fn choose_model(app: &mut App, pane: &Field) {
     choose::choose_over(app, name("runs", pane), name("frame", pane), choices);
 }
 
-/// How full the context of the agent is, as a ring that says it in words under the pointer. Its line is there before the
-/// ring, so that the field over it does not move when the ring comes.
+/// How full the context of the agent is, as a ring with its percentage and full wording under the pointer. Its line is
+/// there before the ring, so that the field over it does not move when the ring comes.
 pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
     let line = row().w_full().h(SIZE_ICON).px(CONTROL_INSET_X).justify_end();
     let Some(used) = app[&STORE].used(pane) else {
         return line;
     };
     let ring = ProgressCircle::new(used.share)
-        .size(SIZE_ICON)
+        .size(SIZE_ICON_SM)
         .color(p.muted_foreground)
         .label("Context")
         .value_text(&used.words)
         .build(k);
     // Beside it nothing is covered: over it are the model and the button that stops the agent.
-    let ring = ring.key(format!("chat-context-{pane}")).help(used.words);
-    line.child(ring.help_side(Side::Left))
+    let indicator = row()
+        .key(format!("chat-context-{pane}"))
+        .label(used.words.clone())
+        .help(used.words)
+        .help_side(Side::Left)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .child(ring)
+        .child(text(used.short).font(TEXT_XS).color(p.muted_foreground));
+    line.child(indicator)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn runs_with(model: Option<&str>, effort: Option<&str>) -> Runs {
+    fn runs_with(model: Option<&str>, effort: Option<&str>, has_efforts: bool) -> Runs {
         Runs {
             model: model.map(String::from),
             effort: effort.map(String::from),
+            has_efforts,
             can_change: true,
             is_kept: false,
         }
@@ -209,10 +219,15 @@ mod tests {
 
     #[test]
     fn label_omits_empty_place_when_no_model_or_effort_is_known() {
-        assert_eq!(said(&runs_with(None, None)), "Model and effort");
-        assert_eq!(said(&runs_with(Some("GLM 5.4"), None)), "Model and effort: GLM 5.4");
+        assert_eq!(said(&runs_with(None, None, false)), "Model");
+        assert_eq!(said(&runs_with(Some("GLM 5.4"), None, false)), "Model: GLM 5.4");
+        assert_eq!(said(&runs_with(None, None, true)), "Model and effort");
         assert_eq!(
-            said(&runs_with(Some("GLM 5.4"), Some("High"))),
+            said(&runs_with(Some("GLM 5.4"), None, true)),
+            "Model and effort: GLM 5.4"
+        );
+        assert_eq!(
+            said(&runs_with(Some("GLM 5.4"), Some("High"), true)),
             "Model and effort: GLM 5.4, High"
         );
     }
