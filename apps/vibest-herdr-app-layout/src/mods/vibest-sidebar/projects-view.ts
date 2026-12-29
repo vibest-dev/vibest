@@ -517,7 +517,7 @@ export class ProjectsView {
 
   addRow(): Element {
     return this.row("project-add", "Add project", false, () => this.ui.addProject())
-      .child(placed(svg(icon("plus")).size(CHROME_ICON).flex_none().text_color(t.muted)))
+      .child(placed(svg(icon("plus")).size(CHROME_ICON).flex_none().text_color(this.t.muted)))
       .child(div().text_size(BODY).text_color(this.t.muted).child("Add project"))
   }
 

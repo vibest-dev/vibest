@@ -1,6 +1,6 @@
 import { isProjectTab } from "@vibest/state/project-space"
 import { v_flex } from "gpui-base"
-import { type AsyncContext, type Element, type FocusHandle, svg, View } from "gpui-kit"
+import { type AsyncContext, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { closeOverlay, panes, props, terminals } from "herdr"
 
 import { iconPlace } from "../../shared/card.ts"
