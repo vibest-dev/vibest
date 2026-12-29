@@ -615,16 +615,31 @@ describe("text file line comments", () => {
     expect(commentPlaceInText(second, `header\n${repeated}`, null)).toEqual({ kind: "text-lines", start: 7, end: 7 })
 
     const run = Array.from({ length: 100 }, () => "same").join("\n")
-    const middle = commentOnTextLines("same.log", { start: 50, end: 50 }, run)!
+    const at35 = commentOnTextLines("same.log", { start: 35, end: 35 }, run)!
 
-    expect(commentPlaceInText(middle, run, null)).toEqual({ kind: "text-lines", start: 50, end: 50 })
+    expect(commentPlaceInText(at35, run, null)).toEqual({ kind: "text-lines", start: 35, end: 35 })
 
-    const changedLine = run
+    const changed35 = run
       .split("\n")
-      .map((line, i) => (i === 49 ? "different" : line))
+      .map((line, i) => (i === 34 ? "different" : line))
       .join("\n")
 
-    expect(commentPlaceInText(middle, changedLine, null)).toBeNull()
+    expect(commentPlaceInText(at35, changed35, null)).toBeNull()
+    expect(commentLocationLabel(at35, commentPlaceInText(at35, changed35, null), true)).toBe(
+      "same.log, this passage has changed since",
+    )
+
+    const diffRun = ["@@ -0,0 +1,100 @@", ...Array.from({ length: 100 }, () => "+same")]
+    const diffAt35 = commentOnDiff("same.log", diffRun, 35)!
+
+    expect(commentPlaceInDiff(diffAt35, diffRun)?.line).toEqual({ side: "new", number: 35 })
+
+    const diffChanged35 = diffRun.map((line, i) => (i === 35 ? "+different" : line))
+
+    expect(commentPlaceInDiff(diffAt35, diffChanged35)).toBeNull()
+    expect(commentLocationLabel(diffAt35, commentPlaceInDiff(diffAt35, diffChanged35), true)).toBe(
+      "same.log, these lines have changed since",
+    )
   })
 
   it("maps UTF-16 editor selection ranges to inclusive line numbers and back", () => {

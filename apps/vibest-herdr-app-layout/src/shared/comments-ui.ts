@@ -309,6 +309,37 @@ export const diffLinesUi = (
   press,
 })
 
+export interface SelectionPrompt {
+  readonly label: string
+  readonly open: (cx: Context) => void
+}
+
+export const selectionPromptView = (t: Theme, prompt: SelectionPrompt): Element =>
+  h_flex()
+    .id("comment-selection")
+    .w_full()
+    .p(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .border_1()
+    .border_color(t.border)
+    .bg(t.raised)
+    .child(oneLine(prompt.label).id("comment-selection-about").flex_1().min_w(0).text_size(META).text_color(t.muted))
+    .child(
+      actionPill(t, "comment-start", "Comment", "Comment", true, false, prompt.open)
+        .on_mouse_down("left", (_e, cx) => {
+          cx.stop_propagation()
+          prompt.open(cx)
+        })
+        .on_key_down((e, cx) => {
+          if (e.key !== "enter") return
+
+          cx.stop_propagation()
+          prompt.open(cx)
+        }),
+    )
+
 export const hasComments = (ui: CommentsUi): boolean =>
   (ui.showEditorInBar && ui.writing !== null) || ui.comments.length > 0
 

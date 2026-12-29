@@ -1,9 +1,8 @@
 import {
   type Comment,
+  commentLocationLabel,
   commentOnPassage,
   commentOnTextLines,
-  commentPlaceInDocument,
-  commentPlaceInText,
   docReviewKey,
   documentAgent,
   documentOwner,
@@ -25,9 +24,10 @@ import { appHome, checking, exec, notify, openOverlay, readTextFile } from "herd
 import { backButton, listToggleButton, type PageEdge } from "./beside.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { segmentedControl } from "./card.ts"
-import { type CommentsUi, commentsView, hasComments } from "./comments-ui.ts"
+import { type CommentsUi, commentsView, hasComments, type SelectionPrompt, selectionPromptView } from "./comments-ui.ts"
 import { consumeFilesAction, openFileToolbarContextMenu } from "./context-menu.ts"
 import { button } from "./controls.ts"
+import { DocumentPlaces } from "./doc-places.ts"
 import { editorState, isMarkdown, type Loaded, type MarkdownHighlight, markdownView } from "./file-editor.ts"
 import { iconButton } from "./icon-button.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
@@ -92,14 +92,23 @@ const environmentFor = (
   return ordered.flatMap((g) => g.members).find((member) => member.machine === machine)?.environmentId ?? null
 }
 
+interface PendingSelection {
+  readonly fileKey: string
+  readonly comment: Comment
+  readonly label: string
+  readonly copyText: string
+}
+
 export class DocViewer {
   private key = ""
   private cx: AsyncContext | null = null
   private onFocus: ((focused: boolean) => void) | null = null
   private reviews: ReviewController | null = null
+  private readonly places = new DocumentPlaces()
   private crumbs = new Breadcrumbs()
   private editorPressed = false
   private lastEditorRange: TextRange | null = null
+  private pendingSelection: PendingSelection | null = null
   page: DocPage = NO_PAGE
   late = false
   mdSource = false
@@ -125,11 +134,13 @@ export class DocViewer {
     this.page.loaded.state?.release()
     this.reviews?.release()
     this.reviews = null
+    this.places.clear()
     this.onFocus = null
     this.page = NO_PAGE
     this.key = ""
     this.editorPressed = false
     this.lastEditorRange = null
+    this.pendingSelection = null
     this.editorFocused = false
     this.commentFocused = false
   }
@@ -151,8 +162,10 @@ export class DocViewer {
 
   private turn(page: DocPage, onTurn?: () => void): void {
     this.page.loaded.state?.release()
+    this.places.clear()
     this.editorPressed = false
     this.lastEditorRange = null
+    this.pendingSelection = null
     this.editorFocused = false
     this.late = false
     this.page = page
@@ -288,6 +301,7 @@ export class DocViewer {
 
   toggleMarkdown(file: PanelFile, cx: Context, onFocus: (focused: boolean) => void): void {
     this.mdSource = !this.mdSource
+    this.pendingSelection = null
     updatePanel({ mdSource: this.mdSource })
 
     if (this.mdSource) this.ensureEditor(file, onFocus)
@@ -299,6 +313,7 @@ export class DocViewer {
     if (!this.mdSource) return
 
     this.mdSource = false
+    this.pendingSelection = null
     updatePanel({ mdSource: false })
     cx.notify()
   }
@@ -306,6 +321,7 @@ export class DocViewer {
   private ensureSource(file: PanelFile, cx: Context): void {
     if (!this.mdSource) {
       this.mdSource = true
+      this.pendingSelection = null
       updatePanel({ mdSource: true })
     }
 
@@ -331,7 +347,8 @@ export class DocViewer {
 
     if (rawText === null || state === null) return
 
-    const place = commentPlaceInText(comment, rawText, markdown)
+    this.places.sync(rawText, markdown)
+    const place = this.places.placeOf(comment)
 
     if (place?.kind !== "text-lines") return
 
@@ -339,6 +356,7 @@ export class DocViewer {
 
     if (offsets === null) return
 
+    this.pendingSelection = null
     this.selectEditorRange(offsets, !switchedToSource)
 
     if (switchedToSource) {
@@ -363,9 +381,12 @@ export class DocViewer {
     const end = Math.max(raw.start, raw.end)
 
     if (start === end) {
-      this.lastEditorRange = null
+      const hadPending = this.pendingSelection !== null
 
-      return false
+      this.lastEditorRange = null
+      this.pendingSelection = null
+
+      return hadPending
     }
 
     if (this.lastEditorRange !== null && this.lastEditorRange.start === start && this.lastEditorRange.end === end) {
@@ -375,15 +396,26 @@ export class DocViewer {
     const shown = state.value()
     const lines = textLineRangeForOffsets(shown, { start, end })
 
-    if (lines === null) return false
+    if (lines === null) {
+      const hadPending = this.pendingSelection !== null
+
+      this.lastEditorRange = { start, end }
+      this.pendingSelection = null
+
+      return hadPending
+    }
 
     const comment = commentOnTextLines(fileName(file.path), lines, rawText)
 
     if (comment === null) return false
 
     this.lastEditorRange = { start, end }
-    this.reviews.show(docReviewKey(file))
-    this.reviews.write(comment, shown.slice(start, end))
+    this.pendingSelection = {
+      fileKey: docReviewKey(file),
+      comment,
+      label: commentLocationLabel(comment, { kind: "text-lines", start: lines.start, end: lines.end }, true),
+      copyText: shown.slice(start, end),
+    }
 
     return true
   }
@@ -399,18 +431,36 @@ export class DocViewer {
     })
   }
 
+  private openPendingComment(file: PanelFile, pending: PendingSelection, cx: Context): void {
+    if (this.reviews === null || pending.fileKey !== docReviewKey(file) || this.reviews.review.writing !== null) return
+
+    this.pendingSelection = null
+    this.editorPressed = false
+    this.reviews.show(pending.fileKey)
+    this.reviews.write(pending.comment, pending.copyText)
+    cx.notify()
+    this.focusCommentInput(cx)
+  }
+
+  private scheduleEditorSelection(file: PanelFile, rawText: string, state: EditorState, cx: Context): void {
+    cx.spawn(async (task) => {
+      await task.sleep(0)
+
+      if (this.captureEditorSelection(file, rawText, state)) task.notify()
+    })
+  }
+
   private onEditorMouseUp(file: PanelFile, rawText: string, state: EditorState, cx: Context): void {
     if (!this.editorPressed && !this.editorFocused) return
 
     this.editorPressed = false
-    cx.spawn(async (task) => {
-      await task.sleep(0)
+    this.scheduleEditorSelection(file, rawText, state, cx)
+  }
 
-      if (!this.captureEditorSelection(file, rawText, state)) return
+  private onEditorKeyUp(file: PanelFile, rawText: string, state: EditorState, cx: Context): void {
+    if (!this.editorFocused) return
 
-      task.notify()
-      this.focusCommentInput(task)
-    })
+    this.scheduleEditorSelection(file, rawText, state, cx)
   }
 
   toggleWrap(cx: Context): void {
@@ -431,35 +481,39 @@ export class DocViewer {
     selection: TextViewSelection | null,
     cx: Context,
   ): void {
-    if (!this.reviews || selection === null || !selection.range || selection.text.trim() === "") return
+    if (!this.reviews) return
 
-    const { range } = selection
-    const current = this.reviews.review.writing
+    if (selection === null || !selection.range || selection.text.trim() === "") {
+      if (this.pendingSelection !== null) {
+        this.pendingSelection = null
+        cx.notify()
+      }
 
-    if (
-      current !== null &&
-      current.id === 0 &&
-      current.anchor.kind === "passage" &&
-      current.anchor.offset === range.start &&
-      current.anchor.marked === markdown.slice(range.start, range.end)
-    ) {
       return
     }
 
+    const { range } = selection
     const comment = commentOnPassage(fileName(file.path), selection.text, range, markdown)
 
     if (comment === null) return
 
-    this.reviews.show(docReviewKey(file))
-    this.reviews.write(comment, selection.text)
+    this.pendingSelection = {
+      fileKey: docReviewKey(file),
+      comment,
+      label: commentLocationLabel(comment, { kind: "passage", start: range.start, end: range.end }, true),
+      copyText: selection.text,
+    }
     cx.notify()
-    this.focusCommentInput(cx)
   }
 
-  private markdownHighlights(t: Theme, markdown: string): MarkdownHighlight[] {
+  private markdownHighlights(t: Theme, rawText: string, markdown: string): MarkdownHighlight[] {
     if (!this.reviews) return []
 
     const { comments, writing } = this.reviews.review
+
+    if (comments.length === 0 && writing === null) return []
+
+    this.places.sync(rawText, markdown)
     const base = (t.accent ?? t.ansi4).slice(1, 7)
     const savedColor = `#${base}24` as const
     const activeColor = `#${base}48` as const
@@ -467,17 +521,17 @@ export class DocViewer {
     const highlights: MarkdownHighlight[] = []
 
     for (const comment of comments) {
-      if (writingId === comment.id) continue
+      if (writingId === comment.id || comment.anchor.kind !== "passage") continue
 
-      const place = commentPlaceInDocument(comment, markdown)
+      const place = this.places.placeOf(comment)
 
-      if (place !== null) highlights.push({ start: place.start, end: place.end, color: savedColor })
+      if (place?.kind === "passage") highlights.push({ start: place.start, end: place.end, color: savedColor })
     }
 
-    if (writing !== null) {
-      const place = commentPlaceInDocument(writing, markdown)
+    if (writing !== null && writing.anchor.kind === "passage") {
+      const place = this.places.placeOf(writing)
 
-      if (place !== null) highlights.push({ start: place.start, end: place.end, color: activeColor })
+      if (place?.kind === "passage") highlights.push({ start: place.start, end: place.end, color: activeColor })
     }
 
     return highlights
@@ -496,16 +550,25 @@ export class DocViewer {
     const reviewKey = docReviewKey(file)
 
     reviews.show(reviewKey)
-    const envId = environmentFor(context.state, context.groups, context.currentGroup, file.on)
-    const owner = documentOwner(context.groups, context.currentGroup, file, envId)
+    const { comments, writing } = reviews.review
+
+    if (comments.length === 0 && writing === null) return null
+
+    this.places.sync(rawText, markdown)
+    const hasSaved = comments.length > 0
+    const envId = hasSaved ? environmentFor(context.state, context.groups, context.currentGroup, file.on) : null
+    const owner = hasSaved ? documentOwner(context.groups, context.currentGroup, file, envId) : null
     const ownerGroup = owner?.group ?? context.currentGroup
     const ownerProjectId = owner?.member?.project.project.projectId ?? null
-    const sessions = ownerGroup?.sessions ?? []
+    const sessions = hasSaved ? (ownerGroup?.sessions ?? []) : []
 
-    const ownerIssues =
-      ownerProjectId === null ? context.issues : context.issues.filter((issue) => issue.projectId === ownerProjectId)
+    const ownerIssues = !hasSaved
+      ? []
+      : ownerProjectId === null
+        ? context.issues
+        : context.issues.filter((issue) => issue.projectId === ownerProjectId)
 
-    const fallbackAgent = ownerGroup ? documentAgent(ownerGroup, ownerIssues, file, envId) : null
+    const fallbackAgent = hasSaved && ownerGroup ? documentAgent(ownerGroup, ownerIssues, file, envId) : null
 
     const sendTo = (agent: VibestSession, cx: Context): void => {
       if (reviews.sending || reviews.review.writing !== null || this.cx === null) return
@@ -541,11 +604,13 @@ export class DocViewer {
       sessions,
       fallbackAgent,
       openSessionKey: context.openSessionKey,
-      placeOf: (comment: Comment) => commentPlaceInText(comment, rawText, markdown),
+      placeOf: (comment: Comment) => this.places.placeOf(comment),
       showEditorInBar: true,
       onOpen: (comment, cx) => this.revealComment(file, comment, cx),
       onEdit: (id, cx) => {
         const found = reviews.review.comments.find((comment) => comment.id === id)
+
+        this.pendingSelection = null
 
         if (found) this.ensureModeFor(file, found, cx)
 
@@ -582,11 +647,11 @@ export class DocViewer {
         .child(image(loaded.imagePath).max_w_full().max_h_full())
     }
 
-    if (loaded.markdown !== null && !this.mdSource) {
+    if (loaded.markdown !== null && loaded.rawText !== null && !this.mdSource) {
       const md = loaded.markdown
 
       return markdownView(`${idPrefix}-${key}`, md, t.foreground, terminalFontSize(), 16, {
-        highlights: this.markdownHighlights(t, md),
+        highlights: this.markdownHighlights(t, loaded.rawText, md),
         onSelectionChange: options?.comments
           ? (selection, cx) => this.onMarkdownSelection(file, md, selection, cx)
           : undefined,
@@ -611,6 +676,11 @@ export class DocViewer {
             this.onEditorMouseUp(file, loaded.rawText, editor, released)
           }
         })
+        .on_key_up((_e, released) => {
+          if (options?.comments && loaded.rawText !== null) {
+            this.onEditorKeyUp(file, loaded.rawText, editor, released)
+          }
+        })
         .child(
           Editor.new(editor)
             .font_family(terminalFont() || "JetBrains Mono")
@@ -631,21 +701,38 @@ export class DocViewer {
         ? this.commentsUi(file, loaded.rawText, loaded.markdown, options.comments)
         : null
 
-    if (comments === null || !hasComments(comments)) return main
+    const reviewKey = file === null ? null : docReviewKey(file)
+    const pending = this.pendingSelection
+
+    const prompt: SelectionPrompt | null =
+      file !== null &&
+      loaded.rawText !== null &&
+      options?.comments &&
+      pending !== null &&
+      pending.fileKey === reviewKey &&
+      comments?.writing == null
+        ? { label: pending.label, open: (cx) => this.openPendingComment(file, pending, cx) }
+        : null
+
+    const showComments = comments !== null && hasComments(comments)
+
+    if (!showComments && prompt === null) return main
 
     return v_flex()
       .size_full()
       .min_h(0)
       .child(div().flex_1().min_h(0).size_full().child(main))
       .child(
-        div()
+        v_flex()
           .flex_none()
           .w_full()
           .px(PANEL_INSET)
           .py(INLINE_GAP_TIGHT)
+          .gap(INLINE_GAP_TIGHT)
           .border_t(1)
           .border_color(t.border)
-          .child(commentsView(t, comments)),
+          .when(prompt !== null, (el) => el.child(selectionPromptView(t, prompt!)))
+          .when(showComments, (el) => el.child(commentsView(t, comments!))),
       )
   }
 

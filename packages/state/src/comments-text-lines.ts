@@ -63,12 +63,15 @@ const contextMatches = (
   marked: readonly string[],
   above: readonly string[],
   below: readonly string[],
+  valid: (at: number) => boolean,
 ): ContextMatch[] => {
   if (marked.length === 0 || marked.length > lines.length) return []
 
   const found: ContextMatch[] = []
 
   for (let at = 0; at <= lines.length - marked.length; at++) {
+    if (!valid(at)) continue
+
     let matches = true
 
     for (let i = 0; i < marked.length; i++) {
@@ -90,7 +93,12 @@ const contextMatches = (
   return found
 }
 
-const captureContext = (lines: readonly string[], from: number, to: number): CapturedContext => {
+export const captureLineContext = (
+  lines: readonly string[],
+  from: number,
+  to: number,
+  valid: (at: number) => boolean = () => true,
+): CapturedContext => {
   const marked = lines.slice(from, to)
   const limit = Math.min(lines.length, MAX_AROUND)
   let around = Math.min(AROUND, limit)
@@ -99,7 +107,7 @@ const captureContext = (lines: readonly string[], from: number, to: number): Cap
     const above = lines.slice(Math.max(0, from - around), from)
     const below = lines.slice(to, Math.min(lines.length, to + around))
 
-    const scores = contextMatches(lines, marked, above, below)
+    const scores = contextMatches(lines, marked, above, below, valid)
       .map(({ near }) => near)
       .sort((a, b) => b - a)
 
@@ -111,6 +119,38 @@ const captureContext = (lines: readonly string[], from: number, to: number): Cap
 
     around = Math.min(around * 2, limit)
   }
+}
+
+export const uniqueLineMatch = (
+  lines: readonly string[],
+  marked: readonly string[],
+  above: readonly string[],
+  below: readonly string[],
+  others: number,
+  fallback: number | null,
+  valid: (at: number) => boolean = () => true,
+): number | null => {
+  const alone = above.length === 0 && below.length === 0
+  const maxContext = above.length + below.length
+  const saturated = !alone && others === maxContext && (above.length >= MAX_AROUND || below.length >= MAX_AROUND)
+  const matches = contextMatches(lines, marked, above, below, valid)
+
+  if (saturated) {
+    if (fallback === null) return null
+
+    const kept = matches.find(({ near, at }) => near === maxContext && at === fallback)
+
+    return kept === undefined ? null : kept.at
+  }
+
+  const found = matches.filter(({ near }) => alone || near > others)
+
+  if (found.length === 0) return null
+
+  const most = Math.max(...found.map(({ near }) => near))
+  const best = found.filter(({ near }) => near === most)
+
+  return best.length === 1 ? best[0]!.at : null
 }
 
 export const formatTextLineRange = ({ start, end }: TextLineRange): string =>
@@ -128,7 +168,7 @@ export const textLinesAnchorOn = (file: string, range: TextLineRange, text: stri
 
   const from = start - 1
   const marked = lines.slice(from, end).join("\n")
-  const { above, below, others } = captureContext(lines, from, end)
+  const { above, below, others } = captureLineContext(lines, from, end)
 
   return {
     kind: "text-lines",
@@ -145,29 +185,17 @@ export const textLinesAnchorOn = (file: string, range: TextLineRange, text: stri
 export const textLinesPlaceIn = (anchor: TextLinesAnchor, text: string): TextLinesPlace | null => {
   const lines = splitTextLines(text)
   const marked = anchor.marked.split("\n")
-  const alone = anchor.above.length === 0 && anchor.below.length === 0
-  const maxContext = anchor.above.length + anchor.below.length
 
-  const saturated =
-    !alone && anchor.others === maxContext && (anchor.above.length >= MAX_AROUND || anchor.below.length >= MAX_AROUND)
+  const at = uniqueLineMatch(
+    lines,
+    marked,
+    anchor.above,
+    anchor.below,
+    anchor.others,
+    anchor.start > 0 ? anchor.start - 1 : null,
+  )
 
-  const matches = contextMatches(lines, marked, anchor.above, anchor.below)
-
-  if (saturated) {
-    const want = anchor.start - 1
-    const kept = matches.find(({ near, at }) => near === maxContext && at === want)
-
-    return kept === undefined ? null : { kind: "text-lines", start: kept.at + 1, end: kept.at + marked.length }
-  }
-
-  const found = matches.filter(({ near }) => alone || near > anchor.others)
-
-  if (found.length === 0) return null
-
-  const most = Math.max(...found.map(({ near }) => near))
-  const best = found.filter(({ near }) => near === most)
-
-  return best.length === 1 ? { kind: "text-lines", start: best[0]!.at + 1, end: best[0]!.at + marked.length } : null
+  return at === null ? null : { kind: "text-lines", start: at + 1, end: at + marked.length }
 }
 
 const lineNumberAtOffset = (text: string, offset: number): number => {

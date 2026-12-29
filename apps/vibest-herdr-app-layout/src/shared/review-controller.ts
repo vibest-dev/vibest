@@ -257,7 +257,8 @@ export class ReviewController {
     } = options
 
     const { comments, writing } = this.review
-    const agent = this.resolveAgent(sessions, fallbackAgent)
+    const hasSaved = comments.length > 0
+    const agent = hasSaved ? this.resolveAgent(sessions, fallbackAgent) : null
     const chosenKey = agent === null ? null : sessionKey(agent.session)
 
     return {
@@ -269,7 +270,7 @@ export class ReviewController {
       unfolded: this.unfolded,
       agentsOpen: this.agentsOpen,
       agent: agent === null ? null : commentAgentName(sessions, state, agent),
-      agentOptions: commentAgentOptions(sessions, state, chosenKey, openSessionKey, now),
+      agentOptions: hasSaved ? commentAgentOptions(sessions, state, chosenKey, openSessionKey, now) : [],
       sending: this.sending,
       unfold: (cx) => {
         this.unfolded = !this.unfolded

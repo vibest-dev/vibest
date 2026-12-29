@@ -121,11 +121,12 @@ describe("focusOf", () => {
 
     expect(projectStatus(waiting, 0)).toBe("blocked")
     expect(overview(waiting, []).needsYou.map((item) => item.title)).toEqual(["Root is waiting for you"])
+    expect(projectStatus(asked, 0)).toBe("done")
     expect(projectStatus(asked, 1)).toBe("blocked")
     const [request] = overview(asked, [open]).needsYou
 
     expect(request!.title).toBe("Pick one")
-    expect(projectStatus(working, 0)).toBe("done")
+    expect(projectStatus(working, 0)).toBe("working")
     expect(overview(working, []).headline).toBe("Nothing needs you. 1 working")
 
     for (const sessions of [waiting, asked, working, [root("error")], [sub("working")], [root("idle")]]) {
