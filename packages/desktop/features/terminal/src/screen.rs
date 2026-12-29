@@ -49,11 +49,12 @@ impl Layout {
         let cols = room(size.0, padding.0, cell_w).max(2.0);
         let rows = room(size.1, padding.1, cell_h);
         let snap = |points: f32| (points * metrics.scale).round() / metrics.scale;
+        // Half of what the rows leave goes above them.
+        let left_over = (size.1 - 2.0 * padding.1 - cell_h * rows).max(0.0);
         Self {
             size,
             metrics,
-            // Rows rarely fill the height exactly. What is left goes below, so that panes side by side begin alike.
-            origin: (snap(padding.0), snap(padding.1)),
+            origin: (snap(padding.0), snap(padding.1 + (left_over / 2.0).floor())),
             fit: Fit {
                 cols: cols as u16,
                 rows: rows as u16,
