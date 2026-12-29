@@ -14,7 +14,7 @@ import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import { untilTurned } from "../../shared/page-turn.ts"
 import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, MENU_PAD, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
 import { LIST_MIN_W } from "./list-room.ts"
 import type { ChangeRow, DiffPage, FileRow, GroupRow } from "./rows.ts"
@@ -64,8 +64,11 @@ export interface ChangesUi {
   readonly refresh: (cx: Context) => void
 }
 
-const statusColor = (t: Theme, status: ChangedFile["status"]): Color =>
-  ({ A: t.done, D: t.ansi1, U: t.ansi1, M: t.muted })[status]
+const statusColor = (t: Theme, status: ChangedFile["status"]): Color => {
+  const red = destructiveColor(t)
+
+  return { A: t.done, D: red, U: red, M: t.muted }[status]
+}
 
 const branchLabel = (t: Theme, option: BranchOption): Element =>
   v_flex()
@@ -317,7 +320,7 @@ const commitRefused = (t: Theme, why: string): Element =>
     .overflow_y_scroll()
     .px(CONTROL_INSET_X)
     .text_size(META)
-    .text_color(t.ansi1)
+    .text_color(destructiveColor(t))
     .whitespace_normal()
     .child(`Commit failed: ${why}`)
 

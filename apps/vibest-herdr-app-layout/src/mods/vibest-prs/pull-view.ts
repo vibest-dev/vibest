@@ -1,12 +1,12 @@
 import type { Diff } from "@vibest/state/changes"
-import { PULL_LABELS, pullColor, type PullState } from "@vibest/state/github-pull"
+import { PULL_LABELS, type PullState } from "@vibest/state/github-pull"
 import { countsDropped, type PullDetail, shownOf } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { backButton, listToggleButton, type PageEdge } from "../../shared/beside.ts"
-import { actionPill, iconPlace } from "../../shared/card.ts"
+import { actionPill, iconPlace, tintedBadge } from "../../shared/card.ts"
 import { fileLine } from "../../shared/changed-file.ts"
 import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
@@ -14,9 +14,10 @@ import { button, readable, tabItem } from "../../shared/controls.ts"
 import { type DiffLines, diffView } from "../../shared/diff-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
+  cardTab,
   CONTROL_INSET_X,
   HEADING_HEIGHT,
   INLINE_GAP,
@@ -25,10 +26,6 @@ import {
   RADIUS,
   SECTION_GAP,
   TOOLBAR_HEIGHT,
-  cardTab,
-  MENU_ITEM_RADIUS,
-  TAG_HEIGHT,
-  TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import { lineCounts, pullIcon } from "./view.ts"
 
@@ -237,10 +234,13 @@ const listRow = (t: Theme, id: string) =>
 
 const empty = (t: Theme, text: string): Element => readable("pull-empty", text).px(CONTROL_INSET_X).text_color(t.muted)
 
-const CHECK_MARKS = {
-  pass: { name: "check", tone: "done" },
-  fail: { name: "x", tone: "ansi1" },
-  pending: { name: "minus", tone: "blocked" },
+const checkTone = (t: Theme, state: "pass" | "fail" | "pending") =>
+  ({ pass: t.done, fail: destructiveColor(t), pending: t.blocked })[state]
+
+const CHECK_ICONS = {
+  pass: "check",
+  fail: "x",
+  pending: "minus",
 } as const
 
 const sectionNote = (section: PullSection, detail: PullDetail): string => {
@@ -289,10 +289,10 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
             listRow(t, "pull-check-" + i)
               .child(
                 iconPlace(
-                  svg(icon(CHECK_MARKS[check.state].name))
+                  svg(icon(CHECK_ICONS[check.state]))
                     .size(INLINE_ICON)
                     .flex_none()
-                    .text_color(t[CHECK_MARKS[check.state].tone]),
+                    .text_color(checkTone(t, check.state)),
                 ),
               )
               .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(check.name)),
@@ -358,14 +358,20 @@ const stepLine = (t: Theme, ui: PullUi): Element =>
     )
     .when(ui.refused !== null, (el) =>
       el.child(
-        div().id("pull-refused").w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.refused!),
+        div()
+          .id("pull-refused")
+          .w_full()
+          .whitespace_normal()
+          .text_size(META)
+          .text_color(destructiveColor(t))
+          .child(ui.refused!),
       ),
     )
 
 export const pullView = (t: Theme, ui: PullUi): Element => {
   const { detail } = ui
   const state = detail?.state ?? ui.state
-  const color = pullColor(t, state)
+  const color = pullToneColor(t, state)
 
   const header = h_flex()
     .flex_none()
@@ -376,21 +382,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .when(ui.edge?.kind === "back", (el) =>
       el.child(backButton(t, "pull-back", (cx) => ui.edge?.kind === "back" && ui.edge.onBack(cx))),
     )
-    .child(
-      h_flex()
-        .flex_none()
-        .h(TAG_HEIGHT)
-        .px(TAG_INSET_X)
-        .gap(INLINE_GAP_TIGHT)
-        .items_center()
-        .rounded(MENU_ITEM_RADIUS)
-        .bg(`${color}26`)
-        .text_size(META)
-        .font_medium()
-        .text_color(color)
-        .child(pullIcon(t, state))
-        .child(readable("pull-state", PULL_LABELS[state])),
-    )
+    .child(tintedBadge(t, color, readable("pull-state", PULL_LABELS[state]), pullIcon(t, state)))
     .child(readable("pull-number", `#${ui.number}`).text_size(META).text_color(t.muted))
     .child(div().flex_1())
     .when(!!detail, (el) =>

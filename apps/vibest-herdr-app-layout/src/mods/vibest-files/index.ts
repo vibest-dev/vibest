@@ -44,7 +44,7 @@ import { panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
-import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS, INLINE_GAP } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
@@ -63,7 +63,7 @@ const dirOf = (relPath: string): string => {
 }
 
 const markColor = (t: Theme, mark: string): Color =>
-  mark === "A" ? t.done : mark === "D" || mark === "U" ? t.ansi1 : t.muted
+  mark === "A" ? t.done : mark === "D" || mark === "U" ? destructiveColor(t) : t.muted
 
 const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
   iconButton(t, id, name, label, click, { on }).tooltip(label)

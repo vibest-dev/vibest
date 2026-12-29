@@ -17,7 +17,7 @@ import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelChanges, showPanelTab } from "../../shared/panel-tabs.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
@@ -104,8 +104,8 @@ const lineCounts = (t: Theme, add: number, del: number): Element =>
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
     .text_size(META)
-    .when(add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${add}`)))
-    .when(del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${del}`)))
+    .when(add > 0, (el) => el.child(div().text_color(t.done).child(`+${add}`)))
+    .when(del > 0, (el) => el.child(div().text_color(destructiveColor(t)).child(`−${del}`)))
 
 const contextSection = (
   t: Theme,

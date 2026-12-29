@@ -2,12 +2,14 @@ import { h_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import { META } from "./text-size.ts"
-import type { Theme } from "./theme-colors.ts"
+import { destructiveColor, type Theme } from "./theme-colors.ts"
 
 export const lineCounts = (t: Theme, el: Element, add: number, del: number): Element =>
   el
     .when(add > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.done).child(`+${add}`)))
-    .when(del > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi1).child(`−${del}`)))
+    .when(del > 0, (row) =>
+      row.child(div().flex_none().text_size(META).text_color(destructiveColor(t)).child(`−${del}`)),
+    )
 
 export const fileLine = (
   t: Theme,

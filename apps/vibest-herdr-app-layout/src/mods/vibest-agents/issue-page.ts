@@ -1,4 +1,4 @@
-import { PULL_LABELS, pullColor } from "@vibest/state/github-pull"
+import { PULL_LABELS } from "@vibest/state/github-pull"
 import { type EndedAgent, type IssueFile, type IssueParts, type IssuePull, pullStateOf } from "@vibest/state/issues"
 import { fullDate } from "@vibest/state/library"
 import { ISSUES_NOT_LOADED } from "@vibest/state/panel-data"
@@ -9,7 +9,6 @@ import {
   relativeTime,
   sessionKey,
   shownStatus,
-  STATUS_TONE,
   statusLabel,
   type VibestSession,
 } from "@vibest/state/vibest-model"
@@ -26,7 +25,7 @@ import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { agentStatusColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CONTROL_INSET_X,
   HEADING_HEIGHT,
@@ -140,7 +139,7 @@ const liveAgentRow = (t: Theme, s: VibestSession, now: number): Element => {
   const word = div()
     .flex_none()
     .text_size(META)
-    .text_color(status === "idle" ? t.muted : t[STATUS_TONE[status]])
+    .text_color(status === "idle" ? t.muted : agentStatusColor(t, status))
     .child(label)
 
   return lineRow(
@@ -192,7 +191,7 @@ const fileRow = (t: Theme, file: IssueFile, openArtifact: (rel: string) => void)
 const pullRow = (t: Theme, pull: IssuePull, pullMachine: string | null | undefined): Element => {
   const state = pullStateOf(pull)
   const iconName = state ? PULL_ICONS[state] : "pull-request"
-  const color = state ? pullColor(t, state) : t.muted
+  const color = state ? pullToneColor(t, state) : t.muted
   const title = pull.known ? `${pull.known.title} #${pull.number}` : `Pull request #${pull.number}`
   const word = state ? div().flex_none().text_size(META).text_color(color).child(PULL_LABELS[state]) : null
 

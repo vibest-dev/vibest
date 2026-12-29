@@ -21,7 +21,7 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { appTile } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
 import { BODY, BODY_LINE, META, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CONTROL_INSET_X,
   HEADING_HEIGHT,
@@ -206,7 +206,7 @@ const quietRow = (t: Theme, id: string, words: string, danger = false): Element 
     .whitespace_normal()
     .text_size(BODY)
     .line_height(BODY_LINE)
-    .text_color(danger ? t.ansi1 : t.muted)
+    .text_color(danger ? destructiveColor(t) : t.muted)
     .child(words)
 
 const dividerRow = (t: Theme, id: string): Element =>
@@ -304,14 +304,16 @@ const folderNoteRow = (t: Theme, ui: AddProjectViewUi, key: string, depth: numbe
     const lead = "Vibest may not read this folder."
 
     if (!ui.isLocalMac) {
-      return box.whitespace_normal().text_size(META).font_medium().text_color(t.ansi1).child(lead)
+      return box.whitespace_normal().text_size(META).font_medium().text_color(destructiveColor(t)).child(lead)
     }
 
     return box.child(
       v_flex()
         .w_full()
         .gap(2)
-        .child(div().w_full().whitespace_normal().text_size(META).font_medium().text_color(t.ansi1).child(lead))
+        .child(
+          div().w_full().whitespace_normal().text_size(META).font_medium().text_color(destructiveColor(t)).child(lead),
+        )
         .child(
           div()
             .w_full()
@@ -323,7 +325,7 @@ const folderNoteRow = (t: Theme, ui: AddProjectViewUi, key: string, depth: numbe
     )
   }
 
-  return box.whitespace_normal().text_size(META).text_color(t.ansi1).child(note.message)
+  return box.whitespace_normal().text_size(META).text_color(destructiveColor(t)).child(note.message)
 }
 
 export const buildBody = (t: Theme, ui: AddProjectViewUi): BuiltBody => {
@@ -462,7 +464,7 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
           div().w_full().truncate().text_size(META).text_color(t.foreground).child(displayPath(action!.path, ui.home)),
         ),
       )
-      .child(div().w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.cloneError))
+      .child(div().w_full().whitespace_normal().text_size(META).text_color(destructiveColor(t)).child(ui.cloneError))
   }
 
   if (action === null) {
@@ -478,13 +480,13 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
           .min_w(0)
           .truncate()
           .text_size(META)
-          .text_color(ui.say !== null ? t.ansi1 : t.muted)
+          .text_color(ui.say !== null ? destructiveColor(t) : t.muted)
           .child(ui.say ?? ""),
       )
   }
 
   const note = ui.say ?? action.note
-  const tone = action.refused || ui.say !== null ? t.ansi1 : t.muted
+  const tone = action.refused || ui.say !== null ? destructiveColor(t) : t.muted
 
   return h_flex()
     .flex_none()

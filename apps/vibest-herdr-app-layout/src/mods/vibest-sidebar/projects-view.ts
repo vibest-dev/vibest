@@ -3,7 +3,7 @@ import { projectCard } from "@vibest/state/project-card"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
 import type { MemberRow, ProjectRow, SessionRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
-import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
+import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, Input, type InputState, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { home } from "herdr"
@@ -41,7 +41,7 @@ import {
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
+import { agentStatusColor, hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
@@ -322,7 +322,7 @@ export class ProjectsView {
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
     const when = active === "now" ? "Active now" : `Active ${active} ago`
-    const tone = t[STATUS_TONE[projectStatus(g.sessions, 0)]]
+    const tone = agentStatusColor(t, projectStatus(g.sessions, 0))
 
     return this.surface(CARD_WIDTH)
       .child(

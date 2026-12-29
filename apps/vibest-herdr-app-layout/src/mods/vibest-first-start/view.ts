@@ -16,7 +16,7 @@ import { appTile } from "../../shared/mark-tile.ts"
 import { menuHint, menuLabel } from "../../shared/menu.ts"
 import { noAgentLinks, noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { BODY, META, META_LINE, monoFont, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import { thisComputer } from "../../shared/this-computer.ts"
 import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
 import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
@@ -89,7 +89,7 @@ const lineCard = (t: Theme, line: string): Element =>
     .text_color(t.foreground)
     .child(line)
 
-const failure = (t: Theme, text: string): Element => div().text_size(BODY).text_color(t.blocked).child(text)
+const failure = (t: Theme, text: string): Element => div().text_size(BODY).text_color(destructiveColor(t)).child(text)
 
 const harnessRow = (
   t: Theme,

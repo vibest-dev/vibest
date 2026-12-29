@@ -16,7 +16,7 @@ import { noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
 import { showTabs, type StartPlace } from "../../shared/session-ui.ts"
 import { BODY } from "../../shared/text-size.ts"
-import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CLEAR, CONTROL_INSET_X, RADIUS, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { CACHE } from "../../shared/view-state-slots.ts"
@@ -425,7 +425,7 @@ export default class VibestNewMenu extends View {
                 .px(CONTROL_INSET_X)
                 .py(INLINE_GAP_TIGHT)
                 .text_size(BODY)
-                .text_color(this.error ? t.blocked : t.muted)
+                .text_color(this.error ? destructiveColor(t) : t.muted)
                 .child(statusLine),
             ),
           ),
@@ -562,7 +562,7 @@ export default class VibestNewMenu extends View {
                 .px(CONTROL_INSET_X)
                 .py(INLINE_GAP_TIGHT)
                 .text_size(BODY)
-                .text_color(listed.failed ? t.blocked : t.muted)
+                .text_color(listed.failed ? destructiveColor(t) : t.muted)
                 .child(statusLine),
             ),
           ),

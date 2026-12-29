@@ -9,7 +9,6 @@ import {
   sessionKey,
   shownStatus,
   statusLabel,
-  STATUS_TONE,
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
@@ -26,28 +25,27 @@ import { CARD_BORDER } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { isLight, type Theme } from "../../shared/theme-colors.ts"
+import { agentStatusColor, isLight, type Theme, tintBg } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
   CARD_STACK_GAP,
+  HEADING_HEIGHT,
   hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
   PANEL_INSET,
   RADIUS,
-  RADIUS_SMALL,
   TAG_HEIGHT,
   TAG_INSET_X,
-  HEADING_HEIGHT,
-  MENU_ITEM_RADIUS,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
-  readable("status", statusLabel(status)).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
+  readable("status", statusLabel(status)).flex_none().text_size(META).text_color(agentStatusColor(t, status))
 
 const AGENT_TILE = 18
 const TAG_ICON = 12
@@ -71,9 +69,10 @@ const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .rounded(MENU_ITEM_RADIUS)
-    .bg(t.hover)
+    .bg(tintBg(t, t.muted))
     .text_size(META)
     .font_medium()
+    .text_color(t.muted)
     .cursor_pointer()
     .hover((el) => el.bg(hoverFill(t)))
     .on_click((_e, cx) => {
@@ -178,16 +177,19 @@ const agentCard = (
           .when(line.branch, (row) => row.child(cardAttribute(t, branch).id(`${id}-branch`).tooltip(branch)))
           .when(!s.local, (row) =>
             row.child(
-              div()
+              h_flex()
                 .flex_initial()
                 .min_w(0)
-                .truncate()
+                .h(TAG_HEIGHT)
+                .items_center()
                 .when(line.branch, (el) => el.flex_none())
                 .px(TAG_INSET_X)
                 .rounded(MENU_ITEM_RADIUS)
-                .bg(t.hover)
+                .bg(tintBg(t, t.muted))
                 .text_size(META)
-                .child(machine),
+                .font_medium()
+                .text_color(t.muted)
+                .child(div().min_w(0).truncate().child(machine)),
             ),
           ),
       ),
@@ -236,15 +238,18 @@ const earlierCard = (
           .gap(INLINE_GAP)
           .items_center()
           .child(
-            div()
+            h_flex()
               .flex_initial()
               .min_w(0)
-              .truncate()
+              .h(TAG_HEIGHT)
+              .items_center()
               .px(TAG_INSET_X)
-              .rounded(RADIUS_SMALL)
-              .bg(t.hover)
+              .rounded(MENU_ITEM_RADIUS)
+              .bg(tintBg(t, t.muted))
               .text_size(META)
-              .child(machine),
+              .font_medium()
+              .text_color(t.muted)
+              .child(div().min_w(0).truncate().child(machine)),
           ),
       ),
     )

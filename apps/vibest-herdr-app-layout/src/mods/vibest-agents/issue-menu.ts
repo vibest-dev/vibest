@@ -1,3 +1,4 @@
+import { issueTone } from "@vibest/state/panel-data"
 import { ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import { issueTask } from "@vibest/state/start"
@@ -12,7 +13,7 @@ import { menuBox, menuItem } from "../../shared/menu.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
+import { hoverOnGround, type Theme, tintBg } from "../../shared/theme-colors.ts"
 import {
   HEADING_HEIGHT,
   INLINE_GAP_TIGHT,
@@ -122,11 +123,11 @@ export const statusFilter = (t: Theme, state: IssueState) =>
     "filter-status",
     state,
     trigger(t, "issues-filter", "Filter by status")
-      .when(state.statuses.size > 0, (el) => el.bg(t.border))
+      .when(state.statuses.size > 0, (el) => el.bg(t.selected))
       .child(
         svg(icon("filter"))
           .size(CHROME_ICON)
-          .text_color(state.statuses.size ? t.accent : t.muted),
+          .text_color(state.statuses.size ? t.foreground : t.muted),
       ),
     () => statusMenu(t, state),
   ).anchor("top_right")
@@ -146,8 +147,10 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
     () => statusMenu(t, state, issue),
   )
 
-export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue) =>
-  clickPopover(
+export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue) => {
+  const tone = t[issueTone(issue.status)] ?? t.muted
+
+  return clickPopover(
     `page-${changeId(issue)}`,
     state,
     button("issue-page-status", controlName("Change status:", issueLabel(issue.status)))
@@ -156,15 +159,16 @@ export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue
       .gap(INLINE_GAP_TIGHT)
       .items_center()
       .rounded(MENU_ITEM_RADIUS)
-      .bg(t.hover)
+      .bg(tintBg(t, tone))
       .hover((el) => el.bg(hoverOnGround(t)))
       .cursor_pointer()
       .tooltip("Change status")
       .child(statusIcon(t, issue.status, INLINE_ICON))
-      .child(div().text_size(META).font_medium().text_color(t.foreground).child(issueLabel(issue.status)))
+      .child(div().text_size(META).font_medium().text_color(tone).child(issueLabel(issue.status)))
       .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.muted)),
     () => statusMenu(t, state, issue),
   )
+}
 
 export const startAgent = ({ projectId, environmentId }: IssueState, { issueId, number, title }: VibestIssue): void => {
   const { chosen } = panelProject()

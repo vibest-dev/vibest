@@ -24,7 +24,7 @@ import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart, openTop, showProjectHome } from "./session-ui.ts"
 import type { AskContext, AskIssue } from "./shared-asks.ts"
 import { BODY, META, TITLE } from "./text-size.ts"
-import type { Theme } from "./theme-colors.ts"
+import { destructiveColor, type Theme } from "./theme-colors.ts"
 import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "./tokens.ts"
 
 export interface AskDetailView {
@@ -158,7 +158,7 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): El
               .flex_1()
               .min_w(0)
               .text_size(BODY)
-              .text_color(t.ansi1)
+              .text_color(destructiveColor(t))
               .child(plain("attention-failed-" + key, "Couldn't load the form: " + shown.why)),
           )
           .child(actionPill(t, "attention-retry", "Try again", "Try again", false, false, (cx) => view.retry(cx)))
@@ -303,7 +303,7 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
               .flex_1()
               .min_w(0)
               .text_size(BODY)
-              .text_color(t.ansi1)
+              .text_color(destructiveColor(t))
               .child(plain("attention-failed-" + key, "Couldn't load the form: " + shown.why)),
           )
           .child(actionPill(t, "attention-retry", "Try again", "Try again", false, false, (cx) => view.retry(cx)))

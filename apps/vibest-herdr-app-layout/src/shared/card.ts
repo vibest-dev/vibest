@@ -4,16 +4,19 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { button } from "./controls.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
 import { BODY, BODY_LINE, META } from "./text-size.ts"
-import type { Theme } from "./theme-colors.ts"
+import { type Theme, tintBg } from "./theme-colors.ts"
 import {
   CARD_INSET_X,
   CONTROL_INSET_X,
+  HEADING_HEIGHT,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
   RADIUS,
   raisedSurface,
   ROW_HEIGHT,
-  HEADING_HEIGHT,
+  TAG_HEIGHT,
+  TAG_INSET_X,
 } from "./tokens.ts"
 
 type Box = ReturnType<typeof div>
@@ -61,6 +64,28 @@ export const sectionLabel = (text: string, color: Color): Box =>
     .items_center()
     .text_size(META)
     .child(div().font_medium().text_color(color).child(text))
+
+export const tintedBadge = (
+  t: Theme,
+  tone: Color,
+  label: string | Element,
+  lead: Element | null = null,
+  trail: Element | null = null,
+): Box =>
+  h_flex()
+    .flex_none()
+    .h(TAG_HEIGHT)
+    .px(TAG_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .rounded(MENU_ITEM_RADIUS)
+    .bg(tintBg(t, tone))
+    .text_size(META)
+    .font_medium()
+    .text_color(tone)
+    .when(lead !== null, (el) => el.child(lead!))
+    .child(label)
+    .when(trail !== null, (el) => el.child(trail!))
 
 export const actionPill = (
   t: Theme,
