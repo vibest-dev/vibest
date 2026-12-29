@@ -130,16 +130,13 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
         .map_or(default_w, |[w, _]| w)
         .clamp(120.0, SIZE_READ);
 
-    let base_max_h = (panel_h * 0.5).max(200.0);
-    let dock_max_lines = ((base_max_h * 0.22) / TEXT_SM.line_height).floor().clamp(1.0, 4.0) as usize;
-
     let evidence = evidence_of(app, &shown);
     let pulls = app[&ATTENTION].pulls(app);
     let can_split = upper_w >= SPLIT_MIN;
 
     let is_agent = matches!(&shown, Waiting::Agent { .. });
     let (title, tone, facts, words, words_cut, controls, answer, has_controls, resolvable) = match &shown {
-        Waiting::Item(ask) => build_item(app, cx, ask, is_page, expanded, words_w, dock_max_lines, &k, &p),
+        Waiting::Item(ask) => build_item(app, cx, ask, is_page, expanded, words_w, &k, &p),
         Waiting::Agent { session, .. } => build_agent(app, cx, &shown, session, is_page, &k, &p),
     };
 
@@ -173,26 +170,20 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
         0.0
     };
     let controls_measured = (!is_agent && !controls.is_empty()).then(|| cx.layout_size(&controls_key).map(|[_, h]| h));
-    let pinned_with_look_gaps =
-        (2 + usize::from(has_middle) + usize::from(!evidence.is_empty()) + usize::from(answer.is_some()))
-            .saturating_sub(1) as f32
-            * SPACING_2;
-    let room_with_look =
-        (max_pane_h - (2.0 * SPACING_2 + pinned_with_look_gaps + head_h + facts_h + look_h + answer_h)).max(0.0);
-    let scroll_gaps = (2 + usize::from(answer.is_some())) as f32 * SPACING_2;
-    let room_without_look = (max_pane_h - (2.0 * SPACING_2 + scroll_gaps + head_h + facts_h + answer_h)).max(0.0);
+    let pinned_count = 2 + usize::from(has_middle) + usize::from(!evidence.is_empty()) + usize::from(answer.is_some());
+    let pinned_gaps = pinned_count.saturating_sub(1) as f32 * SPACING_2;
+    let room_pinned = (max_pane_h - (2.0 * SPACING_2 + pinned_gaps + head_h + facts_h + look_h + answer_h)).max(0.0);
     let min_middle = 4.0 * TEXT_SM.line_height;
     let controls_need_more =
         |room: f32| controls_measured.is_some_and(|measured| measured.is_none_or(|h| h + more_h + words_min > room));
-    // Once room is short (low window, long title, or many evidence chips), scroll the chips with the words and
-    // controls so the middle never collapses and the reply bar stays in view.
-    let scroll_look = !evidence.is_empty()
-        && if has_middle {
-            room_with_look < min_middle || controls_need_more(room_with_look)
-        } else {
-            look_h > room_without_look
-        };
-    let remaining = if scroll_look { room_without_look } else { room_with_look };
+    // Whenever vertical room is short (low or narrow window, long title, many chips, or multi-line reply), scroll
+    // everything above the reply together (title and facts included) so the middle never collapses and the reply bar
+    // stays whole and pinned at the bottom.
+    let scroll_all = if has_middle {
+        room_pinned < min_middle || controls_need_more(room_pinned)
+    } else {
+        2.0 * SPACING_2 + pinned_gaps + head_h + facts_h + look_h + answer_h > max_pane_h
+    };
 
     let head = header(place, &key, &title, tone, total, prev, next, resolvable, &k, &p)
         .key(head_key)
@@ -203,75 +194,80 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
             .key(look_key)
             .shrink_by(0.0)
     });
-    let (scrolled_look, pinned_look) = if scroll_look { (look, None) } else { (None, look) };
+    let more_button = (!is_agent && words_cut).then(|| {
+        let toggle_key = key.clone();
+        let label = if expanded { "Show less" } else { "Show more" };
+        Button::new(label)
+            .variant(ButtonVariant::GhostMuted)
+            .on_press(move |app: &mut App| app[&ATTENTION].toggle_expanded(toggle_key.clone()))
+            .build(&k)
+            .key(more_key.clone())
+            .pl(0.0)
+            .self_start()
+            .shrink_by(0.0)
+    });
+    let controls_block = (!is_agent && !controls.is_empty()).then(|| {
+        col()
+            .key(controls_key.clone())
+            .w_full()
+            .max_w(SIZE_READ)
+            .gap(SPACING_2)
+            .shrink_by(0.0)
+            .children(controls)
+    });
 
-    let middle = if is_agent {
-        let content = match (words, scrolled_look) {
-            (Some(body), Some(look)) => Some(col().w_full().gap(SPACING_2).child(body.max_w(SIZE_READ)).child(look)),
-            (Some(body), None) => Some(body.max_w(SIZE_READ)),
-            (None, Some(look)) => Some(look),
-            (None, None) => None,
-        };
-        content.map(|body| {
-            k.scroll_bar(
-                col()
-                    .key(format!("question-agent-scroll-{id}"))
-                    .w_full()
-                    .shrink()
-                    .min_h(0.0)
-                    .scroll(ScrollSpec { stick_bottom: false })
-                    .child(body),
-            )
-        })
-    } else {
-        let more_button = words_cut.then(|| {
-            let toggle_key = key.clone();
-            let label = if expanded { "Show less" } else { "Show more" };
-            Button::new(label)
-                .variant(ButtonVariant::GhostMuted)
-                .on_press(move |app: &mut App| app[&ATTENTION].toggle_expanded(toggle_key.clone()))
-                .build(&k)
-                .key(more_key.clone())
-                .pl(0.0)
-                .self_start()
-                .shrink_by(0.0)
+    let answer = answer.map(|answer| col().key(ans_key).w_full().pt(SPACING_1).shrink_by(0.0).child(answer));
+
+    let content = if scroll_all {
+        let words_plain = words.map(|words| {
+            if is_agent {
+                words.max_w(SIZE_READ)
+            } else {
+                readable(col().key(words_key.clone()).w_full().max_w(SIZE_READ).child(words))
+            }
         });
-
-        let controls_block = (!controls.is_empty()).then(|| {
+        let combined = col()
+            .w_full()
+            .gap(SPACING_2)
+            .child(head)
+            .child(facts)
+            .children(words_plain)
+            .children(more_button)
+            .children(controls_block)
+            .children(look);
+        let scroll_pane = k.scroll_bar(
             col()
-                .key(controls_key.clone())
+                .key(format!("question-body-scroll-{id}"))
                 .w_full()
-                .max_w(SIZE_READ)
-                .gap(SPACING_2)
-                .shrink_by(0.0)
-                .children(controls)
-        });
-
-        // If controls or evidence chips do not fit cleanly into the remaining middle height, scroll words, controls,
-        // and chips together so nothing is clipped and the pinned reply bar always stays in sight.
-        let controls_overflow = scroll_look || controls_need_more(remaining);
-
-        if controls_overflow {
-            let words_plain =
-                words.map(|words| readable(col().key(words_key.clone()).w_full().max_w(SIZE_READ).child(words)));
-            let combined = col()
-                .w_full()
-                .gap(SPACING_2)
-                .children(words_plain)
-                .children(more_button)
-                .children(controls_block)
-                .children(scrolled_look);
-            Some(
+                .shrink()
+                .min_h(0.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(combined),
+        );
+        col()
+            .key(format!("question-pane-{id}"))
+            .w_full()
+            .shrink()
+            .min_w(0.0)
+            .min_h(0.0)
+            .px(SPACING_3)
+            .py(SPACING_2)
+            .gap(SPACING_2)
+            .child(scroll_pane)
+            .children(answer)
+    } else {
+        let middle = if is_agent {
+            words.map(|body| {
                 k.scroll_bar(
                     col()
-                        .key(format!("question-body-scroll-{id}"))
+                        .key(format!("question-agent-scroll-{id}"))
                         .w_full()
                         .shrink()
                         .min_h(0.0)
                         .scroll(ScrollSpec { stick_bottom: false })
-                        .child(combined),
-                ),
-            )
+                        .child(body.max_w(SIZE_READ)),
+                )
+            })
         } else {
             let words_block = words.map(|words| {
                 let inner = readable(col().w_full().max_w(SIZE_READ).child(words));
@@ -295,12 +291,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
                     .children(more_button)
                     .children(controls_block)
             })
-        }
-    };
-
-    let answer = answer.map(|answer| col().key(ans_key).w_full().pt(SPACING_1).shrink_by(0.0).child(answer));
-
-    let body = motion::at_once(
+        };
         col()
             .key(format!("question-pane-{id}"))
             .w_full()
@@ -313,9 +304,11 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
             .child(head)
             .child(facts)
             .children(middle)
-            .children(pinned_look)
-            .children(answer),
-    );
+            .children(look)
+            .children(answer)
+    };
+
+    let body = motion::at_once(content);
 
     let inner = if is_page {
         col()
@@ -347,7 +340,6 @@ fn build_item(
     is_page: bool,
     expanded: bool,
     words_w: f32,
-    dock_max_lines: usize,
     k: &Kit,
     p: &Palette,
 ) -> (
@@ -370,7 +362,7 @@ fn build_item(
     } else {
         p.foreground
     };
-    let parts = item_parts(app, cx, ask, is_kept, expanded, words_w, dock_max_lines, k);
+    let parts = item_parts(app, cx, ask, is_kept, expanded, words_w, k);
     let open_key = parts
         .has_form_view
         .then(|| target_session(store, ask).map(|_| format!("attention-open-{}", info.attention_id.as_str())))

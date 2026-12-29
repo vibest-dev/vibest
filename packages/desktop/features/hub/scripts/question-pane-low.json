@@ -165,7 +165,7 @@
       "t": 0.1,
       "type": "resize",
       "dw": 0,
-      "dh": -210,
+      "dh": -160,
       "dur": 0.1
     },
     {
@@ -174,38 +174,78 @@
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
     {
-      "t": 0.75,
+      "t": 0.7,
+      "type": "drag",
+      "key": "panel-edge",
+      "dx": 160
+    },
+    {
+      "t": 1.1,
       "type": "tap",
       "key": "ask-att_000000000002FixtureFixture",
       "wait_s": 2
     },
     {
-      "t": 1.35,
+      "t": 1.8,
       "type": "wheel",
       "key": "question-body-scroll-att_000000000002FixtureFixture",
-      "dy": -40
+      "dy": -160
     },
     {
-      "t": 1.75,
+      "t": 2.2,
       "type": "tap",
       "key": "attention-more-att_000000000002FixtureFixture",
       "wait_s": 2
+    },
+    {
+      "t": 2.8,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-note"
+    },
+    {
+      "t": 3.1,
+      "type": "type",
+      "text": "Ship EU rates first"
+    },
+    {
+      "t": 3.8,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 4.0,
+      "type": "type",
+      "text": "keep fallback at 4.90"
+    },
+    {
+      "t": 4.7,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 4.9,
+      "type": "type",
+      "text": "watch timeout logs"
     }
   ],
   "frames": {
-    "1.2": [
+    "1.5": [
+      "any(.elements[]; .key == \"overview\" and (.rect[2] - 364 | fabs) < 2)",
       "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
-      "first(.elements[] | select(.key == \"question-body-scroll-att_000000000002FixtureFixture\") | .rect) as $sc | $sc[3] >= 60",
+      "first(.elements[] | select(.key == \"question-body-scroll-att_000000000002FixtureFixture\") | .rect) as $sc | $sc[3] >= 120",
+      "first(.elements[] | select(.key == \"question-body-scroll-att_000000000002FixtureFixture\") | .rect) as $sc | first(.elements[] | select(.key == \"question-head-att_000000000002FixtureFixture\") | .rect) as $head | $head[1] >= $sc[1] - 1",
       "first(.elements[] | select(.key == \"question-pane\") | .rect) as $qp | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($ans[1] + $ans[3]) <= ($qp[1] + $qp[3] + 1) and $ans[3] >= 36",
-      "first(.elements[] | select(.key == \"question-pane\") | .rect) as $qp | first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-live\") | .rect) as $btn | ($btn[1] + $btn[3]) <= ($qp[1] + $qp[3] + 1)",
-      "first(.elements[] | select(.key == \"question-body-scroll-att_000000000002FixtureFixture\") | .rect) as $sc | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($sc[1] + $sc[3]) >= ($ans[1] - 16)"
+      "first(.elements[] | select(.key == \"question-pane\") | .rect) as $qp | first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-live\") | .rect) as $btn | ($btn[1] + $btn[3]) <= ($qp[1] + $qp[3] + 1)"
     ]
   },
   "expect": [
+    "any(.elements[]; .key == \"overview\" and (.rect[2] - 364 | fabs) < 2)",
     "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"attention-more-att_000000000002FixtureFixture\" and .label == \"Show less\")",
-    "first(.elements[] | select(.key == \"question-body-scroll-att_000000000002FixtureFixture\") | .rect) as $sc | $sc[3] >= 80",
-    "first(.elements[] | select(.key == \"question-pane\") | .rect) as $qp | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($ans[1] + $ans[3]) <= ($qp[1] + $qp[3] + 1) and $ans[3] >= 36",
-    "first(.elements[] | select(.key == \"question-pane\") | .rect) as $qp | first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-live\") | .rect) as $btn | ($btn[1] + $btn[3]) <= ($qp[1] + $qp[3] + 1)"
+    "first(.elements[] | select(.key == \"question-body-scroll-att_000000000002FixtureFixture\") | .rect) as $sc | $sc[3] >= 100",
+    "first(.elements[] | select(.key == \"question-body-scroll-att_000000000002FixtureFixture\") | .rect) as $sc | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($sc[1] + $sc[3]) <= ($ans[1] + 1)",
+    "first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-note\") | .rect) as $field | first(.elements[] | select(.key == \"question-pane\") | .rect) as $qp | $field[3] >= 60 and ($field[1] + $field[3]) <= ($qp[1] + $qp[3] + 1)",
+    "first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-note\") | .rect) as $field | first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-live\") | .rect) as $live | first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-wait\") | .rect) as $wait | first(.elements[] | select(.key == \"question-pane\") | .rect) as $qp | ($field[1] + $field[3]) <= ($live[1] + 1) and ($live[1] + $live[3]) <= ($qp[1] + $qp[3] + 1) and ($wait[1] + $wait[3]) <= ($qp[1] + $qp[3] + 1)",
+    "any(.elements[]; (.text // \"\") | contains(\"watch timeout logs\"))"
   ]
 }

@@ -118,3 +118,59 @@ fn is_kept_tab_distinguishes_kept_split_tabs_from_transient_previews() {
     assert_eq!(panel.layout.place_of(&kept), Some(kept_pane.as_str()));
     assert_eq!(panel.layout.tree.focused(), kept_pane);
 }
+
+#[test]
+fn open_item_preview_focuses_existing_kept_tab_for_list_items_without_duplicate() {
+    let mut panel = PanelState::default();
+    let pull = PanelItem::File(PanelFile {
+        path: "https://github.com/me/shop/pull/31".into(),
+        pull: Some(Box::new(crate::panel_tabs::FilePull::new(
+            31,
+            crate::pulls::PullState::Open,
+        ))),
+        ..PanelFile::default()
+    });
+    let doc = PanelItem::File(PanelFile {
+        path: "/proj/artifacts/prices.md".into(),
+        project: Some(crate::panel_tabs::FileProject {
+            directory: "/proj".into(),
+            label: "Shop".into(),
+        }),
+        ..PanelFile::default()
+    });
+    let issue = PanelItem::File(PanelFile {
+        path: "iss_1".into(),
+        issue: Some(Box::new(crate::panel_tabs::IssueRef {
+            environment_id: "env".into(),
+            project_id: "prj".into(),
+            issue_id: "iss_1".into(),
+            number: 8,
+        })),
+        ..PanelFile::default()
+    });
+
+    for (item, tab) in [
+        (&pull, PanelTab::Prs),
+        (&doc, PanelTab::Library),
+        (&issue, PanelTab::Issues),
+    ] {
+        // User keeps the item in its own tab, then switches back to Overview.
+        panel.open_item(item.clone(), true);
+        assert!(panel.is_kept_tab(item));
+        panel.open_item(OVERVIEW, true);
+        assert!(!panel.shows_item(item));
+
+        // Plain click (`keep = false`) focuses the kept tab and opens no duplicate inside its list tab.
+        panel.open_item(item.clone(), false);
+        assert_eq!(panel.lists.open(tab), None);
+        assert!(panel.shows_item(item));
+        assert!(panel.is_front_item(item));
+        assert_eq!(panel.focused().active(), item);
+
+        // Returning to Overview switches away without closing the kept tab.
+        panel.return_to_overview(item);
+        assert!(!panel.shows_item(item));
+        assert!(panel.is_kept_tab(item));
+        assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);
+    }
+}

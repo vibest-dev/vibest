@@ -24,6 +24,14 @@ pub const SIDEBAR_MAX: f32 = 400.;
 /// The conversation's part of the room it has with the panel, until the person drags it.
 pub const MAIN_SHARE: f32 = 0.5;
 
+/// Outcome of resolving a pull request URL for a specific environment and project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PullFile {
+    Ready(PanelFile),
+    NoRemote,
+    Failed,
+}
+
 /// Outcome of opening a pull request in a project's panel for a specific environment and project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PullOpen {
@@ -275,6 +283,35 @@ impl Store {
         true
     }
 
+    /// Resolves a pull request URL to a `PanelFile` pinned to the exact `(environment_id, project_id)` member.
+    pub fn pull_file_for(&mut self, environment_id: &str, project_id: &str, url: &str) -> PullFile {
+        let Some(pull) = github_pull(url) else {
+            return PullFile::NoRemote;
+        };
+        let Some(group) = self.group() else {
+            return PullFile::NoRemote;
+        };
+        let github = match self.github_for(group, environment_id, project_id) {
+            Ok(Some(github)) => github,
+            Ok(None) => return PullFile::NoRemote,
+            Err(why) => {
+                self.fail(format!("Couldn't open {url}"), why);
+                return PullFile::Failed;
+            }
+        };
+        PullFile::Ready(PanelFile {
+            path: url.into(),
+            on: github.on,
+            pull: Some(Box::new(FilePull {
+                number: pull.number,
+                state: PullState::Open,
+                environment_id: Some(environment_id.to_owned()),
+                project_id: Some(project_id.to_owned()),
+            })),
+            ..PanelFile::default()
+        })
+    }
+
     /// Opens a pull request for an exact project member in preview or kept mode, optionally into the right split pane.
     pub fn open_pull_for(
         &mut self,
@@ -285,30 +322,10 @@ impl Store {
         right: bool,
         replacing: Option<&PanelItem>,
     ) -> PullOpen {
-        let Some(pull) = github_pull(url) else {
-            return PullOpen::NoRemote;
-        };
-        let Some(group) = self.group() else {
-            return PullOpen::NoRemote;
-        };
-        let github = match self.github_for(group, environment_id, project_id) {
-            Ok(Some(github)) => github,
-            Ok(None) => return PullOpen::NoRemote,
-            Err(why) => {
-                self.fail(format!("Couldn't open {url}"), why);
-                return PullOpen::Failed;
-            }
-        };
-        let file = PanelFile {
-            path: url.into(),
-            on: github.on,
-            pull: Some(Box::new(FilePull {
-                number: pull.number,
-                state: PullState::Open,
-                environment_id: Some(environment_id.to_owned()),
-                project_id: Some(project_id.to_owned()),
-            })),
-            ..PanelFile::default()
+        let file = match self.pull_file_for(environment_id, project_id, url) {
+            PullFile::Ready(file) => file,
+            PullFile::NoRemote => return PullOpen::NoRemote,
+            PullFile::Failed => return PullOpen::Failed,
         };
         let item = PanelItem::File(file.clone());
         let was_kept = self.panel().is_kept_tab(&item);

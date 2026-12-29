@@ -32,6 +32,8 @@ use crate::{PART_GAP, prose};
 /// The lines a long body field shows, and how many it grows to before it scrolls.
 const LINES: usize = 3;
 const MAX_LINES: usize = 6;
+/// How many lines the reply field in the answer bar grows to before it scrolls.
+const DOCK_MAX_LINES: usize = 4;
 /// Up to four choices with no more letters than this stand in one control.
 const SHORT_WORDS: usize = 32;
 
@@ -163,7 +165,6 @@ pub(crate) fn view(
     away: Option<&str>,
     expanded: bool,
     words_width: f32,
-    dock_max_lines: usize,
     k: &Kit,
 ) -> Option<FormView> {
     let p = k.ext::<Palette>();
@@ -194,7 +195,6 @@ pub(crate) fn view(
                 is_sending,
                 is_closed: is_kept && !is_sending,
                 away,
-                dock_max_lines,
                 k,
             };
             let FormParts { words, controls, dock } = parts(filled.drawn());
@@ -315,7 +315,6 @@ struct Ui<'a> {
     is_closed: bool,
     /// Why its machine takes no answer now. The buttons are gone until it does.
     away: Option<&'a str>,
-    dock_max_lines: usize,
     k: &'a Kit,
 }
 
@@ -357,7 +356,7 @@ impl Ui<'_> {
             let area = self
                 .area(field)?
                 .placeholder(words.collect::<Vec<_>>().join(" · "))
-                .auto_grow(1, self.dock_max_lines)
+                .auto_grow(1, DOCK_MAX_LINES)
                 .invalid(is_wrong)
                 .plain();
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))

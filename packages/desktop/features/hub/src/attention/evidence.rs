@@ -4,7 +4,7 @@
 use rune::{Cx, El, Tx};
 use rune_kit::{KitCx as _, Menu, MenuItem};
 use vibest_client::preview::Content;
-use vibest_client::store::{Page, PullOpen, STORE};
+use vibest_client::store::{Page, PullFile, STORE};
 use vibest_kernel::App;
 use vibest_state::evidence::{Evidence, EvidenceKind};
 use vibest_state::focus::Waiting;
@@ -234,7 +234,9 @@ fn close_replaced_front_in(
     owner: &EvidenceKey,
     next: &PanelItem,
 ) {
-    let next_bucket = next.file().and_then(PanelFile::list_tab);
+    let next_bucket = (!store.panel().is_kept_tab(next))
+        .then(|| next.file().and_then(PanelFile::list_tab))
+        .flatten();
     let old = attention
         .panel_opened
         .get(owner)
@@ -266,11 +268,18 @@ fn close_matching_panel_chip(app: &mut App, owner: &EvidenceKey, chip: &OpenedCh
     };
     if owned {
         app[&STORE].change_panel(|panel| panel.close_evidence(&item));
+        if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(owner) {
+            if in_right {
+                slot.right = None;
+            } else {
+                slot.front = None;
+            }
+        }
+        return true;
     }
-    if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(owner) {
-        if in_right {
-            slot.right = None;
-        } else {
+    if !in_right && app[&STORE].panel().is_front_item(&item) {
+        app[&STORE].change_panel(|panel| panel.return_to_overview(&item));
+        if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(owner) {
             slot.front = None;
         }
     }
@@ -378,36 +387,25 @@ fn open_evidence_in_project(
     if app[&STORE].group().is_none_or(|g| g.key != *project) {
         app[&STORE].open(Page::Project(project.clone()));
     }
-    let replacing = right.then(|| owned_right_item(&app[&ATTENTION], owner)).flatten();
     let chip = OpenedChip::Evidence(ev.kind.clone());
     match &ev.kind {
-        EvidenceKind::Pull { url, .. } => {
-            if !right {
-                let probe = PanelItem::File(PanelFile {
-                    path: url.clone(),
-                    pull: Some(Box::new(vibest_state::panel_tabs::FilePull::new(
-                        0,
-                        vibest_state::pulls::PullState::Open,
-                    ))),
-                    ..PanelFile::default()
-                });
-                let attention = std::mem::take(&mut app[&ATTENTION]);
-                close_replaced_front_in(&attention, &mut app[&STORE], owner, &probe);
+        EvidenceKind::Pull { url, .. } => match app[&STORE].pull_file_for(&owner.0, project_id, url) {
+            PullFile::Ready(file) => {
+                note_choice_evidence(app, &Place::Overview(project.clone()), owner);
+                let mut attention = std::mem::take(&mut app[&ATTENTION]);
+                open_panel_item_for(
+                    &mut attention,
+                    &mut app[&STORE],
+                    owner,
+                    chip,
+                    PanelItem::File(file),
+                    right,
+                );
                 app[&ATTENTION] = attention;
             }
-            match app[&STORE].open_pull_for(&owner.0, project_id, url, false, right, replacing.as_ref()) {
-                PullOpen::Opened { file, was_kept } => {
-                    let item = PanelItem::File(file);
-                    let owned = already_owned_in(&app[&ATTENTION], owner, &item) || !was_kept;
-                    note_choice_evidence(app, &Place::Overview(project.clone()), owner);
-                    if let Some(old) = record_panel_slot(&mut app[&ATTENTION], owner, chip, item, right, owned) {
-                        app[&STORE].change_panel(|panel| panel.close_evidence(&old));
-                    }
-                }
-                PullOpen::NoRemote => drop(tx.open_url(url)),
-                PullOpen::Failed => {}
-            }
-        }
+            PullFile::NoRemote => drop(tx.open_url(url)),
+            PullFile::Failed => {}
+        },
         EvidenceKind::Document { path, artifact } | EvidenceKind::Picture { path, artifact } => {
             let Some(group) = app[&STORE].group().cloned() else {
                 return;

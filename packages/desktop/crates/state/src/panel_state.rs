@@ -416,11 +416,12 @@ impl PanelState {
             && let Some(tab) = file.list_tab()
         {
             if !keep {
-                self.lists.show(tab, file.clone());
-                self.open_item(PanelItem::Tab(tab), true);
-                return;
-            }
-            if self.lists.open(tab).is_some_and(|open| open.same(file)) {
+                if self.layout.place_of(&item).is_none() {
+                    self.lists.show(tab, file.clone());
+                    self.open_item(PanelItem::Tab(tab), true);
+                    return;
+                }
+            } else if self.lists.open(tab).is_some_and(|open| open.same(file)) {
                 self.lists.back(tab);
             }
         }
@@ -649,6 +650,19 @@ impl PanelState {
             first.tabs.push(item.clone());
         }
         self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
+    }
+
+    /// If `item` is currently the active tab in the main pane, switches the main pane back to Overview without closing
+    /// `item`.
+    pub fn return_to_overview(&mut self, item: &PanelItem) {
+        if self.layout.places.get(FIRST).is_some_and(|p| p.active().same(item)) {
+            if let Some(first) = self.layout.places.get_mut(FIRST)
+                && let Some(at) = first.position(&OVERVIEW)
+            {
+                first.selected = at;
+            }
+            self.layout.tree.focus(FIRST);
+        }
     }
 
     /// Closes an evidence item opened from a question; if it stood active in the main pane (directly or inside its

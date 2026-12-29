@@ -60,7 +60,6 @@ pub(super) fn item_parts(
     is_kept: bool,
     expanded: bool,
     words_width: f32,
-    dock_max_lines: usize,
     k: &Kit,
 ) -> ItemParts {
     let p = k.ext::<Palette>();
@@ -90,7 +89,6 @@ pub(super) fn item_parts(
                 away.as_deref(),
                 expanded,
                 words_width,
-                dock_max_lines,
                 k,
             )
         })

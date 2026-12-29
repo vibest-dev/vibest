@@ -571,3 +571,137 @@ async fn open_to_right_on_already_kept_split_tab_never_closes_or_replaces_it() {
     }
     assert!(store.panel().shows_item(&kept_item));
 }
+
+#[tokio::test]
+async fn plain_click_on_kept_pull_library_or_issue_focuses_kept_tab_lights_chip_and_closes_nothing() {
+    use vibest_state::evidence::EvidenceKind;
+    use vibest_state::panel_state::PanelItem;
+    use vibest_state::panel_tabs::{FileProject, FilePull, IssueRef, PanelFile};
+    use vibest_state::pulls::PullState;
+
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let [ev_key, _ev_other] = [&key, &other].map(item_evidence_key);
+    let vibestd = focus();
+    let (mut store, _woken) = asking(&vibestd, &json!([ask(first), ask(newer)])).await;
+    let project = ProjectKey::repository("h/focus");
+    let overview = Place::Overview(project.clone());
+    store.open(Page::Project(project.clone()));
+    store.show_tab(PanelTab::Overview);
+
+    let kept_pull = PanelItem::File(PanelFile {
+        path: "https://github.com/h/focus/pull/42".into(),
+        pull: Some(Box::new(FilePull::new(42, PullState::Open))),
+        ..PanelFile::default()
+    });
+    let owned_pull = PanelItem::File(PanelFile {
+        path: "https://github.com/h/focus/pull/43".into(),
+        pull: Some(Box::new(FilePull::new(43, PullState::Open))),
+        ..PanelFile::default()
+    });
+    let kept_doc = PanelItem::File(PanelFile {
+        path: "/home/project/artifacts/prices.md".into(),
+        project: Some(FileProject {
+            directory: "/home/project".into(),
+            label: "focus".into(),
+        }),
+        ..PanelFile::default()
+    });
+    let kept_issue = PanelItem::File(PanelFile {
+        path: "iss_000000000004FixtureFixture".into(),
+        issue: Some(Box::new(IssueRef {
+            environment_id: HERE.into(),
+            project_id: "prj_00000000000cFixtureFixture".into(),
+            issue_id: "iss_000000000004FixtureFixture".into(),
+            number: 8,
+        })),
+        ..PanelFile::default()
+    });
+
+    let cases = [
+        (
+            kept_pull.clone(),
+            evidence::OpenedChip::Evidence(EvidenceKind::Pull {
+                repository: "h/focus".into(),
+                number: 42,
+                url: "https://github.com/h/focus/pull/42".into(),
+            }),
+            PanelTab::Prs,
+        ),
+        (
+            kept_doc,
+            evidence::OpenedChip::Evidence(EvidenceKind::Document {
+                path: "artifacts/prices.md".into(),
+                artifact: true,
+            }),
+            PanelTab::Library,
+        ),
+        (
+            kept_issue,
+            evidence::OpenedChip::Issue(IssueRef {
+                environment_id: HERE.into(),
+                project_id: "prj_00000000000cFixtureFixture".into(),
+                issue_id: "iss_000000000004FixtureFixture".into(),
+                number: 8,
+            }),
+            PanelTab::Issues,
+        ),
+    ];
+
+    for (kept_item, kept_chip, list_tab) in cases {
+        // User already has this item kept in its own tab, then returns to Overview.
+        store.open_item(kept_item.clone(), true);
+        store.show_tab(PanelTab::Overview);
+        assert!(store.panel().is_kept_tab(&kept_item));
+        assert!(!store.panel().shows_item(&kept_item));
+
+        let mut shown = Attention::default();
+        shown.select(overview.clone(), key.clone());
+        shown.follow(&store);
+
+        // If the question previously owned a preview in PRs, switching to a kept PR clears the owned preview.
+        if list_tab == PanelTab::Prs {
+            let owned_chip = evidence::OpenedChip::Evidence(EvidenceKind::Pull {
+                repository: "h/focus".into(),
+                number: 43,
+                url: "https://github.com/h/focus/pull/43".into(),
+            });
+            evidence::open_panel_item_for(&mut shown, &mut store, &ev_key, owned_chip, owned_pull.clone(), false);
+            assert!(store.panel().lists.open(PanelTab::Prs).is_some());
+        }
+
+        // Plain click on the kept item's chip focuses its kept tab and opens no second preview inside its list tab.
+        evidence::open_panel_item_for(
+            &mut shown,
+            &mut store,
+            &ev_key,
+            kept_chip.clone(),
+            kept_item.clone(),
+            false,
+        );
+        assert_eq!(store.panel().lists.open(list_tab), None);
+        assert!(store.panel().shows_item(&kept_item));
+        assert!(
+            shown.panel_opened[&ev_key]
+                .front
+                .as_ref()
+                .is_some_and(|opened| !opened.owned && opened.chip == kept_chip)
+        );
+
+        // Switching to another tab turns the chip off without closing the kept tab.
+        store.show_tab(PanelTab::Overview);
+        assert!(!store.panel().shows_item(&kept_item));
+        assert!(store.panel().is_kept_tab(&kept_item));
+
+        // Selecting the kept tab again lights it back up; moving to the next question closes nothing.
+        store.open_item(kept_item.clone(), false);
+        assert!(store.panel().shows_item(&kept_item));
+        shown.select(overview.clone(), other.clone());
+        for (proj, owner) in std::mem::take(&mut shown.close_in_panel) {
+            evidence::close_panel_opened_in(&mut shown, &mut store, &proj, &owner);
+        }
+        assert!(store.panel().is_kept_tab(&kept_item));
+        assert!(store.panel().shows_item(&kept_item));
+        assert_eq!(store.panel().lists.open(list_tab), None);
+    }
+}
