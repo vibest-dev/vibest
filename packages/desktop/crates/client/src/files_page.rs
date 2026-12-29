@@ -103,9 +103,10 @@ impl FilesPage {
     pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>) {
         let wanted = wanted(store, item);
         if self.asked != wanted {
+            let was_hidden = self.asked.is_none();
             let changed = self.asked.as_ref().map(|a| &a.root) != wanted.as_ref().map(|a| &a.root);
             self.asked.clone_from(&wanted);
-            self.locate(store, wanted);
+            self.locate(store, wanted, was_hidden);
             if changed {
                 self.search = None;
                 if self.asked.as_ref().is_some_and(|asked| asked.root.on.is_none()) {
@@ -136,7 +137,7 @@ impl FilesPage {
         }
     }
 
-    fn locate(&mut self, store: &Store, wanted: Option<Asked>) {
+    fn locate(&mut self, store: &Store, wanted: Option<Asked>, was_hidden: bool) {
         let Some(Asked { root, file }) = wanted else {
             if let Some(folder) = &mut self.folder {
                 folder.rest();
@@ -151,6 +152,9 @@ impl FilesPage {
             folder.rest();
         }
         self.preview.show(store, file.as_ref());
+        if was_hidden && self.preview.file().is_some() && self.preview.file() == file.as_ref() {
+            self.preview.refresh_pictures(store);
+        }
         if is_first && self.preview.file().is_none() {
             // Nothing is on screen that could stay.
             self.preview.turn();
