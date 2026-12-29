@@ -1,7 +1,7 @@
 //! From apps/vibest-desktop/crates/app/src/live.rs.
 //!
 //! The connection to vibestd: subscribe to the event stream, read the inventory, read a machine's lists on its
-//! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…" and start again. Each list is
+//! `server.connected`, apply the events, and on stream end show "Reconnecting…" and start again. Each list is
 //! read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in `Watched::lists`
 //! and is read again by itself, while the others and the events go on. Each change is published as a shared
 //! [`Snapshot`]; an event that changes nothing publishes nothing.

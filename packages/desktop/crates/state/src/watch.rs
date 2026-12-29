@@ -15,7 +15,7 @@ mod lists;
 
 pub use lists::{is_reading, pending_environments, reading, unread_lines, unread_lines_of, why_unread};
 
-pub const RECONNECTING: &str = "Reconnecting to vibest…";
+pub const RECONNECTING: &str = "Reconnecting…";
 pub const RECENT_ISSUES: usize = 100;
 pub const RECENT_REPLIES: usize = 200;
 
