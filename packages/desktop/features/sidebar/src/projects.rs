@@ -4,9 +4,9 @@
 //! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
-use rune::{Cx, El, FileDialogOptions, Icon, PointerPress, ScrollSpec, Tx, col, el, row, text};
+use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, Menu, MenuEntry, MenuItem, Placement, context_menu};
-use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
+use vibest_api::types::ProjectArchiveInput;
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::store::sidebar::{Row, project_key};
@@ -33,16 +33,13 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{hover, icons, messages};
 
-use super::{SIDEBAR, name, pins, placed, rows};
+use super::{SIDEBAR, chooser, name, pins, placed, rows};
 
 const CARD_WIDTH: f32 = 280.;
 const ROW_WIDTH: f32 = 240.;
 const CARD_LIMIT: f32 = 424.;
 /// From a row to its card, which leaves the edge free that sets the sidebar's width. That ends up to 12 points past a row.
 const CARD_GAP: f32 = SPACING_3;
-
-/// The id of the project that a folder has become, or why it did not.
-pub type Added = Result<String, String>;
 
 /// A project's menu.
 pub struct Open {
@@ -63,7 +60,7 @@ pub fn register(app: &mut Builder) {
     let commands = [
         Command::new("project.next", "Next project", |app, _| step(app, 1)),
         Command::new("project.previous", "Previous project", |app, _| step(app, -1)),
-        Command::new("project.add", "Add project…", add),
+        Command::new("project.add", "Add project…", chooser::open),
         Command::new("project.archive", "Archive project", |app, _| {
             if let Some(project) = app[&STORE].group().map(|group| group.key.clone()) {
                 archive(app, &project, false);
@@ -98,14 +95,6 @@ pub fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         archived(app, archiving, tx);
         has_changed = true;
     }
-    if app[&SIDEBAR].adding.as_ref().is_some_and(Job::is_ready) {
-        match app[&SIDEBAR].adding.take().and_then(|mut job| job.take()) {
-            Some(Ok(project)) => app[&SIDEBAR].added = Some(project),
-            Some(Err(why)) => messages::failed(app, "Couldn't add the project", why, tx),
-            None => {}
-        }
-        has_changed = true;
-    }
     has_changed |= open_added(app);
     let store = &app[&STORE];
     let shown = match store.sidebar_item() {
@@ -121,52 +110,20 @@ pub fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     has_changed
 }
 
-/// Asks for a folder and makes it a project on this machine.
-pub fn add(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions {
-        title: "Add project".into(),
-        ..FileDialogOptions::default()
-    };
-    tx.open_folder(options, |app: &mut App, picked, tx| {
-        let folder = match picked {
-            Ok(Some(folder)) => folder,
-            Ok(None) => return,
-            Err(error) => return messages::failed(app, "Couldn't add the project", error.to_string(), tx),
-        };
-        let store = &app[&STORE];
-        let client = store.client().clone();
-        let input = ProjectAddInput {
-            directory: folder.to_string_lossy().into_owned(),
-        };
-        let job = store.work().start(async move {
-            let added = client.project_add(&Target::default(), &input).await;
-            added
-                .map(|project| project.project_id.to_string())
-                .map_err(|error| error.message())
-        });
-        app[&SIDEBAR].adding = Some(job);
-    });
-}
-
-/// Shows the project that was just added, once the lists have it: its start page while it has no session.
-fn open_added(app: &mut App) -> bool {
-    let Some(added) = &app[&SIDEBAR].added else {
+/// Shows the project that was just added on its computer, once the lists have it.
+pub(super) fn open_added(app: &mut App) -> bool {
+    let Some((environment_id, added)) = app[&SIDEBAR].added.clone() else {
         return false;
     };
     let listed = app[&STORE].groups().iter().find_map(|group| {
-        let here = |m: &&ProjectMember| m.place.label.is_none() && m.project.id() == added;
-        let member = group.members.iter().find(here)?;
-        let environment_id = member.place.environment_id.clone();
-        Some((group.key.clone(), environment_id, group.tops.is_empty()))
+        let matches = |m: &ProjectMember| m.place.environment_id == environment_id && m.project.id() == added;
+        group.members.iter().any(matches).then(|| group.key.clone())
     });
-    let Some((project, environment_id, is_new)) = listed else {
+    let Some(project) = listed else {
         return false;
     };
     app[&SIDEBAR].added = None;
-    match is_new {
-        true => app[&STORE].open_start(&project, Some(&environment_id)),
-        false => app[&STORE].open(Page::Project(project)),
-    }
+    app[&STORE].open_project_on(&project, &environment_id);
     true
 }
 
