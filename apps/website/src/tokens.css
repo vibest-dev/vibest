@@ -183,14 +183,14 @@ a:hover {
   background: var(--white);
 }
 
-.line {
+div.line {
   display: flex;
   align-items: stretch;
   background: var(--code-bg);
   color: var(--code-fg);
 }
 
-.line code {
+div.line code {
   flex: 1;
   min-width: 0;
   align-self: center;
@@ -199,7 +199,7 @@ a:hover {
   line-height: 1.55;
 }
 
-code span {
+div.line code span {
   white-space: nowrap;
 }
 
@@ -220,7 +220,7 @@ code span {
 }
 
 .top a:hover,
-.top a[aria-current] {
+.top a:not(.home)[aria-current] {
   box-shadow: none;
   background: var(--fg);
   color: var(--bg);

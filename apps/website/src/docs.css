@@ -86,6 +86,10 @@
   padding-left: 14px;
 }
 
+.doc {
+  min-width: 0;
+}
+
 .doc > * {
   max-width: 44rem;
 }

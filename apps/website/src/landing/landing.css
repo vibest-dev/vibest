@@ -464,6 +464,10 @@ body:has(.landing) {
     color: #c9ced2;
   }
 
+  .turn code span {
+    white-space: nowrap;
+  }
+
   .limit .hide {
     opacity: 0;
   }
