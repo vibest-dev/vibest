@@ -83,12 +83,27 @@ Core defines `Link`; `packages/server/src/environment/line.ts` implements it. On
 the pipe and link directly. Runtime plugins are not the transport.
 
 The first dial has 30 s. A checks `server.ping` for the generation and the operations `remote.hello`,
-`remote.outbox` and `remote.ack`. Then `remote.hello { environmentId, name, callsMe }` records A in B's `remote`
+`remote.outbox` and `remote.ack`. Then `remote.hello { environmentId, name, callsMe }` records A in B's `environment`
 table. B reports its own `environmentId`, name, version, kind and runtimes. Only after this exchange does A save
-B in `environment`, keyed by UUID. A refuses itself or a duplicate B, even under a new label; distinct peers
+B in its own `environment` table. A refuses itself or a duplicate B, even under a new label; distinct peers
 can use the same label. A reuses the first connection. A target answering later with a different UUID is
 `unreachable`; A does not retarget old references. `vibest environment remove <environment>` stops the supervisor and
 forgets the registration, not B's sessions or its pending messages.
+
+`environment` has one row for each other environment, keyed by UUID, whichever way the two met:
+
+| Column           | Meaning                                                              | Empty when                    |
+| ---------------- | -------------------------------------------------------------------- | ----------------------------- |
+| `name`           | The name `vibest environment add` gave it, else its own from hello   | Never                         |
+| `ssh` or `relay` | How this one reaches it: the SSH destination, or the relay of a code | It was not added here         |
+| `admitted_at`    | Since when an invite code lets it connect here (a **guest**)         | No code of this one let it in |
+| `public_key`     | Its iroh key, once a code was used in either direction               | Only SSH was used             |
+| `calls_me`       | What it calls this one, from its last hello                          | It has never connected here   |
+
+Removing it here empties `ssh` and `relay`, revoking it empties `admitted_at`; neither touches the other. The key goes with
+the last use of it. A row with nothing left is deleted; one with `calls_me` stays, because messages may still wait for that
+environment. After a remove the given name stays until its next hello. An empty text in `calls_me` is from an old release
+that did not say it.
 
 A follows B's `runtime.status` through `event.subscribe`, and subscribes again, with backoff, when that stream ends or
 fails while the line stays up. Each time it answers `server.connected`, A calls
@@ -108,13 +123,12 @@ QR code stays small. The secrets differ because they allow different things: a p
 does not. B keeps both in memory for 10 minutes, and using one ends both. `environment.add` on A
 (`vibest environment add <name> --invite <code>`) with `target: { type: "iroh", code }` dials B on the ALPN `vibest/redeem/1` and sends the secret, A's UUID, name and
 generation. B compares the secret in constant time. A different generation is refused without spending the code. On
-success B stores A in `guest` (UUID, public key, name) and the code is spent; A stores B's public key in
-`environment.public_key` and B's relay URL in `environment.target`. Neither leaves through the API: the target of
-such an environment reads `{ type: "iroh" }`.
+success B stores A's public key and `admitted_at`, and the code is spent; A stores B's public key and B's relay URL.
+Neither leaves through the API: the target of such an environment reads `{ type: "iroh" }`.
 
-Every later connection uses the ALPN `vibest/pipe/1`. iroh proves the peer's public key. B looks it up in `guest` and `device`
-before it reads a byte and closes any other key with code 403, which a phone reads as signed out. One UUID has one key and one key has one UUID across
-`guest` and `environment` together, checked in the transaction that writes either table. A conflict is refused and does
+Every later connection uses the ALPN `vibest/pipe/1`. iroh proves the peer's public key. B looks it up among the rows with `admitted_at` and in `device`
+before it reads a byte and closes any other key with code 403, which a phone reads as signed out. One UUID has one key and one key has one UUID,
+checked in the transaction that writes the row. A conflict is refused and does
 not spend the code; the old entry must be removed or revoked first. A also refuses, and does not save, an environment
 whose `remote.hello` names another UUID than the code.
 
@@ -131,7 +145,7 @@ the phone sent, so it is a `Tcp` caller like the web UI. By that bearer the list
 was not used for 30 days is removed when `device` is read; its last use is written at most once a day.
 
 An environment is a Vibest that does work, a device is what a person uses Vibest with, so a computer can be both.
-`device.list` answers both tables, a `guest` with its UUID as `deviceId`, and `device.remove` takes an id of either.
+`device.list` answers the guests and the table `device`, a guest with its UUID as `deviceId`, and `device.remove` takes an id of either.
 `environment.list` and `environment.revoke` know guests only.
 
 `Guests` (`packages/server/src/environment/guests.ts`) owns invites, the accept loop and the live connections. It accepts

@@ -1,6 +1,6 @@
 import { EnvironmentEvent } from "@vibest/schema/environment-event"
 import { Effect, Layer } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, type Statement } from "effect/sql"
 
 import { Bus } from "../bus.ts"
 import { historicalRegistration } from "../database/migration/environment-history.ts"
@@ -11,24 +11,37 @@ export const layer = Layer.effectDiscard(
     const bus = yield* Bus.Service
     const sql = yield* SqlClient.SqlClient
 
-    for (const definition of [EnvironmentEvent.Added, EnvironmentEvent.HistoricalAdded])
-      yield* bus.project(definition, ({ data, created }) => {
-        const [target, publicKey] =
-          data.target.type === "ssh" ? [data.target.destination, null] : [data.target.relay, data.target.publicKey]
+    const ownNameUnlessAdded = sql`CASE WHEN coalesce(ssh, relay) IS NULL THEN excluded.name ELSE name END`
 
-        return sql`INSERT INTO environment (name,target,public_key,environment_id,connected_at,created_at)
-        VALUES (${data.name},${target},${publicKey},${"environmentId" in data ? data.environmentId : data.machineId},${created},${created})`
+    const forgetEmpty = sql`DELETE FROM environment WHERE coalesce(ssh, relay, admitted_at, calls_me) IS NULL`
+
+    const removeRoute = (which: Statement.Fragment) =>
+      sql`UPDATE environment SET ssh = NULL, relay = NULL, public_key = iif(admitted_at IS NULL, NULL, public_key)
+        WHERE ${which}`.pipe(Effect.andThen(forgetEmpty))
+
+    for (const definition of [EnvironmentEvent.Added, EnvironmentEvent.HistoricalAdded])
+      yield* bus.project(definition, ({ data }) => {
+        const [ssh, relay, publicKey] =
+          data.target.type === "ssh"
+            ? [data.target.destination, null, null]
+            : [null, data.target.relay, data.target.publicKey]
+
+        return sql`INSERT INTO environment (environment_id, name, public_key, ssh, relay)
+          VALUES (${"environmentId" in data ? data.environmentId : data.machineId}, ${data.name}, ${publicKey}, ${ssh}, ${relay})
+          ON CONFLICT (environment_id) DO UPDATE SET name = excluded.name, ssh = excluded.ssh, relay = excluded.relay,
+            public_key = coalesce(excluded.public_key, public_key)`
       })
 
     yield* bus.project(
       EnvironmentEvent.GuestAdded,
-      ({ data, created }) => sql`INSERT INTO guest (environment_id, public_key, name, created_at)
-        VALUES (${data.environmentId}, ${data.publicKey}, ${data.name}, ${created})
-        ON CONFLICT (environment_id) DO UPDATE SET name = excluded.name`,
+      ({ data, created }) => sql`INSERT INTO environment (environment_id, name, public_key, admitted_at)
+        VALUES (${data.environmentId}, ${data.name}, ${data.publicKey}, ${created})
+        ON CONFLICT (environment_id) DO UPDATE SET name = ${ownNameUnlessAdded}, public_key = excluded.public_key,
+          admitted_at = coalesce(admitted_at, excluded.admitted_at)`,
     )
-    yield* bus.project(
-      EnvironmentEvent.GuestRemoved,
-      ({ data }) => sql`DELETE FROM guest WHERE environment_id=${data.environmentId}`,
+    yield* bus.project(EnvironmentEvent.GuestRemoved, ({ data }) =>
+      sql`UPDATE environment SET admitted_at = NULL, public_key = iif(relay IS NULL, NULL, public_key)
+        WHERE environment_id = ${data.environmentId}`.pipe(Effect.andThen(forgetEmpty)),
     )
     yield* bus.project(
       EnvironmentEvent.DeviceAdded,
@@ -42,33 +55,21 @@ export const layer = Layer.effectDiscard(
     )
     yield* bus.project(EnvironmentEvent.DeviceRemoved, ({ data }) => sql`DELETE FROM device WHERE id=${data.deviceId}`)
 
-    yield* bus.project(
-      EnvironmentEvent.Connected,
-      ({ data, created }) =>
-        sql`UPDATE environment SET connected_at=${created} WHERE environment_id=${data.environmentId}`,
-    )
-    yield* bus.project(
-      EnvironmentEvent.Removed,
-      ({ data }) => sql`DELETE FROM environment WHERE environment_id=${data.environmentId}`,
-    )
+    for (const definition of [EnvironmentEvent.Connected, EnvironmentEvent.HistoricalConnected])
+      yield* bus.project(definition, () => Effect.void)
 
-    yield* bus.project(
-      EnvironmentEvent.HistoricalConnected,
-      ({ id, data, created }) => sql`UPDATE environment SET connected_at=${created}
-      WHERE environment_id=${historicalRegistration(sql, id, data.name)} AND name=${data.name}`,
-    )
-    yield* bus.project(
-      EnvironmentEvent.HistoricalRemoved,
-      ({ id, data }) => sql`DELETE FROM environment
-      WHERE environment_id=${historicalRegistration(sql, id, data.name)} AND name=${data.name}`,
+    yield* bus.project(EnvironmentEvent.Removed, ({ data }) => removeRoute(sql`environment_id = ${data.environmentId}`))
+
+    yield* bus.project(EnvironmentEvent.HistoricalRemoved, ({ id, data }) =>
+      removeRoute(sql`environment_id = ${historicalRegistration(sql, id, data.name)} AND name = ${data.name}`),
     )
 
     for (const definition of [EnvironmentEvent.RemoteSeen, EnvironmentEvent.HistoricalRemoteSeen])
       yield* bus.project(
         definition,
-        ({ data, created }) => sql`INSERT INTO remote (id, name, connected_at, calls_me)
-        VALUES (${"environmentId" in data ? data.environmentId : data.machineId}, ${data.name}, ${created}, ${data.callsMe ?? ""})
-        ON CONFLICT (id) DO UPDATE SET name = excluded.name, connected_at = excluded.connected_at, calls_me = excluded.calls_me`,
+        ({ data }) => sql`INSERT INTO environment (environment_id, name, calls_me)
+          VALUES (${"environmentId" in data ? data.environmentId : data.machineId}, ${data.name}, ${data.callsMe ?? ""})
+          ON CONFLICT (environment_id) DO UPDATE SET name = ${ownNameUnlessAdded}, calls_me = excluded.calls_me`,
       )
 
     for (const definition of [EnvironmentEvent.OutboxQueued, EnvironmentEvent.HistoricalOutboxQueued])

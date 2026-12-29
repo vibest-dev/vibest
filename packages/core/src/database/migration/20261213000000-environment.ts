@@ -9,7 +9,7 @@ import { historicalEdge, type HistoricalEdge, historicalInbox, historicalIssueSe
 
 const hex = (length: number) => "[0-9a-f]".repeat(length)
 
-const uuid = (column: string) =>
+export const uuid = (column: string) =>
   `instr(${column}, char(0)) = 0 AND ${column} GLOB '${hex(8)}-${hex(4)}-4${hex(3)}-[89ab]${hex(3)}-${hex(12)}'`
 
 const ENVIRONMENT_SCHEMA = [
