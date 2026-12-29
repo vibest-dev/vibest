@@ -85,22 +85,28 @@ the row is unpinned, put away, archived or closed. Next session goes through the
 has the same pin; that of an agent started by another has the one of Agents, which is another.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
-project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
-colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
+project offers Start with a task…, Color, Open in Finder and Archive project; for a project shown as one line it combines
+the project with its only row: Open to the right and Open below (when it is not the active row), or Separate for a joined
+row, then Rename session… or Rename terminal…, Pin, Color and Open in Finder, and at the bottom Archive session or Close
+terminal and Archive project. With live sessions archiving a project asks first, and archives them too after a yes.
 
 ## Sessions and panels
 
 The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
-row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by
-a drag, renamed, put away and brought back from the list of Agent in the card of its project. Closing a terminal asks first
-while a program runs in it. A session is stopped from the menu of its row, which names the agents that stop with it; the
-row of one that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is
-opened or an agent below it runs, on whichever computer. An agent that another one started has a row only while it runs
-and the chain above it has neither one that runs nor the one the person started; the chain ends at an archived one.
-Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good while its
-messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal; agents it
-started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its path, and
-the archived session leaves the lists.
+row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. Its menu offers
+Open to the right and Open below (for rows other than the active one), Rename… and Pin, and Archive (for a session) or
+Close terminal (for a terminal). A joined row offers Separate, then Rename… and Pin; a pane inside a joined row offers
+Take out and Archive or Close terminal. A row is moved by a drag, renamed, put away from the command palette and brought
+back from the list of Agent in the card of its project. Closing a terminal asks first while a program runs in it. For
+the active session, the command palette also offers Hand off…, Stop session and Copy session ID; a session can also be
+stopped from its preview sheet (“Look into it”), which names the agents that stop with it, and the row of one that ended
+stays until it is closed. One that had ended before it came to the sidebar is put away until it is opened or an
+agent below it runs, on whichever computer. An agent that another one started has a row only while it runs and the chain
+above it has neither one that runs nor the one the person started; the chain ends at an archived one. Archiving a session
+from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay readable,
+its branch is kept and unsaved files are saved in Git for 90 days before removal; agents it started keep running, waiting
+messages ask once more before dropping them, a kept worktree is noted with its path, and the archived session leaves the
+lists.
 
 The card of a project ends with three buttons. Agent lists the harnesses that are installed on the machine where the
 project starts them, and below them each other machine of the project, with a terminal and its own harnesses. Terminal
@@ -115,8 +121,9 @@ task written, and the session takes that name; a session started from an issue i
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
 terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it
 stands together with as it was left. Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to
-resize. “Open to the right” and “Open below” in the menu of a row put it beside the panel in use, or open a terminal there
-if that panel shows it already.
+resize. “Open to the right” and “Open below” in the menu of another row put it beside the panel in use. Right-clicking in
+a terminal pane offers Copy, Paste, Select All and Find…, then Split right and Split down (and Use this menu again while
+right-clicks are sent to the program, reachable with Shift and a right-click).
 
 With several panels in view, all but the last one used look fainter, including their names and conversations.
 Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
@@ -126,13 +133,14 @@ A session stays in its project, also while it stands beside one of another proje
 the project of what it shows.
 
 An agent that another agent started has no row of its own. Click it in Agents to show it in the panel last used, or
-where it is shown already; the row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
-its terminal without leaving the conversation, choose “Look into it” from its menu. From there it can be stopped, opened
-in the panel or beside the conversation, and later sent back. One started on another machine appears under its
+where it is shown already; the row of the session that started it stays marked, and the name of that session above the panel leads back to it. Its menu offers Look into it, Open (or Go to it), Open to the right, Open below, Changes when it has some, and Send back to … when it has a place of its own, then Pin, then Archive. Choosing “Look into it” shows
+its terminal without leaving the conversation, where it can also be stopped, opened in the panel or beside the
+conversation, and later sent back. One started on another machine appears under its
 parent when both machines have the project. An older vibestd does not report the parent, so the agent has a row as if
 you had started it. Stopping an agent stops those it started on the same machine, not those on other machines.
 
-“Hand off…” in the menu of an agent card or the row of a session offers the programs on that session’s machine and the
+When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers “Hand
+off…” and shows the local reset time when known. “Hand off…” offers the programs on that session’s machine and the
 models they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
@@ -140,8 +148,7 @@ The session and its folder stay the same. An agent that another one started swit
 moving a root session stops its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). Both go on
 with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
-When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
-same choice and shows the local reset time when known. A failure summary alone is not a limit report.
+A failure summary alone is not a limit report.
 Beside it, the line says when the agent goes on by itself ([U5](update.md#u5-a-usage-limit-fails-the-execution)), and
 "Don't go on" removes that automation. When there is none, as for a reset more than a day away, "Go on at the reset"
 makes it: it sends the agent one message a minute after that time.
@@ -237,13 +244,20 @@ Overview shows the project's facts first — name, computer, folder, branch, cha
 agents work and issues are open — and puts Attention below them as the last part of the page. When nothing waits, the page
 ends after the facts without an empty section. Overview's icon carries the count of what waits in this project on all its
 machines. Under **N waiting for you** stand every open item of the project and every agent that waits in its terminal, with
-the same forms and answers as the page [Attention](#attention-and-automation). A click on a card unfolds it in place to its
-full width, and a second click on its head folds it again. One item is open at a time; opening another folds the first while
-keeping what was written in it, and answering leaves the rest folded so nothing jumps under the pointer. What you wrote and
-did not send is there in both Overview and Attention. The same goes for an agent whose conversation stands beside Overview:
-answer it there, and what you wrote here is not lost. Opening the notice that somebody needs you, clicking Overview's waiting
-count, or opening an item from the peek of a session brings Overview up and scrolls Attention or that item to the top of the
-visible part. A panel saved with the old Attention tab comes back with Overview.
+the same forms and answers as the page [Attention](#attention-and-automation). A click on a row opens the question in its
+own pane under the panel without moving the list, keeping the row marked and its title intact; another row takes its place,
+and a second click on the same row or the down arrow puts it away. The open question stays when you switch to another tab
+of the panel, and when it is answered or closed the next waiting item stands in the same place. The header shows how many
+are left with arrows to step through them. Words before the first control are cut after four whole lines with "Show more",
+while controls stay whole and always in view; the question pane takes up to half of the panel (two thirds after "Show more"
+when it has controls), scrolling inside while title, field and buttons stay pinned. Under **To look at** stand pull requests,
+documents and pictures named in the question or held by its issue: a click opens one above the question in the panel's
+preview, a second click brings the list back, Left and Right step through them, resting the pointer shows a small preview
+that never covers the buttons, and right-clicking offers "Open to the right" from 800 points so the question stands under
+both panes. What you wrote and did not send is there in both Overview and Attention. The same goes for an agent whose
+conversation stands beside Overview: answer it there, and what you wrote here is not lost. Opening the notice that somebody
+needs you, clicking Overview's waiting count, or opening an item from the peek of a session brings Overview up and opens
+the item in the question pane. A panel saved with the old Attention tab comes back with Overview.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
@@ -313,16 +327,20 @@ refuses, the page says what GitHub said.
 
 ## Attention and Automation
 
-Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first,
-and beside the list the chosen one. An agent you started waits when it asks you something and when it failed, one
-that an agent started only while it asks. One that has an open item and asks a question too stands there with both. The
-number beside Attention in the sidebar stands on the icon in the Dock too. For an agent the chosen one says what it asks
-and has a button that opens it, and it goes as soon as it is answered. For an item it is its issue, which a click opens,
-the session that asks and its form. The field and the buttons that a form ends with stay
+Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first, in
+one centered column (at most 760 points wide) on top, with the open question in its own pane below using the same order,
+height rules, "To look at" previews and pinned field and buttons. Clicking a name under "To look at" opens it above the
+question in place of the list (with a back button to return to the list, and right-click "Open to the right" from 800
+points); answering or closing brings the next waiting item into the same place. An agent you started waits when it asks you
+something and when it failed, one that an agent started only while it asks. One that has an open item and asks a question
+too stands there with both. The number beside Attention in the sidebar stands on the icon in the Dock too. For an agent the
+chosen one says what it asks and has a button that opens it, and it goes as soon as it is answered. For an item it is its
+issue, which a click opens, the session that asks and its form. The field and the buttons that a form ends with stay
 in sight while its text scrolls. A button that still lacks something says what when it is pressed. An answer sent there
 resolves the item, also when the session that asks has stopped. One that is closed elsewhere before you sent what you
-wrote says so in the list and beside it. It stays with your words until you have seen that and go to another or leave the
-page. An item of a disconnected machine stays, with what you wrote in it, and takes no answer until the machine is back.
+wrote says so in the list and in the question pane. It stays with your words until you have seen that and go to another or
+leave the page. An item of a disconnected machine stays, with what you wrote in it, and takes no answer until the machine is
+back.
 Automation lists every automation with its next run, and one can be paused, resumed or run at once. The chosen one names
 the session that it sends to. Of those that finished it lists the last three, and the rest after a click.
 

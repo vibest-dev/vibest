@@ -48,7 +48,10 @@ impl PullsPage {
             Patch::Read(patch) => Some(patch.clone()),
             _ => None,
         };
-        let github = self.project().map(|(_, github)| github.clone());
+        let github = self
+            .pull_github()
+            .cloned()
+            .or_else(|| self.project().map(|(_, github)| github.clone()));
         let exec = store.exec().clone();
         store.send_comments(key, &agent, async move {
             let fresh = match github {

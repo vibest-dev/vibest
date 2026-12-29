@@ -684,10 +684,9 @@ describe("projectors", () => {
   it.effect("environment, remote and outbox events", () =>
     Effect.gen(function* () {
       const { sql, bus } = yield* story
-      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM environment"), [])
-      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM remote"), [
-        { id: PEER, name: "mac2", connectedAt: 170, callsMe: "" },
-      ])
+      const unset = { publicKey: null, ssh: null, relay: null, admittedAt: null, callsMe: null }
+      const peer = { ...unset, environmentId: PEER, name: "mac2", publicKey: "key", admittedAt: 155, callsMe: "" }
+      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM environment"), [peer])
 
       const [queued] = yield* sql<{
         seq: number
@@ -719,12 +718,9 @@ describe("projectors", () => {
           { at: 900 },
         ),
       )
-      yield* bus.transaction(bus.publish(EnvironmentEvent.Connected, { environmentId: AWAY }, { at: 950 }))
-      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM environment WHERE public_key IS NULL"), [
-        { name: "mc", target: "mc", environmentId: AWAY, publicKey: null, connectedAt: 950, createdAt: 900 },
-      ])
-      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM guest"), [
-        { environmentId: PEER, publicKey: "key", name: "mac2", createdAt: 155 },
+      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM environment ORDER BY name"), [
+        peer,
+        { ...unset, environmentId: AWAY, name: "mc", ssh: "mc" },
       ])
     }).pipe(Effect.provide(memory())),
   )

@@ -5,9 +5,9 @@ import { type Color, type Context, div, type Element, list } from "gpui-kit"
 import { button, readableLine } from "./controls.ts"
 import { monoFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "./tokens.ts"
+import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT } from "./tokens.ts"
 
-const LINE_HEIGHT = 1.8
+const LINE_HEIGHT = 20 / 14
 const DIGIT_WIDTH = 0.64
 const GUTTER_GAP = 10
 
@@ -35,7 +35,7 @@ const wrappedLine = (row: DiffRow): Element =>
 
 export interface LineMarks {
   readonly marked: number | null
-  readonly notes: ReadonlyMap<number, readonly string[]>
+  readonly notesFor: (index: number) => readonly Element[]
 }
 
 export interface DiffLines extends LineMarks {
@@ -74,45 +74,34 @@ const diffRow = (t: Theme, row: DiffRow, numbers: number, marked = false): Eleme
     .child(wrappedLine(row))
 }
 
-const note = (t: Theme, text: string, inset: number): Element =>
-  div()
-    .ml(inset)
-    .mr(INLINE_GAP)
-    .my(INLINE_GAP_TIGHT)
-    .px(CONTROL_INSET_X)
-    .py(INLINE_GAP_TIGHT)
-    .rounded(RADIUS)
-    .border_1()
-    .border_color(t.border)
-    .bg(t.raised)
-    .child(
-      button("note", text)
-        .role("label")
-        .tab_stop(false)
-        .w_full()
-        .min_w(0)
-        .child(div().flex_1().min_w(0).whitespace_normal().child(text)),
-    )
+const noteWrap = (card: Element, inset: number): Element =>
+  div().ml(inset).mr(INLINE_GAP).my(INLINE_GAP_TIGHT).child(card)
 
 export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): Element => {
   const size = terminalFontSize()
   const numbers = Math.ceil(diff.digits * size * DIGIT_WIDTH) + 2
+  const mono = monoFont()
 
-  const line = (index: number, { marked, notes }: LineMarks): Element => {
+  const line = (index: number, { marked, notesFor }: LineMarks): Element => {
     const row = diff.rows[index]!
+
     const drawn = diffRow(t, row, numbers, marked === index)
+      .font_family(mono)
+      .text_size(size)
 
     if (row.before === undefined && row.after === undefined) return drawn
+
+    const cards = notesFor(index)
 
     return v_flex()
       .w_full()
       .cursor_pointer()
       .child(drawn.id("row").hover((s) => s.bg(t.hover)))
-      .children((notes.get(index) ?? []).map((text) => note(t, text, numbers * 2 + GUTTER_GAP * 2)))
+      .children(cards.map((card) => noteWrap(card, numbers * 2 + GUTTER_GAP * 2)))
   }
 
   const rows = list(id, diff.rows.length, String, (index) =>
-    lines ? line(index, lines) : diffRow(t, diff.rows[index]!, numbers),
+    lines ? line(index, lines) : diffRow(t, diff.rows[index]!, numbers).font_family(mono).text_size(size),
   ).size_full()
 
   return div()
@@ -120,8 +109,6 @@ export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): E
     .min_h(0)
     .w_full()
     .relative()
-    .font_family(monoFont())
-    .text_size(size)
     .child(lines ? rows.on_item_click((key, cx) => lines.press(Number(key), cx)) : rows)
     .child(Scrollbar.vertical(id).absolute().inset_0())
 }

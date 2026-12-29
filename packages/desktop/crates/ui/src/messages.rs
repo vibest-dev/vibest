@@ -272,9 +272,9 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
     let p = k.ext::<Palette>();
     let mark = match message.kind {
         Kind::Info => tick(&icons::INFO).color(p.muted_foreground),
-        Kind::Done => tick(&icons::CIRCLE_CHECK).color(p.done),
-        Kind::Warning => tick(&icons::WARNING).color(p.blocked),
-        Kind::Failed => tick(&icons::CIRCLE_X).color(p.destructive_foreground),
+        Kind::Done => tick(&icons::CIRCLE_CHECK).color(p.success),
+        Kind::Warning => tick(&icons::WARNING).color(p.warning),
+        Kind::Failed => tick(&icons::CIRCLE_X).color(p.destructive),
     };
     let more = message.more.as_ref().map(|more| more(app, cx).mt(SPACING_1_5));
     let words = message.text.as_ref().map(|words| {
@@ -306,7 +306,7 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
     };
     let close = IconButton::new(&icons::X)
         .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Small)
+        .control_size(ControlSize::Mini)
         .label("Close")
         .on_press(move |app: &mut App, tx: &mut Tx| dismiss(app, id, tx))
         .build(k)

@@ -19,7 +19,7 @@ use vibest_state::panel_tabs::{IssueRef, PanelTab, file_name};
 use vibest_state::pulls::PullRow;
 use vibest_state::review::{ReadyAgent, ReadyChild, ReadyToReview, ReviewDocument, agent_pull};
 use vibest_ui::changed::line_counts;
-use vibest_ui::parts::{chevron, file_glyph, icon_button, ringed, section_label, status_icon};
+use vibest_ui::parts::{chevron, file_glyph, inline_icon_button, ringed, section_label, status_icon};
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, BUTTON_XS_HEIGHT, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_SM, SIZE_ICON,
     SIZE_ICON_SM, SIZE_TILE_SM, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
@@ -270,8 +270,7 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
             .children(agent.children.iter().map(|child| child_row(app, child, k, p)))
     });
 
-    let check = icon_button(&icons::CHECK, "Mark as seen", false)
-        .side(BUTTON_ICON_XS_SIZE)
+    let check = inline_icon_button(&icons::CHECK, "Mark as seen", false)
         .on_press(move |app: &mut App| dismiss(app, &group))
         .build(k)
         .key(format!("ready-seen-{}", s.widget()))

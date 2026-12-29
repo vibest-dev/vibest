@@ -135,8 +135,8 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
-    "any(.elements[]; .key == \"attention-open-body-att_000000000099FixtureFixture\" and .rect[3] > 400)",
-    "first(.elements[] | select(.key == \"overview\") | .rect[1]) as $top | first(.elements[] | select(.key == \"overview-ask-att_000000000099FixtureFixture\") | .rect[1]) as $card | ($card >= $top and $card - $top < 24)",
-    "first(.elements[] | select(.key == \"overview\") | .rect[1]) as $top | first(.elements[] | select(.key == \"overview-context\") | .rect[1]) < $top"
+    "any(.elements[]; .key == \"question-pane-att_000000000099FixtureFixture\")",
+    "any(.elements[]; .key == \"attention-more-att_000000000099FixtureFixture\")",
+    "first(.elements[] | select(.key == \"question-pane\") | .rect[3]) <= first(.elements[] | select(.key == \"panel-column\") | .rect[3]) * 0.52"
   ]
 }

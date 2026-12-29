@@ -5,15 +5,13 @@ use std::path::PathBuf;
 use vibest_state::identity::Field;
 
 use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, Tx, row};
-use rune_kit::{IconButton, IconButtonVariant, Kit};
+use rune_kit::Kit;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::composer::Attached;
 use vibest_state::panel_tabs::PanelFile;
-use vibest_ui::parts::file_glyph;
-use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TAB_CLOSE_SIZE, TEXT_SM,
-};
+use vibest_ui::parts::{file_glyph, icon_button, inline_icon_button};
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, tile};
 
@@ -42,13 +40,10 @@ pub fn button(pane: &Field, k: &Kit) -> El {
             choose(&to, tx);
         });
     };
-    let button = IconButton::new(&icons::PLUS)
-        .variant(IconButtonVariant::GhostMuted)
-        .help("Add files")
-        .side(BUTTON_SM_HEIGHT)
-        .on_press(press);
-    let button = button.build(k).radius(RADIUS_MD);
-    button.key(name("add", pane))
+    icon_button(&icons::PLUS, "Add files", false)
+        .on_press(press)
+        .build(k)
+        .key(name("add", pane))
 }
 
 /// Takes the files that are dropped on a conversation. One from the Files page is where the agent works, so that its path
@@ -117,17 +112,15 @@ fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palett
         None => file_glyph(&file.name, p),
     };
     let from = pane.clone();
-    let remove = IconButton::new(&icons::X)
-        .variant(IconButtonVariant::GhostMuted)
-        .side(TAB_CLOSE_SIZE)
-        .help(format!("Remove {}", file.name))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+    let remove = inline_icon_button(&icons::X, &format!("Remove {}", file.name), false).on_press(
+        move |app: &mut App, tx: &mut Tx| {
             let files = &mut app[&DRAFTS].of(&from).files;
             if at < files.len() {
                 files.remove(at);
             }
             choose(&from, tx);
-        });
+        },
+    );
     let name = single_line(file.name.as_str()).font(TEXT_SM).color(p.foreground);
     row()
         .key(format!("chat-chip-{pane}-{at}"))

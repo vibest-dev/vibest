@@ -17,15 +17,17 @@ use crate::motion;
 use crate::parts::icon_place;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
-    BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT,
-    BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
-    CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, INPUT_TYPOGRAPHY,
-    KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_PADDING, MENU_ITEM_ROUNDED,
-    MENU_POPUP_PADDING, MENU_POPUP_ROUNDED, OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE,
-    RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS, SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING,
-    SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SPACING_2,
-    SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED, TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS,
-    TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED, TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
+    BUTTON_ICON_ICON, BUTTON_ICON_ROUNDED, BUTTON_ICON_SIZE, BUTTON_ICON_SM_ICON, BUTTON_ICON_SM_ROUNDED,
+    BUTTON_ICON_SM_SIZE, BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING,
+    BUTTON_ROUNDED, BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON,
+    BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING,
+    INPUT_ROUNDED, INPUT_TYPOGRAPHY, KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT,
+    MENU_ITEM_PADDING, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING, MENU_POPUP_ROUNDED, OPACITY_SCRIM, OPACITY_TINT_DARK,
+    OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS, SEGMENTED_CONTROL_ITEM_HEIGHT,
+    SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM,
+    SPACING_1, SPACING_2, SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED, TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED, TOOLTIP_TYPOGRAPHY, shadow_control,
+    shadow_float, shadow_tooltip,
 };
 use crate::theme::{DARK, LIGHT, Palette};
 
@@ -123,7 +125,8 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
             .border(BORDER_LINE, p.border)
             .radius(TOOLTIP_ROUNDED)
             .padding(TOOLTIP_PADDING, SPACING_1)
-            .font(TOOLTIP_TYPOGRAPHY);
+            .font(TOOLTIP_TYPOGRAPHY)
+            .shadows(shadow_tooltip());
         cx.help_look(tip.help_look());
         // Rows and tabs are not controls of the kit, whose ring is in its metrics.
         cx.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring);
@@ -138,13 +141,21 @@ pub fn for_menu(k: &Kit) -> Kit {
     k
 }
 
+/// The kit for a hover card, which takes the lighter shadow of a tooltip.
+pub fn for_tooltip(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.elevation.md = shadow_tooltip().to_vec();
+    k
+}
+
 /// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit
 /// gives it the fill of what is under the pointer, which is faint in the dark. A light list is as white as what is
 /// chosen, and keeps the other fill.
 pub fn for_list(k: &Kit) -> Kit {
     let mut k = k.clone();
-    if k.c.pressed != k.c.surface_float {
-        k.c.hover = k.c.pressed;
+    let selected = k.ext::<Palette>().selected;
+    if selected != k.c.surface_float {
+        k.c.hover = selected;
     }
     // The kit gives a menu a line, and the list of a select none.
     k.ring = Some(|c| c.border_muted);
@@ -222,7 +233,7 @@ pub(crate) fn instead_of(icon: &Icon) -> Option<&'static Icon> {
 }
 
 /// Rune's kit in the colours, sizes and times of the client.
-fn kit(p: &Palette) -> Kit {
+pub(crate) fn kit(p: &Palette) -> Kit {
     let seed = PaletteSeed {
         bg: p.background,
         fg: p.foreground,
@@ -235,7 +246,11 @@ fn kit(p: &Palette) -> Kit {
     (k.radius.xs, k.radius.sm) = (RADIUS_XS, RADIUS_SM);
     (k.radius.md, k.radius.lg, k.radius.xl) = (MENU_POPUP_ROUNDED, RADIUS_LG, RADIUS_XL);
     let e = &mut k.elevation;
-    (e.floating, e.overlay, e.md) = (vec![shadow_float()], vec![shadow_float()], vec![shadow_float()]);
+    (e.floating, e.overlay, e.md) = (
+        shadow_float().to_vec(),
+        shadow_float().to_vec(),
+        shadow_float().to_vec(),
+    );
     // An outlined button and a field: their line, and a small shadow.
     e.button_neutral = vec![line(p.input), shadow_control()];
     (k.ty.ui, k.ty.ui_medium, k.ty.ui_compact) = (TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM);
@@ -274,27 +289,31 @@ fn kit(p: &Palette) -> Kit {
         knob_height: SWITCH_THUMB,
         inset: SWITCH_PADDING,
     };
-    // DESIGN.md has three sizes for a button and three for an icon alone; those of the kit that are left are the one next
-    // to them. The kit writes in its small letters on a button below `Regular`, so that is the lowest of ours.
-    let small = button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON);
-    let large = button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON);
-    let small_icon = square(TAB_CLOSE_SIZE, TAB_CLOSE_ROUNDED, SIZE_ICON_SM);
-    let large_icon = square(BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, SIZE_ICON);
+    // DESIGN.md has three sizes for a button (`xs`, `sm`, default) and four for an icon alone (tab close, inline `xs`,
+    // bar `sm`, default). `Regular` is `sm` so buttons and bar icon buttons take coss ui's desktop `sm` metrics by
+    // default; `Small` gives `xs` for inline controls.
+    let xs = button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON);
+    let sm = button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON);
+    let default_button = button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON);
+    let tab_close = square(TAB_CLOSE_SIZE, TAB_CLOSE_ROUNDED, SIZE_ICON_SM);
+    let icon_xs = square(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_ICON);
+    let icon_sm = square(BUTTON_ICON_SM_SIZE, BUTTON_ICON_SM_ROUNDED, BUTTON_ICON_SM_ICON);
+    let icon_default = square(BUTTON_ICON_SIZE, BUTTON_ICON_ROUNDED, BUTTON_ICON_ICON);
     let focus = FocusRingMetrics::inset(BORDER_FOCUS);
     let m = &mut k.metrics;
     m.button = Some(BySize {
-        mini: small,
-        small,
-        regular: small,
-        large: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
-        extra_large: large,
+        mini: xs,
+        small: xs,
+        regular: sm,
+        large: sm,
+        extra_large: default_button,
     });
     m.icon_button = Some(BySize {
-        mini: small_icon,
-        small: small_icon,
-        regular: square(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_ICON),
-        large: large_icon,
-        extra_large: large_icon,
+        mini: tab_close,
+        small: icon_xs,
+        regular: icon_sm,
+        large: icon_sm,
+        extra_large: icon_default,
     });
     m.switch = Some(BySize {
         mini: thumb,
@@ -304,7 +323,7 @@ fn kit(p: &Palette) -> Kit {
         extra_large: thumb,
     });
     m.icon_button_look = Some(IconButtonLook {
-        active_fill: Some(p.selected),
+        active_fill: Some(p.pressed),
         active_hover: Some(p.accent),
         active_ink: Some(p.foreground),
     });
@@ -320,7 +339,7 @@ fn kit(p: &Palette) -> Kit {
     m.popup_row = Some(PopupRowMetrics {
         height: MENU_ITEM_HEIGHT,
         radius: MENU_ITEM_ROUNDED,
-        selected_fill: None,
+        selected_fill: Some(p.selected),
     });
     m.segmented = Some(SegmentedMetrics {
         height: SEGMENTED_CONTROL_ITEM_HEIGHT + 2.0 * SEGMENTED_CONTROL_PADDING,
@@ -350,7 +369,7 @@ fn kit(p: &Palette) -> Kit {
         border: p.primary,
         mark: p.primary_foreground,
         unchecked_fill: Some(p.background),
-        unchecked_border: Some(p.ring),
+        unchecked_border: Some(p.control_border),
         size: CHECKBOX_SIZE,
         radius: CHECKBOX_ROUNDED,
         border_width: BORDER_LINE,
@@ -411,7 +430,7 @@ fn colors(k: &mut Kit, p: &Palette) {
     let quiet = quiet_ground(k.dark, p);
     let c = &mut k.c;
     (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, quiet, p.background, p.card);
-    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.ring);
+    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.control_border);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
     (c.surface_hover, c.surface_raised_hover) = (p.accent, p.accent);
     (c.bg_contrast, c.bg_accent, c.bg_inverse, c.bg_icon_button_contrast) =
@@ -428,17 +447,20 @@ fn colors(k: &mut Kit, p: &Palette) {
     (c.submit_fg, c.submit_icon) = (p.primary_foreground, p.primary_foreground);
     (c.text_accent, c.icon_accent, c.border_focus) = (p.link, p.link, p.ring);
     (c.border_base, c.border_muted, c.border_strong, c.std_border) = (p.input, p.border, p.dim, p.border);
-    (c.hover, c.pressed) = (p.accent, p.selected);
+    (c.hover, c.pressed) = (p.accent, p.pressed);
     (c.knob, c.knob_on) = (p.background, p.primary_foreground);
     c.scrim = Color::BLACK.alpha(OPACITY_SCRIM);
-    let state = |tone: Color| StateColors {
-        bg: tone.alpha(tint),
-        fg: tone,
-        border: tone.alpha(0.35),
-        icon: tone,
+    let state = |fg: Color, icon: Color| StateColors {
+        bg: fg.alpha(tint),
+        fg,
+        border: icon.alpha(0.35),
+        icon,
     };
-    (c.danger, c.warning) = (state(p.destructive_foreground), state(p.blocked));
-    (c.success, c.info) = (state(p.done), state(p.working));
+    (c.danger, c.warning) = (
+        state(p.destructive_foreground, p.destructive),
+        state(p.blocked, p.warning),
+    );
+    (c.success, c.info) = (state(p.done, p.success), state(p.working, p.working));
 }
 
 /// How much of a state's colour the ground of its words takes.
@@ -460,7 +482,12 @@ mod tests {
             let kit = kit(p);
             let check = kit.metrics.checkbox.unwrap().unchecked_border.unwrap();
             let radio = kit.metrics.radio_look.unwrap().unchecked_border.unwrap();
-            assert_eq!([check, radio, kit.c.layer_04, kit.c.border_focus], [p.ring; 4]);
+            assert_eq!([check, radio, kit.c.layer_04], [p.control_border; 3]);
+            assert_eq!(kit.c.border_focus, p.ring);
+            assert_eq!(kit.c.pressed, p.pressed);
+            assert_eq!(kit.metrics.icon_button_look.unwrap().active_fill, Some(p.pressed));
+            assert_eq!(kit.metrics.popup_row.unwrap().selected_fill, Some(p.selected));
+            assert_eq!(for_list(&kit).c.hover, p.selected);
         }
     }
 }

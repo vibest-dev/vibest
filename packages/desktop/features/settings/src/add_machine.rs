@@ -14,7 +14,7 @@ use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_ui::dialog::{Dialog, large};
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::parts::{hinted, segmented, solid};
+use vibest_ui::parts::{hinted, segmented_form, solid};
 use vibest_ui::style::{
     INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, LIST_ROW_TYPOGRAPHY, TEXT_SM, TEXT_XS,
 };
@@ -230,7 +230,7 @@ fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
         .build(k)
         .key("machine-from");
     [
-        row().child(segmented(ways, k)),
+        row().child(segmented_form(ways, k)),
         Field::new().label("Name").control(name).build(k),
         hinted(Field::new().label(label), from, hint, k),
     ]

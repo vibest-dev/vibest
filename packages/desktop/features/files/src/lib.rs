@@ -13,6 +13,7 @@ pub mod library;
 mod menu;
 mod path;
 mod preview;
+mod standalone;
 mod tree;
 mod web;
 
@@ -43,8 +44,10 @@ use vibest_ui::tile::Arriving;
 
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
+use self::preview::Target;
+pub use self::standalone::{sync as sync_standalone, view as view_standalone};
 
-const MACHINE: f32 = 80.0;
+pub(crate) const MACHINE: f32 = 80.0;
 
 #[derive(Default)]
 pub(crate) struct Files {
@@ -89,6 +92,7 @@ pub(crate) static PAGE: Slot<Pages<Files, Sheet>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
+        .slot(&standalone::SLOTS)
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
@@ -174,7 +178,9 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         changed |= preview::poll(app, id, tx);
         changed |= comments::poll(app, id, tx);
     }
-    changed | web::poll(app, &ids, tx)
+    changed |= standalone::poll(app);
+    let targets = ids.into_iter().map(Target::Page).chain([0, 1].map(Target::Slot));
+    changed | web::poll(app, &targets.collect::<Vec<_>>(), tx)
 }
 
 fn focused(app: &App) -> Option<PageId> {
@@ -190,6 +196,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let files = &app[&PAGE][id];
+    if files.page.file().is_some_and(|file| file.project.is_some()) {
+        return document_view(app, id, cx, None, &k, &p);
+    }
     let is_open = files.page.file().is_some();
     let narrow = narrow(cx, &id.key("files"), is_open);
     let has_tree = !is_open
@@ -280,7 +289,7 @@ pub(crate) fn document_view(
         .children(back)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
-        .children(web::button(app, id, k))
+        .children(web::button(app, Target::Page(id), k))
         .children(markdown_mode(app, id, k))
         .children(files.page.file().map(|_| actions_button(id, files, k)))
         .children(toggle);
@@ -331,7 +340,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
         .on_pick(|app: &mut App, at, _: &mut Tx| {
             app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
         });
-    (is_document || web::has_page(app, id)).then(|| segmented(modes, k))
+    (is_document || web::has_page(app, Target::Page(id))).then(|| segmented(modes, k))
 }
 
 fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {
@@ -390,7 +399,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
         .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
-        .children(web::button(app, id, k))
+        .children(web::button(app, Target::Page(id), k))
         .children(markdown_mode(app, id, k))
         .children(actions)
         .child(search.key("files-search"))

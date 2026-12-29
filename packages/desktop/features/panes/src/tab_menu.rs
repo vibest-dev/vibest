@@ -63,73 +63,60 @@ fn rename(project: &ProjectKey, key: &RowId, in_project: bool) -> MenuEntry {
     })
 }
 
+/// Where to see a row, what changes it, and what takes it away.
+pub type Groups = (Vec<MenuEntry>, Vec<MenuEntry>, Vec<MenuEntry>);
+
+/// Joins non-empty menu groups with a separator between them.
+fn join(groups: impl IntoIterator<Item = Vec<MenuEntry>>) -> Vec<MenuEntry> {
+    let mut out = vec![];
+    for group in groups {
+        if group.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(MenuEntry::Separator);
+        }
+        out.extend(group);
+    }
+    out
+}
+
 /// The entries of a project's sole row, for the menu of that project.
-pub fn of_sole(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> (Vec<MenuEntry>, Vec<MenuEntry>) {
+pub fn of_sole(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> Groups {
     menu_entries(app, project, source, true, window)
 }
 
-/// The menu of a session, terminal or joined row: what can be done with it, and what takes it away, which stands last.
-pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> (Vec<MenuEntry>, Vec<MenuEntry>) {
-    menu_entries(app, project, source, false, window)
+/// The menu of a session, terminal or joined row: where to see it, what changes it, and what takes it away.
+pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> Vec<MenuEntry> {
+    let (places, changes, ends) = menu_entries(app, project, source, false, window);
+    join([places, changes, ends])
 }
 
-fn menu_entries(
-    app: &App,
-    project: &ProjectKey,
-    source: &Item,
-    in_project: bool,
-    window: (f32, f32),
-) -> (Vec<MenuEntry>, Vec<MenuEntry>) {
+fn menu_entries(app: &App, project: &ProjectKey, source: &Item, in_project: bool, window: (f32, f32)) -> Groups {
     let store = &app[&STORE];
     let key = match source {
         Item::Row(key) => key,
         Item::Split { split_id } => {
             let id = *split_id;
-            let mut entries = vec![];
+            let places = vec![item("separate", &icons::LAYERS, "Separate", move |app, _| {
+                app[&STORE].separate(id)
+            })];
+            let mut changes = vec![];
             if store.item_projects(source).len() == 1
                 && let Some(split) = store.item_split(source)
             {
-                entries.push(rename(project, &split.anchor, in_project));
+                changes.push(rename(project, &split.anchor, in_project));
             }
-            entries.push(item("separate", &icons::LAYERS, "Separate", move |app, _| {
-                app[&STORE].separate(id)
-            }));
-            entries.push(pin_row(store, source));
-            if let Some(target) = store.focused_row() {
-                entries.extend(splits(store, source, target, window));
-            }
-            return (entries, vec![]);
+            changes.push(pin_row(store, source));
+            return (places, changes, vec![]);
         }
     };
     if !store.all_tabs(project).any(|tab| &tab.row == key) {
-        return (vec![], vec![]);
+        return (vec![], vec![], vec![]);
     };
-    let mut entries = vec![];
-    if store.split_of(key).is_some() {
-        let row = key.clone();
-        entries.push(item("take-out", &icons::LAYERS, "Take out", move |app, _| {
-            app[&STORE].detach(&row)
-        }));
-    } else {
-        entries.push(rename(project, key, in_project));
-        if let Some(target) = store.focused_row() {
-            entries.extend(splits(store, source, target, window));
-        }
-    }
-    let mut does = vec![];
-    if store.split_of(key).is_none() {
-        does.push(pin_row(store, source));
-    } else if store.parent_of(key).is_some() {
-        does.extend(pin_agent(store, key));
-    }
-    does.extend(send_back(store, key));
-    let put_away = (project.clone(), key.clone());
-    let mut ends = vec![item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
-        app[&STORE].put_away(&put_away.0, &put_away.1);
-    })];
+    let mut ends = vec![];
     if let Some(session) = store.group_of(project).and_then(|group| session_of(group, key)) {
-        does.extend(of_session(store, session));
-        ends.push(archiving(session));
+        ends.push(archiving(session, in_project));
     }
     if key.address().is_some() {
         let key = key.clone();
@@ -138,11 +125,19 @@ fn menu_entries(
             close(app, closing);
         }));
     }
-    if !does.is_empty() {
-        entries.push(MenuEntry::Separator);
-        entries.extend(does);
+    if store.split_of(key).is_some() {
+        let row = key.clone();
+        let places = vec![item("take-out", &icons::LAYERS, "Take out", move |app, _| {
+            app[&STORE].detach(&row)
+        })];
+        return (places, vec![], ends);
     }
-    (entries, ends)
+    let places = store
+        .focused_row()
+        .map(|target| splits(store, source, target, window))
+        .unwrap_or_default();
+    let changes = vec![rename(project, key, in_project), pin_row(store, source)];
+    (places, changes, ends)
 }
 
 /// The menu of an agent's card.
@@ -151,15 +146,20 @@ pub fn of_agent(app: &App, pane: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
     let Some(session) = store.session_at(pane) else {
         return vec![];
     };
-    let mut entries = match session.address {
+    let mut places = match session.address {
         Some(_) => ways_to(store, session, window),
         None => vec![],
     };
-    entries.extend(pin_agent(store, pane));
-    entries.extend(send_back(store, pane));
-    entries.extend(of_session(store, session));
-    entries.extend([MenuEntry::Separator, archiving(session)]);
-    entries
+    if session.is_helper() && store.has_changes_of(session) {
+        let helper = session.clone();
+        places.push(item("changes", &icons::GIT_COMPARE, "Changes", move |app, _| {
+            app[&STORE].show_changes_of(&helper);
+        }));
+    }
+    places.extend(send_back(store, pane));
+    let changes = pin_agent(store, pane).into_iter().collect();
+    let ends = vec![archiving(session, false)];
+    join([places, changes, ends])
 }
 
 /// The ways to see a helper: over the window, in a tab, and beside the pane with the keyboard.
@@ -190,23 +190,25 @@ fn ways_to(store: &Store, session: &Session, window: (f32, f32)) -> Vec<MenuEntr
     entries
 }
 
-/// What shows a helper in the tabs. It is placed when it has a tab or a pane there.
+/// What shows a helper in the middle. It is placed when it already has a row or pane there.
 pub fn open_label(is_placed: bool) -> &'static str {
     match is_placed {
         true => "Go to it",
-        false => "Open as tab",
+        false => "Open",
     }
 }
 
 pub fn keep_label(side: Side) -> &'static str {
     match side {
-        Side::Down => "Keep below this pane",
-        _ => "Keep beside this pane",
+        Side::Down => "Open below",
+        _ => "Open to the right",
     }
 }
 
 pub fn close_start() -> MenuEntry {
-    item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
+    item("close", &icons::X, "Close start page", |app, _| {
+        app[&STORE].close_start()
+    })
 }
 
 fn splits(store: &Store, source: &Item, target: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
@@ -218,12 +220,6 @@ fn splits(store: &Store, source: &Item, target: &RowId, window: (f32, f32)) -> V
     .filter_map(|(name, glyph, label, side)| {
         if !store.offers_side(source, target, side, window) {
             return None;
-        }
-        if matches!(source, Item::Row(row) if row == target) {
-            let to = store.beside(side)?;
-            return Some(item(name, glyph, label, move |app, _| {
-                app[&STORE].new_terminal_beside(to.clone(), to.pane.environment_id());
-            }));
         }
         let (source, target) = (source.clone(), target.clone());
         Some(item(name, glyph, label, move |app, _| {
@@ -267,36 +263,10 @@ fn send_back(store: &Store, pane: &RowId) -> Option<MenuEntry> {
     })
 }
 
-/// What a session has and a terminal has not: the changes a helper made, its id, and a way to hand it off or stop it.
-fn of_session(store: &Store, session: &Session) -> Vec<MenuEntry> {
-    let copied = session.id().to_string();
-    let helper = Some(session).filter(|session| session.is_helper() && store.has_changes_of(session));
-    let changes = helper.cloned().map(|helper| {
-        item("changes", &icons::GIT_COMPARE, "Changes", move |app, _| {
-            app[&STORE].show_changes_of(&helper);
-        })
-    });
-    let copy = item("copy-id", &icons::FILES, "Copy session ID", move |_, tx| {
-        tx.copy(copied.as_str());
-    });
-    let mut entries: Vec<_> = changes.into_iter().chain([copy]).collect();
-    if session.is_live() && !session.away {
-        let handed = session.clone();
-        let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
-        entries.push(MenuEntry::Separator);
-        entries.push(item("handoff", &icons::ARROW_UP, "Hand off…", move |app, _| {
-            crate::handoff(app, &handed)
-        }));
-        entries.push(item("stop", &icons::SQUARE, "Stop session", move |app, _| {
-            stop(app, &environment_id, &id);
-        }));
-    }
-    entries
-}
-
-fn archiving(session: &Session) -> MenuEntry {
+fn archiving(session: &Session, in_project: bool) -> MenuEntry {
     let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
-    item("archive", &icons::ARCHIVE, "Archive", move |app, _| {
+    let label = if in_project { "Archive session" } else { "Archive" };
+    item("archive", &icons::ARCHIVE, label, move |app, _| {
         archive(app, &environment_id, &id);
     })
 }

@@ -12,7 +12,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, RADIUS_MD,
+    PANE_GAP, PANE_HANDLE, PANE_ROUNDED, RADIUS_MD, SPACING_1, TOOLTIP_PADDING, TOOLTIP_ROUNDED, TOOLTIP_TYPOGRAPHY,
 };
 use crate::theme::Palette;
 
@@ -185,12 +185,12 @@ fn feedback(app: &mut App, hover: &PayloadHover, over: Option<Over>, tx: &mut Tx
 
 fn badge(words: &str, p: &Palette) -> El {
     row()
-        .h(BADGE_HEIGHT)
-        .px(BADGE_PADDING)
+        .px(TOOLTIP_PADDING)
+        .py(SPACING_1)
         .center_y()
-        .radius(BADGE_ROUNDED)
+        .radius(TOOLTIP_ROUNDED)
         .fill(p.primary)
-        .child(text(words).font(BADGE_TYPOGRAPHY).color(p.primary_foreground))
+        .child(text(words).font(TOOLTIP_TYPOGRAPHY).color(p.primary_foreground))
 }
 
 /// Covers what a drop gets of the element it is over: the half on that side, or all of it.

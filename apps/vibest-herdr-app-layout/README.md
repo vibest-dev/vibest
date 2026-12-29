@@ -35,7 +35,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role. The role button shows the default role, which a plugin can still change, or the one you picked, and lists every
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
-- **The right panel**: Overview, Agents and Issues. Overview carries the number of what waits in this project and shows finished work under Ready to review plus its Attention items below the project's facts. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
+- **The right panel**: Overview, Agents and Issues. Overview carries the number of what waits in this project and shows finished work under Ready to review plus its Attention items below the project's facts. Use **+** to open Notes, Library, Files, Changes (projects with a repository only) or a closed tab. A project with a repository has PRs from the start.
   A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
   The strip scrolls to keep the selected tab in view. Opening an issue, pull request or Library document keeps its list beside it when wide (or shows a back button when narrow); double-click keeps it in a tab of its own. Clicking a repository file opens a preview tab, named in italics; double-click keeps it. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
@@ -192,8 +192,8 @@ Request IDs, commands, file contents and unsent answers stay in memory. The feed
 
 Which rows the sidebar has, what a folded project keeps and which status it shows is one pure function, `sidebarRows` in
 `packages/state/src/sidebar-rows.ts`. It works from the project's stored tabs, brought up to date with the same function
-as the top bar's (`liveProjectTabs`), and the sidebar never writes them. The folded projects are stored as a list of
-project keys in `vibest.folded-projects`; without it every project is open.
+as the top bar's (`liveProjectTabs`), writing them only when the person renames a session in the sidebar. The folded
+projects are stored as a list of project keys in `vibest.folded-projects`; without it every project is open.
 
 The sidebar follows the desktop client's measures, not the spacing of the other mods. They are in
 [sidebar-row.ts](src/shared/sidebar-row.ts), for the Attention and Automation rows, the projects and the spaces alike.

@@ -33,6 +33,7 @@ pub mod checkout;
 pub mod content_search;
 pub mod cores;
 pub mod editors;
+pub mod evidence;
 pub mod exec;
 pub mod fake;
 pub mod files_page;

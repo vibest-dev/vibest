@@ -1,13 +1,13 @@
 {
   "fixture": "../state/fixtures/machines.json",
   "answers": {
-    "POST /api/session/ses_000000000005FixtureFixture/stop": {
-      "sessionId": "ses_000000000005FixtureFixture",
+    "POST /api/session/ses_000000000004FixtureFixture/stop": {
+      "sessionId": "ses_000000000004FixtureFixture",
       "environmentId": "00000000-0000-4000-8000-000000000002"
     }
   },
   "after": {
-    "POST /api/session/ses_000000000005FixtureFixture/stop": [
+    "POST /api/session/ses_000000000004FixtureFixture/stop": [
       {
         "type": "environment.updated",
         "data": {
@@ -41,23 +41,31 @@
     },
     {
       "t": 1.6,
-      "type": "secondary-click",
-      "key": "agent-00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture"
+      "menu": "palette.open"
     },
     {
       "t": 2.1,
-      "type": "tap",
-      "key": "tab-menu-stop"
+      "type": "type",
+      "text": "stop session"
     },
     {
-      "t": 2.8,
-      "type": "secondary-click",
-      "key": "agent-00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture"
+      "t": 2.6,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 3.3,
+      "menu": "palette.open"
+    },
+    {
+      "t": 3.8,
+      "type": "type",
+      "text": "session"
     }
   ],
   "expect": [
     "(first(.elements[] | select(.key == \"agent-00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture\")) | .rect) as $card | all(.elements[]; .text != \"Working\" or .rect[0] < $card[0] or .rect[1] < $card[1] or .rect[1] >= $card[1] + $card[3])",
-    "any(.elements[]; .key == \"tab-menu-copy-id\")",
-    "all(.elements[]; .key != \"tab-menu-stop\" and .key != \"tab-menu-handoff\")"
+    "any(.elements[]; .key == \"choices-option-session.copy-id\")",
+    "all(.elements[]; .key != \"choices-option-session.stop\" and .key != \"choices-option-session.handoff\")"
   ]
 }

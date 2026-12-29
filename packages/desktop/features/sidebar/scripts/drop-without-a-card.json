@@ -10,13 +10,13 @@
       "t": 0.7,
       "type": "move",
       "x": 140,
-      "y": 240
+      "y": 220
     },
     {
       "t": 1.1,
       "type": "move",
       "x": 141,
-      "y": 231
+      "y": 213
     }
   ],
   "expect": ["any(.elements[]; .text == \"Side by side\")", "all(.elements[]; .key != \"project-card-card\")"]

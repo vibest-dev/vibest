@@ -4,7 +4,7 @@ import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
 import type { MemberRow, ProjectRow, SessionRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
-import { h_flex, HoverCard, v_flex } from "gpui-base"
+import { h_flex, HoverCard, Input, type InputState, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { home } from "herdr"
 
@@ -33,6 +33,7 @@ import {
   SIDEBAR_INSET,
   SIDEBAR_PAD,
   SIDEBAR_RADIUS,
+  sidebarSelectedFill,
   SIDEBAR_ROW,
   sidebarGroupFill,
   sidebarHover,
@@ -40,8 +41,8 @@ import {
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { hoverOnGround, isLight, rowText, type Theme } from "../../shared/theme-colors.ts"
-import { INLINE_GAP, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
+import { hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
+import { INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
 
@@ -62,6 +63,9 @@ export interface ProjectsUi {
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
   upgrade(argv: readonly string[]): void
+  readonly editingKey: string | null
+  readonly renameInput: InputState | null
+  cancelRename(cx: Context): void
 }
 
 const CARD_WIDTH = 304
@@ -69,7 +73,6 @@ const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const PLACE_MAX = 88
 const LINK_ROW = 44
-const HARNESS_TILE = 16
 const FRAME_BORDER = 1
 const FRAME_LEFT = 16
 const FRAME_END = 3
@@ -114,7 +117,7 @@ export class ProjectsView {
   }
 
   title(text: string, on: boolean, strong = on): Element {
-    const ink = on ? sidebarSelectedInk(this.t) : strong || isLight(this.t) ? this.t.foreground : rowText(this.t)
+    const ink = on ? sidebarSelectedInk(this.t) : strong || isLight(this.t) ? this.t.foreground : this.t.muted
 
     return div().flex_1().min_w(0).truncate().text_size(BODY).text_color(ink).child(text)
   }
@@ -130,12 +133,47 @@ export class ProjectsView {
   }
 
   withCard(id: string, trigger: Element, card: () => Element): Element {
+    if (this.ui.editingKey !== null) return trigger
+
     return HoverCard.new(`card-${id}`)
       .anchor("left_center")
       .open_delay(CARD_DELAY)
       .close_delay(CARD_STAY)
       .trigger(trigger)
       .content(this.ui.lastHovered === id ? card().on_hover(this.ui.hoverCard(id)) : div())
+  }
+
+  renameField(): Element {
+    const t = this.t
+
+    return h_flex()
+      .flex_1()
+      .min_w(0)
+      .h(SIDEBAR_ROW - 4)
+      .px(6)
+      .items_center()
+      .rounded(RADIUS)
+      .border_1()
+      .border_color(t.input)
+      .bg(t.background)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => cx.stop_propagation())
+      .on_key_down((e, cx) => {
+        if (e.key !== "escape") return
+
+        cx.stop_propagation()
+        this.ui.cancelRename(cx)
+      })
+      .child(
+        Input.new(this.ui.renameInput!)
+          .accessibility_label("Name")
+          .flex_1()
+          .min_w(0)
+          .h_full()
+          .text_size(BODY)
+          .text_color(t.foreground),
+      )
   }
 
   program(row: MemberRow): string[] {
@@ -147,7 +185,7 @@ export class ProjectsView {
   tile(row: MemberRow): Element {
     return toolTile(
       row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
-      HARNESS_TILE,
+      SIDEBAR_TILE,
     )
   }
 
@@ -175,6 +213,10 @@ export class ProjectsView {
   }
 
   filled(el: Element, row: Named<MemberRow>, place: string | null = null): Element {
+    if (row.kind === "session" && this.ui.editingKey === row.key && this.ui.renameInput !== null) {
+      return el.child(this.tile(row)).child(this.renameField())
+    }
+
     const label = statusText(this.t, row.status)
 
     return el
@@ -345,7 +387,7 @@ export class ProjectsView {
       .child(this.starts(g))
   }
 
-  frame(framed: boolean, afterFrame: boolean, row: Element): Element {
+  frame(framed: boolean, row: Element): Element {
     const t = this.t
 
     if (!framed) return row
@@ -353,7 +395,6 @@ export class ProjectsView {
     return v_flex()
       .flex_none()
       .mx(SIDEBAR_INSET)
-      .when(!afterFrame, (el) => el.mt(FRAME_SPACE))
       .rounded_t(SIDEBAR_RADIUS)
       .border_t(FRAME_BORDER)
       .border_l(FRAME_BORDER)
@@ -363,7 +404,7 @@ export class ProjectsView {
       .child(row)
   }
 
-  project(line: Named<ProjectRow>, afterFrame: boolean): Element {
+  project(line: Named<ProjectRow>): Element {
     const t = this.t
     const ui = this.ui
     const { group: g, index, fold, framed, active: on } = line
@@ -378,6 +419,8 @@ export class ProjectsView {
       else openProject(g, cx)
     }
 
+    const editingSole = line.loneAgent !== null && ui.editingKey === line.loneAgent.key && ui.renameInput !== null
+
     const row = this.row(id, line.controlName, on, open, !isLight(t) && framed ? hoverOnGround(t) : sidebarHover(t))
       .when(down !== null, (el) => el.opacity(0.6))
       .when(framed, (el) => el.mx(-FRAME_BORDER).mt(-FRAME_BORDER))
@@ -386,23 +429,25 @@ export class ProjectsView {
         ui.closeCard(cx)
         openProjectContextMenu(g, line.loneAgent)
       })
-      .child(this.mark(g, null, on ? t.selected : t.chrome))
-      .child(
-        fold === null
-          ? title
-          : h_flex()
-              .flex_1()
-              .min_w(0)
-              .gap(INLINE_GAP_TIGHT)
-              .items_center()
-              .child(title.flex_initial())
-              .child(chevron(fold === "open").text_color(t.muted)),
-      )
+      .child(this.mark(g, null, on ? sidebarSelectedFill(t) : t.chrome))
+
+    if (editingSole) return this.frame(framed, row.child(this.renameField()))
+
+    const titled = row.child(
+      fold === null
+        ? title
+        : h_flex()
+            .flex_1()
+            .min_w(0)
+            .gap(INLINE_GAP_TIGHT)
+            .items_center()
+            .child(title.flex_initial())
+            .child(chevron(fold === "open").text_color(t.muted)),
+    )
 
     const withCard = (trigger: Element): Element =>
       this.frame(
         framed,
-        afterFrame,
         this.withCard(id, trigger, () =>
           line.folded.length > 0 ? this.foldedList(g, line.folded) : this.card(g, line.loneAgent),
         ),
@@ -410,7 +455,7 @@ export class ProjectsView {
 
     if (ui.hints && index < 9) {
       return withCard(
-        row.child(
+        titled.child(
           div()
             .flex_none()
             .text_size(META)
@@ -420,7 +465,7 @@ export class ProjectsView {
       )
     }
 
-    return withCard(row.when(label !== null, (el) => el.child(label!)))
+    return withCard(titled.when(label !== null, (el) => el.child(label!)))
   }
 
   line(row: Named<MemberRow>, pinnedFrom: ProjectGroup | null): Element {
@@ -582,8 +627,7 @@ export class ProjectsView {
     const groups = new Map(projects.flatMap((row) => (row.kind === "project" ? [[row.group.key, row.group]] : [])))
 
     const rows = named.map((row, at) => {
-      if (row.kind === "project")
-        return this.project(row, at > pinned.length && (named[at - 1]?.kind ?? "project") !== "project")
+      if (row.kind === "project") return this.project(row)
 
       if (at < pinned.length) return this.line(row, groups.get(row.projectKey) ?? null)
 

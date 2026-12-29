@@ -50,6 +50,11 @@ pub fn markdown_look(k: &Kit) -> MarkdownStyle {
         .list_markers_outside(true)
         .list_marker_shapes([ListMarker::Disc, ListMarker::Circle, ListMarker::Square])
         .list_nested_indent(SPACING_4, SPACING_4 + SPACING_3)
+        .diagram_surface(
+            ground,
+            k.c.border_muted,
+            k.c.text_base.alpha(if k.dark { 0.035 } else { 0.03 }),
+        )
         .heading_font(1, TEXT_BASE_SEMIBOLD);
     let small = TextStyle {
         weight,

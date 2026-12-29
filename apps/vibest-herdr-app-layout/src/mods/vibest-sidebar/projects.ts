@@ -5,8 +5,9 @@ import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { type MemberRow, sidebarRows } from "@vibest/state/sidebar-rows"
 import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
+import { InputState } from "gpui-base"
 import { type AsyncContext, type Context } from "gpui-kit"
-import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
+import { checking, focused, notify, openOverlay, run, setShared, shared, spaces, terminals } from "herdr"
 
 import { awayLine } from "../../shared/away-line.ts"
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
@@ -14,13 +15,14 @@ import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
 import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
-import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
+import { liveProjectTabs, type LiveProjectTabsInput, renameSessionTab } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   askStartVibest,
   closeActiveTab,
   focusProjectTab,
   openProject,
+  openProjectOn,
   openTerminal,
   openTerminals,
   type Selected,
@@ -33,7 +35,8 @@ import {
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
-import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 import {
@@ -54,6 +57,12 @@ import {
 
 const HINT_MS = 2000
 
+interface EditingSession {
+  readonly projectKey: string
+  readonly tabKey: string
+  readonly now: string
+}
+
 export class Projects implements ProjectsUi {
   hovered: string | null
   cardOver: string | null
@@ -68,8 +77,11 @@ export class Projects implements ProjectsUi {
   cx: AsyncContext
   tiles: ProjectTiles
   pendingArchiveKey: string | null = null
-  addedProjectId: string | null = null
+  addedProject: { readonly environmentId: string; readonly projectId: string } | null = null
   copiedLogin: string | null = null
+  editing: EditingSession | null = null
+  renameInput: InputState | null = null
+  private renameFocused = false
 
   init(cx: AsyncContext): void {
     this.hovered = null
@@ -82,28 +94,121 @@ export class Projects implements ProjectsUi {
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
     this.pendingArchiveKey = null
-    this.addedProjectId = null
+    this.addedProject = null
     this.copiedLogin = null
+    this.editing = null
+    this.renameFocused = false
+    this.renameInput = InputState.new()
+    this.renameInput.on("focus", () => {
+      this.renameFocused = true
+    })
+    this.renameInput.on("submit", (_e, submitCx) => this.commitRename(submitCx))
+    this.renameInput.on("blur", (_e, blurCx) => {
+      if (this.renameFocused) this.cancelRename(blurCx)
+    })
     this.feed = new SharedVibestState()
     this.cx = cx
   }
 
-  addProject(): void {
+  release(): void {
+    this.renameInput?.release()
+    this.renameInput = null
+    this.editing = null
+    this.renameFocused = false
+  }
+
+  get editingKey(): string | null {
+    return this.editing?.tabKey ?? null
+  }
+
+  startRename(projectKey: string, tabKey: string, now: string): void {
+    if (viewState.foldedProjects.get().includes(projectKey)) this.fold(projectKey, false)
+
+    this.cardOver = null
+    this.card = cardClosed(this.card)
+    this.renameFocused = false
+    this.editing = { projectKey, tabKey, now }
+
     this.cx.spawn(async (task) => {
-      const directory = await pickFolder({ prompt: "Add project" })
+      await task.sleep(0)
 
-      if (directory === null) return
+      const input = this.renameInput
 
-      const projectId = await addProject(directory).catch((): null => null)
+      if (this.editing?.tabKey !== tabKey || input === null) return
 
-      if (projectId === null) {
-        notify({ title: "Couldn't add the project", level: "error" })
-
-        return
-      }
-
-      this.addedProjectId = projectId
+      input.set_value(now)
+      input.set_selected_range({ start: 0, end: now.length })
+      input.focus()
       task.notify()
+    })
+  }
+
+  private liveTabsInput(groups = projectGroups(this.feed.state)): LiveProjectTabsInput {
+    const state = this.feed.state
+
+    return {
+      groups,
+      pendingEnvironments: pendingEnvironments(state, this.feed.harnesses),
+      downEnvironments: downEnvironments(state),
+    }
+  }
+
+  commitRename(cx: Context): void {
+    const editing = this.editing
+    const input = this.renameInput
+
+    if (editing === null || input === null) return
+
+    const typed = input.value().trim()
+
+    this.editing = null
+    this.renameFocused = false
+    input.set_value("")
+    input.blur()
+
+    if (typed !== editing.now) {
+      renameSessionTab(this.liveTabsInput(), editing.projectKey, editing.tabKey, typed === "" ? null : typed)
+    }
+
+    cx.notify()
+  }
+
+  cancelRename(cx: Context): void {
+    if (this.editing === null) return
+
+    this.editing = null
+    this.renameFocused = false
+    this.renameInput?.set_value("")
+    this.renameInput?.blur()
+    cx.notify()
+  }
+
+  private followRename(): void {
+    const raw = shared(SIGNAL.renameSession)
+
+    if (!raw) return
+
+    setShared(SIGNAL.renameSession, null)
+
+    let parsed: { readonly projectKey?: string; readonly tabKey?: string; readonly now?: string }
+
+    try {
+      parsed = JSON.parse(String(raw))
+    } catch {
+      return
+    }
+
+    if (parsed.projectKey && parsed.tabKey) {
+      this.startRename(parsed.projectKey, parsed.tabKey, String(parsed.now ?? ""))
+    }
+  }
+
+  addProject(): void {
+    openOverlay({
+      mod: "vibest-add-project",
+      kind: "dialog",
+      width: 640,
+      height: 656,
     })
   }
 
@@ -158,20 +263,33 @@ export class Projects implements ProjectsUi {
   }
 
   followAdded(groups: readonly ProjectGroup[]): void {
-    if (this.addedProjectId === null) return
+    const raw = shared(SIGNAL.addedProject)
+
+    if (raw) {
+      setShared(SIGNAL.addedProject, null)
+
+      try {
+        const parsed: { readonly environmentId?: string; readonly projectId?: string } = JSON.parse(String(raw))
+
+        if (parsed.environmentId && parsed.projectId) {
+          this.addedProject = { environmentId: parsed.environmentId, projectId: parsed.projectId }
+        }
+      } catch {}
+    }
+
+    if (this.addedProject === null) return
+
+    const { environmentId, projectId } = this.addedProject
 
     const group = groups.find((g) =>
-      g.members.some(
-        (m) =>
-          m.environmentId === this.feed.state.localEnvironmentId && m.project.project.projectId === this.addedProjectId,
-      ),
+      g.members.some((m) => m.environmentId === environmentId && m.project.project.projectId === projectId),
     )
 
     if (!group) return
 
-    this.addedProjectId = null
+    this.addedProject = null
 
-    openProject(group, this.cx)
+    openProjectOn(group, environmentId, this.cx)
   }
 
   archiveGroup(group: ProjectGroup, force = false): void {
@@ -315,6 +433,8 @@ export class Projects implements ProjectsUi {
 
   hover(id: string) {
     return (on: boolean, cx: Context): void => {
+      if (this.editing !== null) return
+
       if (on) {
         this.hovered = id
         const prevOpen = this.card.open
@@ -402,6 +522,7 @@ export class Projects implements ProjectsUi {
       this.tiles.find(groups)
 
       this.followAdded(groups)
+      this.followRename()
 
       const page = projectPageKey()
 
@@ -413,11 +534,7 @@ export class Projects implements ProjectsUi {
     const rows = sidebarRows({
       state,
       groups,
-      tabs: liveProjectTabs({
-        groups,
-        pendingEnvironments: pendingEnvironments(state, this.feed.harnesses),
-        downEnvironments: downEnvironments(state),
-      }),
+      tabs: liveProjectTabs(this.liveTabsInput(groups)),
       foldedProjects: viewState.foldedProjects.get(),
       terminals: checking() ? [] : openTerminals(groups),
       pinnedTerminals: pinnedTerminals(terminals()),

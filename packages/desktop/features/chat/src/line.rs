@@ -6,8 +6,9 @@
 use std::rc::Rc;
 use vibest_state::identity::{Field, RowId};
 
-use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Kit, Markdown};
+use rune::{Cursor, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune_kit::markdown::StreamSourceKey;
+use rune_kit::{Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
@@ -18,12 +19,12 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::markdown_files::{self, Layout};
-use vibest_ui::parts::{chevron, pill, raised, working_mark};
+use vibest_ui::parts::{chevron, pill, raised, ringed, working_mark};
 use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT,
-    LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM, SPACING_2, SPACING_3, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS,
+    BORDER_LINE, BUTTON_XS_HEIGHT, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
+    LIST_ROW_ROUNDED, RADIUS_MD, RADIUS_XS, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_SM, SPACING_2, SPACING_3,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -86,7 +87,7 @@ impl Drawing<'_> {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
             Line::Item(item) => self.item(key, item, is_last),
-            Line::Writes(text) => self.words(key, key, text, true),
+            Line::Writes(text, epoch) => self.words(key, key, text, Some(*epoch)),
             Line::Thinks => self.thought(key, is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
@@ -129,7 +130,7 @@ impl Drawing<'_> {
                 } => self.agents_message(key, message, (environment_id, session_id), title),
                 Sender::System(name) => self.system_message(key, message, name),
             },
-            Item::Text { id, text } => self.words(key, id, text, false).hover_group_shared(self.over(id)),
+            Item::Text { id, text } => self.words(key, id, text, None).hover_group_shared(self.over(id)),
             Item::Reasoning { .. } => self.thought(key, is_last),
             Item::Files { files, .. } => {
                 let page = col().w_full().px(CONTROL_INSET_X).py(INLINE_GAP);
@@ -146,17 +147,21 @@ impl Drawing<'_> {
     }
 
     /// The agent's words with this id, which it may be writing just now.
-    fn words(&self, key: &str, id: &str, words: &str, is_live: bool) -> El {
-        let drawn = markdown_in(
+    fn words(&self, key: &str, id: &str, words: &str, live_epoch: Option<u64>) -> El {
+        let mut drawn = markdown_in(
             self.app,
             self.pane,
             key,
             &format!("chat-named-{id}"),
             words,
             (self.width, self.height),
-            is_live,
+            live_epoch.is_some(),
             self.k,
         );
+        if let Some(epoch) = live_epoch {
+            let source_id = rune::memo::digest(&(self.pane, key)).0;
+            drawn = drawn.stream_key(StreamSourceKey::new(source_id, epoch, words.len()));
+        }
         col()
             .w_full()
             .px(CONTROL_INSET_X)
@@ -361,13 +366,39 @@ impl Drawing<'_> {
         let words = words(message).color(self.p.foreground);
         let more = is_long.then(|| {
             let (pane, of) = (self.pane.to_owned(), key.to_owned());
-            Button::new(if is_open { "Show less" } else { "Show all" })
-                .variant(ButtonVariant::GhostMuted)
-                .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
-                .build(self.k)
-                .key(head_key(key))
-                .ml(-BUTTON_XS_PADDING)
-                .self_start()
+            let (label, glyph) = if is_open {
+                ("Show less", &icons::CHEVRON_UP)
+            } else {
+                ("Show all", &icons::CHEVRON_DOWN)
+            };
+            ringed(
+                row()
+                    .key(head_key(key))
+                    .role("button")
+                    .label(label)
+                    .expanded(is_open)
+                    .focusable(true)
+                    .cursor(Cursor::Pointer)
+                    .mt(SPACING_2)
+                    .gap(INLINE_GAP_TIGHT)
+                    .center_y()
+                    .radius(RADIUS_XS)
+                    .hover_group()
+                    .self_start()
+                    .child(
+                        text(label)
+                            .font(TEXT_XS)
+                            .color(self.p.muted_foreground)
+                            .group_color(self.p.foreground),
+                    )
+                    .child(
+                        icon(glyph, SIZE_ICON_SM)
+                            .color(self.p.muted_foreground)
+                            .group_color(self.p.foreground),
+                    )
+                    .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx)),
+                self.p,
+            )
         });
         let words = match is_long && !is_open {
             true => words.max_lines(lines),
@@ -459,7 +490,7 @@ impl Drawing<'_> {
         let words = does.words(harness_label(agent), now());
         let (mark, tone) = match does {
             Doing::Works { .. } => (working_mark(p), p.muted_foreground),
-            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON).color(p.blocked), p.blocked),
+            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON).color(p.warning), p.blocked),
         };
         let pane = Field::Message { row: self.pane.clone() };
         let has_draft = self.app[&DRAFTS]

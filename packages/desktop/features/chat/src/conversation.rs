@@ -12,7 +12,7 @@ use rune::{
     Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _};
 use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
@@ -21,10 +21,10 @@ use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
-use vibest_ui::parts::empty_state;
+use vibest_ui::parts::{empty_state, faded};
 use vibest_ui::style::{
-    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_LG,
-    SPACING_6, TEXT_SM,
+    BUTTON_XS_HEIGHT, CONTROL_INSET_X, INLINE_GAP, OPACITY_JUMP_POPOVER, RADIUS_XS, SIZE_ICON_SM, SIZE_READ,
+    SIZE_TILE_LG, SPACING_6, TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
@@ -33,7 +33,7 @@ use vibest_ui::{icons, messages};
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
+use crate::rows::{Line, NOW, Row, turn_rows, worked_key, writes_epoch};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
@@ -231,7 +231,7 @@ impl Page {
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
-        let mut now = written_rows(live, &self.rows);
+        let mut now = written_rows(live, &self.rows, &was);
         now.extend(doing.map(|doing| Row {
             key: NOW.into(),
             is_inside: false,
@@ -304,7 +304,7 @@ impl Page {
         let mut new: Vec<&mut Row> = new.collect();
         for was in was {
             let became = new.iter().position(|row| match (&was.line, &row.line) {
-                (Line::Writes(words), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
+                (Line::Writes(words, _), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
                 (Line::Thinks, Line::Item(Item::Reasoning { .. })) => true,
                 _ => false,
             });
@@ -390,12 +390,12 @@ impl Page {
 }
 
 /// The lines of what the agent is writing. What the conversation has already is not said twice.
-fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -> Vec<Row> {
+fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row], was: &[Row]) -> Vec<Row> {
     let lines = live.into_iter().filter_map(|writing| {
         let key = format!("live-{}", writing.id);
         let line = match writing.is_thought {
             true => Line::Thinks,
-            false => Line::Writes(writing.text.clone()),
+            false => Line::Writes(writing.text.clone(), writes_epoch(was, &key, &writing.text)),
         };
         let is_empty = !writing.is_thought && writing.text.trim().is_empty();
         (!is_empty && !rows.iter().any(|row| row.key == key)).then_some(Row {
@@ -580,24 +580,35 @@ fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Ki
 
 /// The way back to the end. It says when something arrived there.
 fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let list = list_key(pane);
     let press = move |_: &mut App, tx: &mut Tx| tx.scroll_to_bottom(list.as_str());
     let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
+    let ground = p.popover.alpha(OPACITY_JUMP_POPOVER);
+    let skin = move |skin: ButtonSkin| ButtonSkin {
+        fill: ground,
+        ..faded(skin)
+    };
     let button = match has_new {
         true => Button::new("New")
-            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .variant(ButtonVariant::Neutral)
+            .skin_with(skin)
             .leading_with(down)
+            .label_with(|_, ink| text("New").font(TEXT_SM_MEDIUM).color(ink))
             .on_press(press)
             .build(k)
             .label("To the end, where something is new"),
         false => IconButton::from_el_with(down)
-            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
+            .variant(IconButtonVariant::Neutral)
+            .skin_with(skin)
             .help("To the end")
             .on_press(press)
             .build(k),
     };
-    let button = button.h(BUTTON_SM_HEIGHT).min_w(BUTTON_SM_HEIGHT);
-    popover::raised(k, button.radius(BUTTON_SM_ROUNDED), BUTTON_SM_ROUNDED)
+    button
+        .radius(BUTTON_XS_HEIGHT / 2.0)
         .key(format!("chat-to-end-{pane}"))
         .transition(fade())
 }

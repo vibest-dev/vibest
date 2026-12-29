@@ -87,6 +87,7 @@
     "any(.elements[]; .text == \"Rename session…\")",
     "any(.elements[]; .key == \"tab-menu-separate\")",
     "any(.elements[]; .key == \"tab-menu-pin\")",
-    "any(.elements[]; .key == \"project-menu-archive\")"
+    "any(.elements[]; .key == \"project-menu-archive\")",
+    "[.elements[] | select(.key | IN(\"tab-menu-separate\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-separate\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-archive\"]"
   ]
 }

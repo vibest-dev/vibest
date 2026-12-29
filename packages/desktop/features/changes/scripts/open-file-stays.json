@@ -107,7 +107,10 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"change-Staged-src/film.rs\" and (.itemSelected | not))",
-    "any(.elements[]; .text == \"Select a file to see its changes\")"
+    "any(.elements[]; .key == \"change-Staged-src/film.rs\" and .itemSelected)",
+    "any(.elements[]; .key == \"diff-header\")",
+    "any(.elements[]; (.text // \"\") | gsub(\"\\u200b\"; \"\") | contains(\"let film = cut();\"))",
+    "any(.elements[]; .key == \"changes-toggle-list\" and .label == \"Hide files\")",
+    "all(.elements[]; .text != \"Select a file to see its changes\")"
   ]
 }

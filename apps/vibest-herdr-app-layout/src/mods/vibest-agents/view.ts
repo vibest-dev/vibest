@@ -1,9 +1,11 @@
 import type { ProjectBundle } from "@vibest/state/panel-data"
 import { fullName, type ProjectMember } from "@vibest/state/project-groups"
-import type { VibestState } from "@vibest/state/vibest-model"
+import { sessionKey, type VibestState } from "@vibest/state/vibest-model"
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
+import { panes } from "herdr"
 
+import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -32,7 +34,9 @@ const inspectorBody = (
       return agentsBody(t, shown, state, now, ui)
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
-    case "library":
+    case "library": {
+      const focus = focusedVibestSession(ui.groups, state.sessions, panes())
+
       return ui.library.body(t, shown ? fullName(shown.group) : undefined, member, bundle, ui.flipped, ui.toggleGroup, {
         openDoc: ui.openLibraryDoc,
         listShown: ui.libraryListShown,
@@ -40,7 +44,16 @@ const inspectorBody = (
         onFocus: ui.onDocFocus,
         openFile: ui.openListDoc,
         onPress: ui.onMouseDown,
+        comments: {
+          state,
+          groups: ui.groups,
+          currentGroup: shown?.group ?? null,
+          issues: bundle?.issues ?? [],
+          openSessionKey: focus === null ? null : sessionKey(focus.session.session),
+        },
       })
+    }
+
     case "notes":
       return notesBody(t, member, bundle)
   }
@@ -62,7 +75,6 @@ export const inspectorView = (
     .id("agents")
     .size_full()
     .min_h(0)
-    .bg(t.background)
     .overflow_hidden()
     .on_size_change((size, cx) => ui.resize(size.width, cx))
     .track_focus(ui.handle)
