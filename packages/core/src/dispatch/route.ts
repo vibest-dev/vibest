@@ -1,4 +1,4 @@
-import { type Environment, EnvironmentFailed } from "@vibest/schema/environment"
+import { type Environment, EnvironmentFailed, EnvironmentUnavailable, inFlightAction } from "@vibest/schema/environment"
 import { Forbidden } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import type { Session as SessionSchema } from "@vibest/schema/session"
@@ -50,6 +50,42 @@ const make = Effect.gen(function* () {
       }
     })
 
+  const labelFor = (environmentId: Environment.Id) =>
+    Effect.map(environments.states, (rows) => {
+      const row = rows.find((r) => r.environmentId === environmentId)
+
+      if (row === undefined || row.name.trim() === "") return environmentId
+
+      return rows.some((r) => r.name === row.name && r.environmentId !== environmentId) ? environmentId : row.name
+    })
+
+  const linkAfterStart = (
+    run: SessionSchema.Ref,
+    ends: {
+      readonly from: ReadonlyArray<SessionSchema.Ref>
+      readonly to: ReadonlyArray<SessionSchema.Ref>
+      readonly with: ReadonlyArray<SessionSchema.Ref>
+    },
+    actor: Actor,
+  ) =>
+    edges.linkRun(run, ends, actor).pipe(
+      Effect.catchTag("EnvironmentUnavailable", (e) =>
+        e.environmentId !== undefined && (e.status === "connecting" || e.status === "unreachable")
+          ? Effect.flatMap(labelFor(e.environmentId), (who) =>
+              Effect.fail(
+                new EnvironmentUnavailable({
+                  environmentId: e.environmentId,
+                  status: e.status,
+                  ...(e.targetType !== undefined && { targetType: e.targetType }),
+                  message: e.message,
+                  action: inFlightAction(who),
+                }),
+              ),
+            )
+          : Effect.fail(e),
+      ),
+    )
+
   const away = Effect.fn("Route.away")(function* (
     environmentId: Environment.Id,
     input: SessionSchema.RunInput,
@@ -81,7 +117,7 @@ const make = Effect.gen(function* () {
       [{ from: { environmentId: self.id, sessionId: parent.sessionId }, to: ref }],
       actor,
     )
-    yield* edges.linkRun(ref, ends, actor)
+    yield* linkAfterStart(ref, ends, actor)
 
     if (bound !== undefined)
       yield* issueStore.update(parent.projectId, bound.issueId, { addSessions: [ref] }, actor).pipe(Effect.orDie)
@@ -136,7 +172,7 @@ const make = Effect.gen(function* () {
         }),
     })
 
-    if (anyRemoteLink) yield* edges.linkRun({ environmentId: self.id, sessionId: ran.sessionId }, ends, actor)
+    if (anyRemoteLink) yield* linkAfterStart({ environmentId: self.id, sessionId: ran.sessionId }, ends, actor)
 
     return { environmentId: self.id, sessionId: ran.sessionId }
   })

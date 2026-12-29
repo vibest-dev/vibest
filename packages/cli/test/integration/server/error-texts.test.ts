@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { COMMIT, MB, type Net, REPOSITORY, repoStack, ssh, twoMachines } from "@vibest/cli/fakes/machines-fakes"
+import { COMMIT, MB, type Net, REMOTE, REPOSITORY, repoStack, ssh, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
@@ -264,7 +264,7 @@ describe("error texts for computers and sessions", () => {
               })
               .pipe(Effect.provideService(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) }))
 
-          const expectedName = callsMe || selfName || selfId
+          const expectedName = callsMe || selfId
           const noRepo = yield* Effect.flip(run(url, COMMIT))
           assert.isTrue(Predicate.isTagged(noRepo, "NoProject"))
 
@@ -293,8 +293,105 @@ describe("error texts for computers and sessions", () => {
         })
 
       yield* check("host-b", "work")
+      yield* check("host-b")
       yield* check("")
     }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("two saved computers with the same name send the id so vibest project clone gets a typeable target", () =>
+    Effect.gen(function* () {
+      const dup = yield* twoMachines()
+      const second = yield* repoStack(dup.net, undefined, "https://example.com/o/other")
+      dup.net.route("c-host", second.layout.socket)
+      yield* dup.a.cli(
+        dup.a.raw["server.environment"]["environment.add"]({ payload: { name: MB, target: ssh("c-host") } }),
+      )
+
+      const noRepo = yield* Effect.flip(
+        dup.asEntry(
+          dup.a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", environmentId: second.id, prompt: "x", callerEnv: {} },
+          }),
+        ),
+      )
+
+      assert.isTrue(Predicate.isTagged(noRepo, "NoProject"))
+
+      if (Predicate.isTagged(noRepo, "NoProject")) {
+        assert.strictEqual(noRepo.message, `${second.id} has no checkout of ${REMOTE}`)
+        assert.strictEqual(
+          noRepo.action,
+          `Run vibest project clone ${REMOTE} --environment ${second.id}, then run it again; no session was started.`,
+        )
+      }
+
+      yield* dup.net.cutAll("b-host")
+      yield* until(dup.b.db.remote.calledByRemote(dup.a.id), (called) => called === dup.b.id)
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect(
+    "vibest run --with a session on another computer warns to check first when linking fails after the session started",
+    () =>
+      Effect.gen(function* () {
+        const hook = { onLink: undefined as Effect.Effect<void> | undefined }
+
+        const { net, a, b, asEntry } = yield* twoMachines({
+          a: {
+            sessionStore: (store) => ({
+              ...store,
+              linkSessions: (...args) =>
+                store.linkSessions(...args).pipe(
+                  Effect.tap(() => {
+                    const action = hook.onLink
+                    hook.onLink = undefined
+
+                    return action ?? Effect.void
+                  }),
+                ),
+            }),
+          },
+        })
+
+        const peer = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", environmentId: b.id, prompt: "peer", callerEnv: {} },
+          }),
+        )
+
+        hook.onLink = Effect.gen(function* () {
+          net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+          yield* net.cutAll("b-host")
+          yield* until(
+            a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
+            (rows) => rows[0]?.status === "unreachable",
+          )
+        }).pipe(Effect.orDie)
+
+        const failed = yield* Effect.flip(
+          asEntry(
+            a.raw["server.session"]["session.run"]({
+              payload: {
+                agent: "general",
+                prompt: "local",
+                callerEnv: {},
+                with: [{ environmentId: b.id, sessionId: peer.sessionId }],
+              },
+            }),
+          ),
+        )
+
+        assert.lengthOf(a.runs, 1, "the local session already started before the remote link failed")
+        assert.isTrue(Predicate.isTagged(failed, "EnvironmentUnavailable"))
+
+        if (Predicate.isTagged(failed, "EnvironmentUnavailable")) {
+          assert.strictEqual(failed.status, "unreachable")
+          assert.strictEqual(
+            failed.action,
+            `The call may already have reached ${MB}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
+          )
+        }
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("missing session says here and hints --environment on session commands, but not on --resume", () =>

@@ -118,7 +118,7 @@ const make = Effect.gen(function* () {
 
     if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
     const called = yield* remoteStore.calledByRemote(remote)
-    const who = (called ?? "").trim() || self.name.trim() || self.id
+    const who = (called ?? "").trim() || self.id
     const wanted = wantedOf(input.start)
 
     if (wanted.length === 0) return yield* new NoProject({ message: `${who} got no repository to run in` })

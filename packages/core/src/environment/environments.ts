@@ -558,7 +558,11 @@ const make = Effect.gen(function* () {
         Effect.forkIn(scope, { startImmediately: true }),
       )
 
-      for (const row of yield* remoteStore.environments) yield* start(row.environmentId)
+      const saved = yield* remoteStore.environments
+
+      for (const row of saved) entries.set(row.environmentId, entryOf(row))
+
+      for (const row of saved) yield* start(row.environmentId)
     }).pipe(Reactor.logFailure("environments")),
     scope,
   )
@@ -811,7 +815,7 @@ const make = Effect.gen(function* () {
       const route: Link.Route = target.type === "ssh" ? target : { type: "invite", invite: invite! }
       const pipe = yield* Scope.make()
 
-      const opened = yield* open(name, route).pipe(
+      const opened = yield* open(name, route, undefined, (id) => savedAs({ name, environmentId: id })).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
           duration: ENVIRONMENT_TIMEOUT,

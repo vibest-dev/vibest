@@ -12,6 +12,7 @@ import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import {
   connectedAction,
   type Environment,
+  Name as EnvironmentName,
   EnvironmentIncompatible,
   type EnvironmentStatus,
   EnvironmentUnavailable,
@@ -164,7 +165,12 @@ const make = Effect.gen(function* () {
       )
     }).pipe(Effect.scoped)
 
-  const open = (name: Environment.Name, route: Link.Route, savedAs?: string) =>
+  const open = (
+    name: Environment.Name,
+    route: Link.Route,
+    savedAs?: string,
+    labelFor?: (id: Environment.Id) => string,
+  ) =>
     Effect.gen(function* () {
       const address = route.type === "invite" ? yield* Iroh.redeem(iroh, name, route.invite, self) : route
       const { dialed, down, gone, opening, http, client, ping } = yield* reach(name, address, savedAs)
@@ -185,18 +191,27 @@ const make = Effect.gen(function* () {
           stop: "mismatch",
         })
 
-      const greet = withHeaders(
-        client["server.remote"]["remote.hello"]({
-          payload: { environmentId: self.id, name: self.name, callsMe: name },
-        }),
-        peerHeaders(self.id),
-      )
+      const greet = (callsMe: Environment.Name) =>
+        withHeaders(
+          client["server.remote"]["remote.hello"]({
+            payload: { environmentId: self.id, name: self.name, callsMe },
+          }),
+          peerHeaders(self.id),
+        )
 
-      const hello = yield* opening(greet)
+      const firstLabel = savedAs !== undefined && savedAs.trim() !== "" ? EnvironmentName.make(savedAs) : name
+
+      const hello = yield* opening(greet(firstLabel))
 
       const { environmentId } = hello
 
-      const who = savedAs && savedAs.trim() !== "" ? savedAs : name.trim() !== "" ? name : environmentId
+      const resolved = labelFor !== undefined ? labelFor(environmentId) : savedAs
+
+      const who = resolved && resolved.trim() !== "" ? resolved : name.trim() !== "" ? name : environmentId
+
+      const finalLabel = EnvironmentName.make(who)
+
+      if (environmentId !== self.id && finalLabel !== firstLabel) yield* opening(greet(finalLabel))
 
       const unavailable = (message: string, status: EnvironmentStatus = "connecting", action = inFlightAction(who)) =>
         Effect.fail(new EnvironmentUnavailable({ environmentId, status, message, action }))
@@ -242,7 +257,7 @@ const make = Effect.gen(function* () {
                     environmentId,
                     targetType: address.type,
                     message: `${name}: ${e.message}`,
-                    action: upgradeAction(savedAs ?? environmentId),
+                    action: upgradeAction(who),
                   }),
                 ),
               ServerStopping: (e) => unavailable(`${name}: ${e.message}`, "connecting", connectedAction(who)),
@@ -309,7 +324,7 @@ const make = Effect.gen(function* () {
               peer(caller),
             ),
           ),
-        report: call(greet),
+        report: call(greet(finalLabel)),
         outbox: Stream.unwrap(withHeaders(client["server.remote"]["remote.outbox"](), peer())).pipe(
           Stream.interruptWhen(gone),
           Stream.catch(() => Stream.empty),
