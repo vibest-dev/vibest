@@ -14,6 +14,7 @@ use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
 use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
@@ -640,5 +641,5 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }
     };
     menu.open_state(&tabs.menu, |app: &mut App| &mut app[&TABS].menu)
-        .build_overlay(&k, over);
+        .build_overlay(&for_menu(&k), over);
 }

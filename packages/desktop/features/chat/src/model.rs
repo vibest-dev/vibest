@@ -7,6 +7,7 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::identity::{Field, RowId};
 use vibest_state::runs::{Offer, Runs};
 use vibest_ui::choose::{Choice, Choices};
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::menu_note;
 use vibest_ui::style::{
     BUTTON_SM_HEIGHT, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
@@ -128,7 +129,8 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .separator()
             .item(menu_note("Also for the sessions you start later"));
     }
-    menu.open_state(state, state_of).build_overlay(&cx.kit(), over);
+    menu.open_state(state, state_of)
+        .build_overlay(&for_menu(&cx.kit()), over);
 }
 
 fn state_of(app: &mut App) -> &mut MenuState {

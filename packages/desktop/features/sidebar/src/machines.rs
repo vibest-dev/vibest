@@ -10,7 +10,7 @@ use vibest_kernel::App;
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{machine_icon, pill};
-use vibest_ui::style::{INLINE_GAP, LIST_ROW_TWO_LINES, SIZE_ICON_SM, SPACING_0_5, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, LIST_ROW_TWO_LINES, SIZE_ICON_SM, SPACING_0_5, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use super::{PAD, placed};
@@ -18,7 +18,7 @@ use super::{PAD, placed};
 /// Which list a machine could not say, and why.
 pub fn unread_row(line: String, k: &Kit) -> El {
     text(line)
-        .font(TEXT_XS)
+        .font(TEXT_SM)
         .color(k.ext::<Palette>().muted_foreground)
         .wrap()
         .px(PAD)
@@ -66,7 +66,7 @@ pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
                 .min_w(0.0)
                 .child(
                     text(link.name)
-                        .font(TEXT_XS)
+                        .font(TEXT_SM)
                         .color(p.muted_foreground)
                         .truncate()
                         .w_full(),

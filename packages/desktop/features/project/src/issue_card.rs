@@ -175,14 +175,17 @@ impl Cards<'_> {
         let (status, p) = (shown_status(s), self.p);
         let waits = waits_for_you(status);
         let dot = el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0);
-        let (mark, ink) = match waits {
-            true => (dot.fill(tone(status, p)), p.foreground),
-            false => (working_mark(p), p.muted_foreground),
+        let mark = match waits {
+            true => dot.fill(tone(status, p)),
+            false => working_mark(p),
         };
         let word = status_label_of(status).filter(|_| waits);
         let word = word.map(|word| text(word).font(TEXT_XS).color(tone(status, p)));
         let title = s.session.title.as_str();
-        let name = text(title).font(TEXT_XS).color(ink).group_color(p.foreground);
+        let name = text(title)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .group_color(p.foreground);
         let line = row()
             .key(format!("issue-agent-{issue_id}-{}", s.widget()))
             .h(TEXT_SM.line_height)

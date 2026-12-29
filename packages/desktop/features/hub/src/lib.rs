@@ -24,7 +24,7 @@ use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
     CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -95,7 +95,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let title = text(title).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
+    let title = text(title).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let bar = match store.sidebar_open() {
         true => bar.pl(PAGE_X),
         false => bar,
@@ -225,7 +225,7 @@ fn line(words: impl Into<String>, p: &Palette) -> El {
 
 /// The lines of the machines that could not say their part of a list.
 fn unread(lines: Vec<String>, p: &Palette) -> Vec<El> {
-    let line = |why: String| text(why).font(TEXT_XS).color(p.destructive_foreground).wrap().w_full();
+    let line = |why: String| text(why).font(TEXT_SM).color(p.destructive_foreground).wrap().w_full();
     lines.into_iter().map(line).map(selectable).collect()
 }
 

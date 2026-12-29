@@ -16,7 +16,7 @@ use vibest_ui::changed::pull_color;
 use vibest_ui::parts::{chevron, file_glyph, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_READ,
-    SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
@@ -42,7 +42,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
         Some(edited) => title_field(edited, &k),
         None => text(issue.title.as_str())
-            .font(TEXT_LG_SEMIBOLD)
+            .font(TEXT_BASE_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
             .w_full(),
@@ -144,7 +144,7 @@ fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -
         .child(opens_statuses(&app[&ISSUES], at, true, status, k))
         .child(
             text(format!("I-{}", at.number))
-                .font(TEXT_SM)
+                .font(TEXT_XS)
                 .color(p.muted_foreground)
                 .grow(1.0),
         )

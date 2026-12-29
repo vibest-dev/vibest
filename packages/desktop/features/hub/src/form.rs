@@ -21,7 +21,7 @@ use vibest_client::a2ui::{
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_ui::parts::{pill, segmented};
+use vibest_ui::parts::{pill, refused, segmented};
 use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -156,7 +156,7 @@ pub(crate) fn view(
     match app[&ATTENTION].forms.get(ask) {
         None | Some(Form::Failed(_)) if away.is_some() => None,
         None | Some(Form::Reading(_)) => {
-            Some((text("Loading the form…").font(TEXT_XS).color(p.muted_foreground), None))
+            Some((text("Loading the form…").font(TEXT_SM).color(p.muted_foreground), None))
         }
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
@@ -213,8 +213,10 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .child(
-            small(&format!("Couldn't load the form: {why}"), k)
+            text(format!("Couldn't load the form: {why}"))
+                .font(TEXT_SM)
                 .color(k.ext::<Palette>().destructive_foreground)
+                .wrap()
                 .shrink()
                 .min_w(0.0),
         )
@@ -332,9 +334,9 @@ impl Ui<'_> {
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
         let size = if self.inline {
-            ControlSize::Small
-        } else {
             ControlSize::Regular
+        } else {
+            ControlSize::Large
         };
         let buttons = buttons.iter().filter(|_| self.away.is_none());
         let buttons = buttons.map(|button| self.button(button, size));
@@ -367,13 +369,13 @@ impl Ui<'_> {
 
     fn reason(&self, why: &str) -> El {
         let p = self.k.ext::<Palette>();
-        // One that was closed elsewhere, or whose machine is away, is no fault of what was written.
-        let tone = if self.why_stopped().is_some() {
-            p.blocked
-        } else {
-            p.destructive_foreground
+        // One that was closed elsewhere, or whose machine is away, is no fault of what was written: it says so in place
+        // of an answer, not of a field.
+        let (style, tone) = match self.why_stopped() {
+            Some(_) => (TEXT_SM, p.blocked),
+            None => (TEXT_XS, p.destructive_foreground),
         };
-        let reason = text(why).font(TEXT_XS).color(tone).wrap();
+        let reason = text(why).font(style).color(tone).wrap();
         match self.is_closed {
             true => tells_closed(reason, self.ask),
             false => reason,
@@ -443,7 +445,7 @@ impl Ui<'_> {
             Drawn::Button(button) => row()
                 .gap(INLINE_GAP)
                 .center_y()
-                .child(self.button(button, ControlSize::Small))
+                .child(self.button(button, ControlSize::Regular))
                 .children(self.missed(button).map(|blocked| self.reason(&blocked.why))),
             Drawn::Field(field) => {
                 let error = field.error.as_deref().filter(|error| !error.is_empty());
@@ -529,7 +531,10 @@ impl Ui<'_> {
                     }
                     (false, false) => each
                         .fold(RadioGroup::new().key(self.name(id)), |group, (name, each)| {
+                            // The kit draws the words on one line and cuts them.
+                            let words = each.label.clone();
                             let item = RadioItem::new(&each.label, each.on).key(name);
+                            let item = item.label_with(move |style, ink| text(words).font(style).color(ink).wrap());
                             group.item(item.on_select(picks(each)))
                         })
                         .gap(INLINE_GAP)
@@ -544,15 +549,14 @@ impl Ui<'_> {
 
     /// A control with its label over it, and under it what is wrong with it.
     fn labelled(&self, label: &str, error: Option<&str>, control: El) -> El {
-        let error = error.filter(|error| !error.is_empty());
-        match (label, error) {
-            ("", None) => control,
-            ("", _) => Field::new().control(control).error_opt(error).build(self.k),
-            _ => Field::new()
-                .label(label)
-                .control(control)
-                .error_opt(error)
-                .build(self.k),
+        let field = match label {
+            "" => Field::new(),
+            _ => Field::new().label(label),
+        };
+        match error.filter(|error| !error.is_empty()) {
+            Some(error) => refused(field, control, error, self.k),
+            None if label.is_empty() => control,
+            None => field.control(control).build(self.k),
         }
     }
 }

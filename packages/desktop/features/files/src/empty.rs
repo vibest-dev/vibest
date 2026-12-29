@@ -4,7 +4,7 @@
 //! The Files page without an open file: what is changed in the folder.
 
 use rune::{El, ScrollSpec, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
+use rune_kit::{Button, ButtonVariant, Kit};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::model::locale_compare;
@@ -64,7 +64,6 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
         );
     let diff = Button::new("Open diff")
         .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
         .skin_with(faded)
         .on_press(|app: &mut App| app[&STORE].show_changes())
         .build(k)

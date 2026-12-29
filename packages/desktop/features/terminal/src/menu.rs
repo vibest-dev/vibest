@@ -5,6 +5,7 @@
 use rune::{Cx, El, Mods, PointerPress, Tx};
 use rune_kit::{KitCx as _, Menu, MenuItem};
 use vibest_kernel::App;
+use vibest_ui::look::for_menu;
 
 use crate::{TERMINALS, Wish, key};
 
@@ -95,5 +96,5 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     );
     let menu = add(menu.separator().item(clicks), &[("tab.close", "Close tab")]);
     let k = cx.kit();
-    menu.build_overlay(&k, over);
+    menu.build_overlay(&for_menu(&k), over);
 }

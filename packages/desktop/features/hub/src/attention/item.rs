@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cx, El, TextStyle, col, el, row, text};
+use rune::{Cx, El, col, el, row, text};
 use rune_kit::{Button, ControlSize, Kit};
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
@@ -20,7 +20,7 @@ use vibest_ui::parts::pill;
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED,
-    INLINE_GAP, INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    INLINE_GAP, INPUT_PADDING, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -68,7 +68,7 @@ pub(super) fn item_parts(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, 
 }
 
 /// The issue number as a quiet link in the metadata line; a click opens its page and hovering shows its title.
-pub(super) fn issue_link(ask: &OpenAsk, issue: &IssueInfo, style: TextStyle, p: &Palette) -> El {
+pub(super) fn issue_link(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
     let (project, at) = (ask.group.key.clone(), IssueRef::of(ask.ask.environment_id, issue));
     let number = format!("I-{}", issue.number);
     let title = format!("{number} {}", issue.title);
@@ -80,7 +80,7 @@ pub(super) fn issue_link(ask: &OpenAsk, issue: &IssueInfo, style: TextStyle, p: 
         .hover_group()
         .child(
             text(number)
-                .font(style)
+                .font(TEXT_XS)
                 .color(p.muted_foreground)
                 .group_color(p.foreground),
         )
@@ -104,13 +104,10 @@ pub(super) fn asked_by(
     k: &Kit,
 ) -> El {
     let p = k.ext::<Palette>();
-    let fact = |words: String| text(words).font(TEXT_SM).color(p.muted_foreground);
+    let fact = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
     let place = environment_place(&app[&STORE].snapshot().state, on);
     let machine = place.label.unwrap_or_else(|| HERE_WITHIN.into());
-    let title = |session: &Session| {
-        let title = text(session.session.title.as_str()).font(TEXT_SM_MEDIUM);
-        title.color(p.foreground).truncate().max_w_full()
-    };
+    let title = |session: &Session| fact(session.session.title.to_string()).truncate().max_w_full();
     row()
         .w_full()
         .flex_wrap()
@@ -201,7 +198,7 @@ fn without_form(app: &App, ask: &OpenAsk, inline: bool, k: &Kit) -> El {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());
         let open = match inline {
             true => open,
-            false => open.control_size(ControlSize::Regular),
+            false => open.control_size(ControlSize::Large),
         };
         open.build(k).key(key)
     });

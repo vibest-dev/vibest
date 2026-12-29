@@ -27,7 +27,7 @@ use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{machine_icon, pill, status_word};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON_SM, SIZE_TILE_SM,
-    SPACING_1_5, SPACING_3, TEXT_SM_MEDIUM, TEXT_XS,
+    SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -489,7 +489,7 @@ fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {
             .gap(INLINE_GAP)
             .center_y()
             .child(placed(machine_icon(kind), SIZE_ICON_SM, p.muted_foreground))
-            .child(text(place.machine).font(TEXT_XS).color(p.foreground))
+            .child(text(place.machine).font(TEXT_SM).color(p.foreground))
             .child(
                 text(place.folder)
                     .font(TEXT_XS)
