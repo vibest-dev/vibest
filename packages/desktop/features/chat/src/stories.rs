@@ -732,7 +732,14 @@ pub const STORIES: &[Story] = &[
         let where_ = question(
             "Where",
             "Which calls try again?",
-            &[("Reads", ""), ("Writes", "")],
+            &[
+                ("Reads", ""),
+                (
+                    "Writes",
+                    "Only those the service knows by their number, so that none is done twice. Without a number the client \
+                     gives up at once and says so.",
+                ),
+            ],
             true,
         );
         asks(app, form([wait, where_]), 1);

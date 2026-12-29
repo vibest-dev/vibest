@@ -22,8 +22,8 @@ use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -446,6 +446,13 @@ fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// A choice and under it what it means. The kit draws that on lines of 11, too tight for more than one.
+fn explained(choice: &str, about: &str, p: &Palette) -> El {
+    let choice = text(choice).font(TEXT_SM).color(p.foreground).wrap();
+    let about = (!about.is_empty()).then(|| text(about).font(TEXT_XS).color(p.muted_foreground).wrap());
+    col().gap(SPACING_0_5).child(choice).children(about)
+}
+
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
 /// `field` is where the answer is written, when the card has it over its buttons rather than under it.
 pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<El> {
@@ -673,7 +680,9 @@ impl Drawn<'_> {
                 .children(options.map(|(at, option)| {
                     let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
                     let check = match &option.description {
-                        Some(description) => check.description(description),
+                        Some(about) => check
+                            .description(about)
+                            .content(explained(&option.label, about, self.p)),
                         None => check,
                     };
                     check
@@ -687,7 +696,7 @@ impl Drawn<'_> {
                     let item =
                         RadioItem::new(&option.label, taken.contains(&at)).key(self.name(&format!("choice-{at}")));
                     let item = match &option.description {
-                        Some(description) => item.description(description),
+                        Some(about) => item.description(about).content(explained(&option.label, about, self.p)),
                         None => item,
                     };
                     group.item(item.on_select(picks(at)))
