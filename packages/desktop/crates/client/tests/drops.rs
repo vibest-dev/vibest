@@ -291,3 +291,43 @@ async fn pinned_rows_change_their_order_at_the_edges_and_join_in_the_middle() {
     store.separate(split_id);
     assert_eq!(pinned(&store), [b, a]);
 }
+
+#[tokio::test]
+async fn a_project_with_only_a_joined_row_orders_among_projects_and_joins_whole() {
+    let mut store = store().await;
+    let (cards, quiet, idle) = (project("h/cards"), project("h/quiet"), project("h/idle"));
+    let [first, second]: [RowId; 2] = rows(&store, "h/quiet").try_into().unwrap();
+    store.put(item(&second), &first, Some(Side::Right));
+    let pair = store.item_of(&first);
+    let only = item(&rows(&store, "h/idle")[0]);
+    let moved = Moved::Item(pair.clone());
+    let between = store.landing_of(&moved, &line(&idle, Some(&only), TOP), WINDOW);
+    assert_eq!(
+        between,
+        Landing::Project {
+            project: quiet.clone(),
+            beside: idle.clone(),
+            after: false,
+        }
+    );
+    let header = store.landing_of(&moved, &line(&cards, None, MIDDLE), WINDOW);
+    assert!(matches!(header, Landing::Project { .. }));
+    let several = store.landing_of(&Moved::Project(cards), &line(&quiet, Some(&pair), MIDDLE), WINDOW);
+    assert!(matches!(several, Landing::Project { .. }));
+    let stranger = Moved::Item(item(&rows(&store, "h/cards")[0]));
+    let onto_quiet = store.landing_of(&stranger, &line(&quiet, Some(&pair), TOP), WINDOW);
+    assert_eq!(side(&onto_quiet), Some(Side::Right));
+    let joined = store.landing_of(&moved, &line(&idle, Some(&only), MIDDLE), WINDOW);
+    assert_eq!(side(&joined), Some(Side::Right));
+    store.land(joined);
+    let mixed = store.item_of(&first);
+    assert_eq!(store.item_rows(&mixed).len(), 3);
+    assert_eq!(store.item_projects(&mixed).len(), 2);
+    let sections = store.sidebar_rows().projects;
+    let home = sections.iter().find(|section| section.project == idle).unwrap();
+    let dropped = sections.iter().find(|section| section.project == quiet).unwrap();
+    assert_eq!(
+        (home.mixed.as_slice(), home.visible, dropped.visible),
+        ([Row::Mixed(mixed)].as_slice(), false, false)
+    );
+}

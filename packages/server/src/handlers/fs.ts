@@ -37,5 +37,11 @@ export const FsHandler = HttpApiBuilder.group(VibestApi, "server.fs", (handlers)
           return { location: where.info, ...pageReply(found) }
         }),
       )
+      .handle("fs.directory.list", ({ query }) =>
+        userOnly("fs.directory.list").pipe(
+          Effect.andThen(files.listDirectories(query.directory)),
+          Effect.map(({ data, directory, userHome }) => ({ ...pageReply({ data }), directory, userHome })),
+        ),
+      )
   }),
 )

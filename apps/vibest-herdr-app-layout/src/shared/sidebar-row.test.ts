@@ -8,7 +8,7 @@ const palette = (overrides: Partial<Theme>): Theme => ({
   background: "#ffffff",
   surface: "#ffffff",
   canvas: "#fafafa",
-  chrome: "#eeeeee",
+  chrome: "#f4f4f4",
   popover: "#ffffff",
   raised: "#ffffff",
   hover: "#1f23280f",

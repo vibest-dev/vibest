@@ -72,12 +72,19 @@
       "t": 2.1,
       "type": "tap",
       "key": "pull-https://github.com/acme/vibest/pull/31",
+      "hold": 0.06,
       "wait_s": 2
+    },
+    {
+      "t": 2.25,
+      "type": "tap",
+      "hold": 0.06
     },
     {
       "t": 2.6,
       "type": "secondary-click",
-      "key": "tab-file-:https://github.com/acme/vibest/pull/31"
+      "key": "tab-file-:https://github.com/acme/vibest/pull/31",
+      "wait_s": 2
     },
     {
       "t": 3.1,

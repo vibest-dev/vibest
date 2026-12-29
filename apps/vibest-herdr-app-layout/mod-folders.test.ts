@@ -69,11 +69,28 @@ it("gives the light theme the darker sidebar chrome and 4.5:1 status tones from 
 
   expect(light.colors).toMatchObject({
     canvas: "#fafafa",
-    chrome: "#eeeeee",
+    chrome: "#f4f4f4",
     border: "#00000014",
     blocked: "#ba3e0c",
     done: "#007650",
   })
+})
+
+it("uses only the shared text sizes from DESIGN.md in every view", () => {
+  const sizes = sources["./src/shared/text-size.ts"] ?? ""
+
+  expect(sizes).toContain("export const TITLE = 16")
+  expect(sizes).toContain("export const BODY = 14")
+  expect(sizes).toContain("export const META = 12")
+  expect(sizes).not.toContain("export const SECTION")
+
+  const literals = Object.entries(sources).flatMap(([file, text]) =>
+    file.endsWith(".test.ts")
+      ? []
+      : [...text.matchAll(/\.text_size\([^)]*(?:\b\d|["']\d)[^)]*\)/g)].map((match) => `${file}: ${match[0]}`),
+  )
+
+  expect(literals).toEqual([])
 })
 
 describe("mod folders", () => {

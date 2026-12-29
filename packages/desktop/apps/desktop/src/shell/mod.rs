@@ -78,6 +78,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             waiting: vibest_feature_hub::overview_section,
             show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
+            show_last_reply: vibest_feature_chat::show_last_reply,
         },
     );
     app.put(&vibest_ui::recovery::HANDOFF, vibest_feature_panes::handoff);

@@ -1,0 +1,126 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project/suggestion": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/fs/directory": {
+      "data": [{ "name": "code", "repository": false }],
+      "cursor": {},
+      "directory": "/home/mira",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2F": {
+      "data": [{ "name": "work", "repository": false }],
+      "cursor": {},
+      "directory": "/",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork": {
+      "data": [
+        { "name": "cards", "repository": true },
+        { "name": "clients", "repository": false }
+      ],
+      "cursor": {},
+      "directory": "/work",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork%2Fclients": {
+      "data": [{ "name": "northwind", "repository": false }],
+      "cursor": {},
+      "directory": "/work/clients",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork%2Fclients%2Fnorthwind": {
+      "data": [{ "name": "2026", "repository": false }],
+      "cursor": {},
+      "directory": "/work/clients/northwind",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork%2Fclients%2Fnorthwind%2F2026": {
+      "data": [{ "name": "mobile", "repository": false }],
+      "cursor": {},
+      "directory": "/work/clients/northwind/2026",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork%2Fclients%2Fnorthwind%2F2026%2Fmobile": {
+      "data": [{ "name": "apps", "repository": false }],
+      "cursor": {},
+      "directory": "/work/clients/northwind/2026/mobile",
+      "userHome": "/home/mira"
+    },
+    "GET /api/fs/directory?directory=%2Fwork%2Fclients%2Fnorthwind%2F2026%2Fmobile%2Fapps": {
+      "data": [{ "name": "port-reader", "repository": true }],
+      "cursor": {},
+      "directory": "/work/clients/northwind/2026/mobile/apps",
+      "userHome": "/home/mira"
+    },
+    "POST /api/project/location": {
+      "projectId": "prj_000000000092FixtureFixture",
+      "directory": "/work/clients/northwind/2026/mobile/apps/port-reader",
+      "archivedAt": null,
+      "repositories": [
+        {
+          "path": "/work/clients/northwind/2026/mobile/apps/port-reader",
+          "identity": "h/port-reader"
+        }
+      ]
+    }
+  },
+  "after": {
+    "POST /api/project/location": [
+      {
+        "type": "project.updated",
+        "data": {
+          "project": {
+            "projectId": "prj_000000000092FixtureFixture",
+            "directory": "/work/clients/northwind/2026/mobile/apps/port-reader",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/clients/northwind/2026/mobile/apps/port-reader",
+                "identity": "h/port-reader"
+              }
+            ]
+          }
+        },
+        "eventId": "evt_0000000000f2FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "add-project"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "chooser-row-d:/work/clients"
+    },
+    {
+      "t": 1.2,
+      "type": "tap",
+      "key": "chooser-row-d:/work/clients/northwind/2026/mobile/apps/port-reader"
+    },
+    {
+      "t": 1.7,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "frames": {
+    "1.5": [
+      "any(.elements[]; .key == \"chooser-row-d:/work/clients/northwind/2026/mobile/apps/port-reader\" and .itemSelected)",
+      "any(.elements[]; .key == \"folder-chooser-go\" and ((.label // \"\") | contains(\"Add port-reader\")))"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"folder-chooser-input\")",
+    "any(.elements[]; .key == \"project-h/port-reader\")"
+  ]
+}

@@ -6,8 +6,8 @@
 use std::rc::Rc;
 use vibest_state::identity::{Field, RowId};
 
-use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Kit, Markdown, ScrollBarStyle};
+use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
@@ -23,7 +23,7 @@ use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT,
     LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM, SPACING_2, SPACING_3, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS, markdown_look,
+    TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -153,7 +153,6 @@ impl Drawing<'_> {
             key,
             &format!("chat-named-{id}"),
             words,
-            self.p.foreground,
             (self.width, self.height),
             is_live,
             self.k,
@@ -382,10 +381,40 @@ impl Drawing<'_> {
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
         let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground).wrap();
+        let store = &self.app[&STORE];
+        let files_session = (result.files > 0)
+            .then(|| {
+                store
+                    .session_at(self.pane)
+                    .filter(|session| store.has_changes_of(session))
+                    .cloned()
+            })
+            .flatten();
         let files = (result.files > 0).then(|| {
-            let files = say(count(result.files, "file", "files"));
+            let label = count(result.files, "file", "files");
             let counts = line_counts(result.added, result.removed, p);
-            side_by_side([files].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT)
+            match files_session {
+                Some(session) => {
+                    let words = text(label.as_str())
+                        .font(TEXT_XS)
+                        .color(p.muted_foreground)
+                        .group_color(p.foreground);
+                    row()
+                        .key(format!("chat-ended-files-{key}"))
+                        .label(label.as_str())
+                        .help("Open changes")
+                        .h(BUTTON_XS_HEIGHT)
+                        .radius(RADIUS_MD)
+                        .gap(INLINE_GAP_TIGHT)
+                        .center_y()
+                        .hover_group()
+                        .hover_fill(p.accent)
+                        .focusable(true)
+                        .children([words].into_iter().chain(counts))
+                        .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session))
+                }
+                None => side_by_side([say(label)].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT),
+            }
         });
         let failed = (result.failed > 0).then(|| {
             let failed = count(result.failed, "command", "commands");
@@ -500,14 +529,13 @@ fn stop(pane: &RowId, k: &Kit) -> El {
 /// The agent's words. A link leads to its page or its file. Words that are being
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
-pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
+pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, is_live: bool, k: &Rc<Kit>) -> Markdown {
     markdown_in(
         app,
         pane,
         key,
         &format!("chat-named-{key}"),
         words,
-        tone,
         (SIZE_READ, 560.0),
         is_live,
         k,
@@ -521,22 +549,15 @@ pub fn markdown_in(
     key: &str,
     image_key: &str,
     words: &str,
-    tone: Color,
     (width, height): (f32, f32),
     is_live: bool,
     k: &Rc<Kit>,
 ) -> Markdown {
-    // Always there under code that is wider than the page: nothing else says that its lines go on.
-    let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
-    let style = markdown_look(k).text(tone).code_scroll_bar(bar);
     let md_key = format!("chat-text-{key}");
     let drawn = prose::markdown(app, &md_key, words, k)
-        .style(style)
         .streaming(is_live)
         .reveal(if is_live { REVEAL } else { 0.0 })
-        .stable_block_paths(true)
-        .scroll_wide(true)
-        .wrap_anywhere(true);
+        .stable_block_paths(true);
     let scope = scope_session(&app[&STORE], pane);
     markdown_files::attach(
         app,

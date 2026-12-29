@@ -141,14 +141,15 @@ fn empty(app: &App, list: &List, (title, description): (&str, &str), p: &Palette
 
 /// A list beside the item chosen from it; the list has the whole page while none is.
 fn list_and_detail(
+    cx: &Cx<App>,
     name: &str,
     list: Vec<El>,
     detail: Option<El>,
     edge: &'static str,
     width: ListWidth,
     kept: impl Fn(&mut App) -> &mut ListWidth + 'static,
-    k: &Kit,
 ) -> El {
+    let k = cx.kit();
     let column = |part: &str, contents: El| {
         let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
         let contents = contents.grow(1.0).shrink().min_h(0.0);
@@ -168,6 +169,7 @@ fn list_and_detail(
         Some(detail) => {
             let detail = column("detail", readable(col().child(detail)));
             row().ml(-LIST_ROW_PADDING).grow(1.0).shrink().min_h(0.0).child(beside(
+                cx,
                 Side::Left,
                 detail,
                 Some(list),

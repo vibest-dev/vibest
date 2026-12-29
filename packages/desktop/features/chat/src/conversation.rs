@@ -61,7 +61,7 @@ pub static CHATS: Slot<Chats> = Slot::new();
 pub struct Chats {
     pub pages: HashMap<RowId, Page>,
     /// The version of the store they were laid out of; None once a line was opened or folded since.
-    seen: Option<u64>,
+    pub(crate) seen: Option<u64>,
     /// When the seconds of what goes on are said again.
     tick: f64,
 }
@@ -104,6 +104,7 @@ pub struct Page {
     is_away: bool,
     /// Something arrived there since.
     has_new: bool,
+    pub(crate) to_last_reply: Option<u64>,
 }
 
 pub fn register(app: &mut Builder) {
@@ -126,6 +127,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         for pane in &shown {
             is_new |= follow(app, pane)
                 | show_opened(app, pane, tx)
+                | crate::show_pending_reply(app, pane, tx)
                 | request::follow(app, &Field::Message { row: pane.clone() }, tx).0;
         }
         let_go(app, &shown);

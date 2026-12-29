@@ -2,7 +2,6 @@
 //! that ran together, each of which opens in place.
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
-use rune_kit::markdown::{Block, parse};
 use rune_kit::{Kit, KitCx as _};
 use serde_json::Value;
 use vibest_client::prose_files::scope_workflow;
@@ -11,12 +10,11 @@ use vibest_kernel::App;
 use vibest_state::model::{environment_down, is_disconnected, millis};
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
 use vibest_state::workflow::{
-    Piece, Row, Run, RunWords as _, Status, Step, StepState, StepWords as _, clock, groups, pieces, plain_error,
-    records,
+    Row, Run, RunWords as _, Status, Step, StepState, StepWords as _, clock, groups, plain_error, records,
 };
 use vibest_ui::dialog;
 use vibest_ui::markdown_files::{self, Layout};
-use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone, written};
+use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone};
 use vibest_ui::prose::{markdown, selectable};
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM,
@@ -32,8 +30,6 @@ use crate::{scrolls, unread_tone};
 /// How wide the names of a record are.
 const NAMES: f32 = 88.0;
 const AGE: f32 = 52.0;
-/// What a column of a Markdown table takes beside its words.
-const CELL_PAD: f32 = 24.0;
 
 /// What the parts of the page have in common.
 struct Page<'a> {
@@ -78,13 +74,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
     let body = col()
         .key(body_key)
         .w_full()
-        .max_w(SIZE_READ)
         .gap(SPACING_4)
         .pt(INLINE_GAP_TIGHT)
         .pb(SPACING_4)
-        .child(page.head(run))
+        .child(page.head(run).max_w(SIZE_READ))
         .children(page.result(run).map(|result| result.key("workflow-outcome")))
-        .children((!run.steps.is_empty()).then(|| page.steps(run).key("workflow-steps")));
+        .children((!run.steps.is_empty()).then(|| page.steps(run).max_w(SIZE_READ).key("workflow-steps")));
     let body = scrolls(
         app,
         &format!("workflow-page-{}", at.run_id),
@@ -231,7 +226,7 @@ impl Page<'_> {
         match run.status {
             Status::Running => None,
             Status::Stopped => Some(
-                section.child(
+                section.max_w(SIZE_READ).child(
                     text("Stopped before there was a result.")
                         .font(TEXT_SM)
                         .color(p.muted_foreground)
@@ -244,6 +239,7 @@ impl Page<'_> {
                 let why = text(why).font(TEXT_SM).color(p.foreground).wrap_anywhere().w_full();
                 Some(
                     section
+                        .max_w(SIZE_READ)
                         .child(heading("What went wrong", p))
                         .child(why)
                         .child(note("There is no result. What the other steps found is below.")),
@@ -252,33 +248,33 @@ impl Page<'_> {
             Status::Completed => {
                 let output = run.output.as_ref().filter(|output| !output.is_null())?;
                 let section = section.child(heading("Result", p));
-                Some(section.children(self.output(&format!("result-{}", run.workflow_run_id), output, self.room)))
+                Some(section.children(self.output(&format!("result-{}", run.workflow_run_id), output)))
             }
         }
     }
 
     /// What a script or a step handed in: text as Markdown, and fields as records.
-    fn output(&self, key: &str, output: &Value, room: f32) -> Vec<El> {
+    fn output(&self, key: &str, output: &Value) -> Vec<El> {
         match output {
-            Value::String(words) => self.words(key, words, room),
+            Value::String(words) => vec![self.words(key, words)],
             other => {
                 let records = records(other);
                 let records = records.iter().enumerate();
                 records
-                    .map(|(at, rows)| self.record(&format!("{key}-{at}"), at, rows, room))
+                    .map(|(at, rows)| self.record(&format!("{key}-{at}"), at, rows))
                     .collect()
             }
         }
     }
 
-    fn record(&self, key: &str, at: usize, rows: &[Row], room: f32) -> El {
+    fn record(&self, key: &str, at: usize, rows: &[Row]) -> El {
         let rows = rows.iter().enumerate().map(|(row, field)| {
             let indent = field.depth as f32 * SPACING_3;
-            let value = self.words(&format!("{key}-{row}"), &field.value, room - NAMES - INLINE_GAP);
-            self.field(&field.name, indent, col().children(value))
+            let value = self.words(&format!("{key}-{row}"), &field.value);
+            self.field(&field.name, indent, value)
         });
         let line = (at > 0).then(|| col().w_full().h(BORDER_LINE).fill(self.p.border));
-        col().w_full().children(line).children(rows)
+        col().w_full().max_w(SIZE_READ).children(line).children(rows)
     }
 
     fn field(&self, name: &str, indent: f32, value: El) -> El {
@@ -303,81 +299,32 @@ impl Page<'_> {
             .child(value.grow(1.0).shrink().min_w(0.0))
     }
 
-    /// Text in the room it has. A table that does not fit there is drawn row by row.
-    fn words(&self, key: &str, words: &str, room: f32) -> Vec<El> {
-        let p = self.p;
+    fn words(&self, key: &str, words: &str) -> El {
         if !words.contains(['\n', '|', '`', '*', '[']) {
-            let words = text(words).font(TEXT_SM).color(p.foreground);
-            return vec![words.wrap_anywhere().w_full()];
+            return text(words)
+                .font(TEXT_SM)
+                .color(self.p.foreground)
+                .wrap_anywhere()
+                .w_full()
+                .max_w(SIZE_READ);
         }
-        let markdown = |key: String, words: &str| {
-            let drawn = markdown(self.app, &key, words, self.k).wrap_anywhere(true);
-            markdown_files::attach(
-                self.app,
-                drawn,
-                &key,
-                words,
-                scope_workflow(&self.app[&STORE], self.at),
-                Layout {
-                    text_width: room.max(160.0),
-                    pane_height: self.height,
-                    image_key: format!("wf-img-{key}"),
-                    revision: format!("wf:{}:{key}", self.at.run_id),
-                    is_live: false,
-                },
-                self.k,
-            )
-            .build(self.k)
-        };
-        pieces(words)
-            .iter()
-            .enumerate()
-            .map(|(at, piece)| {
-                let key = format!("{key}-{at}");
-                match piece {
-                    Piece::Words(words) => markdown(key, words),
-                    Piece::Table(source) => match self.narrow_table(&key, source, room) {
-                        Some(rows) => rows,
-                        None => markdown(key, source),
-                    },
-                }
-            })
-            .collect()
-    }
-
-    /// The rows of a table as records, where its columns do not fit side by side.
-    fn narrow_table(&self, key: &str, source: &str, room: f32) -> Option<El> {
-        let blocks = parse(source);
-        let table = blocks.iter().find_map(|block| match block {
-            Block::Table(table) => Some(table),
-            _ => None,
-        })?;
-        let widest = |at: usize| {
-            let cells = table
-                .rows
-                .iter()
-                .filter_map(|row| row.get(at))
-                .chain(table.head.get(at));
-            let widths = cells.map(|cell| written(&cell.text, TEXT_SM));
-            widths.fold(0.0, f32::max) + CELL_PAD
-        };
-        if (0..table.head.len()).map(widest).sum::<f32>() <= room {
-            return None;
-        }
-        let records = table.rows.iter().enumerate().map(|(at, cells)| {
-            let rows: Vec<Row> = table
-                .head
-                .iter()
-                .zip(cells)
-                .map(|(name, value)| Row {
-                    depth: 0,
-                    name: name.text.clone(),
-                    value: value.text.clone(),
-                })
-                .collect();
-            self.record(&format!("{key}-row{at}"), at, &rows, room)
-        });
-        Some(col().w_full().children(records.collect::<Vec<_>>()))
+        let drawn = markdown(self.app, key, words, self.k);
+        markdown_files::attach(
+            self.app,
+            drawn,
+            key,
+            words,
+            scope_workflow(&self.app[&STORE], self.at),
+            Layout {
+                text_width: self.room.min(SIZE_READ).max(160.0),
+                pane_height: self.height,
+                image_key: format!("wf-img-{key}"),
+                revision: format!("wf:{}:{key}", self.at.run_id),
+                is_live: false,
+            },
+            self.k,
+        )
+        .build(self.k)
     }
 
     fn steps(&self, run: &Run) -> El {
@@ -475,7 +422,6 @@ impl Page<'_> {
     fn opened(&self, step: &Step) -> El {
         let p = self.p;
         let inset = CONTROL_INSET_X + SIZE_ICON + INLINE_GAP;
-        let room = self.room - inset - SPACING_3;
         let task = step.task.as_deref().map(|task| {
             let task = text(task).font(TEXT_SM).color(p.muted_foreground);
             self.field("Task", 0.0, col().child(task.wrap().max_lines(2).w_full()))
@@ -486,11 +432,8 @@ impl Page<'_> {
         });
         let key = format!("step-{}", step.workflow_step_id);
         let output = step.output.as_ref().map(|output| match output {
-            Value::String(words) => {
-                let words = self.words(&key, words, room - NAMES - INLINE_GAP);
-                vec![self.field("Output", 0.0, col().children(words))]
-            }
-            other => self.output(&key, other, room),
+            Value::String(words) => vec![self.field("Output", 0.0, self.words(&key, words))],
+            other => self.output(&key, other),
         });
         let session = step.session_id.as_deref();
         let open = session.and_then(|id| open_agent(&self.app[&STORE], &self.at.environment_id, id));

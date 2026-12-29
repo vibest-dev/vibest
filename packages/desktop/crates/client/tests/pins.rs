@@ -248,3 +248,27 @@ async fn a_pin_stays_among_a_hundred_projects_and_after_its_agent_stopped_until_
     assert!(pinned(&after).is_empty());
     assert_eq!(after.saved()["sidebar"]["pinned"], json!([]));
 }
+
+#[tokio::test]
+async fn a_project_of_one_joined_row_pins_whole_and_returns_as_a_group_when_separated() {
+    let mut store = store(&fixture()).await;
+    let quiet = ProjectKey::repository("h/quiet");
+    let [a, b]: [Item; 2] = rows(&store, &quiet).try_into().unwrap();
+    store.put(b.clone(), row(&a), Some(Side::Right));
+    let pair = store.item_of(row(&a));
+    store.pin_item(&pair, true);
+    assert_eq!(store.sidebar_rows().pinned, [Row::Project(quiet.clone(), pair.clone())]);
+    assert!(!section(&store, &quiet).visible);
+    assert_eq!(store.sidebar_line(&pair), Some(project_key(&quiet)));
+    store.pin_item(&pair, false);
+    assert!(pinned(&store).is_empty());
+    assert_eq!(
+        section(&store, &quiet).local,
+        [Row::Project(quiet.clone(), pair.clone())]
+    );
+    store.pin_item(&pair, true);
+    store.separate(store.item_split(&pair).unwrap().id);
+    assert_eq!(store.sidebar_rows().pinned, [Row::Item(a)]);
+    assert!(section(&store, &quiet).visible);
+    assert_eq!(section(&store, &quiet).local, [Row::Item(b)]);
+}

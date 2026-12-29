@@ -59,6 +59,7 @@ const tabBody = (t: Theme, selected: boolean, room: number) =>
     .gap(3)
     .items_center()
     .text_size(BODY)
+    .font_medium()
     .map((el) => cardTab(t, el, selected))
     .cursor_pointer()
 

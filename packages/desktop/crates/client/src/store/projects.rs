@@ -142,6 +142,18 @@ impl Store {
         self.show(Page::Item(item));
     }
 
+    pub fn open_project_on(&mut self, project: &ProjectKey, environment_id: &str) {
+        let row = self
+            .preferred_row(project, |row| row.environment_id() == environment_id)
+            .cloned();
+        if let Some(row) = row {
+            self.close_page_in_use(project, Some(&row));
+            self.focus_row(&row);
+        } else {
+            self.open_start(project, Some(environment_id));
+        }
+    }
+
     pub fn focus_row(&mut self, row: &RowId) {
         if let Some(split) = self.splits.at(row) {
             split.layout.focus(row);
