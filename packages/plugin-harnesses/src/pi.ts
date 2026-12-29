@@ -100,4 +100,5 @@ export const pi: Harness.HarnessDefinition = {
   executionEnd: limitedEnd(piLimit),
   request: (event) => Effect.succeed(piRequest(event)),
   switchModel: "session",
+  switchWithoutModel: true,
 }

@@ -99,11 +99,15 @@ const make = Effect.gen(function* () {
       const refused = (message: string) => new SessionModel.ModelNotSwitched({ sessionId: id, message })
       const inUse = states.of(id).model
       const process = yield* sessionStore.currentProcessId(id)
+      const definition = harnesses.find(harnessIdOf(session))
 
-      if (harnesses.find(harnessIdOf(session))?.switchModel === undefined)
+      if (definition?.switchModel === undefined)
         return yield* refused(`The model of ${harnessIdOf(session)} can only be changed in its terminal`)
 
-      if (process === undefined || !states.reported(id, process))
+      if (
+        process === undefined ||
+        (inUse === undefined && !(definition.switchWithoutModel === true && states.reported(id, process)))
+      )
         return yield* refused("The agent does not run, or has not said yet which model it uses")
       const stays = inUse !== undefined && inUse.id === choice.id && inUse.providerId === choice.providerId
       const variant = choice.variant ?? null

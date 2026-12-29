@@ -32,32 +32,15 @@ const make = Effect.gen(function* () {
   const reactor = yield* Reactor.make
   const running = new Map<string, number>()
   const states = new Map<string, Facts>()
-  const seen = new Set<string>()
 
   const keyOf = (id: string, process: number | undefined) => `${id}:${process}`
 
   const of = (id: string) => states.get(keyOf(id, running.get(id))) ?? UNKNOWN
 
-  const reported = (id: string, process: number) => seen.has(keyOf(id, process))
+  const reported = (id: string, process: number) => states.has(keyOf(id, process))
 
-  const apply = (
-    sessionId: Session.Id,
-    process: number,
-    change: Partial<Facts>,
-    current: boolean,
-    fromReport: boolean,
-  ) =>
+  const publish = (sessionId: Session.Id, before: Facts, now: Facts) =>
     Effect.gen(function* () {
-      const before = of(sessionId)
-      const key = keyOf(sessionId, process)
-      const now = { ...(states.get(key) ?? UNKNOWN), ...change }
-      states.set(key, now)
-
-      if (fromReport) seen.add(key)
-
-      if (!current && running.get(sessionId) !== process) return
-      running.set(sessionId, process)
-
       if (now.model !== undefined && !Equal.equals(before.model, now.model))
         yield* bus.publish(Session.Event.ModelSelected, { sessionId, model: now.model })
 
@@ -67,25 +50,42 @@ const make = Effect.gen(function* () {
       if (!Equal.equals(before.commands, now.commands)) yield* bus.publish(Command.Event.Updated, { sessionId })
     })
 
-  const merge = Effect.fn("HarnessStates.merge")(
-    (sessionId: Session.Id, process: number, change: Partial<Facts>, current: boolean) =>
-      apply(sessionId, process, change, current, true),
-  )
+  const merge = Effect.fn("HarnessStates.merge")(function* (
+    sessionId: Session.Id,
+    process: number,
+    change: Partial<Facts>,
+    current: boolean,
+  ) {
+    const before = of(sessionId)
+    const key = keyOf(sessionId, process)
+    const now = { ...(states.get(key) ?? UNKNOWN), ...change }
+    states.set(key, now)
+
+    if (!current && running.get(sessionId) !== process) return
+    running.set(sessionId, process)
+    yield* publish(sessionId, before, now)
+  })
 
   yield* reactor.on([ProcessEvent.Ended], ({ data }) =>
     Effect.sync(() => {
-      const key = keyOf(data.sessionId, data.processId)
-      states.delete(key)
-      seen.delete(key)
+      states.delete(keyOf(data.sessionId, data.processId))
 
       if (running.get(data.sessionId) === data.processId) running.delete(data.sessionId)
     }),
   )
-  yield* reactor.on([SessionEvent.HandedOff], ({ data }) =>
-    data.processId === undefined
-      ? Effect.void
-      : apply(Session.Id.make(data.sessionId), data.processId, {}, true, false),
-  )
+  yield* reactor.on([SessionEvent.HandedOff], ({ data }) => {
+    const { processId } = data
+
+    if (processId === undefined) return Effect.void
+
+    return Effect.suspend(() => {
+      const sessionId = Session.Id.make(data.sessionId)
+      const before = of(sessionId)
+      running.set(sessionId, processId)
+
+      return publish(sessionId, before, of(sessionId))
+    })
+  })
 
   return { of, reported, merge }
 })
