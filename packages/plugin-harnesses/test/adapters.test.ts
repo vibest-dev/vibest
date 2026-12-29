@@ -631,6 +631,22 @@ describe("harness output", () => {
     ])
     assert.isUndefined(piModels([piList]))
 
+    const piUnlisted = j({
+      id: "vibest-state",
+      type: "response",
+      command: "get_state",
+      success: true,
+      data: { model: { provider: "zai", id: "glm-5.3-custom", name: "glm-5.3-custom" } },
+    })
+
+    assert.deepStrictEqual(
+      piModels([piUnlisted, piList])?.map((m) => [m.provider, m.model, m.default]),
+      [
+        ["xai", "grok-4.3", false],
+        ["zai", "glm-5.3", false],
+      ],
+    )
+
     const piAnswers = JSON.parse(
       fs.readFileSync(new URL("fixtures/pi-models.json", import.meta.url), "utf8"),
     ) as Record<string, ReadonlyArray<Schema.Json>>
