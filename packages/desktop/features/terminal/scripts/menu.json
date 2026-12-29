@@ -19,5 +19,14 @@
       "text": "line 200"
     }
   ],
+  "frames": {
+    "0.4": [
+      "any(.elements[]; .text == \"Copy\")",
+      "any(.elements[]; .text == \"Paste\")",
+      "any(.elements[]; .text == \"Select All\")",
+      "any(.elements[]; .text == \"Find…\")",
+      "all(.elements[]; .text != \"Rename tab\" and .text != \"Close tab\" and .text != \"Zoom pane\" and .text != \"Send right-clicks to app\" and .text != \"Use this menu again\")"
+    ]
+  },
   "expect": ["any(.elements[]; .key == \"terminal-story-find\" and .focused)", "any(.elements[]; .text == \"1 match\")"]
 }

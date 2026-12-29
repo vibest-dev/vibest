@@ -3,13 +3,12 @@
   "events": [
     {
       "t": 0.6,
-      "type": "secondary-click",
+      "type": "tap",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture"
     },
     {
       "t": 1.1,
-      "type": "tap",
-      "key": "tab-menu-put-away"
+      "menu": "tab.put-away"
     },
     {
       "t": 1.6,

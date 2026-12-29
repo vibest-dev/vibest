@@ -35,6 +35,12 @@ async fn store(vibestd: &FakeVibestd) -> (Store, Arc<Notify>) {
     store_running(vibestd, Exec::played(&json!([]))).await
 }
 
+fn put_project(store: &mut Store, project: &ProjectKey, target: &RowId, side: Option<Side>) {
+    if let Some(row) = store.free_row(project) {
+        store.put(Item::Row(row), target, side);
+    }
+}
+
 fn receiving(service: &FakeVibestd, first: Snapshot) -> (Store, tokio::sync::watch::Sender<Arc<Snapshot>>) {
     let (tx, rx) = tokio::sync::watch::channel(Arc::new(first));
     let (work, _) = playing::work();
@@ -113,12 +119,14 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
     };
     store.open(Page::Project(ProjectKey::repository("h/cards")));
     assert_eq!(store.main_share(), (0.5, 0.));
-    store.put_project(
+    put_project(
+        &mut store,
         &ProjectKey::repository("h/focus"),
         &store.focused_row().unwrap().clone(),
         Some(Side::Right),
     );
-    store.put_project(
+    put_project(
+        &mut store,
         &ProjectKey::repository("h/idle"),
         &store.focused_row().unwrap().clone(),
         Some(Side::Down),
@@ -284,9 +292,9 @@ async fn archiving_from_attention_keeps_the_other_projects_then_falls_back_to_ho
     let idle = ProjectKey::repository("h/idle");
     store.open(Page::Project(cards));
     let left = store.focused_row().unwrap().clone();
-    store.put_project(&focus, &left, Some(Side::Right));
+    put_project(&mut store, &focus, &left, Some(Side::Right));
     let kept = store.focused_row().unwrap().clone();
-    store.put_project(&idle, &kept, Some(Side::Down));
+    put_project(&mut store, &idle, &kept, Some(Side::Down));
     store.open(Page::Attention);
     store.project_archived(&idle);
     assert!(store.leave_page());
@@ -306,7 +314,7 @@ async fn leaving_attention_returns_to_the_survivor_even_after_put_away() {
     let focus = ProjectKey::repository("h/focus");
     store.open(Page::Project(cards.clone()));
     let kept = store.focused_row().unwrap().clone();
-    store.put_project(&focus, &kept, Some(Side::Right));
+    put_project(&mut store, &focus, &kept, Some(Side::Right));
     let other = store.focused_row().unwrap().clone();
     store.open(Page::Attention);
     store.put_away(&focus, &other);
@@ -406,7 +414,7 @@ async fn dragging_the_current_project_uses_a_free_row_and_a_move_previews_the_wh
     store.select_tab(&project, &b);
     store.select_tab(&project, &a);
     assert_eq!(store.free_row(&project), Some(b.clone()));
-    store.put_project(&project, &a, Some(Side::Right));
+    put_project(&mut store, &project, &a, Some(Side::Right));
     assert_eq!(
         store
             .landing(&Item::Row(a), &b, Some(Side::Up), (1280., 800.), 100.)
@@ -509,7 +517,8 @@ async fn launching_from_another_project_does_not_replace_a_pane_or_take_the_keyb
     let vibestd = vibestd();
     let (mut store, woken) = store(&vibestd).await;
     store.open(Page::Project(ProjectKey::repository("h/focus")));
-    store.put_project(
+    put_project(
+        &mut store,
         &ProjectKey::repository("h/cards"),
         &store.focused_row().unwrap().clone(),
         Some(Side::Left),
@@ -717,4 +726,52 @@ async fn a_project_whose_only_entry_is_a_joined_row_is_one_row_until_separated_o
         section(&store, &cards).local,
         [Row::Item(trio), Row::Item(Item::Row(c))]
     );
+}
+
+#[tokio::test]
+async fn renaming_title_names_session_or_terminal() {
+    let service = vibestd();
+    service.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
+    let (work, woken) = playing::work();
+    let (live, snapshots) =
+        vibest_client::live::Live::new(service.client(), std::time::Duration::from_secs(3600), Arc::default());
+    let news = live.news();
+    tokio::spawn(live.run());
+    let cores = Cores::new(|_| None).played(json!({
+        "terminal.run": {
+            "result": {
+                "address": "t99",
+                "state": "live",
+                "created_ms": 99,
+                "cwd": "/work/cards",
+                "title": "shell",
+                "pid": 100,
+                "labels": {
+                    "vibest.runtime": "hc",
+                    "vibest.project": "prj_00000000000bFixtureFixture"
+                }
+            }
+        }
+    }));
+    let mut store = Store::new(snapshots, service.client(), cores, Exec::played(&json!([])), work);
+    store.follow_news(news);
+    until(&woken, || {
+        if store.has_news() {
+            store.poll();
+        }
+        !store.groups().is_empty() && store.snapshot().state.note.is_empty()
+    })
+    .await;
+    let cards = ProjectKey::repository("h/cards");
+    let session = store.group_rows(&cards)[0].key();
+    assert_eq!(store.renaming_tab(&cards, &session).unwrap().title, "Rename session");
+    let on = store.start_place(&cards, None).unwrap().environment_id;
+    store.new_terminal(&cards, Some(&on), None);
+    let terminal = RowId::terminal(&on, "t99");
+    until(&woken, || {
+        store.poll();
+        store.all_tabs(&cards).any(|tab| tab.row == terminal)
+    })
+    .await;
+    assert_eq!(store.renaming_tab(&cards, &terminal).unwrap().title, "Rename terminal");
 }

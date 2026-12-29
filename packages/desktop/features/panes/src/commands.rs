@@ -33,7 +33,7 @@ pub fn register(app: &mut Builder) {
             }
         })
         .when(has_project),
-        Command::new("tab.close", "Close tab", |app, _| {
+        Command::new("tab.close", "Close pane or tab", |app, _| {
             // After a click in the panel it is the panel's tab.
             if is_awaited(app) {
                 app[&STORE].close_awaited();

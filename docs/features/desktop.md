@@ -85,22 +85,27 @@ the row is unpinned, put away, archived or closed. Next session goes through the
 has the same pin; that of an agent started by another has the one of Agents, which is another.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
-project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
-colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
+project offers Start with a task…, Color, Open in Finder and Archive project; for a project shown as one line it combines
+the project with its only row: Open to the right and Open below (when it is not the active row), or Separate for a joined
+row, then Rename session… or Rename terminal…, Pin, Color and Open in Finder, and at the bottom Archive session or Close
+terminal and Archive project. With live sessions archiving a project asks first, and archives them too after a yes.
 
 ## Sessions and panels
 
 The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
-row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by
-a drag, renamed, put away and brought back from the list of Agent in the card of its project. Closing a terminal asks first
-while a program runs in it. A session is stopped from the menu of its row, which names the agents that stop with it; the
-row of one that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is
-opened or an agent below it runs, on whichever computer. An agent that another one started has a row only while it runs
-and the chain above it has neither one that runs nor the one the person started; the chain ends at an archived one.
-Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good while its
-messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal; agents it
-started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its path, and
-the archived session leaves the lists.
+row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. Its menu offers
+Open to the right and Open below (for rows other than the active one), Rename… and Pin, and Archive (for a session) or
+Close terminal (for a terminal). A joined row offers Separate, then Rename… and Pin; a pane inside a joined row offers
+Take out and Archive or Close terminal. A row is moved by a drag, renamed, put away from the command palette and brought
+back from the list of Agent in the card of its project. Closing a terminal asks first while a program runs in it. A
+session can be stopped from its preview sheet (“Look into it”), which names the agents that stop with it; the row of one
+that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is opened or an
+agent below it runs, on whichever computer. An agent that another one started has a row only while it runs and the chain
+above it has neither one that runs nor the one the person started; the chain ends at an archived one. Archiving a session
+from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay readable,
+its branch is kept and unsaved files are saved in Git for 90 days before removal; agents it started keep running, waiting
+messages ask once more before dropping them, a kept worktree is noted with its path, and the archived session leaves the
+lists.
 
 The card of a project ends with three buttons. Agent lists the harnesses that are installed on the machine where the
 project starts them, and below them each other machine of the project, with a terminal and its own harnesses. Terminal
@@ -115,8 +120,9 @@ task written, and the session takes that name; a session started from an issue i
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
 terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it
 stands together with as it was left. Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to
-resize. “Open to the right” and “Open below” in the menu of a row put it beside the panel in use, or open a terminal there
-if that panel shows it already.
+resize. “Open to the right” and “Open below” in the menu of another row put it beside the panel in use. Right-clicking in
+a terminal pane offers Copy, Paste, Select All and Find…, then Split right and Split down (and Use this menu again while
+right-clicks are sent to the program, reachable with Shift and a right-click).
 
 With several panels in view, all but the last one used look fainter, including their names and conversations.
 Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
@@ -126,13 +132,14 @@ A session stays in its project, also while it stands beside one of another proje
 the project of what it shows.
 
 An agent that another agent started has no row of its own. Click it in Agents to show it in the panel last used, or
-where it is shown already; the row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
-its terminal without leaving the conversation, choose “Look into it” from its menu. From there it can be stopped, opened
-in the panel or beside the conversation, and later sent back. One started on another machine appears under its
+where it is shown already; the row of the session that started it stays marked, and the name of that session above the panel leads back to it. Its menu offers Look into it, Open (or Go to it), Open to the right, Open below, Changes when it has some, and Send back to … when it has a place of its own, then Pin, then Archive. Choosing “Look into it” shows
+its terminal without leaving the conversation, where it can also be stopped, opened in the panel or beside the
+conversation, and later sent back. One started on another machine appears under its
 parent when both machines have the project. An older vibestd does not report the parent, so the agent has a row as if
 you had started it. Stopping an agent stops those it started on the same machine, not those on other machines.
 
-“Hand off…” in the menu of an agent card or the row of a session offers the programs on that session’s machine and the
+When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers “Hand
+off…” and shows the local reset time when known. “Hand off…” offers the programs on that session’s machine and the
 models they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
@@ -140,8 +147,7 @@ The session and its folder stay the same. An agent that another one started swit
 moving a root session stops its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). Both go on
 with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
-When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
-same choice and shows the local reset time when known. A failure summary alone is not a limit report.
+A failure summary alone is not a limit report.
 Beside it, the line says when the agent goes on by itself ([U5](update.md#u5-a-usage-limit-fails-the-execution)), and
 "Don't go on" removes that automation. When there is none, as for a reset more than a day away, "Go on at the reset"
 makes it: it sends the agent one message a minute after that time.

@@ -7,13 +7,12 @@
     },
     {
       "t": 1.1,
-      "type": "secondary-click",
+      "type": "tap",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
     },
     {
       "t": 1.6,
-      "type": "tap",
-      "key": "tab-menu-put-away"
+      "menu": "tab.put-away"
     },
     {
       "t": 2.1,

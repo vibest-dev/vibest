@@ -63,20 +63,6 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let menu = if items.peek().is_some() { menu.separator() } else { menu };
         items.fold(menu, Menu::item)
     };
-    let to_program = terminals.right_clicks.contains(id);
-    let chosen = id.clone();
-    let clicks = MenuItem::new(match to_program {
-        true => "Use this menu again",
-        false => "Send right-clicks to app",
-    });
-    let clicks = clicks.on_select_tx(move |app: &mut App, tx: &mut Tx| {
-        close(app, tx);
-        let terminals = &mut app[&TERMINALS];
-        if !terminals.right_clicks.remove(&chosen) {
-            terminals.right_clicks.insert(chosen.clone());
-        }
-        terminals.wishes.push((chosen.clone(), Wish::RightClicks(!to_program)));
-    });
     let menu = Menu::new("terminal-menu")
         .at(at.x, at.y)
         .open(true)
@@ -87,14 +73,22 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .item(item("terminal.find", "Find…"));
     let menu = add(
         menu,
-        &[
-            ("tab.rename", "Rename tab"),
-            ("pane.split-right", "Split right"),
-            ("pane.split-down", "Split down"),
-            ("pane.zoom", "Zoom pane"),
-        ],
+        &[("pane.split-right", "Split right"), ("pane.split-down", "Split down")],
     );
-    let menu = add(menu.separator().item(clicks), &[("tab.close", "Close tab")]);
+    let menu = if terminals.right_clicks.contains(id) {
+        let chosen = id.clone();
+        let clicks = MenuItem::new("Use this menu again")
+            .key("terminal-menu-use-menu")
+            .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                close(app, tx);
+                let terminals = &mut app[&TERMINALS];
+                terminals.right_clicks.remove(&chosen);
+                terminals.wishes.push((chosen.clone(), Wish::RightClicks(false)));
+            });
+        menu.separator().item(clicks)
+    } else {
+        menu
+    };
     let k = cx.kit();
     menu.build_overlay(&for_menu(&k), over);
 }
