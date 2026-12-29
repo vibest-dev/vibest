@@ -207,5 +207,5 @@ fn flush_plain(run: &mut String, seen: &mut HashSet<String>, out: &mut Vec<Strin
 
 fn line_start(words: &str, offset: usize) -> usize {
     let prefix = &words[..offset.min(words.len())];
-    prefix.rfind('\n').map_or(0, |nl| nl + 1)
+    prefix.rfind(['\n', '\r']).map_or(0, |nl| nl + 1)
 }
