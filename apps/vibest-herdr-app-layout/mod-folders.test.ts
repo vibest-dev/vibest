@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-const sources = import.meta.glob(["./src/mods/*/*.ts", "./src/shared/*.ts"], {
+const sources = import.meta.glob(["./src/mods/*/*.{ts,js}", "./src/shared/*.{ts,js}"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -93,16 +93,28 @@ describe("mod folders", () => {
     expect(crossings).toEqual([])
   })
 
-  it("has a bundled Hugeicons SVG for every short icon name used in the layout", () => {
-    const bundled = new Set(
-      Object.keys(
-        import.meta.glob(["./src/shared/icons/*.svg"], { query: "?raw", import: "default", eager: true }),
-      ).map((file) =>
-        file
-          .split("/")
-          .at(-1)!
-          .replace(/\.svg$/, ""),
+  it("has a bundled Hugeicons SVG and license for every short icon name used in the layout", () => {
+    const desktopIcons = Object.keys(
+      import.meta.glob(
+        [
+          "../../packages/desktop/crates/ui/assets/icons/*.svg",
+          "../../packages/desktop/crates/ui/assets/icons/LICENSE-Hugeicons.txt",
+        ],
+        { query: "?raw", import: "default", eager: true },
       ),
+    )
+
+    expect(desktopIcons.some((file) => file.endsWith("/LICENSE-Hugeicons.txt"))).toBe(true)
+
+    const bundled = new Set(
+      desktopIcons
+        .filter((file) => file.endsWith(".svg"))
+        .map((file) =>
+          file
+            .split("/")
+            .at(-1)!
+            .replace(/\.svg$/, ""),
+        ),
     )
 
     const missing: string[] = []
