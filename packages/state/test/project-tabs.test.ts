@@ -352,4 +352,17 @@ describe("project-tabs", () => {
     expect(list.activeKey).toBe(sessionTabKey({ environmentId: LOCAL, sessionId: "parent" }))
     expect(projectTabAtIndex(pruned, "proj-a", 3)).toBeNull()
   })
+
+  it("remembers the last active tab for a specific computer when a project spans multiple hosts", () => {
+    let state = EMPTY_PROJECT_TABS
+
+    state = activateProjectTab(state, "proj-a", session("m1", "Mini main", MINI))
+    state = activateProjectTab(state, "proj-a", session("m2", "Mini recent", MINI))
+    state = activateProjectTab(state, "proj-a", session("l1", "Local active", LOCAL))
+
+    expect(lastActiveProjectTab(state, "proj-a")?.sessionId).toBe("l1")
+    expect(lastActiveProjectTab(state, "proj-a", LOCAL)?.sessionId).toBe("l1")
+    expect(lastActiveProjectTab(state, "proj-a", MINI)?.sessionId).toBe("m2")
+    expect(lastActiveProjectTab(state, "proj-a", "env_other")).toBeNull()
+  })
 })

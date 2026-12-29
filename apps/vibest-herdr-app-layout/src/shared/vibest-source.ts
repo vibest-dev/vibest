@@ -22,7 +22,8 @@ import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr
 import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
 import { openRequests } from "./hub-data.ts"
-import { refusalFrom, VibestdError } from "./refusal.ts"
+import { refusalFrom, unknownTo, VibestdError } from "./refusal.ts"
+import { decodeCloneBlock, SseResponse } from "./sse.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
   auth,
@@ -55,7 +56,7 @@ const server = async (): Promise<Server | null> => {
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
 }
 
-export { VibestdError }
+export { unknownTo, VibestdError }
 
 const call = async <Id extends OperationId>(id: Id, ...args: RequestArgs<Id>): Promise<Success<Id> | null> => {
   const d = await server()
@@ -168,8 +169,78 @@ export const archiveProject = async (projectId: string, environmentId: string, f
   await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, environmentId })
 }
 
-export const addProject = async (directory: string): Promise<string | null> =>
-  (await call("project.add", { payload: { directory } }))?.projectId ?? null
+export const addProject = async (directory: string, environmentId?: string): Promise<string | null> =>
+  (
+    await call("project.add", {
+      payload: { directory },
+      ...(environmentId !== undefined && { environmentId }),
+    })
+  )?.projectId ?? null
+
+export const listDirectory = async (
+  environmentId: string,
+  directory?: string,
+): Promise<Success<"fs.directory.list"> | null> =>
+  call("fs.directory.list", {
+    environmentId,
+    ...(directory !== undefined && { query: { directory } }),
+  })
+
+export const listProjectSuggestions = async (
+  environmentId: string,
+): Promise<readonly { readonly directory: string }[]> =>
+  (await call("project.suggestion.list", { environmentId }))?.data ?? []
+
+export const cloneProject = async (
+  environmentId: string,
+  payload: Payload<"project.clone">,
+  onProgress: (line: string) => void,
+  cancelled: () => boolean = () => false,
+): Promise<{ readonly projectId: string; readonly directory: string }> => {
+  const d = await server()
+
+  if (!d) throw new Error("vibestd is not running")
+
+  const { path, init } = requestFor(auth(d), "project.clone", { environmentId, payload })
+  const socket = await httpClient(() => net.connect("127.0.0.1", d.port)).open(path, init)
+  const sse = new SseResponse()
+
+  try {
+    for (let bytes = await socket.read(); bytes !== null; bytes = await socket.read()) {
+      if (cancelled()) throw new Error("Clone cancelled")
+
+      const blocks = sse.blocks(bytes)
+
+      for (const block of blocks) {
+        const parsed = decodeCloneBlock(block)
+
+        if (parsed === null) continue
+
+        if (parsed.kind === "failure") throw new Error(parsed.message)
+
+        if (parsed.kind === "progress") {
+          onProgress(parsed.line)
+          continue
+        }
+
+        return { projectId: parsed.projectId, directory: parsed.directory }
+      }
+    }
+  } finally {
+    socket.close()
+  }
+
+  if (sse.status !== 200) {
+    const raw = sse.errorText()
+
+    throw refusalFrom(
+      sse.status,
+      raw.startsWith("{") ? JSON.parse(raw) : raw.trim() === "" ? null : { message: raw.trim() },
+    )
+  }
+
+  throw new Error("Clone ended unexpectedly.")
+}
 
 export const replyAttention = async (
   projectId: string,

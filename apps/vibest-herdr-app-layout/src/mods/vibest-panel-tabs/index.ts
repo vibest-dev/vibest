@@ -407,7 +407,7 @@ export default class PanelTabs extends View {
       .min_w(0)
       .pl(noSidebar && lightsShown() ? LIGHTS_INSET : EDGE)
       .pr(EDGE)
-      .pt(BAR_PAD)
+      .py(BAR_PAD)
       .gap(GAP)
       .items_center()
       .overflow_hidden()

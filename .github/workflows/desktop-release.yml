@@ -10,10 +10,18 @@ name: Desktop release
 # Strict version lock: the workflow checks out tag v<version>, requires packages/cli/package.json at that commit to
 # equal <version>, and downloads only CLI release v<version> (never falling back to releases/latest). The binary is
 # compiled with --no-default-features (no developer tools) in `build` without secrets. `package-draft` runs in the
-# `release` environment (owner approval): when all six Apple signing/notarization values are configured it signs the
-# bundled CLI binaries (bin/vibest and libexec/vibestd with Bun/JSC hardened-runtime entitlements), repacks and hashes
-# vibest-darwin-arm64.tar.gz, and runs `rune bundle --sign-identity ... --notarize --format app,app-zip,dmg`; while
-# those six values are missing it skips signing and notarization and creates an unsigned draft release.
+# `release` environment (owner approval): when all five Apple values are configured it signs the bundled CLI binaries
+# (bin/vibest and libexec/vibestd with Bun/JSC hardened-runtime entitlements), repacks and hashes
+# vibest-darwin-arm64.tar.gz, runs `rune bundle --sign-identity ...` for the app and its disk image, has Apple notarize
+# the disk image and staples the ticket to both; while one of the values is missing it skips signing and notarization
+# and creates an unsigned draft release. The values, in the `release` environment:
+#   APPLE_CERTIFICATE_P12, APPLE_CERTIFICATE_PASSWORD   the "Developer ID Application" certificate with its private key,
+#                                                       in base64; its name is the signing identity
+#   APPLE_NOTARY_KEY, APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER_ID   an App Store Connect team key: the text of its .p8
+#                                                       file; ios-testflight.yml uses the same one
+#
+# Apple can take days over the first software of a new account. The job then fails after two hours and says so:
+# "Re-run failed jobs" waits for the same disk image again, and nothing is signed or handed in a second time.
 #
 # Nothing is published automatically and no git tag is created: GitHub creates desktop-v<version> only when the owner
 # publishes the draft release (always with --latest=false).
@@ -273,7 +281,7 @@ jobs:
           retention-days: 30
 
   # Packages the prebuilt desktop binary and bundled CLI into Vibest.dmg and Vibest.app.zip, signs and notarizes when
-  # the six Apple values are configured in the `release` environment, and creates a draft GitHub Release tagged
+  # the five Apple values are configured in the `release` environment, and creates a draft GitHub Release tagged
   # desktop-v<version> (--draft --latest=false). Never publishes and never creates a git tag.
   package-draft:
     needs: [plan, build]
@@ -282,7 +290,7 @@ jobs:
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
     environment: release
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
     permissions:
       contents: write
     env:
@@ -315,7 +323,6 @@ jobs:
         env:
           APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
           APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
@@ -323,7 +330,6 @@ jobs:
           missing=()
           [ -n "$APPLE_CERTIFICATE_P12" ] || missing+=(APPLE_CERTIFICATE_P12)
           [ -n "$APPLE_CERTIFICATE_PASSWORD" ] || missing+=(APPLE_CERTIFICATE_PASSWORD)
-          [ -n "$APPLE_SIGN_IDENTITY" ] || missing+=(APPLE_SIGN_IDENTITY)
           [ -n "$APPLE_NOTARY_KEY" ] || missing+=(APPLE_NOTARY_KEY)
           [ -n "$APPLE_NOTARY_KEY_ID" ] || missing+=(APPLE_NOTARY_KEY_ID)
           [ -n "$APPLE_NOTARY_ISSUER_ID" ] || missing+=(APPLE_NOTARY_ISSUER_ID)
@@ -335,43 +341,50 @@ jobs:
             echo "::notice::Missing Apple signing/notarization values (${missing[*]}): skipping signing and notarization; producing an unsigned draft."
           fi
 
-      - name: Import Apple Developer ID certificate and notary key
-        if: steps.apple.outputs.signed == 'true'
+      # Only in a re-run: the signed disk image that an earlier attempt handed to Apple, if there is one.
+      - name: Take up the notarization of an earlier attempt
+        id: earlier
+        if: steps.apple.outputs.signed == 'true' && github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: desktop-notarizing
+          path: ${{ runner.temp }}/notarizing
+
+      - name: Import Apple Developer ID certificate
+        if: steps.apple.outputs.signed == 'true' && steps.earlier.outcome != 'success'
         env:
           APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
-          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
         run: |
           keychain="$RUNNER_TEMP/apple-signing.keychain-db"
           keychain_pass=$(openssl rand -base64 32)
           (umask 077 && printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12")
-          (
-            umask 077
-            if printf '%s' "$APPLE_NOTARY_KEY" | grep -q 'BEGIN PRIVATE KEY'; then
-              printf '%s\n' "$APPLE_NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-            else
-              printf '%s' "$APPLE_NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-            fi
-          )
           security create-keychain -p "$keychain_pass" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$keychain_pass" "$keychain"
           security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" \
             -A -t cert -f pkcs12 -k "$keychain"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$keychain_pass" "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$keychain_pass" "$keychain" > /dev/null
           existing=()
           while IFS= read -r line; do
             clean=$(printf '%s' "$line" | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
             [ -n "$clean" ] && existing+=("$clean")
           done < <(security list-keychains -d user)
           security list-keychains -d user -s "$keychain" "${existing[@]}"
-          security find-identity -v -p codesigning "$keychain" | grep -F "$APPLE_SIGN_IDENTITY"
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)
+          if [ -z "$identity" ]; then
+            echo "::error::APPLE_CERTIFICATE_P12 holds no valid \"Developer ID Application\" certificate with its private key"
+            exit 1
+          fi
+          echo "::add-mask::$identity"
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
 
       - name: Prepare bundled CLI resources (sign inner binaries when enabled)
+        if: steps.earlier.outcome != 'success'
         env:
           SIGNED: ${{ steps.apple.outputs.signed }}
-          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
         run: |
           stage="$RUNNER_TEMP/stage/vibest"
           mkdir -p "$stage"
@@ -382,10 +395,10 @@ jobs:
             trap 'rm -rf "$unpacked"' EXIT
             tar -xzf "$src" -C "$unpacked"
             codesign --force --options runtime --timestamp \
-              --sign "$APPLE_SIGN_IDENTITY" "$unpacked/bin/vibest"
+              --sign "$SIGN_IDENTITY" "$unpacked/bin/vibest"
             codesign --force --options runtime --timestamp \
               --entitlements packages/desktop/scripts/vibestd-entitlements.plist \
-              --sign "$APPLE_SIGN_IDENTITY" "$unpacked/libexec/vibestd"
+              --sign "$SIGN_IDENTITY" "$unpacked/libexec/vibestd"
             codesign --verify --strict --verbose=2 "$unpacked/bin/vibest"
             codesign --verify --strict --verbose=2 "$unpacked/libexec/vibestd"
 
@@ -408,15 +421,12 @@ jobs:
           cp packages/cli/install.sh "$stage/install.sh"
           printf '%s\n' "$VERSION" > "$stage/version"
 
-      - name: Package Vibest.app, Vibest.app.zip and Vibest.dmg
+      - name: Package Vibest.app and Vibest.dmg
+        if: steps.earlier.outcome != 'success'
         working-directory: packages/desktop
         env:
           SIGNED: ${{ steps.apple.outputs.signed }}
-          SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
-          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
         run: |
-          unset APPLE_SIGN_IDENTITY RUNE_BUNDLE_SIGN_IDENTITY APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_PROFILE
           args=(
             bundle
             -p vibest-desktop
@@ -427,17 +437,71 @@ jobs:
             --build-version "$SHORT_SHA"
             --resource "$RUNNER_TEMP/stage/vibest:vibest"
             --format app
-            --format app-zip
             --format dmg
           )
           if [ "$SIGNED" = true ]; then
-            export APPLE_NOTARY_KEY="$RUNNER_TEMP/notary.p8"
-            export APPLE_NOTARY_KEY_ID="$NOTARY_KEY_ID"
-            export APPLE_NOTARY_ISSUER_ID="$NOTARY_ISSUER_ID"
-            args+=(--sign-identity "$SIGN_IDENTITY" --notarize)
+            args+=(--sign-identity "$SIGN_IDENTITY")
           fi
-          unset SIGN_IDENTITY NOTARY_KEY_ID NOTARY_ISSUER_ID
           "$RUNNER_TEMP/desktop-build/rune" "${args[@]}"
+
+      - name: Write the App Store Connect key
+        if: steps.apple.outputs.signed == 'true'
+        env:
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+        run: (umask 077 && printf '%s\n' "$APPLE_NOTARY_KEY" > "$RUNNER_TEMP/notary.p8")
+
+      # The disk image alone: Apple also makes a ticket for the app in it.
+      - name: Hand the disk image to Apple
+        if: steps.apple.outputs.signed == 'true' && steps.earlier.outcome != 'success'
+        env:
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          out="$RUNNER_TEMP/notarizing"
+          mkdir -p "$out"
+          cp "$RUNNER_TEMP/bundle/"*.dmg "$out/Vibest.dmg"
+          ditto -c -k --keepParent "$RUNNER_TEMP/bundle/Vibest.app" "$out/Vibest.app.zip"
+          xcrun notarytool submit "$out/Vibest.dmg" --output-format json \
+            --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" \
+            | jq -er .id > "$out/submission-id"
+
+      - if: steps.apple.outputs.signed == 'true' && steps.earlier.outcome != 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-notarizing
+          path: ${{ runner.temp }}/notarizing
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Wait for Apple and staple the tickets
+        if: steps.apple.outputs.signed == 'true'
+        env:
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          # The files handed in, in every attempt, so a re-run takes the same way as the first.
+          bundle="$RUNNER_TEMP/bundle"
+          rm -rf "$bundle"
+          mkdir "$bundle"
+          ditto -x -k "$RUNNER_TEMP/notarizing/Vibest.app.zip" "$bundle"
+          cp "$RUNNER_TEMP/notarizing/Vibest.dmg" "$bundle/Vibest.dmg"
+
+          id=$(cat "$RUNNER_TEMP/notarizing/submission-id")
+          key=(--key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+          # The status decides, not how the wait ended.
+          xcrun notarytool wait "$id" "${key[@]}" --no-progress --timeout 2h || true
+          status=$(xcrun notarytool info "$id" "${key[@]}" --output-format json | jq -er .status)
+          if [ "$status" = "In Progress" ]; then
+            echo "::error::Apple is still checking the disk image (submission $id); the first one of an account can take days. Press \"Re-run failed jobs\" later: nothing is signed or handed in again."
+            exit 1
+          fi
+          xcrun notarytool log "$id" "${key[@]}"
+          if [ "$status" != Accepted ]; then
+            echo "::error::Apple did not accept the disk image (submission $id: $status); the reasons are in the log above. Repair them and start a new run."
+            exit 1
+          fi
+          xcrun stapler staple "$bundle/Vibest.app"
+          xcrun stapler staple "$bundle/Vibest.dmg"
 
       - name: Verify packaged bundle, disk image and bundled CLI
         env:
@@ -461,16 +525,16 @@ jobs:
 
           shopt -s nullglob
           dmgs=("$RUNNER_TEMP/bundle/"*.dmg)
-          zips=("$RUNNER_TEMP/bundle/"*.app.zip)
           test "${#dmgs[@]}" -eq 1
-          test "${#zips[@]}" -eq 1
           dmg_src="${dmgs[0]}"
-          zip_src="${zips[0]}"
 
           if [ "$SIGNED" = true ]; then
-            spctl -a -vv -t exec "$app"
             xcrun stapler validate "$app"
             xcrun stapler validate "$dmg_src"
+            # By the source it names: with Gatekeeper switched off spctl accepts everything.
+            spctl --assess --type execute -vv "$app" 2>&1 | tee /dev/stderr | grep -x 'source=Notarized Developer ID'
+            spctl --assess --type open --context context:primary-signature -vv "$dmg_src" 2>&1 \
+              | tee /dev/stderr | grep -x 'source=Notarized Developer ID'
             check=$(mktemp -d)
             trap 'rm -rf "$check"' EXIT
             tar -xzf "$app/Contents/Resources/vibest/$ARCHIVE" -C "$check"
@@ -481,7 +545,7 @@ jobs:
           assets="$RUNNER_TEMP/release-assets"
           mkdir -p "$assets"
           cp "$dmg_src" "$assets/Vibest.dmg"
-          cp "$zip_src" "$assets/Vibest.app.zip"
+          ditto -c -k --keepParent "$app" "$assets/Vibest.app.zip"
           printf '%s\n' "$VERSION" > "$assets/version"
           (cd "$assets" && shasum -a 256 Vibest.dmg Vibest.app.zip > SHA256SUMS)
           ls -lh "$assets"
@@ -500,6 +564,7 @@ jobs:
           name: desktop-release-${{ needs.plan.outputs.version }}
           path: ${{ runner.temp }}/release-assets
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
       - name: Create draft GitHub Release (never published, never Latest)

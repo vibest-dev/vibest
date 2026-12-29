@@ -23,6 +23,7 @@ import {
   PANEL_INSET,
   RADIUS,
   SECTION_GAP,
+  TOOLBAR_HEIGHT,
   cardTab,
   MENU_ITEM_RADIUS,
   TAG_HEIGHT,
@@ -365,7 +366,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
 
   const header = h_flex()
     .flex_none()
-    .h(HEADING_HEIGHT + PANEL_INSET)
+    .h(TOOLBAR_HEIGHT)
     .pl(ui.edge?.kind === "back" ? 0 : CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()

@@ -6,7 +6,7 @@ import { lightsShown } from "./live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "./metrics.ts"
 import type { Theme } from "./theme-colors.ts"
 
-export const BAR_HEIGHT = 34
+export const BAR_HEIGHT = 40
 export const BAR_PAD = BAR_TOP - EDGE - CARD_BORDER
 
 const SHOW_SIDEBAR_ICON = "panel-left"

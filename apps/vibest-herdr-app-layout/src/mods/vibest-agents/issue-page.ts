@@ -35,6 +35,7 @@ import {
   PANEL_INSET,
   RADIUS,
   SECTION_GAP,
+  TOOLBAR_HEIGHT,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { issueStatusBadge, startAgent } from "./issue-menu.ts"
@@ -226,7 +227,7 @@ const barShell = (edge: PageEdge | null, t: Theme) =>
   h_flex()
     .flex_none()
     .w_full()
-    .min_h(HEADING_HEIGHT + PANEL_INSET)
+    .min_h(TOOLBAR_HEIGHT)
     .pl(edge?.kind === "back" ? 0 : CONTROL_INSET_X)
     .flex_wrap()
     .gap(INLINE_GAP)

@@ -1,8 +1,9 @@
 import { Buffer } from "buffer"
 
+import { cloneErrorLine } from "@vibest/state/folder-chooser"
 import { describe, expect, it } from "vitest"
 
-import { SseResponse } from "./sse.ts"
+import { decodeCloneBlock, SseResponse } from "./sse.ts"
 
 const bytes = (s: string): Uint8Array => Buffer.from(s, "utf8")
 
@@ -60,5 +61,43 @@ describe("SseResponse", () => {
 
     expect(plain.refusal()).toEqual({ tag: "", version: "", protocol: 0, generation: null })
     expect(untagged.refusal()).toEqual({ tag: "", version: "", protocol: 0, generation: null })
+  })
+
+  it("decodes a full Effect SSE clone failure frame into Git's failure reason", () => {
+    const sse = new SseResponse()
+    const url = "git@git.example.com:mira/tern.git"
+
+    const blocks = sse.blocks(
+      bytes(
+        'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: effect/http-api/stream/failure\ndata: [{"_tag":"Fail","error":{"_tag":"ProjectCloneFailed","message":"git clone git@git.example.com:mira/tern.git: fatal: repository not found"}}]\n\n',
+      ),
+    )
+
+    const decoded = blocks.map(decodeCloneBlock)
+
+    expect(decoded).toEqual([
+      {
+        kind: "failure",
+        message: "git clone git@git.example.com:mira/tern.git: fatal: repository not found",
+      },
+    ])
+    expect(decoded[0]?.kind === "failure" ? cloneErrorLine(decoded[0].message, url) : "").toBe(
+      "fatal: repository not found",
+    )
+  })
+
+  it("decodes clone progress and completion frames", () => {
+    const sse = new SseResponse()
+
+    const blocks = sse.blocks(
+      bytes(
+        'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {"progress":"Receiving objects: 50%"}\n\ndata: {"projectId":"prj_1","directory":"/work/tern"}\n\n',
+      ),
+    )
+
+    expect(blocks.map(decodeCloneBlock)).toEqual([
+      { kind: "progress", line: "Receiving objects: 50%" },
+      { kind: "done", projectId: "prj_1", directory: "/work/tern" },
+    ])
   })
 })

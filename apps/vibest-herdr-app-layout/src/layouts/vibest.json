@@ -79,7 +79,7 @@
                       "id": "chat-tabs",
                       "type": "block",
                       "hidden": true,
-                      "size": { "px": 34 },
+                      "size": { "px": 40 },
                       "window_drag": true,
                       "content": { "mod": "vibest-panel-tabs" }
                     },
@@ -87,7 +87,7 @@
                       "id": "topbar",
                       "type": "block",
                       "size": {
-                        "px": 34
+                        "px": 40
                       },
                       "window_drag": true,
                       "content": {
@@ -165,7 +165,7 @@
                       "id": "right-tabs",
                       "type": "block",
                       "size": {
-                        "px": 34
+                        "px": 40
                       },
                       "content": {
                         "mod": "vibest-panel-tabs"
@@ -253,7 +253,7 @@
                       "id": "space-topbar",
                       "type": "block",
                       "size": {
-                        "px": 34
+                        "px": 40
                       },
                       "window_drag": true,
                       "content": {

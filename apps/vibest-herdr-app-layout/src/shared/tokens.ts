@@ -29,6 +29,7 @@ export const TAB_HEIGHT = 28
 export const MENU_ROW_H = 28
 export const MENU_PAD = 4
 export const HEADING_HEIGHT = 28
+export const TOOLBAR_HEIGHT = 36
 export const CARD_ROW_HEIGHT = 36
 export const TAG_HEIGHT = 20
 export const COLUMN_WIDTH = 220
