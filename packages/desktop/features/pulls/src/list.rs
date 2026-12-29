@@ -114,7 +114,7 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         };
     };
     let small = |words: &str, tone| {
-        let words = selectable(text(words).font(TEXT_XS).color(tone).wrap().w_full());
+        let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().w_full().px(CONTROL_INSET_X).child(words)
     };
     let rows = rows(list, pulls);

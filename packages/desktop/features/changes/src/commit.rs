@@ -12,7 +12,7 @@ use vibest_state::finish::ChangesNext;
 use vibest_ui::parts::{ASKED, pill};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
-    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INPUT_HEIGHT, INPUT_PADDING, INPUT_TYPOGRAPHY, TEXT_XS,
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INPUT_HEIGHT, INPUT_PADDING, INPUT_TYPOGRAPHY, TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 
@@ -83,7 +83,7 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
     };
     let problem = changes.page.refused().map(|why| {
         let words = format!("Commit failed: {}", why.trim());
-        let words = text(words).font(TEXT_XS).color(p.destructive_foreground);
+        let words = text(words).font(TEXT_SM).color(p.destructive_foreground);
         col()
             .w_full()
             .max_h(MAX_PROBLEM)

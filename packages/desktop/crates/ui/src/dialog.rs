@@ -89,7 +89,7 @@ impl Dialog<'_> {
 
 /// A button of a dialog, before its kind.
 pub fn large(label: &str) -> Button {
-    Button::new(label).control_size(ControlSize::Large)
+    Button::new(label).control_size(ControlSize::ExtraLarge)
 }
 
 type Answer = Box<dyn FnOnce(&mut App, String, &mut Tx)>;

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Cx, El, Tx, col, row, text};
-use rune_kit::{Button, Kit, KitCx as _};
+use rune_kit::{Button, ControlSize, Kit, KitCx as _};
 use vibest_api::types::{HarnessModelPage, SessionHandoffInput, UsagePage};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
@@ -20,7 +20,7 @@ use vibest_ui::dialog::{Dialog, ask_first};
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::parts::faded;
 use vibest_ui::stories::{self, Story};
-use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 enum Page {
@@ -228,6 +228,7 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
 
 fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &Kit) -> El {
     let button = Button::new(harness_label(id))
+        .control_size(ControlSize::Large)
         .leading(tile(row_of(id), SIZE_ICON, None, k))
         .skin_with(faded)
         .disabled(why.is_some())
@@ -236,7 +237,7 @@ fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &K
         .key(format!("handoff-{id}"));
     let reason = why.map(|why| {
         text(why)
-            .font(TEXT_XS)
+            .font(TEXT_SM)
             .color(k.ext::<Palette>().muted_foreground)
             .wrap()
             .shrink()

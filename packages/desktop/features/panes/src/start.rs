@@ -4,7 +4,7 @@
 //! The start page of a project: what to ask an agent, which one, in which role, and on which machine.
 
 use rune::{Cx, El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
+use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
@@ -18,7 +18,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
 use vibest_ui::style::{
     BUTTON_XS_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4,
-    TEXT_LG_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -87,7 +87,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     let says = match (problem, status) {
         (Some(problem), _) => Some(
             text(problem)
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(p.destructive_foreground)
                 .wrap()
                 .w_full()
@@ -95,13 +95,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         ),
         (None, Some(status)) => Some(
             text(status)
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(p.muted_foreground)
                 .wrap()
                 .w_full()
                 .key("start-says"),
         ),
-        (None, None) if missing_here => Some(no_agent::notice("start-says", TEXT_XS_MEDIUM, TEXT_XS, &k)),
+        (None, None) if missing_here => Some(no_agent::notice("start-says", &k)),
         (None, None) => None,
     };
     // The words of its buttons stand on the line of the page, their ground around them.
@@ -144,7 +144,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
         .min_w(0.0)
         .gap(INLINE_GAP)
         .items_baseline()
-        .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
+        .child(text(group.label.as_str()).font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .children(group.machine.as_deref().map(quiet))
         .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)));
     let tile = project_tile(
@@ -167,7 +167,6 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
 fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, button: Button, k: &Kit) -> El {
     let button = button
         .variant(ButtonVariant::GhostMuted)
-        .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
         .build(k);
     opens(app, &group.key, of, button.key(name).label(label), k)

@@ -15,7 +15,9 @@ use vibest_kernel::{App, Slot};
 use vibest_ui::dialog::{Dialog, large};
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::parts::{segmented, solid};
-use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, LIST_ROW_TYPOGRAPHY, TEXT_XS};
+use vibest_ui::style::{
+    INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, LIST_ROW_TYPOGRAPHY, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::machines::command;
@@ -191,6 +193,7 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
 
 /// The two fields, and how a machine is found: by an address or by a code.
 fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
+    let p = k.ext::<Palette>();
     let ways = SegmentedControl::new(&["SSH address", "Invite code"], Some(usize::from(form.by_code)))
         .key("add-by")
         .segment_key(0, "add-by-ssh")
@@ -230,7 +233,11 @@ fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
     [
         row().child(segmented(ways, k)),
         Field::new().label("Name").control(name).build(k),
-        Field::new().label(label).suffix(hint).control(from).build(k),
+        col()
+            .w_full()
+            .gap(INLINE_GAP)
+            .child(Field::new().label(label).control(from).build(k))
+            .child(text(hint).font(TEXT_SM).color(p.muted_foreground).wrap().w_full()),
     ]
 }
 
@@ -245,7 +252,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     });
     let doing = form.sent.is_some().then(|| {
         text("Connecting…")
-            .font(TEXT_XS)
+            .font(TEXT_SM)
             .color(p.muted_foreground)
             .key("machine-doing")
     });

@@ -29,9 +29,7 @@ use vibest_ui::messages::{self, failed};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{self, icon_button, pill};
 use vibest_ui::prose::selectable;
-use vibest_ui::style::{
-    BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
-};
+use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
@@ -260,7 +258,7 @@ fn stale(app: &App, p: &Palette) -> Option<El> {
     let page = &app[&CHANGES].page;
     let problem = page.problem().filter(|_| page.read().is_some())?;
     let words = format!("These changes may be out of date. {}", problem.trim());
-    let words = text(words).font(TEXT_XS).color(unread_tone(app, p));
+    let words = text(words).font(TEXT_SM).color(unread_tone(app, p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
     Some(line.key("changes-stale").child(selectable(words.wrap().w_full())))
 }

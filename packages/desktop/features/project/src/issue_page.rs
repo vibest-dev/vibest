@@ -1,7 +1,7 @@
 //! The page of one issue in a tab of its own: its whole title, and all agents, files, pull requests and links that its card
 //! only counts, each to be opened from here.
 
-use rune::{Cx, El, Tx, col, icon, row, text};
+use rune::{Cx, El, TextStyle, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::IssueStatus;
 use vibest_client::live::now;
@@ -16,7 +16,7 @@ use vibest_ui::changed::pull_color;
 use vibest_ui::parts::{chevron, file_glyph, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_READ,
-    SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
@@ -42,7 +42,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
         Some(edited) => title_field(edited, &k),
         None => text(issue.title.as_str())
-            .font(TEXT_LG_SEMIBOLD)
+            .font(TEXT_BASE_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
             .w_full(),
@@ -144,7 +144,7 @@ fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -
         .child(opens_statuses(&app[&ISSUES], at, true, status, k))
         .child(
             text(format!("I-{}", at.number))
-                .font(TEXT_SM)
+                .font(TEXT_XS)
                 .color(p.muted_foreground)
                 .grow(1.0),
         )
@@ -176,10 +176,10 @@ fn place(sign: El) -> El {
 }
 
 /// A line of a section: a sign, the words with something under them, and what stands at its end.
-fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Color, p: &Palette) -> El {
-    let below = below.map(|below| {
+fn line(name: String, sign: El, words: &str, below: Option<(&str, TextStyle)>, tone: rune::Color, p: &Palette) -> El {
+    let below = below.map(|(below, style)| {
         text(below)
-            .font(TEXT_XS)
+            .font(style)
             .color(p.muted_foreground)
             .wrap_anywhere()
             .w_full()
@@ -229,7 +229,7 @@ fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
         format!("page-agent-{}", s.widget()),
         sign,
         title,
-        failure(s),
+        failure(s).map(|why| (why, TEXT_SM)),
         p.foreground,
         p,
     )
@@ -299,7 +299,7 @@ fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
         name,
         file_glyph(file.path, p),
         file.title,
-        Some(&below),
+        Some((&below, TEXT_XS)),
         p.foreground,
         p,
     )

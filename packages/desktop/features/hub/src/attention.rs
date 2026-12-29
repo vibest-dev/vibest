@@ -33,8 +33,7 @@ use vibest_ui::reading::remember;
 use vibest_ui::style::{
     BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, BUTTON_XS_PADDING, COMPOSER_HEIGHT,
     COMPOSER_PADDING, COMPOSER_ROUNDED, EDGE, INLINE_GAP, INPUT_PADDING, LIST_ROW_PADDING, SIZE_BAR, SIZE_READ,
-    SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM,
-    TEXT_XL_SEMIBOLD,
+    SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, lines, messages, motion};
@@ -370,7 +369,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         true => bar.pl(PAGE_X),
         false => bar,
     };
-    let title = text(TITLE).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
+    let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let unread = unread(unread_lines(&store.snapshot().state, &List::Attention), &p);
     let list = match listed.is_empty() {
         true => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(LIST_ROW_PADDING),
@@ -448,7 +447,6 @@ pub fn tab(app: &App, cx: &Cx<App>) -> El {
         let back = (!has_both).then(|| {
             Button::new("All")
                 .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Small)
                 .icon(&icons::CHEVRON_LEFT)
                 .help("Back to the list")
                 .on_press(|app: &mut App| app[&ATTENTION].back())
@@ -508,7 +506,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, top: El, k: &Ki
         .children(issue.map(|issue| issue_line(ask, issue, k, &p)))
         .child(
             text(info.summary.to_string())
-                .font(TEXT_XL_SEMIBOLD)
+                .font(TEXT_BASE_SEMIBOLD)
                 .color(tone)
                 .wrap()
                 .w_full(),
@@ -592,7 +590,7 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
         .child(issue_badge(issue.status, k))
         .child(
             text(name)
-                .font(TEXT_SM)
+                .font(TEXT_XS)
                 .color(p.muted_foreground)
                 .truncate()
                 .shrink()
@@ -610,13 +608,10 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
 /// The session that asks, when, and on which machine. One that the headline names has only its mark here.
 fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, is_named: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let fact = |words: String| text(words).font(TEXT_SM).color(p.muted_foreground);
+    let fact = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
     let place = environment_place(&app[&STORE].snapshot().state, on);
     let machine = place.label.unwrap_or_else(|| HERE_WITHIN.into());
-    let title = |session: &Session| {
-        let title = text(session.session.title.as_str()).font(TEXT_SM_MEDIUM);
-        title.color(p.foreground).truncate().max_w_full()
-    };
+    let title = |session: &Session| fact(session.session.title.to_string()).truncate().max_w_full();
     row()
         .w_full()
         .flex_wrap()
@@ -666,7 +661,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     let words = words.w_full().px(INPUT_PADDING).py(INPUT_PADDING);
     let open = to_session(&app[&STORE], ask).map(|open| {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());
-        open.control_size(ControlSize::Regular).build(k).key(key)
+        open.control_size(ControlSize::Large).build(k).key(key)
     });
     floating(Some(words), open.into_iter().collect(), false, None, k)
 }

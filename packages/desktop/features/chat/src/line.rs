@@ -7,7 +7,7 @@ use std::rc::Rc;
 use vibest_state::identity::RowId;
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
+use rune_kit::{Button, ButtonVariant, Kit, Markdown, ScrollBarStyle};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -134,7 +134,7 @@ impl Drawing<'_> {
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(BORDER_LINE).fill(p.border);
-                let note = selectable(text(note.as_str()).font(TEXT_XS).color(p.muted_foreground));
+                let note = selectable(text(note.as_str()).font(TEXT_SM).color(p.muted_foreground));
                 let note = row().w_full().gap(SPACING_3).center_y().child(rule()).child(note);
                 note.px(CONTROL_INSET_X).py(SPACING_3).child(rule())
             }
@@ -288,7 +288,7 @@ impl Drawing<'_> {
             }
             _ => name,
         };
-        let to_whom = (!is_own).then(|| text("to this agent").font(TEXT_SM).color(p.muted_foreground));
+        let to_whom = (!is_own).then(|| text("to this agent").font(TEXT_XS).color(p.muted_foreground));
         let head = row()
             .w_full()
             .gap(INLINE_GAP)
@@ -347,7 +347,6 @@ impl Drawing<'_> {
             let (pane, of) = (self.pane.to_owned(), key.to_owned());
             Button::new(if is_open { "Show less" } else { "Show all" })
                 .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Small)
                 .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
                 .build(self.k)
                 .key(head_key(key))

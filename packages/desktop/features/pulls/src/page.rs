@@ -22,7 +22,7 @@ use vibest_ui::parts::{badge, icon_button, icon_place, list_line, pill};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5,
-    TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    TAB_HEIGHT, TAB_ROUNDED, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
@@ -71,24 +71,24 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
             .child(tabs(cx, id, None, shown, p))
             .child(line(words, tone).key("pull-note"));
     };
-    let title = text(detail.title.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground);
+    let title = text(detail.title.as_str()).font(TEXT_BASE_SEMIBOLD).color(p.foreground);
     let author = detail.author.as_deref();
     let branches = row()
         .w_full()
         .px(INLINE_GAP_TIGHT)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .children(author.map(|author| copied("author", author, p.foreground, p)))
-        .child(copied("head branch", &detail.head, p.muted_foreground, p))
+        .children(author.map(|author| copied("author", author, p)))
+        .child(copied("head branch", &detail.head, p))
         .child(text("→").font(TEXT_XS).color(p.muted_foreground))
-        .child(copied("base branch", &detail.base, p.muted_foreground, p));
+        .child(copied("base branch", &detail.base, p));
     let title = col()
         .w_full()
         .px(CONTROL_INSET_X)
         .child(selectable(title.wrap().w_full()));
     shell
         .child(head.child(title).child(branches))
-        .children((!notice.is_empty()).then(|| cut(notice, notice_tone(app, notice, p)).key("pull-notice")))
+        .children((!notice.is_empty()).then(|| line(notice, notice_tone(app, notice, p)).key("pull-notice")))
         .children(next::line(app, id, page, k, p))
         .child(tabs(cx, id, Some(detail), page.section, p))
         .child(at_once(part(app, id, pull, page, detail, k, p)))
@@ -126,7 +126,7 @@ fn header(
         .child(badge.key("pull-state"))
         .child(
             text(format!("#{}", pull.tab.number))
-                .font(TEXT_SM)
+                .font(TEXT_XS)
                 .color(p.muted_foreground)
                 .grow(1.0),
         )
@@ -141,7 +141,7 @@ fn header(
 }
 
 /// A word a click copies.
-fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
+fn copied(label: &str, words: &str, p: &Palette) -> El {
     let copied = words.to_string();
     row()
         .key(format!("pull-{}", label.replace(' ', "-")))
@@ -155,7 +155,14 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
         .label(words)
         .focusable(true)
         .help(format!("Copy {label}"))
-        .child(text(words).font(TEXT_XS).color(tone).truncate().shrink().min_w(0.0))
+        .child(
+            text(words)
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
         .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.as_str()))
 }
 
@@ -184,8 +191,8 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
         let counts = counts.map(|(words, style, _)| INLINE_GAP_TIGHT + advance(&words, style));
         counts.sum::<f32>()
     };
-    let each =
-        SECTIONS.map(|section| 2.0 * INLINE_GAP_TIGHT + advance(&format!("{section:?}"), TEXT_SM) + wide(section));
+    let each = SECTIONS
+        .map(|section| 2.0 * INLINE_GAP_TIGHT + advance(&format!("{section:?}"), TAB_TYPOGRAPHY) + wide(section));
     let all = each.iter().sum::<f32>() + INLINE_GAP_TIGHT * (each.len() - 1) as f32;
     // Until the row was drawn once it has all of them.
     let room = cx
@@ -195,7 +202,7 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
     let tabs = SECTIONS.map(|section| {
         let is_on = section == shown;
         let name = text(format!("{section:?}"))
-            .font(TEXT_SM)
+            .font(TAB_TYPOGRAPHY)
             .key(id.key(&section_key(section)));
         let counts = (!out.contains(&section)).then(|| counts(section));
         let counts = counts.into_iter().flatten();
@@ -314,20 +321,14 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
-        .children(more.map(|more| cut(&more, p.muted_foreground)));
+        .children(more.map(|more| line(&more, p.muted_foreground)));
     let part = readable(part);
     let key = id.key(&format!("pull-{number}-{:?}", page.section));
     k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
 }
 
-fn line(words: &str, tone: Color) -> El {
+pub fn line(words: &str, tone: Color) -> El {
     let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
-    col().w_full().px(CONTROL_INSET_X).child(words)
-}
-
-/// A small line, such as how much of a list is shown.
-pub fn cut(words: &str, tone: Color) -> El {
-    let words = selectable(text(words).font(TEXT_XS).color(tone).wrap().w_full());
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 
@@ -387,7 +388,7 @@ fn review(review: &PullReview, p: &Palette) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .child(text(author).font(TEXT_SM_MEDIUM).color(p.foreground))
-        .child(text(review.state.as_str()).font(TEXT_SM).color(p.muted_foreground))
+        .child(text(review.state.as_str()).font(TEXT_XS).color(p.muted_foreground))
         .child(
             text(relative_time(review.at, now()))
                 .font(TEXT_XS)

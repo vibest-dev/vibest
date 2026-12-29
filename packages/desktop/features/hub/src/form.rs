@@ -22,7 +22,7 @@ use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_ui::parts::{pill, segmented};
-use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, Typed, floating, resolve, sending};
@@ -150,7 +150,7 @@ pub(crate) fn view(
     match app[&ATTENTION].forms.get(ask) {
         None | Some(Form::Failed(_)) if away.is_some() => None,
         None | Some(Form::Reading(_)) => {
-            Some((text("Loading the form…").font(TEXT_XS).color(p.muted_foreground), None))
+            Some((text("Loading the form…").font(TEXT_SM).color(p.muted_foreground), None))
         }
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
@@ -198,7 +198,7 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .child(
-            small(&format!("Couldn't load the form: {why}"), k)
+            quiet(&format!("Couldn't load the form: {why}"), k)
                 .color(k.ext::<Palette>().destructive_foreground)
                 .shrink()
                 .min_w(0.0),
@@ -216,9 +216,9 @@ fn writing(k: &Kit) -> Kit {
     k
 }
 
-fn small(words: &str, k: &Kit) -> El {
+fn quiet(words: &str, k: &Kit) -> El {
     text(words)
-        .font(TEXT_XS)
+        .font(TEXT_SM)
         .color(k.ext::<Palette>().muted_foreground)
         .wrap()
 }
@@ -315,7 +315,7 @@ impl Ui<'_> {
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
         let buttons = buttons.iter().filter(|_| self.away.is_none());
-        let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
+        let buttons = buttons.map(|button| self.button(button, ControlSize::Large));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
         floating(field, buttons.collect(), is_wrong, typed, self.k)
     }
@@ -351,7 +351,7 @@ impl Ui<'_> {
         } else {
             p.destructive_foreground
         };
-        let reason = text(why).font(TEXT_XS).color(tone).wrap();
+        let reason = text(why).font(TEXT_SM).color(tone).wrap();
         match self.is_closed {
             true => tells_closed(reason, self.ask),
             false => reason,
@@ -414,14 +414,14 @@ impl Ui<'_> {
                 caption,
                 text,
             } => match caption {
-                true => grown(small(text, k), *grow),
+                true => grown(quiet(text, k), *grow),
                 false => grown(prose(self.app, &self.name(id), text, k), *grow),
             },
             Drawn::Button(_) if self.away.is_some() => el(),
             Drawn::Button(button) => row()
                 .gap(INLINE_GAP)
                 .center_y()
-                .child(self.button(button, ControlSize::Small))
+                .child(self.button(button, ControlSize::Regular))
                 .children(self.missed(button).map(|blocked| self.reason(&blocked.why))),
             Drawn::Field(field) => {
                 let error = field.error.as_deref().filter(|error| !error.is_empty());

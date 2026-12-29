@@ -8,8 +8,7 @@ use std::f32::consts::FRAC_PI_2;
 use rune::text::advance;
 use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Badge, Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem,
-    SegmentedControl,
+    Badge, Button, ButtonSkin, ButtonVariant, IconButton, IconButtonVariant, Kit, MenuItem, SegmentedControl,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
@@ -142,7 +141,7 @@ pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
 
 /// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
 pub fn pill(label: impl Into<String>, primary: bool) -> Button {
-    let button = Button::new(label).control_size(ControlSize::Small);
+    let button = Button::new(label);
     if primary {
         solid(button)
     } else {

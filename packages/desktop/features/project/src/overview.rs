@@ -21,7 +21,6 @@ use vibest_ui::changed::line_counts;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -64,7 +63,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(crate::workflows::section(app, &p))
         .children(problem.map(|problem| {
             let problem = text(problem.as_str())
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(unread_tone(app, environment_id, &p));
             problem.wrap().w_full().key("overview-problem")
         }))
@@ -199,12 +198,12 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         _ => item.title.clone(),
     };
     let title = text(title).font(TEXT_SM).wrap().w_full();
-    let tone = if has_failed {
-        p.destructive_foreground
+    let (style, tone) = if has_failed {
+        (TEXT_SM, p.destructive_foreground)
     } else {
-        p.muted_foreground
+        (TEXT_XS, p.muted_foreground)
     };
-    let detail = (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(tone).truncate());
+    let detail = (!detail.is_empty()).then(|| text(detail).font(style).color(tone).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))
         .w_full()
@@ -258,7 +257,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
             .hover_group()
             .child(
                 text(label)
-                    .font(TEXT_XS_MEDIUM)
+                    .font(TEXT_SM)
                     .color(p.muted_foreground)
                     .group_color(p.foreground),
             )
@@ -273,7 +272,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
         };
         jump("overview-issues", label, PanelTab::Issues)
     });
-    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_XS_MEDIUM).color(p.muted_foreground));
+    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_SM).color(p.muted_foreground));
     row()
         .key("overview-elsewhere")
         .px(LIST_ROW_PADDING)

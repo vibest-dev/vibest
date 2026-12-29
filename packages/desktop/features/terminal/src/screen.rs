@@ -18,7 +18,7 @@ use vibest_terminal::session::{Command, Fit, Image, Screen, Scrolled, Status};
 use vibest_terminal::vt::{Cell, CursorShape, Frame, Placement};
 use vibest_ui::icons;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, RADIUS_MD, SIZE_ICON, SPACING_1, SPACING_2, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, RADIUS_MD, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
@@ -432,12 +432,12 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
             tx.focus(crate::key(&id), false);
         });
         let words = text("Terminal size differs from this pane")
-            .font(TEXT_XS)
+            .font(TEXT_SM)
             .color(p.foreground);
         let chip = chip().child(words).child(fit.build(k).key("fit"));
         notes.push(along("size", top).justify_end().child(chip));
     }
-    let said = |said: &str| chip().child(text(said.to_owned()).font(TEXT_XS).color(p.muted_foreground));
+    let said = |said: &str| chip().child(text(said.to_owned()).font(TEXT_SM).color(p.muted_foreground));
     let bottom = size.1 - 34.0;
     match &screen.status {
         Status::Reconnecting => {

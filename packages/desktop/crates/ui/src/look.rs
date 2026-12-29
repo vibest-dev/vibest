@@ -255,8 +255,8 @@ fn kit(p: &Palette) -> Kit {
         knob_height: SWITCH_THUMB,
         inset: SWITCH_PADDING,
     };
-    // DESIGN.md has three sizes for a button and three for an icon alone; the kit's smallest and largest are the one next
-    // to them.
+    // DESIGN.md has three sizes for a button and three for an icon alone; those of the kit that are left are the one next
+    // to them. The kit writes in its small letters on a button below `Regular`, so that is the lowest of ours.
     let small = button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON);
     let large = button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON);
     let small_icon = square(TAB_CLOSE_SIZE, TAB_CLOSE_ROUNDED, SIZE_ICON_SM);
@@ -266,8 +266,8 @@ fn kit(p: &Palette) -> Kit {
     m.button = Some(BySize {
         mini: small,
         small,
-        regular: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
-        large,
+        regular: small,
+        large: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
         extra_large: large,
     });
     m.icon_button = Some(BySize {

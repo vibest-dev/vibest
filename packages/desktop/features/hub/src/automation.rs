@@ -165,7 +165,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
             .py(ROW_PAD)
             .radius(RADIUS_MD)
             .hover_fill(p.accent)
-            .child(text(words).font(TEXT_XS).color(p.muted_foreground))
+            .child(text(words).font(TEXT_SM).color(p.muted_foreground))
             .focusable(true)
             .on_press(move |app: &mut App| {
                 let unfolded = &mut app[&AUTOMATION].unfolded;

@@ -4,7 +4,7 @@
 //! The Files page without an open file: what is changed in the folder.
 
 use rune::{El, ScrollSpec, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
+use rune_kit::{Button, ButtonVariant, Kit};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::model::locale_compare;
@@ -12,7 +12,7 @@ use vibest_ui::changed::status_letter;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{empty_state, faded, file_glyph, file_words, list_row};
-use vibest_ui::style::{EDGE, INLINE_GAP, LIST_ROW_PADDING, SIZE_ICON, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::style::{EDGE, INLINE_GAP, LIST_ROW_PADDING, SIZE_ICON, TEXT_SM, TEXT_SM_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use crate::{Files, open_file};
@@ -64,7 +64,6 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
         );
     let diff = Button::new("Open diff")
         .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
         .skin_with(faded)
         .on_press(|app: &mut App| app[&STORE].show_changes())
         .build(k)
@@ -72,7 +71,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
     let shown = changed.len().min(CHANGED);
     let more = (shown < changed.len() || marks.more > 0).then(|| {
         let words = format!("Showing {shown} of {total}; Open diff shows them all");
-        let words = text(words).font(TEXT_XS).color(p.muted_foreground);
+        let words = text(words).font(TEXT_SM).color(p.muted_foreground);
         row().px(LIST_ROW_PADDING).child(words.wrap().shrink())
     });
     let page = col()

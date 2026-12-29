@@ -9,7 +9,7 @@ use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::style::{INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD};
+use vibest_ui::style::{INPUT_PADDING, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use super::{ATTENTION, Known, TEXT_GAP, answer_key, asked_by, column, floating, open_button};
@@ -66,7 +66,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
     let head = col()
         .w_full()
         .gap(TEXT_GAP)
-        .child(text(line).font(TEXT_XL_SEMIBOLD).color(p.foreground).wrap().w_full())
+        .child(text(line).font(TEXT_BASE_SEMIBOLD).color(p.foreground).wrap().w_full())
         .child(asked_by(
             app,
             Some(session),
@@ -96,7 +96,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
     let is_below = card.is_none() && before.is_none();
     let open = open_button(&app[&STORE], session).map(|open| {
         let open = match is_below {
-            true => open.control_size(ControlSize::Regular),
+            true => open.control_size(ControlSize::Large),
             false => open,
         };
         open.build(k).key(format!("attention-answer-open-{id}"))

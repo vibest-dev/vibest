@@ -17,9 +17,10 @@ pub const INLINE_GAP_TIGHT: f32 = SPACING_1;
 /// How far the buttons of the row at the top of a pane are from the pane's edge.
 pub const BAR_PAD: f32 = SPACING_1_5;
 
-pub const TEXT_XS_SEMIBOLD: TextStyle = TextStyle {
+/// The words that a search found, among others.
+pub const TEXT_SM_SEMIBOLD: TextStyle = TextStyle {
     weight: TEXT_BASE_SEMIBOLD.weight,
-    ..TEXT_XS
+    ..TEXT_SM
 };
 
 /// How Markdown looks, wherever it stands. What is bold in it is as bold as a heading: Rune's own goes to 670, which is
@@ -31,11 +32,10 @@ pub fn markdown_look(k: &Kit) -> MarkdownStyle {
         .body_font(TEXT_SM_PROSE)
         .code_block_font(TEXT_SM_MONO)
         .inline_code_font(TEXT_SM_MONO.size / TEXT_SM_PROSE.size, TEXT_SM_MONO.weight)
-        .heading_font(1, TEXT_LG_SEMIBOLD)
-        .heading_font(2, TEXT_BASE_SEMIBOLD);
+        .heading_font(1, TEXT_BASE_SEMIBOLD);
     let small = TextStyle {
         weight,
         ..TEXT_SM_PROSE
     };
-    (3..=6).fold(look, |look, level| look.heading_font(level, small))
+    (2..=6).fold(look, |look, level| look.heading_font(level, small))
 }

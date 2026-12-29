@@ -13,9 +13,7 @@ use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spac
 use rune_kit::diff;
 use rune_kit::headless::Dialog;
 use rune_kit::markdown::{Block, parse};
-use rune_kit::{
-    AnsiLog, Button, ButtonVariant, Checkbox, ControlSize, Kit, KitCx as _, RadioGroup, RadioItem, popover,
-};
+use rune_kit::{AnsiLog, Button, ButtonVariant, Checkbox, Kit, KitCx as _, RadioGroup, RadioItem, popover};
 use vibest_api::manual::FormValue;
 use vibest_api::types::{SessionForm, SessionPermission, SessionStepKind as Kind};
 use vibest_client::store::STORE;
@@ -25,7 +23,7 @@ use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
     CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -448,6 +446,14 @@ fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// A choice and under it what it means. The kit writes that smaller, but it is a sentence to read.
+fn explained(choice: &str, about: &str, p: &Palette) -> El {
+    let line = |words: &str, tone| text(words).font(TEXT_SM).color(tone).wrap();
+    col()
+        .child(line(choice, p.foreground))
+        .child(line(about, p.muted_foreground))
+}
+
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
 /// `field` is where the answer is written, when the card has it over its buttons rather than under it.
 pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<El> {
@@ -605,7 +611,6 @@ impl Drawn<'_> {
         let pane = self.pane.to_owned();
         let read = Button::new("Read plan")
             .variant(ButtonVariant::GhostMuted)
-            .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| app[&CARDS].plan = Some(pane.clone()))
             .build(self.k)
             .key(self.name("read-plan"))
@@ -622,7 +627,7 @@ impl Drawn<'_> {
     fn facts(&self, facts: &[String]) -> Option<El> {
         let lines = facts.iter().map(|fact| {
             text(fact.as_str())
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(self.p.muted_foreground)
                 .wrap_anywhere()
         });
@@ -652,7 +657,12 @@ impl Drawn<'_> {
         let chosen = self.card.chosen(at, question);
         let many = questions.len();
         let header = question.header;
-        let header = header.map(|header| text(header).font(TEXT_XS).color(self.p.muted_foreground).key("header"));
+        let header = header.map(|header| {
+            text(header)
+                .font(TEXT_XS_MEDIUM)
+                .color(self.p.muted_foreground)
+                .key("header")
+        });
         let picks = |choice: usize| {
             let pane = self.pane.to_owned();
             move |app: &mut App| {
@@ -671,7 +681,9 @@ impl Drawn<'_> {
                 .children(options.map(|(at, option)| {
                     let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
                     let check = match &option.description {
-                        Some(description) => check.description(description),
+                        Some(about) => check
+                            .description(about)
+                            .content(explained(&option.label, about, self.p)),
                         None => check,
                     };
                     check
@@ -685,7 +697,7 @@ impl Drawn<'_> {
                     let item =
                         RadioItem::new(&option.label, taken.contains(&at)).key(self.name(&format!("choice-{at}")));
                     let item = match &option.description {
-                        Some(description) => item.description(description),
+                        Some(about) => item.description(about).content(explained(&option.label, about, self.p)),
                         None => item,
                     };
                     group.item(item.on_select(picks(at)))
