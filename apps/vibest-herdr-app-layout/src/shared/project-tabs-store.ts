@@ -1,4 +1,4 @@
-import type { ProjectGroup } from "@vibest/state/project-groups"
+import { byCreation, type ProjectGroup } from "@vibest/state/project-groups"
 import type { HeldConversation, StartRequest } from "@vibest/state/project-page"
 import {
   activateProjectTab,
@@ -170,7 +170,7 @@ export const liveProjectTabs = (input: LiveProjectTabsInput): ProjectTabsState =
   const liveSessions: LiveProjectSession[] = []
 
   for (const group of input.groups) {
-    for (const session of group.sessions) {
+    for (const session of [...group.sessions].sort(byCreation)) {
       liveSessions.push({
         projectKey: group.key,
         environmentId: session.session.environmentId,

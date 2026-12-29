@@ -93,10 +93,8 @@ export const mainSession = (sessions: readonly VibestSession[]): VibestSession |
     .filter((s) => s.parent === null)
     .sort((a, b) => shown(b) - shown(a) || sessionOrder(a, b) || recent(a, b))[0] ?? null
 
-const steady = (a: VibestSession, b: VibestSession): number =>
-  sessionOrder(a, b) ||
-  a.session.title.localeCompare(b.session.title) ||
-  a.session.sessionId.localeCompare(b.session.sessionId)
+export const byCreation = (a: VibestSession, b: VibestSession): number =>
+  a.session.createdAt - b.session.createdAt || a.session.sessionId.localeCompare(b.session.sessionId)
 
 interface Gathered {
   readonly members: ProjectMember[]
@@ -170,7 +168,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
         name,
         machine: null,
         members: sorted,
-        tops: sessions.filter((s) => !startedByListed(s)).sort(steady),
+        tops: sessions.filter((s) => !startedByListed(s)).sort(byCreation),
         sessions: sessions.sort(recent),
       }
     }),
