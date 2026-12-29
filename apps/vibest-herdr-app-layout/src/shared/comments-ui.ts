@@ -12,9 +12,11 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron, iconPlace } from "./card.ts"
 import { button, oneLine, readable } from "./controls.ts"
+import type { DiffLines } from "./diff-view.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "./icon-button.ts"
 import { describedMenuRow, menuLabel, menuPopover, menuRow } from "./menu.ts"
+import type { CommentLineMarks } from "./review-controller.ts"
 import { BODY, META, monoFont } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CARD_RADIUS, CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "./tokens.ts"
@@ -288,6 +290,17 @@ const bar = (t: Theme, ui: CommentsUi): Element => {
     .child(agentPicker(t, ui))
     .child(actionPill(t, "comments-send", "Send", "Send", true, disabled, ui.send))
 }
+
+export const diffLinesUi = (
+  t: Theme,
+  ui: CommentsUi,
+  marks: CommentLineMarks,
+  press: (index: number, cx: Context) => void,
+): DiffLines => ({
+  marked: marks.marked,
+  notesFor: (index) => (marks.notes.get(index) ?? []).map((item) => commentCard(t, item, false, ui)),
+  press,
+})
 
 export const hasComments = (ui: CommentsUi): boolean =>
   (ui.showEditorInBar && ui.writing !== null) || ui.comments.length > 0

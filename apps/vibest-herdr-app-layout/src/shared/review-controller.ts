@@ -25,9 +25,24 @@ import { sessionKey, type VibestSession, type VibestState } from "@vibest/state/
 import type { TextareaState } from "gpui-base"
 import type { Context } from "gpui-kit"
 
-import type { CommentsUi } from "./comments-ui.ts"
+import type { CommentsUi, PlacedComment } from "./comments-ui.ts"
 
 const WORDS_ROWS = 8
+
+export interface LineRowHit {
+  readonly row: number
+  readonly place: Place | null
+}
+
+export interface CommentLineMarks {
+  readonly marked: number | null
+  readonly notes: ReadonlyMap<number, readonly PlacedComment[]>
+}
+
+export interface LineSource {
+  readonly rowOf: (comment: Comment) => LineRowHit | null
+  readonly createAt: (index: number) => Comment | null
+}
 
 export interface BuildCommentsUiOptions {
   readonly state: VibestState
@@ -157,6 +172,46 @@ export class ReviewController {
 
   resolveAgent(sessions: readonly VibestSession[], fallback: VibestSession | null): VibestSession | null {
     return resolveReviewAgent(sessions, this.review.agent, fallback)
+  }
+
+  lineMarks(rowOf: (comment: Comment) => LineRowHit | null): CommentLineMarks {
+    const { comments, writing } = this.review
+    const notes = new Map<number, PlacedComment[]>()
+
+    for (const comment of comments) {
+      if (writing?.id === comment.id) continue
+
+      const hit = rowOf(comment)
+
+      if (hit === null) continue
+
+      const list = notes.get(hit.row) ?? []
+
+      list.push({ comment, place: hit.place })
+      notes.set(hit.row, list)
+    }
+
+    return { marked: writing === null ? null : (rowOf(writing)?.row ?? null), notes }
+  }
+
+  pressLine(index: number, source: LineSource): boolean {
+    const hadWriting = this.review.writing !== null
+    const kept = this.keep()
+    const existing = kept.find((each) => source.rowOf(each)?.row === index)
+
+    if (existing !== undefined) {
+      this.edit(existing.id)
+
+      return true
+    }
+
+    const created = source.createAt(index)
+
+    if (created === null) return hadWriting
+
+    this.write(created)
+
+    return true
   }
 
   ui(options: BuildCommentsUiOptions): CommentsUi {

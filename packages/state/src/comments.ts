@@ -149,7 +149,7 @@ export const commentCopyText = (comment: Comment): string =>
   comment.anchor.kind === "line" ? comment.anchor.marked.slice(1) : comment.anchor.quote
 
 export const reviewed = (lists: readonly RepositoryBranches[], key: string): Reviewed => {
-  for (const { path, label, worktrees } of lists) {
+  for (const { path, label, worktrees, branches } of lists) {
     const tree = worktrees.find((each) => each.path === key)
 
     if (tree !== undefined) {
@@ -158,6 +158,15 @@ export const reviewed = (lists: readonly RepositoryBranches[], key: string): Rev
       return {
         id: tree.branch === null ? key : `${path}#${tree.branch}`,
         name: label === null ? name : `${label} · ${name}`,
+      }
+    }
+
+    const branch = branches.find((each) => `${path}#${each}` === key)
+
+    if (branch !== undefined) {
+      return {
+        id: key,
+        name: label === null ? branch : `${label} · ${branch}`,
       }
     }
   }
@@ -246,13 +255,7 @@ export const keepWriting = (review: Review): Review => {
 
   const text = writing.text.trim()
 
-  if (text === "") {
-    return {
-      ...review,
-      comments: writing.id > 0 ? comments.filter((each) => each.id !== writing.id) : comments,
-      writing: null,
-    }
-  }
+  if (text === "") return { ...review, writing: null }
 
   if (writing.id > 0) {
     const updated = comments.map((each) => (each.id === writing.id ? { ...each, text } : each))

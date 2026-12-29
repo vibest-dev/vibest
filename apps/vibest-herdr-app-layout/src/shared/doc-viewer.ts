@@ -2,7 +2,6 @@ import {
   type Comment,
   commentOnPassage,
   commentPlaceInDocument,
-  commentsMessage,
   docReviewKey,
   documentAgent,
   documentOwner,
@@ -30,6 +29,7 @@ import { PANE_TEXT_X, PANE_TEXT_Y } from "./metrics.ts"
 import { LATE_MS, untilTurned } from "./page-turn.ts"
 import { readPanel, updatePanel } from "./panel-tabs.ts"
 import { ReviewController } from "./review-controller.ts"
+import { sendDocumentComments } from "./send-comments.ts"
 import { showSession } from "./session-ui.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
@@ -360,25 +360,27 @@ export class DocViewer {
     const fallbackAgent = ownerGroup ? documentAgent(ownerGroup, ownerIssues, file, envId) : null
 
     const sendTo = (agent: VibestSession, cx: Context): void => {
-      if (reviews.sending || this.cx === null) return
+      if (reviews.sending || reviews.review.writing !== null || this.cx === null) return
 
       const went = unsentComments(reviews.review)
 
       if (went.length === 0) return
 
-      const placed = went.map((comment) => ({ comment, place: commentPlaceInDocument(comment, markdown) }))
-      const message = commentsMessage({ kind: "document", path: file.path }, placed)
-
       reviews.sending = true
       this.cx.spawn(async (task) => {
-        try {
-          await sendMessage(agent.session, message)
-          reviews.sent(reviewKey, went)
+        const refused = await sendDocumentComments(
+          file.path,
+          went,
+          () => readTextFile(file.path, { on: file.on }),
+          async (message) => {
+            await sendMessage(agent.session, message)
+            reviews.sent(reviewKey, went)
 
-          if (ownerGroup) showSession(agent, ownerGroup)
-        } catch {
-          notify({ title: "Couldn't send the comments", level: "error" })
-        }
+            if (ownerGroup) showSession(agent, ownerGroup)
+          },
+        )
+
+        if (refused !== null) notify({ title: refused, level: "error" })
 
         reviews.sending = false
         task.notify()

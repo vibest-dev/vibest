@@ -35,7 +35,7 @@ const wrappedLine = (row: DiffRow): Element =>
 
 export interface LineMarks {
   readonly marked: number | null
-  readonly notes: ReadonlyMap<number, readonly Element[]>
+  readonly notesFor: (index: number) => readonly Element[]
 }
 
 export interface DiffLines extends LineMarks {
@@ -80,14 +80,18 @@ const noteWrap = (card: Element, inset: number): Element =>
 export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): Element => {
   const size = terminalFontSize()
   const numbers = Math.ceil(diff.digits * size * DIGIT_WIDTH) + 2
+  const mono = monoFont()
 
-  const line = (index: number, { marked, notes }: LineMarks): Element => {
+  const line = (index: number, { marked, notesFor }: LineMarks): Element => {
     const row = diff.rows[index]!
+
     const drawn = diffRow(t, row, numbers, marked === index)
+      .font_family(mono)
+      .text_size(size)
 
     if (row.before === undefined && row.after === undefined) return drawn
 
-    const cards = notes.get(index) ?? []
+    const cards = notesFor(index)
 
     return v_flex()
       .w_full()
@@ -97,7 +101,7 @@ export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): E
   }
 
   const rows = list(id, diff.rows.length, String, (index) =>
-    lines ? line(index, lines) : diffRow(t, diff.rows[index]!, numbers),
+    lines ? line(index, lines) : diffRow(t, diff.rows[index]!, numbers).font_family(mono).text_size(size),
   ).size_full()
 
   return div()
@@ -105,8 +109,6 @@ export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): E
     .min_h(0)
     .w_full()
     .relative()
-    .font_family(monoFont())
-    .text_size(size)
     .child(lines ? rows.on_item_click((key, cx) => lines.press(Number(key), cx)) : rows)
     .child(Scrollbar.vertical(id).absolute().inset_0())
 }

@@ -37,3 +37,28 @@ it("does not say copied when a line with a comment is opened again", () => {
   expect(words.value()).toBe("Why?")
   expect(commenting.copied).toBe(false)
 })
+
+it("groups line marks, drops blank edits without deleting kept comments, and notifies when closing a draft on a header", () => {
+  const words = textarea()
+  const commenting = new Commenting(words as never, () => {})
+
+  commenting.show("feature")
+  commenting.look({ file: { group: "unstaged", path: "a.txt" }, lines: ["@@ -0,0 +1,2 @@", "+pear", "+plum"] })
+  expect(commenting.press(1)).toBe(true)
+  words.set_value("Keep pear")
+  expect(commenting.press(2)).toBe(true)
+
+  const marks = commenting.marks()
+
+  expect(marks.marked).toBe(2)
+  expect(marks.notes.get(1)?.map((item) => item.comment.text)).toEqual(["Keep pear"])
+  expect(marks.notes.has(2)).toBe(false)
+
+  expect(commenting.press(0)).toBe(true)
+  expect(commenting.review.writing).toBeNull()
+
+  commenting.press(1)
+  words.set_value("   ")
+  commenting.press(2)
+  expect(commenting.review.comments.map((each) => each.text)).toEqual(["Keep pear"])
+})

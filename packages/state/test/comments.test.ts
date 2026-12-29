@@ -269,7 +269,7 @@ describe("writing, editing, removing, and sending", () => {
     expect(texts(keepWriting(writeText(next, "First")).comments)).toEqual(["First", "Second"])
   })
 
-  it("edits, removes, drops blank edits, and leaves a comment when cancelled", () => {
+  it("edits, removes, drops blank edits without deleting kept comments, and leaves a comment when cancelled", () => {
     const review = keepWriting(writeText(startWriting(NO_REVIEW, on(3)), "Why?"))
     const id = review.comments[0]!.id
     const again = editComment(review, id)
@@ -277,7 +277,9 @@ describe("writing, editing, removing, and sending", () => {
     expect(texts(again.comments)).toEqual(["Why?"])
     expect(texts(keepWriting(writeText(again, "Why this?")).comments)).toEqual(["Why this?"])
     expect(texts(cancelWriting(writeText(again, "Why this?")).comments)).toEqual(["Why?"])
-    expect(keepWriting(writeText(again, " ")).comments).toEqual([])
+    expect(texts(keepWriting(writeText(again, " ")).comments)).toEqual(["Why?"])
+    expect(keepWriting(writeText(again, " ")).writing).toBeNull()
+    expect(texts(startWriting(writeText(again, " "), on(4)).comments)).toEqual(["Why?"])
     expect(removeComment(again, id)).toEqual(NO_REVIEW)
   })
 
@@ -369,6 +371,7 @@ describe("recipient agent resolution", () => {
   it("picks branch worker for pull requests and issue/worktree writer for documents", () => {
     expect(pullAgent(group, "fix/cart", null)?.session.sessionId).toBe("ses_2")
     expect(pullAgent(group, "other-branch", null)?.session.sessionId).toBe("ses_1")
+    expect(pullAgent(group, "", null)?.session.sessionId).toBe("ses_1")
 
     const issue = issueOf(7, "in_progress", {
       title: "Plan cart",
@@ -483,6 +486,11 @@ it("knows a branch before and after an agent checks it out, and not by the folde
   expect(keyOf("main", "/wt")).not.toBe(keyOf("feature", "/wt"))
   expect(keyOf(null, "/wt")).not.toBe(keyOf("main", "/wt"))
   expect(reviewed([list(null, [])], "/wt").name).toBe("commit abc1234")
+  expect(reviewed([list("main", ["feature", "main"])], option.key)).toEqual({ id: "/repo#feature", name: "feature" })
+  expect(reviewed([{ ...list("main", ["feature", "main"]), label: "shop" }], option.key)).toEqual({
+    id: "/repo#feature",
+    name: "shop · feature",
+  })
 })
 
 it("counts the comments", () => {
