@@ -255,7 +255,7 @@ export default class Files extends View {
 
     const isImage = isImageFile(file.path)
 
-    if (this.page.file === null)
+    if (this.page.file === null || isImage)
       this.turn({ key, file, loaded: emptyLoaded(isImage ? "Loading image…" : "Loading file…") })
 
     cx.timer.after(LATE_MS, (later) => {
