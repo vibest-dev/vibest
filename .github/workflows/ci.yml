@@ -110,7 +110,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
           filter: blob:none
       - id: diff
         if: github.event_name != 'workflow_dispatch'
@@ -138,10 +138,11 @@ jobs:
 
   # The desktop client (packages/desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. A contract
   # change that breaks the Rust side fails here, and so does a client state change that packages/state/fixtures records and
-  # the Rust port (crates/state) does not follow. Clippy and unit tests run in this job; scripts and stories run beside it
-  # in desktop-play. Only these jobs and desktop-app.yml check out the Ghostty submodule, which crates/ghostty-sys builds
-  # with Zig at the version Ghostty's build.zig.zon asks for. Only main saves the cache of the registry, Rune's repository
-  # and target, Zig's caches in it; a pull request restores it.
+  # the Rust port (crates/state) does not follow. Clippy and unit tests run in this job; desktop-build compiles the binary
+  # beside it, and two desktop-play runners share that binary to play every script and story in parallel. Only this job,
+  # desktop-build and desktop-app.yml check out the Ghostty submodule, which crates/ghostty-sys builds with Zig at the
+  # version Ghostty's build.zig.zon asks for. Only main saves the cache of the registry, Rune's repository and target,
+  # Zig's caches in it; a pull request restores it.
   desktop:
     needs: changes
     if: needs.changes.outputs.desktop != 'false'
@@ -203,10 +204,10 @@ jobs:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Plays every desktop script and story side by side without a window, with Mesa's Vulkan driver for the processor, and
-  # uploads the pictures and element trees as the artifact "pictures".
-  desktop-play:
-    name: desktop · play
+  # Builds the desktop debug binary once, standing beside desktop (clippy and tests), so the desktop-play shards share it
+  # without installing Rust or Zig.
+  desktop-build:
+    name: desktop · build
     needs: changes
     if: needs.changes.outputs.desktop != 'false'
     runs-on: ubuntu-latest
@@ -223,7 +224,7 @@ jobs:
           submodules: true
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
       - run: rustup toolchain install
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
@@ -238,19 +239,56 @@ jobs:
           key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/ghostty/build.zig.zon') }}
           restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
       - run: cargo build --locked
-      - run: DESKTOP_BIN=target/debug/vibest-desktop bash scripts/play.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-bin
+          path: packages/desktop/target/debug/vibest-desktop
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 1
+
+  # Plays every desktop script and story without a window, with Mesa's Vulkan driver for the processor, split across two
+  # runners that share desktop-build's binary. check merges the shard uploads into the single artifact "pictures".
+  desktop-play:
+    name: desktop · play ${{ matrix.shard }}
+    needs: [changes, desktop-build]
+    if: needs.changes.outputs.desktop != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon0 libwayland-client0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: desktop-bin
+          path: ${{ runner.temp }}
+      - run: |
+          chmod +x "$RUNNER_TEMP/vibest-desktop"
+          DESKTOP_BIN="$RUNNER_TEMP/vibest-desktop" PLAY_SHARD="${{ matrix.shard }}" bash scripts/play.sh
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: pictures
+          name: pictures-${{ strategy.job-index }}
           path: packages/desktop/captures
+          compression-level: 1
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   # The one status the "CI required on main" ruleset requires: every part passed, and the desktop jobs passed or
   # were skipped because changes found nothing for it. Skipped, as they are, for a pull request from someone not trusted.
   check:
-    needs: [check-part, changes, desktop, desktop-play]
+    needs: [check-part, changes, desktop, desktop-build, desktop-play]
     if: >-
       always() &&
       (
@@ -263,8 +301,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - if: ${{ !cancelled() && (needs.desktop-play.result == 'success' || needs.desktop-play.result == 'failure') }}
+        continue-on-error: ${{ needs.desktop-play.result != 'success' }}
+        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures
+          pattern: "pictures-*"
+          delete-merged: true
+          compression-level: 1
+          retention-days: 7
       - run: test "${{ needs.check-part.result }}" = success && test "${{ needs.changes.result }}" = success
       - run: test "${{ needs.desktop.result }}" = "${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}"
+      - run: test "${{ needs.desktop-build.result }}" = "${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}"
       - run: test "${{ needs.desktop-play.result }}" = "${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}"
 
   e2e-build:
