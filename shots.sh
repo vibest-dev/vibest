@@ -17,6 +17,8 @@ if [ ${#files[@]} -eq 0 ]; then
   while read -r file; do files+=("$file"); done < <(find "$flows" -maxdepth 1 -name '*.yaml' | sort)
 fi
 
+# "text": "large" in the request: the reader has set larger text in the phone.
+large=$(jq -r '.text // empty' "$REQUEST")
 failed=0
 shoot() {
   local id=$1 where=$2-$3
@@ -33,6 +35,7 @@ if [ "$1" = iphone ]; then
     xcrun simctl spawn "$id" defaults write com.apple.launchservices.schemeapproval \
       'com.apple.CoreSimulator.CoreSimulatorBridge-->vibest' dev.vibest.mobile
     xcrun simctl install "$id" app/vibest.app
+    [ -z "$large" ] || xcrun simctl ui "$id" content_size extra-extra-extra-large
     for theme in $(list themes); do
       xcrun simctl ui "$id" appearance "$theme"
       shoot "$id" "$device" "$theme"
@@ -42,6 +45,7 @@ if [ "$1" = iphone ]; then
 else
   adb install -r app/vibest.apk
   adb shell settings put global sysui_demo_allowed 1
+  [ -z "$large" ] || adb shell settings put system font_scale 1.3
   for device in $(list devices | grep '^android'); do
     case "$device" in
       android-small) adb shell wm size 720x1280; adb shell wm density 320 ;;

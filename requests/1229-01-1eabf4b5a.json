@@ -1,0 +1,22 @@
+{
+  "ref": "1eabf4b5a4f022c1edb4b9fe1b01eaddbac380ba",
+  "devices": [
+    "iphone",
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {},
+  "pages": [
+    "home",
+    "projects",
+    "ask",
+    "settings",
+    "chat-asks",
+    "chat-more",
+    "chat-steps",
+    "changes",
+    "new-agent"
+  ]
+}

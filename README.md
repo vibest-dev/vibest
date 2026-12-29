@@ -8,4 +8,5 @@ Only for the trial of the phone app; never merged. A new file in `requests/` sta
 ```
 
 A page is a [Maestro](https://docs.maestro.dev) flow: `apps/vibest-mobile/shots/<page>.yaml` of that commit, else
-`flows/<page>.yaml` here. `flows` in the request may bring one along (`"page.yaml": "<text>"`). No page means every page.
+`flows/<page>.yaml` here. `flows` in the request may bring one along (`"page.yaml": "<text>"`). No page means every page. `"text": "large"` sets larger
+text in the phone first.
