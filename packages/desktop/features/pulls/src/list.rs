@@ -77,22 +77,15 @@ fn open(app: &mut App, id: PageId, pull: &PullRow, tx: &mut Tx) {
         ..PanelFile::default()
     };
     let url = pull.url.clone();
-    open_list_item(app, PanelTab::Prs, file, tx, move |app, file, keep, tx| {
-        let item = PanelItem::File(file);
-        let section = match keep {
-            true => app[&PULLS]
-                .find(app[&PULLS].project(id), &item)
-                .and_then(|id| app[&PULLS][id].page.page())
-                .map(|page| page.section),
-            false => app[&PULLS][id]
-                .page
-                .pull()
-                .filter(|shown| shown.url == url)
-                .and_then(|_| app[&PULLS][id].page.page())
-                .map(|page| page.section),
-        }
-        .unwrap_or_default();
-        app[&STORE].open_item(item, keep);
+    open_list_item(app, PanelTab::Prs, file, tx, move |app, file, tx| {
+        let section = app[&PULLS][id]
+            .page
+            .pull()
+            .filter(|shown| shown.url == url)
+            .and_then(|_| app[&PULLS][id].page.page())
+            .map(|page| page.section)
+            .unwrap_or_default();
+        app[&STORE].open_item(PanelItem::File(file), false);
         if tx.by_keys() {
             tx.focus_when_shown_in(page::scope(&url), page::section_key(section), true);
         }

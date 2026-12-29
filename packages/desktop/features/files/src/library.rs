@@ -99,8 +99,8 @@ pub fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
 
 fn open(app: &mut App, path: &str, tx: &mut Tx) {
     if let Some(file) = app[&LIBRARY].page.file(path) {
-        open_list_item(app, PanelTab::Library, file, tx, |app, file, keep, _| {
-            app[&STORE].open_item(PanelItem::File(file), keep);
+        open_list_item(app, PanelTab::Library, file, tx, |app, file, _| {
+            app[&STORE].open_item(PanelItem::File(file), false);
         });
     }
 }
@@ -122,10 +122,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .shrink()
             .min_h(0.0)
             .child(list_view(app, cx, false, None, &k, &p));
-        return outer.child(at_once(full));
+        return at_once(outer.child(at_once(full)));
     };
     let Some(id) = app[&PAGE].id(&PanelItem::Tab(PanelTab::Library)) else {
-        return outer;
+        return at_once(outer);
     };
     let shown = if narrow_list(cx, PAGE_KEY) {
         col()
@@ -149,7 +149,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             |app| &mut app[&LIBRARY].list_width,
         )
     };
-    outer.child(at_once(shown))
+    at_once(outer.child(at_once(shown)))
 }
 
 fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>, k: &Kit, p: &Palette) -> El {

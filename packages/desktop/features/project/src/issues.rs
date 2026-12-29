@@ -316,7 +316,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             )
         }
     };
-    outer.child(at_once(shown))
+    at_once(outer.child(at_once(shown)))
 }
 
 fn list_body(

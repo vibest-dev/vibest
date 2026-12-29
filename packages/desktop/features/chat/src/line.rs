@@ -375,7 +375,6 @@ impl Drawing<'_> {
                     .cloned()
             })
             .flatten();
-        let has_files_link = files_session.is_some();
         let files = (result.files > 0).then(|| {
             let label = count(result.files, "file", "files");
             let counts = line_counts(result.added, result.removed, p);
@@ -390,7 +389,6 @@ impl Drawing<'_> {
                         .label(label.as_str())
                         .help("Open changes")
                         .h(BUTTON_XS_HEIGHT)
-                        .px(INLINE_GAP_TIGHT)
                         .radius(RADIUS_MD)
                         .gap(INLINE_GAP_TIGHT)
                         .center_y()
@@ -425,16 +423,10 @@ impl Drawing<'_> {
             false => row().h(SPACING_3),
         };
         let line = line.w_full().gap(INLINE_GAP_TIGHT).center_y().children(copy);
-        let left = if took.is_none() && has_files_link {
-            CONTROL_INSET_X - INLINE_GAP_TIGHT
-        } else {
-            CONTROL_INSET_X
-        };
         // The next turn stands clear of this one.
         let line = col()
             .w_full()
-            .pl(left)
-            .pr(CONTROL_INSET_X)
+            .px(CONTROL_INSET_X)
             .pb(if has_words { INLINE_GAP } else { 0.0 })
             .child(line);
         match answer {

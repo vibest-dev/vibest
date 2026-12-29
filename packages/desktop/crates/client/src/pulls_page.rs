@@ -155,9 +155,15 @@ impl PullPage {
 }
 
 struct Acting {
+    act: Act,
     /// Notice title if GitHub refuses after the person moved to another pull request.
     failed: String,
     job: Job<Result<Result<PullNow, String>, String>>,
+}
+
+struct Refused {
+    act: Act,
+    why: String,
 }
 
 /// An open pull request.
@@ -239,8 +245,9 @@ pub struct PullsPage {
     page_asking: Option<PageAsking>,
     /// Actions in flight, keyed by pull request URL so switching away does not drop them.
     acting: HashMap<String, Acting>,
-    /// Refusals remembered by pull request URL so switching back shows why the last action failed.
-    refused: HashMap<String, String>,
+    /// Refusals remembered by pull request URL with the refused action, so returning keeps the reason while that
+    /// action still stands.
+    refused: HashMap<String, Refused>,
     /// How many errands of agents were over at the last look.
     errands_over: usize,
 }
@@ -345,7 +352,13 @@ impl PullsPage {
                     update.regroup = true;
                 }
                 Err(why) => {
-                    self.refused.insert(url, why.clone());
+                    self.refused.insert(
+                        url,
+                        Refused {
+                            act: acting.act,
+                            why: why.clone(),
+                        },
+                    );
                     if is_open && self.is_on_screen && self.shown.wants_pull {
                         self.detail.refused = Some(why);
                     } else {
@@ -445,7 +458,7 @@ impl PullsPage {
             self.page_asking = None;
             if let Some(pull) = &self.shown.pull {
                 self.detail.acting = self.acting.contains_key(&pull.url);
-                self.detail.refused = self.refused.get(&pull.url).cloned();
+                self.detail.refused = self.refused.get(&pull.url).map(|refused| refused.why.clone());
             }
         }
         if self.shown.project.is_none() {
@@ -466,12 +479,15 @@ impl PullsPage {
                 false => self.list_asking = Some(ListAsking::Resting(wait(store, rest))),
             }
         }
-        if self.shown.wants_pull && self.page_asking.is_none() {
-            let rest = self.detail.detail.rest();
-            match rest.is_zero() {
-                true => self.ask_page(store),
-                false => self.page_asking = Some(PageAsking::Resting(wait(store, rest))),
+        if self.shown.wants_pull {
+            if self.page_asking.is_none() {
+                let rest = self.detail.detail.rest();
+                match rest.is_zero() {
+                    true => self.ask_page(store),
+                    false => self.page_asking = Some(PageAsking::Resting(wait(store, rest))),
+                }
             }
+            self.read_patch(store);
         }
     }
 
@@ -530,20 +546,25 @@ impl PullsPage {
             Ok(now) => HashMap::from([(now.detail.url.clone(), now.detail.state)]),
             Err(_) => HashMap::new(),
         };
-        let mut cleared = None;
+        let mut next_answer = None;
         let page = &mut self.detail;
         let before = page.detail.value.as_ref().map(size);
         page.detail.answered(answer.map(|now| {
-            if page.next != now.next {
-                page.refused = None;
-                cleared = Some(now.detail.url.clone());
-            }
+            next_answer = Some((now.detail.url.clone(), now.next.clone()));
             (page.next, page.worktrees) = (now.next, now.worktrees);
             page.follow = now.follow;
             now.detail
         }));
-        if let Some(url) = cleared {
-            self.refused.remove(&url);
+        if let Some((url, next)) = next_answer {
+            let kept = self
+                .refused
+                .get(&url)
+                .filter(|refused| matches!(&next, Some(PullNext::Do(act)) if *act == refused.act))
+                .map(|refused| refused.why.clone());
+            if kept.is_none() {
+                self.refused.remove(&url);
+            }
+            self.detail.refused = kept;
         }
         // The diff is read again after another push.
         if before.is_some() && before != self.detail.detail.value.as_ref().map(size) {
@@ -607,14 +628,15 @@ impl PullsPage {
         }
         let (github, exec, pull) = (github.clone(), store.exec().clone(), pull.clone());
         let failed = format!("{} #{}", act.failed, pull.tab.number);
+        let mutation = act.mutation.clone();
         self.refused.remove(&url);
         self.detail.refused = None;
         self.detail.acting = true;
         let job = store.work().start(async move {
-            github.act(&exec, &act.mutation).await?;
+            github.act(&exec, &mutation).await?;
             Ok(github.pull(&exec, &pull.repository, pull.tab.number).await)
         });
-        self.acting.insert(url, Acting { failed, job });
+        self.acting.insert(url, Acting { act, failed, job });
     }
 
     /// The session that works on the branch of the open pull request; None for one from a fork.

@@ -27,39 +27,28 @@ pub(crate) struct RecentOpen(Option<Opened>);
 struct Opened {
     tab: PanelTab,
     file: PanelFile,
-    point: Option<[f32; 2]>,
+    point: [f32; 2],
     at: f64,
 }
 
 pub(crate) static OPENED: Slot<RecentOpen> = Slot::new();
 
-/// Opens an item inside its list tab, or keeps it as a tab of its own when pressed again within the double-click
-/// interval.
+/// Opens an item inside its list tab and remembers the pointer spot so a quick second press in the same place keeps
+/// it as a tab of its own.
 pub fn open_list_item(
     app: &mut App,
     tab: PanelTab,
     file: PanelFile,
     tx: &mut Tx,
-    open: impl FnOnce(&mut App, PanelFile, bool, &mut Tx),
+    open: impl FnOnce(&mut App, PanelFile, &mut Tx),
 ) {
-    let now = tx.clock();
-    let keep = app[&OPENED]
-        .0
-        .as_ref()
-        .is_some_and(|last| last.tab == tab && last.file.same(&file) && (now - last.at) <= tx.double_click_interval());
-    if keep {
-        app[&OPENED].0 = None;
-        open(app, file, true, tx);
-        return;
-    }
-    let point = tx.press_point().map(|pt| [pt.window_x, pt.window_y]);
-    app[&OPENED].0 = Some(Opened {
+    app[&OPENED].0 = tx.press_point().map(|pt| Opened {
         tab,
         file: file.clone(),
-        point,
-        at: now,
+        point: [pt.window_x, pt.window_y],
+        at: tx.clock(),
     });
-    open(app, file, false, tx);
+    open(app, file, tx);
 }
 
 /// Keeps the item just opened from a list when a second primary press lands in the same spot within the double-click
@@ -72,11 +61,11 @@ pub fn keeps_on_double(page: El, tab: PanelTab, keep: impl Fn(&mut App, PanelFil
             }
             let now = tx.clock();
             let matches = app[&OPENED].0.as_ref().is_some_and(|last| {
+                let [x, y] = last.point;
                 last.tab == tab
                     && (now - last.at) <= tx.double_click_interval()
-                    && last.point.is_some_and(|[x, y]| {
-                        (pt.window_x - x).abs() <= DOUBLE_SLOP && (pt.window_y - y).abs() <= DOUBLE_SLOP
-                    })
+                    && (pt.window_x - x).abs() <= DOUBLE_SLOP
+                    && (pt.window_y - y).abs() <= DOUBLE_SLOP
             });
             if matches
                 && let Some(opened) = app[&OPENED].0.take()

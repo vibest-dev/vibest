@@ -161,8 +161,8 @@ impl Cards<'_> {
                     issue: Some(at.clone().into()),
                     ..PanelFile::default()
                 };
-                open_list_item(app, PanelTab::Issues, file, tx, |app, file, keep, _| {
-                    app[&STORE].open_item(PanelItem::File(file), keep);
+                open_list_item(app, PanelTab::Issues, file, tx, |app, file, _| {
+                    app[&STORE].open_item(PanelItem::File(file), false);
                 });
             })
     }

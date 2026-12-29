@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
-use vibest_client::pulls_page::PullsPage;
+use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::Page;
 use vibest_state::finish::{ChangesNext, PullNext};
 use vibest_state::panel_state::PanelItem;
@@ -340,9 +340,16 @@ async fn an_action_finishes_after_selecting_another_pull_request_in_the_list() {
     assert_eq!(pulls.pull().map(|pull| pull.url.as_str()), Some(OTHER_PULL));
     assert_eq!(pulls.page().unwrap().refused, None);
 
-    // Returning to #14 still shows why the last action was refused, and a retry succeeds after switching away.
+    // Returning to #14 keeps why the last action was refused even after the detail reloads with the Merge button,
+    // and a retry succeeds after switching away.
     assert!(store.open_pull(PULL));
-    pulls.poll(&store, Some(&prs));
+    until(&woken, || {
+        pulls.poll(&store, Some(&prs));
+        pulls.page().is_some_and(|page| {
+            page.detail.value.is_some() && matches!(page.next.as_ref(), Some(PullNext::Do(act)) if act.label == "Merge")
+        })
+    })
+    .await;
     assert_eq!(
         pulls.page().unwrap().refused.as_deref(),
         Some("Base branch was modified")
@@ -397,4 +404,76 @@ async fn a_hidden_open_pull_request_does_not_ask_github_while_the_list_loads_for
     })
     .await;
     assert!(!asked_detail.load(Ordering::Relaxed));
+}
+
+#[tokio::test]
+async fn returning_to_changes_reads_a_diff_invalidated_while_hidden() {
+    let pushed = Arc::new(AtomicBool::new(false));
+    let is_pushed = pushed.clone();
+    let exec = Exec::fake(move |command| {
+        let after = is_pushed.load(Ordering::Relaxed);
+        if is(command, "repos/me/shop/pulls/14") {
+            let diff = if after {
+                "diff --git a/a.rs b/a.rs\n+after\n"
+            } else {
+                "diff --git a/a.rs b/a.rs\n+before\n"
+            };
+            said(diff)
+        } else if asks(command, "mergeStateStatus") {
+            replied(&json!({
+                "viewerPermission": "WRITE", "squashMergeAllowed": true, "mergeCommitAllowed": true,
+                "rebaseMergeAllowed": true, "pullRequest": { "id": "PR_14", "headRefOid": if after { "bbb" } else { "aaa" },
+                    "isCrossRepository": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": null },
+            }))
+        } else if asks(command, "pullRequest(number: 14)") {
+            let none = json!({ "totalCount": 0, "nodes": [] });
+            replied(&json!({ "pullRequest": {
+                "number": 14, "title": "Wait longer", "url": PULL, "state": "OPEN", "isDraft": false, "body": "",
+                "author": null, "headRefName": "fix/retry", "baseRefName": "main",
+                "additions": if after { 2 } else { 1 }, "deletions": 1,
+                "files": none, "commits": none, "tip": { "nodes": [] }, "reviews": none,
+            } }))
+        } else if asks(command, "pullRequests(") {
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else {
+            said("")
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd(), exec).await;
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
+    assert!(store.open_pull(PULL));
+    let mut pulls = PullsPage::default();
+    let prs = PanelItem::Tab(PanelTab::Prs);
+    pulls.poll(&store, Some(&prs));
+    pulls.show_section(&store, Section::Changes);
+    until(&woken, || {
+        pulls.poll(&store, Some(&prs));
+        pulls.page().is_some_and(|page| {
+            page.detail.value.is_some() && matches!(&page.patch, Patch::Read(diff) if diff.contains("+before"))
+        })
+    })
+    .await;
+
+    // Refresh after another push, then switch to Issues while GitHub answers.
+    pushed.store(true, Ordering::Relaxed);
+    pulls.refresh_page(&store);
+    store.show_tab(PanelTab::Issues);
+    until(&woken, || {
+        pulls.poll(&store, Some(&prs));
+        matches!(pulls.page().map(|page| &page.patch), Some(Patch::Unread))
+    })
+    .await;
+
+    // Returning to PRs reads the invalidated diff at once instead of waiting for the next refresh.
+    store.show_tab(PanelTab::Prs);
+    until(&woken, || {
+        pulls.poll(&store, Some(&prs));
+        matches!(
+            pulls.page().map(|page| &page.patch),
+            Some(Patch::Read(diff)) if diff.contains("+after")
+        )
+    })
+    .await;
 }
