@@ -27277,7 +27277,7 @@
             }
           }
         },
-        "description": "Takes the id of an environment under guests or of a device under devices. The answer has it in environmentId.",
+        "description": "Takes the id of an environment under guests or of a device under devices",
         "summary": "Stop an environment or a device that came in by code from connecting to this one",
         "x-vibest-access": "user",
         "x-vibest-here": "link"
@@ -42617,12 +42617,14 @@
           "environmentId": {
             "$ref": "#/components/schemas/EnvironmentId"
           },
+          "deviceId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
           "name": {
             "type": "string"
           }
         },
         "required": [
-          "environmentId",
           "name"
         ],
         "additionalProperties": false

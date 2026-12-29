@@ -108,7 +108,10 @@ describe("a phone", () => {
         const page = yield* user["environment.list"]({})
         assert.deepInclude(page.devices?.[0], { deviceId, name: "Phone", connected: true })
         assert.lengthOf(page.guests, 0)
-        yield* user["environment.revoke"]({ params: { environmentId: deviceId } })
+        assert.deepStrictEqual(yield* user["environment.revoke"]({ params: { environmentId: deviceId } }), {
+          deviceId,
+          name: "Phone",
+        })
         yield* Fiber.join(listening)
         yield* until(
           call(mine, "/api/session").pipe(

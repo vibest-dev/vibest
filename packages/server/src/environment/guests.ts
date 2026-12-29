@@ -257,7 +257,9 @@ const make = Effect.gen(function* () {
           ...(yield* remoteStore.devices).map((row) => row.id),
         ])
 
-      return { environmentId, name: guest.name }
+      return "environmentId" in guest
+        ? { environmentId, name: guest.name }
+        : { deviceId: environmentId, name: guest.name }
     }),
   }
 })
