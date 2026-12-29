@@ -26,7 +26,7 @@ use vibest_state::machine_links::machine_link_rows;
 use vibest_state::splits::Item;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected};
+use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected, sidebar_selected_ink};
 use vibest_ui::style::{
     BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
     SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_0_5, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM,
@@ -35,8 +35,11 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 const BOTTOM: f32 = SPACING_4;
-/// How far the rows stand from both sides of the sidebar.
-pub const RIM: f32 = SPACING_0_5;
+/// How far the rows stand from both sides of the sidebar. A list cuts off what is outside it, also the shadow of a row,
+/// so beside the page it reaches as far as the gap to the window and to the page.
+pub fn rim(is_open: bool) -> f32 {
+    if is_open { PANE_GAP } else { SPACING_0_5 }
+}
 
 /// What can be done with a row, and what takes it away, which stands last.
 type RowMenu = (Vec<MenuEntry>, Vec<MenuEntry>);
@@ -125,11 +128,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let SidebarRows { pinned, projects } = store.sidebar_rows();
     let window = cx.window_size();
     let rows = rows::projects(app, projects, links, unread, window, &k);
+    let rim = rim(store.sidebar_open());
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
         .w_full()
-        .px(RIM)
+        .px(rim)
         .grow(1.0)
         .shrink()
         .min_h(0.0)
@@ -147,7 +151,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(empty)
         .child(rows);
     let rule = |at: usize| {
-        let reserved = el().mx(RIM + PAD).h(BORDER_LINE);
+        let reserved = el().mx(rim + PAD).h(BORDER_LINE);
         if app[&SIDEBAR].edges[at] {
             reserved.fill(p.border)
         } else {
@@ -164,17 +168,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(
             col()
                 .w_full()
-                .px(RIM)
+                .px(rim)
                 .pt(BAR_PAD + ROW_GAP)
                 .pb(INLINE_GAP)
                 .gap(ROW_GAP)
                 .children(hubs),
         )
-        .children(pins::view(pinned, window, &k))
+        .children(pins::view(pinned, rim, window, &k))
         .child(rule(0))
         .child(list)
         .child(rule(1))
-        .child(footer(&k))
+        .child(footer(rim, &k))
 }
 
 /// An icon in the place of a tile, so that the words beside it begin where those beside a tile do.
@@ -206,7 +210,7 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
             .font(TEXT_XS)
             .color(tone)
     });
-    let line = sidebar_row(&p).focus_selected(on).a11y_selected(on);
+    let line = sidebar_row(k).focus_selected(on).a11y_selected(on);
     let line = if on { sidebar_selected(line, k) } else { line };
     line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
@@ -215,7 +219,11 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
             SIZE_ICON,
             if on { p.foreground } else { p.muted_foreground },
         ))
-        .child(name(label, &p).grow(1.0))
+        .child(
+            name(label, &p)
+                .color(if on { sidebar_selected_ink(k) } else { p.foreground })
+                .grow(1.0),
+        )
         .children(count)
 }
 
@@ -241,13 +249,13 @@ fn heading(note: &str, k: &Kit) -> El {
         .child(add.build(k).key("add-project"))
 }
 
-fn footer(k: &Kit) -> El {
+fn footer(rim: f32, k: &Kit) -> El {
     let settings = icon_button(&icons::SETTINGS, "Settings", false)
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
     list_line()
         .h(ROW - ROW_GAP)
         // The glyph stands under those of the rows.
-        .px(RIM + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
+        .px(rim + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
         .child(settings.build(k).key("settings"))
 }
 
