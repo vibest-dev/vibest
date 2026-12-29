@@ -191,6 +191,7 @@ fn input_line(chooser: &Chooser, kind: InputKind, k: &Kit) -> El {
     });
     let placeholder = match kind {
         InputKind::Url => "Git URL",
+        _ if chooser.state.browse_unsupported().is_some() => "Enter a path or Git URL",
         _ => "Search, or enter a path or Git URL",
     };
     let field = TextInput::new(&chooser.field)
@@ -215,7 +216,13 @@ fn input_line(chooser: &Chooser, kind: InputKind, k: &Kit) -> El {
 
 fn scroll_body(app: &App, chooser: &Chooser, listed: ChooserList, k: &Rc<Kit>, p: &Palette) -> El {
     let body = if let Some(cloning) = &chooser.cloning {
-        let dest = display_path(&cloning.target_dir, chooser.state.home());
+        let headline = match &cloning.target_dir {
+            Some(dir) => format!("Cloning into {}…", display_path(dir, chooser.state.home())),
+            None => match repo_name_from_url(&cloning.url) {
+                Some(name) => format!("Cloning {name}…"),
+                None => "Cloning…".to_owned(),
+            },
+        };
         col().key("chooser-cloning").w_full().px(SPACING_2).pt(SPACING_2).child(
             col()
                 .w_full()
@@ -223,13 +230,7 @@ fn scroll_body(app: &App, chooser: &Chooser, listed: ChooserList, k: &Rc<Kit>, p
                 .pr(LIST_ROW_PADDING)
                 .py(SPACING_2)
                 .gap(SPACING_1)
-                .child(
-                    text(format!("Cloning into {dest}…"))
-                        .font(TEXT_SM_MEDIUM)
-                        .color(p.foreground)
-                        .wrap()
-                        .w_full(),
-                )
+                .child(text(headline).font(TEXT_SM_MEDIUM).color(p.foreground).wrap().w_full())
                 .child(
                     text(cloning.progress.as_str())
                         .font(TEXT_XS)
@@ -259,32 +260,19 @@ fn scroll_body(app: &App, chooser: &Chooser, listed: ChooserList, k: &Rc<Kit>, p
                     ),
             )
     } else if chooser.state.host_id.is_empty() {
-        col()
-            .key("chooser-disconnected")
-            .w_full()
-            .px(SPACING_2)
-            .pt(SPACING_2)
-            .child(
-                col()
-                    .w_full()
-                    .pl(tree::note_left(0))
-                    .pr(LIST_ROW_PADDING)
-                    .py(SPACING_2)
-                    .child(
-                        text("Connect to vibest to browse folders.")
-                            .font(TEXT_SM)
-                            .color(p.muted_foreground)
-                            .wrap()
-                            .w_full(),
-                    ),
-            )
+        quiet_note("chooser-disconnected", "Connect to vibest to browse folders.", p)
     } else {
-        let near = listed
-            .shows_near
-            .then(|| near_section(app, chooser, listed.kind, &listed.near, k, p));
-        let lower = match listed.kind {
-            InputKind::Find => find_section(&chooser.field.text, listed.matches, k, p),
-            _ => tree_section(listed.tree, k),
+        let unsupported = chooser.state.browse_unsupported_note();
+        let show_near = listed.shows_near
+            && (unsupported.is_none() || repo_name_from_url(&chooser.field.text).is_none() || !listed.near.is_empty());
+        let near = show_near.then(|| near_section(app, chooser, listed.kind, &listed.near, k, p));
+        let lower = if let Some(note) = unsupported {
+            quiet_note("chooser-browse-unsupported", &note, p)
+        } else {
+            match listed.kind {
+                InputKind::Find => find_section(&chooser.field.text, listed.matches, k, p),
+                _ => tree_section(listed.tree, k),
+            }
         };
         col().key("chooser-sections").w_full().children(near).child(lower)
     };
@@ -358,6 +346,17 @@ fn near_section(app: &App, chooser: &Chooser, kind: InputKind, rows: &[Row], k: 
         el().w_full()
             .pt(SPACING_2)
             .child(el().w_full().h(BORDER_LINE).fill(p.border)),
+    )
+}
+
+fn quiet_note(key: &str, words: &str, p: &Palette) -> El {
+    col().key(key).w_full().px(SPACING_2).pt(SPACING_2).child(
+        col()
+            .w_full()
+            .pl(tree::note_left(0))
+            .pr(LIST_ROW_PADDING)
+            .py(SPACING_2)
+            .child(text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full()),
     )
 }
 
@@ -586,7 +585,7 @@ fn status_line(chooser: &Chooser, action: Option<&Action>, p: &Palette) -> El {
         return box_row.h(SPACING_6);
     }
     if let Some(error) = &chooser.clone_error {
-        let path_el = action.map(|a| {
+        let path_el = action.filter(|a| !a.path.is_empty()).map(|a| {
             text(display_path(&a.path, chooser.state.home()))
                 .font(TEXT_XS)
                 .color(p.foreground)
@@ -618,19 +617,20 @@ fn status_line(chooser: &Chooser, action: Option<&Action>, p: &Palette) -> El {
                 .min_w(0.0),
         );
     };
-    let shown = display_path(&action.path, chooser.state.home());
     let note = chooser.state.say.as_deref().or(action.note.as_deref());
     let note_tone = if action.refused || chooser.state.say.is_some() {
         p.destructive_foreground
     } else {
         p.muted_foreground
     };
-    let path_el = text(shown)
-        .font(TEXT_XS)
-        .color(p.foreground)
-        .truncate_head()
-        .shrink()
-        .min_w(0.0);
+    let path_el = (!action.path.is_empty()).then(|| {
+        text(display_path(&action.path, chooser.state.home()))
+            .font(TEXT_XS)
+            .color(p.foreground)
+            .truncate_head()
+            .shrink()
+            .min_w(0.0)
+    });
     let note_el = note.map(|words| {
         text(words)
             .font(TEXT_XS)
@@ -639,7 +639,7 @@ fn status_line(chooser: &Chooser, action: Option<&Action>, p: &Palette) -> El {
             .shrink()
             .min_w(0.0)
     });
-    box_row.min_h(SPACING_6).child(path_el).children(note_el)
+    box_row.min_h(SPACING_6).children(path_el).children(note_el)
 }
 
 fn footer(chooser: &Chooser, kind: InputKind, action: Option<&Action>, k: &Kit, p: &Palette) -> El {
@@ -666,7 +666,7 @@ fn footer(chooser: &Chooser, kind: InputKind, action: Option<&Action>, k: &Kit, 
     let (label, enabled, is_solid, keycap) = match action {
         _ if is_cloning => ("Cloning…".to_owned(), false, true, None),
         _ if is_adding => ("Adding…".to_owned(), false, true, None),
-        Some(action) if action.target_dir.is_some() => {
+        Some(action) if action.target.is_some() => {
             let label = format!("{} {}", action.verb.as_str(), action.name);
             let cap = if action.enter_acts {
                 Some("↵")

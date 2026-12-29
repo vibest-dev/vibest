@@ -190,3 +190,17 @@ fn headings_use_parsed_text_keep_underscores_and_disambiguate_duplicates() {
     );
     assert_eq!(same_document_heading(&scope, "other.md#the-end"), None);
 }
+
+#[test]
+fn index_handles_alerts_and_footnotes_with_shared_dialect_flags() {
+    let md = concat!(
+        "> [!NOTE]\n",
+        "> ![Alert pic](docs/alert.png) and `src/main.rs`.\n\n",
+        "Reference[^1].\n\n",
+        "[^1]: ![Foot pic](docs/foot.png) and `Cargo.toml`.\n",
+    );
+    let idx = index(md);
+    let srcs: Vec<&str> = idx.images.iter().map(|img| img.src.as_str()).collect();
+    assert_eq!(srcs, ["docs/alert.png", "docs/foot.png"]);
+    assert_eq!(idx.code_paths, ["src/main.rs", "Cargo.toml"]);
+}

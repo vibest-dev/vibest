@@ -247,7 +247,10 @@ pub(crate) fn read_file(exec: &Exec, file: &PanelFile) -> impl Future<Output = C
 }
 
 pub fn is_markdown(path: &str) -> bool {
-    [".md", ".markdown", ".mdx"].iter().any(|end| path.ends_with(end))
+    let extension = file_name(path)
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_lowercase());
+    extension.is_some_and(|extension| ["md", "markdown", "mdx"].contains(&extension.as_str()))
 }
 
 pub fn is_image(path: &str) -> bool {
@@ -263,12 +266,9 @@ fn content(path: &str, as_text: bool, output: Output) -> Content {
         (Some(0), true) => Content::Message("This image is too large to preview (8 MB or more)".into()),
         (Some(0), false) if output.stdout.contains(&0) => Content::Message("Binary file · no text preview".into()),
         (Some(0), false) => {
-            let text = output.text();
+            let text = cut(output.text());
             let document = is_markdown(path).then(|| markdown_document(&text).body.to_string());
-            Content::Text {
-                text: cut(text),
-                document,
-            }
+            Content::Text { text, document }
         }
         (Some(MISSING), _) => Content::Unread("This file is no longer available".into()),
         (_, true) => Content::Unread("Unable to load image preview".into()),
@@ -307,6 +307,28 @@ mod tests {
             content("/a/plan.md", false, read(0, b"# Plan")),
             text("# Plan", Some("# Plan"))
         );
+        assert_eq!(
+            content("/a/README.MD", false, read(0, b"# Readme")),
+            text("# Readme", Some("# Readme"))
+        );
+        assert_eq!(
+            content("/a/notes.Markdown", false, read(0, b"Body")),
+            text("Body", Some("Body"))
+        );
+        assert_eq!(
+            content("/a/doc.MDX", false, read(0, b"Body")),
+            text("Body", Some("Body"))
+        );
+        let huge = "a".repeat(MAX_CHARS + 32);
+        let Content::Text {
+            text: shown,
+            document: Some(doc),
+        } = content("/a/BIG.MD", false, read(0, huge.as_bytes()))
+        else {
+            panic!("expected truncated Markdown document");
+        };
+        assert_eq!(shown, doc);
+        assert!(doc.ends_with("\n… (file truncated)"));
         assert_eq!(
             content("/a/logo.PNG", false, read(0, b"\0")),
             Content::Image([0].into())

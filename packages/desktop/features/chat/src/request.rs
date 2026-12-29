@@ -579,7 +579,8 @@ impl Drawn<'_> {
                 let Some(row_id) = self.pane.row() else {
                     return head.into_iter().collect();
                 };
-                let lines = markdown(self.app, row_id, &name, edit, false, self.k).build(self.k);
+                let key = format!("edit-{}", asked.id);
+                let lines = markdown(self.app, row_id, &key, edit, false, self.k).build(self.k);
                 let lines = col().key(name).label("The edit").role("group").w_full().child(lines);
                 Some(if self.framed {
                     self.k
@@ -739,9 +740,9 @@ fn close_plan(app: &mut App) {
 /// The whole plan over the page, as formatted text.
 fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(pane) = &app[&CARDS].plan else { return };
-    let Some(plan) = app[&CARDS].open.get(pane).and_then(|card| card.ask.plan()) else {
-        return;
-    };
+    let Some(card) = app[&CARDS].open.get(pane) else { return };
+    let Some(plan) = card.ask.plan() else { return };
+    let ask_id = card.ask.id();
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let window = cx.window_size();
@@ -761,7 +762,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("chat-plan-close"),
         );
     let Some(row_id) = pane.row() else { return };
-    let words = selectable(markdown(app, row_id, "plan", plan, false, &k).build(&k));
+    let words = selectable(markdown(app, row_id, &format!("plan-{ask_id}"), plan, false, &k).build(&k));
     let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")

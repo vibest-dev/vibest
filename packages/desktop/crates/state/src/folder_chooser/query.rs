@@ -7,9 +7,9 @@ use vibest_api::DirectoryEntry;
 use crate::model::locale_compare;
 
 use super::{
-    Action, ActionVerb, ChooserList, ChooserState, DirState, FolderNote, HostCache, InputKind, MAX_DESTS, MAX_LIKELY,
-    Row, RowKind, RowMark, SuggestionsState, TreeLine, base_name, display_path, field_prefix, is_forbidden_root,
-    join_path, normalize_path, open_ancestors, parent_dir, repo_name_from_url, tree_key, visible_entries,
+    Action, ActionTarget, ActionVerb, ChooserList, ChooserState, DirState, FolderNote, HostCache, InputKind, MAX_DESTS,
+    MAX_LIKELY, Row, RowKind, RowMark, SuggestionsState, TreeLine, base_name, display_path, field_prefix, join_path,
+    normalize_path, open_ancestors, parent_dir, repo_name_from_url, tree_key, visible_entries,
 };
 
 struct ParsedPath<'a> {
@@ -177,6 +177,7 @@ impl ChooserState {
                     .map(|r| r.key.clone());
                 vec![]
             }
+            InputKind::Dir if self.browse_unsupported().is_some() => vec![],
             InputKind::Dir => self.resolve_typed_path(text, projects),
         }
     }
@@ -391,7 +392,11 @@ impl ChooserState {
             .mark
             .as_deref()
             .and_then(|mark| listed.row(mark))
-            .and_then(|row| self.action_for_row(text, kind, row));
+            .and_then(|row| self.action_for_row(text, kind, row))
+            .or_else(|| {
+                self.browse_unsupported()
+                    .and_then(|_| self.direct_action(text, kind, projects))
+            });
         listed
     }
 
@@ -464,7 +469,7 @@ impl ChooserState {
 
     /// Visible tree rows and inline folder notes.
     pub fn tree_lines(&self, projects: &HashSet<String>) -> Vec<TreeLine> {
-        let Some(cache) = self.cache() else {
+        let Some(cache) = self.cache().filter(|c| c.too_old.is_none()) else {
             return vec![];
         };
         let mut out = vec![];
@@ -494,6 +499,9 @@ impl ChooserState {
 
     /// Matching rows in `InputKind::Find`: likely repos + folders currently shown in the tree.
     pub fn find_rows(&self, text: &str, projects: &HashSet<String>) -> Vec<Row> {
+        if self.browse_unsupported().is_some() {
+            return vec![];
+        }
         let query = text.trim().to_lowercase();
         if query.is_empty() {
             return vec![];
@@ -563,7 +571,6 @@ impl ChooserState {
 
     /// Computes what the status line and primary button say and do for `row`.
     pub fn action_for_row(&self, text: &str, kind: InputKind, row: &Row) -> Option<Action> {
-        let home = self.home();
         let name = base_name(&row.path).to_owned();
         if kind == InputKind::Url {
             let repo_name = repo_name_from_url(text)?;
@@ -575,7 +582,7 @@ impl ChooserState {
             if row.mark != RowMark::None {
                 return Some(Action {
                     path: row.path.clone(),
-                    target_dir: None,
+                    target: None,
                     verb: ActionVerb::Clone,
                     name: repo_name,
                     primary: true,
@@ -587,7 +594,7 @@ impl ChooserState {
             if self.dir_contains_child(&parent_dir(&dest), &repo_name) {
                 return Some(Action {
                     path: dest,
-                    target_dir: None,
+                    target: None,
                     verb: ActionVerb::Clone,
                     name: repo_name,
                     primary: true,
@@ -598,7 +605,7 @@ impl ChooserState {
             }
             return Some(Action {
                 path: dest.clone(),
-                target_dir: Some(dest),
+                target: Some(ActionTarget::Dir(dest)),
                 verb: ActionVerb::Clone,
                 name: repo_name,
                 primary: true,
@@ -607,41 +614,8 @@ impl ChooserState {
                 refused: false,
             });
         }
-        if is_forbidden_root(&row.path, home) {
-            return Some(Action {
-                path: row.path.clone(),
-                target_dir: None,
-                verb: ActionVerb::Add,
-                name,
-                primary: true,
-                enter_acts: false,
-                note: Some("It cannot be a project: it holds all your other folders.".into()),
-                refused: true,
-            });
-        }
-        if row.mark == RowMark::Project {
-            return Some(Action {
-                path: row.path.clone(),
-                target_dir: Some(row.path.clone()),
-                verb: ActionVerb::Open,
-                name,
-                primary: true,
-                enter_acts: true,
-                note: Some("Already a project.".into()),
-                refused: false,
-            });
-        }
-        if row.mark == RowMark::Repository {
-            return Some(Action {
-                path: row.path.clone(),
-                target_dir: Some(row.path.clone()),
-                verb: ActionVerb::Add,
-                name,
-                primary: true,
-                enter_acts: true,
-                note: None,
-                refused: false,
-            });
+        if let Some(action) = self.path_action(row.path.clone(), row.mark) {
+            return Some(action);
         }
         if matches!(
             self.cache().and_then(|c| c.dirs.get(&normalize_path(&row.path))),
@@ -649,7 +623,7 @@ impl ChooserState {
         ) {
             return Some(Action {
                 path: row.path.clone(),
-                target_dir: None,
+                target: None,
                 verb: ActionVerb::Add,
                 name,
                 primary: false,
@@ -674,7 +648,7 @@ impl ChooserState {
         };
         Some(Action {
             path: row.path.clone(),
-            target_dir: Some(row.path.clone()),
+            target: Some(ActionTarget::Dir(row.path.clone())),
             verb: ActionVerb::Add,
             name,
             primary: false,

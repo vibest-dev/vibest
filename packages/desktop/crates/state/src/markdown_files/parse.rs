@@ -7,10 +7,13 @@ use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 
 use super::{ImageRef, Slugger, has_url_scheme, reads_as_path};
 
-/// Matches `rune-kit`'s default `Dialect` parser flags so ranges, headings, images, and links agree with what draws.
+/// Matches `vibest_ui::prose::markdown_dialect()` parser flags so ranges, headings, images, and links agree with
+/// what draws.
 const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
     .union(Options::ENABLE_TABLES)
     .union(Options::ENABLE_TASKLISTS)
+    .union(Options::ENABLE_ALERTS)
+    .union(Options::ENABLE_FOOTNOTES)
     .union(Options::NO_TABLE_CELL_PADDING)
     .union(Options::TABLES_INTERRUPT_PARAGRAPH)
     .union(Options::STRIKETHROUGH_DOUBLE_TILDE);
