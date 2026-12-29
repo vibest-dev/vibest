@@ -352,43 +352,54 @@ impl ChooserState {
                         refused: true,
                     });
                 };
-                let name = base_name(&path).to_owned();
-                if is_forbidden_root(&path, home) {
-                    return Some(Action {
-                        path,
-                        target: None,
-                        verb: ActionVerb::Add,
-                        name,
-                        primary: true,
-                        enter_acts: false,
-                        note: Some("It cannot be a project: it holds all your other folders.".into()),
-                        refused: true,
-                    });
-                }
-                if projects.contains(&path) {
-                    return Some(Action {
-                        path: path.clone(),
-                        target: Some(ActionTarget::Dir(path)),
-                        verb: ActionVerb::Open,
-                        name,
-                        primary: true,
-                        enter_acts: true,
-                        note: Some("Already a project.".into()),
-                        refused: false,
-                    });
-                }
-                Some(Action {
-                    path: path.clone(),
-                    target: Some(ActionTarget::Dir(path)),
-                    verb: ActionVerb::Add,
-                    name,
-                    primary: true,
-                    enter_acts: true,
-                    note: None,
-                    refused: false,
-                })
+                let mark = if projects.contains(&path) {
+                    RowMark::Project
+                } else {
+                    RowMark::Repository
+                };
+                self.path_action(path, mark)
             }
             InputKind::Pick | InputKind::Find => None,
+        }
+    }
+
+    /// Action for a forbidden root, an existing project, or a direct/repository addition; `None` for plain tree folders.
+    fn path_action(&self, path: String, mark: RowMark) -> Option<Action> {
+        let name = base_name(&path).to_owned();
+        if is_forbidden_root(&path, self.home()) {
+            return Some(Action {
+                path,
+                target: None,
+                verb: ActionVerb::Add,
+                name,
+                primary: true,
+                enter_acts: false,
+                note: Some("It cannot be a project: it holds all your other folders.".into()),
+                refused: true,
+            });
+        }
+        match mark {
+            RowMark::Project => Some(Action {
+                path: path.clone(),
+                target: Some(ActionTarget::Dir(path)),
+                verb: ActionVerb::Open,
+                name,
+                primary: true,
+                enter_acts: true,
+                note: Some("Already a project.".into()),
+                refused: false,
+            }),
+            RowMark::Repository => Some(Action {
+                path: path.clone(),
+                target: Some(ActionTarget::Dir(path)),
+                verb: ActionVerb::Add,
+                name,
+                primary: true,
+                enter_acts: true,
+                note: None,
+                refused: false,
+            }),
+            RowMark::None => None,
         }
     }
 

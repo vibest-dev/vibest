@@ -2,7 +2,7 @@
 
 use rune::Tx;
 use vibest_api::types::{ProjectAddInput, ProjectCloneInput};
-use vibest_api::{CloneStep, DirectoryPage, Error, Older, ProjectSuggestion, Target};
+use vibest_api::{CloneStep, DirectoryPage, Error, ProjectSuggestion, Target};
 use vibest_client::store::STORE;
 use vibest_client::work::{Job, Patience, StreamJob};
 use vibest_kernel::App;
@@ -148,10 +148,7 @@ pub fn tick(app: &mut App, _now: f64, tx: &mut Tx) -> bool {
         for (host_id, result) in ready_homes {
             changed = true;
             let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
-            if let Err(ref error) = result
-                && let Some(older) = error.unknown_to()
-            {
-                mark_browse_unsupported(app, &host_id, older, &hp);
+            if take_browse_unsupported(app, &host_id, &result, &hp) {
                 continue;
             }
             let (fetch, mark_scroll) = {
@@ -241,10 +238,7 @@ pub fn tick(app: &mut App, _now: f64, tx: &mut Tx) -> bool {
         for (host_id, dir, result) in ready_dirs {
             changed = true;
             let hp = host_projects(app, &host_id, app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref()));
-            if let Err(ref error) = result
-                && let Some(older) = error.unknown_to()
-            {
-                mark_browse_unsupported(app, &host_id, older, &hp);
+            if take_browse_unsupported(app, &host_id, &result, &hp) {
                 continue;
             }
             let (fetch, mark_scroll, note_scroll) = {
@@ -342,14 +336,23 @@ pub fn tick(app: &mut App, _now: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-fn mark_browse_unsupported(app: &mut App, host_id: &str, older: Older, hp: &HostProjects) {
+fn take_browse_unsupported(
+    app: &mut App,
+    host_id: &str,
+    result: &Result<DirectoryPage, Error>,
+    hp: &HostProjects,
+) -> bool {
+    let Err(error) = result else { return false };
+    let Some(older) = error.unknown_to() else {
+        return false;
+    };
     let is_local = app[&STORE].snapshot().state.local_environment_id.as_deref() == Some(host_id);
     let local_home = is_local
         .then(|| app[&STORE].cores().home())
         .flatten()
         .and_then(|p| p.to_str().map(String::from));
     let Some(chooser) = app[&CHOOSER].as_mut() else {
-        return;
+        return true;
     };
     if chooser.state.host_id == host_id {
         chooser.home_error = None;
@@ -361,12 +364,10 @@ fn mark_browse_unsupported(app: &mut App, host_id: &str, older: Older, hp: &Host
         let text = chooser.field.text.clone();
         chooser.state.on_text_changed(&text, &hp.dirs, &hp.parents);
     }
+    true
 }
 
 fn classify_dir_error(error: Error) -> DirState {
-    if error.unknown_to().is_some() {
-        return DirState::Failed(error.message());
-    }
     match &error {
         Error::Api { tag, .. } if tag == "DirectoryUnreadable" => DirState::Unreadable,
         Error::Api { tag, .. } if tag == "DirectoryNotFound" => DirState::NotFound,
