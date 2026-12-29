@@ -18,23 +18,24 @@ import {
   type Comment,
   diffVersions,
   type FileDiff,
-  lineLabel,
   newFileVersion,
   reviewed,
   reviewKey,
   type Seen,
+  unsentComments,
 } from "@vibest/state/comments"
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
 import { branchTask } from "@vibest/state/start"
-import type { VibestSession } from "@vibest/state/vibest-model"
+import { sessionKey, type VibestSession } from "@vibest/state/vibest-model"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
+import { checking, exec, type FolderWatch, notify, panes, readTextFile, watchFolder } from "herdr"
 
 import { applyChangesSignal, type ChangesTarget, resolveChangesPlace } from "../../shared/changes-target.ts"
+import { type CommentsUi, diffLinesUi } from "../../shared/comments-ui.ts"
 import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
 import { commitRange, git, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
@@ -42,13 +43,13 @@ import { LATE_MS } from "../../shared/page-turn.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, takeChangesTarget, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
+import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { Commenting, seenIn } from "./commenting.ts"
-import type { CommentsUi } from "./comments-view.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
 import {
@@ -171,7 +172,7 @@ export default class Changes extends View {
   close(): void {
     this.unwatch()
     this.message.release()
-    this.commenting.words.release()
+    this.commenting.release()
     this.rowList.close()
     setPanelFocus(CHILD, false)
   }
@@ -612,62 +613,55 @@ export default class Changes extends View {
     return place && workerAt(this.feed.state, this.errandPlace(place))
   }
 
-  commentsUi(): CommentsUi {
-    const worker = this.worker()
-    const { commenting } = this
-    const { comments, writing } = commenting.review
+  openCommentFile(comment: Comment, cx: Context): void {
+    if (comment.anchor.kind !== "line" || comment.anchor.group === null) return
 
-    const label = (comment: Comment): string => `${comment.file.path}, ${lineLabel(commenting.place(comment).line)}`
+    const row = keptFile(this.groups, { kind: comment.anchor.group, file: { path: comment.anchor.path } })
 
-    return {
-      comments: comments.map((comment) => ({ comment, label: label(comment) })),
-      writing: writing && label(writing.comment),
-      copied: commenting.copied,
-      words: commenting.words,
-      unfolded: commenting.unfolded,
-      agent: worker && (worker.session.title || worker.session.sessionId),
-      sending: commenting.sending,
-      unfold: (cx) => {
-        commenting.unfolded = !commenting.unfolded
-        cx.notify()
-      },
-      edit: (comment, cx) => {
-        const row = keptFile(this.groups, { kind: comment.file.group, file: comment.file })
-
-        if (row?.file.path === comment.file.path) this.pickFile(row, cx)
-        commenting.write(comment)
-        cx.notify()
-      },
-      copy: (cx) => {
-        if (writing === null) return
-
-        cx.write_to_clipboard(writing.comment.marked.slice(1))
-        commenting.copied = true
-        cx.notify()
-      },
-      keep: (cx) => {
-        commenting.keep()
-        cx.notify()
-      },
-      cancel: (cx) => {
-        commenting.cancel()
-        cx.notify()
-      },
-      send: (cx) => this.sendComments(cx),
-    }
+    if (row?.file.path === comment.anchor.path) this.pickFile(row, cx)
   }
 
-  sendComments(cx: Context): void {
+  commentsUi(): CommentsUi {
+    const state = this.feed.state
+    const { chosen, groups, sessions } = panelProject(state)
+    const worker = this.worker()
+    const focus = focusedVibestSession(groups, sessions, panes())
+    const openSession = focus !== null && chosen !== null && focus.group.key === chosen.group.key ? focus.session : null
+    const openSessionKey = focus === null ? null : sessionKey(focus.session.session)
+
+    return this.commenting.ui({
+      state,
+      sessions: chosen?.group.sessions ?? [],
+      fallbackAgent: worker ?? openSession,
+      openSessionKey,
+      placeOf: (comment) => this.commenting.place(comment).place,
+      onOpen: (comment, cx) => {
+        this.openCommentFile(comment, cx)
+        cx.notify()
+      },
+      onEdit: (id, cx) => {
+        const found = this.commenting.review.comments.find((each) => each.id === id)
+
+        if (found) this.openCommentFile(found, cx)
+        this.commenting.edit(id)
+        cx.notify()
+      },
+      onSend: (agent, cx) => this.sendComments(agent, cx),
+    })
+  }
+
+  sendComments(agent: VibestSession, cx: Context): void {
     const { commenting, shown } = this
     const key = this.reviewKey()
-    const worker = this.worker()
     const { chosen } = panelProject(this.feed.state)
 
-    if (shown === null || key === null || worker === null || chosen === null || commenting.sending) return
+    if (shown === null || key === null || chosen === null || commenting.sending || commenting.review.writing !== null) {
+      return
+    }
 
-    const comments = commenting.keep()
+    const went = unsentComments(commenting.review)
 
-    if (comments.length === 0) return
+    if (went.length === 0) return
 
     const { name } = reviewed(this.lists, shown.key)
 
@@ -676,12 +670,12 @@ export default class Changes extends View {
       const refused = await sendRefusal(
         name,
         shown.path,
-        comments,
+        went,
         (path) => this.fileDiffs(shown, path),
         async (message) => {
-          await sendMessage(worker.session, message)
-          commenting.went(key, comments)
-          showSession(worker, chosen.group)
+          await sendMessage(agent.session, message)
+          commenting.sent(key, went)
+          showSession(agent, chosen.group)
         },
       )
 
@@ -758,7 +752,14 @@ export default class Changes extends View {
     const known = this.history && this.history.project === place?.project ? [...owners, ...this.history.owners] : owners
     const options = this.lists.flatMap((list) => repositoryOptions(list, known))
 
-    return changesView(themeColors(), {
+    const t = themeColors()
+    const comments = this.commentsUi()
+
+    const lines = diffLinesUi(t, this.commenting.marks(), (index, cx) => {
+      if (this.commenting.press(index)) cx.notify()
+    })
+
+    return changesView(t, {
       list: listRoom(this.fold.width),
       resize: (width, cx) => {
         this.fold.resize(width)
@@ -775,14 +776,8 @@ export default class Changes extends View {
       late: this.late,
       isSeen: (row) => this.commenting.isSeen(selection(row)),
       toggleSeen: (cx) => this.toggleSeen(cx),
-      lines: {
-        ...this.commenting.marks(),
-        press: (index, cx) => {
-          this.commenting.press(index)
-          cx.notify()
-        },
-      },
-      comments: this.commentsUi(),
+      lines,
+      comments,
       folded: this.folded,
       listShown: this.fold.shown(readPanel().changesListHidden !== true),
       toCommit: filesToCommit(this.groups),

@@ -112,7 +112,11 @@ export class GitHub {
 
     const detail = pullDetail(shown)
 
-    return { detail, worktrees, ...(now === null ? { next: null, follow: null } : pullSteps(now, detail)) }
+    return {
+      detail,
+      worktrees,
+      ...(now === null ? { next: null, follow: null, isCrossRepository: false } : pullSteps(now, detail)),
+    }
   }
 
   async branchPull(place: GitHubPlace, repository: string, branch: string): Promise<BranchPull | null> {
