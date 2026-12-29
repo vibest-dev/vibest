@@ -5,7 +5,17 @@ import { chevron } from "./card.ts"
 import { button } from "./controls.ts"
 import { BODY, META, META_LINE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, RADIUS, ROW_HEIGHT } from "./tokens.ts"
+import {
+  CARD_RADIUS,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
+  MENU_PAD,
+  MENU_ROW_H,
+  RADIUS,
+  ROW_HEIGHT,
+} from "./tokens.ts"
 
 type Box = ReturnType<typeof div>
 
@@ -28,12 +38,12 @@ export const menuRow = (
     .h(MENU_ROW_H)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
-    .rounded(RADIUS)
+    .rounded(MENU_ITEM_RADIUS)
     .items_center()
     .flex_none()
     .text_color(enabled ? t.foreground : t.dim)
-    .when(active, (el) => el.bg(t.border))
-    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.border)))
+    .when(active, (el) => el.bg(t.hover))
+    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
 
 export const menuLabel = (text: string): Element => div().flex_1().min_w(0).truncate().child(text)
 
@@ -96,7 +106,7 @@ export const menuPopover = (
             .w(width)
             .max_h(POPOVER_MAX_H)
             .overflow_y_scroll()
-            .rounded(RADIUS)
+            .rounded(CARD_RADIUS)
             .border(1)
             .border_color(t.border)
             .shadow_md(),

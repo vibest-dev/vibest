@@ -288,7 +288,7 @@ The one place for the look of Vibest. Every value stands once, above; those of t
 and a test compares them. The desktop client reads them; the Herdr layout, the web page and the phone app are to follow.
 
 - To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
-  desktop client (`tokens.rs`, `palette.rs`) and Vibest's two theme files. Never change those by hand: a test compares them.
+  desktop client (`tokens.rs`, `palette.rs`) and Vibest's two theme files, for the client and for the Herdr layout. Never change those by hand: a test compares them.
 - The remark after a value says where it stands with [coss ui](https://coss.com/ui): `follows` has coss ui's value, `differs`
   has its own for the reason given, `ours` has no counterpart. The counterpart has the same name, or the one the remark names.
   Follow, unless there is a reason.
