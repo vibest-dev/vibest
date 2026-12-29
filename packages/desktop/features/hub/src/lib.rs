@@ -146,8 +146,8 @@ fn list_and_detail(
     edge: &'static str,
     width: ListWidth,
     kept: impl Fn(&mut App) -> &mut ListWidth + 'static,
-    k: &Kit,
 ) -> El {
+    let k = cx.kit();
     let column = |part: &str, contents: El| {
         let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
         let contents = contents.grow(1.0).shrink().min_h(0.0);

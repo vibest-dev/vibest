@@ -163,7 +163,6 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
                 "automation-list-edge",
                 app[&AUTOMATION].list_width,
                 |app| &mut app[&AUTOMATION].list_width,
-                k,
             )
         }
     };
