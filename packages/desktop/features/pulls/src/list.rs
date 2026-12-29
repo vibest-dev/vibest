@@ -70,10 +70,7 @@ fn open(app: &mut App, id: PageId, pull: &PullRow, tx: &mut Tx) {
     let file = PanelFile {
         path: pull.url.clone(),
         on: page.project().and_then(|(_, github)| github.on.clone()),
-        pull: Some(FilePull {
-            number: pull.number,
-            state: pull.state,
-        }),
+        pull: Some(FilePull::new(pull.number, pull.state)),
         ..PanelFile::default()
     };
     let url = pull.url.clone();

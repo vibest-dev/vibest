@@ -541,6 +541,11 @@ impl PanelState {
         self.open_item(item, true);
     }
 
+    /// Whether `item` is already open in any pane as a kept tab (not the transient preview).
+    pub fn is_kept_tab(&self, item: &PanelItem) -> bool {
+        self.layout.place_of(item).is_some() && !self.previews(item)
+    }
+
     /// Whether `item` is currently visible in the panel, either as an active tab in a pane or opened inside its list
     /// tab (Issues, PRs, Library).
     pub fn shows_item(&self, item: &PanelItem) -> bool {

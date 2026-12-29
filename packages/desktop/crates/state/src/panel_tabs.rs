@@ -113,9 +113,25 @@ pub struct FileProject {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FilePull {
     pub number: u64,
     pub state: PullState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+}
+
+impl FilePull {
+    pub fn new(number: u64, state: PullState) -> Self {
+        Self {
+            number,
+            state,
+            environment_id: None,
+            project_id: None,
+        }
+    }
 }
 
 /// An issue, and the project on the machine that has it.

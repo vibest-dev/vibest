@@ -96,3 +96,25 @@ fn list_tab_evidence_reports_visible_and_closes_back_to_overview() {
     assert_eq!(panel.lists.open(PanelTab::Library), None);
     assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);
 }
+
+#[test]
+fn is_kept_tab_distinguishes_kept_split_tabs_from_transient_previews() {
+    let mut panel = PanelState::default();
+    let doc = file("/a/prices.md");
+    let kept = file("/a/after.svg");
+
+    assert!(!panel.is_kept_tab(&doc));
+    panel.open_item(doc.clone(), false);
+    assert!(!panel.is_kept_tab(&doc));
+
+    panel.open_item(kept.clone(), true);
+    panel.layout.move_tab(&kept, FIRST, TabDrop::Edge(Side::Right));
+    let kept_pane = panel.layout.place_of(&kept).unwrap().to_owned();
+    assert!(panel.is_kept_tab(&kept));
+
+    // Selecting an already-kept split tab via open_item_right focuses it without replacing other panes.
+    panel.layout.tree.focus(FIRST);
+    panel.open_item_right(kept.clone(), None);
+    assert_eq!(panel.layout.place_of(&kept), Some(kept_pane.as_str()));
+    assert_eq!(panel.layout.tree.focused(), kept_pane);
+}

@@ -96,7 +96,10 @@ impl Target {
 
     pub(crate) fn project_env(self, app: &App) -> Option<(ProjectKey, String)> {
         match self {
-            Self::Page(_) => None,
+            Self::Page(id) => {
+                let env_id = app[&PULLS][id].page.pull_environment_id()?;
+                Some((app[&PULLS].project(id).clone(), env_id.to_owned()))
+            }
             Self::Slot(slot) => {
                 let entry = &app[&standalone::SLOTS][slot];
                 entry.project.clone().zip(entry.environment_id.clone())
@@ -105,13 +108,8 @@ impl Target {
     }
 
     pub(crate) fn notice_tone(self, app: &App, notice: &str, p: &Palette) -> Color {
-        match self {
-            Self::Page(_) => notice_tone(app, notice, p),
-            Self::Slot(slot) => {
-                let on = app[&standalone::SLOTS][slot].pulls.page.on();
-                unread_tone(is_no_failure(notice, on) || app[&STORE].is_away(on), p)
-            }
-        }
+        let on = self.pulls(app).page.on();
+        unread_tone(is_no_failure(notice, on) || app[&STORE].is_away(on), p)
     }
 }
 
@@ -199,6 +197,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let is_tab = *item == PanelItem::Tab(PanelTab::Prs);
     let room = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let shown = match (page.project(), page.pull()) {
+        (None, Some(pull)) if page.has_pull_target() => room()
+            .key("prs-kept")
+            .px(EDGE)
+            .pb(EDGE)
+            .child(page::view(app, cx, id, pull, None, &k, &p)),
         (None, _) => room().key("prs-empty").padding(EDGE).child(note(
             &no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()),
             p.muted_foreground,
@@ -260,13 +263,6 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     };
     // Another page of the panel is there at once.
     at_once(page)
-}
-
-/// The colour of why GitHub gave no answer.
-fn notice_tone(app: &App, notice: &str, p: &Palette) -> Color {
-    let place = app[&STORE].project_place();
-    let on = place.as_ref().and_then(|place| place.place.on.as_deref());
-    unread_tone(is_no_failure(notice, on) || app[&STORE].is_away(on), p)
 }
 
 /// Says what there is instead of pull requests.

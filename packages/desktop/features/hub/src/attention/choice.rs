@@ -54,6 +54,8 @@ impl Place {
 pub(super) struct Choice {
     /// What stands in the question pane.
     pub key: Option<AskKey>,
+    /// The specific question or active agent request that owns opened evidence.
+    pub evidence_key: Option<EvidenceKey>,
     /// Whether the question pane is open.
     pub is_open: bool,
     /// Where `key` stood in the list, so the next waiting item takes the same place when it closes.
@@ -146,6 +148,28 @@ impl Known {
 
 pub(super) fn key_of(ask: &OpenAsk) -> AskKey {
     ask_key(ask.ask.environment_id, ask.ask.info)
+}
+
+/// Identifies the specific attention item or active agent request that owns opened evidence.
+pub(super) type EvidenceKey = (String, String, Option<String>);
+
+pub(super) fn item_evidence_key(ask: &AskKey) -> EvidenceKey {
+    (ask.0.clone(), ask.1.clone(), None)
+}
+
+/// An agent's evidence is keyed by its session and currently active request id so answering one request clears its
+/// opened evidence before the agent's next request takes its place.
+pub(super) fn evidence_key(store: &Store, waiting: &Waiting) -> EvidenceKey {
+    match waiting {
+        Waiting::Item(ask) => {
+            let (env, id) = key_of(ask);
+            (env, id, None)
+        }
+        Waiting::Agent { session, .. } => {
+            let request_id = store.still_asked(&session.key()).first().map(|ask| ask.id().to_owned());
+            (session.environment_id().into(), session.id().into(), request_id)
+        }
+    }
 }
 
 /// An agent goes by its session, whose id is never that of an item.

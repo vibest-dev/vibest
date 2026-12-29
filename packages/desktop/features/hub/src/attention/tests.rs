@@ -335,6 +335,7 @@ async fn overview_count_falls_back_to_section_after_open_item_was_answered_on_th
 async fn switching_or_putting_away_project_question_queues_closing_its_panel_evidence() {
     let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
     let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let [ev_key, ev_other] = [&key, &other].map(item_evidence_key);
     let vibestd = focus();
     let (mut store, _woken) = asking(&vibestd, &json!([ask(first), ask(newer)])).await;
     let project = ProjectKey::repository("h/focus");
@@ -343,15 +344,229 @@ async fn switching_or_putting_away_project_question_queues_closing_its_panel_evi
     store.show_tab(PanelTab::Overview);
 
     let mut shown = Attention::default();
-    shown.select(overview.clone(), key.clone());
+    shown.select(overview.clone(), key);
+    shown.follow(&store);
     assert!(shown.close_in_panel.is_empty());
 
     // Switching from A to B queues closing what A opened in the panel.
-    shown.select(overview.clone(), other.clone());
-    assert_eq!(shown.close_in_panel, vec![(project.clone(), key)]);
+    shown.select(overview.clone(), other);
+    assert_eq!(shown.close_in_panel, vec![(project.clone(), ev_key)]);
     shown.close_in_panel.clear();
+    shown.follow(&store);
 
     // Putting away B queues closing what B opened in the panel.
     shown.put_away(overview);
-    assert_eq!(shown.close_in_panel, vec![(project, other)]);
+    assert_eq!(shown.close_in_panel, vec![(project, ev_other)]);
+}
+
+#[tokio::test]
+async fn answering_first_request_of_an_agent_clears_its_evidence_before_second_request() {
+    const AGENT: &str = "ses_000000000020FixtureFixture";
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../state/fixtures/focus.json");
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let permission = |id: &str| {
+        json!({
+            "id": id,
+            "action": "command",
+            "title": format!("Run {id}"),
+            "detail": format!("cat artifacts/{id}.md"),
+            "facts": [],
+            "always": null,
+        })
+    };
+    let fixture = &fixture;
+    let make_store = |perms: Value| async move {
+        let vibestd = FakeVibestd::from_state_fixture(fixture);
+        vibestd
+            .data()
+            .answers
+            .insert(format!("GET /api/attention {HERE}"), page(&json!([])));
+        vibestd.data().answers.insert(
+            format!("GET /api/experimental/session/{AGENT}/permission"),
+            json!({ "data": perms, "cursor": {} }),
+        );
+        vibestd.data().answers.insert(
+            format!("GET /api/experimental/session/{AGENT}/form"),
+            json!({ "data": [], "cursor": {} }),
+        );
+        vibestd.data().otherwise = Some(json!({ "data": [], "cursor": {} }));
+        let woken = Arc::new(Notify::new());
+        let wake = woken.clone();
+        let work = Work::new(Handle::current(), Arc::new(move || wake.notify_one()));
+        let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+        tokio::spawn(live.run());
+        let mut store = Store::new(
+            snapshots,
+            vibestd.client(),
+            Cores::new(|_| None),
+            Exec::played(&json!([])),
+            work,
+        );
+        let pane = vibest_state::identity::RowId::session(HERE, AGENT);
+        until(&woken, || {
+            if store.has_news() {
+                store.poll();
+            }
+            if store.has_unread_asked() {
+                store.read_asked();
+            }
+            !store.still_asked(&pane).is_empty()
+        })
+        .await;
+        (vibestd, store)
+    };
+
+    let (_before_srv, mut before) = make_store(json!([permission("req_1"), permission("req_2")])).await;
+    let (_after_srv, mut after) = make_store(json!([permission("req_2")])).await;
+    let project = ProjectKey::repository("h/focus");
+    let overview = Place::Overview(project.clone());
+    let agent_key = (HERE.to_owned(), AGENT.to_owned());
+    let ev1 = (HERE.to_owned(), AGENT.to_owned(), Some("req_1".to_owned()));
+    let ev2 = (HERE.to_owned(), AGENT.to_owned(), Some("req_2".to_owned()));
+
+    // In Overview, opening a report for req_1 closes it when req_1 is answered and req_2 takes its place.
+    before.open(Page::Project(project.clone()));
+    after.open(Page::Project(project.clone()));
+    let mut shown = Attention::default();
+    shown.select(overview.clone(), agent_key.clone());
+    shown.follow(&before);
+    assert_eq!(shown.current_evidence(), Some(&ev1));
+    let report = vibest_state::panel_state::PanelItem::File(vibest_state::panel_tabs::PanelFile {
+        path: "/home/project/artifacts/req_1.md".into(),
+        ..Default::default()
+    });
+    evidence::open_panel_item_for(
+        &mut shown,
+        &mut before,
+        &ev1,
+        evidence::OpenedChip::Evidence(vibest_state::evidence::EvidenceKind::Document {
+            path: "artifacts/req_1.md".into(),
+            artifact: true,
+        }),
+        report.clone(),
+        false,
+    );
+    assert!(before.panel().shows_item(&report));
+
+    shown.follow(&after);
+    assert_eq!(shown.current_evidence(), Some(&ev2));
+    assert_eq!(shown.close_in_panel, vec![(project.clone(), ev1.clone())]);
+    for (proj, owner) in std::mem::take(&mut shown.close_in_panel) {
+        evidence::close_panel_opened_in(&mut shown, &mut before, &proj, &owner);
+    }
+    assert!(!before.panel().shows_item(&report));
+
+    // On the page Attention, req_1's opened report clears when req_2 becomes the active request.
+    before.open(Page::Attention);
+    after.open(Page::Attention);
+    shown.select(Place::Page, agent_key);
+    shown.follow(&before);
+    assert_eq!(shown.current_evidence(), Some(&ev1));
+    shown.hub_evidence.insert(
+        ev1.clone(),
+        HubEvidence {
+            front: Some(HubTarget::Evidence {
+                evidence: Evidence {
+                    id: "doc-req_1.md".into(),
+                    label: "req_1.md".into(),
+                    detail: "artifacts/req_1.md".into(),
+                    kind: vibest_state::evidence::EvidenceKind::Document {
+                        path: "artifacts/req_1.md".into(),
+                        artifact: true,
+                    },
+                },
+                environment_id: HERE.to_owned(),
+                project_id: "prj_00000000000cFixtureFixture".into(),
+            }),
+            right: None,
+        },
+    );
+
+    shown.follow(&after);
+    assert_eq!(shown.current_evidence(), Some(&ev2));
+    assert!(!shown.hub_evidence.contains_key(&ev1));
+}
+
+#[tokio::test]
+async fn open_to_right_on_already_kept_split_tab_never_closes_or_replaces_it() {
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let [ev_key, ev_other] = [&key, &other].map(item_evidence_key);
+    let vibestd = focus();
+    let (mut store, _woken) = asking(&vibestd, &json!([ask(first), ask(newer)])).await;
+    let project = ProjectKey::repository("h/focus");
+    let overview = Place::Overview(project.clone());
+    store.open(Page::Project(project.clone()));
+    store.show_tab(PanelTab::Overview);
+
+    let kept_item = vibest_state::panel_state::PanelItem::File(vibest_state::panel_tabs::PanelFile {
+        path: "/home/project/artifacts/after.svg".into(),
+        ..Default::default()
+    });
+    let kept_chip = evidence::OpenedChip::Evidence(vibest_state::evidence::EvidenceKind::Picture {
+        path: "artifacts/after.svg".into(),
+        artifact: true,
+    });
+    let own_item = vibest_state::panel_state::PanelItem::File(vibest_state::panel_tabs::PanelFile {
+        path: "/home/project/artifacts/prices.md".into(),
+        ..Default::default()
+    });
+    let own_chip = evidence::OpenedChip::Evidence(vibest_state::evidence::EvidenceKind::Document {
+        path: "artifacts/prices.md".into(),
+        artifact: true,
+    });
+
+    // User already has after.svg open in a kept split tab before opening the question.
+    store.open_item_right(kept_item.clone(), None);
+    assert!(store.panel().is_kept_tab(&kept_item));
+    assert!(store.panel().shows_item(&kept_item));
+
+    let mut shown = Attention::default();
+    shown.select(overview.clone(), key);
+    shown.follow(&store);
+
+    // "Open to the right" on the already-kept tab selects it without taking ownership.
+    evidence::open_panel_item_for(
+        &mut shown,
+        &mut store,
+        &ev_key,
+        kept_chip.clone(),
+        kept_item.clone(),
+        true,
+    );
+    assert!(
+        shown.panel_opened[&ev_key]
+            .right
+            .as_ref()
+            .is_some_and(|opened| !opened.owned)
+    );
+    assert!(store.panel().shows_item(&kept_item));
+
+    // Opening another report to the right creates its own split instead of replacing the user's kept tab.
+    evidence::open_panel_item_for(&mut shown, &mut store, &ev_key, own_chip, own_item.clone(), true);
+    assert!(
+        shown.panel_opened[&ev_key]
+            .right
+            .as_ref()
+            .is_some_and(|opened| opened.owned)
+    );
+    assert!(store.panel().shows_item(&own_item));
+    assert!(store.panel().shows_item(&kept_item));
+
+    // Switching to the next question closes only what the question itself opened; the kept split tab stays.
+    shown.select(overview.clone(), other);
+    for (proj, owner) in std::mem::take(&mut shown.close_in_panel) {
+        evidence::close_panel_opened_in(&mut shown, &mut store, &proj, &owner);
+    }
+    assert!(!store.panel().shows_item(&own_item));
+    assert!(store.panel().shows_item(&kept_item));
+
+    // Putting away while pointing at the already-kept tab also leaves the kept split tab intact.
+    shown.follow(&store);
+    evidence::open_panel_item_for(&mut shown, &mut store, &ev_other, kept_chip, kept_item.clone(), true);
+    shown.put_away(overview);
+    for (proj, owner) in std::mem::take(&mut shown.close_in_panel) {
+        evidence::close_panel_opened_in(&mut shown, &mut store, &proj, &owner);
+    }
+    assert!(store.panel().shows_item(&kept_item));
 }

@@ -119,10 +119,9 @@ pub(super) fn issue_link(
     let number = format!("I-{}", issue.number);
     let title = format!("{number} {}", issue.title);
     let id = ask.ask.info.attention_id.as_str();
-    let link = row()
+    let mut link = row()
         .key(format!("attention-issue-{id}"))
         .label(number.as_str())
-        .help(title)
         .px(SPACING_1)
         .radius(RADIUS_SM)
         .center_y()
@@ -135,10 +134,12 @@ pub(super) fn issue_link(
         )
         .focusable(true)
         .on_press(on_press);
-    match is_active {
-        true => link.fill(p.selected),
-        false => hover::trigger(link, format!("issue-look-{id}"), 0.4, 0.3),
+    if is_active {
+        link = link.help(title).fill(p.selected);
+    } else {
+        link = hover::trigger(link, format!("issue-look-{id}"), 0.4, 0.3);
     }
+    link
 }
 
 /// The session that asks, when, on which machine, optionally its issue number and (on the page Attention) its project.

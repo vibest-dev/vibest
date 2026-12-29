@@ -20,7 +20,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 use super::ATTENTION;
-use super::choice::{Place, waiting_key};
+use super::choice::{Place, evidence_key};
 use super::evidence::{ResolvedFile, exact_member, resolve_evidence_file};
 
 const NO_GITHUB: &str =
@@ -61,11 +61,11 @@ pub(super) fn sync_hub_viewers(app: &mut App) -> bool {
         let store = &app[&STORE];
         let (_, shown) = app[&ATTENTION].listed(&Place::Page, store, false);
         shown.map(|waiting| {
-            let key = waiting_key(&waiting);
+            let owner = evidence_key(store, &waiting);
             let group = waiting.group().clone();
             let (front, right) = app[&ATTENTION]
                 .hub_evidence
-                .get(&key)
+                .get(&owner)
                 .map_or((None, None), |slot| (slot.front.clone(), slot.right.clone()));
             (group, [front, right])
         })
@@ -112,6 +112,8 @@ pub(super) fn sync_hub_viewers(app: &mut App) -> bool {
                                 tab: FilePull {
                                     number: *number,
                                     state: PullState::Open,
+                                    environment_id: Some(environment_id.clone()),
+                                    project_id: Some(project_id.clone()),
                                 },
                             },
                         )),

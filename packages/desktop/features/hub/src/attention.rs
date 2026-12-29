@@ -28,7 +28,9 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 use vibest_ui::{messages, reading};
 
-use self::choice::{Choice, Known, Place, chosen, find, key_of, waiting_key};
+use self::choice::{
+    Choice, EvidenceKey, Known, Place, chosen, evidence_key, find, item_evidence_key, key_of, waiting_key,
+};
 use self::evidence::{MenuOf, OpenedChip, PanelSlots, PendingPanelOpen, drain_panel_closes, ensure_evidence_loaded};
 use self::hub_slots::{HubEvidence, HubTarget, hub_slot_view, sync_hub_viewers};
 use self::item::answer_key;
@@ -86,17 +88,17 @@ pub(crate) struct Attention {
     /// Questions whose leading words are expanded past four lines ("Show more").
     expanded: HashSet<AskKey>,
     /// What stands above a question on the page Attention (in front, and optionally in the right split).
-    hub_evidence: HashMap<AskKey, HubEvidence>,
+    hub_evidence: HashMap<EvidenceKey, HubEvidence>,
     /// Bounded on-demand cache of folders, files and PRs for hover quick-looks and artifact path resolution.
     evidence: EvidenceCache,
     /// Decoded picture previews keyed by (machine, full path) for hover quick-looks.
     decoded: HashMap<(Option<String>, String), Arriving>,
     /// Exact panel items opened by each question in a project's panel, closed when switching away or answering.
-    panel_opened: HashMap<AskKey, PanelSlots>,
+    panel_opened: HashMap<EvidenceKey, PanelSlots>,
     /// Artifact open waiting on `project_current` for a project's panel.
     pending_panel_open: Option<PendingPanelOpen>,
     /// Panel previews queued for closing after leaving or answering a project's question.
-    close_in_panel: Vec<(ProjectKey, AskKey)>,
+    close_in_panel: Vec<(ProjectKey, EvidenceKey)>,
     /// Last hovered evidence anchor so re-hovering a chip reads fresh.
     last_hover: Option<String>,
     /// Context menu state (right-click "Open to the right").
@@ -122,7 +124,7 @@ impl Attention {
         self.pulls_fn.map_or(&[], |f| f(app))
     }
 
-    fn note_left(&mut self, place: &Place, prev: AskKey) {
+    fn note_left(&mut self, place: &Place, prev: EvidenceKey) {
         match place {
             Place::Page => {
                 self.hub_evidence.remove(&prev);
@@ -136,11 +138,17 @@ impl Attention {
     fn select(&mut self, place: Place, ask: AskKey) {
         let prev = self.choices.get(&place).and_then(|c| c.key.clone());
         let is_another = prev.as_ref() != Some(&ask);
-        if let Some(prev) = prev.filter(|_| is_another) {
-            self.note_left(&place, prev);
+        let prev_ev = is_another
+            .then(|| self.choices.get(&place).and_then(|c| c.evidence_key.clone()))
+            .flatten();
+        if let Some(prev_ev) = prev_ev {
+            self.note_left(&place, prev_ev);
         }
         let choice = self.choices.entry(place).or_default();
         choice.key = Some(ask);
+        if is_another {
+            choice.evidence_key = None;
+        }
         choice.is_open = true;
         choice.dismissed = false;
         if is_another {
@@ -167,13 +175,14 @@ impl Attention {
     /// Puts the open question pane away without answering it.
     fn put_away(&mut self, place: Place) {
         let is_page = place == Place::Page;
-        let prev = self.choices.get(&place).and_then(|c| c.key.clone());
+        let prev_ev = self.choices.get(&place).and_then(|c| c.evidence_key.clone());
         if let Some(choice) = self.choices.get_mut(&place) {
             choice.key = None;
+            choice.evidence_key = None;
             choice.is_open = false;
             choice.dismissed = is_page;
         }
-        if let Some(prev) = prev {
+        if let Some(prev) = prev_ev {
             self.note_left(&place, prev);
         }
         self.leave();
@@ -211,9 +220,15 @@ impl Attention {
             .and_then(|arriving| arriving.image.as_ref())
     }
 
-    fn toggle_hub_issue(&mut self, ask: AskKey, at: IssueRef) {
+    fn toggle_hub_issue(&mut self, owner: EvidenceKey, at: IssueRef) {
+        if let Some(choice) = self.choices.get_mut(&Place::Page)
+            && choice.evidence_key.is_none()
+            && choice.key.as_ref().is_some_and(|k| k.0 == owner.0 && k.1 == owner.1)
+        {
+            choice.evidence_key = Some(owner.clone());
+        }
         let target = HubTarget::Issue(at);
-        let slot = self.hub_evidence.entry(ask).or_default();
+        let slot = self.hub_evidence.entry(owner).or_default();
         if slot.right.as_ref() == Some(&target) {
             slot.right = None;
         } else if slot.front.as_ref() == Some(&target) {
@@ -224,7 +239,7 @@ impl Attention {
     }
 
     fn close_hub_front(&mut self) {
-        if let Some(key) = self.choices.get(&Place::Page).and_then(|c| c.key.clone())
+        if let Some(key) = self.choices.get(&Place::Page).and_then(|c| c.evidence_key.clone())
             && let Some(slot) = self.hub_evidence.get_mut(&key)
         {
             slot.front = None;
@@ -232,27 +247,27 @@ impl Attention {
     }
 
     fn close_hub_right(&mut self) {
-        if let Some(key) = self.choices.get(&Place::Page).and_then(|c| c.key.clone())
+        if let Some(key) = self.choices.get(&Place::Page).and_then(|c| c.evidence_key.clone())
             && let Some(slot) = self.hub_evidence.get_mut(&key)
         {
             slot.right = None;
         }
     }
 
-    fn is_issue_open(&self, app: &App, is_page: bool, ask: &AskKey, at: &IssueRef) -> bool {
+    fn is_issue_open(&self, app: &App, is_page: bool, owner: &EvidenceKey, at: &IssueRef) -> bool {
         if is_page {
-            return self.hub_evidence.get(ask).is_some_and(|slot| {
+            return self.hub_evidence.get(owner).is_some_and(|slot| {
                 let target = HubTarget::Issue(at.clone());
                 slot.front.as_ref() == Some(&target) || slot.right.as_ref() == Some(&target)
             });
         }
         let chip = OpenedChip::Issue(at.clone());
-        self.is_panel_chip_visible(app, ask, &chip)
+        self.is_panel_chip_visible(app, owner, &chip)
     }
 
-    fn is_evidence_open(&self, app: &App, is_page: bool, ask: &AskKey, ev: &Evidence) -> bool {
+    fn is_evidence_open(&self, app: &App, is_page: bool, owner: &EvidenceKey, ev: &Evidence) -> bool {
         if is_page {
-            return self.hub_evidence.get(ask).is_some_and(|slot| {
+            return self.hub_evidence.get(owner).is_some_and(|slot| {
                 let matches_target = |t: &Option<HubTarget>| {
                     matches!(t, Some(HubTarget::Evidence { evidence, .. }) if evidence.kind == ev.kind)
                 };
@@ -260,11 +275,11 @@ impl Attention {
             });
         }
         let chip = OpenedChip::Evidence(ev.kind.clone());
-        self.is_panel_chip_visible(app, ask, &chip)
+        self.is_panel_chip_visible(app, owner, &chip)
     }
 
-    fn is_panel_chip_visible(&self, app: &App, ask: &AskKey, chip: &OpenedChip) -> bool {
-        let Some(slot) = self.panel_opened.get(ask) else {
+    fn is_panel_chip_visible(&self, app: &App, owner: &EvidenceKey, chip: &OpenedChip) -> bool {
+        let Some(slot) = self.panel_opened.get(owner) else {
             return false;
         };
         let is_vis = |opened: &Option<evidence::PanelOpened>| {
@@ -307,6 +322,12 @@ impl Attention {
     fn current(&self) -> Option<&AskKey> {
         let choice = self.choices.get(self.at.as_ref()?)?;
         choice.is_open.then_some(choice.key.as_ref()?)
+    }
+
+    /// The specific item or active agent request currently shown in the place on screen.
+    fn current_evidence(&self) -> Option<&EvidenceKey> {
+        let choice = self.choices.get(self.at.as_ref()?)?;
+        choice.is_open.then_some(choice.evidence_key.as_ref()?)
     }
 
     /// What the list of a place has, and which of it is shown.
@@ -365,7 +386,7 @@ impl Attention {
         let Some(at) = self.at.clone() else { return };
         let listed = at.listed(store, waiting, &self.known);
         let choice = self.choices.entry(at.clone()).or_default();
-        let previous = choice.key.clone();
+        let previous_ev = choice.evidence_key.clone();
         let selected = choice.key.as_ref();
         let next = match &at {
             Place::Page if choice.dismissed && !choice.is_open => None,
@@ -396,18 +417,21 @@ impl Attention {
         };
         let Some(next) = next else {
             choice.key = None;
+            choice.evidence_key = None;
             choice.is_open = false;
             choice.index = 0;
-            if let Some(prev) = previous {
+            if let Some(prev) = previous_ev {
                 self.note_left(&at, prev);
             }
             return;
         };
         let key = waiting_key(&next);
+        let ev_key = evidence_key(store, &next);
         choice.index = listed.iter().position(|each| waiting_key(each) == key).unwrap_or(0);
         choice.key = Some(key.clone());
+        choice.evidence_key = Some(ev_key.clone());
         choice.is_open = true;
-        let left = previous.filter(|prev| prev != &key);
+        let left = previous_ev.filter(|prev| prev != &ev_key);
         if let Waiting::Item(ask) = &next
             && asks_form(ask.ask.info)
             && !is_away(store, ask)
@@ -461,8 +485,8 @@ fn toggle_overview_ask(app: &mut App, project: ProjectKey, ask: AskKey) {
     drain_panel_closes(app);
 }
 
-fn toggle_hub_issue_ask(app: &mut App, ask: AskKey, at: IssueRef) {
-    app[&ATTENTION].toggle_hub_issue(ask, at);
+fn toggle_hub_issue_ask(app: &mut App, owner: EvidenceKey, at: IssueRef) {
+    app[&ATTENTION].toggle_hub_issue(owner, at);
     sync_hub_viewers(app);
 }
 
@@ -573,10 +597,11 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         let Sent { ask, what, mut job } = app[&ATTENTION].sent.remove(at);
         match job.take() {
             Some(Ok(_)) => {
+                let ev_key = item_evidence_key(&ask);
                 app[&ATTENTION].forms.remove(&ask);
-                app[&ATTENTION].hub_evidence.remove(&ask);
+                app[&ATTENTION].hub_evidence.remove(&ev_key);
                 if let Some(project) = app[&STORE].group().map(|group| group.key.clone()) {
-                    evidence::close_panel_opened(app, &project, &ask);
+                    evidence::close_panel_opened(app, &project, &ev_key);
                 }
                 app[&STORE].answered(ask);
             }
@@ -629,6 +654,7 @@ pub fn attention_view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let store = &app[&STORE];
     let (listed, shown) = app[&ATTENTION].listed(&Place::Page, store, false);
     let selected = shown.as_ref().map(waiting_key);
+    let selected_ev = shown.as_ref().map(|waiting| evidence_key(store, waiting));
     let window = cx.window_size();
     let page_h = cx
         .layout_size(HUB_PAGE_KEY)
@@ -637,7 +663,9 @@ pub fn attention_view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .layout_size(HUB_PANES_KEY)
         .map_or((window.0 - 280.0).max(320.0), |[w, _]| w);
 
-    let active_hub = selected.as_ref().and_then(|key| app[&ATTENTION].hub_evidence.get(key));
+    let active_hub = selected_ev
+        .as_ref()
+        .and_then(|key| app[&ATTENTION].hub_evidence.get(key));
     let front = active_hub.and_then(|slot| slot.front.as_ref());
     let right = active_hub
         .filter(|_| upper_w >= pane::SPLIT_MIN)
@@ -737,7 +765,10 @@ pub fn attention_view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             }
             match event.key {
                 Key::Escape => {
-                    let key = app[&ATTENTION].choices.get(&Place::Page).and_then(|c| c.key.clone());
+                    let key = app[&ATTENTION]
+                        .choices
+                        .get(&Place::Page)
+                        .and_then(|c| c.evidence_key.clone());
                     if let Some(key) = key
                         && let Some(slot) = app[&ATTENTION].hub_evidence.get_mut(&key)
                     {

@@ -23,7 +23,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons, motion};
 
-use super::choice::{Place, waiting_key};
+use super::choice::{EvidenceKey, Place, evidence_key, item_evidence_key, waiting_key};
 use super::evidence::{MenuOf, exact_member, toggle_evidence, toggle_issue_in_project, waiting_project_id};
 use super::item::{answer_key, asked_by, issue_link, item_parts, target_session};
 use super::{
@@ -101,6 +101,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
     let (listed, shown) = app[&ATTENTION].listed(place, store, false);
     let shown = shown?;
     let key = waiting_key(&shown);
+    let ev_key = evidence_key(store, &shown);
     let id = key.1.clone();
     let is_page = *place == Place::Page;
     let expanded = app[&ATTENTION].expanded.contains(&key);
@@ -141,11 +142,10 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
     };
 
     let height_fraction = if expanded && has_controls { 2.0 / 3.0 } else { 0.5 };
-    let max_pane_h = (panel_h * height_fraction).max(200.0);
+    let max_pane_h = (panel_h * height_fraction).max(200.0).min(panel_h.max(0.0));
 
     let has_middle =
         (is_agent && words.is_some()) || (!is_agent && (words.is_some() || words_cut || !controls.is_empty()));
-    let child_count = 2 + usize::from(has_middle) + usize::from(!evidence.is_empty()) + usize::from(answer.is_some());
     let head_h = cx.layout_size(&head_key).map_or(BUTTON_ICON_XS_SIZE, |[_, h]| h);
     let facts_h = cx.layout_size(&facts_key).map_or(TEXT_XS.line_height, |[_, h]| h);
     let look_h = if !evidence.is_empty() {
@@ -159,22 +159,62 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
     } else {
         0.0
     };
-    let gaps_h = child_count.saturating_sub(1) as f32 * SPACING_2;
-    let chrome_h = 2.0 * SPACING_2 + gaps_h + head_h + facts_h + look_h + answer_h;
-    let remaining = (max_pane_h - chrome_h).max(0.0);
+    let has_words = words.is_some();
+    let more_h = if !is_agent && words_cut {
+        cx.layout_size(&more_key).map_or(BUTTON_SM_HEIGHT, |[_, h]| h) + SPACING_2
+    } else {
+        0.0
+    };
+    let words_min = if !is_agent && has_words {
+        TEXT_SM.line_height + SPACING_2
+    } else {
+        0.0
+    };
+    let controls_measured = (!is_agent && !controls.is_empty()).then(|| cx.layout_size(&controls_key).map(|[_, h]| h));
+    let pinned_with_look_gaps =
+        (2 + usize::from(has_middle) + usize::from(!evidence.is_empty()) + usize::from(answer.is_some()))
+            .saturating_sub(1) as f32
+            * SPACING_2;
+    let room_with_look =
+        (max_pane_h - (2.0 * SPACING_2 + pinned_with_look_gaps + head_h + facts_h + look_h + answer_h)).max(0.0);
+    let scroll_gaps = (2 + usize::from(answer.is_some())) as f32 * SPACING_2;
+    let room_without_look = (max_pane_h - (2.0 * SPACING_2 + scroll_gaps + head_h + facts_h + answer_h)).max(0.0);
+    let min_middle = 4.0 * TEXT_SM.line_height;
+    let controls_need_more =
+        |room: f32| controls_measured.is_some_and(|measured| measured.is_none_or(|h| h + more_h + words_min > room));
+    // Once room is short (low window, long title, or many evidence chips), scroll the chips with the words and
+    // controls so the middle never collapses and the reply bar stays in view.
+    let scroll_look = !evidence.is_empty()
+        && if has_middle {
+            room_with_look < min_middle || controls_need_more(room_with_look)
+        } else {
+            look_h > room_without_look
+        };
+    let remaining = if scroll_look { room_without_look } else { room_with_look };
 
     let head = header(place, &key, &title, tone, total, prev, next, resolvable, &k, &p)
         .key(head_key)
         .shrink_by(0.0);
     let facts = facts.key(facts_key).shrink_by(0.0);
+    let look = (!evidence.is_empty()).then(|| {
+        evidence_section(app, place, &ev_key, &shown, &evidence, pulls, can_split, &p)
+            .key(look_key)
+            .shrink_by(0.0)
+    });
+    let (scrolled_look, pinned_look) = if scroll_look { (look, None) } else { (None, look) };
 
     let middle = if is_agent {
-        words.map(|body| {
+        let content = match (words, scrolled_look) {
+            (Some(body), Some(look)) => Some(col().w_full().gap(SPACING_2).child(body.max_w(SIZE_READ)).child(look)),
+            (Some(body), None) => Some(body.max_w(SIZE_READ)),
+            (None, Some(look)) => Some(look),
+            (None, None) => None,
+        };
+        content.map(|body| {
             k.scroll_bar(
                 col()
                     .key(format!("question-agent-scroll-{id}"))
                     .w_full()
-                    .max_w(SIZE_READ)
                     .shrink()
                     .min_h(0.0)
                     .scroll(ScrollSpec { stick_bottom: false })
@@ -195,7 +235,6 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
                 .shrink_by(0.0)
         });
 
-        let has_words = words.is_some();
         let controls_block = (!controls.is_empty()).then(|| {
             col()
                 .key(controls_key.clone())
@@ -206,21 +245,9 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
                 .children(controls)
         });
 
-        let more_h = if words_cut {
-            cx.layout_size(&more_key).map_or(BUTTON_SM_HEIGHT, |[_, h]| h) + SPACING_2
-        } else {
-            0.0
-        };
-        let words_min = if has_words {
-            TEXT_SM.line_height + SPACING_2
-        } else {
-            0.0
-        };
-        let controls_measured = cx.layout_size(&controls_key).map(|[_, h]| h);
-        // If controls do not fit cleanly into the real remaining middle height (or have not been measured yet),
-        // scroll words and controls together so controls are never clipped and pinned chrome stays in sight.
-        let controls_overflow =
-            controls_block.is_some() && controls_measured.is_none_or(|h| h + more_h + words_min > remaining);
+        // If controls or evidence chips do not fit cleanly into the remaining middle height, scroll words, controls,
+        // and chips together so nothing is clipped and the pinned reply bar always stays in sight.
+        let controls_overflow = scroll_look || controls_need_more(remaining);
 
         if controls_overflow {
             let words_plain =
@@ -230,7 +257,8 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
                 .gap(SPACING_2)
                 .children(words_plain)
                 .children(more_button)
-                .children(controls_block);
+                .children(controls_block)
+                .children(scrolled_look);
             Some(
                 k.scroll_bar(
                     col()
@@ -268,12 +296,6 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
         }
     };
 
-    let look = (!evidence.is_empty()).then(|| {
-        evidence_section(app, place, &key, &shown, &evidence, pulls, can_split, &p)
-            .key(look_key)
-            .shrink_by(0.0)
-    });
-
     let answer = answer.map(|answer| col().key(ans_key).w_full().pt(SPACING_1).shrink_by(0.0).child(answer));
 
     let body = motion::at_once(
@@ -289,7 +311,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
             .child(head)
             .child(facts)
             .children(middle)
-            .children(look)
+            .children(pinned_look)
             .children(answer),
     );
 
@@ -353,18 +375,18 @@ fn build_item(
         .flatten();
     let issue = issue_of(store.snapshot(), info, on).map(|issue| {
         let at = IssueRef::of(on, issue);
-        let is_active = app[&ATTENTION].is_issue_open(app, is_page, &key, &at);
+        let ev_key = item_evidence_key(&key);
+        let is_active = app[&ATTENTION].is_issue_open(app, is_page, &ev_key, &at);
         let project = ask.group.key.clone();
-        let ask_key = key.clone();
         issue_link(
             ask,
             issue,
             is_active,
             move |app: &mut App| {
                 if is_page {
-                    toggle_hub_issue_ask(app, ask_key.clone(), at.clone());
+                    toggle_hub_issue_ask(app, ev_key.clone(), at.clone());
                 } else {
-                    toggle_issue_in_project(app, &ask_key, &project, &at);
+                    toggle_issue_in_project(app, &ev_key, &project, &at);
                 }
             },
             p,
@@ -530,7 +552,7 @@ fn header(
 fn evidence_section(
     app: &App,
     place: &Place,
-    ask: &AskKey,
+    owner: &EvidenceKey,
     waiting: &Waiting,
     items: &[Evidence],
     pulls: &[PullRow],
@@ -541,7 +563,7 @@ fn evidence_section(
     let project_key = waiting.group().key.clone();
     let project_id = waiting_project_id(waiting).to_owned();
     let chips = items.iter().map(|ev| {
-        let active = app[&ATTENTION].is_evidence_open(app, is_page, ask, ev);
+        let active = app[&ATTENTION].is_evidence_open(app, is_page, owner, ev);
         let mark = match &ev.kind {
             EvidenceKind::Pull { repository, number, .. } => {
                 let state = pulls
@@ -558,50 +580,50 @@ fn evidence_section(
         let label = ev.label.clone();
         let help = ev.detail.clone();
         let chip_key = format!("ev-{}", ev.id);
-        let ask_click = ask.clone();
+        let owner_click = owner.clone();
         let ev_click = ev.clone();
         let proj_click = project_key.clone();
         let pid_click = project_id.clone();
-        let mut chip = ringed(
-            row()
-                .key(chip_key.clone())
-                .label(label.as_str())
-                .help(help)
-                .focusable(true)
-                .focus_on_press()
-                .h(BUTTON_SM_HEIGHT)
-                .max_w(CHIP_MAX_WIDTH)
-                .px(SPACING_2)
-                .gap(SPACING_1_5)
-                .center_y()
-                .radius(RADIUS_MD)
-                .child(mark)
-                .child(
-                    text(label)
-                        .font(TEXT_SM)
-                        .color(p.foreground)
-                        .truncate()
-                        .shrink()
-                        .min_w(0.0),
-                )
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    toggle_evidence(app, is_page, &ask_click, &proj_click, &pid_click, &ev_click, tx);
-                }),
-            p,
-        );
+        let mut inner = row()
+            .key(chip_key.clone())
+            .label(label.as_str())
+            .focusable(true)
+            .focus_on_press()
+            .h(BUTTON_SM_HEIGHT)
+            .max_w(CHIP_MAX_WIDTH)
+            .px(SPACING_2)
+            .gap(SPACING_1_5)
+            .center_y()
+            .radius(RADIUS_MD)
+            .child(mark)
+            .child(
+                text(label)
+                    .font(TEXT_SM)
+                    .color(p.foreground)
+                    .truncate()
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                toggle_evidence(app, is_page, &owner_click, &proj_click, &pid_click, &ev_click, tx);
+            });
+        if active {
+            inner = inner.help(help);
+        }
+        let mut chip = ringed(inner, p);
         chip = match active {
             true => chip.fill(p.selected),
             false => chip.fill(p.card).border(BORDER_LINE, p.input).hover_fill(p.accent),
         };
         if can_split {
-            let ask_menu = ask.clone();
+            let owner_menu = owner.clone();
             let ev_menu = ev.clone();
             let proj_menu = project_key.clone();
             let pid_menu = project_id.clone();
             chip = chip.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
                 app[&ATTENTION].open_menu(MenuOf::EvidenceRight {
                     is_page,
-                    ask: ask_menu.clone(),
+                    owner: owner_menu.clone(),
                     project: proj_menu.clone(),
                     project_id: pid_menu.clone(),
                     evidence: ev_menu.clone(),
@@ -611,7 +633,7 @@ fn evidence_section(
             });
         }
         if !active {
-            chip = hover::trigger(chip, format!("ev-look-{}-{}", ask.1, ev.id), 0.4, 0.3);
+            chip = hover::trigger(chip, format!("ev-look-{}-{}", owner.1, ev.id), 0.4, 0.3);
         }
         chip
     });

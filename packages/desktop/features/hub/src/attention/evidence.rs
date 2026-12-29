@@ -4,7 +4,7 @@
 use rune::{Cx, El, Tx};
 use rune_kit::{KitCx as _, Menu, MenuItem};
 use vibest_client::preview::Content;
-use vibest_client::store::{AskKey, Page, PullOpen, STORE};
+use vibest_client::store::{Page, PullOpen, STORE};
 use vibest_kernel::App;
 use vibest_state::evidence::{Evidence, EvidenceKind};
 use vibest_state::focus::Waiting;
@@ -18,7 +18,7 @@ use vibest_ui::look::for_menu;
 use vibest_ui::tile::Arriving;
 use vibest_ui::{icons, messages};
 
-use super::choice::{Place, waiting_key};
+use super::choice::{EvidenceKey, Place, evidence_key, waiting_key};
 use super::hub_slots::{HubTarget, sync_hub_viewers};
 use super::{ATTENTION, pane, quick_look};
 
@@ -32,6 +32,8 @@ pub(super) enum OpenedChip {
 pub(super) struct PanelOpened {
     pub chip: OpenedChip,
     pub item: PanelItem,
+    /// Whether the question itself opened this preview or split tab; user-kept tabs are never replaced or closed.
+    pub owned: bool,
 }
 
 #[derive(Default)]
@@ -42,7 +44,7 @@ pub(super) struct PanelSlots {
 
 #[derive(Clone)]
 pub(super) struct PendingPanelOpen {
-    pub ask: AskKey,
+    pub owner: EvidenceKey,
     pub project: ProjectKey,
     pub environment_id: String,
     pub project_id: String,
@@ -53,7 +55,7 @@ pub(super) struct PendingPanelOpen {
 pub(super) enum MenuOf {
     EvidenceRight {
         is_page: bool,
-        ask: AskKey,
+        owner: EvidenceKey,
         project: ProjectKey,
         project_id: String,
         evidence: Evidence,
@@ -128,20 +130,21 @@ pub(super) fn resolve_evidence_file(
 pub(super) fn toggle_evidence(
     app: &mut App,
     is_page: bool,
-    ask: &AskKey,
+    owner: &EvidenceKey,
     project: &ProjectKey,
     project_id: &str,
     ev: &Evidence,
     tx: &mut Tx,
 ) {
     if is_page {
+        note_choice_evidence(app, &Place::Page, owner);
         let target = HubTarget::Evidence {
             evidence: ev.clone(),
-            environment_id: ask.0.clone(),
+            environment_id: owner.0.clone(),
             project_id: project_id.to_owned(),
         };
         let opening = {
-            let slot = app[&ATTENTION].hub_evidence.entry(ask.clone()).or_default();
+            let slot = app[&ATTENTION].hub_evidence.entry(owner.clone()).or_default();
             if slot.right.as_ref() == Some(&target) {
                 slot.right = None;
                 false
@@ -159,22 +162,22 @@ pub(super) fn toggle_evidence(
                 EvidenceKind::Document { artifact: true, .. } | EvidenceKind::Picture { artifact: true, .. }
             )
         {
-            retry_folder(app, &ask.0, project_id);
+            retry_folder(app, &owner.0, project_id);
         }
         sync_hub_viewers(app);
         return;
     }
     let chip = OpenedChip::Evidence(ev.kind.clone());
-    if close_matching_panel_chip(app, ask, &chip) {
+    if close_matching_panel_chip(app, owner, &chip) {
         return;
     }
-    open_evidence_in_project(app, ask, project, project_id, ev, false, tx);
+    open_evidence_in_project(app, owner, project, project_id, ev, false, tx);
 }
 
 /// Opens or toggles an issue link from a question in a project's panel, tracking its exact `PanelFile`.
-pub(super) fn toggle_issue_in_project(app: &mut App, ask: &AskKey, project: &ProjectKey, at: &IssueRef) {
+pub(super) fn toggle_issue_in_project(app: &mut App, owner: &EvidenceKey, project: &ProjectKey, at: &IssueRef) {
     let chip = OpenedChip::Issue(at.clone());
-    if close_matching_panel_chip(app, ask, &chip) {
+    if close_matching_panel_chip(app, owner, &chip) {
         return;
     }
     if app[&STORE].group().is_none_or(|group| group.key != *project) {
@@ -185,73 +188,113 @@ pub(super) fn toggle_issue_in_project(app: &mut App, ask: &AskKey, project: &Pro
         issue: Some(at.clone().into()),
         ..PanelFile::default()
     };
-    let item = PanelItem::File(page);
-    close_replaced_front(app, ask, &item);
-    app[&STORE].open_item(item.clone(), false);
-    record_panel_open(app, ask, chip, item, false);
+    note_choice_evidence(app, &Place::Overview(project.clone()), owner);
+    let mut attention = std::mem::take(&mut app[&ATTENTION]);
+    open_panel_item_for(
+        &mut attention,
+        &mut app[&STORE],
+        owner,
+        chip,
+        PanelItem::File(page),
+        false,
+    );
+    app[&ATTENTION] = attention;
 }
 
-fn close_replaced_front(app: &mut App, ask: &AskKey, next: &PanelItem) {
-    let next_bucket = next.file().and_then(PanelFile::list_tab);
-    let old = app[&ATTENTION]
+fn note_choice_evidence(app: &mut App, place: &Place, owner: &EvidenceKey) {
+    if let Some(choice) = app[&ATTENTION].choices.get_mut(place)
+        && choice.evidence_key.is_none()
+        && choice.key.as_ref().is_some_and(|k| k.0 == owner.0 && k.1 == owner.1)
+    {
+        choice.evidence_key = Some(owner.clone());
+    }
+}
+
+fn already_owned_in(attention: &super::Attention, owner: &EvidenceKey, item: &PanelItem) -> bool {
+    attention.panel_opened.get(owner).is_some_and(|slot| {
+        [slot.front.as_ref(), slot.right.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|opened| opened.owned && opened.item.same(item))
+    })
+}
+
+pub(super) fn owned_right_item(attention: &super::Attention, owner: &EvidenceKey) -> Option<PanelItem> {
+    attention
         .panel_opened
-        .get(ask)
+        .get(owner)
+        .and_then(|slot| slot.right.as_ref())
+        .filter(|opened| opened.owned)
+        .map(|opened| opened.item.clone())
+}
+
+fn close_replaced_front_in(
+    attention: &super::Attention,
+    store: &mut vibest_client::store::Store,
+    owner: &EvidenceKey,
+    next: &PanelItem,
+) {
+    let next_bucket = next.file().and_then(PanelFile::list_tab);
+    let old = attention
+        .panel_opened
+        .get(owner)
         .and_then(|slot| slot.front.as_ref())
-        .filter(|opened| !opened.item.same(next) && opened.item.file().and_then(PanelFile::list_tab) != next_bucket)
+        .filter(|opened| {
+            opened.owned && !opened.item.same(next) && opened.item.file().and_then(PanelFile::list_tab) != next_bucket
+        })
         .map(|opened| opened.item.clone());
     if let Some(old) = old {
-        app[&STORE].change_panel(|panel| panel.close_evidence(&old));
+        store.change_panel(|panel| panel.close_evidence(&old));
     }
 }
 
-fn close_matching_panel_chip(app: &mut App, ask: &AskKey, chip: &OpenedChip) -> bool {
+fn close_matching_panel_chip(app: &mut App, owner: &EvidenceKey, chip: &OpenedChip) -> bool {
     let visible = |app: &App, item: &PanelItem| app[&STORE].panel().shows_item(item);
-    let found_right = app[&ATTENTION]
-        .panel_opened
-        .get(ask)
-        .and_then(|slot| slot.right.as_ref())
-        .filter(|opened| opened.chip == *chip && visible(app, &opened.item))
-        .map(|opened| opened.item.clone());
-    if let Some(item) = found_right {
+    let matching = |slot: Option<&PanelOpened>| {
+        slot.filter(|opened| opened.chip == *chip && visible(app, &opened.item))
+            .map(|opened| (opened.item.clone(), opened.owned))
+    };
+    let (in_right, found) = match app[&ATTENTION].panel_opened.get(owner) {
+        Some(slot) => match matching(slot.right.as_ref()) {
+            Some(found) => (true, Some(found)),
+            None => (false, matching(slot.front.as_ref())),
+        },
+        None => (false, None),
+    };
+    let Some((item, owned)) = found else {
+        return false;
+    };
+    if owned {
         app[&STORE].change_panel(|panel| panel.close_evidence(&item));
-        if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(ask) {
-            slot.right = None;
-        }
-        return true;
     }
-    let found_front = app[&ATTENTION]
-        .panel_opened
-        .get(ask)
-        .and_then(|slot| slot.front.as_ref())
-        .filter(|opened| opened.chip == *chip && visible(app, &opened.item))
-        .map(|opened| opened.item.clone());
-    if let Some(item) = found_front {
-        app[&STORE].change_panel(|panel| panel.close_evidence(&item));
-        if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(ask) {
+    if let Some(slot) = app[&ATTENTION].panel_opened.get_mut(owner) {
+        if in_right {
+            slot.right = None;
+        } else {
             slot.front = None;
         }
-        return true;
     }
-    false
+    true
 }
 
 fn open_evidence_right(
     app: &mut App,
     is_page: bool,
-    ask: &AskKey,
+    owner: &EvidenceKey,
     project: &ProjectKey,
     project_id: &str,
     ev: &Evidence,
     tx: &mut Tx,
 ) {
     if is_page {
+        note_choice_evidence(app, &Place::Page, owner);
         let target = HubTarget::Evidence {
             evidence: ev.clone(),
-            environment_id: ask.0.clone(),
+            environment_id: owner.0.clone(),
             project_id: project_id.to_owned(),
         };
         {
-            let slot = app[&ATTENTION].hub_evidence.entry(ask.clone()).or_default();
+            let slot = app[&ATTENTION].hub_evidence.entry(owner.clone()).or_default();
             if slot.front.as_ref() == Some(&target) {
                 slot.front = None;
             }
@@ -261,12 +304,12 @@ fn open_evidence_right(
             ev.kind,
             EvidenceKind::Document { artifact: true, .. } | EvidenceKind::Picture { artifact: true, .. }
         ) {
-            retry_folder(app, &ask.0, project_id);
+            retry_folder(app, &owner.0, project_id);
         }
         sync_hub_viewers(app);
         return;
     }
-    open_evidence_in_project(app, ask, project, project_id, ev, true, tx);
+    open_evidence_in_project(app, owner, project, project_id, ev, true, tx);
 }
 
 fn retry_folder(app: &mut App, environment_id: &str, project_id: &str) {
@@ -275,9 +318,19 @@ fn retry_folder(app: &mut App, environment_id: &str, project_id: &str) {
     app[&ATTENTION].evidence = cache;
 }
 
-fn record_panel_open(app: &mut App, ask: &AskKey, chip: OpenedChip, item: PanelItem, right: bool) {
-    let slot = app[&ATTENTION].panel_opened.entry(ask.clone()).or_default();
-    let opened = PanelOpened { chip, item };
+fn record_panel_slot(
+    attention: &mut super::Attention,
+    owner: &EvidenceKey,
+    chip: OpenedChip,
+    item: PanelItem,
+    right: bool,
+    owned: bool,
+) -> Option<PanelItem> {
+    let orphaned_right = right
+        .then(|| owned_right_item(attention, owner).filter(|old| !old.same(&item)))
+        .flatten();
+    let slot = attention.panel_opened.entry(owner.clone()).or_default();
+    let opened = PanelOpened { chip, item, owned };
     if right {
         if slot.front.as_ref().is_some_and(|f| f.item.same(&opened.item)) {
             slot.front = None;
@@ -289,11 +342,33 @@ fn record_panel_open(app: &mut App, ask: &AskKey, chip: OpenedChip, item: PanelI
         }
         slot.front = Some(opened);
     }
+    orphaned_right
+}
+
+pub(super) fn open_panel_item_for(
+    attention: &mut super::Attention,
+    store: &mut vibest_client::store::Store,
+    owner: &EvidenceKey,
+    chip: OpenedChip,
+    item: PanelItem,
+    right: bool,
+) {
+    let owned = already_owned_in(attention, owner, &item) || !store.panel().is_kept_tab(&item);
+    let replacing = right.then(|| owned_right_item(attention, owner)).flatten();
+    if right {
+        store.open_item_right(item.clone(), replacing.as_ref());
+    } else {
+        close_replaced_front_in(attention, store, owner, &item);
+        store.open_item(item.clone(), false);
+    }
+    if let Some(old) = record_panel_slot(attention, owner, chip, item, right, owned) {
+        store.change_panel(|panel| panel.close_evidence(&old));
+    }
 }
 
 fn open_evidence_in_project(
     app: &mut App,
-    ask: &AskKey,
+    owner: &EvidenceKey,
     project: &ProjectKey,
     project_id: &str,
     ev: &Evidence,
@@ -303,32 +378,31 @@ fn open_evidence_in_project(
     if app[&STORE].group().is_none_or(|g| g.key != *project) {
         app[&STORE].open(Page::Project(project.clone()));
     }
-    let replacing = right
-        .then(|| {
-            app[&ATTENTION]
-                .panel_opened
-                .get(ask)
-                .and_then(|slot| slot.right.as_ref())
-                .map(|opened| opened.item.clone())
-        })
-        .flatten();
+    let replacing = right.then(|| owned_right_item(&app[&ATTENTION], owner)).flatten();
     let chip = OpenedChip::Evidence(ev.kind.clone());
     match &ev.kind {
         EvidenceKind::Pull { url, .. } => {
             if !right {
                 let probe = PanelItem::File(PanelFile {
                     path: url.clone(),
-                    pull: Some(vibest_state::panel_tabs::FilePull {
-                        number: 0,
-                        state: vibest_state::pulls::PullState::Open,
-                    }),
+                    pull: Some(vibest_state::panel_tabs::FilePull::new(
+                        0,
+                        vibest_state::pulls::PullState::Open,
+                    )),
                     ..PanelFile::default()
                 });
-                close_replaced_front(app, ask, &probe);
+                let attention = std::mem::take(&mut app[&ATTENTION]);
+                close_replaced_front_in(&attention, &mut app[&STORE], owner, &probe);
+                app[&ATTENTION] = attention;
             }
-            match app[&STORE].open_pull_for(&ask.0, project_id, url, false, right, replacing.as_ref()) {
-                PullOpen::Opened(file) => {
-                    record_panel_open(app, ask, chip, PanelItem::File(file), right);
+            match app[&STORE].open_pull_for(&owner.0, project_id, url, false, right, replacing.as_ref()) {
+                PullOpen::Opened { file, was_kept } => {
+                    let item = PanelItem::File(file);
+                    let owned = already_owned_in(&app[&ATTENTION], owner, &item) || !was_kept;
+                    note_choice_evidence(app, &Place::Overview(project.clone()), owner);
+                    if let Some(old) = record_panel_slot(&mut app[&ATTENTION], owner, chip, item, right, owned) {
+                        app[&STORE].change_panel(|panel| panel.close_evidence(&old));
+                    }
                 }
                 PullOpen::NoRemote => drop(tx.open_url(url)),
                 PullOpen::Failed => {}
@@ -338,23 +412,26 @@ fn open_evidence_in_project(
             let Some(group) = app[&STORE].group().cloned() else {
                 return;
             };
-            match resolve_evidence_file(app, &group, &ask.0, project_id, path, *artifact) {
+            match resolve_evidence_file(app, &group, &owner.0, project_id, path, *artifact) {
                 ResolvedFile::Ready(file) => {
-                    let item = PanelItem::File(file);
-                    if right {
-                        app[&STORE].open_item_right(item.clone(), replacing.as_ref());
-                    } else {
-                        close_replaced_front(app, ask, &item);
-                        app[&STORE].open_item(item.clone(), false);
-                    }
-                    record_panel_open(app, ask, chip, item, right);
+                    note_choice_evidence(app, &Place::Overview(project.clone()), owner);
+                    let mut attention = std::mem::take(&mut app[&ATTENTION]);
+                    open_panel_item_for(
+                        &mut attention,
+                        &mut app[&STORE],
+                        owner,
+                        chip,
+                        PanelItem::File(file),
+                        right,
+                    );
+                    app[&ATTENTION] = attention;
                 }
                 ResolvedFile::Loading => {
-                    retry_folder(app, &ask.0, project_id);
+                    retry_folder(app, &owner.0, project_id);
                     app[&ATTENTION].pending_panel_open = Some(PendingPanelOpen {
-                        ask: ask.clone(),
+                        owner: owner.clone(),
                         project: project.clone(),
-                        environment_id: ask.0.clone(),
+                        environment_id: owner.0.clone(),
                         project_id: project_id.to_owned(),
                         evidence: ev.clone(),
                         right,
@@ -362,15 +439,15 @@ fn open_evidence_in_project(
                 }
                 ResolvedFile::Unavailable(why) => {
                     if *artifact
-                        && matches!(app[&ATTENTION].evidence.folder(&ask.0, project_id), Some(Err(_)))
-                        && exact_member(&group, &ask.0, project_id)
+                        && matches!(app[&ATTENTION].evidence.folder(&owner.0, project_id), Some(Err(_)))
+                        && exact_member(&group, &owner.0, project_id)
                             .is_some_and(|m| out_of_core(&app[&STORE].snapshot().state, &m.place).is_none())
                     {
-                        retry_folder(app, &ask.0, project_id);
+                        retry_folder(app, &owner.0, project_id);
                         app[&ATTENTION].pending_panel_open = Some(PendingPanelOpen {
-                            ask: ask.clone(),
+                            owner: owner.clone(),
                             project: project.clone(),
-                            environment_id: ask.0.clone(),
+                            environment_id: owner.0.clone(),
                             project_id: project_id.to_owned(),
                             evidence: ev.clone(),
                             right,
@@ -384,37 +461,49 @@ fn open_evidence_in_project(
     }
 }
 
-/// Closes whatever previews `ask` opened in `project`'s panel when leaving, answering, or putting away `ask`.
-pub(super) fn close_panel_opened(app: &mut App, project: &ProjectKey, ask: &AskKey) {
-    if app[&ATTENTION]
+/// Closes whatever previews `owner` itself opened in `project`'s panel when leaving, answering, or putting away.
+pub(super) fn close_panel_opened_in(
+    attention: &mut super::Attention,
+    store: &mut vibest_client::store::Store,
+    project: &ProjectKey,
+    owner: &EvidenceKey,
+) {
+    if attention
         .pending_panel_open
         .as_ref()
-        .is_some_and(|pending| pending.ask == *ask)
+        .is_some_and(|pending| pending.owner == *owner)
     {
-        app[&ATTENTION].pending_panel_open = None;
+        attention.pending_panel_open = None;
     }
-    let Some(slot) = app[&ATTENTION].panel_opened.remove(ask) else {
+    let Some(slot) = attention.panel_opened.remove(owner) else {
         return;
     };
     let items: Vec<PanelItem> = [slot.right, slot.front]
         .into_iter()
         .flatten()
+        .filter(|opened| opened.owned)
         .map(|opened| opened.item)
         .collect();
     if items.is_empty() {
         return;
     }
-    app[&STORE].update_panel(project, |panel| {
+    store.update_panel(project, |panel| {
         for item in &items {
             panel.close_evidence(item);
         }
     });
 }
 
+pub(super) fn close_panel_opened(app: &mut App, project: &ProjectKey, owner: &EvidenceKey) {
+    let mut attention = std::mem::take(&mut app[&ATTENTION]);
+    close_panel_opened_in(&mut attention, &mut app[&STORE], project, owner);
+    app[&ATTENTION] = attention;
+}
+
 pub(super) fn drain_panel_closes(app: &mut App) {
     let closes = std::mem::take(&mut app[&ATTENTION].close_in_panel);
-    for (project, ask) in closes {
-        close_panel_opened(app, &project, &ask);
+    for (project, owner) in closes {
+        close_panel_opened(app, &project, &owner);
     }
 }
 
@@ -427,12 +516,12 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
             None => return false,
         },
     };
-    let (ask_key, project_key, project_id, items, current_idx) = {
+    let (owner, project_key, project_id, items, current_idx) = {
         let store = &app[&STORE];
         let (_, Some(shown)) = app[&ATTENTION].listed(&place, store, false) else {
             return false;
         };
-        let key = waiting_key(&shown);
+        let owner = evidence_key(store, &shown);
         let project_key = shown.group().key.clone();
         let project_id = waiting_project_id(&shown).to_owned();
         let all = pane::evidence_of(app, &shown);
@@ -442,7 +531,7 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
         let front_kind: Option<EvidenceKind> = if is_page {
             app[&ATTENTION]
                 .hub_evidence
-                .get(&key)
+                .get(&owner)
                 .and_then(|slot| match &slot.front {
                     Some(HubTarget::Evidence { evidence, .. }) => Some(evidence.kind.clone()),
                     _ => None,
@@ -450,7 +539,7 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
         } else {
             app[&ATTENTION]
                 .panel_opened
-                .get(&key)
+                .get(&owner)
                 .and_then(|slot| slot.front.as_ref())
                 .filter(|opened| store.panel().is_front_item(&opened.item))
                 .and_then(|opened| match &opened.chip {
@@ -464,7 +553,7 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
         let right_kind: Option<EvidenceKind> = if is_page {
             app[&ATTENTION]
                 .hub_evidence
-                .get(&key)
+                .get(&owner)
                 .and_then(|slot| match &slot.right {
                     Some(HubTarget::Evidence { evidence, .. }) => Some(evidence.kind.clone()),
                     _ => None,
@@ -472,7 +561,7 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
         } else {
             app[&ATTENTION]
                 .panel_opened
-                .get(&key)
+                .get(&owner)
                 .and_then(|slot| slot.right.as_ref())
                 .filter(|opened| store.panel().shows_item(&opened.item))
                 .and_then(|opened| match &opened.chip {
@@ -487,7 +576,7 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
         let Some(idx) = walkable.iter().position(|ev| ev.kind == front_kind) else {
             return false;
         };
-        (key, project_key, project_id, walkable, idx)
+        (owner, project_key, project_id, walkable, idx)
     };
     let next_idx = current_idx.checked_add_signed(delta).filter(|&i| i < items.len());
     let Some(next_idx) = next_idx else {
@@ -499,13 +588,13 @@ pub fn step_evidence(app: &mut App, is_page: bool, delta: isize, tx: &mut Tx) ->
     if is_page {
         let target = HubTarget::Evidence {
             evidence: next.clone(),
-            environment_id: ask_key.0.clone(),
+            environment_id: owner.0.clone(),
             project_id,
         };
-        app[&ATTENTION].hub_evidence.entry(ask_key).or_default().front = Some(target);
+        app[&ATTENTION].hub_evidence.entry(owner).or_default().front = Some(target);
         sync_hub_viewers(app);
     } else {
-        open_evidence_in_project(app, &ask_key, &project_key, &project_id, next, false, tx);
+        open_evidence_in_project(app, &owner, &project_key, &project_id, next, false, tx);
     }
     if tx.focused() == Some(old_key.as_str()) {
         tx.focus(next_key, true);
@@ -526,7 +615,7 @@ fn resolve_pending_panel_open(app: &mut App, tx: &mut Tx) -> bool {
     let Some(pending) = app[&ATTENTION].pending_panel_open.clone() else {
         return false;
     };
-    if app[&ATTENTION].current() != Some(&pending.ask)
+    if app[&ATTENTION].current_evidence() != Some(&pending.owner)
         || app[&STORE].group().is_none_or(|group| group.key != pending.project)
     {
         app[&ATTENTION].pending_panel_open = None;
@@ -556,25 +645,18 @@ fn resolve_pending_panel_open(app: &mut App, tx: &mut Tx) -> bool {
                 return true;
             }
             let file = artifact_file(&folder, path, member.place.machine.as_deref(), &group.label);
-            let item = PanelItem::File(file);
-            let replacing = pending
-                .right
-                .then(|| {
-                    app[&ATTENTION]
-                        .panel_opened
-                        .get(&pending.ask)
-                        .and_then(|slot| slot.right.as_ref())
-                        .map(|opened| opened.item.clone())
-                })
-                .flatten();
-            if pending.right {
-                app[&STORE].open_item_right(item.clone(), replacing.as_ref());
-            } else {
-                close_replaced_front(app, &pending.ask, &item);
-                app[&STORE].open_item(item.clone(), false);
-            }
             let chip = OpenedChip::Evidence(pending.evidence.kind.clone());
-            record_panel_open(app, &pending.ask, chip, item, pending.right);
+            note_choice_evidence(app, &Place::Overview(pending.project), &pending.owner);
+            let mut attention = std::mem::take(&mut app[&ATTENTION]);
+            open_panel_item_for(
+                &mut attention,
+                &mut app[&STORE],
+                &pending.owner,
+                chip,
+                PanelItem::File(file),
+                pending.right,
+            );
+            app[&ATTENTION] = attention;
             true
         }
         Err(why) => {
@@ -657,7 +739,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let attention = &app[&ATTENTION];
     let Some(MenuOf::EvidenceRight {
         is_page,
-        ask,
+        owner,
         project,
         project_id,
         evidence,
@@ -668,9 +750,9 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         return;
     };
     let k = cx.kit();
-    let (is_page, ask, project, project_id, evidence) = (
+    let (is_page, owner, project, project_id, evidence) = (
         *is_page,
-        ask.clone(),
+        owner.clone(),
         project.clone(),
         project_id.clone(),
         evidence.clone(),
@@ -682,7 +764,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("attention-open-right")
                 .icon(&icons::SPLIT_RIGHT)
                 .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                    open_evidence_right(app, is_page, &ask, &project, &project_id, &evidence, tx);
+                    open_evidence_right(app, is_page, &owner, &project, &project_id, &evidence, tx);
                 }),
         )
         .open_state(&attention.menu, |app: &mut App| &mut app[&ATTENTION].menu)

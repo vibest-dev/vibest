@@ -163,6 +163,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let files = &app[&PAGE][id];
+    if files.page.file().is_some_and(|file| file.project.is_some()) {
+        return document_view(app, id, cx, None, &k, &p);
+    }
     let is_open = files.page.file().is_some();
     let narrow = narrow(cx, &id.key("files"), is_open);
     let has_tree = !is_open

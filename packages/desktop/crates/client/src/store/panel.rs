@@ -27,7 +27,7 @@ pub const MAIN_SHARE: f32 = 0.5;
 /// Outcome of opening a pull request in a project's panel for a specific environment and project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PullOpen {
-    Opened(PanelFile),
+    Opened { file: PanelFile, was_kept: bool },
     NoRemote,
     Failed,
 }
@@ -266,6 +266,8 @@ impl Store {
             pull: Some(FilePull {
                 number: pull.number,
                 state: PullState::Open,
+                environment_id: Some(place.place.environment_id),
+                project_id: Some(place.place.project_id),
             }),
             ..PanelFile::default()
         };
@@ -303,16 +305,19 @@ impl Store {
             pull: Some(FilePull {
                 number: pull.number,
                 state: PullState::Open,
+                environment_id: Some(environment_id.to_owned()),
+                project_id: Some(project_id.to_owned()),
             }),
             ..PanelFile::default()
         };
         let item = PanelItem::File(file.clone());
+        let was_kept = self.panel().is_kept_tab(&item);
         if right {
             self.open_item_right(item, replacing);
         } else {
             self.open_item(item, keep);
         }
-        PullOpen::Opened(file)
+        PullOpen::Opened { file, was_kept }
     }
 
     pub fn has_lines(&self, file: &PanelFile) -> bool {
