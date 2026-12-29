@@ -117,8 +117,9 @@ opens api pi 'Stock levels' 'The stock is wrong after a refund.'
 opens api grok 'Price list' 'Put the new prices in.'
 opens shop claude 'Fast checkout' 'Checkout takes 5 seconds. Make it fast.' | tee "$OUT/lead.json"
 opens shop opencode 'Plant photos' 'Make the plant photos smaller.'
-# Cart reports after CART_AFTER seconds, and the other agents grow a little older than its message.
-sleep $((${CART_AFTER:-150} + 90))
+# Cart reports after CART_AFTER seconds, and the other agents grow a little older than its message. The pictures must be
+# done five minutes after Delivery day has asked: then Vibest tells the conversation too, and one more turn stands in it.
+sleep $((${CART_AFTER:-75} + 60))
 vibest ls | tee "$OUT/ls.json" | jq -r '.data[] | [.title, .harness, .state, .needs, .execution.outcome, .execution.summary] | @tsv'
 for t in $(jq -r '.data[] | select(.environmentId == .to[0].environmentId or .parentSessionId == null) | .terminal.target.address' "$OUT/ls.json"); do hc read "$t" > "$OUT/screen-$t.txt"; done
 vibest api experimental.session.inbox.list --session-id "$(jq -r .sessionId "$OUT/lead.json")" > "$OUT/inbox.json" 2>&1

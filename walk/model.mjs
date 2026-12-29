@@ -5,7 +5,7 @@ import http from "node:http"
 
 const LOG = process.env.MODEL_LOG ?? "/tmp/model.log"
 // Seconds until Cart reports, so that the ages on the cards differ.
-const CART = Number(process.env.CART_AFTER ?? 150)
+const CART = Number(process.env.CART_AFTER ?? 75)
 
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 

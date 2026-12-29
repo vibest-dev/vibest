@@ -3,7 +3,7 @@
 set -u
 kit=$(cd "$(dirname "$0")" && pwd)
 . "$HOME/.zshenv"
-W=${WIDTH:-1240} H=${HEIGHT:-775}
+W=${WIDTH:-1240} H=${HEIGHT:-860}
 cd "$RUNNER_TEMP"
 swiftc -O "$kit/mac.swift" -o mac && clang -fobjc-arc -framework Cocoa "$kit/screen.m" -o screen || exit 1
 mac=$PWD/mac
@@ -16,7 +16,7 @@ number=$($mac displays | awk -v d="$display" '$1 == "mode" && $2 == d && $4 == "
 $mac mode "$display" "$number"; sleep 2
 $mac displays | grep ^display
 read -r _ _ X Y _ < <($mac displays | grep "^display $display ")
-X=$((X + 60)) Y=$((Y + 40))
+X=$((X + 60)) Y=$((Y + 32))
 
 app=
 window() { read -r id pid x y w h < <($mac window "$app"); }
