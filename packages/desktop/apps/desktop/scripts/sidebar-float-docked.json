@@ -24,6 +24,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"sidebar\" and (.rect[2] - 306 | fabs) < 1)",
-    "any(.elements[]; .key == \"sidebar-face\" and .rect[1] == 0 and (.rect[2] - 304 | fabs) < 1)"
+    "any(.elements[]; .key == \"sidebar-face\" and .rect[1] == 0 and (.rect[2] - 312 | fabs) < 1)",
+    "any(.elements[]; .key == \"attention\" and (.rect[0] - 6 | fabs) < 1)"
   ]
 }

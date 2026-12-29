@@ -57,10 +57,13 @@ const chatting = Effect.gen(function* () {
       payload: { model: { providerId: null, id, ...(variant !== undefined && { variant }) } },
     })
 
-  const asked = Effect.map(
-    inbox.wait(id, process),
-    (waited) => (Predicate.isObject(waited) && "switchModel" in waited ? waited.switchModel : undefined)!,
-  )
+  const askedOn = (from = process) =>
+    Effect.map(
+      inbox.wait(id, from),
+      (waited) => (Predicate.isObject(waited) && "switchModel" in waited ? waited.switchModel : undefined)!,
+    )
+
+  const asked = askedOn()
 
   const switching = (...choice: Parameters<typeof switchModel>) =>
     Effect.gen(function* () {
@@ -84,6 +87,7 @@ const chatting = Effect.gen(function* () {
     commands,
     switchModel,
     asked,
+    askedOn,
     switching,
     refusal,
   }
@@ -153,6 +157,8 @@ test(
   Effect.gen(function* () {
     const { id, report, model, switchModel, asked, switching, refusal } = yield* chatting
     assert.match(yield* refusal(switchModel("fake-strong")), /has not said yet which model/)
+    yield* report({ commands: [REVIEW] })
+    assert.match(yield* refusal(switchModel("fake-strong")), /has not said yet which model/)
     yield* report({ model: FAKE })
     yield* switchModel("fake-model", "high")
 
@@ -179,6 +185,52 @@ test(
     assert.match(yield* stopped.answer, /The agent stopped before it was done/)
   }),
   options,
+)
+
+test(
+  "a harness that can switch without a model allows it once reported, and refuses after a handoff until the new process reports",
+  Effect.gen(function* () {
+    const { id, report, model, commands, switchModel, asked, askedOn, refusal } = yield* chatting
+    const sessionStore = yield* SessionStore.Service
+
+    assert.match(yield* refusal(switchModel("fake-strong")), /has not said yet which model/)
+
+    yield* report({ commands: [REVIEW] })
+    const made = yield* Effect.forkChild(switchModel("fake-strong"))
+    const taken = yield* asked
+    assert.deepInclude(taken, { model: { providerId: null, id: "fake-strong" }, variant: null })
+    yield* report({
+      model: { providerId: null, id: "fake-strong", variant: null },
+      switched: { switchId: taken.switchId, failure: null },
+    })
+    yield* Fiber.join(made)
+    assert.deepStrictEqual(yield* model, [null, "fake-strong", null])
+
+    const { runtime } = (yield* sessionStore.getSession(id))!.process!
+    const next = yield* sessionStore.startCandidate(id, { harness: "pi", runtime })
+    yield* sessionStore.switchCarrier(
+      id,
+      { harness: "pi", runtime, processId: next, actor: { type: "user" } },
+      undefined,
+      "handed off",
+    )
+    yield* until(commands, (list) => list.length === 0)
+    assert.match(yield* refusal(switchModel("fake-model")), /has not said yet which model/)
+
+    yield* report({ commands: [QUIT] }, next)
+    const nextMade = yield* Effect.forkChild(switchModel("fake-model"))
+    const nextTaken = yield* askedOn(next)
+    assert.deepInclude(nextTaken, { model: { providerId: null, id: "fake-model" }, variant: null })
+    yield* report({ model: FAKE, switched: { switchId: nextTaken.switchId, failure: null } }, next)
+    yield* Fiber.join(nextMade)
+    assert.deepStrictEqual(yield* model, [null, "fake-model", "high"])
+  }),
+  {
+    harnesses: [
+      { ...PI, switchModel: "session" as const, switchWithoutModel: true },
+      ...HARNESSES.filter(({ id }) => id !== "pi"),
+    ],
+  },
 )
 
 test(
