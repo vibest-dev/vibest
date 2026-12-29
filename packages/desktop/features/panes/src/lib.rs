@@ -360,7 +360,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuEntry::Label(words) => menu.group_label(words),
         MenuEntry::Custom(el) => menu.custom(el),
     });
-    let mut k = k;
+    let mut k = Kit::clone(&k);
     // What a role is for is a sentence to read, and the kit writes the line below a name smaller.
     if matches!(of, MenuOf::Role) {
         k.ty.small = TEXT_SM;
