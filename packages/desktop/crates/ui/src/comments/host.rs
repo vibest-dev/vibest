@@ -6,7 +6,7 @@ use std::rc::Rc;
 use rune::{Cx, El, TextEdit, Tx};
 use rune_kit::MenuState;
 use vibest_kernel::{App, Slot};
-use vibest_state::comments::Review;
+use vibest_state::comments::{Comment, Review};
 use vibest_state::identity::RowId;
 use vibest_state::model::{Session, Watched};
 
@@ -161,6 +161,7 @@ impl CommentBox {
         }
         if self.was_sending && !sending && self.loaded_sent != sent_turn {
             self.unfolded = false;
+            self.agents = MenuState::default();
         }
         let structure_changed = switched
             || self.loaded_structure != structure
@@ -294,8 +295,10 @@ impl CommentBox {
     ) {
         let store_version = app.version(store_slot);
         let store = &app[store_slot];
-        let shows_foot = store.review(key).is_some_and(|review| !review.comments.is_empty());
-        if !shows_foot {
+        let shows_send = store
+            .review(key)
+            .is_some_and(|review| review.comments.iter().any(Comment::is_unsent));
+        if !shows_send {
             if box_ref(app).agent_cache_key.is_some() || box_ref(app).cached_agent.is_some() {
                 let box_state = box_mut(app);
                 box_state.agent_cache_key = None;
@@ -330,8 +333,10 @@ impl CommentBox {
         data_version: u64,
         resolve: impl FnOnce() -> Option<&'a Session>,
     ) {
-        let shows_foot = store.review(key).is_some_and(|review| !review.comments.is_empty());
-        if !shows_foot {
+        let shows_send = store
+            .review(key)
+            .is_some_and(|review| review.comments.iter().any(Comment::is_unsent));
+        if !shows_send {
             self.agent_cache_key = None;
             self.cached_agent = None;
             return;
