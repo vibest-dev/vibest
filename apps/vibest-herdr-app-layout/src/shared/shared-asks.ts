@@ -5,6 +5,7 @@ import { AgentQuestions } from "./agent-questions.ts"
 import { filledIn, type ShownUi } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
 import { KeptDrafts } from "./kept-drafts.ts"
+import { KeyedLookup } from "./keyed-lookup.ts"
 
 export type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
 
@@ -14,22 +15,12 @@ export interface AskIssue {
   readonly status: string
 }
 
-export interface AskedIssue {
-  readonly key: string
-  value: AskIssue | null | "loading"
-}
-
-export interface Asker {
-  readonly key: string
-  session: AskContext | null
-}
-
 class SharedAsks {
   readonly uis = new Map<string, ShownUi>()
   readonly busy = new Set<string>()
   readonly questions = new AgentQuestions(() => this.redraw())
-  issue: AskedIssue | null = null
-  asker: Asker | null = null
+  readonly issues = new KeyedLookup<AskIssue>()
+  readonly askers = new KeyedLookup<AskContext>()
   private readonly drafts = new KeptDrafts((key) => this.filled(key))
   private waiters: (() => void)[] = []
 
@@ -46,7 +37,7 @@ class SharedAsks {
   }
 
   filled(key: string): boolean {
-    return this.questions.drafts.get(key)?.filled || filledIn(this.uis.get(key))
+    return Boolean(this.questions.drafts.get(key)?.filled) || filledIn(this.uis.get(key))
   }
 
   sending(key: string): boolean {

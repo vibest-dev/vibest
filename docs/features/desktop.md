@@ -200,7 +200,7 @@ question of the agent itself stands there first.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. A picture in it is there whole, and a click shows it over the window. Its button and Escape stop the agent;
-what you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
+while you write a message, Stop stays on the Working line. What you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
 yet stands over the field: it is sent now, or taken back into the field with its files, as is one that was not delivered.
 The last three stand there; older ones and what agents and Vibest sent are one quiet line above them, "18 messages
 waiting", which opens. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build

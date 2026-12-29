@@ -1,7 +1,7 @@
 import type { OpenRequest, Request } from "@vibest/state/asked"
 
-import { VibestdError } from "../../shared/refusal.ts"
-import type { answerSession, SessionAnswer } from "../../shared/vibest-source.ts"
+import { VibestdError } from "./refusal.ts"
+import type { answerSession, SessionAnswer } from "./vibest-source.ts"
 
 type Form = Extract<Request, { fields: unknown }>
 

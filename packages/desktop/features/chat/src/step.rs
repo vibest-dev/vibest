@@ -70,6 +70,17 @@ struct Words<'a> {
 }
 
 fn words(step: &Step) -> Words<'_> {
+    if let Some(Card::Questions { asked, .. }) = &step.card
+        && let Some(first) = asked.first().filter(|asked| !asked.words.is_empty())
+    {
+        return Words {
+            glyph: &icons::WRENCH,
+            verb: "Question",
+            object: first.words.as_str(),
+            is_code: false,
+            folder: "",
+        };
+    }
     let title = step.title.as_str();
     let (folder, name) = title.rsplit_once('/').unwrap_or(("", title));
     let (glyph, verb, object, is_code, folder) = match step.kind {
@@ -102,7 +113,11 @@ impl Drawing<'_> {
         let p = self.p;
         let words = words(step);
         let part = |words: &str, tone| text(words).font(TEXT_SM).color(tone).truncate();
-        let whole = step.title.as_str();
+        let whole = if words.folder.is_empty() {
+            words.object
+        } else {
+            step.title.as_str()
+        };
         let object = part(words.object, p.foreground)
             .font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM })
             .help_when_truncated(whole);

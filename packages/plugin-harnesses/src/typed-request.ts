@@ -43,6 +43,7 @@ const questions = (call: string, asked: ReadonlyArray<Question>, title = "Questi
         type: multiple ? "multiselect" : "string",
         required: true,
         options: options.map((label) => ({ value: label, label })),
+        custom: true,
       })),
     },
     answer: (answer) =>

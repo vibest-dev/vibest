@@ -40,6 +40,7 @@ import {
   updatePanel,
 } from "../../shared/panel-tabs.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
+import { showOverviewAttention } from "../../shared/session-ui.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -243,10 +244,11 @@ export default class PanelTabs extends View {
   pinnedTab(t: Theme, tab: PanelTab, on: boolean, badge: number): Element {
     const title = PANEL_LABELS[tab]
     const label = badge > 0 ? `${title} ${badge}` : title
+    const tip = badge > 0 ? `${title} · ${badge} waiting for you` : title
 
     return tabItem(`panel-tab-${tab}`, label, on)
       .flex_none()
-      .on_click(() => showPanelTab(tab))
+      .on_click(() => (badge > 0 ? showOverviewAttention() : showPanelTab(tab)))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openPanelTabContextMenu({ kind: "tab", tab })
@@ -264,10 +266,10 @@ export default class PanelTabs extends View {
             el
               .px(INLINE_GAP_TIGHT)
               .gap(3)
-              .child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.foreground)),
+              .child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.blocked)),
           ),
       )
-      .map((el) => h_flex().id(`panel-tab-wrap-${tab}`).flex_none().tooltip(title).child(el))
+      .map((el) => h_flex().id(`panel-tab-wrap-${tab}`).flex_none().tooltip(tip).child(el))
   }
 
   strip(tabs: readonly Element[]): Element {
@@ -413,8 +415,7 @@ export default class PanelTabs extends View {
           iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
         ),
       )
-      .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, 0))
-      .child(this.pinnedTab(t, "attention", !chat && state.active === "attention", waiting))
+      .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, waiting))
       .child(this.strip(tabs))
       .when(closed.length > 0, (el) =>
         el.child(
