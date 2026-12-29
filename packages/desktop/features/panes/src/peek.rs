@@ -110,21 +110,27 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let window = cx.window_size();
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
+    let top = if question.is_some() { EDGE } else { 0.0 };
     let above = SIZE_BAR + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
-    let inset = 2. * (EDGE + crate::split::TERMINAL_INSET);
-    let inside = (width - inset, height - above - inset);
+    let inset_x = 2. * (EDGE + crate::split::TERMINAL_INSET);
+    let inset_y = top + EDGE + 2. * crate::split::TERMINAL_INSET;
+    let inside = (width - inset_x, height - above - inset_y);
     let contents = contents(app, cx, &pane, inside);
     let page = col()
         .padding(crate::split::TERMINAL_INSET)
         .radius(RADIUS_LG)
         .fill(p.background)
-        .children(around(app, &pane))
+        .children(around(
+            app,
+            &pane,
+            (crate::split::TERMINAL_INSET, crate::split::TERMINAL_INSET),
+        ))
         .child(contents);
     let sheet = col()
         .size(width, height)
         .child(bar)
         .children(question)
-        .child(col().padding(EDGE).child(page))
+        .child(col().px(EDGE).pt(top).pb(EDGE).child(page))
         .on_key_preview(copy_selected)
         .on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
             let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);

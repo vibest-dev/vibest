@@ -47,7 +47,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let start_folded = app[&FILES].settings().helpers == Helpers::Folded;
     let is_folded = |s: &Session| folds.is_folded(s, start_folded);
     let is_pinned = |s: &Session| store.pinned(&s.key()) == Some(true);
-    let mut list = col().label("Agents").padding(EDGE).gap(SPACING_1);
+    let mut list = col().label("Agents").px(EDGE).pb(EDGE).gap(SPACING_1);
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
         let empty = (rows.is_empty() && data.earlier.is_empty()).then(|| {

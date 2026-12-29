@@ -23,7 +23,7 @@ use vibest_ui::look::{self, FRAME_COVER};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{Bar, DRAWER, bar, beside_lights, divider, icon_button, is_on_sidebar, pane, working_mark};
 use vibest_ui::split::{Over, hint, lands};
-use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR, TEXT_SM};
+use vibest_ui::style::{EDGE, INLINE_GAP, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -150,7 +150,7 @@ fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
         false => (&icons::PANEL_LEFT, "Show sidebar"),
     };
     let toggle = toggle(cx, "toggle-sidebar", glyph, label, "sidebar.toggle").paint_order(2);
-    reveal::heard(toggle.absolute(PANE_GAP + beside_lights(cx), PANE_GAP + BAR_PAD))
+    reveal::heard(toggle.absolute(PANE_GAP + beside_lights(cx), PANE_GAP))
 }
 
 /// The button at the other end that hides and shows the panel.
@@ -160,7 +160,7 @@ fn panel_toggle(cx: &Cx<App>, mode: PanelMode) -> El {
         _ => (&icons::PANEL_RIGHT_SHOWN, "Hide panel"),
     };
     let toggle = toggle(cx, "toggle-panel", glyph, label, "panel.toggle");
-    toggle.pin(None, Some(BAR_PAD), Some(EDGE), None)
+    toggle.pin(None, Some(0.), Some(EDGE), None)
 }
 
 /// A button in the row of the bars that stays where it is while what it hides goes or comes under it.
@@ -168,7 +168,7 @@ fn toggle(cx: &Cx<App>, key: &'static str, glyph: &'static Icon, label: &str, ru
     let button = icon_button(glyph, label, false).on_press(move |app: &mut App, tx: &mut Tx| {
         app.run(runs, tx);
     });
-    let place = row().h(SIZE_BAR - BAR_PAD).center_y().paint_order(1);
+    let place = row().h(SIZE_BAR).center_y().paint_order(1);
     place.child(button.build(&cx.kit()).key(key))
 }
 
