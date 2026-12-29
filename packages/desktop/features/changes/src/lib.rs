@@ -23,7 +23,7 @@ use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
-use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
+use vibest_ui::beside::{ListWidth, Side, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
 use vibest_ui::motion::at_once;
@@ -189,9 +189,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         let diff = diff::view(app, &k, &p).key("changes-diff");
         let list = has_list(app).then(|| list::view(changes, rows, false, &k));
-        beside(diff, list, "changes-list-edge", changes.list_width, |app| {
-            &mut app[&CHANGES].list_width
-        })
+        beside(
+            Side::Right,
+            diff,
+            list,
+            "changes-list-edge",
+            changes.list_width,
+            |app| &mut app[&CHANGES].list_width,
+        )
     };
     page.child(shown).child(foot.children(commit::bar(app, &k, &p)))
 }

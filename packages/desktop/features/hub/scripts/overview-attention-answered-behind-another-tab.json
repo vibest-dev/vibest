@@ -94,7 +94,7 @@
     {
       "t": 1.6,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "ask-ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
       "t": 2.6,
@@ -119,11 +119,11 @@
     {
       "t": 5.6,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "tab-overview"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "[.elements[] | select(.text == \"Only the first\")] | length == 1",
     "all(.elements[]; (.key // \"\") | startswith(\"chat-option-once-\") | not)"

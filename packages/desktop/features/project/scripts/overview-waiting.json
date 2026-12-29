@@ -9,7 +9,9 @@
   ],
   "expect": [
     "[.elements[].text // \"\" | select(test(\"waiting for you$\"; \"i\"))] == [\"2 waiting for you\"]",
-    "any(.elements[]; .text == \"Pi · Stuck\")",
+    "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview 2\")",
+    "any(.elements[]; .text == \"Waits for your answer\")",
+    "any(.elements[]; .text == \"Stuck\")",
     "any(.elements[]; .text == \"Which branch?\")"
   ]
 }

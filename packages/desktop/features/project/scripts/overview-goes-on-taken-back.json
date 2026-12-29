@@ -32,7 +32,7 @@
           "environmentId": "00000000-0000-4000-8000-000000000001",
           "sessionId": "ses_000000000015FixtureFixture",
           "projectId": "prj_00000000000bFixtureFixture",
-          "parentSessionId": "ses_000000000016FixtureFixture",
+          "parentSessionId": null,
           "title": "Helper A",
           "agent": "helper",
           "harness": "pi",
