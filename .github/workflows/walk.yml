@@ -1,0 +1,107 @@
+name: Round 33 · newcomer (README v0.0.12 + Android main)
+on:
+  push:
+    branches: ["walk/round-33-newcomer-phone"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    name: Phone app (Android main) · ses_d3c6c99c7ffeFM12Fne9NDhfmM
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: bash walk33/app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-main-apk
+          path: app/vibest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  walk:
+    name: Android newcomer (README v0.0.12 + main APK) · ses_d3c6c99c7ffeFM12Fne9NDhfmM
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg zbar-tools python3-pil lsof
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-main-apk
+          path: kit
+      - name: Run README install + first agent task in real PTY
+        run: |
+          export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 walk33/newcomer-linux.py
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+            adb shell settings put system show_touches 1
+            OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" node walk33/walk-phone.mjs
+      - if: always()
+        name: Resize screenshots & final terminal check
+        run: |
+          export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$PATH"
+          mkdir -p walk-out/sheets
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          if [ -d "$HOME/bike-shop" ]; then
+            (
+              cd "$HOME/bike-shop"
+              echo "=== git status ==="
+              git status -s
+              echo "=== git diff ==="
+              git diff
+              echo "=== vibest ls ==="
+              vibest ls || true
+              echo "=== vibest environment ls ==="
+              vibest environment ls || true
+            ) > walk-out/terminal-final.txt 2>&1 || true
+          fi
+          rm -f walk-out/invite-secret.txt
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: newcomer-phone-walk
+          path: |
+            walk-out/sheets/
+            walk-out/qr-rendered.png
+            walk-out/phone.mp4
+            walk-out/*.txt
+            walk-out/*.json
+          if-no-files-found: ignore
+          retention-days: 7
