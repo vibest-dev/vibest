@@ -6,8 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::changes::GroupKind;
 
-/// How many lines next to the marked ones tell their place.
-const AROUND: usize = 2;
+use super::text_lines::{capture_context, unique_match};
 
 /// What stands for the lines of a comment that are nowhere any more.
 pub const CHANGED: &str = "these lines have changed since";
@@ -226,73 +225,47 @@ impl LineAnchor {
         }
         let (from, to) = (start.0.0, end.0.1);
         let (first, last) = (rows[from..to].first()?, rows[from..to].last()?);
-        let texts = |rows: &[Row]| rows.iter().map(|row| row.text.to_string()).collect();
+        let texts: Vec<&str> = rows.iter().map(|row| row.text).collect();
         let marked: Vec<&str> = rows[from..to].iter().map(|row| row.line).collect();
-        let mut anchor = Self {
+        let len = to - from;
+        let (start_side, end_side) = (start.1, end.1);
+        let lines = Lines {
+            start: first.on(start_side)?,
+            end: last.on(end_side)?,
+        };
+        let (above, below, others) = capture_context(&texts, from, to, |at| {
+            rows[at].on(start_side).is_some() && rows[at + len - 1].on(end_side).is_some()
+        });
+        Some(Self {
             group,
             path,
-            lines: Lines {
-                start: first.on(start.1)?,
-                end: last.on(end.1)?,
-            },
+            lines,
             marked: marked.join("\n"),
-            above: vec![],
-            below: vec![],
-            others: 0,
-        };
-        let mut around = AROUND;
-        loop {
-            anchor.above = texts(&rows[from.saturating_sub(around)..from]);
-            anchor.below = texts(&rows[to..rows.len().min(to + around)]);
-            let mut near: Vec<usize> = anchor.found(patch).into_iter().map(|(near, _)| near).collect();
-            near.sort_unstable_by(|a, b| b.cmp(a));
-            anchor.others = near.get(1).copied().unwrap_or(0);
-            if around >= rows.len() || near.get(1) < near.first() {
-                return Some(anchor);
-            }
-            around *= 2;
-        }
-    }
-
-    /// Every place in a patch with its text, and how many of the lines above and below stand there too.
-    fn found(&self, patch: &str) -> Vec<(usize, Lines)> {
-        let rows = rows_for(patch, &self.lines);
-        let texts: Vec<&str> = rows.iter().map(|row| row.text).collect();
-        let marked = self.marked.lines().map(|line| line.get(1..).unwrap_or_default());
-        let marked: Vec<&str> = marked.collect();
-        if marked.is_empty() {
-            return vec![];
-        }
-        let same = |now: &mut dyn Iterator<Item = &&str>, then: &mut dyn Iterator<Item = &String>| {
-            now.zip(then).take_while(|(now, then)| *now == then).count()
-        };
-        let places = texts.windows(marked.len()).enumerate();
-        places
-            .filter(|(_, texts)| *texts == marked)
-            .filter_map(|(at, _)| {
-                let end = at + marked.len();
-                let near = same(&mut texts[..at].iter().rev(), &mut self.above.iter().rev())
-                    + same(&mut texts[end..].iter(), &mut self.below.iter());
-                let lines = Lines {
-                    start: rows[at].on(self.lines.start.side)?,
-                    end: rows[end - 1].on(self.lines.end.side)?,
-                };
-                Some((near, lines))
-            })
-            .collect()
+            above,
+            below,
+            others,
+        })
     }
 
     pub(super) fn unique_in(&self, patch: &str) -> Option<Lines> {
-        let alone = self.above.is_empty() && self.below.is_empty();
-        let mut found = self.found(patch);
-        // Next to no more of its lines than the other places had, it may be one of those.
-        found.retain(|(near, _)| *near > self.others || alone);
-        let most = found.iter().map(|(near, _)| *near).max()?;
-        found.retain(|(near, _)| *near == most);
-        match found[..] {
-            [(_, lines)] => Some(lines),
-            _ => None,
-        }
+        let rows = rows_for(patch, &self.lines);
+        let texts: Vec<&str> = rows.iter().map(|row| row.text).collect();
+        let marked: Vec<&str> = self
+            .marked
+            .lines()
+            .map(|line| line.get(1..).unwrap_or_default())
+            .collect();
+        let len = marked.len();
+        let fallback = rows
+            .iter()
+            .position(|row| row.on(self.lines.start.side) == Some(self.lines.start));
+        let at = unique_match(&texts, &marked, &self.above, &self.below, self.others, fallback, |at| {
+            rows[at].on(self.lines.start.side).is_some() && rows[at + len - 1].on(self.lines.end.side).is_some()
+        })?;
+        Some(Lines {
+            start: rows[at].on(self.lines.start.side)?,
+            end: rows[at + len - 1].on(self.lines.end.side)?,
+        })
     }
 
     pub(super) fn place(&self, mut diffs: Vec<(GroupKind, &str)>) -> Option<(GroupKind, Lines)> {

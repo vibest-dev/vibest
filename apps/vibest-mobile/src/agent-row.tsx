@@ -115,8 +115,10 @@ export function AgentRow({
   const { title, environmentId, projectId, sessionId, harness, activeAt } = session.session
   const link = useRowLink(agentHref(environmentId, projectId, sessionId))
   const status = shownStatus(session)
-  const tone = old ? "idle" : toneOf(isAsking(session) && status !== "error" ? "blocked" : status)
-  const waits = !old && inboxOf(line) === "needs-you"
+  const asking = line.asking === true
+  const shown = (isAsking(session) || asking) && status !== "error" ? "blocked" : status
+  const tone = old ? "idle" : toneOf(shown)
+  const waits = !old && (asking || inboxOf(line) === "needs-you")
   const unsent = firstLine(useUnsentText(sessionId, DRAFTS))
   const draft = !waits && unsent !== ""
 
@@ -140,7 +142,7 @@ export function AgentRow({
       facts={facts}
       icon={<HarnessIcon harness={harness} size={depth === 0 ? 36 : 30} tone={tone} />}
       now={now}
-      state={old ? undefined : statusLabel(status)}
+      state={old ? undefined : statusLabel(shown)}
       testID={`agent-${title}`}
       text={draft ? unsent : text}
       title={title}

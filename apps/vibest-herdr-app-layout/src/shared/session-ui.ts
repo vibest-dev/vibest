@@ -26,7 +26,6 @@ import {
   sameSession,
   type SessionRef,
   STATUS_LABEL,
-  STATUS_TONE,
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
@@ -78,7 +77,8 @@ import {
 } from "./project-tabs-store.ts"
 import { startPlace, startPlaces } from "./start-places.ts"
 import { META } from "./text-size.ts"
-import type { Theme } from "./theme-colors.ts"
+import { agentStatusColor, type Theme } from "./theme-colors.ts"
+import { DIALOG_WIDTH } from "./tokens.ts"
 import type { Payload } from "./vibest-api.ts"
 import { launch, linkIssue } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
@@ -89,7 +89,7 @@ export const statusText = (t: Theme, status: AgentStatus): Element | null => {
 
   return label === null
     ? null
-    : readable("project-status", label).flex_none().text_size(META).text_color(t[STATUS_TONE[status]])
+    : readable("project-status", label).flex_none().text_size(META).text_color(agentStatusColor(t, status))
 }
 
 const RECENT_KEEP = 8
@@ -243,7 +243,13 @@ export const chooseEnvironment = (environmentId: string): void => {
 }
 
 export const openHandoff = ({ environmentId, sessionId }: SessionRef): void => {
-  openOverlay({ mod: "vibest-handoff", kind: "dialog", width: 440, height: 420, props: { environmentId, sessionId } })
+  openOverlay({
+    mod: "vibest-handoff",
+    kind: "dialog",
+    width: DIALOG_WIDTH,
+    height: 420,
+    props: { environmentId, sessionId },
+  })
 }
 
 export const takeStartTask = (request: StartRequest): void => setStart({ ...request, task: undefined })

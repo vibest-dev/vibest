@@ -5,10 +5,11 @@ import { closeOverlay, openOverlay } from "herdr"
 
 import { firstStartNow, inTheMiddle, lastUsedProject } from "../../shared/first-start-now.ts"
 import { newTop, openProject } from "../../shared/session-ui.ts"
+import { DIALOG_WIDTH } from "../../shared/tokens.ts"
 import { everTalked } from "../../shared/vibest-source.ts"
 import { FirstPopup } from "./first-popup.ts"
 
-const POPUP_WIDTH = 480
+const POPUP_WIDTH = DIALOG_WIDTH
 
 export class FirstStartFollower {
   private readonly popup: FirstPopup

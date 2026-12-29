@@ -1,42 +1,46 @@
+import { Text } from "@vibest/schema/text"
+
 import { githubPull, type PullState } from "./github-pull.ts"
 import { artifactRelPath } from "./panel-data.ts"
 import { fileName } from "./panel-file.ts"
 import type { IssuesView, PanelState } from "./panel-state.ts"
 import { isClosedIssue, ISSUE_ORDER, type VibestIssue, type VibestIssueStatus, waitsForYou } from "./project-focus.ts"
 import type { PullRow } from "./pulls.ts"
-import {
-  loudest,
-  sessionKey,
-  type SessionRef,
-  shownStatus,
-  statusLabel,
-  type VibestSession,
-  type VibestState,
-} from "./vibest-model.ts"
+import { sessionKey, type SessionRef, shownStatus, type VibestSession, type VibestState } from "./vibest-model.ts"
 
-export type IssueTarget =
-  | { readonly type: "file"; readonly rel: string }
-  | { readonly type: "pr" | "url"; readonly url: string }
-  | { readonly type: "session"; readonly session: VibestSession | null }
+const NAMED_AGENTS = 3
+export const ISSUE_PAGE_SIZE = 20
+
+export interface IssueMatch {
+  readonly start: number
+  readonly end: number
+}
 
 export interface IssueText {
   readonly value: string
-  readonly matches: readonly { start: number; end: number; index: number }[]
+  readonly matches: readonly IssueMatch[]
 }
 
-export interface IssueChip {
-  readonly name: string
-  readonly label: IssueText
-  readonly target: IssueTarget
-  readonly note?: string | undefined
+export type FoundIn = "file" | "pull" | "agent"
+
+export interface IssueFound {
+  readonly place: FoundIn
+  readonly text: IssueText
+  readonly more: number
 }
 
 export interface IssueRow {
   readonly issue: VibestIssue
+  readonly number: IssueText
   readonly title: IssueText
-  readonly subtitle: string
-  readonly chips: readonly IssueChip[]
-  readonly target?: IssueTarget | undefined
+  readonly agents: readonly VibestSession[]
+  readonly moreAgents: number
+  readonly files: number
+  readonly links: number
+  readonly pull: IssuePull | null
+  readonly morePulls: number
+  readonly found: IssueFound | null
+  readonly wantsAgent: boolean
 }
 
 export interface IssueGroup {
@@ -45,6 +49,11 @@ export interface IssueGroup {
   readonly folded: boolean
   readonly count: number
   readonly rows: readonly IssueRow[]
+}
+
+export interface IssueResults {
+  readonly groups: readonly IssueGroup[]
+  readonly hits: readonly VibestIssue[]
 }
 
 export type PastSession = Pick<VibestSession["session"], "title" | "state"> & {
@@ -195,73 +204,145 @@ export const artifactHeading = (text: string): string =>
     ?.replace(/[ \t]+#+[ \t]*$/, "")
     .trim() ?? ""
 
-const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => IssueText): IssueRow => {
-  const title = mark(issue.title)
-  const chips: IssueChip[] = []
+const plainText = (value: string): IssueText => ({ value, matches: [] })
 
-  for (const ref of issue.artifacts) {
-    const rel = artifactRelPath(ref)
+const markedText = (value: string, needle: string): IssueText | null => {
+  const lower = value.toLowerCase()
+  const matches: IssueMatch[] = []
 
-    if (rel !== null) {
-      chips.push({
-        name: `Open artifact ${rel}`,
-        label: mark(links.headings.get(rel) || rel.split("/").pop() || rel),
-        target: { type: "file", rel },
-      })
-    } else {
-      const number = githubPull(ref)?.number
-      const label = number ? "#" + number : ref
-      chips.push({
-        name: `${number ? "Open pull request" : "Open link"} ${label}`,
-        label: mark(label),
-        target: { type: number ? "pr" : "url", url: ref },
-      })
+  for (let start = lower.indexOf(needle); start >= 0; start = lower.indexOf(needle, start + needle.length)) {
+    matches.push({ start, end: start + needle.length })
+  }
+
+  return matches.length === 0 ? null : { value, matches }
+}
+
+interface SearchHit {
+  readonly rank: number
+  readonly number: IssueText
+  readonly title: IssueText
+  readonly found: IssueFound | null
+}
+
+const searchIssue = (issue: VibestIssue, parts: IssueParts, needle: string): SearchHit | null => {
+  const digits = String(issue.number)
+  const label = `I-${digits}`
+  const title = plainText(issue.title)
+
+  if (needle === "") return { rank: 0, number: plainText(label), title, found: null }
+
+  const numNeedle = needle.startsWith("i-") ? needle.slice(2) : needle
+
+  if (digits === numNeedle) {
+    return {
+      rank: 0,
+      number: { value: label, matches: [{ start: label.length - numNeedle.length, end: label.length }] },
+      title,
+      found: null,
     }
   }
 
-  const statuses: VibestSession["status"][] = []
-  let subtitle = issue.status === "todo" ? "Not started" : ""
+  if (numNeedle !== "" && digits.startsWith(numNeedle)) {
+    const start = label.length - digits.length
 
-  for (const ref of issue.sessions) {
-    const key = sessionKey(ref)
-    const session = links.live.get(key) ?? null
-    const past = links.past.get(key)
-    const live = session?.away ? "Disconnected" : session && statusLabel(shownStatus(session))
-    const state = live || (past?.state === "archived" ? "Archived" : "Stopped")
-
-    if (session && !session.away) statuses.push(shownStatus(session))
-    else if (past) subtitle = state
-    const name = session?.session.title || past?.title
-
-    const note =
-      session || !past
-        ? undefined
-        : past.state === "archived"
-          ? "This session is archived."
-          : "This session is stopped. Send it a message with vibest send to resume it."
-
-    const subject = name && name !== ref.sessionId ? name : "Untitled session"
-    chips.push({
-      name: `${note ? "Session details" : "Open session"} ${subject}`,
-      label: mark(name ? state + " · " + name : "Session"),
-      target: { type: "session", session },
-      note,
-    })
+    return {
+      rank: 1,
+      number: { value: label, matches: [{ start, end: start + numNeedle.length }] },
+      title,
+      found: null,
+    }
   }
 
-  if (statuses.length) subtitle = statusLabel(loudest(statuses))
+  const matchedTitle = markedText(issue.title, needle)
 
-  const target =
-    chips.find((c) => c.target.type === "file") ??
-    chips.find((c) => c.target.type === "pr") ??
-    chips.find((c) => c.target.type === "session" && c.target.session?.address)
+  if (matchedTitle !== null) {
+    return { rank: 2, number: plainText(label), title: matchedTitle, found: null }
+  }
+
+  const candidates: readonly (readonly [FoundIn, string])[] = [
+    ...parts.files.map((file): readonly [FoundIn, string] => ["file", `artifacts/${file.path}`]),
+    ...parts.pulls.map((pull): readonly [FoundIn, string] => ["pull", `#${pull.number}`]),
+    ...parts.agents.map((s): readonly [FoundIn, string] => ["agent", s.session.title]),
+    ...parts.ended
+      .filter((agent) => agent.title !== "")
+      .map((agent): readonly [FoundIn, string] => ["agent", agent.title]),
+  ]
+
+  let first: { readonly place: FoundIn; readonly text: IssueText } | null = null
+  let more = 0
+
+  for (const [place, words] of candidates) {
+    const matched = markedText(words, needle)
+
+    if (matched === null) continue
+
+    if (first === null) first = { place, text: matched }
+    else more += 1
+  }
+
+  if (first === null) return null
+
+  return { rank: 3, number: plainText(label), title, found: { place: first.place, text: first.text, more } }
+}
+
+const bestPull = (pulls: readonly IssuePull[]): IssuePull | null => {
+  let chosen: IssuePull | null = null
+
+  for (const pull of pulls) {
+    if (chosen === null) {
+      chosen = pull
+      continue
+    }
+
+    const openA = isOpenPull(pull) ? 1 : 0
+    const openB = isOpenPull(chosen) ? 1 : 0
+
+    if (openA > openB || (openA === openB && pull.number > chosen.number)) chosen = pull
+  }
+
+  return chosen
+}
+
+interface OrderedRow {
+  readonly calm: number
+  readonly rank: number
+  readonly updatedAt: number
+  readonly row: IssueRow
+}
+
+const issueRow = (issue: VibestIssue, links: IssueLinks, needle: string): OrderedRow | null => {
+  const parts = issueParts(issue, links)
+  const hit = searchIssue(issue, parts, needle)
+
+  if (hit === null) return null
+
+  const calm = parts.agents.some((s) => waitsForYou(shownStatus(s))) ? 0 : 1
+
+  const active = parts.agents.filter((s) => {
+    const status = shownStatus(s)
+
+    return waitsForYou(status) || status === "working"
+  })
+
+  const { shown: agents, more: moreAgents } = Text.cap(active, NAMED_AGENTS)
 
   return {
-    issue,
-    title,
-    subtitle,
-    chips,
-    target: target?.target,
+    calm,
+    rank: hit.rank,
+    updatedAt: issue.updatedAt,
+    row: {
+      issue,
+      number: hit.number,
+      title: hit.title,
+      agents,
+      moreAgents,
+      files: parts.files.length,
+      links: parts.links.length,
+      pull: bestPull(parts.pulls),
+      morePulls: Math.max(0, parts.pulls.length - 1),
+      found: hit.found,
+      wantsAgent: issue.sessions.length === 0 && !isClosedIssue(issue.status),
+    },
   }
 }
 
@@ -270,14 +351,18 @@ export interface IssueFilter {
   readonly statuses: ReadonlySet<VibestIssueStatus>
   readonly view: IssuesView
   readonly flipped: ReadonlySet<string>
+  readonly more?: ReadonlyMap<VibestIssueStatus, number>
 }
 
 export const isNarrowed = ({ query, statuses }: Pick<IssueFilter, "query" | "statuses">): boolean =>
   query.trim() !== "" || statuses.size > 0
 
-const issueFold = (status: VibestIssueStatus, empty: boolean, filter: IssueFilter) => {
-  const key = filter.view === "board" ? "column-" + status : status
-  const folded = empty || (!isNarrowed(filter) && isClosedIssue(status))
+export const issueGroupKey = (view: IssuesView, status: VibestIssueStatus): string =>
+  view === "board" ? `column-${status}` : status
+
+const issueFold = (status: VibestIssueStatus, filter: IssueFilter) => {
+  const key = issueGroupKey(filter.view, status)
+  const folded = !isNarrowed(filter) && isClosedIssue(status)
 
   return { key, folded: folded !== filter.flipped.has(key) }
 }
@@ -285,7 +370,7 @@ const issueFold = (status: VibestIssueStatus, empty: boolean, filter: IssueFilte
 export const revealIssue = (panel: PanelState, status: VibestIssueStatus): string[] => {
   const flipped = new Set(panel.flipped)
 
-  const { key, folded } = issueFold(status, false, {
+  const { key, folded } = issueFold(status, {
     view: panel.issuesView,
     query: "",
     statuses: new Set(),
@@ -295,6 +380,59 @@ export const revealIssue = (panel: PanelState, status: VibestIssueStatus): strin
   if (folded && !flipped.delete(key)) flipped.add(key)
 
   return [...flipped]
+}
+
+export const wholeColumns = (room: number, least: number, gap: number): number =>
+  Math.max(1, Math.floor((room + gap) / (least + gap)))
+
+export const issuesViewFor = (columns: number, here: IssuesView | null, saved: IssuesView): IssuesView => {
+  if (columns <= 1) return "list"
+
+  if (columns === 2) return here ?? "list"
+
+  return saved
+}
+
+export const openGroupIndex = (groups: readonly IssueGroup[], status: VibestIssueStatus): number | null => {
+  let at = 0
+
+  for (const group of groups) {
+    if (group.folded) continue
+
+    if (group.status === status) return at
+
+    at += 1
+  }
+
+  return null
+}
+
+export interface BoardColumns {
+  readonly visible: readonly IssueGroup[]
+  readonly away: readonly IssueGroup[]
+}
+
+export const boardColumns = (groups: readonly IssueGroup[], first: number, fit: number): BoardColumns => {
+  const openCount = groups.filter((group) => !group.folded).length
+  const clamped = Math.min(first, Math.max(0, openCount - fit))
+  const visible: IssueGroup[] = []
+  const away: IssueGroup[] = []
+  let at = 0
+
+  for (const group of groups) {
+    if (!group.folded && at >= clamped && at < clamped + fit) visible.push(group)
+    else away.push(group)
+
+    if (!group.folded) at += 1
+  }
+
+  return { visible, away }
+}
+
+export const bringColumn = (first: number, at: number, columns: number): number => {
+  const earliest = Math.max(0, at + 1 - Math.max(1, columns))
+
+  return Math.min(at, Math.max(earliest, first))
 }
 
 export class IssueDetails implements IssueLinks {
@@ -336,7 +474,7 @@ export class IssueDetails implements IssueLinks {
     for (const issue of issues) {
       if (filter.statuses.size && !filter.statuses.has(issue.status)) continue
 
-      if (!filter.query.trim() && issueFold(issue.status, false, filter).folded) continue
+      if (!filter.query.trim() && issueFold(issue.status, filter).folded) continue
       const { issueId, updatedAt } = issue
       const seen = this.revisions.get(issueId)
       const changed = seen !== undefined && seen !== updatedAt
@@ -364,50 +502,51 @@ export class IssueDetails implements IssueLinks {
   }
 }
 
-export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, filter: IssueFilter) => {
+export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, filter: IssueFilter): IssueResults => {
   const needle = filter.query.trim().toLowerCase()
   const hits: VibestIssue[] = []
   const groups: IssueGroup[] = []
 
   for (const status of ISSUE_ORDER) {
-    if (filter.statuses.size && !filter.statuses.has(status)) continue
-    const inGroup = issues.filter((item) => item.status === status)
-    const unsearched = issueFold(status, inGroup.length === 0, filter)
+    if (filter.statuses.size > 0 && !filter.statuses.has(status)) continue
+    const own = issues.filter((item) => item.status === status)
 
-    if (!needle && inGroup.length > 0 && unsearched.folded) {
-      groups.push({ status, rows: [], count: inGroup.length, ...unsearched })
-      continue
+    if (own.length === 0) continue
+
+    const { key, folded } = issueFold(status, filter)
+    let count = own.length
+    let rows: IssueRow[] = []
+
+    if (!folded || needle !== "") {
+      const found: OrderedRow[] = []
+
+      for (const issue of own) {
+        const row = issueRow(issue, links, needle)
+
+        if (row !== null) found.push(row)
+      }
+
+      found.sort(
+        (a, b) =>
+          a.calm - b.calm || a.rank - b.rank || b.updatedAt - a.updatedAt || a.row.issue.number - b.row.issue.number,
+      )
+      count = found.length
+      rows = found.map((entry) => entry.row)
     }
 
-    const rows: IssueRow[] = []
-    const startOfGroup = hits.length
+    if (count === 0) continue
 
-    for (const issue of inGroup.sort((a, b) => a.number - b.number)) {
-      const before = hits.length
+    if (folded) {
+      rows = []
+    } else if (needle !== "") {
+      for (const row of rows) hits.push(row.issue)
+    } else if (isClosedIssue(status)) {
+      const limit = ISSUE_PAGE_SIZE * (1 + (filter.more?.get(status) ?? 0))
 
-      const row = issueRow(issue, links, (value) => {
-        const matches = []
-
-        if (needle) {
-          const text = value.toLowerCase()
-
-          for (let start = text.indexOf(needle); start >= 0; start = text.indexOf(needle, start + needle.length)) {
-            matches.push({ start, end: start + needle.length, index: hits.length })
-            hits.push(issue)
-          }
-        }
-
-        return { value, matches }
-      })
-
-      if (!needle || hits.length > before) rows.push(row)
+      if (rows.length > limit) rows = [...Text.cap(rows, limit).shown]
     }
 
-    if (rows.length === 0 && filter.view === "list") continue
-    const fold = issueFold(status, rows.length === 0, filter)
-
-    if (fold.folded) hits.length = startOfGroup
-    groups.push({ status, rows, count: rows.length, ...fold })
+    groups.push({ status, key, folded, count, rows })
   }
 
   return { groups, hits }

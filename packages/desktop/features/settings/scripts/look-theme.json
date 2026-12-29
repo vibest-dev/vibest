@@ -19,6 +19,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"reset-dark-theme\")",
+    "any(.elements[]; .text == \"Ink\")",
     "any(.elements[]; .key == \"main\" and .fill == \"#111720ff\")"
   ]
 }

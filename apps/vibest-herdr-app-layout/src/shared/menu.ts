@@ -6,6 +6,8 @@ import { button } from "./controls.ts"
 import { BODY, META, META_LINE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import {
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
   CARD_RADIUS,
   CONTROL_INSET_X,
   INLINE_GAP,
@@ -13,8 +15,6 @@ import {
   MENU_ITEM_RADIUS,
   MENU_PAD,
   MENU_ROW_H,
-  RADIUS,
-  ROW_HEIGHT,
 } from "./tokens.ts"
 
 type Box = ReturnType<typeof div>
@@ -25,7 +25,7 @@ const POPOVER_MAX_H = 420
 export const menuSurface = (t: Theme, el: Box): Box => el.role("menu").bg(t.popover).p(MENU_PAD).text_size(BODY)
 
 export const menuBox = (t: Theme, el: Box): Box =>
-  menuSurface(t, el).rounded(CARD_RADIUS).border(1).border_color(t.border).shadow_md()
+  menuSurface(t, el).rounded(CARD_RADIUS).border(1).border_color(t.border).shadow_lg()
 
 export const menuItem = (el: Element): Element =>
   el.h(MENU_ROW_H).px(CONTROL_INSET_X).gap(INLINE_GAP).rounded(MENU_ITEM_RADIUS).items_center()
@@ -69,12 +69,12 @@ export const menuSeparator = (t: Theme, id: string): Element =>
 
 export const selectButton = (t: Theme, id: string, name: string, open: boolean, content: Element[]): Element =>
   button(id, name)
-    .h(ROW_HEIGHT)
-    .px(CONTROL_INSET_X)
+    .h(BUTTON_SM_HEIGHT)
+    .px(BUTTON_SM_PAD_X)
     .gap(INLINE_GAP_TIGHT)
     .flex_none()
     .items_center()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .text_size(BODY)
     .font_medium()
     .text_color(open ? t.foreground : t.muted)

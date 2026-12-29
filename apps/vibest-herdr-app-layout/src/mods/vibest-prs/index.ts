@@ -60,6 +60,7 @@ import { ReviewController } from "../../shared/review-controller.ts"
 import { sendPullComments } from "../../shared/send-comments.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { DIALOG_WIDTH } from "../../shared/tokens.ts"
 import { sendMessage, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
@@ -406,6 +407,13 @@ export default class PullRequests extends View {
 
     const { comments, lines } = this.pullComments(t, now, page, place, github, ref.repository, doc.path)
 
+    const width =
+      this.width === Infinity && this.pageWidth > 0
+        ? edge?.kind === "toggle" && edge.shown
+          ? this.pageWidth - listBounds(this.pageWidth, this.listWidth).size
+          : this.pageWidth
+        : this.width
+
     return pullView(t, {
       now,
       url: doc.path,
@@ -421,7 +429,7 @@ export default class PullRequests extends View {
       patch: page.patch ?? READING,
       lines,
       comments,
-      width: this.width,
+      width,
       edge,
       resize: (width, cx) => {
         const room = width / Number(settings().zoom ?? 1)
@@ -635,7 +643,7 @@ export default class PullRequests extends View {
           openOverlay({
             mod: "confirm",
             kind: "dialog",
-            width: 420,
+            width: DIALOG_WIDTH,
             height: 185,
             props: { ...act.question, command: { name: "vibest-prs.confirm-merge" } },
           })

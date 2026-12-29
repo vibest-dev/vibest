@@ -143,8 +143,8 @@ pub fn note_anchor(rendered: &Rendered, doc: &str, range: &Range<usize>) -> Opti
     if sources.is_empty() {
         return None;
     }
-    let last_byte = range.end.saturating_sub(1);
-    let block = sources.iter().rposition(|span| span.start <= last_byte).unwrap_or(0);
+    let mut first_block: Option<usize> = None;
+    let mut last_block: Option<usize> = None;
     let mut list_item: Option<usize> = None;
     let mut mixed_items = false;
     for (idx, text) in rendered.texts().enumerate() {
@@ -162,25 +162,27 @@ pub fn note_anchor(rendered: &Rendered, doc: &str, range: &Range<usize>) -> Opti
         if !overlaps {
             continue;
         }
-        if top != block {
-            mixed_items = true;
-            break;
+        match first_block {
+            None => first_block = Some(top),
+            Some(first) if first != top => mixed_items = true,
+            Some(_) => {}
         }
-        match steps.get(1).copied() {
-            Some(TextStep::Item(item)) => match list_item {
-                None => list_item = Some(item),
-                Some(prev) if prev == item => {}
-                Some(_) => {
-                    mixed_items = true;
-                    break;
-                }
-            },
-            _ => {
-                mixed_items = true;
-                break;
+        last_block = Some(last_block.map_or(top, |prev| prev.max(top)));
+        if !mixed_items {
+            match steps.get(1).copied() {
+                Some(TextStep::Item(item)) => match list_item {
+                    None => list_item = Some(item),
+                    Some(prev) if prev == item => {}
+                    Some(_) => mixed_items = true,
+                },
+                _ => mixed_items = true,
             }
         }
     }
+    let block = last_block.unwrap_or_else(|| {
+        let last_byte = range.end.saturating_sub(1);
+        sources.iter().rposition(|span| span.start <= last_byte).unwrap_or(0)
+    });
     match (list_item, mixed_items) {
         (Some(item), false) => Some(NoteAnchor::ListItem(block, item)),
         _ => Some(NoteAnchor::Block(block)),

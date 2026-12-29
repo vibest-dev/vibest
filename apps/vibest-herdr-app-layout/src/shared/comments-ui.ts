@@ -6,12 +6,21 @@ import { actionPill, chevron, iconPlace } from "./card.ts"
 import { button, oneLine, readable } from "./controls.ts"
 import type { DiffLines } from "./diff-view.ts"
 import { harnessVisual } from "./harness-visual.ts"
-import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "./icon-button.ts"
+import { CHROME_ICON, icon, INLINE_ICON, inlineIconButton } from "./icon-button.ts"
 import { describedMenuRow, menuLabel, menuPopover, menuRow } from "./menu.ts"
 import type { CommentLineMarks, CommentsUi, PlacedComment } from "./review-controller.ts"
 import { BODY, META, monoFont } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CARD_RADIUS, CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "./tokens.ts"
+import {
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
+  CARD_RADIUS,
+  CLEAR,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  RADIUS,
+} from "./tokens.ts"
 import { toolTile } from "./tool-tile.ts"
 
 export type { CommentsUi, PlacedComment }
@@ -19,6 +28,7 @@ export type { CommentsUi, PlacedComment }
 const LIST_MAX_H = 240
 const AGENT_MAX_W = 240
 const AGENT_MENU_W = 240
+const CHANGED_QUOTE_MAX_H = 100
 
 export const textBox = (t: Theme, state: TextareaState, name: string): Element =>
   div()
@@ -43,27 +53,32 @@ export const textBox = (t: Theme, state: TextareaState, name: string): Element =
 const changedQuote = (t: Theme, comment: Comment, place: Place | null): Element | null => {
   if (place !== null) return null
 
-  if (comment.anchor.kind === "line") {
-    return v_flex()
-      .w_full()
-      .children(
-        comment.anchor.marked
-          .split("\n")
-          .map((line) =>
-            div().w_full().truncate().font_family(monoFont()).text_size(META).text_color(t.muted).child(line),
-          ),
-      )
-  }
+  const inner =
+    comment.anchor.kind === "line" || comment.anchor.kind === "text-lines"
+      ? v_flex()
+          .w_full()
+          .children(
+            comment.anchor.marked.split("\n").map((line) =>
+              div()
+                .w_full()
+                .truncate()
+                .font_family(monoFont())
+                .text_size(META)
+                .text_color(t.muted)
+                .child(line === "" ? " " : line),
+            ),
+          )
+      : div()
+          .w_full()
+          .pl(INLINE_GAP)
+          .border_l(2)
+          .border_color(t.border)
+          .whitespace_normal()
+          .text_size(META)
+          .text_color(t.muted)
+          .child(comment.anchor.quote)
 
-  return div()
-    .w_full()
-    .pl(INLINE_GAP)
-    .border_l(2)
-    .border_color(t.border)
-    .whitespace_normal()
-    .text_size(META)
-    .text_color(t.muted)
-    .child(comment.anchor.quote)
+  return v_flex().id(`changed-quote-${comment.id}`).w_full().max_h(CHANGED_QUOTE_MAX_H).overflow_y_scroll().child(inner)
 }
 
 const commentEditor = (t: Theme, ui: CommentsUi, item: PlacedComment): Element => {
@@ -156,10 +171,14 @@ const listedCommentCard = (t: Theme, { comment, place }: PlacedComment, ui: Comm
     .child(oneLine(location).id(`listed-lines-${comment.id}`).flex_1().min_w(0).text_size(META).text_color(t.muted))
     .when(sent, (el) => el.child(readable(`listed-sent-${comment.id}`, "Sent").text_size(META).text_color(t.muted)))
     .child(
-      iconButton(t, `listed-edit-${comment.id}`, "square-pen", "Edit", (cx) => ui.edit(comment.id, cx)).tooltip("Edit"),
+      inlineIconButton(t, `listed-edit-${comment.id}`, "square-pen", "Edit", (cx) => ui.edit(comment.id, cx)).tooltip(
+        "Edit",
+      ),
     )
     .child(
-      iconButton(t, `listed-remove-${comment.id}`, "x", "Remove", (cx) => ui.remove(comment.id, cx)).tooltip("Remove"),
+      inlineIconButton(t, `listed-remove-${comment.id}`, "x", "Remove", (cx) => ui.remove(comment.id, cx)).tooltip(
+        "Remove",
+      ),
     )
 
   const body = div().w_full().whitespace_normal().text_size(BODY).text_color(t.foreground).child(comment.text)
@@ -189,11 +208,11 @@ const agentPicker = (t: Theme, ui: CommentsUi): Element => {
   const hasOptions = ui.agentOptions.length > 0
 
   const trigger = button("comments-agent", accessible)
-    .h(ROW_HEIGHT)
-    .px(CONTROL_INSET_X)
+    .h(BUTTON_SM_HEIGHT)
+    .px(BUTTON_SM_PAD_X)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .max_w(AGENT_MAX_W)
     .min_w(0)
     .text_size(BODY)
@@ -264,11 +283,11 @@ const bar = (t: Theme, ui: CommentsUi): Element => {
     .child(
       button("comments-count", label)
         .flex_none()
-        .h(ROW_HEIGHT)
-        .px(CONTROL_INSET_X)
+        .h(BUTTON_SM_HEIGHT)
+        .px(BUTTON_SM_PAD_X)
         .gap(INLINE_GAP_TIGHT)
         .items_center()
-        .rounded(RADIUS)
+        .rounded(CARD_RADIUS)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => ui.unfold(cx))
@@ -289,6 +308,37 @@ export const diffLinesUi = (
   notesFor: (index) => (marks.notes.get(index) ?? []).map((item) => inlineCommentCard(t, item)),
   press,
 })
+
+export interface SelectionPrompt {
+  readonly label: string
+  readonly open: (cx: Context) => void
+}
+
+export const selectionPromptView = (t: Theme, prompt: SelectionPrompt): Element =>
+  h_flex()
+    .id("comment-selection")
+    .w_full()
+    .p(CONTROL_INSET_X)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .border_1()
+    .border_color(t.border)
+    .bg(t.raised)
+    .child(oneLine(prompt.label).id("comment-selection-about").flex_1().min_w(0).text_size(META).text_color(t.muted))
+    .child(
+      actionPill(t, "comment-start", "Comment", "Comment", true, false, prompt.open)
+        .on_mouse_down("left", (_e, cx) => {
+          cx.stop_propagation()
+          prompt.open(cx)
+        })
+        .on_key_down((e, cx) => {
+          if (e.key !== "enter") return
+
+          cx.stop_propagation()
+          prompt.open(cx)
+        }),
+    )
 
 export const hasComments = (ui: CommentsUi): boolean =>
   (ui.showEditorInBar && ui.writing !== null) || ui.comments.length > 0

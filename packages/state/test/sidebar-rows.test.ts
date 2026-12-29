@@ -161,6 +161,14 @@ describe("sidebarRows", () => {
     })
   })
 
+  it("shows working on a folded project while one agent works and another is done", () => {
+    const done = agent("d", "Finished", { status: "done" })
+    const state = stateOf([PLAN, done])
+
+    expect(drawn(inputOf(state))).toEqual(["shop, open", "- Plan, working", "- Finished, done", "site"])
+    expect(drawn(inputOf(state, { folded: [KEY] }))).toEqual(["shop, folded, working", "site"])
+  })
+
   it("raises the project while it shows no agent of its own, as on its start page", () => {
     const input = inputOf(stateOf([PLAN, DOCS]))
 

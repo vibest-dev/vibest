@@ -183,10 +183,18 @@
       "t": 0.6,
       "type": "tap",
       "key": "automation-fold-finished"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "automation-aut_000000000003FixtureFixture"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"automation-aut_000000000003FixtureFixture\")",
-    "any(.elements[]; .text == \"Show less\")"
+    "any(.elements[]; .text == \"Show less\")",
+    "any(.elements[]; .key == \"automation-detail\")",
+    "any(.elements[]; ((.path // \"\") | contains(\"/automation-detail/\")) and ((.text // \"\") | endswith(\" · Finished\")))",
+    "all(.elements[] | select((.path // \"\") | contains(\"/automation-detail/\")); (.text // \"\") | contains(\"· Done\") | not)"
   ]
 }

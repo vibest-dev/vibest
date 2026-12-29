@@ -24,15 +24,17 @@ use crate::look::tint;
 use crate::motion;
 use crate::prose::selectable;
 use crate::style::{
-    BADGE_HEIGHT, BADGE_ICON, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
-    BUTTON_ICON_SM_SIZE, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT, OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP,
-    PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED, SEGMENTED_CONTROL_FORM_ITEM_HEIGHT,
-    SEGMENTED_CONTROL_FORM_ITEM_PADDING, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SEGMENTED_CONTROL_PADDING,
-    SEGMENTED_CONTROL_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED,
-    SIDEBAR_MENU_SUB_BUTTON_HEIGHT, SIDEBAR_MENU_SUB_BUTTON_PADDING, SIDEBAR_MENU_SUB_BUTTON_ROUNDED, SIZE_BAR,
-    SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
-    shadow_row,
+    ALERT_PADDING_X, ALERT_PADDING_Y, ALERT_ROUNDED, BADGE_HEIGHT, BADGE_ICON, BADGE_PADDING, BADGE_TYPOGRAPHY,
+    BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, BUTTON_ICON_SM_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_BUBBLE_PADDING_Y,
+    CHAT_BUBBLE_ROUNDED, CHAT_BUBBLE_TAIL, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
+    LIST_ROW_ROUNDED, OPACITY_ALERT_BORDER, OPACITY_ALERT_DEFAULT_DARK, OPACITY_ALERT_FILL, OPACITY_BUBBLE_INCOMING,
+    OPACITY_BUBBLE_OWN, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT,
+    OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP, PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
+    SEGMENTED_CONTROL_FORM_ITEM_HEIGHT, SEGMENTED_CONTROL_FORM_ITEM_PADDING, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
+    SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIDEBAR_MENU_SUB_BUTTON_HEIGHT, SIDEBAR_MENU_SUB_BUTTON_PADDING,
+    SIDEBAR_MENU_SUB_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
+    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
 
@@ -503,6 +505,71 @@ pub fn raised(el: El, p: &Palette) -> El {
 
 pub fn card(p: &Palette) -> El {
     raised(col(), p).padding(PANEL_CARD_PADDING)
+}
+
+/// A chat message bubble: borderless, softly filled from `foreground`, with one tighter corner on the sender's side.
+pub fn chat_bubble(el: El, is_own: bool, p: &Palette) -> El {
+    let (fill, corners) = match is_own {
+        true => (
+            p.foreground.alpha(OPACITY_BUBBLE_OWN),
+            [
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_TAIL,
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_ROUNDED,
+            ],
+        ),
+        false => (
+            p.foreground.alpha(OPACITY_BUBBLE_INCOMING),
+            [
+                CHAT_BUBBLE_TAIL,
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_ROUNDED,
+            ],
+        ),
+    };
+    el.corners(corners)
+        .px(CHAT_BUBBLE_PADDING_X)
+        .py(CHAT_BUBBLE_PADDING_Y)
+        .fill(fill)
+}
+
+/// Tone of an alert container.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlertTone {
+    Default,
+    Warning,
+    Error,
+}
+
+/// An alert surface without inner padding, for alerts whose sections supply their own padding.
+pub fn alert_frame(el: El, tone: AlertTone, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let (border, fill) = match tone {
+        AlertTone::Default => (
+            p.border,
+            if k.dark {
+                p.input.alpha(p.input.a * OPACITY_ALERT_DEFAULT_DARK)
+            } else {
+                Color::TRANSPARENT
+            },
+        ),
+        AlertTone::Warning => (
+            p.warning.alpha(OPACITY_ALERT_BORDER),
+            p.warning.alpha(OPACITY_ALERT_FILL),
+        ),
+        AlertTone::Error => (
+            p.destructive.alpha(OPACITY_ALERT_BORDER),
+            p.destructive.alpha(OPACITY_ALERT_FILL),
+        ),
+    };
+    el.radius(ALERT_ROUNDED).border(BORDER_LINE, border).fill(fill)
+}
+
+/// An alert box for failures, warnings and notices.
+pub fn alert(el: El, tone: AlertTone, k: &Kit) -> El {
+    alert_frame(el, tone, k).px(ALERT_PADDING_X).py(ALERT_PADDING_Y)
 }
 
 /// A row of a list with the ring of the keyboard inside its edge. Rune draws none of its own in a list.

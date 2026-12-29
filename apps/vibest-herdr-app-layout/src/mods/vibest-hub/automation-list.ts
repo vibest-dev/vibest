@@ -13,7 +13,7 @@ import { type Context, div, type Element } from "gpui-kit"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, HEADING_HEIGHT } from "../../shared/tokens.ts"
 
 export const LIST_ROW_Y = 8
@@ -85,7 +85,7 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
       div()
         .flex_none()
         .text_size(META)
-        .text_color(failed ? t.blocked : t.muted)
+        .text_color(failed ? destructiveColor(t) : t.muted)
         .child(disconnected ? "Disconnected" : automationNow(automation, now)),
     )
 }

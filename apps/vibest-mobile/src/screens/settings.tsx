@@ -73,7 +73,7 @@ export function SettingsScreen() {
           />
         )}
       </Section>
-      <Section bare footer="The size of the text follows the system." title="Appearance">
+      <Section bare title="Appearance">
         <Segment
           onChange={(id) => {
             const next = APPEARANCES.find((each) => each.id === id)?.id ?? "system"

@@ -1,6 +1,6 @@
 import { useLive } from "@vibest/app-api/context"
 import { type PlacedIssue, type ProjectPlace, useGroup, useProjectGroupData } from "@vibest/app-api/project-data"
-import { isClosedIssue, ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
+import { ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { relativeTime, sessionKey } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
@@ -10,6 +10,7 @@ import { StyleSheet, View } from "react-native"
 import { AgentRow } from "../agent-row.tsx"
 import { useEnded } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
+import { askKey } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusDot } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
@@ -33,6 +34,8 @@ import {
   Txt,
   useSome,
 } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
+import { AskRow } from "./attention.tsx"
 import { computersOf } from "./projects.tsx"
 
 export const ISSUE_TONE: Readonly<Record<(typeof ISSUE_ORDER)[number], ToneName>> = {
@@ -52,13 +55,15 @@ const FEW_EARLIER = 5
 const computersIn = ({ members }: ProjectGroup): readonly string[] => members.map(({ environmentId }) => environmentId)
 
 function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }) {
-  const state = useLive((each) => each)
+  const { state, home } = useHome()
   const now = useNow()
   const { group } = place
   const ended = useEnded([group])
   const [earlier, moreEarlier] = useSome(ended.lines, FEW_EARLIER)
+  const liveIds = new Set(group.sessions.map(({ session }) => sessionKey(session)))
+  const loose = home.asks.filter((item) => item.group.key === group.key && !liveIds.has(askKey(item.ask)))
 
-  if (group.sessions.length + ended.lines.length === 0) {
+  if (group.sessions.length + ended.lines.length + loose.length === 0) {
     return (
       <Nothing
         computers={computersIn(group)}
@@ -78,6 +83,13 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
 
   return (
     <>
+      {loose.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET} title="Needs you">
+          {loose.map((item) => (
+            <AskRow item={item} key={item.ask.attentionId} now={now} />
+          ))}
+        </Section>
+      )}
       {group.sessions.length === 0 ? null : <ProjectAgents few={FEW} group={group} />}
       {ended.lines.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Earlier">
@@ -124,9 +136,7 @@ function IssueSection({ title, issues, now }: { title: string; issues: readonly 
   )
 }
 
-const sectionOf = (status: PlacedIssue["status"]): string => (isClosedIssue(status) ? "Closed" : issueLabel(status))
-
-const SECTIONS = [...new Set(ISSUE_ORDER.map(sectionOf))]
+const SECTIONS = ISSUE_ORDER.map(issueLabel)
 
 function Issues({ place }: { place: ProjectPlace }) {
   const { issues, loading, missing } = useProjectGroupData(place)
@@ -149,7 +159,7 @@ function Issues({ place }: { place: ProjectPlace }) {
   const newest = [...issues].sort((a, b) => b.updatedAt - a.updatedAt)
 
   return SECTIONS.map((title) => {
-    const listed = newest.filter(({ status }) => sectionOf(status) === title)
+    const listed = newest.filter(({ status }) => issueLabel(status) === title)
 
     return listed.length === 0 ? null : <IssueSection issues={listed} key={title} now={now} title={title} />
   })

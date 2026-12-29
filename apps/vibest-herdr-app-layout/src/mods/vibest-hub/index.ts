@@ -1,12 +1,13 @@
 import { surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
-import { ago, automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
+import { automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
-import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
   environmentPlace,
   isDisconnected,
+  relativeTime,
   sessionKey,
   type SessionRef,
   type VibestState,
@@ -16,14 +17,16 @@ import { type AsyncContext, type Context, div, type Element, type FocusHandle, V
 import { checking, notify, run, window } from "herdr"
 
 import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
-import { askDetail, dismissOrResolveButton } from "../../shared/ask-detail.ts"
+import { askDetail, type AttentionDetail, dismissOrResolveButton } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
-import { answerFor, askKey, asksForm, AttentionSelection } from "../../shared/attention-selection.ts"
+import { answerFor, askKey, AttentionSelection } from "../../shared/attention-selection.ts"
+import { emptyState, sectionLabel } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { HubPage, HubView } from "../../shared/hub-data.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
 import { Inputs } from "../../shared/inputs.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -37,6 +40,7 @@ import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/s
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, SECTION_GAP } from "../../shared/tokens.ts"
+import { toolTile } from "../../shared/tool-tile.ts"
 import {
   answerSession,
   attentionUi,
@@ -57,6 +61,12 @@ const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
 const PROJECT_TILE = 22
+const READ_MAX = 760
+
+interface PageContent {
+  readonly open: Element | null
+  readonly elements: readonly Element[]
+}
 
 const autoKey = (automation: HubAutomation): string => `${automation.environmentId}:${automation.automationId}`
 
@@ -73,10 +83,7 @@ const PAGE_COPY = new Map<HubPage, PageCopy>([
       description: "Decisions, reviews and blockers your agents are waiting on, in every project.",
     },
   ],
-  [
-    "automation",
-    { title: "Automation", description: "Scheduled and event-driven runs your agents set up, in every project." },
-  ],
+  ["automation", { title: "Automation", description: "Scheduled and event-driven runs in every project." }],
 ])
 
 const STEP_VERB = new Map<AutomationStep, string>([
@@ -304,23 +311,40 @@ export default class Hub extends View {
     return entry.loading ? "loading" : entry.value
   }
 
-  listRow(t: Theme, state: VibestState, item: Waiting, on: boolean, closed = false): Element {
+  listRow(
+    t: Theme,
+    state: VibestState,
+    group: ProjectGroup | null,
+    item: Waiting,
+    on: boolean,
+    closed = false,
+  ): Element {
     const disconnected = isDisconnected(state, item.environmentId)
     const machine = environmentPlace(state, item.environmentId).label
     const key = askKey(item)
     const busy = asks.busy.has(key)
-
-    const facts = [
-      ...(closed ? ["Closed elsewhere"] : []),
-      ...(disconnected ? ["disconnected"] : []),
-      ...("agent" in item ? [item.agent.session.title] : asksForm(item) ? ["Form"] : []),
-      ago(item.updatedAt, Date.now()),
-      ...(machine === null ? [] : [machine]),
-    ]
-
     const resolve = closed || "agent" in item ? null : item
 
+    const liveAsker = "agent" in item ? item.agent.session : (answerFor(group, item, disconnected).context ?? null)
+
+    const when = relativeTime(item.updatedAt, Date.now())
+
+    const facts = h_flex()
+      .w_full()
+      .gap(INLINE_GAP)
+      .items_center()
+      .when(liveAsker !== null, (el) =>
+        el
+          .child(toolTile(harnessVisual(liveAsker!.harness, []).icon, CHROME_ICON))
+          .child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(liveAsker!.title)),
+      )
+      .child(div().flex_none().text_size(META).text_color(t.muted).child(when))
+      .when(machine !== null, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child(machine!)))
+      .when(disconnected, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("disconnected")))
+      .when(closed, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("closed elsewhere")))
+
     return button(`attention-${key}`, controlName("Show", item.summary))
+      .w_full()
       .flex_row()
       .items_start()
       .gap(INLINE_GAP)
@@ -349,10 +373,10 @@ export default class Hub extends View {
               .max_h(LIST_TITLE_MAX)
               .overflow_hidden()
               .text_size(BODY)
-              .text_color(disconnected ? t.muted : t.foreground)
+              .text_color(disconnected || closed ? t.muted : t.foreground)
               .child(oneLine(item.summary)),
           )
-          .child(div().truncate().text_size(META).text_color(t.muted).child(facts.join(" · "))),
+          .child(facts),
       )
       .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) =>
         el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(resolve!, null, cx))),
@@ -362,7 +386,7 @@ export default class Hub extends View {
   sectionList<T extends { readonly environmentId: string; readonly projectId: string }>(
     t: Theme,
     sections: readonly ProjectSection<T>[],
-    row: (item: T) => Element,
+    row: (item: T, group: ProjectGroup | null) => Element,
   ): Element {
     return v_flex()
       .w_full()
@@ -370,27 +394,10 @@ export default class Hub extends View {
       .children(
         sections.map((section) =>
           v_flex()
+            .w_full()
             .gap(2)
-            .child(
-              h_flex()
-                .gap(INLINE_GAP)
-                .items_center()
-                .px(INLINE_GAP_TIGHT)
-                .pb(INLINE_GAP_TIGHT)
-                .when(section.group !== null, (el) => el.child(this.tiles.tile(section.group!, null, t.background)))
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .truncate()
-                    .text_size(META)
-                    .font_medium()
-                    .text_color(t.muted)
-                    .child(section.group ? fullName(section.group) : "Unknown project"),
-                )
-                .child(div().text_size(META).text_color(t.muted).child(String(section.items.length))),
-            )
-            .children(section.items.map(row)),
+            .child(sectionLabel(section.group ? section.group.label : "Unknown project", t.muted))
+            .children(section.items.map((item) => row(item, section.group))),
         ),
       )
   }
@@ -421,7 +428,13 @@ export default class Hub extends View {
     return entry.loading ? null : entry.value
   }
 
-  askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention, closed: boolean): Element {
+  askDetail(
+    t: Theme,
+    state: VibestState,
+    group: ProjectGroup | null,
+    item: VibestAttention,
+    closed: boolean,
+  ): AttentionDetail {
     const disconnected = isDisconnected(state, item.environmentId)
     const key = askKey(item)
     const { context: live, canAnswer, target } = answerFor(group, item, disconnected)
@@ -429,7 +442,6 @@ export default class Hub extends View {
 
     return askDetail(t, state, {
       group,
-      tile: group === null ? null : this.tiles.tile(group, null, t.background),
       item,
       closed,
       issue: this.issueOfItem(item, disconnected),
@@ -448,14 +460,15 @@ export default class Hub extends View {
     })
   }
 
-  detail(t: Theme, state: VibestState, group: ProjectGroup | null, item: Waiting, closed: boolean): Element {
+  detail(t: Theme, state: VibestState, group: ProjectGroup | null, item: Waiting, closed: boolean): AttentionDetail {
     const key = askKey(item)
 
     if ("agent" in item) {
       const draft = asks.questions.drafts.get(key)
 
-      return agentDetail(
+      const drawn = agentDetail(
         t,
+        state,
         group,
         item,
         draft,
@@ -465,13 +478,17 @@ export default class Hub extends View {
         this.bodies,
         this.inputs,
         (d, payload, cx) => this.answer(d, payload, cx),
-      ).track_focus(this.card)
+      )
+
+      return { open: drawn.open, content: drawn.content.track_focus(this.card) }
     }
 
-    return this.askDetail(t, state, group, item, closed).track_focus(this.card)
+    const drawn = this.askDetail(t, state, group, item, closed)
+
+    return { open: drawn.open, content: drawn.content.track_focus(this.card) }
   }
 
-  attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
+  attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): PageContent {
     const open = asks.questions.rows(state, data, this.cx, () => true)
     asks.unlisted(open)
     const sections = groupByProject(open, groups)
@@ -486,132 +503,152 @@ export default class Hub extends View {
     const { closed } = this.selection
     this.see(chosen && closed ? askKey(chosen) : null)
 
-    if (!chosen) return [this.quiet(t, "Nothing needs you right now.")]
+    if (!chosen) return { open: null, elements: [emptyState(t, "hub-quiet", "Nothing needs you right now.")] }
 
-    return [
-      h_flex()
-        .w_full()
-        .flex_1()
-        .min_h(0)
-        .items_start()
-        .gap(INLINE_GAP)
-        .child(
-          v_flex()
-            .id("attention-list")
-            .w(LIST_WIDTH)
-            .flex_none()
-            .h_full()
-            .overflow_y_scroll()
-            .child(
-              this.sectionList(t, sections, (item) =>
-                this.listRow(t, state, item, askKey(item) === this.selection.selected),
-              ).pb(NOTIFICATION_SPACE),
-            ),
-        )
-        .child(
-          h_flex()
-            .flex_1()
-            .min_w(0)
-            .h_full()
-            .items_start()
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .child(this.detail(t, state, projectFinder(groups)(chosen), chosen, closed)),
-        ),
-    ]
+    const shownDetail = this.detail(t, state, projectFinder(groups)(chosen), chosen, closed)
+
+    return {
+      open: shownDetail.open,
+      elements: [
+        h_flex()
+          .w_full()
+          .flex_1()
+          .min_h(0)
+          .items_start()
+          .child(
+            v_flex()
+              .id("attention-list")
+              .w(LIST_WIDTH)
+              .flex_none()
+              .h_full()
+              .px(CARD_INSET_X)
+              .overflow_y_scroll()
+              .child(
+                this.sectionList(t, sections, (item, group) =>
+                  this.listRow(t, state, group, item, askKey(item) === this.selection.selected),
+                ).pb(NOTIFICATION_SPACE),
+              ),
+          )
+          .child(
+            h_flex()
+              .flex_1()
+              .min_w(0)
+              .h_full()
+              .items_start()
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .child(shownDetail.content),
+          ),
+      ],
+    }
   }
 
-  automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
-    if (data.automations.length === 0)
-      return [this.quiet(t, "No automations yet. Agents create them with vibest automation.")]
+  automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): PageContent {
+    if (data.automations.length === 0) {
+      return {
+        open: null,
+        elements: [emptyState(t, "hub-quiet", "No automations yet.", "Create one with vibest automation.")],
+      }
+    }
 
     const now = Date.now()
     const projectOf = projectFinder(groups)
     const chosen = data.automations.find((item) => autoKey(item) === this.selectedAutomation) ?? null
     const chosenGroup = chosen && projectOf(chosen)
 
-    return [
-      h_flex()
-        .w_full()
-        .flex_1()
-        .min_h(0)
-        .items_start()
-        .gap(INLINE_GAP)
-        .child(
-          v_flex()
-            .id("automation-list")
-            .when(chosen === null, (el) => el.flex_1().min_w(0))
-            .when(chosen !== null, (el) => el.w(LIST_WIDTH).flex_none())
-            .h_full()
-            .overflow_y_scroll()
-            .pb(PAGE_X)
-            .child(
-              v_flex()
-                .w_full()
-                .gap(SECTION_GAP)
-                .children(
-                  automationSections(data.automations, now).map((section) =>
-                    automationSection(
-                      t,
-                      section,
-                      this.opened.has(section.title),
-                      (cx) => {
-                        if (!this.opened.delete(section.title)) this.opened.add(section.title)
-
-                        cx.notify()
-                      },
-                      (item) => {
-                        const group = projectOf(item)
-                        const on = item === chosen
-
-                        return automationRow(t, state, {
-                          automation: item,
-                          group,
-                          tile:
-                            group === null ? null : this.tiles.tile(group, null, t.background, undefined, PROJECT_TILE),
-                          on,
-                          now,
-                          choose: (cx) => {
-                            this.selectedAutomation = on ? null : autoKey(item)
-                            cx.notify()
-                          },
-                        })
-                      },
-                    ),
-                  ),
-                ),
-            ),
-        )
-        .when(chosen !== null, (el) =>
-          el.child(
+    return {
+      open: null,
+      elements: [
+        h_flex()
+          .w_full()
+          .flex_1()
+          .min_h(0)
+          .items_start()
+          .gap(INLINE_GAP)
+          .child(
             v_flex()
-              .id("automation-detail")
-              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .flex_1()
-              .min_w(0)
+              .id("automation-list")
+              .when(chosen === null, (el) => el.flex_1().min_w(0).px(CARD_INSET_X))
+              .when(chosen !== null, (el) => el.w(LIST_WIDTH).flex_none().pl(CARD_INSET_X))
               .h_full()
               .overflow_y_scroll()
               .pb(PAGE_X)
               .child(
-                autoDetail(t, state, {
-                  automation: chosen!,
-                  group: chosenGroup,
-                  tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, PROJECT_TILE),
-                  busy: this.busy.has(autoKey(chosen!)),
-                  nameOf: (ref) => this.nameOf(chosenGroup, ref),
-                  step: (step, cx) => this.step(step, chosen!, cx),
-                  close: (cx) => {
-                    this.selectedAutomation = null
-                    cx.notify()
-                  },
-                }).track_focus(this.card),
+                v_flex()
+                  .w_full()
+                  .gap(SECTION_GAP)
+                  .children(
+                    automationSections(data.automations, now).map((section) =>
+                      automationSection(
+                        t,
+                        section,
+                        this.opened.has(section.title),
+                        (cx) => {
+                          if (!this.opened.delete(section.title)) this.opened.add(section.title)
+
+                          cx.notify()
+                        },
+                        (item) => {
+                          const group = projectOf(item)
+                          const on = item === chosen
+
+                          return automationRow(t, state, {
+                            automation: item,
+                            group,
+                            tile:
+                              group === null
+                                ? null
+                                : this.tiles.tile(group, null, t.background, undefined, PROJECT_TILE),
+                            on,
+                            now,
+                            choose: (cx) => {
+                              this.selectedAutomation = on ? null : autoKey(item)
+                              cx.notify()
+                            },
+                          })
+                        },
+                      ),
+                    ),
+                  ),
               ),
+          )
+          .when(chosen !== null, (el) =>
+            el.child(
+              v_flex()
+                .id("automation-detail")
+                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                .flex_1()
+                .min_w(0)
+                .h_full()
+                .pr(PAGE_X)
+                .overflow_y_scroll()
+                .pb(PAGE_X)
+                .child(
+                  v_flex()
+                    .w_full()
+                    .max_w(READ_MAX)
+                    .child(
+                      autoDetail(t, state, {
+                        automation: chosen!,
+                        group: chosenGroup,
+                        tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, PROJECT_TILE),
+                        busy: this.busy.has(autoKey(chosen!)),
+                        nameOf: (ref) => this.nameOf(chosenGroup, ref),
+                        step: (step, cx) => this.step(step, chosen!, cx),
+                        close: (cx) => {
+                          this.selectedAutomation = null
+                          cx.notify()
+                        },
+                      }).track_focus(this.card),
+                    ),
+                ),
+            ),
           ),
-        ),
-    ]
+      ],
+    }
   }
 
-  content(t: Theme, page: HubPage, data: HubView | null, state: VibestState): Element[] {
-    if (data === null) return [this.quiet(t, "Loading…")]
+  content(t: Theme, page: HubPage, data: HubView | null, state: VibestState): PageContent {
+    if (data === null) return { open: null, elements: [this.quiet(t, "Loading…").px(PAGE_X)] }
 
     const groups = projectGroups(state)
 
@@ -631,6 +668,7 @@ export default class Hub extends View {
 
     const copy = PAGE_COPY.get(page ?? "attention")!
     const state = this.feed.state
+    const shown = page ? this.content(t, page, hubData(), state) : { open: null, elements: [] }
 
     const heading = div()
       .flex_1()
@@ -641,21 +679,14 @@ export default class Hub extends View {
       .text_color(t.foreground)
       .child(copy.title)
 
-    const blurb = div().flex_none().text_size(BODY).text_color(t.muted).child(copy.description)
+    const blurb = div().flex_none().px(PAGE_X).text_size(BODY).text_color(t.muted).child(copy.description)
 
-    const body = h_flex()
+    const body = v_flex()
+      .w_full()
       .flex_1()
       .min_h(0)
-      .justify_center()
-      .px(PAGE_X)
-      .child(
-        v_flex()
-          .w_full()
-          .h_full()
-          .gap(SECTION_GAP * 2)
-          .when(page === "automation", (el) => el.child(blurb))
-          .children(page ? this.content(t, page, hubData(), state) : []),
-      )
+      .when(page === "automation", (el) => el.gap(SECTION_GAP * 2).child(blurb))
+      .children(shown.elements)
 
     const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)
     const inset = barInset(sidebarHidden)
@@ -673,6 +704,7 @@ export default class Hub extends View {
           .gap(INLINE_GAP * 2)
           .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
           .child(heading)
+          .when(shown.open !== null, (el) => el.child(shown.open!))
           .when(Boolean(window()?.buttons), (el) =>
             el
               .child(iconButton(t, "hub-minimize", "minus", "Minimize window", () => run("window.minimize")))

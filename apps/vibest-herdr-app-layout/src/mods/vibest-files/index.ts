@@ -20,14 +20,15 @@ import {
 } from "gpui-kit"
 import { checking, exec, nextCommand, panes } from "herdr"
 
-import { iconPlace } from "../../shared/card.ts"
+import { Breadcrumbs } from "../../shared/breadcrumbs.ts"
+import { emptyState, iconPlace, segmentedControl } from "../../shared/card.ts"
 import { openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
-import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -43,10 +44,18 @@ import {
 import { panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { RowList } from "../../shared/row-list.ts"
-import { BODY, META, TITLE } from "../../shared/text-size.ts"
-import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { panelDivider, RADIUS, INLINE_GAP } from "../../shared/tokens.ts"
-import { Breadcrumbs } from "./breadcrumbs.ts"
+import { BODY, META } from "../../shared/text-size.ts"
+import { destructiveColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
+import {
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
+  CARD_RADIUS,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  panelDivider,
+  RADIUS,
+} from "../../shared/tokens.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesMark } from "./hit-rows.ts"
 import { TREE_ROW_H, type TreeRow } from "./rows.ts"
@@ -63,7 +72,7 @@ const dirOf = (relPath: string): string => {
 }
 
 const markColor = (t: Theme, mark: string): Color =>
-  mark === "A" ? t.done : mark === "D" || mark === "U" ? t.ansi1 : t.muted
+  mark === "A" ? t.done : mark === "D" || mark === "U" ? destructiveColor(t) : t.muted
 
 const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
   iconButton(t, id, name, label, click, { on }).tooltip(label)
@@ -208,42 +217,25 @@ export default class Files extends View {
 
     if (!this.goTo || file?.path !== this.goTo.path || state === null || rawText === null) return
 
-    state.set_selected_range(hitRange(rawText, this.goTo))
-
-    if (!this.goTo.keepsField) state.focus()
-
+    this.doc.selectEditorRange(hitRange(rawText, this.goTo), !this.goTo.keepsField)
     this.goTo = null
   }
 
   choices(t: Theme): Element {
     return h_flex()
-      .px(8)
-      .pb(4)
-      .gap(2)
+      .w_full()
+      .h(TOOLBAR_H)
+      .px(CONTROL_INSET_X)
       .flex_none()
       .items_center()
-      .children(
-        ["Names", "Contents"].map((label) => {
-          const active = this.contents === (label === "Contents")
+      .child(
+        segmentedControl(t, "files-search", ["Names", "Contents"], this.contents ? 1 : 0, (index, cx) => {
+          const wantContents = index === 1
 
-          return button("files-search-" + label, label)
-            .selected(active)
-            .h(26)
-            .px(8)
-            .rounded_full()
-            .items_center()
-            .text_size(BODY)
-            .font_medium()
-            .cursor_pointer()
-            .when(active, (el) => el.bg(t.border))
-            .when(!active, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover)))
-            .on_click((_e, cx) => {
-              if (!active) this.searchIn(label === "Contents")
-              else this.filterInput.focus()
+          if (wantContents !== this.contents) this.searchIn(wantContents)
+          else this.filterInput.focus()
 
-              cx.notify()
-            })
-            .child(label)
+          cx.notify()
         }),
       )
   }
@@ -522,11 +514,15 @@ export default class Files extends View {
               h_flex()
                 .flex_1()
                 .min_w(0)
-                .h(28)
-                .pl(6)
+                .h(32)
+                .pl(12)
+                .pr(INLINE_GAP_TIGHT)
+                .gap(INLINE_GAP_TIGHT)
                 .items_center()
-                .rounded(RADIUS)
-                .bg(t.hover)
+                .rounded(CARD_RADIUS)
+                .border_1()
+                .border_color(t.input)
+                .bg(t.background)
                 .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
                 .on_key_down((e, cx) => this.onSearchKey(e, cx))
                 .child(
@@ -539,14 +535,14 @@ export default class Files extends View {
                     .text_color(t.foreground),
                 )
                 .child(
-                  tool(t, "files-filter-clear", "x", "Close search", (cx) => {
+                  inlineIconButton(t, "files-filter-clear", "x", "Close search", (cx) => {
                     this.filterInput.set_value("")
                     this.filter = ""
                     this.searching = false
 
                     if (this.contents) this.searchIn(false)
                     cx.notify()
-                  }),
+                  }).tooltip("Close search"),
                 ),
             ),
           )
@@ -557,6 +553,7 @@ export default class Files extends View {
             tool(t, "files-refresh", "refresh-cw", "Refresh files", (cx) => {
               folder.changes += 1
               folder.refresh(cx)
+              this.doc.reload(cx, this.onEditorFocus)
               cx.notify()
             }),
           ),
@@ -617,6 +614,7 @@ export default class Files extends View {
         .gap(INLINE_GAP)
         .child(
           h_flex()
+            .pl(CONTROL_INSET_X)
             .items_center()
             .justify_between()
             .gap(8)
@@ -635,13 +633,17 @@ export default class Files extends View {
             )
             .child(
               button("files-empty-open-changes", "Open diff")
+                .h(BUTTON_SM_HEIGHT)
+                .px(BUTTON_SM_PAD_X)
+                .items_center()
+                .rounded(CARD_RADIUS)
                 .text_size(BODY)
                 .font_medium()
-                .text_color(t.accent ?? t.ansi4)
-                .hover((s) => s.text_color(t.foreground))
+                .text_color(t.foreground)
+                .hover((s) => s.bg(t.hover))
                 .cursor_pointer()
                 .on_click(() => showPanelChanges())
-                .child("Open diff →"),
+                .child("Open diff"),
             ),
         )
         .child(
@@ -681,15 +683,7 @@ export default class Files extends View {
         )
     }
 
-    return v_flex()
-      .size_full()
-      .gap(8)
-      .items_center()
-      .justify_center()
-      .px(20)
-      .text_color(t.muted)
-      .child(div().font_semibold().text_size(TITLE).text_color(t.foreground).child("No file open"))
-      .child(readable("file-hint", "Pick or filter a file on the right").text_size(BODY))
+    return emptyState(t, "file-empty", "No file open", "Pick or filter a file on the right")
   }
 
   render(cx: Context): Element {

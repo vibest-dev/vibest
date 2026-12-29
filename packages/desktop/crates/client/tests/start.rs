@@ -141,6 +141,7 @@ async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
         files: vec![Attached {
             name: "a.png".into(),
             bytes: b"png".as_slice().into(),
+            path: None,
         }],
     };
 

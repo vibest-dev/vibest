@@ -3,13 +3,14 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
+use rune_markdown::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
+use super::html::{HtmlEdit, apply_html_edits, html_edits, map_point_end, map_point_start};
 use super::{ImageRef, Slugger, has_url_scheme, reads_as_path};
 
 /// Matches `vibest_ui::prose::markdown_dialect()` parser flags so ranges, headings, images, and links agree with
 /// what draws.
-const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
+pub(super) const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
     .union(Options::ENABLE_TABLES)
     .union(Options::ENABLE_TASKLISTS)
     .union(Options::ENABLE_ALERTS)
@@ -23,6 +24,7 @@ const TOKEN_BREAKS: &str = "()[]{}<>'\",;`“”‘’（）【】「」『』�
 /// Everything a settled Markdown document needs for pictures, headings, backtick paths, and plain-text paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocumentIndex {
+    pub html_edits: Vec<HtmlEdit>,
     pub images: Vec<ImageRef>,
     pub headings: Vec<(usize, String)>,
     pub code_paths: Vec<String>,
@@ -39,9 +41,38 @@ struct OpenImage {
     alt: String,
 }
 
-/// Parses `words` once with `rune-markdown`, collecting images (including in tables), top-level heading anchors from
-/// parsed heading text, inline-code file paths, and plain-text file paths.
+/// Parses `words` once with `rune-markdown` (after applying the shared HTML normalization edits), collecting images
+/// (including `<img src alt>` and table images), top-level heading anchors, inline-code file paths, and plain-text
+/// file paths with byte ranges mapped back to raw `words`.
 pub fn index(words: &str) -> DocumentIndex {
+    let edits = html_edits(words);
+    if edits.is_empty() {
+        return index_slice(words);
+    }
+    let (normalized, applied) = apply_html_edits(words, &edits);
+    let mut out = index_slice(&normalized);
+    let raw_len = words.len();
+    for (start, _) in &mut out.headings {
+        let mapped = map_point_start(&applied, *start, raw_len);
+        *start = line_start(words, mapped);
+    }
+    for img in &mut out.images {
+        let had_alt = !img.alt.is_empty() && !img.alt_range.is_empty();
+        img.range =
+            map_point_start(&applied, img.range.start, raw_len)..map_point_end(&applied, img.range.end, raw_len);
+        let a = map_point_start(&applied, img.alt_range.start, raw_len);
+        let b = map_point_end(&applied, img.alt_range.end, raw_len);
+        img.alt_range = if had_alt && a > img.range.start && b < img.range.end && a < b {
+            a..b
+        } else {
+            img.range.start..img.range.start
+        };
+    }
+    out.html_edits = edits;
+    out
+}
+
+fn index_slice(words: &str) -> DocumentIndex {
     let mut out = DocumentIndex::default();
     let mut slugger = Slugger::default();
     let mut seen_code = HashSet::new();
@@ -245,4 +276,46 @@ fn flush_plain(run: &mut String, seen: &mut HashSet<String>, out: &mut Vec<Strin
 fn line_start(words: &str, offset: usize) -> usize {
     let prefix = &words[..offset.min(words.len())];
     prefix.rfind(['\n', '\r']).map_or(0, |nl| nl + 1)
+}
+
+/// Byte ranges of top-level closed fenced code blocks in `words`, parsed with `rune-markdown`.
+pub fn closed_fences(words: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut container_depth = 0usize;
+    for (event, range) in Parser::new_ext(words, OPTIONS).into_offset_iter() {
+        match event {
+            Event::Start(Tag::BlockQuote(_) | Tag::List(_) | Tag::FootnoteDefinition(_) | Tag::Table(_)) => {
+                container_depth += 1;
+            }
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::FootnoteDefinition | TagEnd::Table) => {
+                container_depth = container_depth.saturating_sub(1);
+            }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) if container_depth == 0 => {
+                let full = line_start(words, range.start)..range.end;
+                out.extend(is_closed_fence(&words[full.clone()]).then_some(full));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn strip_up_to_three_spaces(line: &str) -> &str {
+    let spaces = line.bytes().take(3).take_while(|&b| b == b' ').count();
+    &line[spaces..]
+}
+
+fn is_closed_fence(block: &str) -> bool {
+    let trimmed = block.trim_end_matches(['\r', '\n']);
+    let Some((open, rest)) = trimmed.split_once('\n') else {
+        return false;
+    };
+    let open = strip_up_to_three_spaces(open.trim_end_matches('\r'));
+    let Some(&ch) = open.as_bytes().first().filter(|&&b| b == b'`' || b == b'~') else {
+        return false;
+    };
+    let n = open.bytes().take_while(|&b| b == ch).count();
+    let close = strip_up_to_three_spaces(rest.rsplit('\n').next().unwrap_or("").trim_end_matches('\r'));
+    let m = close.bytes().take_while(|&b| b == ch).count();
+    n >= 3 && m >= n && close[m..].bytes().all(|b| b == b' ' || b == b'\t')
 }

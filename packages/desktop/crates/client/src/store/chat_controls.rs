@@ -38,7 +38,7 @@ impl Store {
     /// What the agent in a pane runs with; None as long as that is not known.
     pub fn runs(&self, pane: &Field) -> Option<Runs> {
         let (has, models, switches) = self.running(pane)?;
-        Some(runs(has.as_ref(), models, switches))
+        Some(runs(has.as_ref(), models, switches, pane.project().is_none()))
     }
 
     /// What can be chosen in its place.
@@ -297,7 +297,11 @@ pub(super) type ModelsOf = (String, String, Option<String>);
 pub(super) fn letter_of(back: SessionInboxItemCancelled) -> Letter {
     let files = back.payload.files.into_iter().filter_map(|file| {
         let bytes = STANDARD.decode(file.content).ok()?.into();
-        Some(Attached { name: file.name, bytes })
+        Some(Attached {
+            name: file.name,
+            bytes,
+            path: None,
+        })
     });
     let files = files.collect();
     Letter {

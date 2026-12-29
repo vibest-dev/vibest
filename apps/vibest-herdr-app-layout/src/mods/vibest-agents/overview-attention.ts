@@ -21,7 +21,7 @@ import { agentInlineBody } from "../../shared/agent-questions.ts"
 import { askInlineBody, dismissOrResolveButton } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
 import { answerFor, askKey, showAttentionIssue } from "../../shared/attention-selection.ts"
-import { chevron, sectionLabel } from "../../shared/card.ts"
+import { alertFrame, chevron, sectionLabel } from "../../shared/card.ts"
 import { button } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubView } from "../../shared/hub-data.ts"
@@ -40,13 +40,12 @@ import { type AskContext, type AskIssue, asks } from "../../shared/shared-asks.t
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
-  CARD_INSET_X,
-  CARD_INSET_Y,
+  ALERT_PAD_X,
+  ALERT_PAD_Y,
+  ALERT_RADIUS,
   CARD_PART_GAP,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
-  RADIUS,
-  raisedSurface,
 } from "../../shared/tokens.ts"
 import {
   answerSession,
@@ -375,7 +374,6 @@ export class OverviewAttention {
 
       return askInlineBody(t, state, {
         group,
-        tile: null,
         item,
         closed,
         issue,
@@ -421,9 +419,9 @@ export class OverviewAttention {
       .items_stretch()
       .w_full()
       .gap(CARD_PART_GAP)
-      .px(CARD_INSET_X)
-      .py(CARD_INSET_Y)
-      .rounded(RADIUS)
+      .px(ALERT_PAD_X)
+      .py(ALERT_PAD_Y)
+      .rounded(ALERT_RADIUS)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_hover((hovered, cx) => {
@@ -467,15 +465,15 @@ export class OverviewAttention {
       )
       .child(facts)
 
-    return raisedSurface(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full())
+    return alertFrame(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full(), "default")
       .child(head)
       .when(body !== null, (el) =>
         el.child(div().w_full().h(1).bg(t.border)).child(
           v_flex()
             .id(`attention-open-body-${id}`)
             .w_full()
-            .px(CARD_INSET_X)
-            .py(12)
+            .px(ALERT_PAD_X)
+            .py(ALERT_PAD_Y)
             .gap(12)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .child(body!),
