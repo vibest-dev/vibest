@@ -10,7 +10,7 @@ use vibest_state::attention::one_line;
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, pill};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_2, TEXT_SM};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_2, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
@@ -107,7 +107,7 @@ fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El
     let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
     let why = message.failed.as_ref().map(|why| {
         let why = text(format!("Not delivered: {why}"))
-            .font(TEXT_SM)
+            .font(TEXT_XS)
             .color(p.destructive_foreground);
         why.wrap_anywhere().w_full()
     });
@@ -143,7 +143,7 @@ fn own(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El
     let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     let waits = (!waits_for_the_end).then(|| {
         text("Waiting for the next step")
-            .font(TEXT_SM)
+            .font(TEXT_XS)
             .color(p.muted_foreground)
             .wrap()
     });

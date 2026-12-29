@@ -22,7 +22,7 @@ use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_ui::parts::{pill, segmented};
-use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM};
+use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, Typed, floating, resolve, sending};
@@ -198,8 +198,10 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .child(
-            quiet(&format!("Couldn't load the form: {why}"), k)
+            text(format!("Couldn't load the form: {why}"))
+                .font(TEXT_SM)
                 .color(k.ext::<Palette>().destructive_foreground)
+                .wrap()
                 .shrink()
                 .min_w(0.0),
         )
@@ -216,9 +218,9 @@ fn writing(k: &Kit) -> Kit {
     k
 }
 
-fn quiet(words: &str, k: &Kit) -> El {
+fn small(words: &str, k: &Kit) -> El {
     text(words)
-        .font(TEXT_SM)
+        .font(TEXT_XS)
         .color(k.ext::<Palette>().muted_foreground)
         .wrap()
 }
@@ -345,13 +347,13 @@ impl Ui<'_> {
 
     fn reason(&self, why: &str) -> El {
         let p = self.k.ext::<Palette>();
-        // One that was closed elsewhere, or whose machine is away, is no fault of what was written.
-        let tone = if self.why_stopped().is_some() {
-            p.blocked
-        } else {
-            p.destructive_foreground
+        // One that was closed elsewhere, or whose machine is away, is no fault of what was written: it says so in place
+        // of an answer, not of a field.
+        let (style, tone) = match self.why_stopped() {
+            Some(_) => (TEXT_SM, p.blocked),
+            None => (TEXT_XS, p.destructive_foreground),
         };
-        let reason = text(why).font(TEXT_SM).color(tone).wrap();
+        let reason = text(why).font(style).color(tone).wrap();
         match self.is_closed {
             true => tells_closed(reason, self.ask),
             false => reason,
@@ -414,7 +416,7 @@ impl Ui<'_> {
                 caption,
                 text,
             } => match caption {
-                true => grown(quiet(text, k), *grow),
+                true => grown(small(text, k), *grow),
                 false => grown(prose(self.app, &self.name(id), text, k), *grow),
             },
             Drawn::Button(_) if self.away.is_some() => el(),

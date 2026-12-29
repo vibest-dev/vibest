@@ -9,7 +9,7 @@ use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::style::{INPUT_PADDING, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM};
+use vibest_ui::style::{INPUT_PADDING, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use super::{ATTENTION, Known, TEXT_GAP, answer_key, asked_by, column, floating, open_button};
@@ -76,10 +76,10 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
             k,
         ));
     let more = more.map(|more| prose(app, &format!("attention-asked-{id}"), &more, k));
-    let why = why.map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate().w_full());
+    let why = why.map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate().w_full());
     // What would run, and right under it why and what else a yes allows.
     let facts = facts.into_iter();
-    let facts = facts.map(|fact| text(fact).font(TEXT_SM).color(p.muted_foreground).wrap().w_full());
+    let facts = facts.map(|fact| text(fact).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
     let more = [more, why].into_iter().flatten().chain(facts).collect::<Vec<_>>();
     let more = (!more.is_empty()).then(|| col().w_full().gap(TEXT_GAP).children(more));
     let lost = known.and_then(|known| known.lost.as_deref()).map(|lost| {

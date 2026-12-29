@@ -13,7 +13,7 @@ use vibest_ui::style::{CONTROL_INSET_X, SIZE_POPOVER, SPACING_1_5, TEXT_XS_MEDIU
 use vibest_ui::theme::Palette;
 
 use crate::PULLS;
-use crate::page::{file, line, section_key};
+use crate::page::{cut, file, section_key};
 
 const HEIGHT: f32 = 320.0;
 
@@ -46,7 +46,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w_full()
         .child(col().px(CONTROL_INSET_X).py(SPACING_1_5).child(title))
         .child(files)
-        .children(more.map(|more| line(&more, p.muted_foreground)));
+        .children(more.map(|more| cut(&more, p.muted_foreground)));
     HoverCard::new("pull-changed-files")
         .anchor_key(anchor.to_owned())
         .placement(Placement::BottomStart)

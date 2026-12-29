@@ -340,22 +340,24 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. Three questions decide the size of a text, the first that is answered with yes. The place where
-it stands never changes the answer.
+Geist, and Geist Mono for code. Three questions decide the size of a text, the first that is answered with yes. The page it is
+on never changes the answer, and the name of a thing is the strongest word of its row.
 
-1. Does it say what the whole page or window is? 16.
-2. Is it the name of a thing, or a sentence? 14.
-3. Is it a word or a number about a thing, on one line? 12, in grey.
+1. Does it say what the whole page or window is? 16. The sentence right under it is 14.
+2. Is it a fact about a thing, or does it explain one, whose name stands right above or beside it? 12, in grey, over as many
+   lines as it needs.
+3. Is it such a name, the words of a button, or a sentence that is read for itself? 14.
 
-| Rank          | Style           | Size / line | Weight | Colour                                          | On                                                                                           |
-| ------------- | --------------- | ----------- | ------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                                    | page, dialog, item, issue, pull request, question, empty page; the first heading of Markdown |
-| Text          | `sm`            | 14 / 20     | 400    | `foreground`; `muted_foreground` if it explains | name of a thing in a list, menu row, field, explanation, reason, error                       |
-| Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                                    | words of a button, tab, title of a card or a message                                         |
-| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                                    | answers and Markdown; its other headings and what is bold are 600                            |
-| Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                                    | code, a diff and a terminal, beside text of 14                                               |
-| Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state        | age, machine, count, folder, number, state in a word, who asked or started it                |
-| Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state        | heading of a group, badge, key cap                                                           |
+| Rank          | Style           | Size / line | Weight | Colour                                   | On                                                                                                 |
+| ------------- | --------------- | ----------- | ------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                             | page, dialog, item, issue, pull request, question, empty page; the first heading of Markdown       |
+| Text          | `sm`            | 14 / 20     | 400    | `foreground`, or `muted_foreground`      | name of a thing; text of a dialog, a banner, an empty page; an error or a reason that stands alone |
+| Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                             | words of a button, tab, title of a card or a message                                               |
+| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                             | answers and Markdown; its other headings and what is bold are 600                                  |
+| Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                             | code, a diff and a terminal, beside text of 14                                                     |
+| Explanation   | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of an error  | line under a setting, a field, a choice, a menu row, a machine, a button; tooltip                  |
+| Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state | age, machine, count, folder, number, state in a word, who asked or started it                      |
+| Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state | heading of a group, badge, key cap                                                                 |
 
 - The name of an agent is `sm` on a row of its own, and `xs` where it only says whose something is.
 - Code beside `xs` is `xs` in Geist Mono, such as the short name of a commit.
@@ -443,7 +445,7 @@ the 50 % that Rune's kit fixes.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
   the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
-  `sm`. The field of a dialog, a search, a commit and an answer are the same one.
+  `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
 - **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. In a column

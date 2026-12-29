@@ -193,7 +193,6 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
 
 /// The two fields, and how a machine is found: by an address or by a code.
 fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
-    let p = k.ext::<Palette>();
     let ways = SegmentedControl::new(&["SSH address", "Invite code"], Some(usize::from(form.by_code)))
         .key("add-by")
         .segment_key(0, "add-by-ssh")
@@ -233,11 +232,7 @@ fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
     [
         row().child(segmented(ways, k)),
         Field::new().label("Name").control(name).build(k),
-        col()
-            .w_full()
-            .gap(INLINE_GAP)
-            .child(Field::new().label(label).control(from).build(k))
-            .child(text(hint).font(TEXT_SM).color(p.muted_foreground).wrap().w_full()),
+        Field::new().label(label).suffix(hint).control(from).build(k),
     ]
 }
 

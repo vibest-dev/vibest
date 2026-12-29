@@ -1,7 +1,7 @@
 //! The page of one issue in a tab of its own: its whole title, and all agents, files, pull requests and links that its card
 //! only counts, each to be opened from here.
 
-use rune::{Cx, El, TextStyle, Tx, col, icon, row, text};
+use rune::{Cx, El, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::IssueStatus;
 use vibest_client::live::now;
@@ -176,10 +176,10 @@ fn place(sign: El) -> El {
 }
 
 /// A line of a section: a sign, the words with something under them, and what stands at its end.
-fn line(name: String, sign: El, words: &str, below: Option<(&str, TextStyle)>, tone: rune::Color, p: &Palette) -> El {
-    let below = below.map(|(below, style)| {
+fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Color, p: &Palette) -> El {
+    let below = below.map(|below| {
         text(below)
-            .font(style)
+            .font(TEXT_XS)
             .color(p.muted_foreground)
             .wrap_anywhere()
             .w_full()
@@ -229,7 +229,7 @@ fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
         format!("page-agent-{}", s.widget()),
         sign,
         title,
-        failure(s).map(|why| (why, TEXT_SM)),
+        failure(s),
         p.foreground,
         p,
     )
@@ -299,7 +299,7 @@ fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
         name,
         file_glyph(file.path, p),
         file.title,
-        Some((&below, TEXT_XS)),
+        Some(&below),
         p.foreground,
         p,
     )

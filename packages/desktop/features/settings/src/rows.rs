@@ -15,7 +15,9 @@ use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::look::for_list;
 use vibest_ui::parts::{icon_button, raised, section_label};
-use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INPUT_HEIGHT, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_SM};
+use vibest_ui::style::{
+    BORDER_LINE, INLINE_GAP, INPUT_HEIGHT, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::{Group, OPEN};
@@ -186,7 +188,7 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
 fn setting(app: &App, item: Row, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let about =
-        (!item.about.is_empty()).then(|| text(item.about.as_str()).font(TEXT_SM).color(p.muted_foreground).wrap());
+        (!item.about.is_empty()).then(|| text(item.about.as_str()).font(TEXT_XS).color(p.muted_foreground).wrap());
     let words = col()
         .grow(1.0)
         .flex_basis(WORDS_WIDTH)

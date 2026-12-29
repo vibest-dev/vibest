@@ -20,7 +20,7 @@ use vibest_ui::dialog::{Dialog, ask_first};
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::parts::faded;
 use vibest_ui::stories::{self, Story};
-use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_SM};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 enum Page {
@@ -237,7 +237,7 @@ fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &K
         .key(format!("handoff-{id}"));
     let reason = why.map(|why| {
         text(why)
-            .font(TEXT_SM)
+            .font(TEXT_XS)
             .color(k.ext::<Palette>().muted_foreground)
             .wrap()
             .shrink()

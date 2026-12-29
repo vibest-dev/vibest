@@ -198,12 +198,12 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         _ => item.title.clone(),
     };
     let title = text(title).font(TEXT_SM).wrap().w_full();
-    let (style, tone) = if has_failed {
-        (TEXT_SM, p.destructive_foreground)
+    let tone = if has_failed {
+        p.destructive_foreground
     } else {
-        (TEXT_XS, p.muted_foreground)
+        p.muted_foreground
     };
-    let detail = (!detail.is_empty()).then(|| text(detail).font(style).color(tone).truncate());
+    let detail = (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(tone).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))
         .w_full()

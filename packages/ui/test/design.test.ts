@@ -18,10 +18,13 @@ it.each(render(read("DESIGN.md")))(
 it("the table of text sizes in DESIGN.md has every style with its values, and no other", () => {
   const design = read("DESIGN.md")
   const rows = design.matchAll(/^\| \w[\w ]*\| `(\w+)` *\| (\d+) \/ (\d+) *\| (\d+) /gm)
-  const written = [...rows].map(([, name, size, line, weight]) => [name, `${size}px`, `${line}px`, weight])
+  const written = new Set([...rows].map(([, name, size, line, weight]) => `${name} ${size}px ${line}px ${weight}`))
 
   const styles = [...tokens(design).values()].filter(({ path }) => path[0] === "typography")
-  const held = styles.map(({ path, fields }) => [path[1], fields.fontSize, fields.lineHeight, fields.fontWeight])
 
-  expect(written.toSorted()).toStrictEqual(held.toSorted())
+  const held = styles.map(
+    ({ path, fields }) => `${path[1]} ${fields.fontSize} ${fields.lineHeight} ${fields.fontWeight}`,
+  )
+
+  expect([...written].toSorted()).toStrictEqual(held.toSorted())
 })

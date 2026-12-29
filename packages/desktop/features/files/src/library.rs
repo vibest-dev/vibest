@@ -156,7 +156,7 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
     let page = col().w_full().h(CARD_PAGE);
     let page = match library.preview(&entry.path) {
         Some(words) => {
-            let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
+            let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
             page.child(words.max_lines(CARD_LINES))
         }
         None => page.center().child(file_badge(name, k)),

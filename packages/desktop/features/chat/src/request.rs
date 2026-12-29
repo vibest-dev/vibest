@@ -446,13 +446,6 @@ fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// A choice and under it what it means. The kit writes that smaller, but it is a sentence to read.
-fn explained(choice: &str, about: &str, p: &Palette) -> El {
-    let line = |words: &str, tone| text(words).font(TEXT_SM).color(tone).wrap();
-    let about = (!about.is_empty()).then(|| line(about, p.muted_foreground));
-    col().child(line(choice, p.foreground)).children(about)
-}
-
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
 /// `field` is where the answer is written, when the card has it over its buttons rather than under it.
 pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<El> {
@@ -626,7 +619,7 @@ impl Drawn<'_> {
     fn facts(&self, facts: &[String]) -> Option<El> {
         let lines = facts.iter().map(|fact| {
             text(fact.as_str())
-                .font(TEXT_SM)
+                .font(TEXT_XS)
                 .color(self.p.muted_foreground)
                 .wrap_anywhere()
         });
@@ -680,9 +673,7 @@ impl Drawn<'_> {
                 .children(options.map(|(at, option)| {
                     let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
                     let check = match &option.description {
-                        Some(about) => check
-                            .description(about)
-                            .content(explained(&option.label, about, self.p)),
+                        Some(description) => check.description(description),
                         None => check,
                     };
                     check
@@ -696,7 +687,7 @@ impl Drawn<'_> {
                     let item =
                         RadioItem::new(&option.label, taken.contains(&at)).key(self.name(&format!("choice-{at}")));
                     let item = match &option.description {
-                        Some(about) => item.description(about).content(explained(&option.label, about, self.p)),
+                        Some(description) => item.description(description),
                         None => item,
                     };
                     group.item(item.on_select(picks(at)))

@@ -5,7 +5,7 @@ use vibest_state::handoff::{AtReset, usage_limit};
 use vibest_state::model::Session;
 
 use crate::parts::pill;
-use crate::style::{INLINE_GAP, INLINE_GAP_TIGHT, TEXT_SM};
+use crate::style::{INLINE_GAP, INLINE_GAP_TIGHT, TEXT_XS};
 use crate::theme::Palette;
 
 pub static HANDOFF: Slot<fn(&mut App, &Session)> = Slot::new();
@@ -53,7 +53,7 @@ pub fn recovery(session: &Session, at_reset: Option<AtReset>, k: &Kit) -> Option
             .gap(INLINE_GAP)
             .child(
                 text(words)
-                    .font(TEXT_SM)
+                    .font(TEXT_XS)
                     .color(k.ext::<Palette>().muted_foreground)
                     .wrap()
                     .w_full(),

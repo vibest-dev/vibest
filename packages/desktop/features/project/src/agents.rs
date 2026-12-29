@@ -169,7 +169,7 @@ fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGro
         .child(text(since).font(TEXT_XS).color(p.muted_foreground));
     let name = format!("agent-{key}");
     let room = cx.layout_size(&name).map_or(f32::INFINITY, |[width, _]| width);
-    let why = failure(s).map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate());
+    let why = failure(s).map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate());
     let second = second_line(store, room - 2.0 * CARD_PADDING, row_of, group, k, p);
     let card = card(p)
         .key(name)

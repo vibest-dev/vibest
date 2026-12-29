@@ -321,7 +321,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
-        .children(more.map(|more| line(&more, p.muted_foreground)));
+        .children(more.map(|more| cut(&more, p.muted_foreground)));
     let part = readable(part);
     let key = id.key(&format!("pull-{number}-{:?}", page.section));
     k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
@@ -329,6 +329,12 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
 
 pub fn line(words: &str, tone: Color) -> El {
     let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
+    col().w_full().px(CONTROL_INSET_X).child(words)
+}
+
+/// A small line, such as how much of a list is shown.
+pub fn cut(words: &str, tone: Color) -> El {
+    let words = selectable(text(words).font(TEXT_XS).color(tone).wrap().w_full());
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 

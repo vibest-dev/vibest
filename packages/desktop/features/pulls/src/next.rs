@@ -9,7 +9,7 @@ use vibest_state::finish::{Errand, PullNext, is_followed};
 use vibest_ui::dialog::ask_first;
 use vibest_ui::parts::{ASKED, pill};
 use vibest_ui::prose::selectable;
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_SM};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{PULLS, PageId, with_page};
@@ -77,7 +77,7 @@ pub fn line(app: &App, id: PageId, page: &PullPage, k: &Kit, p: &Palette) -> Opt
     };
     let refused = page.refused.as_ref().map(|why| {
         let words = text(format!("{failed}: {why}"))
-            .font(TEXT_SM)
+            .font(TEXT_XS)
             .color(p.destructive_foreground);
         selectable(words.wrap().w_full()).key("pull-refused")
     });
