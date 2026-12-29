@@ -200,14 +200,6 @@ def run_walk():
         time.sleep(0.8)
         refresh_win()
 
-    toast_x = find_el(
-        lambda r: r["x"] - win["x"] > win["w"] - 80 and r["y"] - win["y"] > win["h"] - 80,
-        wait=2.0,
-        spots=[(win["w"] - 35, win["h"] - 32)],
-    )
-    if toast_x is not None:
-        click(toast_x, pause=0.5)
-
     lead_row = find_el(
         lambda r: "Lead agent" in r["name"] and r["x"] < win["x"] + 270,
         wait=20,
@@ -216,6 +208,9 @@ def run_walk():
     check("Lead agent sidebar row appeared", lead_row is not None)
     if lead_row is not None:
         click(lead_row, pause=1.0)
+
+    # Dismiss the "Updated to 0.1.21" toast at the bottom-right so it never covers the Comment/Send buttons.
+    click_xy(win["x"] + win["w"] - 34, win["y"] + win["h"] - 32, pause=0.5)
 
     print("\n== STEP 1: Changes diff comment, inline card, agent picker, Sent state ==", flush=True)
     opened_changes = open_panel_tab("Changes")
