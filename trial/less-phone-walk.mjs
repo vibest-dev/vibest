@@ -11,13 +11,12 @@ fs.mkdirSync(PICS, { recursive: true })
 
 const sh = (command, args, options = {}) =>
   new Promise((resolve) => {
-    const start = Date.now()
     childProcess.execFile(
       command,
       args,
       { encoding: "utf8", timeout: 60_000, maxBuffer: 32 << 20, ...options },
       (error, stdout, stderr) =>
-        resolve({ ok: error === null, code: error?.code ?? 0, stdout, stderr, out: `${stdout}${stderr}`.trim(), ms: Date.now() - start }),
+        resolve({ ok: error === null, code: error?.code ?? 0, stdout, stderr, out: `${stdout}${stderr}`.trim() }),
     )
   })
 
@@ -42,16 +41,16 @@ const parseNodes = (xml) => {
       const am = new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)
       return am ? decodeXml(am[1]) : ""
     }
-    const boundsStr = get("bounds")
-    const bm = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(boundsStr)
-    const bounds = bm ? [Number(bm[1]), Number(bm[2]), Number(bm[3]), Number(bm[4])] : null
-    const text = get("text")
-    const desc = get("content-desc")
-    const rid = get("resource-id").replace(/^.*:id\//, "")
-    const clickable = get("clickable") === "true"
-    const enabled = get("enabled") !== "false"
-    const cls = get("class").split(".").pop() || ""
-    nodes.push({ text, desc, rid, clickable, enabled, cls, bounds })
+    const bm = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(get("bounds"))
+    nodes.push({
+      text: get("text"),
+      desc: get("content-desc"),
+      rid: get("resource-id").replace(/^.*:id\//, ""),
+      pkg: get("package"),
+      clickable: get("clickable") === "true",
+      enabled: get("enabled") !== "false",
+      bounds: bm ? [Number(bm[1]), Number(bm[2]), Number(bm[3]), Number(bm[4])] : null,
+    })
   }
   return nodes
 }
@@ -62,14 +61,25 @@ const dumpUI = async () => {
   return parseNodes(res.stdout)
 }
 
+const ensureApp = async () => {
+  const nodes = await dumpUI()
+  if (!nodes.some((n) => n.pkg === APP)) {
+    say("app not in foreground, relaunching MainActivity")
+    await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
+    await sleep(2000)
+    return dumpUI()
+  }
+  return nodes
+}
+
 const snapLog = []
 const snap = async (stem) => {
-  await sleep(600)
+  await sleep(700)
   const file = path.join(PICS, `${stem}.png`)
   await sh("sh", ["-c", `adb exec-out screencap -p > '${file}'`])
   const nodes = await dumpUI()
   const labels = nodes
-    .filter((n) => n.text || n.desc || n.rid)
+    .filter((n) => (n.text || n.desc || n.rid) && n.pkg === APP)
     .map((n) => ({
       text: n.text || undefined,
       desc: n.desc || undefined,
@@ -79,33 +89,57 @@ const snap = async (stem) => {
       bounds: n.bounds || undefined,
     }))
   snapLog.push({ stem, count: labels.length, labels })
-  say(`snapped ${stem} (${labels.length} labeled nodes)`)
+  say(`snapped ${stem} (${labels.length} nodes)`)
   return nodes
-}
-
-const centerOf = (n) => {
-  const [x1, y1, x2, y2] = n.bounds
-  return [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)]
 }
 
 const tapNode = async (n, label = "") => {
   if (!n?.bounds) return false
-  const [x, y] = centerOf(n)
+  const [x1, y1, x2, y2] = n.bounds
+  const x = Math.round((x1 + x2) / 2)
+  const y = Math.round((y1 + y2) / 2)
   say(`tap ${label || n.text || n.desc || n.rid} @ (${x},${y})`)
   await adb("shell", "input", "tap", String(x), String(y))
   await sleep(900)
   return true
 }
 
-const find = (nodes, pred) => nodes.find((n) => n.bounds && pred(n))
+const find = (nodes, pred) => nodes.find((n) => n.pkg === APP && n.bounds && pred(n))
 const byText = (nodes, re) => find(nodes, (n) => re.test(n.text) || re.test(n.desc))
 const byId = (nodes, re) => find(nodes, (n) => re.test(n.rid))
-const back = async () => {
+
+const goUp = async () => {
+  const nodes = await ensureApp()
+  const up = byText(nodes, /^(Navigate up|Close|Close sheet)$/i)
+  if (up) {
+    await tapNode(up, up.desc || up.text)
+    return
+  }
   await adb("shell", "input", "keyevent", "4")
   await sleep(700)
+  await ensureApp()
 }
+
+const tapBottomTab = async (labelRx, name) => {
+  let nodes = await ensureApp()
+  let tab = find(nodes, (n) => n.clickable && n.bounds[1] > 2000 && labelRx.test(`${n.text} ${n.desc}`))
+  if (!tab) {
+    await goUp()
+    nodes = await ensureApp()
+    tab = find(nodes, (n) => n.clickable && n.bounds[1] > 2000 && labelRx.test(`${n.text} ${n.desc}`))
+  }
+  if (!tab) {
+    say(`bottom tab ${name} not found`)
+    return false
+  }
+  await tapNode(tab, `tab-${name}`)
+  return true
+}
+
 const step = async (name, fn) => {
   try {
+    say(`=== STEP ${name} ===`)
+    await ensureApp()
     await fn()
   } catch (err) {
     say(`STEP FAILED [${name}]: ${err?.message || err}`)
@@ -114,77 +148,31 @@ const step = async (name, fn) => {
 }
 
 const run = async () => {
-  const summary = { steps: [] }
-
   // Wait for paired home to load
-  let nodes = []
   for (let i = 0; i < 40; i++) {
-    nodes = await dumpUI()
-    if (byId(nodes, /^agent-/) || byText(nodes, /Event Lead|Attention|Projects|Settings/i)) break
+    const ns = await dumpUI()
+    if (byId(ns, /^agent-/) || byText(ns, /Event Lead|Attention|Projects/i)) break
     await sleep(1000)
   }
 
-  // 1. Home screen
-  await step("home", async () => {
-    nodes = await snap("01-home")
-    const search = byText(nodes, /search/i) || byId(nodes, /search/i)
-    if (search) {
-      await tapNode(search, "home-search")
-      await snap("01b-home-search")
-      await back()
-      await back()
-    }
-  })
-
-  // 2. New agent sheet & pickers
-  await step("new-agent", async () => {
-    nodes = await dumpUI()
-    const newBtn = byId(nodes, /new-agent/i) || byText(nodes, /new agent|\+/i)
-    if (newBtn) {
-      await tapNode(newBtn, "new-agent")
-      let sNodes = await snap("02a-new-agent-sheet")
-      for (const [slug, rx] of [
-        ["project", /shop|project/i],
-        ["program", /pi|program|harness/i],
-        ["role", /no role|role/i],
-        ["model", /local|model/i],
-      ]) {
-        sNodes = await dumpUI()
-        const target = find(sNodes, (n) => n.clickable && (rx.test(n.text) || rx.test(n.desc)) && n.bounds[1] > 200)
-        if (target) {
-          await tapNode(target, `picker-${slug}`)
-          await snap(`02b-new-agent-${slug}`)
-          await back()
-        }
-      }
-      await back()
-    }
-  })
-
-  // 3. Attention tab + item form
+  // 1. Attention tab + form
   await step("attention", async () => {
-    nodes = await dumpUI()
-    const tab = byText(nodes, /^Attention/i) || byId(nodes, /attention/i)
-    if (tab) {
-      await tapNode(tab, "tab-attention")
-      let aNodes = await snap("03a-attention-list")
+    if (await tapBottomTab(/Attention/i, "attention")) {
+      const aNodes = await snap("03a-attention-list")
       const item = byText(aNodes, /weekend flyers|Which paper/i)
       if (item) {
         await tapNode(item, "attention-form-item")
         await snap("03b-attention-form")
-        await back()
+        await goUp()
       }
     }
   })
 
-  // 4. Projects -> shop -> Issues -> issue detail
-  await step("projects-and-issues", async () => {
-    nodes = await dumpUI()
-    const tab = byText(nodes, /^Projects$/i) || byId(nodes, /projects/i)
-    if (tab) {
-      await tapNode(tab, "tab-projects")
-      let pNodes = await snap("04a-projects-list")
-      const shop = byText(pNodes, /shop/i)
+  // 2. Projects -> shop -> Issues -> Issue detail + other tabs/rows
+  await step("projects", async () => {
+    if (await tapBottomTab(/Projects/i, "projects")) {
+      const pNodes = await snap("04a-projects-list")
+      const shop = find(pNodes, (n) => n.clickable && /shop/i.test(`${n.text} ${n.desc}`) && n.bounds[1] < 2000)
       if (shop) {
         await tapNode(shop, "project-shop")
         let sNodes = await snap("04b-project-shop")
@@ -192,128 +180,127 @@ const run = async () => {
         if (issues) {
           await tapNode(issues, "shop-issues")
           let iNodes = await snap("04c-issues-list")
-          const first = byText(iNodes, /Print counter flyers|Drop legacy/i) || byId(iNodes, /^issue-/)
+          const first = find(iNodes, (n) => n.clickable && (n.rid.startsWith("issue-") || /Print counter flyers|Drop legacy/i.test(`${n.text} ${n.desc}`)))
           if (first) {
             await tapNode(first, "issue-detail")
             await snap("04d-issue-detail")
-            await back()
+            await goUp()
           }
-          await back()
+          await goUp()
         }
-        await back()
+        await goUp()
       }
     }
   })
 
-  // 5. Automation tab (if visible from Home/nav/More)
+  // 3. Automation tab + pending + done
   await step("automation", async () => {
-    nodes = await dumpUI()
-    const tab = byText(nodes, /^Automation/i) || byId(nodes, /automation/i)
-    if (tab) {
-      await tapNode(tab, "tab-automation")
+    if (await tapBottomTab(/Automation/i, "automation")) {
       let aNodes = await snap("05a-automation-list")
       const pending = byText(aNodes, /Saturday door sign/i)
       if (pending) {
         await tapNode(pending, "automation-pending")
         await snap("05b-automation-pending")
-        await back()
+        await goUp()
       }
       aNodes = await dumpUI()
       const done = byText(aNodes, /Quick ink check/i)
       if (done) {
         await tapNode(done, "automation-done")
         await snap("05c-automation-done")
-        await back()
+        await goUp()
       }
     }
   })
 
-  // 6. Settings + Computer details
+  // 4. Settings + every safe sub-row/dialog
   await step("settings", async () => {
-    nodes = await dumpUI()
-    const tab = byText(nodes, /^Settings$/i) || byId(nodes, /settings/i)
-    if (tab) {
-      await tapNode(tab, "tab-settings")
-      let stNodes = await snap("06a-settings")
-      // Check any clickable rows inside settings (except Disconnect/Sign out/Exit destructive actions)
-      const safeRows = stNodes.filter(
-        (n) =>
-          n.clickable &&
-          n.bounds &&
-          n.bounds[1] > 180 &&
-          n.bounds[1] < 2100 &&
-          !(/disconnect|remove|delete|sign out|reset|try the demo/i.test(`${n.text} ${n.desc}`)),
-      )
-      const seen = new Set()
-      let idx = 0
-      for (const row of safeRows) {
-        const key = (row.text || row.desc || row.rid).slice(0, 40)
-        if (!key || seen.has(key) || idx >= 5) continue
-        seen.add(key)
-        idx += 1
-        stNodes = await dumpUI()
-        const cur = find(stNodes, (n) => n.clickable && (n.text || n.desc || n.rid).slice(0, 40) === key)
-        if (!cur) continue
-        await tapNode(cur, `settings-${key}`)
-        await snap(`06b-settings-${idx}`)
-        // Only go back if we navigated away from Settings title
-        const check = await dumpUI()
-        if (!byText(check, /^Settings$/i)) await back()
+    await tapBottomTab(/Agents/i, "agents")
+    let nodes = await ensureApp()
+    const gear = byText(nodes, /^Settings$/i)
+    if (!gear) return
+    await tapNode(gear, "settings-gear")
+    let stNodes = await snap("06a-settings")
+    const rows = stNodes.filter(
+      (n) =>
+        n.clickable &&
+        n.bounds &&
+        n.bounds[1] > 200 &&
+        n.bounds[1] < 2250 &&
+        !/disconnect|remove|delete|sign out|reset|try the demo|navigate up/i.test(`${n.text} ${n.desc}`),
+    )
+    const keys = []
+    for (const r of rows) {
+      const k = (r.text || r.desc || r.rid).slice(0, 40)
+      if (k && !keys.includes(k) && keys.length < 6) keys.push(k)
+    }
+    say("settings rows:", JSON.stringify(keys))
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]
+      stNodes = await ensureApp()
+      const cur = find(stNodes, (n) => n.clickable && (n.text || n.desc || n.rid).slice(0, 40) === k && n.bounds[1] > 200)
+      if (!cur) continue
+      await tapNode(cur, `settings-${k}`)
+      await snap(`06b-settings-${i + 1}`)
+      const check = await dumpUI()
+      if (!byText(check, /^Settings$/i)) {
+        await goUp()
       }
     }
+    await goUp()
   })
 
-  // 7. Return Home -> open Agent Chat -> '/' menu -> '+' menu -> Changes -> Header menu
+  // 5. Agent Chat + header buttons + Changes + '+' menu + '/' menu
   await step("agent-chat", async () => {
-    nodes = await dumpUI()
-    const homeTab = byText(nodes, /^Home$|^Agents$/i) || byId(nodes, /home|agents/i)
-    if (homeTab) await tapNode(homeTab, "tab-home")
-    await sleep(600)
-    nodes = await dumpUI()
+    await tapBottomTab(/Agents/i, "agents")
+    let nodes = await ensureApp()
     const agent = byId(nodes, /^agent-/) || byText(nodes, /Event Lead/i)
     if (!agent) return
     await tapNode(agent, "open-agent")
     let cNodes = await snap("07a-agent-chat")
 
-    // Check top-right / header controls (skip Back!)
-    const headerBtns = cNodes.filter(
-      (n) => n.clickable && n.bounds && n.bounds[1] < 280 && n.bounds[0] > 450,
-    )
-    let hidx = 0
-    for (const hb of headerBtns.slice(0, 3)) {
-      hidx += 1
-      await tapNode(hb, `chat-header-${hidx}`)
-      await snap(`07b-chat-header-${hidx}`)
-      await back()
+    // Check top-right header controls
+    const headerBtns = cNodes.filter((n) => n.clickable && n.bounds && n.bounds[1] < 260 && n.bounds[0] > 500)
+    say("chat header btns:", JSON.stringify(headerBtns.map((b) => ({ text: b.text, desc: b.desc, id: b.rid }))))
+    for (let i = 0; i < Math.min(headerBtns.length, 3); i++) {
+      cNodes = await ensureApp()
+      const hb = cNodes.filter((n) => n.clickable && n.bounds && n.bounds[1] < 260 && n.bounds[0] > 500)[i]
+      if (!hb) continue
+      await tapNode(hb, `chat-header-${i + 1}`)
+      await snap(`07b-chat-header-${i + 1}`)
+      // Close popup/sheet if opened
+      const check = await ensureApp()
+      if (!byId(check, /^message$/)) await goUp()
+      else await adb("shell", "input", "keyevent", "4")
+      await sleep(400)
     }
 
-    // Check Changes pill if visible
-    cNodes = await dumpUI()
-    const changes = byText(cNodes, /file|Changes/i)
+    // Check Changes pill
+    cNodes = await ensureApp()
+    const changes = find(cNodes, (n) => n.clickable && /files?|Changes/i.test(`${n.text} ${n.desc}`) && n.bounds[1] < 1900)
     if (changes) {
       await tapNode(changes, "chat-changes")
       await snap("07c-chat-changes")
-      await back()
+      await goUp()
     }
 
     // Check '+' add-files sheet
-    cNodes = await dumpUI()
+    cNodes = await ensureApp()
     const addFiles = byId(cNodes, /add-files/i)
     if (addFiles) {
       await tapNode(addFiles, "chat-add-files")
       await snap("07d-chat-add-files")
-      await back()
+      await goUp()
     }
 
     // Check '/' slash menu
-    cNodes = await dumpUI()
+    cNodes = await ensureApp()
     const msg = byId(cNodes, /^message$/)
     if (msg) {
       await tapNode(msg, "chat-message")
       await adb("shell", "input", "text", "/")
       await snap("07e-chat-slash-menu")
       await adb("shell", "input", "keyevent", "67")
-      await adb("shell", "input", "keyevent", "4")
     }
   })
 
@@ -333,9 +320,8 @@ const run = async () => {
     }
   }
   fs.writeFileSync(path.join(OUT, "phone-ui-texts.txt"), lines.join("\n") + "\n")
-  summary.screens = snapLog.map((s) => s.stem)
-  fs.writeFileSync(path.join(OUT, "phone-summary.json"), JSON.stringify(summary, null, 2))
-  say("DONE:", JSON.stringify(summary))
+  fs.writeFileSync(path.join(OUT, "phone-summary.json"), JSON.stringify({ screens: snapLog.map((s) => s.stem) }, null, 2))
+  say("DONE:", JSON.stringify(snapLog.map((s) => s.stem)))
 }
 
 await run()
