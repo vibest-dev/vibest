@@ -1,19 +1,19 @@
 //! The part of Attention that is about an agent which waits in its terminal: what it asks, and the card to answer it
-//! with, shared by the page Attention and Overview.
+//! with, shared by the page Attention and a project's question pane.
 
 use rune::{Cx, El, Tx, col, text};
-use rune_kit::{ControlSize, Kit};
+use rune_kit::Kit;
 use vibest_client::store::{AskKey, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::style::{INPUT_PADDING, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::style::{TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use super::item::{answer_bar, answer_key, asked_by, open_button, open_link};
-use super::{ATTENTION, Known, TEXT_GAP, column};
+use super::item::{answer_bar, answer_key, open_button};
+use super::{ATTENTION, Known, TEXT_GAP};
 use crate::form::{CLOSED, tells_closed};
 use crate::prose;
 
@@ -44,20 +44,21 @@ pub(super) fn asked_by_agent_in(store: &Store, session: &Session) -> Asked {
 pub(super) struct Parts {
     pub line: String,
     pub names_agent: bool,
-    pub open: Option<El>,
-    pub words: Vec<El>,
+    pub open_in_facts: Option<String>,
+    pub has_controls: bool,
+    pub body: Vec<El>,
     pub answer: Option<El>,
 }
 
-/// The shared content of a waiting agent for both the page Attention and an unfolded card in Overview.
-pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Known>, inline: bool, k: &Kit) -> Parts {
+/// The shared content of a waiting agent for the question pane.
+pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Known>, k: &Kit) -> Parts {
     let p = k.ext::<Palette>();
     let id = session.id();
     let pane = session.key();
     let asked = asked_by_agent(app, session);
     // The card says what would run or what is asked, and what a yes allows: each stands once.
     let asking = app[&ATTENTION].asking;
-    let card = asking.and_then(|asking| (asking.view)(app, cx, &pane, !inline));
+    let card = asking.and_then(|asking| (asking.view)(app, cx, &pane));
     let is_question = app[&STORE]
         .asked(&pane)
         .is_some_and(|ask| !ask.questions().is_empty() && ask.plan().is_none());
@@ -89,84 +90,33 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
             .child(told.color(p.foreground).wrap().w_full())
             .child(lost)
     });
-    // The card stands where the form of an item does, with the way to the session beside it.
     let is_below = card.is_none() && before.is_none();
     let open_key = format!("attention-answer-open-{id}");
-    let open = match (is_below, inline) {
-        (false, true) => open_link(&app[&STORE], session, open_key, &p),
-        _ => open_button(&app[&STORE], session).map(|open| {
-            let open = match is_below && !inline {
-                true => open.control_size(ControlSize::Large),
-                false => open,
-            };
-            open.build(k).key(open_key)
-        }),
-    };
-    let (open, answer) = if is_below {
+    let (open_in_facts, answer) = if is_below {
         let words = match focus::is_asking(session) {
             true => "Answer in the session.",
             false => "Go on in the session.",
         };
         let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
-        let words = match inline {
-            true => words,
-            false => words.px(INPUT_PADDING).py(INPUT_PADDING),
-        };
+        let open = open_button(&app[&STORE], session).map(|open| open.build(k).key(open_key));
         (
             None,
-            Some(answer_bar(
-                Some(words),
-                open.into_iter().collect(),
-                false,
-                None,
-                inline,
-                k,
-            )),
+            Some(answer_bar(Some(words), open.into_iter().collect(), false, None, k)),
         )
     } else {
-        (open, None)
+        (Some(open_key), None)
     };
+    let recovery = vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session), k);
+    let has_controls = card.is_some();
     // Messages keep off it, as off the answer of an item.
-    let card = card.map(|card| col().key(answer_key(id)).w_full().child(card));
-    let words = [lost, more, card].into_iter().flatten().collect();
+    let card = card.map(|card| col().key(answer_key(id)).w_full().shrink().min_h(0.0).child(card));
+    let body = [recovery, lost, more, card].into_iter().flatten().collect();
     Parts {
         line,
         names_agent,
-        open,
-        words,
+        open_in_facts,
+        has_controls,
+        body,
         answer,
     }
-}
-
-/// The chosen agent on the page Attention: what it asks, the card to answer it with, and the way to it.
-pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Known>, k: &Kit) -> (Option<El>, El) {
-    let p = k.ext::<Palette>();
-    let id = session.id();
-    let parts = parts(app, cx, session, known, false, k);
-    let head = col()
-        .w_full()
-        .gap(TEXT_GAP)
-        .child(
-            text(parts.line)
-                .font(TEXT_BASE_SEMIBOLD)
-                .color(p.foreground)
-                .wrap()
-                .w_full(),
-        )
-        .child(asked_by(
-            app,
-            Some(session),
-            session.environment_id(),
-            session.active_at(),
-            parts.names_agent,
-            None,
-            k,
-        ));
-    let recovery = vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session), k);
-    let words = [Some(head), recovery]
-        .into_iter()
-        .flatten()
-        .chain(parts.words)
-        .collect();
-    (parts.open, column(cx, id, words, parts.answer, k))
 }

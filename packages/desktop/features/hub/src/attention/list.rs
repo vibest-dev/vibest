@@ -1,30 +1,32 @@
 //! The rows of the list: what waits, and what was closed elsewhere and still has words of the person.
 
-use rune::{El, col, row, text};
+use rune::{El, col, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::live::now;
 use vibest_client::model::{AskSection, asker};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
-use vibest_state::automations::ago;
 use vibest_state::focus::{OpenAsk, Waiting};
-use vibest_state::model::{Session, environment_place, is_disconnected, relative_time};
+use vibest_state::model::{Session, is_disconnected, relative_time};
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::parts::{icon_button, section_label};
-use vibest_ui::style::{INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SIZE_ICON, SPACING_2, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{icon_button, ringed, section_label};
+use vibest_ui::style::{
+    INLINE_GAP, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_ICON, SIZE_TILE_SM, TEXT_SM,
+    TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use super::{ATTENTION, HEAD_PAD, Known, ROW_GAP, TITLE, agent, is_closed, resolve, sending, waiting_key};
+use super::choice::Place;
+use super::{ATTENTION, Known, ROW_GAP, TITLE, agent, is_closed, resolve, sending, waiting_key};
 
-const ROW_PAD: f32 = SPACING_2;
+pub(super) const AGE_WIDTH: f32 = 28.0;
 
-/// What a row of the page Attention and a card in Overview share.
+/// What a row of the page Attention and a row in Overview share.
 pub(super) struct RowInfo<'a> {
     pub key: AskKey,
     pub summary: String,
-    pub full_summary: String,
     pub asker: Option<&'a Session>,
     pub project_id: Option<String>,
     pub is_named: bool,
@@ -38,13 +40,11 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
     let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
     let is_closed = is_closed(app, &key);
-    let (summary, full_summary, asker, project_id, is_named) = match waiting {
+    let (summary, asker, project_id, is_named) = match waiting {
         Waiting::Item(OpenAsk { ask, group }) => {
             let info = ask.info;
-            let full = info.summary.to_string();
             (
-                one_line(&full),
-                full,
+                one_line(info.summary.as_str()),
                 asker(group, info, on),
                 Some(info.project_id.to_string()),
                 false,
@@ -56,7 +56,6 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
             let full = before.map_or(asked.line, str::to_owned);
             (
                 one_line(&full),
-                full,
                 Some(*session),
                 None,
                 asked.names_agent && before.is_none(),
@@ -66,7 +65,6 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
     RowInfo {
         key,
         summary,
-        full_summary,
         asker,
         project_id,
         is_named,
@@ -75,52 +73,8 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
     }
 }
 
-/// Who asked, when, on which machine, and whether it is away or closed elsewhere.
-pub(super) fn row_facts(
-    app: &App,
-    info: &RowInfo<'_>,
-    at: f64,
-    detailed: bool,
-    extra: impl IntoIterator<Item = El>,
-    k: &Kit,
-) -> El {
-    let p = k.ext::<Palette>();
-    let state = &app[&STORE].snapshot().state;
-    let on = info.key.0.as_str();
-    let fact = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground);
-    let time = if detailed {
-        ago(at as i64, now())
-    } else {
-        relative_time(Some(at as i64), now())
-    };
-    let machine = environment_place(state, on)
-        .label
-        .map(|machine| if detailed { format!("on {machine}") } else { machine });
-    let sender = info.asker.filter(|_| !info.is_named).map(|session| {
-        let label = fact(&session.session.title).truncate();
-        if detailed {
-            label.max_w_full()
-        } else {
-            label.shrink().min_w(0.0)
-        }
-    });
-    let facts = row().w_full().gap(INLINE_GAP).center_y();
-    let facts = if detailed { facts.flex_wrap() } else { facts };
-    facts
-        .children(
-            info.asker
-                .map(|session| tile(row_of(&session.session.harness), SIZE_ICON, None, k)),
-        )
-        .children(sender)
-        .child(fact(&time))
-        .children(machine.as_deref().map(fact))
-        .children(extra)
-        .children(info.is_away.then(|| fact("disconnected")))
-        .children(info.is_closed.then(|| fact("closed elsewhere")))
-}
-
 /// Dismisses an open attention item. An agent waits until it is answered in its terminal.
-pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, is_on: bool, k: &Kit) -> Option<El> {
+pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, always_visible: bool, k: &Kit) -> Option<El> {
     let project_id = info
         .project_id
         .as_ref()
@@ -134,7 +88,7 @@ pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, is_on: bool, k: &Kit
             .build(k)
             .key(name)
             .focus_group_item(false)
-            .group_opacity(if is_on { 1.0 } else { 0.0 }, 1.0),
+            .group_opacity(if always_visible { 1.0 } else { 0.0 }, 1.0),
     )
 }
 
@@ -171,34 +125,67 @@ pub(super) fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, 
     } else {
         p.foreground
     };
-    let words = col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .gap(HEAD_PAD)
-        .child(
-            text(info.summary.as_str())
-                .font(TEXT_SM)
-                .color(tone)
-                .max_lines(2)
-                .w_full(),
-        )
-        .child(row_facts(app, &info, waiting.at(), false, [], k));
-    let button = resolve_button(app, &info, is_on, k);
+    let lead = match info.asker {
+        Some(session) => tile(row_of(&session.session.harness), SIZE_TILE_SM, None, k),
+        None => row()
+            .w(SIZE_TILE_SM)
+            .center()
+            .child(icon(&icons::ATTENTION, SIZE_ICON).color(p.blocked)),
+    };
+    let sender = info.asker.filter(|_| !info.is_named).map(|session| {
+        text(session.session.title.as_str())
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .truncate()
+    });
+    let status = if info.is_away {
+        Some("disconnected")
+    } else if info.is_closed {
+        Some("closed elsewhere")
+    } else {
+        None
+    };
+    let age = relative_time(Some(waiting.at() as i64), now());
+    let button = resolve_button(app, &info, false, k);
     let key = info.key;
-    let row = row()
-        .key(format!("ask-{}", key.1))
-        .label(info.summary)
-        .w_full()
-        .items_start()
-        .gap(INLINE_GAP)
-        .px(LIST_ROW_PADDING)
-        .py(ROW_PAD)
-        .radius(RADIUS_MD)
-        .hover_group()
-        .transition(motion::fade())
-        .child(words)
-        .children(button);
+    let label = if info.summary.is_empty() {
+        "Attention".into()
+    } else {
+        info.summary.clone()
+    };
+    let row = ringed(
+        row()
+            .key(format!("ask-{}", key.1))
+            .label(label)
+            .w_full()
+            .h(SIDEBAR_MENU_BUTTON_HEIGHT)
+            .px(LIST_ROW_PADDING)
+            .gap(INLINE_GAP)
+            .center_y()
+            .radius(LIST_ROW_ROUNDED)
+            .hover_group()
+            .transition(motion::fade())
+            .child(lead)
+            .child(
+                text(info.summary.as_str())
+                    .font(TEXT_SM)
+                    .color(tone)
+                    .truncate()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .children(sender)
+            .children(status.map(|words| text(words).font(TEXT_XS).color(p.muted_foreground)))
+            .children(button)
+            .child(
+                row()
+                    .min_w(AGE_WIDTH)
+                    .justify_end()
+                    .child(text(age).font(TEXT_XS).color(p.muted_foreground)),
+            ),
+        &p,
+    );
     let row = match is_on {
         true => row.fill(p.selected),
         false => row.hover_fill(p.accent),
@@ -207,9 +194,6 @@ pub(super) fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, 
         .focus_on_press()
         .focus_selected(is_on)
         .on_press(move |app: &mut App| {
-            let page = &mut app[&ATTENTION];
-            if let Some(at) = page.at.clone() {
-                page.select(at, key.clone());
-            }
+            app[&ATTENTION].select(Place::Page, key.clone());
         })
 }

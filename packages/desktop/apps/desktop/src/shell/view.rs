@@ -219,9 +219,11 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     };
     let main = |contents| pane(&k, contents).key("main").grow(1.0).shrink();
     let main = match (store.page(), store.project().and(Some(mode))) {
-        (Page::Attention | Page::Automation, _) => {
-            main(vibest_feature_hub::view(app, cx, first.into_el().key("main-bar")))
-        }
+        (Page::Attention, _) => vibest_feature_hub::attention_view(app, cx, first.into_el().key("main-bar"))
+            .key("main")
+            .grow(1.0)
+            .shrink(),
+        (Page::Automation, _) => main(vibest_feature_hub::view(app, cx, first.into_el().key("main-bar"))),
         (Page::Settings, _) => main(vibest_feature_settings::view(app, cx, first.into_el().key("main-bar"))),
         (_, Some(PanelMode::Panel)) => hears_clicks(
             vibest_feature_project::places(app, cx, first.into_el().key("main-bar"), panel_page)

@@ -73,6 +73,10 @@ pub struct Others {
     pub agent_menu: fn(&mut App, &Session, f32, f32),
     /// The "N waiting for you" section of Overview, shared with the page Attention.
     pub waiting: fn(&App, &Cx<App>) -> Option<El>,
+    /// The open question pane displayed below the panel's panes.
+    pub question_pane: fn(&App, &Cx<App>, f32, f32) -> Option<El>,
+    /// Walks left or right through the open question's evidence items while one is open above it.
+    pub step_evidence: fn(&mut App, bool, isize, &mut Tx) -> bool,
     /// Opens Overview and scrolls Attention to the top of the visible part.
     pub show_waiting: fn(&mut App),
     /// The pull requests of the project on screen that GitHub told of.
@@ -125,6 +129,14 @@ fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
 
 fn waiting(app: &App, cx: &Cx<App>) -> Option<El> {
     (app[&OTHERS]?.waiting)(app, cx)
+}
+
+pub(crate) fn question_pane(app: &App, cx: &Cx<App>, upper_w: f32, panel_h: f32) -> Option<El> {
+    (app[&OTHERS]?.question_pane)(app, cx, upper_w, panel_h)
+}
+
+pub(crate) fn step_evidence(app: &mut App, delta: isize, tx: &mut Tx) -> bool {
+    app[&OTHERS].is_some_and(|others| (others.step_evidence)(app, false, delta, tx))
 }
 
 fn show_waiting(app: &mut App) {

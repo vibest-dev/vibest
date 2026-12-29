@@ -178,9 +178,8 @@
     "any(.elements[]; .key == \"ask-ses_000000000020FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
-    "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
     "any(.elements[]; .text == \"Stuck wants to run a command\")",
-    "all(.elements[]; .key != \"tab-attention\" and .key != \"attention-back\" and ((.key // \"\") | startswith(\"attention-open-body-\") | not))",
+    "all(.elements[]; .key != \"tab-attention\" and .key != \"attention-back\" and .key != \"question-pane\")",
     "all(.elements[]; .key != \"att-att_000000000002FixtureFixture-change\")"
   ]
 }

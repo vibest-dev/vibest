@@ -256,7 +256,7 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
 }
 
 #[tokio::test]
-async fn overview_shares_forms_with_the_page_switches_without_losing_drafts_and_leaves_the_rest_folded() {
+async fn overview_shares_forms_with_the_page_stays_across_tabs_and_advances_when_answered() {
     let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
     let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
     let vibestd = focus();
@@ -273,11 +273,17 @@ async fn overview_shares_forms_with_the_page_switches_without_losing_drafts_and_
     let overview = Place::Overview(project.clone());
     assert!(shown.at.as_ref() == Some(&overview) && !shown.choices[&overview].is_open);
 
-    // Unfolding shows the draft written on the page; switching to another folds the first and keeps its draft.
+    // Opening in the question pane shows the draft written on the page; switching tabs keeps it open.
     shown.toggle_overview(project.clone(), key.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
+    store.show_tab(PanelTab::Agents);
+    shown.follow(&store);
+    assert_eq!(shown.at.as_ref(), Some(&overview));
+    assert_eq!(shown.current(), Some(&key));
+
+    // Switching to another keeps the first draft; answering brings the next waiting item into the same place.
     shown.toggle_overview(project.clone(), other.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&other));
@@ -286,9 +292,14 @@ async fn overview_shares_forms_with_the_page_switches_without_losing_drafts_and_
     assert_eq!(shown.current(), Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
 
-    // Answering removes the item and leaves the remaining item folded so nothing jumps.
     shown.forms.remove(&key);
     store.answered(key);
+    shown.follow(&store);
+    assert_eq!(shown.current(), Some(&other));
+    assert!(shown.choices[&overview].is_open);
+
+    // Putting it away closes the question pane cleanly.
+    shown.put_away(overview.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), None);
     assert!(!shown.choices[&overview].is_open);
@@ -318,38 +329,4 @@ async fn overview_count_falls_back_to_section_after_open_item_was_answered_on_th
     // Before Overview's follow runs, listed() already sees that the remembered item is gone.
     store.open(Page::Project(project));
     assert_eq!(alone(&shown, &overview, &store), (vec![other], None));
-}
-
-#[tokio::test]
-async fn overview_scroll_stays_armed_while_a_form_is_still_loading() {
-    let first = "att_000000000002FixtureFixture";
-    let key = (HERE.to_owned(), first.to_owned());
-    let vibestd = focus();
-    let (mut store, woken) = asking(&vibestd, &json!([ask(first)])).await;
-    let project = ProjectKey::repository("h/focus");
-    store.open(Page::Project(project.clone()));
-    store.show_tab(PanelTab::Overview);
-
-    let mut shown = Attention::default();
-    shown.select(Place::Overview(project), key.clone());
-    shown.scroll_to = Some(ScrollTarget::Item {
-        ask: key.clone(),
-        to_top: true,
-        mounted: false,
-    });
-    assert!(shown.is_reading(&store, &key));
-    assert_eq!(shown.on_item_mount(&store, &key), Some(true));
-    assert!(matches!(
-        shown.scroll_to,
-        Some(ScrollTarget::Item {
-            to_top: true,
-            mounted: true,
-            ..
-        })
-    ));
-
-    written(&mut shown, &store, &woken, &key).await;
-    assert!(!shown.is_reading(&store, &key));
-    assert_eq!(shown.on_item_mount(&store, &key), Some(true));
-    assert!(shown.scroll_to.is_none());
 }

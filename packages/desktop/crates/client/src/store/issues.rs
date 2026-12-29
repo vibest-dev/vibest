@@ -91,7 +91,12 @@ impl Store {
     /// Shows an artifact of an issue in the panel, as a file of its project's folder. The path is the one below the folder
     /// of artifacts.
     pub fn open_artifact(&mut self, at: &IssueRef, path: &str) {
-        let member = self.member_at(&at.environment_id, &at.project_id);
+        self.open_artifact_in(&at.environment_id, &at.project_id, path, true, false);
+    }
+
+    /// Shows an artifact of a project in the panel, in preview or kept mode, optionally into the right split pane.
+    pub fn open_artifact_in(&mut self, environment_id: &str, project_id: &str, path: &str, keep: bool, right: bool) {
+        let member = self.member_at(environment_id, project_id);
         let Some((group, member)) = self.group().zip(member) else {
             return;
         };
@@ -101,12 +106,16 @@ impl Store {
             return self.fail(failed, why);
         }
         let (label, machine) = (group.label.clone(), place.machine.clone());
-        let (client, target) = (self.client().clone(), target(at));
+        let (client, target) = (self.client().clone(), Target::project(environment_id, project_id));
         let folder = async move { client.project_current(&target).await };
         let open = move |store: &mut Self, folder: Result<ProjectFolder, Error>| match folder {
             Ok(folder) => {
                 let file = artifact_file(&folder, &path, machine.as_deref(), &label);
-                store.open_item(PanelItem::File(file), true);
+                if right {
+                    store.open_item_right(PanelItem::File(file));
+                } else {
+                    store.open_item(PanelItem::File(file), keep);
+                }
             }
             Err(error) => store.fail(failed, error.message()),
         };

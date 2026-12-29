@@ -22,7 +22,7 @@ pub fn follow(app: &mut App, pane: &RowId, tx: &mut Tx) -> Option<String> {
 }
 
 /// The card, with a field over its buttons where its answer takes words; None when nothing is read that the agent asks.
-pub fn view(app: &App, cx: &Cx<App>, pane: &RowId, framed: bool) -> Option<El> {
+pub fn view(app: &App, cx: &Cx<App>, pane: &RowId) -> Option<El> {
     let place = place(pane);
     let k = cx.kit();
     let p = k.ext::<Palette>();
@@ -49,19 +49,14 @@ pub fn view(app: &App, cx: &Cx<App>, pane: &RowId, framed: bool) -> Option<El> {
             })
             .build(&k)
             .key(field::name("field", &place));
-        let (border, fill) = if framed {
-            (p.border, p.raised)
-        } else {
-            (p.input, p.background)
-        };
         col()
             .w_full()
             .px(COMPOSER_PADDING)
             .py(SPACING_1)
             .radius(COMPOSER_ROUNDED)
-            .border(BORDER_LINE, border)
-            .fill(fill)
+            .border(BORDER_LINE, p.input)
+            .fill(p.background)
             .child(area)
     });
-    request::card_in(app, cx, &place, words, framed)
+    request::card(app, cx, &place, words)
 }

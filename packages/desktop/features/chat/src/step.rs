@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use rune::{El, Icon, col, row, text};
+use rune::{El, Icon, ScrollSpec, col, row, text};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use vibest_api::types::{SessionMessagePart as Part, SessionStepKind as Kind};
 use vibest_client::live::now;
@@ -266,7 +266,8 @@ pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
     output_in(name, said, true, k)
 }
 
-pub fn output_inline(name: &str, said: &AnsiLog, k: &Kit) -> El {
+/// What a permission request runs, whole up to the question pane's limit and then scrolling inside its box.
+pub fn output_box(name: &str, said: &AnsiLog, k: &Kit) -> El {
     output_in(name, said, false, k)
 }
 
@@ -279,16 +280,40 @@ fn output_in(name: &str, said: &AnsiLog, bounded: bool, k: &Kit) -> El {
         .pad_x(0.0)
         .pad_y(0.0)
         .label("Output");
-    let said = match bounded {
-        true => said.max_height(OUTPUT_MAX).stick_bottom(true).scroll_bar(),
-        false => said,
+    let inner = match bounded {
+        true => said
+            .max_height(OUTPUT_MAX)
+            .stick_bottom(true)
+            .scroll_bar()
+            .build(k)
+            .key(format!("chat-output-{name}")),
+        false => {
+            let log = said.build(k).key(format!("chat-output-{name}"));
+            k.scroll_bar(
+                col()
+                    .key(format!("chat-output-scroll-{name}"))
+                    .w_full()
+                    .shrink()
+                    .min_h(0.0)
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .child(log),
+            )
+        }
     };
     let frame = framed(col(), &p)
         .w_full()
+        .shrink()
+        .min_h(0.0)
         .fill(p.canvas)
         .clip_rounded(CARD_ROUNDED)
-        .child(said.build(k).key(format!("chat-output-{name}")));
-    col().w_full().pt(INLINE_GAP_TIGHT).pb(INLINE_GAP).child(frame)
+        .child(inner);
+    col()
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .pt(INLINE_GAP_TIGHT)
+        .pb(INLINE_GAP)
+        .child(frame)
 }
 
 #[cfg(test)]

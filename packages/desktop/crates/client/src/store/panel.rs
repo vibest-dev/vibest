@@ -15,6 +15,7 @@ use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::worktrees::{Place, ProjectPlace, holding, place_in};
 
 use super::{Page, PanelMode, Store, launch};
+use crate::github::GitHub;
 
 /// The width of the sidebar until the person drags it, and between which it stays.
 pub const SIDEBAR_WIDTH: f32 = 256.;
@@ -38,6 +39,18 @@ impl Store {
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
         let place = launch::place_of(self.member()?);
         place_in(self.group()?, self.followed(), None, Some(&place))
+    }
+
+    /// The GitHub configuration of any project group, including when the page Attention is open.
+    pub fn github_for(&self, group: &ProjectGroup) -> Option<GitHub> {
+        let member = active_project_member(group, None)?;
+        let place = place_in(group, None, None, Some(&launch::place_of(member)))?;
+        (!place.github.is_empty()).then(|| GitHub {
+            on: place.place.on,
+            root: place.root,
+            repositories: place.github,
+            owners: place.place.owners,
+        })
     }
 
     /// Nothing on this hc machine can be read now. None is this computer.
@@ -178,9 +191,27 @@ impl Store {
         }
     }
 
+    /// Opens an item in the panel's right-hand split pane.
+    pub fn open_item_right(&mut self, item: PanelItem) {
+        let Some(project) = self.group().map(|group| group.key.clone()) else {
+            return;
+        };
+        self.update_panel(&project, |panel| panel.open_item_right(item));
+        self.panel_mode = match self.panel_mode {
+            PanelMode::Chat => PanelMode::Panel,
+            PanelMode::Hidden => PanelMode::Split,
+            mode => mode,
+        };
+    }
+
     /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
     /// page then.
     pub fn open_pull(&mut self, url: &str) -> bool {
+        self.open_pull_in(url, true, false)
+    }
+
+    /// Opens a pull request in preview or kept mode, optionally into the right split pane.
+    pub fn open_pull_in(&mut self, url: &str, keep: bool, right: bool) -> bool {
         let place = self.project_place().filter(|place| !place.github.is_empty());
         let Some((place, pull)) = place.zip(github_pull(url)) else {
             return false;
@@ -195,7 +226,11 @@ impl Store {
             }),
             ..PanelFile::default()
         };
-        self.open_item(PanelItem::File(file), true);
+        if right {
+            self.open_item_right(PanelItem::File(file));
+        } else {
+            self.open_item(PanelItem::File(file), keep);
+        }
         true
     }
 

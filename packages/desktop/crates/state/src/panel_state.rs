@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::{PanelFile, PanelTab, open_tabs};
 use crate::pulls::PullState;
-use crate::split_layout::SplitLayout;
+use crate::split_layout::{Side, SplitLayout};
 use crate::worktrees::holding;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -366,6 +366,74 @@ impl PanelState {
         self.open_item(item, true);
     }
 
+    /// Opens `item` in a right-hand split pane, leaving the left pane on what it shows.
+    pub fn open_item_right(&mut self, item: PanelItem) {
+        if let Some(id) = self.layout.place_of(&item).map(str::to_owned) {
+            if id != FIRST {
+                self.layout.tree.focus(&id);
+                if let Some(place) = self.layout.places.get_mut(&id)
+                    && let Some(at) = place.position(&item)
+                {
+                    place.selected = at;
+                }
+                return;
+            }
+            if self.previews(&item) {
+                self.preview = None;
+            }
+            if self.layout.places[FIRST].tabs.len() > 1 {
+                if let Some(other) = self.other_place() {
+                    let at = self.layout.places[&other].tabs.len();
+                    self.layout.move_tab(&item, &other, TabDrop::Row(at));
+                } else {
+                    self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
+                }
+            }
+            return;
+        }
+        if let Some(other) = self.other_place() {
+            if let Some(place) = self.layout.places.get_mut(&other) {
+                if place.tabs.len() == 1 && !place.tabs[0].fixed() {
+                    place.tabs[0] = item;
+                    place.selected = 0;
+                } else {
+                    place.selected = place.tabs.len();
+                    place.tabs.push(item);
+                }
+            }
+            self.layout.tree.focus(&other);
+            return;
+        }
+        if let Some(first) = self.layout.places.get_mut(FIRST) {
+            first.tabs.push(item.clone());
+        }
+        self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
+    }
+
+    fn other_place(&self) -> Option<String> {
+        self.layout.places.keys().find(|id| id.as_str() != FIRST).cloned()
+    }
+
+    /// Closes an evidence item opened from a question; if it stood in the main pane, returns that pane to Overview.
+    pub fn close_evidence(&mut self, item: &PanelItem) {
+        let Some(id) = self.layout.place_of(item).map(str::to_owned) else {
+            return;
+        };
+        if id == FIRST {
+            if self.previews(item) {
+                self.close_item(item);
+            }
+            if let Some(first) = self.layout.places.get_mut(FIRST)
+                && let Some(at) = first.position(&OVERVIEW)
+            {
+                first.selected = at;
+            }
+            self.layout.tree.focus(FIRST);
+            return;
+        }
+        self.close_item(item);
+    }
+
     pub fn set_pull_states(&mut self, states: &HashMap<String, PullState>) {
         let tabs = self.layout.places.values_mut().flat_map(|place| &mut place.tabs);
         let files = tabs.filter_map(|tab| match tab {
@@ -377,5 +445,38 @@ impl PanelState {
                 pull.state = *state;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(path: &str) -> PanelItem {
+        PanelItem::File(PanelFile {
+            path: path.into(),
+            ..PanelFile::default()
+        })
+    }
+
+    #[test]
+    fn open_item_right_splits_and_close_evidence_returns_to_overview() {
+        let mut panel = PanelState::default();
+        let doc = file("/a/prices.md");
+        let pic = file("/a/after.png");
+        panel.open_item(doc.clone(), false);
+        assert_eq!(panel.focused().active(), &doc);
+        panel.open_item_right(pic.clone());
+        assert!(panel.layout.tree.is_split());
+        assert_eq!(panel.layout.places[FIRST].active(), &doc);
+        let right = panel.other_place().unwrap();
+        assert_eq!(panel.layout.places[&right].active(), &pic);
+
+        panel.close_evidence(&pic);
+        assert!(!panel.layout.tree.is_split());
+        assert_eq!(panel.layout.places[FIRST].active(), &doc);
+
+        panel.close_evidence(&doc);
+        assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);
     }
 }

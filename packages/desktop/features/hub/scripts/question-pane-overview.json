@@ -1,0 +1,360 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 8,
+          "title": "Show real delivery prices in the cart",
+          "status": "in_progress",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_00000000001fFixtureFixture"
+            }
+          ],
+          "artifacts": ["artifacts/prices.md", "artifacts/after.svg"],
+          "createdAt": 1,
+          "updatedAt": 1799999900000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Can real delivery prices go live?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Add Apple Pay to checkout?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999980000,
+          "updatedAt": 1799999980000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Keep the cart when somebody signs in?",
+          "ui": null,
+          "createdAt": 1799999970000,
+          "updatedAt": 1799999970000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "note", "row", "small"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "The cart asks the carrier for its price and falls back to €4.90 when nobody answers. See `artifacts/prices.md` and `artifacts/after.svg`."
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any note before shipping"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["live", "wait"]
+              },
+              {
+                "id": "live-label",
+                "component": "Text",
+                "text": "Ship it"
+              },
+              {
+                "id": "live",
+                "component": "Button",
+                "child": "live-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Ship it."
+                  }
+                }
+              },
+              {
+                "id": "wait-label",
+                "component": "Text",
+                "text": "Hold"
+              },
+              {
+                "id": "wait",
+                "component": "Button",
+                "child": "wait-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Hold."
+                  }
+                }
+              },
+              {
+                "id": "small",
+                "component": "Text",
+                "text": "Existing orders stay untouched.",
+                "variant": "caption"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "where": ["checkout"],
+              "phone": true,
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "where", "phone", "note", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "**38 of 100 people** who reach the card form leave without paying. On an iPhone it is every second one. Apple Pay skips that form, because the name, the address and the card come from the phone.\n\n**What changes**\n\n- **One button**, only where Apple Pay works: Safari on iPhone, iPad and Mac. Nobody else sees it.\n- **The address comes from the phone**, so the delivery price updates as soon as the sheet opens.\n- **The same Stripe account**, with one domain file in `public/.well-known`.\n\n**What stays**\n\n- Cards and SEPA stay where they are today.\n- Orders without a valid delivery country fall back to the form."
+              },
+              {
+                "id": "where",
+                "component": "ChoicePicker",
+                "label": "Where should the button stand?",
+                "value": {
+                  "@path": "/where"
+                },
+                "options": [
+                  {
+                    "label": "Only at checkout",
+                    "value": "checkout"
+                  },
+                  {
+                    "label": "On the cart page too",
+                    "value": "cart"
+                  }
+                ]
+              },
+              {
+                "id": "phone",
+                "component": "CheckBox",
+                "label": "Ask for a phone number for the carrier",
+                "value": {
+                  "@path": "/phone"
+                }
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any adjustment"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["build", "skip"]
+              },
+              {
+                "id": "build-label",
+                "component": "Text",
+                "text": "Build it"
+              },
+              {
+                "id": "build",
+                "component": "Button",
+                "child": "build-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Build Apple Pay."
+                  }
+                }
+              },
+              {
+                "id": "skip-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "skip",
+                "component": "Button",
+                "child": "skip-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 312,
+      "dh": 185,
+      "dur": 0.1
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
+      "t": 0.75,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 1.4,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 1.9,
+      "type": "tap",
+      "key": "tab-overview"
+    },
+    {
+      "t": 2.3,
+      "type": "tap",
+      "key": "attention-next",
+      "wait_s": 2
+    },
+    {
+      "t": 3.0,
+      "type": "tap",
+      "key": "attention-more-att_000000000003FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 3.6,
+      "type": "resize",
+      "dw": 688,
+      "dh": 295,
+      "dur": 0.1
+    },
+    {
+      "t": 4.3,
+      "type": "tap",
+      "key": "attention-put-away"
+    },
+    {
+      "t": 4.7,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 5.2,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-live",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "1.1": [
+      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .text == \"3 left\")",
+      "any(.elements[]; .key == \"ev-doc-prices.md\")",
+      "any(.elements[]; .key == \"ev-pic-after.svg\")"
+    ],
+    "1.6": [
+      "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
+      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+    ],
+    "2.7": [
+      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-more-att_000000000003FixtureFixture\" and .label == \"Show more\")",
+      "all(.elements[]; (.text // \"\") | contains(\"What changes\") | not)",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-where\")",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-phone\")",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-build\")"
+    ],
+    "3.3": [
+      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-more-att_000000000003FixtureFixture\" and .label == \"Show less\")",
+      "any(.elements[]; (.text // \"\") | contains(\"What changes\"))",
+      "first(.elements[] | select(.key == \"question-pane\") | .rect[3]) as $qh | first(.elements[] | select(.key == \"panel-column\") | .rect[3]) as $ph | $qh <= $ph * 0.67 + 2"
+    ],
+    "4.0": [
+      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-more-att_000000000003FixtureFixture\" and .label == \"Show less\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+    "any(.elements[]; .text == \"2 left\")",
+    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")"
+  ]
+}

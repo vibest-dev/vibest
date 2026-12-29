@@ -90,6 +90,28 @@ pub fn pane(k: &Kit, contents: El) -> El {
         .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_ROUNDED))
 }
 
+/// A rounded pane sized to its contents rather than filling the height around it.
+pub fn auto_pane(k: &Kit, contents: El) -> El {
+    let p = k.ext::<Palette>();
+    let shadow = shadow_pane();
+    col()
+        .w_full()
+        .min_w(0.0)
+        .min_h(0.0)
+        .fill(p.background)
+        .radius(PANE_ROUNDED)
+        .outline(BORDER_PANE, 0., p.pane_border)
+        .shadow(shadow.y, shadow.blur, shadow.color)
+        .child(
+            contents
+                .w_full()
+                .shrink()
+                .min_w(0.0)
+                .min_h(0.0)
+                .clip_rounded(PANE_ROUNDED),
+        )
+}
+
 /// A bar at the top of a pane or sheet, padded with `EDGE` at its sides for a button. When it starts at its own left
 /// edge (not past the sidebar toggle) with a bare icon or bare text instead, [`Bar::bare`] widens the left edge to
 /// match how far centring puts that item from the top.

@@ -12,10 +12,11 @@ mod form;
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{Page, STORE};
-use vibest_kernel::{App, Builder, Command};
+use vibest_kernel::{App, Builder, Command, Layer};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_data::LOADING;
+use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
 use vibest_ui::messages;
@@ -29,7 +30,9 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-pub use attention::{overview_section, show_ask, show_session_ask, show_waiting};
+pub use attention::{
+    attention_view, overview_section, question_pane, show_ask, show_session_ask, show_waiting, step_evidence,
+};
 
 const PAGE_X: f32 = SPACING_4;
 const LIST_WIDTH: f32 = SIZE_LIST;
@@ -58,22 +61,24 @@ pub const STORIES: &[Story] = &[
 /// it, and the app hands it over with [`join`].
 #[derive(Clone, Copy)]
 pub struct Asking {
-    /// The card and its field, of the agent in a pane; None until what it asks is read. `framed` puts it in a raised
-    /// scrollable box for the page Attention; Overview draws it flat inside its card.
-    pub view: fn(&App, &Cx<App>, &RowId, bool) -> Option<El>,
+    /// The card and its field, of the agent in a pane; None until what it asks is read.
+    pub view: fn(&App, &Cx<App>, &RowId) -> Option<El>,
     /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
     pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
 
-/// Hands over that card, before the window opens.
-pub fn join(app: &mut App, asking: Asking) {
+/// Hands over that card and known pull requests, before the window opens.
+pub fn join(app: &mut App, asking: Asking, pulls: fn(&App) -> &[PullRow]) {
     app[&attention::ATTENTION].asking = Some(asking);
+    app[&attention::ATTENTION].pulls_fn = Some(pulls);
 }
 
 pub fn register(app: &mut Builder) {
     app.slot(&attention::ATTENTION)
         .on_start(|app, _| messages::keep_off(app, attention::answers))
-        .on_poll(attention::poll);
+        .on_poll(attention::poll)
+        .layer(Layer::Menu, attention::menus)
+        .layer(Layer::Menu, attention::quick_look_view);
     app.slot(&automation::AUTOMATION).on_poll(automation::poll);
     app.command(Command::new(
         "go-to.needs-you",
@@ -82,11 +87,11 @@ pub fn register(app: &mut Builder) {
     ));
 }
 
-/// The page Attention or Automation under the window's first bar.
+/// The page Automation under the window's first bar.
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
         Page::Automation => automation::view(app, &cx.kit(), bar),
-        _ => attention::view(app, cx, bar),
+        _ => attention::attention_view(app, cx, bar),
     }
 }
 

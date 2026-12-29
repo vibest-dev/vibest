@@ -7,7 +7,6 @@ use vibest_api::types::AttentionInfo;
 use vibest_client::store::{AskKey, Page, Store, ask_key};
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::panel_tabs::PanelTab;
 
 use super::agent;
 use crate::form::Form;
@@ -23,7 +22,7 @@ impl Place {
         if *store.page() == Page::Attention {
             return Some(Self::Page);
         }
-        let project = store.group().filter(|_| store.shows(PanelTab::Overview))?;
+        let project = store.group().filter(|_| store.panel_visible())?;
         Some(Self::Overview(project.key.clone()))
     }
 
@@ -53,10 +52,14 @@ impl Place {
 
 #[derive(Default)]
 pub(super) struct Choice {
-    /// What stands beside the list, or in its place.
+    /// What stands in the question pane.
     pub key: Option<AskKey>,
-    /// Whether the person opened it. Where there is no room for both, the list stands there otherwise.
+    /// Whether the question pane is open.
     pub is_open: bool,
+    /// Where `key` stood in the list, so the next waiting item takes the same place when it closes.
+    pub index: usize,
+    /// Whether the person explicitly put the question pane away on the page Attention.
+    pub dismissed: bool,
 }
 
 /// An item or an agent that was shown, as it was when it last waited.

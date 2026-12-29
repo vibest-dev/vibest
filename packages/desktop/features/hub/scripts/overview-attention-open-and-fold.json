@@ -186,14 +186,14 @@
     "0.6": [
       "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 3\")",
       "any(.elements[]; .text == \"3 waiting for you\")",
-      "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not))"
+      "all(.elements[]; .key != \"question-pane\")"
     ],
     "2.6": [
-      "any(.elements[]; .key == \"attention-open-body-att_000000000003FixtureFixture\")",
-      "all(.elements[]; .key != \"attention-open-body-att_000000000002FixtureFixture\")"
+      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"question-pane-att_000000000002FixtureFixture\")"
     ],
     "3.1": [
-      "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
       "any(.elements[]; .text == \"Take beta.\")",
       "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
       "all(.elements[]; .text != \"In progress\" and .text != \"I-4 Issue 4\" and .key != \"attention-back\")",
@@ -204,6 +204,6 @@
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
     "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
-    "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not) and .key != \"attention-back\")"
+    "all(.elements[]; .key != \"question-pane\" and .key != \"attention-back\")"
   ]
 }

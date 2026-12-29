@@ -1,0 +1,230 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 8,
+          "title": "Show real delivery prices in the cart",
+          "status": "in_progress",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_00000000001fFixtureFixture"
+            }
+          ],
+          "artifacts": ["artifacts/prices.md", "artifacts/after.svg"],
+          "createdAt": 1,
+          "updatedAt": 1799999900000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Can real delivery prices go live?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "note", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "The cart asks the carrier for its price and falls back to €4.90 when nobody answers."
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any note"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["live", "wait"]
+              },
+              {
+                "id": "live-label",
+                "component": "Text",
+                "text": "Ship it"
+              },
+              {
+                "id": "live",
+                "component": "Button",
+                "child": "live-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Ship it."
+                  }
+                }
+              },
+              {
+                "id": "wait-label",
+                "component": "Text",
+                "text": "Hold"
+              },
+              {
+                "id": "wait",
+                "component": "Button",
+                "child": "wait-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Hold."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["files", "/home/project/artifacts/prices.md"],
+      "stdout": "# Delivery prices\n\nLive carrier lookup replaces the flat €4.90 fee.\n\n- Berlin: €3.80 (arrives Thursday)\n- Munich: €4.20 (arrives Friday)\n- Fallback on timeout: €4.90\n"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/after.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 220\" width=\"360\" height=\"220\"><rect width=\"360\" height=\"220\" rx=\"12\" fill=\"#fafafa\" stroke=\"#e5e5e5\"/><text x=\"24\" y=\"44\" font-family=\"sans-serif\" font-size=\"16\" font-weight=\"600\" fill=\"#171717\">Cart summary</text><text x=\"24\" y=\"84\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#525252\">Coffee beans (2x)</text><text x=\"280\" y=\"84\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#171717\">€22.00</text><text x=\"24\" y=\"116\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#525252\">Delivery · Thu</text><text x=\"280\" y=\"116\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#16a34a\">€3.80</text><line x1=\"24\" y1=\"140\" x2=\"336\" y2=\"140\" stroke=\"#e5e5e5\"/><text x=\"24\" y=\"174\" font-family=\"sans-serif\" font-size=\"15\" font-weight=\"600\" fill=\"#171717\">Total</text><text x=\"276\" y=\"174\" font-family=\"sans-serif\" font-size=\"15\" font-weight=\"600\" fill=\"#171717\">€25.80</text></svg>"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 312,
+      "dh": 185,
+      "dur": 0.1
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
+      "t": 0.75,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 1.15,
+      "type": "move",
+      "key": "ev-doc-prices.md",
+      "wait_s": 2
+    },
+    {
+      "t": 2.0,
+      "type": "tap",
+      "key": "ev-doc-prices.md",
+      "wait_s": 2
+    },
+    {
+      "t": 2.75,
+      "type": "key",
+      "name": "ArrowRight",
+      "wait_s": 2
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "ev-pic-after.svg"
+    },
+    {
+      "t": 3.8,
+      "type": "resize",
+      "dw": 688,
+      "dh": 295,
+      "dur": 0.1
+    },
+    {
+      "t": 4.2,
+      "type": "tap",
+      "key": "ev-doc-prices.md",
+      "wait_s": 2
+    },
+    {
+      "t": 4.7,
+      "type": "secondary-click",
+      "key": "ev-pic-after.svg",
+      "wait_s": 2
+    },
+    {
+      "t": 5.0,
+      "type": "tap",
+      "key": "attention-open-right",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "1.8": [
+      "any(.elements[]; .key == \"question-quick-look\")",
+      "first(.elements[] | select(.key == \"question-quick-look\") | .rect) as $ql | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($ql[0] + $ql[2] <= $ans[0] + 1) or ($ql[1] + $ql[3] <= $ans[1] + 1)"
+    ],
+    "2.5": [
+      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/prices.md\" and .itemSelected)",
+      "any(.elements[]; (.text // \"\") | contains(\"Live carrier lookup\"))",
+      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+    ],
+    "3.1": [
+      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\" and .itemSelected)",
+      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+    ],
+    "5.5": [
+      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/prices.md\")",
+      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\")",
+      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+      "first(.elements[] | select(.key == \"question-pane\") | .rect) as $q | first(.elements[] | select(.key == \"panel-column\") | .rect) as $col | ($q[2] - $col[2] | fabs) < 2"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/prices.md\")",
+    "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\")",
+    "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+  ]
+}

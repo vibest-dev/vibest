@@ -9,9 +9,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use vibest_state::identity::Field;
 
-use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, spacer, text};
 use rune_kit::diff;
-use rune_kit::headless::Dialog;
 use rune_kit::markdown::{Block, parse};
 use rune_kit::{AnsiLog, Button, ButtonVariant, Checkbox, Kit, KitCx as _, RadioGroup, RadioItem, popover};
 use vibest_api::manual::FormValue;
@@ -19,22 +18,23 @@ use vibest_api::types::{SessionForm, SessionPermission, SessionStepKind as Kind}
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind_of};
-use vibest_ui::parts::{icon_button, pill};
-use vibest_ui::prose::{readable, selectable};
+use vibest_ui::parts::pill;
+use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_ROUNDED, INLINE_GAP, SIZE_ICON, SPACING_0_5, SPACING_2, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use crate::field::{self, DRAFTS};
 use crate::line::markdown;
-use crate::step::{DIFF_MAX, output, output_inline};
+use crate::step::{DIFF_MAX, output, output_box};
+
+mod plan;
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
-const PLAN_HEIGHT: f32 = 560.0;
 
 pub static CARDS: Slot<Cards> = Slot::new();
 
@@ -70,7 +70,7 @@ struct Card {
 }
 
 pub fn register(app: &mut Builder) {
-    app.slot(&CARDS).layer(Layer::Dialog, draw_plan);
+    app.slot(&CARDS).layer(Layer::Dialog, plan::draw_plan);
 }
 
 /// The key of the card, which takes the keyboard.
@@ -453,15 +453,11 @@ fn explained(choice: &str, about: &str, p: &Palette) -> El {
     col().gap(SPACING_0_5).child(choice).children(about)
 }
 
-/// The card of the oldest request, on top of the dock; None when the agent asks nothing.
+/// The card of the oldest request, on top of the dock or inside the question pane; None when the agent asks nothing.
 /// `field` is where the answer is written, when the card has it over its buttons rather than under it.
 pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<El> {
-    card_in(app, cx, pane, field, true)
-}
-
-/// Same as [`card`]; `framed` puts it in a raised scrollable box, while inline cards in Overview flow with the page.
-pub fn card_in(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>, framed: bool) -> Option<El> {
     let card = app[&CARDS].open.get(pane)?;
+    let in_conversation = !matches!(pane, Field::Answer { .. });
     let many = card.many;
     let k = &cx.kit();
     let p = &k.ext::<Palette>();
@@ -476,7 +472,7 @@ pub fn card_in(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>, framed:
         app,
         pane,
         card,
-        framed,
+        in_conversation,
         k,
         p,
     };
@@ -488,11 +484,19 @@ pub fn card_in(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>, framed:
     let buttons = body.pop();
     let [pressed, left, held, clicked] = std::array::from_fn(|_| pane.to_owned());
     // Its text can be selected, and a click on that gives the card the keyboard all the same.
-    let body = readable(col().w_full().gap(INLINE_GAP).children(top).children(body))
-        .key(format!("chat-asked-{pane}"))
-        .label("The agent asks")
-        .on_background_press(move |_: &mut App, tx: &mut Tx| tx.focus(key(&clicked), tx.by_keys()));
-    let box_el = if framed {
+    let body = readable(
+        col()
+            .w_full()
+            .shrink()
+            .min_h(0.0)
+            .gap(INLINE_GAP)
+            .children(top)
+            .children(body),
+    )
+    .key(format!("chat-asked-{pane}"))
+    .label("The agent asks")
+    .on_background_press(move |_: &mut App, tx: &mut Tx| tx.focus(key(&clicked), tx.by_keys()));
+    let box_el = if in_conversation {
         popover::raised(k, col(), CARD_ROUNDED)
             .shrink()
             .min_h(0.0)
@@ -500,7 +504,7 @@ pub fn card_in(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>, framed:
             .px(SPACING_3)
             .py(SPACING_2)
     } else {
-        col()
+        col().shrink().min_h(0.0)
     };
     let card = box_el
         .key(key(pane))
@@ -534,7 +538,7 @@ struct Drawn<'a> {
     app: &'a App,
     pane: &'a Field,
     card: &'a Card,
-    framed: bool,
+    in_conversation: bool,
     k: &'a Rc<Kit>,
     p: &'a Palette,
 }
@@ -581,17 +585,23 @@ impl Drawn<'_> {
                 };
                 let lines = markdown(self.app, row_id, &name, edit, self.p.foreground, false, self.k).build(self.k);
                 let lines = col().key(name).label("The edit").role("group").w_full().child(lines);
-                Some(if self.framed {
+                Some(if self.in_conversation {
                     self.k
                         .scroll_bar(lines.focusable(true).max_h(DIFF_MAX).scroll(ScrollSpec::default()))
                 } else {
-                    lines
+                    self.k.scroll_bar(
+                        lines
+                            .focusable(true)
+                            .shrink()
+                            .min_h(0.0)
+                            .scroll(ScrollSpec { stick_bottom: false }),
+                    )
                 })
             }
             // A command without a description is its own title.
             None if asked.detail.is_empty() || asked.detail == asked.title => None,
-            None if self.framed => Some(output(&self.name("asked"), &self.card.detail, self.k)),
-            None => Some(output_inline(&self.name("asked"), &self.card.detail, self.k)),
+            None if self.in_conversation => Some(output(&self.name("asked"), &self.card.detail, self.k)),
+            None => Some(output_box(&self.name("asked"), &self.card.detail, self.k)),
         };
         head.into_iter()
             .chain(detail)
@@ -726,62 +736,24 @@ impl Drawn<'_> {
         let foot = row().w_full().gap(INLINE_GAP).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place).key("foot");
         let question = self.title(question.words).key("question");
-        let choices = has_options.then_some(choices);
+        let choices = has_options.then(|| {
+            if self.in_conversation {
+                choices
+            } else {
+                self.k.scroll_bar(
+                    col()
+                        .key(self.name("choices-scroll"))
+                        .w_full()
+                        .shrink()
+                        .min_h(0.0)
+                        .scroll(ScrollSpec { stick_bottom: false })
+                        .child(choices),
+                )
+            }
+        });
         let parts = [header, Some(question), choices, Some(foot)];
         parts.into_iter().flatten().collect()
     }
-}
-
-fn close_plan(app: &mut App) {
-    app[&CARDS].plan = None;
-}
-
-/// The whole plan over the page, as formatted text.
-fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let Some(pane) = &app[&CARDS].plan else { return };
-    let Some(plan) = app[&CARDS].open.get(pane).and_then(|card| card.ask.plan()) else {
-        return;
-    };
-    let k = cx.kit();
-    let p = k.ext::<Palette>();
-    let window = cx.window_size();
-    let (width, height) = (SIZE_READ.min(window.0 * 0.9), PLAN_HEIGHT.min(window.1 * 0.8));
-    let head = row()
-        .w_full()
-        .pl(SPACING_4)
-        .pr(SPACING_3)
-        .py(SPACING_3)
-        .center_y()
-        .child(text("Plan").font(TEXT_BASE_SEMIBOLD).color(p.foreground))
-        .child(spacer())
-        .child(
-            icon_button(&icons::X, "Close", false)
-                .on_press(close_plan)
-                .build(&k)
-                .key("chat-plan-close"),
-        );
-    let Some(row_id) = pane.row() else { return };
-    let words = selectable(markdown(app, row_id, "plan", plan, p.foreground, false, &k).build(&k));
-    let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
-    let words = col()
-        .key("chat-plan-words")
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .child(words);
-    let sheet = col().size(width, height).child(head).child(k.scroll_bar(words));
-    let sheet = popover::raised(&k, sheet, RADIUS_XL).transition(motion::sheet());
-    Dialog::new("chat-plan")
-        .open(true)
-        .modal(true)
-        .label("Plan")
-        .scrim(el().fill(k.c.scrim).transition(motion::fade()))
-        .layer_box(col().center())
-        .on_close(close_plan)
-        .content(sheet)
-        .build(over);
 }
 
 fn glyph(kind: Kind) -> &'static Icon {
