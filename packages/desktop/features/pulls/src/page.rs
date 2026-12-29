@@ -304,7 +304,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
             drawn,
             &name,
             words,
-            scope_project(&app[&STORE], false),
+            scope_project(&app[&STORE]),
             Layout {
                 text_width: (room[0] - 2.0 * CONTROL_INSET_X).max(160.0),
                 pane_height: room[1],

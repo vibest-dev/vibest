@@ -17,7 +17,7 @@ use super::chat_live::files_of;
 use super::{Event, Page, Store};
 use crate::exec::{Command, Output};
 use crate::preview::is_image;
-use crate::prose_files::{FIND_CONFINED, apply_folder};
+use crate::prose_files::{FIND_CONFINED, apply_folder, confined_command};
 use crate::work::blocking;
 
 const PROBLEM: &str = "Cannot open this link";
@@ -156,13 +156,13 @@ impl Store {
                 let roots = effective.root_refs();
                 let candidates = resolve_file_candidates(effective.base.as_deref(), &roots, &link_for_find);
                 let command = (!roots.is_empty() && !candidates.is_empty()).then(|| {
-                    let argv: Vec<&str> = ["sh", "-c", FIND_CONFINED, "markdown-link"]
-                        .into_iter()
-                        .chain(roots.iter().copied())
-                        .chain(std::iter::once("--"))
-                        .chain(candidates.iter().map(|(path, _)| path.as_str()))
-                        .collect();
-                    Command::new(on.as_deref(), None, &argv)
+                    confined_command(
+                        on.as_deref(),
+                        FIND_CONFINED,
+                        "markdown-link",
+                        &roots,
+                        candidates.iter().map(|(path, _)| path.as_str()),
+                    )
                 });
                 (candidates, command)
             };

@@ -4,7 +4,6 @@
 mod parse;
 
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
 use std::ops::{Range, RangeInclusive};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -13,7 +12,7 @@ use crate::file_links::{decoded, meanings};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::FileProject;
 
-pub use parse::{DocumentIndex, find_text_paths, heading_anchors, index, scan_images};
+pub use parse::{DocumentIndex, find_text_paths, index};
 
 /// Which machine a Markdown scope resolves files on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -58,7 +57,7 @@ pub enum ImageFile {
 }
 
 /// Where a Markdown text's relative paths, pictures and links resolve.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Scope {
     /// Target machine; defaults to [`Machine::Unavailable`] so unreachable remotes never fall back locally.
     pub machine: Machine,
@@ -78,20 +77,6 @@ pub struct Scope {
     pub prefer_project_base: bool,
     /// Prefer opening GitHub pull-request links in the panel before the browser.
     pub prefer_pull: bool,
-}
-
-impl Hash for Scope {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.machine.hash(state);
-        self.base.hash(state);
-        self.roots.hash(state);
-        self.project.as_ref().map(|p| (&p.directory, &p.label)).hash(state);
-        self.project_key.hash(state);
-        self.open_file.hash(state);
-        self.vibest_project.hash(state);
-        self.prefer_project_base.hash(state);
-        self.prefer_pull.hash(state);
-    }
 }
 
 impl Scope {
@@ -318,161 +303,13 @@ pub fn reads_as_path(text: &str) -> bool {
         || (path.chars().any(|c| c.is_ascii_alphabetic()) && (path.contains(['/', '\\']) || bare_file_name(path)))
 }
 
-const COMMON_BARE_EXTENSIONS: &[&str] = &[
-    "7z",
-    "adoc",
-    "astro",
-    "avif",
-    "awk",
-    "bash",
-    "bat",
-    "bmp",
-    "bz2",
-    "c",
-    "cc",
-    "cer",
-    "cfg",
-    "cjs",
-    "clj",
-    "cljs",
-    "cmake",
-    "cmd",
-    "conf",
-    "cpp",
-    "crt",
-    "cs",
-    "csproj",
-    "css",
-    "csv",
-    "cts",
-    "cxx",
-    "d",
-    "dart",
-    "db",
-    "diff",
-    "dockerfile",
-    "editorconfig",
-    "eot",
-    "erb",
-    "erl",
-    "eslintrc",
-    "ex",
-    "exs",
-    "fish",
-    "flac",
-    "fs",
-    "fsproj",
-    "fsx",
-    "gif",
-    "gitignore",
-    "glsl",
-    "go",
-    "gql",
-    "gradle",
-    "graphql",
-    "gz",
-    "h",
-    "hcl",
-    "hh",
-    "hlsl",
-    "hpp",
-    "hs",
-    "htm",
-    "html",
-    "ico",
-    "ini",
-    "java",
-    "jpeg",
-    "jpg",
-    "js",
-    "json",
-    "jsonc",
-    "jsonl",
-    "jsx",
-    "key",
-    "kt",
-    "kts",
-    "less",
-    "lock",
-    "log",
-    "lua",
-    "m",
-    "mak",
-    "markdown",
-    "md",
-    "mdx",
-    "mjs",
-    "mk",
-    "mm",
-    "mov",
-    "mp3",
-    "mp4",
-    "mts",
-    "nim",
-    "nix",
-    "ogg",
-    "otf",
-    "patch",
-    "pdf",
-    "pem",
-    "php",
-    "pl",
-    "png",
-    "po",
-    "pot",
-    "prettierrc",
-    "prisma",
-    "properties",
-    "proto",
-    "ps1",
-    "py",
-    "pyi",
-    "r",
-    "rb",
-    "rkt",
-    "rs",
-    "rst",
-    "sass",
-    "scala",
-    "scm",
-    "scss",
-    "sh",
-    "sln",
-    "sol",
-    "sql",
-    "sqlite",
-    "svelte",
-    "svg",
-    "swift",
-    "tar",
-    "tex",
-    "tf",
-    "tfvars",
-    "tif",
-    "tiff",
-    "toml",
-    "ts",
-    "tsv",
-    "tsx",
-    "ttf",
-    "txt",
-    "v",
-    "vue",
-    "wasm",
-    "wav",
-    "webm",
-    "webp",
-    "wgsl",
-    "woff",
-    "woff2",
-    "xml",
-    "xz",
-    "yaml",
-    "yml",
-    "zig",
-    "zip",
-    "zsh",
-];
+const COMMON_BARE_EXTENSIONS: &str = "\
+7z adoc astro avif awk bash bat bmp bz2 c cc cer cfg cjs clj cljs cmake cmd conf cpp crt cs csproj css csv cts cxx \
+d dart db diff dockerfile editorconfig eot erb erl eslintrc ex exs fish flac fs fsproj fsx gif gitignore glsl go gql \
+gradle graphql gz h hcl hh hlsl hpp hs htm html ico ini java jpeg jpg js json jsonc jsonl jsx key kt kts less lock \
+log lua m mak markdown md mdx mjs mk mm mov mp3 mp4 mts nim nix ogg otf patch pdf pem php pl png po pot prettierrc \
+prisma properties proto ps1 py pyi r rb rkt rs rst sass scala scm scss sh sln sol sql sqlite svelte svg swift tar tex \
+tf tfvars tif tiff toml ts tsv tsx ttf txt v vue wasm wav webm webp wgsl woff woff2 xml xz yaml yml zig zip zsh";
 
 fn bare_file_name(path: &str) -> bool {
     if let Some(rest) = path.strip_prefix('.') {
@@ -489,8 +326,8 @@ fn bare_file_name(path: &str) -> bool {
         return false;
     }
     COMMON_BARE_EXTENSIONS
-        .binary_search(&ext.to_ascii_lowercase().as_str())
-        .is_ok()
+        .split(' ')
+        .any(|known| known.eq_ignore_ascii_case(ext))
 }
 
 fn strip_file_scheme(address: &str) -> &str {

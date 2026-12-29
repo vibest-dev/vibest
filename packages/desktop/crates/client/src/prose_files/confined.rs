@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::exec::Output;
+use crate::exec::{Command, Output};
 
 /// Wraps a POSIX sh body with canonical root/target resolution (`real_dir`, `real_path`, `inside`).
 /// Arguments before `--` are allowed root directories; arguments after `--` are candidate paths.
@@ -115,6 +115,23 @@ for path do
 done
 exit 3"#
 );
+
+/// Builds a confined shell command passing `roots` before `--` and `candidates` after `--`.
+pub(crate) fn confined_command<'a>(
+    on: Option<&str>,
+    script: &str,
+    name: &str,
+    roots: &[&str],
+    candidates: impl IntoIterator<Item = &'a str>,
+) -> Command {
+    let argv: Vec<&str> = ["sh", "-c", script, name]
+        .into_iter()
+        .chain(roots.iter().copied())
+        .chain(std::iter::once("--"))
+        .chain(candidates)
+        .collect();
+    Command::new(on, None, &argv)
+}
 
 pub(super) fn parse_image_output(output: Output) -> Option<(String, Arc<[u8]>)> {
     if !output.ok() || output.truncated {
