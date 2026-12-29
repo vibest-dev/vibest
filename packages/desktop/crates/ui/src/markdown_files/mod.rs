@@ -1,5 +1,5 @@
 //! Shared Markdown wiring for local pictures (including inside tables), clickable file paths (backtick and plain text),
-//! external link favicons, right-click link menu, same-document `#heading` jumps, and local/external link handling.
+//! right-click link menu, same-document `#heading` jumps, and confined local/external link handling.
 
 mod link_menu;
 
@@ -8,39 +8,33 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::memo::digest;
-use rune::{Cursor, Image, InlineAlign, InlineBox, Pixels, PointerPress, SurfaceFit, Tx, el};
+use rune::{Cursor, Image, InlineAlign, InlineBox, PointerPress, SurfaceFit, Tx, el};
 use rune_kit::markdown::{InlineBoxItem, InlineDecorations, InputEdit, InputTransform, TextLink};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
-    Scope, favicon_host, find_text_paths, fit_image, heading_anchors, heading_slug, is_external_url, is_line_anchor,
-    resolve_in, same_document_heading, scan_code_paths, scan_favicon_hosts, scan_images, scan_text_paths,
+    DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_slug, index, is_external_url,
+    is_line_anchor, resolve_in, same_document_heading, scan_images,
 };
 use vibest_state::panel_tabs::file_name;
 
 use crate::theme::Palette;
 use crate::{messages, prose, tile};
 
+pub use vibest_state::markdown_files::ImageFile;
+
 pub(crate) use link_menu::{LINK_MENU, draw as draw_link_menu};
 
 const DECODED_CAP: usize = 64;
+const INDEX_CAP: usize = 64;
 const SENTINEL_START: &str = "\u{E000}\u{2063}";
 const SENTINEL_END: char = '\u{E001}';
-
-/// Result of looking up a local image or favicon named in Markdown.
-#[derive(Clone, Debug)]
-pub enum ImageFile {
-    Loading,
-    Missing,
-    Ready { id: u64, path: String, bytes: Arc<[u8]> },
-}
 
 /// Client-backed hooks plugged in once when the desktop window starts.
 #[derive(Clone, Copy)]
 pub struct Hooks {
     pub effective_scope: fn(&App, &Scope) -> Option<Scope>,
     pub image: fn(&App, &Scope, &str) -> ImageFile,
-    pub favicon: fn(&App, &str) -> ImageFile,
     pub code_paths: fn(&App, &Scope, &[String]) -> HashSet<String>,
     pub open_picture: fn(&mut App, &Scope, &str),
     pub open_file_link: fn(&mut App, &Scope, &str),
@@ -49,10 +43,28 @@ pub struct Hooks {
 
 pub(crate) static HOOKS: Slot<Option<Hooks>> = Slot::new();
 pub(crate) static DECODED: Slot<Decoded> = Slot::new();
+pub(crate) static INDEX_CACHE: Slot<IndexCache> = Slot::new();
 
 #[derive(Default)]
 pub(crate) struct Decoded {
     images: RefCell<HashMap<u64, Image>>,
+}
+
+struct CachedIndex {
+    words: Arc<str>,
+    index: Arc<DocumentIndex>,
+    seen: u64,
+}
+
+#[derive(Default)]
+struct IndexCacheState {
+    tick: u64,
+    entries: HashMap<((u64, u64), usize), CachedIndex>,
+}
+
+#[derive(Default)]
+pub(crate) struct IndexCache {
+    state: RefCell<IndexCacheState>,
 }
 
 /// Registers the client hooks that resolve and open Markdown pictures and links.
@@ -69,7 +81,7 @@ pub struct Layout {
     pub pane_height: f32,
     /// Key prefix for shown picture buttons (e.g. `chat-named-{id}`).
     pub image_key: String,
-    /// True while text is actively streaming; skips file-existence and favicon lookups until settled.
+    /// True while text is actively streaming; skips indexing, picture lookup, and file checks until settled.
     pub is_live: bool,
 }
 
@@ -89,8 +101,8 @@ struct TablePicture {
     image: Image,
 }
 
-/// Attaches shared picture loading, table picture boxes, clickable file paths, external link favicons, right-click link
-/// menu, `#heading` anchor scroll, and error-reporting links to `drawn`.
+/// Attaches shared picture loading, table picture boxes, clickable file paths, right-click link menu, `#heading`
+/// anchor scroll, and error-reporting links to `drawn`.
 pub fn attach(
     app: &App,
     mut drawn: Markdown,
@@ -100,22 +112,21 @@ pub fn attach(
     layout: Layout,
     k: &Kit,
 ) -> Markdown {
-    let hooks = app[&HOOKS];
     let tag = digest(&md_key);
-    let headings = heading_anchors(words);
-    if !headings.is_empty() {
-        drawn = drawn.block_keys(headings.iter().map(|(at, slug)| (*at, heading_key(tag, slug))));
-    }
-    let heading_slugs: Vec<String> = headings.into_iter().map(|(_, slug)| slug).collect();
-
-    drawn = attach_images(app, drawn, words, &scope, &layout, hooks);
-
-    if !layout.is_live
-        && let Some(hooks) = hooks
-    {
-        drawn = attach_file_paths(app, drawn, words, &scope, hooks, k);
-        drawn = attach_favicons(app, drawn, words, hooks);
-    }
+    let heading_slugs = if layout.is_live {
+        Vec::new()
+    } else {
+        let indexed = cached_index(app, words);
+        if !indexed.headings.is_empty() {
+            drawn = drawn.block_keys(indexed.headings.iter().map(|(at, slug)| (*at, heading_key(tag, slug))));
+        }
+        let hooks = app[&HOOKS];
+        drawn = attach_images(app, drawn, &indexed.images, &scope, &layout, hooks);
+        if let Some(hooks) = hooks {
+            drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, hooks, k);
+        }
+        indexed.headings.iter().map(|(_, slug)| slug.clone()).collect()
+    };
 
     let link_key = (scope.clone(), tag, heading_slugs.clone());
     let (scope_menu, slugs_menu) = (scope.clone(), heading_slugs.clone());
@@ -130,15 +141,54 @@ pub fn attach(
         })
 }
 
-fn attach_file_paths(app: &App, mut drawn: Markdown, words: &str, scope: &Scope, hooks: Hooks, k: &Kit) -> Markdown {
-    let code_candidates = scan_code_paths(words);
-    let text_candidates = scan_text_paths(words);
-    if code_candidates.is_empty() && text_candidates.is_empty() {
+fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
+    let key = (digest(&words), words.len());
+    let mut cache = app[&INDEX_CACHE].state.borrow_mut();
+    cache.tick += 1;
+    let tick = cache.tick;
+    if let Some(entry) = cache.entries.get_mut(&key)
+        && entry.words.as_ref() == words
+    {
+        entry.seen = tick;
+        return entry.index.clone();
+    }
+    if cache.entries.len() >= INDEX_CAP {
+        let oldest = cache
+            .entries
+            .iter()
+            .min_by_key(|(_, entry)| entry.seen)
+            .map(|(k, _)| *k);
+        if let Some(oldest) = oldest {
+            cache.entries.remove(&oldest);
+        }
+    }
+    let indexed = Arc::new(index(words));
+    cache.entries.insert(
+        key,
+        CachedIndex {
+            words: Arc::from(words),
+            index: indexed.clone(),
+            seen: tick,
+        },
+    );
+    indexed
+}
+
+fn attach_file_paths(
+    app: &App,
+    mut drawn: Markdown,
+    code_candidates: &[String],
+    text_candidates: &[String],
+    scope: &Scope,
+    hooks: Hooks,
+    k: &Kit,
+) -> Markdown {
+    if scope.machine == Machine::Unavailable || (code_candidates.is_empty() && text_candidates.is_empty()) {
         return drawn;
     }
     let mut all_candidates = Vec::with_capacity(code_candidates.len() + text_candidates.len());
     let mut seen = HashSet::new();
-    for candidate in code_candidates.iter().chain(&text_candidates) {
+    for candidate in code_candidates.iter().chain(text_candidates) {
         if seen.insert(candidate.as_str()) {
             all_candidates.push(candidate.clone());
         }
@@ -149,8 +199,9 @@ fn attach_file_paths(app: &App, mut drawn: Markdown, words: &str, scope: &Scope,
     }
     if code_candidates.iter().any(|candidate| existing.contains(candidate)) {
         let code_existing: HashSet<String> = code_candidates
-            .into_iter()
-            .filter(|candidate| existing.contains(candidate))
+            .iter()
+            .filter(|candidate| existing.contains(*candidate))
+            .cloned()
             .collect();
         let color = k.ext::<Palette>().link;
         drawn = drawn.code_link(color, move |code| {
@@ -159,8 +210,9 @@ fn attach_file_paths(app: &App, mut drawn: Markdown, words: &str, scope: &Scope,
         });
     }
     let mut text_existing: Vec<String> = text_candidates
-        .into_iter()
-        .filter(|candidate| existing.contains(candidate))
+        .iter()
+        .filter(|candidate| existing.contains(*candidate))
+        .cloned()
         .collect();
     if !text_existing.is_empty() {
         text_existing.sort();
@@ -176,51 +228,27 @@ fn attach_file_paths(app: &App, mut drawn: Markdown, words: &str, scope: &Scope,
     drawn
 }
 
-fn attach_favicons(app: &App, drawn: Markdown, words: &str, hooks: Hooks) -> Markdown {
-    let hosts = scan_favicon_hosts(words);
-    if hosts.is_empty() {
-        return drawn;
-    }
-    let mut favicons: HashMap<String, Pixels> = HashMap::new();
-    let mut key: Vec<(String, u64)> = Vec::new();
-    for host in hosts {
-        if let ImageFile::Ready { id, bytes, .. } = (hooks.favicon)(app, &host)
-            && let Some(image) = decode(app, id, bytes)
-            && image.is_ready()
-            && image.error().is_none()
-        {
-            favicons.insert(host.clone(), image.pixels());
-            key.push((host, id));
-        }
-    }
-    if favicons.is_empty() {
-        return drawn;
-    }
-    key.sort();
-    drawn
-        .link_favicon_key(key)
-        .link_favicon(move |url| favicons.get(&favicon_host(url)?).cloned())
-}
-
 fn attach_images(
     app: &App,
     mut drawn: Markdown,
-    words: &str,
+    refs: &[ImageRef],
     scope: &Scope,
     layout: &Layout,
     hooks: Option<Hooks>,
 ) -> Markdown {
-    let refs = scan_images(words);
     if refs.is_empty() {
         return drawn;
     }
-    let effective = hooks.and_then(|hooks| (hooks.effective_scope)(app, scope));
+    let is_reachable = scope.machine != Machine::Unavailable;
+    let effective = is_reachable
+        .then(|| hooks.and_then(|hooks| (hooks.effective_scope)(app, scope)))
+        .flatten();
     let mut needs_link_rewrite = false;
     let mut block_images: HashMap<String, (Image, String)> = HashMap::new();
     let mut table_ids: HashMap<String, u64> = HashMap::new();
     let mut table_pictures: HashMap<u64, TablePicture> = HashMap::new();
 
-    for img in &refs {
+    for img in refs {
         if is_external_url(&img.src) {
             if !img.in_link {
                 needs_link_rewrite = true;
@@ -387,10 +415,12 @@ fn rewrite_images(slice: &str, policy: &TransformPolicy) -> Vec<InputEdit> {
         let is_web_or_outside = is_external_url(&img.src)
             || (policy.folder_ready && resolve_in(policy.base.as_deref(), &root_refs, &img.src).is_empty());
         if is_web_or_outside {
-            edits.push(InputEdit::new(
-                img.range.start..img.range.start + 2,
-                link_open(&img.alt, &img.src),
-            ));
+            if slice.get(img.range.start..img.range.start + 2) == Some("![") {
+                edits.push(InputEdit::new(
+                    img.range.start..img.range.start + 2,
+                    link_open(&img.alt, &img.src),
+                ));
+            }
         } else if img.in_table
             && let Some(&id) = policy.table_ids.get(&img.src)
         {
@@ -490,13 +520,8 @@ fn handle_link(app: &mut App, link: &str, scope: &Scope, tag: (u64, u64), headin
         messages::failed(app, "Couldn't open the link", format!("Cannot open {trimmed}"), tx);
         return;
     }
-    let target = if target.contains('%') && !target.get(..5).is_some_and(|head| head.eq_ignore_ascii_case("file:")) {
-        format!("file:{target}")
-    } else {
-        target.to_owned()
-    };
     if let Some(hooks) = hooks {
-        (hooks.open_file_link)(app, scope, &target);
+        (hooks.open_file_link)(app, scope, target);
     } else {
         prose::open_url(app, trimmed, tx);
     }

@@ -5,7 +5,7 @@ use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::markdown::{Block, parse};
 use rune_kit::{Kit, KitCx as _};
 use serde_json::Value;
-use vibest_client::prose_files::scope_project;
+use vibest_client::prose_files::scope_workflow;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::model::{environment_down, is_disconnected, millis};
@@ -317,7 +317,7 @@ impl Page<'_> {
                 drawn,
                 &key,
                 words,
-                scope_project(&self.app[&STORE], true),
+                scope_workflow(&self.app[&STORE], self.at),
                 Layout {
                     text_width: room.max(160.0),
                     pane_height: self.height,

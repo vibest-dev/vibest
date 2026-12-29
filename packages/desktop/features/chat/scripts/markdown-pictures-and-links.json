@@ -2,20 +2,23 @@
   "fixture": "crates/state/fixtures/chat.json",
   "programs": [
     {
+      "words": ["markdown-image", "/home/me/shop/docs/page.svg"],
+      "stdout": "/home/me/shop/docs/page.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 80\" width=\"120\" height=\"80\"><rect width=\"120\" height=\"80\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"60\" cy=\"40\" r=\"20\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["markdown-image", "/home/me/shop/docs/missing.png"],
+      "code": 3
+    },
+    {
       "words": ["files", "/home/me/shop/docs/page.svg"],
       "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 80\" width=\"120\" height=\"80\"><rect width=\"120\" height=\"80\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"60\" cy=\"40\" r=\"20\" fill=\"#fff\"/></svg>"
     },
     {
-      "words": ["files", "/home/me/shop/docs/missing.png"],
-      "code": 3
-    },
-    {
-      "words": ["exists", "/home/me/shop/src/retry.rs", "/home/me/shop/src/missing.rs"],
+      "words": ["exists", "/home/me/shop", "--", "/home/me/shop/src/retry.rs", "/home/me/shop/src/missing.rs"],
       "stdout": "1\n0\n"
     },
     {
-      "words": ["files", "src/retry.rs"],
-      "in": "/home/me/shop",
+      "words": ["markdown-link", "/home/me/shop/src/retry.rs"],
       "stdout": "1\u0000text\u0000/home/me/shop/src/retry.rs"
     },
     {

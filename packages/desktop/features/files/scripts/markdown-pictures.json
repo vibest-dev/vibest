@@ -14,32 +14,28 @@
       "stdout": "f\u0000badge.svg\u0000f\u0000chart.svg\u0000f\u0000guide.md\u0000f\u0000tall.svg\u0000"
     },
     {
-      "words": ["files", "/work/logo.svg"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 60\" width=\"80\" height=\"60\"><rect width=\"80\" height=\"60\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"40\" cy=\"30\" r=\"16\" fill=\"#fff\"/></svg>"
+      "words": ["markdown-image", "/work/logo.svg"],
+      "stdout": "/work/logo.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 60\" width=\"80\" height=\"60\"><rect width=\"80\" height=\"60\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"40\" cy=\"30\" r=\"16\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["markdown-image", "/work/docs/badge.svg"],
+      "stdout": "/work/docs/badge.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 32\" width=\"48\" height=\"32\"><rect width=\"48\" height=\"32\" rx=\"6\" fill=\"#37a\"/><circle cx=\"24\" cy=\"16\" r=\"8\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["markdown-image", "/work/docs/chart.svg"],
+      "stdout": "/work/docs/chart.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\" width=\"200\" height=\"100\"><rect width=\"200\" height=\"100\" rx=\"8\" fill=\"#d74\"/><rect x=\"24\" y=\"52\" width=\"32\" height=\"32\" fill=\"#fff\"/><rect x=\"76\" y=\"32\" width=\"32\" height=\"52\" fill=\"#fff\"/><rect x=\"128\" y=\"16\" width=\"32\" height=\"68\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["markdown-image", "/work/docs/tall.svg"],
+      "stdout": "/work/docs/tall.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 900\" width=\"100\" height=\"900\"><rect width=\"100\" height=\"900\" rx=\"8\" fill=\"#65b\"/><circle cx=\"50\" cy=\"450\" r=\"28\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["markdown-image", "/work/docs/missing.png"],
+      "code": 3
     },
     {
       "words": ["files", "/work/docs/badge.svg"],
       "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 32\" width=\"48\" height=\"32\"><rect width=\"48\" height=\"32\" rx=\"6\" fill=\"#37a\"/><circle cx=\"24\" cy=\"16\" r=\"8\" fill=\"#fff\"/></svg>"
-    },
-    {
-      "words": ["files", "/work/docs/chart.svg"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\" width=\"200\" height=\"100\"><rect width=\"200\" height=\"100\" rx=\"8\" fill=\"#d74\"/><rect x=\"24\" y=\"52\" width=\"32\" height=\"32\" fill=\"#fff\"/><rect x=\"76\" y=\"32\" width=\"32\" height=\"52\" fill=\"#fff\"/><rect x=\"128\" y=\"16\" width=\"32\" height=\"68\" fill=\"#fff\"/></svg>"
-    },
-    {
-      "words": ["files", "/work/docs/tall.svg"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 900\" width=\"100\" height=\"900\"><rect width=\"100\" height=\"900\" rx=\"8\" fill=\"#65b\"/><circle cx=\"50\" cy=\"450\" r=\"28\" fill=\"#fff\"/></svg>"
-    },
-    {
-      "words": ["files", "/work/docs/missing.png"],
-      "code": 3
-    },
-    {
-      "words": ["files", "/work/missing.png"],
-      "code": 3
-    },
-    {
-      "words": ["files", "/work/cards/missing.png"],
-      "code": 3
     },
     {
       "words": ["files", "/work/docs/guide.md"],

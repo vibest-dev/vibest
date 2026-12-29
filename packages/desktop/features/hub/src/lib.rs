@@ -25,8 +25,8 @@ use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_READ, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3,
-    SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -239,8 +239,7 @@ fn prose(app: &App, name: &str, words: &str, k: &Kit) -> El {
     markdown(app, name, words, k).build(k)
 }
 
-fn prose_in(app: &App, cx: &Cx<App>, name: &str, words: &str, scope: Scope, k: &Kit) -> El {
-    let (wide, high) = cx.window_size();
+fn prose_in(app: &App, name: &str, words: &str, scope: Scope, (text_width, pane_height): (f32, f32), k: &Kit) -> El {
     let drawn = markdown(app, name, words, k);
     markdown_files::attach(
         app,
@@ -249,8 +248,8 @@ fn prose_in(app: &App, cx: &Cx<App>, name: &str, words: &str, scope: Scope, k: &
         words,
         scope,
         Layout {
-            text_width: SIZE_READ.min(wide * 0.6).max(240.0),
-            pane_height: high.max(320.0),
+            text_width: text_width.max(160.0),
+            pane_height: pane_height.max(160.0),
             image_key: format!("hub-img-{name}"),
             is_live: false,
         },

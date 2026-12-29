@@ -18,16 +18,26 @@
       "stdout": "f\u0000main.rs\u0000"
     },
     {
-      "words": ["curl", "https://www.google.com/s2/favicons?domain=example.com&sz=32"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" rx=\"3\" fill=\"#2563eb\"/><circle cx=\"8\" cy=\"8\" r=\"4\" fill=\"#fff\"/></svg>"
+      "words": [
+        "exists",
+        "/work",
+        "/work/cards",
+        "--",
+        "/work/src/main.rs",
+        "/work/cards/src/main.rs",
+        "/work/src/main.rs:4",
+        "/work/cards/src/main.rs:4",
+        "/work/src/ghost.rs",
+        "/work/cards/src/ghost.rs",
+        "/work/src/nope.rs",
+        "/work/cards/src/nope.rs",
+        "/work/docs/plan.md",
+        "/work/cards/docs/plan.md"
+      ],
+      "stdout": "1\n0\n0\n0\n0\n0\n0\n0\n1\n0\n"
     },
     {
-      "words": ["exists", "/work/src/main.rs", "/work/src/ghost.rs", "/work/src/nope.rs", "/work/docs/plan.md"],
-      "stdout": "1\n0\n0\n0\n1\n"
-    },
-    {
-      "words": ["files", "docs/plan.md"],
-      "in": "/work",
+      "words": ["markdown-link", "/work/docs/plan.md"],
       "stdout": "1\u0000text\u0000/work/docs/plan.md"
     },
     {

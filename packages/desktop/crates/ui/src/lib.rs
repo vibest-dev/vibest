@@ -52,6 +52,7 @@ pub fn register(app: &mut Builder) {
         .slot(&stories::SHOWN)
         .slot(&markdown_files::HOOKS)
         .slot(&markdown_files::DECODED)
+        .slot(&markdown_files::INDEX_CACHE)
         .slot(&markdown_files::LINK_MENU)
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)
