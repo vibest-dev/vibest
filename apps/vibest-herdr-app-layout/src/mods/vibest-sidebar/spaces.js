@@ -472,7 +472,7 @@ export default class Spaces {
       const rebuilt = this.rebuilt(machine) || !!repair
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null
       const folded = this.folded.has(m)
-      const icon = svg(machineIcon(m)).size(INLINE_ICON).flex_none()
+      const glyph = svg(machineIcon(m)).size(INLINE_ICON).flex_none()
       const badge = div()
         .absolute()
         .right(-3)
@@ -532,13 +532,13 @@ export default class Spaces {
               .child("⚠"),
           ),
         )
-        .when(!collapsed, (el) => el.child(icon))
+        .when(!collapsed, (el) => el.child(glyph))
         .when(collapsed, (el) =>
           el.child(
             div()
               .relative()
               .flex_none()
-              .child(icon)
+              .child(glyph)
               .when(Boolean(m) && !connected, (el) => el.child(badge)),
           ),
         )
@@ -605,7 +605,7 @@ export default class Spaces {
               ),
             )
             .child(
-              svg(icon(`chevron-${folded ? "right" : "down"}`))
+              svg(icon(folded ? "chevron-right" : "chevron-down"))
                 .size(INLINE_ICON)
                 .flex_none(),
             ),
