@@ -175,12 +175,16 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
 
   if (listTab !== null) {
     if (!keep) {
-      const lists: ListPages = { open: { ...state.lists?.open, [listTab]: item }, hidden: state.lists?.hidden ?? [] }
+      const keptAlready = state.files.some((file) => sameFile(file, item))
 
-      return openItem({ ...state, lists }, listTab, true)
+      if (!keptAlready) {
+        const lists: ListPages = { open: { ...state.lists?.open, [listTab]: item }, hidden: state.lists?.hidden ?? [] }
+
+        return openItem({ ...state, lists }, listTab, true)
+      }
+    } else if (sameFile(listOpen(state, listTab), item)) {
+      state = listBack(state, listTab)
     }
-
-    if (sameFile(listOpen(state, listTab), item)) state = listBack(state, listTab)
   }
 
   const { files, preview } = state
@@ -236,6 +240,45 @@ export const closeItem = (state: PanelState, item: PanelItem): PanelState => {
   return next
     ? selectItem(rest, next)
     : openItem(rest, item.pull ? "prs" : item.issue ? "issues" : item.project ? "library" : "files")
+}
+
+export const isKeptTab = (state: PanelState, item: PanelItem): boolean =>
+  !isPanelTab(item) && state.files.some((file) => sameFile(file, item)) && !sameFile(item, state.preview)
+
+export const showsItem = (state: PanelState, item: PanelItem): boolean => {
+  if (isPanelTab(item)) return state.active === item
+
+  if (!isPanelTab(state.active) && sameFile(state.active, item)) return true
+
+  const tab = listTabOf(item)
+
+  return tab !== null && state.active === tab && sameFile(listOpen(state, tab), item)
+}
+
+export const returnToOverview = (state: PanelState, item: PanelItem): PanelState =>
+  showsItem(state, item) ? openItem(state, "overview") : state
+
+export const closeEvidence = (state: PanelState, item: PanelItem): PanelState => {
+  if (isPanelTab(item)) return state
+
+  const inFiles = state.files.some((file) => sameFile(file, item))
+
+  if (inFiles) {
+    const wasActive = !isPanelTab(state.active) && sameFile(state.active, item)
+    const afterClose = sameFile(item, state.preview) ? closeItem(state, item) : state
+
+    return wasActive ? openItem(afterClose, "overview") : afterClose
+  }
+
+  const tab = listTabOf(item)
+
+  if (tab !== null && sameFile(listOpen(state, tab), item)) {
+    const backed = listBack(state, tab)
+
+    return state.active === tab ? openItem(backed, "overview") : backed
+  }
+
+  return state
 }
 
 export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({

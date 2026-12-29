@@ -3,7 +3,9 @@ import { expect, test } from "vitest"
 import { issueFile, type PanelFile } from "../src/panel-file.ts"
 import {
   clickTab,
+  closeEvidence,
   closeItem,
+  isKeptTab,
   keepOnly,
   listBack,
   listOpen,
@@ -14,7 +16,9 @@ import {
   patchPanel,
   projectPanel,
   replacePanel,
+  returnToOverview,
   selectItem,
+  showsItem,
   toggleList,
   visibleFile,
   withPullStates,
@@ -237,4 +241,34 @@ test("selecting or closing a kept issue, PR, or library tab keeps its neighbour 
     expect(listOpen(closed, tab)).toEqual(listed)
     expect(closed.files).toEqual([first])
   }
+})
+
+test("evidence previews open, toggle back to Overview, and never duplicate or close user-kept tabs", () => {
+  const doc: PanelFile = { path: "/repo/plan.md", on: null }
+
+  const keptArtifact: PanelFile = {
+    path: "/repo/artifacts/spec.md",
+    on: null,
+    project: { directory: "/repo", label: "Demo" },
+  }
+
+  const previewed = openItem(initial, doc, false)
+  expect(showsItem(previewed, doc)).toBe(true)
+  expect(isKeptTab(previewed, doc)).toBe(false)
+
+  const closedPreview = closeEvidence(previewed, doc)
+  expect(closedPreview.active).toBe("overview")
+  expect(closedPreview.files).toEqual([])
+  expect(closedPreview.preview).toBeNull()
+
+  const withKept = openItem(initial, keptArtifact, true)
+  expect(isKeptTab(withKept, keptArtifact)).toBe(true)
+
+  const reopened = openItem(openItem(withKept, "overview"), keptArtifact, false)
+  expect(reopened.active).toEqual(keptArtifact)
+  expect(listOpen(reopened, "library")).toBeNull()
+
+  const returned = returnToOverview(reopened, keptArtifact)
+  expect(returned.active).toBe("overview")
+  expect(returned.files).toEqual([keptArtifact])
 })
