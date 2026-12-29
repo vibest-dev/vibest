@@ -176,11 +176,13 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
         let top = if first { RADIUS_LG } else { 0. };
         let bottom = if last { RADIUS_LG } else { 0. };
         // In the light a fill would take from the rows in it what tells them apart from their ground.
-        let (fill, edge) = match k.dark {
-            true => (p.accent, p.border.alpha(OPACITY_TINT_LIGHT)),
-            false => (Color::TRANSPARENT, p.border),
+        let edge = if k.dark {
+            frame = frame.fill(p.accent);
+            p.border.alpha(OPACITY_TINT_LIGHT)
+        } else {
+            p.border
         };
-        frame = frame.corners([top, top, bottom, bottom]).fill(fill).border_sides(
+        frame = frame.corners([top, top, bottom, bottom]).border_sides(
             [
                 if first { BORDER_LINE } else { 0. },
                 BORDER_LINE,

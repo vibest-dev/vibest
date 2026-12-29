@@ -121,7 +121,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
                 .absolute(0., 0.)
                 .w_full()
                 .h_full()
-                .fill(p.sidebar.alpha(fade))
+                .fill(p.canvas.alpha(fade))
                 .inert()
                 .a11y_hidden()
                 .transition(motion::fade())
