@@ -385,7 +385,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
     let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
     let open = creator.map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
-        pill("Open creator session", false)
+        pill("Open creator", false)
             .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
             .build(k)
             .key(format!("automation-open-{}", key.1))
