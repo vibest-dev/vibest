@@ -1,0 +1,32 @@
+appId: dev.vibest.mobile
+---
+- startRecording: team-after-film
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: 11-home-after-restart
+- tapOn: Attention
+- extendedWaitUntil:
+    visible: ".*How many chairs.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 12-attention-after-restart
+- tapOn: ".*How many chairs.*"
+- extendedWaitUntil:
+    visible: "40 chairs"
+    timeout: 25000
+- waitForAnimationToEnd
+- takeScreenshot: 13-form-after-restart
+- tapOn:
+    text: ".*reserve the front row.*|.*Your note.*"
+    optional: true
+- inputText: "Reserve front row for authors"
+- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: 13b-form-typed
+- tapOn: "40 chairs"
+- waitForAnimationToEnd
+- takeScreenshot: 14-after-answer
+- stopRecording

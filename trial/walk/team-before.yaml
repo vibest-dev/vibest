@@ -1,0 +1,54 @@
+appId: dev.vibest.mobile
+---
+- startRecording: team-before-film
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01-home-before
+- tapOn: Attention
+- extendedWaitUntil:
+    visible: ".*How many chairs.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 02-attention-before
+- tapOn: ".*How many chairs.*"
+- extendedWaitUntil:
+    visible: "40 chairs"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 03-form-before
+- back
+- waitForAnimationToEnd
+- tapOn: Projects
+- waitForAnimationToEnd
+- takeScreenshot: 04-projects-before
+- tapOn: ".*shop.*"
+- waitForAnimationToEnd
+- takeScreenshot: 05-shop-agents-before
+- tapOn: Issues
+- extendedWaitUntil:
+    visible: ".*Set up chairs.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 06-issues-before
+- tapOn:
+    id: issue-1
+- waitForAnimationToEnd
+- takeScreenshot: 07-issue-1-before
+- back
+- waitForAnimationToEnd
+- back
+- waitForAnimationToEnd
+- tapOn: Automation
+- extendedWaitUntil:
+    visible: ".*Reading cross-check.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 08-automation-before
+- tapOn: ".*Reading cross-check.*"
+- waitForAnimationToEnd
+- takeScreenshot: 09-automation-detail-before
+- stopRecording

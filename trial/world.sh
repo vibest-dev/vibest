@@ -118,7 +118,7 @@ fi
 vibest harness ls > "$OUT/harnesses.txt" 2>&1 || true
 
 for harness in "${who[@]}"; do
-  vibest api session.launch --harness "$harness" --runtime hc --prompt "Lead the station pickup check" > "$OUT/launch-$harness.json" 2>&1 \
+  vibest api session.launch --harness "$harness" --runtime hc --title "Event Lead" --prompt "Lead the bookshop reading" > "$OUT/launch-$harness.json" 2>&1 \
     || echo "$harness did not start: $(cat "$OUT/launch-$harness.json")"
   sleep 3
 done
@@ -128,7 +128,7 @@ for harness in "${who[@]}"; do
   echo "$harness ended right after its start"
   vibest ls --all > "$OUT/ended-$harness.json" 2>&1 || true
   if [ "$harness" = opencode ]; then find "$HOME/.local/share/opencode" -name '*.log' -exec tail -n 80 {} + > "$OUT/ended-opencode.txt" 2>&1 || true; fi
-  vibest api session.launch --harness "$harness" --runtime hc --prompt "Lead the station pickup check" > "$OUT/launch-$harness.json" 2>&1 || true
+  vibest api session.launch --harness "$harness" --runtime hc --title "Event Lead" --prompt "Lead the bookshop reading" > "$OUT/launch-$harness.json" 2>&1 || true
   sleep 25
 done
 vibest ls > "$OUT/sessions.json"

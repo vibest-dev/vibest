@@ -1,42 +1,9 @@
 appId: dev.vibest.mobile
 ---
-- startRecording: home-film
 - launchApp
 - extendedWaitUntil:
     visible:
       id: "agent-.*"
     timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: home
-- tapOn:
-    text: ".*Lead the station.*|.*Counter is checking.*"
-- extendedWaitUntil:
-    visible:
-      id: message
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: home-opened
-- back
-- waitForAnimationToEnd
-- tapOn: Projects
-- waitForAnimationToEnd
-- takeScreenshot: home-projects
-- tapOn: ".*notice.*"
-- waitForAnimationToEnd
-- takeScreenshot: home-notice
-- tapOn:
-    id: fab
-- waitForAnimationToEnd
-- takeScreenshot: home-new-agent
-- tapOn:
-    id: task
-- inputText: Check the station notice before 6 pm
-- takeScreenshot: home-task
-- tapOn:
-    id: start-agent
-- extendedWaitUntil:
-    visible: "Understood: .*"
-    timeout: 35000
-- waitForAnimationToEnd
-- takeScreenshot: home-notice-reply
-- stopRecording
+- takeScreenshot: paired-home

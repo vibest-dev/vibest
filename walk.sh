@@ -8,14 +8,9 @@ mkdir -p "$OUT"
 if [ -n "${1:-}" ]; then
   . "$HOME/.agents-env"
   cd "$HOME/shop"
-  if [ "$1" = before ]; then
-    timeout 120 python3 "$root/pickup/desk.py" before
-    timeout 10 hc server stop || true
-  else
-    timeout 35 script -qec 'stty cols 100; time vibest attention ls; time vibest issue get 1; time vibest ls; cat closing.txt' "$OUT/final.txt" || true
-    jq -r '[.at,.last,.text,(.step|tojson)] | @tsv' "$OUT/model.log" > "$OUT/inputs.txt"
-    timeout 10 hc server stop || true
-  fi
+  timeout 40 script -qec 'stty cols 110; vibest ls; vibest ls --stopped; vibest attention ls; vibest automation ls; vibest issue get 1; vibest issue get 2; cat stage.txt poster.txt 2>&1 || true' "$OUT/final.txt" || true
+  jq -r '[.at,.last,.text,(.step|tojson)] | @tsv' "$OUT/model.log" > "$OUT/inputs.txt" || true
+  timeout 10 hc server stop || true
   exit 0
 fi
 mkdir -p "$HOME/.local/bin" "$HOME/hc"
@@ -30,7 +25,11 @@ bash trial/world.sh kit/vibest-linux-x64.tar.gz
 . "$HOME/.agents-env"
 cd "$HOME/shop"
 jq -r '.data[0].sessionId' "$OUT/sessions.json" > /tmp/shop-lead
-timeout 30 script -qec 'vibest issue create "Check the station pickup page against the sign"; time vibest send "$(cat /tmp/shop-lead)" -- "Give the closing time check to the counter helper on I-1 and ask me to confirm the sign."' "$OUT/start.txt"
-sleep 18
-jq -r '[.at,.last,.text,(.step|tojson)] | @tsv' "$OUT/model.log" > "$OUT/inputs.txt"
-timeout 20 script -aqec 'vibest attention ls; vibest issue get 1' "$OUT/start.txt"
+timeout 40 script -qec 'stty cols 110; time vibest issue create "Set up chairs and mic for the New Year reading"; time vibest issue create "Print door poster and evening hours sheet"; time vibest send "$(cat /tmp/shop-lead)" -- "Split the reading prep between Stage on I-1 and Signage on I-2."' "$OUT/start.txt"
+for _ in $(seq 30); do
+  if vibest attention ls | jq -e '(.data | length) >= 1' > /dev/null 2>&1; then break; fi
+  sleep 2
+done
+sleep 5
+jq -r '[.at,.last,.text,(.step|tojson)] | @tsv' "$OUT/model.log" > "$OUT/inputs-start.txt" || true
+timeout 25 script -aqec 'vibest ls; vibest attention ls; vibest issue get 1; vibest issue get 2' "$OUT/start.txt"

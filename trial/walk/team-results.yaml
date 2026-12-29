@@ -1,0 +1,58 @@
+appId: dev.vibest.mobile
+---
+- startRecording: team-results-film
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: 15-home-after-handoff
+- tapOn:
+    text: ".*Event Lead.*|.*Verified:.*|.*Both Stage.*"
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 16-lead-chat
+- runFlow:
+    when:
+      visible: ".*2 files.*"
+    commands:
+      - tapOn: ".*2 files.*"
+      - waitForAnimationToEnd
+      - takeScreenshot: 16b-changes
+      - back
+      - waitForAnimationToEnd
+- back
+- waitForAnimationToEnd
+- tapOn: Projects
+- waitForAnimationToEnd
+- tapOn: ".*shop.*"
+- waitForAnimationToEnd
+- takeScreenshot: 17-shop-team-after
+- tapOn: Issues
+- waitForAnimationToEnd
+- takeScreenshot: 18-issues-after
+- tapOn:
+    id: issue-1
+- waitForAnimationToEnd
+- takeScreenshot: 18b-issue-1-after
+- back
+- waitForAnimationToEnd
+- back
+- waitForAnimationToEnd
+- tapOn: Automation
+- extendedWaitUntil:
+    visible: ".*Reading cross-check.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 19-automation-after
+- tapOn: ".*Reading cross-check.*"
+- waitForAnimationToEnd
+- takeScreenshot: 20-automation-result
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: 20b-automation-bottom
+- stopRecording

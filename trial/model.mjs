@@ -52,10 +52,42 @@ root = Column([
 ])
 </a2ui>`
 
+const FORM_CHAIRS = `<a2ui>
+surface("main")
+$/note = ""
+root = Column([
+  Text("The reading room fits 25 chairs comfortably or 40 with folding rows. How many chairs should we set up?"),
+  TextField("Your note", $/note, placeholder="e.g. reserve the front row", variant="longText"),
+  Row([
+    Button(Text("25 chairs"), action=Event("reply", userMessage=formatString("Set up 25 chairs. Note: \${/note}"))),
+    Button(Text("40 chairs"), "primary", action=Event("reply", userMessage=formatString("Set up 40 chairs. Note: \${/note}")))
+  ])
+])
+</a2ui>`
+
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 
 // Each has the words of the person, then what the model does after 0, 1, 2 … finished steps.
 const ASKS = [
+  [/Lead the bookshop reading/i, [{say: "I am ready to coordinate the New Year reading."}]],
+  [/Split the reading prep/i, [
+    {shell: 'vibest run --harness pi --title Signage --worktree "$(cat /tmp/shop-lead)" --issue 2 -- "Wait for the chair count from Stage and prepare the door poster." | tee /tmp/signage.json', words: "Assign Signage on I-2"},
+    {shell: 'vibest run --harness pi --title Stage --worktree "$(cat /tmp/shop-lead)" --issue 1 --with "$(jq -r .sessionId /tmp/signage.json)" -- "Check chair count with the owner in Attention and pass the decision directly to Signage." | tee /tmp/stage.json', words: "Assign Stage on I-1 linked to Signage"},
+    {say: "Assigned Stage on I-1 and Signage on I-2 with a direct handoff link."}]],
+  [/Wait for the chair count from Stage/i, [{say: "Waiting for Stage to send the confirmed chair count for the door poster."}]],
+  [/Check chair count with the owner/i, [
+    {shell: `printf %s ${quote(FORM_CHAIRS)} > /tmp/chairs.a2ui && vibest attention open 'How many chairs for the New Year reading?' --issue 1 --ui /tmp/chairs.a2ui`, words: "Ask how many chairs to set up"},
+    {say: "I opened an Attention question on I-1 asking whether to set 25 or 40 chairs."}]],
+  [/Set up 40 chairs/i, [
+    {shell: 'printf "40 chairs\\nReserve front row for authors\\n" > stage.txt && vibest issue update 1 --status in_review && vibest send "$(jq -r .sessionId /tmp/signage.json)" -- "Confirmed 40 chairs with front row reserved for authors. Update the door poster and report back to Event Lead."', words: "Save stage plan and tell Signage"},
+    {say: "Saved 40 chairs to stage.txt, moved I-1 to in review, and told Signage directly."}]],
+  [/Confirmed 40 chairs with front row/i, [
+    {shell: 'printf "New Year Reading - 7 pm\\n40 seats (front row reserved for authors)\\n" > poster.txt && vibest issue update 2 --status in_review && vibest send "$(cat /tmp/shop-lead)" -- "Door poster updated for 40 chairs (front row reserved). Stage and Signage now agree."', words: "Write door poster and report to Event Lead"},
+    {say: "Updated poster.txt for 40 chairs, moved I-2 to in review, and reported back to Event Lead."}]],
+  [/Door poster updated for 40 chairs/i, [{say: "Both Stage and Signage confirmed 40 chairs with the front row reserved. Ready for the pre-opening cross-check."}]],
+  [/Cross-check stage and poster/i, [
+    {shell: 'cat stage.txt poster.txt', words: "Verify stage.txt and poster.txt match"},
+    {say: "Verified: stage.txt and poster.txt both show 40 chairs and reserved front row."}]],
   [/Lead the station pickup check/i, [{say: "I am ready to check the station page."}]],
   [/Give the closing time check/i, [
     {shell: 'vibest run --harness pi --title Counter --worktree "$(cat /tmp/shop-lead)" --issue 1 -- "Check the station hours and ask the owner which time to use."', words: "Ask the counter helper"},
