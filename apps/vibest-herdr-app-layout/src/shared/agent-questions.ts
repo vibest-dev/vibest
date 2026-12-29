@@ -26,7 +26,7 @@ import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart } from "./session-ui.ts"
 import { BODY, BODY_LINE, META, META_LINE, TITLE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CARD_RADIUS, CONTROL_INSET_X, INLINE_GAP, SECTION_GAP } from "./tokens.ts"
+import { BUTTON_SM_PAD_X, CARD_RADIUS, CONTROL_INSET_X, INLINE_GAP, SECTION_GAP } from "./tokens.ts"
 import { toolTile } from "./tool-tile.ts"
 import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
 
@@ -285,9 +285,9 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
               button(`${key}-${decision}`, label)
                 .disabled(disabled)
                 .min_w(0)
-                .px(CONTROL_INSET_X)
+                .px(BUTTON_SM_PAD_X)
                 .py(4)
-                .rounded(RADIUS)
+                .rounded(CARD_RADIUS)
                 .border(1)
                 .border_color(t.border)
                 .bg(t.background)

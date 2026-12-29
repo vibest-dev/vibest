@@ -30,6 +30,7 @@ import {
   CONTROL_INSET_X,
   DIALOG_PAD,
   HEADING_HEIGHT,
+  hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   RADIUS,
