@@ -335,7 +335,7 @@ export default class PanelTabs extends View {
     const full = chat || mode === "panel"
 
     const { chosen, member, key } = panelProject()
-    const state = readPanel(key)
+    const state = readPanel(key, member)
     const { files, badges } = state
 
     const counts = new Map<PanelTab, number>([

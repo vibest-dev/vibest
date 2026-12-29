@@ -85,7 +85,7 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
       div()
         .flex_none()
         .text_size(META)
-        .text_color(failed ? t.ansi1 : t.muted)
+        .text_color(failed ? t.blocked : t.muted)
         .child(disconnected ? "Disconnected" : automationNow(automation, now)),
     )
 }

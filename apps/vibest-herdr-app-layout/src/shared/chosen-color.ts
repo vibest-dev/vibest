@@ -1,7 +1,10 @@
 import type { Color } from "gpui-kit"
 
-export const chosenColor = (background: Color, selected: Color, light: boolean): Color => {
+import dark from "../themes/vibest-dark.json"
+import light from "../themes/vibest-light.json"
+
+export const chosenColor = (background: Color, selected: Color, isLight: boolean): Color => {
   if (selected.toLowerCase() !== background.toLowerCase()) return selected
 
-  return light ? "#0000000f" : "#ffffff14"
+  return `#${(isLight ? light : dark).colors.selected.slice(1)}`
 }

@@ -462,7 +462,7 @@ export class OverviewAttention {
               .when(resolve !== null && (isOpen || this.hovered === key) && !busy && !disconnected, (el) =>
                 el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(group.key, resolve!, null, cx))),
               )
-              .child(chevron(isOpen).text_color(t.dim)),
+              .child(chevron(isOpen).text_color(t.muted)),
           ),
       )
       .child(facts)

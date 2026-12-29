@@ -494,7 +494,6 @@ export default class Files extends View {
     return v_flex()
       .size_full()
       .min_h(0)
-      .map((el) => el)
       .child(
         h_flex()
           .px(8)

@@ -9,13 +9,14 @@ import {
   openItem,
   type PanelItem,
   type PanelState,
+  patchPanel,
   projectPanel,
   replacePanel,
   selectItem,
   toggleList,
 } from "@vibest/state/panel-state"
 import type { PanelTab } from "@vibest/state/panel-tabs"
-import { hasRepositories } from "@vibest/state/project-groups"
+import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { run, setShared, shared, window } from "herdr"
 
 import { type ChangesSignal, type ChangesTarget } from "./changes-target.ts"
@@ -36,15 +37,17 @@ import { memberKeyOf, panelProject } from "./project-selection.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
-export const readPanel = (key?: string): PanelState => {
-  const project = panelProject()
-  const shown = key ?? project.key
-  const panels = viewState.panels.get()
-  const state = projectPanel(panels, shown)
-  const member = project.groups.flatMap((group) => group.members).find((each) => memberKeyOf(each) === shown)
+const hasRepository = (key: string, member?: ProjectMember | null): boolean =>
+  hasRepositories(
+    member ??
+      panelProject()
+        .groups.flatMap((group) => group.members)
+        .find((each) => memberKeyOf(each) === key) ??
+      null,
+  )
 
-  return panels[shown] || !hasRepositories(member ?? null) ? state : { ...state, open: [...state.open, "prs"] }
-}
+export const readPanel = (key = panelProject().key, member?: ProjectMember | null): PanelState =>
+  projectPanel(viewState.panels.get(), key, () => hasRepository(key, member))
 
 export const panelShownAt = (): number => Number(shared(SIGNAL.panelShownAt) ?? 0)
 
@@ -53,7 +56,7 @@ export const setPanel = (next: PanelState, key = panelProject().key): void => {
 }
 
 export const updatePanel = (patch: Partial<PanelState>, key = panelProject().key): void => {
-  setPanel({ ...readPanel(key), ...patch }, key)
+  viewState.panels.setIfChanged(patchPanel(viewState.panels.get(), key, patch, () => hasRepository(key)))
 }
 
 export const FILE_CHILD = "files"

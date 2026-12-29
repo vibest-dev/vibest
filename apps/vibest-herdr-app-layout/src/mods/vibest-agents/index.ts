@@ -275,7 +275,7 @@ export default class Agents extends View {
   render(): Element {
     const state = this.feed.state
     const { chosen, member, key: nextKey, groups, sessions } = panelProject(state)
-    const panel = readPanel(nextKey)
+    const panel = readPanel(nextKey, member)
     const tab = panel.active
     const keptIssue = visibleDoc(panel)?.issue ?? null
     const openIssue = listOpen(panel, "issues")?.issue ?? null
