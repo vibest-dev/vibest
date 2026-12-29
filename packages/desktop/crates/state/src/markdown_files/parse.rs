@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 
-use super::html::{apply_html_edits, html_edits, map_point_end, map_point_start};
+use super::html::{HtmlEdit, apply_html_edits, html_edits, map_point_end, map_point_start};
 use super::{ImageRef, Slugger, has_url_scheme, reads_as_path};
 
 /// Matches `vibest_ui::prose::markdown_dialect()` parser flags so ranges, headings, images, and links agree with
@@ -24,6 +24,7 @@ const TOKEN_BREAKS: &str = "()[]{}<>'\",;`“”‘’（）【】「」『』�
 /// Everything a settled Markdown document needs for pictures, headings, backtick paths, and plain-text paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocumentIndex {
+    pub html_edits: Vec<HtmlEdit>,
     pub images: Vec<ImageRef>,
     pub headings: Vec<(usize, String)>,
     pub code_paths: Vec<String>,
@@ -58,14 +59,17 @@ pub fn index(words: &str) -> DocumentIndex {
     for img in &mut out.images {
         img.range =
             map_point_start(&applied, img.range.start, raw_len)..map_point_end(&applied, img.range.end, raw_len);
-        img.alt_range = if words.get(img.range.start..img.range.start + 2) == Some("![") {
-            let a = map_point_start(&applied, img.alt_range.start, raw_len);
-            let b = map_point_end(&applied, img.alt_range.end, raw_len);
+        let a = map_point_start(&applied, img.alt_range.start, raw_len);
+        let b = map_point_end(&applied, img.alt_range.end, raw_len);
+        img.alt_range = if !img.alt.is_empty() && words.get(a..b) == Some(img.alt.as_str()) {
+            a..b
+        } else if words.get(img.range.start..img.range.start + 2) == Some("![") {
             a.min(b)..b
         } else {
             img.range.start..img.range.start
         };
     }
+    out.html_edits = edits;
     out
 }
 
