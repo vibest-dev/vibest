@@ -67,7 +67,7 @@ jobs:
 
           # Six stills, decoded from the film at full size
           mkdir -p "$out/stills"
-          for still in 21:hello 135:pi-stairs 154:opencode-door 234:grok-whirl 339:antigravity-lift 588:end; do
+          for still in 21:hello 135:pi-stairs 234:grok-whirl 339:antigravity-lift 462:upside-down 588:end; do
             ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,${still%%:*})'" -frames:v 1 "$out/stills/${still#*:}.png"
           done
 

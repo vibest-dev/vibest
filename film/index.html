@@ -390,7 +390,7 @@
           })
           body.setAttribute("fill", between([217, 119, 87], [255, 255, 255], p.home))
           eyes.setAttribute("fill", between([23, 23, 23], [217, 119, 87], p.home))
-          const open = Math.max(0.001, 1 - p.shut + 0.35 * p.wide)
+          const open = Math.max(0.14, 1 - p.shut + 0.35 * p.wide)
           eyes.style.transform = `translate(${p.look}px,${9.525 * (1 - open)}px) scaleY(${open})`
           return p
         }
