@@ -155,6 +155,24 @@ it("text on the frame is readable", () => {
   }
 })
 
+it("words inside an open light sidebar group keep 4.5:1 on #e9e9e9", () => {
+  const all = tokens(read("DESIGN.md"))
+  const sidebar = paletteColor(all, "light", "sidebar")
+  const cover = Number.parseFloat(all.get("opacity.sidebar_group_light")?.text ?? "")
+  const base = parseHex(sidebar)
+  const mixed = [base.r, base.g, base.b].map((channel) => Math.round(channel * (1 - cover)))
+  const hex = `#${mixed.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`
+
+  expect(hex).toBe("#e9e9e9")
+
+  for (const name of ["foreground", "muted_foreground", "working", "blocked", "done", "destructive_foreground"]) {
+    expect(
+      contrast(paletteColor(all, "light", name), "#000000", cover, sidebar),
+      `light ${name} on open sidebar group`,
+    ).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
 it("every desktop theme file uses valid keys and hex colours", () => {
   const canonical = JSON.parse(read(`${THEMES_DIR}/vibest-light.json`)) as ThemeFile
   const allowedTop = new Set(Object.keys(canonical))

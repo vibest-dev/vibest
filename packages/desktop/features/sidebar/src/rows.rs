@@ -14,7 +14,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{environment_place, loudest};
 use vibest_state::splits::Item;
-use vibest_ui::parts::{sidebar_row, sidebar_selected, sidebar_selected_ink, status_word};
+use vibest_ui::parts::{sidebar_group_fill, sidebar_row, sidebar_selected, sidebar_selected_ink, status_word};
 use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
@@ -175,22 +175,23 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
     if grouped {
         let top = if first { RADIUS_LG } else { 0. };
         let bottom = if last { RADIUS_LG } else { 0. };
-        // In the light a fill would take from the rows in it what tells them apart from their ground.
         let edge = if k.dark {
-            frame = frame.fill(p.accent);
             p.border.alpha(OPACITY_TINT_LIGHT)
         } else {
             p.border
         };
-        frame = frame.corners([top, top, bottom, bottom]).border_sides(
-            [
-                if first { BORDER_LINE } else { 0. },
-                BORDER_LINE,
-                if last { BORDER_LINE } else { 0. },
-                BORDER_LINE,
-            ],
-            edge,
-        );
+        frame = frame
+            .fill(sidebar_group_fill(k))
+            .corners([top, top, bottom, bottom])
+            .border_sides(
+                [
+                    if first { BORDER_LINE } else { 0. },
+                    BORDER_LINE,
+                    if last { BORDER_LINE } else { 0. },
+                    BORDER_LINE,
+                ],
+                edge,
+            );
         if !first {
             frame = frame.pl(SPACING_4).pr(INSET);
         }
