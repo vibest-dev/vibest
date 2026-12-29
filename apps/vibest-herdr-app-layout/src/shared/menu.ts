@@ -92,9 +92,10 @@ export const menuPopover = (
   trigger: Element,
   width: number,
   items: Element[],
+  anchor: "top_left" | "top_right" | "bottom_left" | "bottom_right" = "top_left",
 ): Element =>
   Popover.new(id)
-    .anchor("top_left")
+    .anchor(anchor)
     .open(open)
     .on_open_change(onOpenChange)
     .trigger(trigger)

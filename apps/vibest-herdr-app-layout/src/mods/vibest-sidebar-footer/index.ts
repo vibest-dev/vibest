@@ -7,7 +7,8 @@ import { actionPill } from "../../shared/card.ts"
 import { HIT_BOX, iconButton } from "../../shared/icon-button.ts"
 import { LAYOUT_VERSION } from "../../shared/layout-version.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
-import { SIDEBAR_INSET, SIDEBAR_PAD } from "../../shared/sidebar-row.ts"
+import { EDGE } from "../../shared/metrics.ts"
+import { SIDEBAR_GAP, SIDEBAR_INSET, SIDEBAR_PAD } from "../../shared/sidebar-row.ts"
 import { BODY } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
@@ -47,10 +48,14 @@ export default class SidebarFooter extends View {
     const refused = this.feed.state.note === LAYOUT_TOO_OLD
     const { shown, versions } = updateOffer(refused, LAYOUT_VERSION, viewState.vibestdVersion.get())
 
+    const edge = SIDEBAR_INSET + SIDEBAR_PAD - (HIT_BOX - SIDEBAR_TILE) / 2
+
     return h_flex()
       .size_full()
       .bg(t.chrome)
-      .px(SIDEBAR_INSET + SIDEBAR_PAD - (HIT_BOX - SIDEBAR_TILE) / 2)
+      .px(edge)
+      .pt(SIDEBAR_GAP)
+      .pb(EDGE + edge)
       .gap(8)
       .items_center()
       .child(

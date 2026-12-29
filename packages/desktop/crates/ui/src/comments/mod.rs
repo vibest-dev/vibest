@@ -321,7 +321,7 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
     }
     let unsent = comments.iter().filter(|comment| comment.is_unsent()).count();
     let is_writing = view.review.is_some_and(|review| review.writing.is_some());
-    let idle = unsent == 0 || is_writing || view.is_sending || view.agent.is_none();
+    let idle = is_writing || view.is_sending || view.agent.is_none();
     let list = view.state.unfolded.then(|| {
         col()
             .key("comments-list")
@@ -356,24 +356,26 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
             .key("comments")
             .shrink()
             .min_w(0.0);
-        let send_fn = view.actions.send.clone();
-        let send = pill("Send", true)
-            .disabled(idle)
-            .on_press(move |app: &mut App| (send_fn)(app));
-        let right = row()
-            .shrink()
-            .min_w(0.0)
-            .gap(INLINE_GAP)
-            .center_y()
-            .child(agent_button(view, k))
-            .child(send.build(k).key("comments-send"));
+        let right = (unsent > 0).then(|| {
+            let send_fn = view.actions.send.clone();
+            let send = pill("Send", true)
+                .disabled(idle)
+                .on_press(move |app: &mut App| (send_fn)(app));
+            row()
+                .shrink()
+                .min_w(0.0)
+                .gap(INLINE_GAP)
+                .center_y()
+                .child(agent_button(view, k))
+                .child(send.build(k).key("comments-send"))
+        });
         row()
             .w_full()
             .gap(INLINE_GAP)
             .justify_between()
             .center_y()
             .child(folds)
-            .child(right)
+            .children(right)
     });
     Some(
         col()
@@ -605,5 +607,58 @@ mod tests {
         .unwrap();
         let send = find_key(&el, "comments-send").unwrap();
         assert!(!send.cold.a11y.disabled, "Send enables once the editor is closed");
+    }
+
+    #[test]
+    fn send_controls_disappear_once_every_comment_is_sent() {
+        let patch = "@@ -1,1 +1,1 @@\n-old\n+new\n";
+        let mut comment = Comment::on_diff(
+            "a.rs".into(),
+            Lines {
+                start: Line {
+                    side: Side::New,
+                    number: 1,
+                },
+                end: Line {
+                    side: Side::New,
+                    number: 1,
+                },
+            },
+            patch,
+        )
+        .unwrap();
+        comment.text = "Check this line".into();
+        let mut review = Review {
+            writing: Some(comment),
+            ..Default::default()
+        };
+        review.keep_writing();
+        let went = review.unsent();
+        review.sent(&went);
+
+        let kit = Kit::neutral(false);
+        let p = kit.ext::<Palette>();
+        let state = CommentBox::default();
+        let places = HashMap::new();
+        let actions = dummy_actions();
+        let el = bar(
+            &CommentBar {
+                review: Some(&review),
+                places: &places,
+                state: &state,
+                code_font: TEXT_SM,
+                agent: Some(("Helper".into(), None)),
+                is_sending: false,
+                menu_key: "agents",
+                away_writing: false,
+                actions: &actions,
+            },
+            &kit,
+            &p,
+        )
+        .unwrap();
+        assert!(find_key(&el, "comments").is_some());
+        assert!(find_key(&el, "comments-agent").is_none());
+        assert!(find_key(&el, "comments-send").is_none());
     }
 }

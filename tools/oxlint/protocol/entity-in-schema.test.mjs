@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintBatch } from "../findings.mjs"
 
 const rule = (code) => code === "vibest(entity-in-schema)"
 
 describe("entity-in-schema", () => {
-  it("reports a shape or request body packages/protocol defines and an answer or body not imported from packages/schema", () => {
-    const source = `import { Project } from "@vibest/schema/project"
+  const batch = oxlintBatch({ keep: rule })
+
+  const protocolGroup = batch.file(
+    `import { Project } from "@vibest/schema/project"
 import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 import { Schema } from "effect"
 import { Local } from "../local.ts"
@@ -34,9 +36,12 @@ export const h = HttpApiEndpoint.post("x.text", "/api/x/text", {
   success: [Project.Info, HttpApiSchema.NoContent, XPage],
 })
 export const i = HttpApiEndpoint.post("x.mixed", "/api/x/mixed", { payload: Local.pipe(HttpApiSchema.asText()), success: [Project.Info, Local] })
-`
+`,
+    "packages/protocol/src/groups/x.ts",
+  )
 
-    expect(oxlintFindings(source, "packages/protocol/src/groups/x.ts", { keep: rule })).toEqual([
+  it("reports a shape or request body packages/protocol defines and an answer or body not imported from packages/schema", () => {
+    expect(protocolGroup()).toEqual([
       "12 vibest(entity-in-schema)",
       "14 vibest(entity-in-schema)",
       "17 vibest(entity-in-schema)",
@@ -52,12 +57,19 @@ export const i = HttpApiEndpoint.post("x.mixed", "/api/x/mixed", { payload: Loca
     ])
   })
 
-  it("leaves the envelope files and every other package alone", () => {
-    const source = `import { Schema } from "effect"
+  const envelopeSource = `import { Schema } from "effect"
 export const Cursor = Schema.Struct({ next: Schema.String })
 `
 
-    expect(oxlintFindings(source, "packages/protocol/src/page.ts", { keep: rule })).toEqual([])
-    expect(oxlintFindings(source, "packages/schema/src/x.ts", { keep: rule })).toEqual([])
+  const exempt = batch.files({
+    "packages/protocol/src/page.ts": envelopeSource,
+    "packages/schema/src/x.ts": envelopeSource,
+  })
+
+  it("leaves the envelope files and every other package alone", () => {
+    expect(exempt()).toEqual({
+      "packages/protocol/src/page.ts": [],
+      "packages/schema/src/x.ts": [],
+    })
   })
 })

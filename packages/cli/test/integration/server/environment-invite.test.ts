@@ -188,8 +188,22 @@ describe("environments added by an invite code", () => {
       ] as const) {
         const { data, guests } = yield* until(listed(on), ({ guests }) => guests[0]?.connected === true)
         assert.deepInclude(data[0], { environmentId: other.id, status: "connected" })
-        assert.strictEqual(guests[0]!.environmentId, other.id)
+        assert.deepInclude(guests[0], { environmentId: other.id, name: NAME })
       }
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.effect("an environment that is only reached by a code may not come in: revoking it ends its way in alone", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* paired
+      yield* add(b, (yield* invite(a)).code)
+      yield* until(listed(b), ({ guests }) => guests[0]?.connected === true)
+      yield* revoke(b, a.id)
+      const [lost] = (yield* until(listed(a), ({ data }) => data[0]?.status !== "connected")).data
+      assert.include(lost!.why ?? "", "no longer accepts this environment")
+      const { data, guests } = yield* listed(b)
+      assert.lengthOf(guests, 0)
+      assert.deepInclude(data[0], { environmentId: a.id, status: "connected" })
     }).pipe(Effect.provide(services)),
   )
 
