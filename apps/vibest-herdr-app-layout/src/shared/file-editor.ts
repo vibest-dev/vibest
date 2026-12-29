@@ -1,6 +1,6 @@
 import { Text } from "@vibest/schema/text"
-import { EditorState, TextView, v_flex } from "gpui-base"
-import { type Color, type Element } from "gpui-kit"
+import { EditorState, TextView, type TextViewSelection, v_flex } from "gpui-base"
+import { type Color, type Context, type Element } from "gpui-kit"
 import { theme } from "herdr"
 
 import { terminalFont, terminalFontSize } from "./text-size.ts"
@@ -18,17 +18,48 @@ export interface EditorStateOptions {
   readonly languageOverride?: string
 }
 
-export const markdownView = (id: string, text: string, color: Color, size: number): Element =>
-  v_flex()
+export interface MarkdownHighlight {
+  readonly start: number
+  readonly end: number
+  readonly color: Color
+}
+
+export interface MarkdownViewOptions {
+  readonly highlights?: readonly MarkdownHighlight[]
+  readonly onSelectionChange?: (selection: TextViewSelection | null, cx: Context) => void
+}
+
+export const markdownView = (
+  id: string,
+  text: string,
+  color: Color,
+  size: number,
+  top = 16,
+  options?: MarkdownViewOptions,
+): Element => {
+  let md = TextView.markdown(id, text).selectable(true)
+
+  for (const h of options?.highlights ?? []) {
+    md = md.highlight_range(h.start, h.end, h.color)
+  }
+
+  if (options?.onSelectionChange) {
+    md = md.on_selection_change(options.onSelectionChange)
+  }
+
+  return v_flex()
     .id(`${id}-scroll`)
     .size_full()
     .min_h(0)
     .overflow_y_scrollbar()
-    .px(20)
-    .py(16)
+    .px(16)
+    .pt(top)
+    .pb(16)
     .text_size(size)
     .text_color(color)
-    .child(TextView.markdown(id, text).selectable(true))
+    .line_height("22px")
+    .child(md)
+}
 
 export const isMarkdown = (path: string): boolean => /\.(md|markdown|mdx)$/i.test(path)
 

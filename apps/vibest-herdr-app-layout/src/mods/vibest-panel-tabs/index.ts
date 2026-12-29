@@ -1,5 +1,5 @@
 import { relativeFilePath } from "@vibest/state/file-meta"
-import { githubRepositories, pullColor } from "@vibest/state/github-pull"
+import { pullColor } from "@vibest/state/github-pull"
 import { fileName, sameFile } from "@vibest/state/panel-file"
 import { isPanelTab, type PanelItem, type PanelState, visibleDoc } from "@vibest/state/panel-state"
 import {
@@ -22,7 +22,7 @@ import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
-import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, panelMode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
@@ -46,7 +46,7 @@ import { showOverviewAttention } from "../../shared/session-ui.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { cardTab, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
+import { cardTab, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, RADIUS, TAB_HEIGHT } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
 const TAB_MAX_WIDTH = 200
@@ -56,9 +56,9 @@ const tabBody = (t: Theme, selected: boolean, room: number) =>
     .h(TAB_HEIGHT)
     .max_w(Math.min(room, TAB_MAX_WIDTH))
     .flex_none()
-    .pl(6)
+    .pl(8)
     .pr(2)
-    .gap(3)
+    .gap(6)
     .items_center()
     .text_size(BODY)
     .font_medium()
@@ -190,6 +190,9 @@ export default class PanelTabs extends View {
     const showsClose = this.hovered === id && this.dragged === null
     const tooltip = builtIn ? label : issue ? title : item.path + (preview ? " · Double-click to keep" : "")
 
+    const close = () =>
+      iconButton(t, `${id}-x`, "x", controlName(builtIn ? "Close tab" : "Close file", name), () => closePanelItem(item))
+
     return tabBody(t, on, this.stripWidth)
       .id(`${id}-body`)
       .on_hover((over, cx) => this.hover(id, over, cx))
@@ -217,18 +220,18 @@ export default class PanelTabs extends View {
       )
       .child(
         builtIn
-          ? svg(icon(PANEL_ICONS[item])).size(INLINE_ICON).flex_none()
+          ? svg(icon(PANEL_ICONS[item])).size(CHROME_ICON).flex_none()
           : pull
-            ? svg(icon(PULL_ICONS[pull.state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, pull.state))
+            ? svg(icon(PULL_ICONS[pull.state])).size(CHROME_ICON).flex_none().text_color(pullColor(t, pull.state))
             : issue
-              ? svg(icon(PANEL_ICONS.issues)).size(INLINE_ICON).flex_none()
+              ? svg(icon(PANEL_ICONS.issues)).size(CHROME_ICON).flex_none()
               : fileBadge(t, item.path, true),
       )
       .child(
         h_flex()
           .flex_initial()
           .min_w(0)
-          .gap(3)
+          .gap(6)
           .items_center()
           .child(
             div()
@@ -238,23 +241,15 @@ export default class PanelTabs extends View {
               .child(title),
           )
           .when(badge > 0, (el) =>
-            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
+            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.muted)),
           ),
       )
-      .when(closable, (el) =>
-        el.child(
-          h_flex()
-            .w(HIT_BOX)
-            .h(HIT_BOX)
-            .flex_none()
-            .when(showsClose, (slot) =>
-              slot.child(
-                iconButton(t, `${id}-x`, "x", controlName(builtIn ? "Close tab" : "Close file", name), () =>
-                  closePanelItem(item),
-                ),
-              ),
-            ),
-        ),
+      .when(closable && on, (el) => el.child(close()))
+      .when(!on, (el) => el.pr(8))
+      .when(closable && !on && showsClose, (el) =>
+        el
+          .relative()
+          .child(div().absolute().top(2).right(2).rounded(RADIUS).bg(t.background).child(close().bg(t.hover))),
       )
       .map((body) =>
         tabItem(id, preview ? name + ", preview" : name, on)
@@ -291,7 +286,7 @@ export default class PanelTabs extends View {
           .items_center()
           .map((el) => cardTab(t, el, on))
           .cursor_pointer()
-          .child(svg(icon(PANEL_ICONS[tab])).size(INLINE_ICON).flex_none())
+          .child(svg(icon(PANEL_ICONS[tab])).size(CHROME_ICON).flex_none())
           .when(badge > 0, (el) =>
             el
               .px(INLINE_GAP_TIGHT)
@@ -340,7 +335,7 @@ export default class PanelTabs extends View {
     const full = chat || mode === "panel"
 
     const { chosen, member, key } = panelProject()
-    const state = readPanel(key)
+    const state = readPanel(key, member)
     const { files, badges } = state
 
     const counts = new Map<PanelTab, number>([
@@ -348,9 +343,8 @@ export default class PanelTabs extends View {
       ["issues", badges.issues],
     ])
 
-    const github = githubRepositories(member?.project.project.repositories ?? []).length > 0
     const git = hasRepositories(member)
-    const offered = (tab: PanelTab) => (tab === "prs" ? github : tab !== "changes" || git)
+    const offered = (tab: PanelTab) => git || (tab !== "changes" && tab !== "prs")
     const open = state.open.filter((tab) => !isPinnedTab(tab) && offered(tab))
     const closed = ALL_TABS.filter((tab) => !isPinnedTab(tab) && !state.open.includes(tab) && offered(tab))
     const { projects } = viewState.hubCounts.get()
@@ -413,11 +407,10 @@ export default class PanelTabs extends View {
       .min_w(0)
       .pl(noSidebar && lightsShown() ? LIGHTS_INSET : EDGE)
       .pr(EDGE)
-      .pt(BAR_PAD)
+      .py(BAR_PAD)
       .gap(GAP)
       .items_center()
       .overflow_hidden()
-      .bg(t.background)
       .id("panel-tabs")
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {

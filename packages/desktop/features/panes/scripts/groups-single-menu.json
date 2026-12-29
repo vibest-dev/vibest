@@ -11,12 +11,12 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-menu-archive\")",
-    "any(.elements[]; .key == \"project-menu-archive\" and .rect[1] + .rect[3] <= 760)",
-    "any(.elements[]; .key == \"project-menu-new\" and .rect[1] >= 0)",
     "any(.elements[]; .key == \"tab-menu-open-right\")",
-    "all(.elements[]; .key != \"project-menu-right\")",
+    "any(.elements[]; .key == \"tab-menu-open-below\")",
     "any(.elements[]; .text == \"Rename session…\")",
-    "[.elements[] | select(.key | IN(\"tab-menu-stop\", \"project-menu-color\", \"tab-menu-put-away\", \"tab-menu-archive\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-stop\", \"project-menu-color\", \"tab-menu-put-away\", \"tab-menu-archive\", \"project-menu-archive\"]"
+    "any(.elements[]; .text == \"Archive session\")",
+    "any(.elements[]; .key == \"project-menu-archive\" and .rect[1] + .rect[3] <= 760)",
+    "all(.elements[]; .key != \"project-menu-new\" and .key != \"project-menu-copy\" and .key != \"project-menu-right\" and .key != \"tab-menu-put-away\" and .key != \"tab-menu-stop\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-copy-id\")",
+    "[.elements[] | select(.key | IN(\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-finder\", \"tab-menu-archive\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-finder\", \"tab-menu-archive\", \"project-menu-archive\"]"
   ]
 }

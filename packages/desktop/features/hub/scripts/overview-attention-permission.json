@@ -79,7 +79,7 @@
   ],
   "frames": {
     "1.3": [
-      "any(.elements[]; .key == \"attention-open-body-ses_000000000020FixtureFixture\")",
+      "any(.elements[]; .key == \"question-pane-ses_000000000020FixtureFixture\")",
       "any(.elements[]; .text // \"\" | contains(\"pnpm test retry\"))",
       "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
     ]
@@ -87,6 +87,6 @@
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 1\")",
     "all(.elements[]; .key != \"ask-ses_000000000020FixtureFixture\")",
-    "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not))"
+    "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
   ]
 }

@@ -17,7 +17,7 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::icons;
-use vibest_ui::parts::{status_word, tone};
+use vibest_ui::parts::{status_mark_tone, status_word};
 use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -125,7 +125,7 @@ fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
         .lead(move |_, k| {
             let p = k.ext::<Palette>();
             let badge = status_label_of(status).map(|_| Badge {
-                state: tone(status, &p),
+                state: status_mark_tone(status, &p),
                 ring: p.popover,
                 waits: false,
             });

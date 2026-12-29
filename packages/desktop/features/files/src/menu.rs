@@ -78,7 +78,7 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
     let files = &app[&PAGE][id];
     let is_source = app[&STORE].panel().focused().options.md_source;
     let (is_document, is_text) = match files.page.preview().content() {
-        Content::Text { document, .. } => (document.is_some() || web::has_page(app, id), true),
+        Content::Text { document, .. } => (document.is_some() || web::has_page(app, crate::Target::Page(id)), true),
         _ => (false, false),
     };
     if is_document {

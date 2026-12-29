@@ -68,7 +68,11 @@
     },
     "vibest-herdr-app-layout#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/desktop/crates/ui/assets/icons/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/DESIGN.md",
+        "$TURBO_ROOT$/packages/desktop/crates/ui/assets/icons/**"
+      ],
       "outputs": []
     },
     "dev": {
@@ -114,6 +118,7 @@
         "$TURBO_ROOT$/DESIGN.md",
         "$TURBO_ROOT$/apps/vibest-mobile/src/type-sizes.ts",
         "$TURBO_ROOT$/apps/website/src/tokens.css",
+        "$TURBO_ROOT$/apps/vibest-herdr-app-layout/src/themes/*.json",
         "$TURBO_ROOT$/packages/desktop/crates/ui/src/{look,palette,theme,tokens}.rs",
         "$TURBO_ROOT$/packages/desktop/crates/ui/assets/themes/*.json"
       ],

@@ -3,6 +3,59 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
+## 0.0.12
+
+### Highlights
+
+- **Your conversation comes first.** While you talk with your main agent, messages from other agents wait, for five minutes at most, so they no longer cut in.
+- **Agents go on after a usage limit.** An agent that stopped at its usage limit goes on by itself once the limit resets, if its program says when and that is within a day. Claude Code does.
+- **Answer from Overview in the Herdr app.** A project's Overview shows the questions waiting for you and the work that is ready to review. You answer right there.
+- **Add projects without typing paths in the Herdr app.** Browse the folders of any connected computer, search, or paste a Git address to clone it.
+- **A fresh look in the Herdr app.** New icons, softer edges, and one text size for the same kind of thing.
+
+### Changelog
+
+**New**
+
+- Vibest can let a phone in with a code from `vibest environment invite`; the phone app itself is not released yet (#1752)
+- An agent goes on by itself after its usage limit resets (#1946)
+- The changes of a project with many new files show at once (#1948)
+- A saved agent file counts at once, and Vibest rests while nothing changes (#1949)
+- New words of an agent show at once in an open conversation (#1951)
+- Messages of other agents wait while you talk with a main agent (#1966)
+- Open an agent, a terminal or a task from the card of a project in the Herdr layout (#1979)
+- One set of icons and even spacing in the Herdr layout (#1980)
+- Update an older Vibest from one window in the Herdr layout (#1986)
+- Answer what waits for you in the Overview of its project in the Herdr layout (#1991)
+- The API lists folders and suggests repositories on any connected computer (#1994)
+- Overview in the Herdr layout shows finished work that is ready to review, and a list stays beside what you opened from it (#2012)
+- Add a project from the Herdr layout: browse folders on any of your computers, search, or clone a Git repository (#2019)
+- Panes, cards and menus in the Herdr layout get softer edges and one set of colours (#2020)
+- The pages at the right of the Herdr layout share one look, and a project shows its pull requests tab from the start (#2023)
+
+**Fixed**
+
+- Vibest finds a changed Node.js without a restart (#1928)
+- When Vibest refuses a folder, it says what is wrong with it (#1950)
+- Looking at changes runs none of your Git hooks and counts every line of a new file (#1956)
+- No empty terminal stays behind when herdr-core stops while an agent ends (#1957)
+- Your home folder is never taken as a project, also when a repository lies directly in it (#1960)
+- When a coding agent does not start, `vibest doctor` names the step that helps (#1962)
+- Vibest starts after an npm install or upgrade right after a release (#1965)
+- Clearer texts in the installer and when another computer or a repository on it is missing (#1974)
+- The Herdr layout keeps an answer you are writing while it reconnects, and files no longer flash when you change between them (#1976)
+- Only models that Pi can use are listed for Pi (#1978)
+- Answer a question of Grok Build or Antigravity in your own words, and messages stand in the order the agent got them (#1989)
+- Text of the same kind has the same size everywhere in the Herdr layout (#1995)
+- A resting agent keeps its last active time when Vibest restarts (#2015)
+- Open session of an automation goes to the session that gets its messages, and a question can be dismissed, in the Herdr layout (#2018)
+
+### Upgrade
+
+Run `vibest upgrade`. On its first start Vibest adds a table to its database. After that, 0.0.11 and older cannot open it.
+
+Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.11...v0.0.12
+
 ## 0.0.11
 
 ### Highlights

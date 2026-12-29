@@ -2,9 +2,10 @@ import {
   type Comment,
   commentOn,
   keepWriting,
+  markSent,
   NO_REVIEW,
   startWriting,
-  withoutSent,
+  unsentComments,
   writeText,
 } from "@vibest/state/comments"
 import { expect, it } from "vitest"
@@ -25,15 +26,17 @@ const reading = (readFile: () => Promise<string | null>) => async () => [
 
 const sending = async (readFile: () => Promise<string | null>, refuses = false) => {
   const comment = commentOn({ group: "unstaged", path: "new.txt" }, ["@@ -0,0 +1,1 @@", "+pear"], 1)!
-  const written = keepWriting(writeText(startWriting(NO_REVIEW, comment), "Why?")).comments
+  let review = keepWriting(writeText(startWriting(NO_REVIEW, comment), "Why?"))
+  const written = review.comments
   const sent: string[] = []
-  let left: readonly Comment[] = written
+  let left: readonly Comment[] = unsentComments(review)
 
   const refused = await sendRefusal("main", "/repo", written, reading(readFile), async (message) => {
     if (refuses) throw new Error("409 raw words")
 
     sent.push(message)
-    left = withoutSent({ ...NO_REVIEW, comments: written }, written).comments
+    review = markSent(review, written)
+    left = unsentComments(review)
   })
 
   return { refused, sent: sent.length, left: left.length }

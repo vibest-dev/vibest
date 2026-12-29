@@ -18,7 +18,7 @@ use vibest_state::comments::{Line, shown_lines};
 use vibest_ui::changed::{code_font, diff_view, file_head, status_color};
 use vibest_ui::icons;
 use vibest_ui::motion::{at_once, until_turned};
-use vibest_ui::parts::icon_button;
+use vibest_ui::parts::inline_icon_button;
 use vibest_ui::prose::selectable;
 use vibest_ui::reading::remember_lines;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, TEXT_SM, TEXT_SM_MEDIUM};
@@ -102,7 +102,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         None
     };
     let path = text(file.path.as_str()).font(TEXT_SM_MEDIUM).color(p.foreground);
-    let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(&app[&STORE], open))
+    let seen = inline_icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(&app[&STORE], open))
         .on_press(|app: &mut App| with_page(app, |page, store| page.toggle_seen(store)));
     let header = file_head(None, (state, status_color(file.status, p)), selectable(path), p)
         .key("diff-header")

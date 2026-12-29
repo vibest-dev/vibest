@@ -21,13 +21,13 @@ use vibest_state::mark::COLORS;
 use vibest_state::model::{HERE, project_status};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
-use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
+use vibest_ui::look::for_tooltip;
 use vibest_ui::parts::{machine_icon, pill, status_word};
 use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON_SM, SIZE_TILE_SM,
-    SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON_SM, SIZE_POPOVER,
+    SIZE_TILE_SM, SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -35,7 +35,7 @@ use vibest_ui::{hover, icons, messages};
 
 use super::{SIDEBAR, chooser, name, pins, placed, rows};
 
-const CARD_WIDTH: f32 = 280.;
+const CARD_WIDTH: f32 = SIZE_POPOVER;
 const ROW_WIDTH: f32 = 240.;
 const CARD_LIMIT: f32 = 424.;
 /// From a row to its card, which leaves the edge free that sets the sidebar's width. That ends up to 12 points past a row.
@@ -193,6 +193,15 @@ fn item(name: &str, label: &str, act: impl Fn(&mut App, &ProjectKey, &mut Tx) + 
     })
 }
 
+fn action(
+    name: &str,
+    glyph: &'static Icon,
+    label: &str,
+    act: impl Fn(&mut App, &ProjectKey, &mut Tx) + 'static,
+) -> MenuItem {
+    item(name, label, act).icon(glyph)
+}
+
 pub(super) fn open_menu(app: &mut App, project: &ProjectKey, at: PointerPress, tx: &mut Tx) {
     hover::press(app, tx);
     app[&SIDEBAR].menu = Some(Open {
@@ -223,55 +232,49 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .open(true)
         .placement(Placement::RightStart)
         .gutter(0.)
-        .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
-        .item(item("new", "Start with a task…", |app, project, _| {
-            app[&STORE].open_start(project, None);
-        }));
-    let mut ends = vec![];
-    if let (Some(sole), Some(rows)) = (store.sole_item(&open.project), app[&SIDEBAR].rows) {
-        let (does, last) = (rows.menu)(app, &open.project, &sole, cx.window_size());
-        menu = of_row(menu.separator(), does);
-        ends = last;
-    } else if let Some(used) = store.focused_row()
-        && let Some(row) = store.free_row(&group.key)
-    {
-        let source = store.item_of(&row);
-        for (name, label, side) in [
-            ("right", "Open to the right", Side::Right),
-            ("below", "Open below", Side::Down),
-        ] {
-            if store.offers_side(&source, used, side, cx.window_size()) {
-                let used = used.clone();
-                menu = menu.item(item(name, label, move |app, project, _| {
-                    app[&STORE].put_project(project, &used, Some(side))
-                }));
-            }
+        .on_close(|app: &mut App| app[&SIDEBAR].menu = None);
+    let (changes, ends) = if let (Some(sole), Some(rows)) = (store.sole_item(&open.project), app[&SIDEBAR].rows) {
+        let (places, changes, ends) = (rows.menu)(app, &open.project, &sole, cx.window_size());
+        if !places.is_empty() {
+            menu = of_row(menu, places).separator();
         }
-    }
-    menu = menu.separator();
-    let folder = |member: &ProjectMember| member.project.project.directory.clone();
-    if let Some(folder) = group.members.first().map(folder) {
-        menu = menu.item(item("copy", "Copy path", move |_, _, tx| tx.copy(folder.as_str())));
-    }
-    if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
-        menu = menu.item(item("finder", "Open in Finder", move |app, _, tx| {
-            if let Err(error) = tx.open_path(&folder) {
-                messages::failed(app, "Couldn't open the folder", error.to_string(), tx);
-            }
-        }));
-    }
+        (changes, ends)
+    } else {
+        menu = menu
+            .item(action(
+                "new",
+                &icons::PLUS,
+                "Start with a task…",
+                |app, project, _| app[&STORE].open_start(project, None),
+            ))
+            .separator();
+        (vec![], vec![])
+    };
     let colors = MenuItem::new("Color")
         .key("project-menu-color")
+        .icon(&icons::SQUARE)
         .submenu(color_items(store.project_color(group)), open.shows_colors)
         .on_submenu(|app: &mut App, shows| {
             if let Some(menu) = &mut app[&SIDEBAR].menu {
                 menu.shows_colors = shows;
             }
         });
-    let anchor = of_row(menu.item(colors).separator(), ends)
-        .item(item("archive", "Archive project", |app, project, _| {
-            archive(app, project, false)
-        }))
+    menu = of_row(menu, changes).item(colors);
+    let folder = |member: &ProjectMember| member.project.project.directory.clone();
+    if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
+        menu = menu.item(action("finder", &icons::FOLDER, "Open in Finder", move |app, _, tx| {
+            if let Err(error) = tx.open_path(&folder) {
+                messages::failed(app, "Couldn't open the folder", error.to_string(), tx);
+            }
+        }));
+    }
+    let anchor = of_row(menu.separator(), ends)
+        .item(action(
+            "archive",
+            &icons::CIRCLE_X,
+            "Archive project",
+            |app, project, _| archive(app, project, false),
+        ))
         .build(&cx.kit(), over);
     over.push(anchor.absolute(open.at.x, open.at.y).size(0., 0.).a11y_hidden());
 }
@@ -432,7 +435,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .open(true)
         .on_hover_tx(hover::content)
         .child(col().w_full().max_h(room).child(body).children(starts))
-        .build_overlay(&k, over);
+        .build_overlay(&for_tooltip(&k), over);
 }
 
 fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {

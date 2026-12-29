@@ -362,10 +362,7 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     let pull = PanelFile {
         path: "https://github.com/acme/vibest/pull/25".into(),
-        pull: Some(FilePull {
-            number: 25,
-            state: PullState::Open,
-        }),
+        pull: Some(Box::new(FilePull::new(25, PullState::Open))),
         ..PanelFile::default()
     };
     store.open_item(PanelItem::File(pull), true);
@@ -512,7 +509,7 @@ async fn the_diff_on_screen_stays_until_the_next_one_is_read() {
         path: "src/b.rs".into(),
         ..a.clone()
     };
-    changes.toggle(&store, b.clone());
+    changes.select(&store, b.clone());
     changes.poll(&mut store);
     assert!(changes.open() == Some(&b) && changes.shown() == Some(&a));
     assert_eq!(changes.patch(), PATCH);
@@ -521,6 +518,8 @@ async fn the_diff_on_screen_stays_until_the_next_one_is_read() {
     })
     .await;
     assert_eq!(changes.patch(), PATCH.replace("a.rs", "b.rs"));
+    changes.select(&store, b.clone());
+    assert!(changes.open() == Some(&b) && changes.shown() == Some(&b));
 }
 
 #[tokio::test]
@@ -534,7 +533,9 @@ async fn the_comments_go_to_the_agent_with_their_lines_as_they_are_then() {
     let ack = json!({ "sessionId": agent.id(), "environmentId": agent.environment_id() });
     vibestd.data().answers.insert(send.clone(), ack);
     changes.choose_agent(&mut store, agent.key());
+    let file = changes.open().unwrap().clone();
     comment(&mut changes, &mut store, "Say what it does.");
+    assert_eq!(changes.comments_on(&store, &file), 1);
 
     // The agent writes a line above it, which the page has not read yet.
     repo.lock().unwrap().patch = PATCH.replace("+1,2 @@\n", "+1,3 @@\n+// The start.\n");
@@ -543,6 +544,7 @@ async fn the_comments_go_to_the_agent_with_their_lines_as_they_are_then() {
         !changes.is_sending(store)
     })
     .await;
+    assert_eq!(changes.comments_on(&store, &file), 0);
     let asked = vibestd.asked(&send);
     assert_eq!(asked.len(), 1);
     let text = asked[0].body.as_ref().unwrap()["text"].as_str().unwrap();

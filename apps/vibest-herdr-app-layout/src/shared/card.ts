@@ -7,13 +7,13 @@ import { BODY, BODY_LINE, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import {
   CARD_INSET_X,
-  CARD_INSET_Y,
   CONTROL_INSET_X,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   RADIUS,
   raisedSurface,
   ROW_HEIGHT,
+  HEADING_HEIGHT,
 } from "./tokens.ts"
 
 type Box = ReturnType<typeof div>
@@ -35,7 +35,7 @@ export const card = (
           .hover((s) => s.bg(t.hover).text_color(hoveredText))
           .on_click(open)
 
-  return raisedSurface(t, row.flex_none().px(CARD_INSET_X).py(CARD_INSET_Y))
+  return raisedSurface(t, row.flex_none().p(CARD_INSET_X))
 }
 
 export const iconPlace = (sign: Element): Box =>
@@ -56,7 +56,7 @@ export const countedLabel = (t: Theme, label: string, count: string): Box =>
 export const sectionLabel = (text: string, color: Color): Box =>
   h_flex()
     .px(CARD_INSET_X)
-    .h(ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .gap(INLINE_GAP)
     .items_center()
     .text_size(META)

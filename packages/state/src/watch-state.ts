@@ -65,7 +65,7 @@ export interface Details {
 
 export interface Lists extends Rows, Details {}
 
-export const RECONNECTING = "Reconnecting to vibest…"
+export const RECONNECTING = "Reconnecting…"
 
 export const RECENT_ISSUES = 100
 

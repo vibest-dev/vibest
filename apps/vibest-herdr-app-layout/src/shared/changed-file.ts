@@ -6,7 +6,7 @@ import type { Theme } from "./theme-colors.ts"
 
 export const lineCounts = (t: Theme, el: Element, add: number, del: number): Element =>
   el
-    .when(add > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi2).child(`+${add}`)))
+    .when(add > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.done).child(`+${add}`)))
     .when(del > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi1).child(`−${del}`)))
 
 export const fileLine = (

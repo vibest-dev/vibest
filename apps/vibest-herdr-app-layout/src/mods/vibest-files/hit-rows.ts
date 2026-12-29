@@ -6,7 +6,7 @@ import { fileGlyph } from "../../shared/file-badge.ts"
 import { ROW_X } from "../../shared/metrics.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { RADIUS } from "../../shared/tokens.ts"
+import { RADIUS, INLINE_GAP } from "../../shared/tokens.ts"
 import { TREE_ROW_H } from "./rows.ts"
 import type { ContentSearch } from "./search.ts"
 
@@ -56,7 +56,7 @@ export const pathRow = (t: Theme, path: string): Element =>
     .h(TREE_ROW_H)
     .flex_none()
     .px(ROW_X)
-    .gap(6)
+    .gap(INLINE_GAP)
     .items_center()
     .child(fileGlyph(t, path))
     .child(div().flex_1().min_w(0).truncate().text_ellipsis_start().child(path))

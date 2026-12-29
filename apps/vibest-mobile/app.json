@@ -9,7 +9,11 @@
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "dev.vibest.mobile",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Vibest connects directly to your own computer when both are on the same network.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "dev.vibest.mobile",

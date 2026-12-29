@@ -12,7 +12,7 @@ import {
 } from "./pulls.ts"
 import { pullTask } from "./start.ts"
 import { sameSession, type SessionRef, type VibestSession } from "./vibest-model.ts"
-import { ownsWorktree, trimmed } from "./worktrees.ts"
+import { holding, ownsWorktree, trimmed } from "./worktrees.ts"
 
 export interface Errand {
   readonly label: string
@@ -274,12 +274,17 @@ const pullFollow = (now: NextRepository, pull: PullDetail): Errand | null => {
 export interface PullSteps {
   readonly next: PullNext | null
   readonly follow: Errand | null
+  readonly isCrossRepository: boolean
 }
 
 export const pullSteps = (json: string, pull: PullDetail): PullSteps => {
   const now = reply<{ r0: NextRepository }>(json).r0
 
-  return { next: pullNext(now, pull), follow: pullFollow(now, pull) }
+  return {
+    next: pullNext(now, pull),
+    follow: pullFollow(now, pull),
+    isCrossRepository: now.pullRequest.isCrossRepository,
+  }
 }
 
 export const isFollowed = (url: string, automations: readonly Pick<HubAutomation, "name" | "status">[]): boolean => {
@@ -294,9 +299,6 @@ export const ghRefused = (code: number, stderr: string, machine: string | null):
 
   return why !== undefined && what === NO_ANSWER ? why : what
 }
-
-const holding = (folders: readonly string[], folder: string): string | undefined =>
-  folders.filter((each) => `${trimmed(folder)}/`.startsWith(`${trimmed(each)}/`)).sort((a, b) => b.length - a.length)[0]
 
 export const workerOf = (
   sessions: readonly VibestSession[],

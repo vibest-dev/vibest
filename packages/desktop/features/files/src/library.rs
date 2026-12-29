@@ -23,8 +23,8 @@ use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{chevron, file_badge, file_glyph, icon_button, icon_place, list_row, unread_tone};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SPACING_3,
-    SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
+    SPACING_3, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -251,9 +251,9 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
         .focusable(true)
         .help(entry.path.as_str())
         .w(CARD)
-        .padding(CARD_PADDING)
+        .padding(PANEL_CARD_PADDING)
         .gap(INLINE_GAP)
-        .radius(CARD_ROUNDED)
+        .radius(PANEL_CARD_ROUNDED)
         .border(BORDER_LINE, p.border)
         .fill(p.card)
         .hover_fill(p.accent)

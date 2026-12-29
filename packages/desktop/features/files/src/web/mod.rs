@@ -5,16 +5,15 @@
 
 mod view;
 
-use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use rune::{NativeView, TextEdit, Tx, Waker};
 use serde::Deserialize;
 use vibest_client::page_files::{PageFiles, folder_of};
-use vibest_client::panel_pages::PageId;
 use vibest_client::preview::{Content, is_html};
-use vibest_client::store::{STORE, Store};
+use vibest_client::store::{STORE, Store, doc_review_key};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_page::{Event, Page};
@@ -24,10 +23,13 @@ use vibest_state::model::Session;
 use vibest_state::page_comments::{About, Noted, Shape, message};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::marks::{self, MarkShape, MarkState, PenSample, Tool};
 use vibest_ui::messages;
+use vibest_ui::theme::Palette;
 
 pub(crate) use self::view::{button, view};
 use crate::PAGE;
+use crate::preview::Target;
 
 const SCRIPT: &str = include_str!("page.js");
 
@@ -47,9 +49,8 @@ enum Stage {
 
 struct Mark {
     number: u32,
-    shape: Shape,
     /// What was drawn: from the corner of its element, once that is known.
-    points: Vec<[f32; 2]>,
+    drawn: MarkShape,
     /// None until the page said which element it is.
     about: Option<About>,
     /// Where the element is in the visible part now; None when it is gone.
@@ -73,15 +74,25 @@ struct Live {
     page: Page,
     files: PageFiles,
     /// The look and the zoom it has.
-    worn: Cell<Option<(bool, f32)>>,
+    worn: RefCell<Option<Worn>>,
     /// It is there, so that where it is scrolled to is where the person left it.
     is_loaded: bool,
     problem: Option<String>,
-    is_commenting: bool,
+    /// What a press or a drag on the page draws; None while the page has the pointer.
+    tool: Option<Tool>,
     /// The element under the pointer.
     over: Option<[f32; 4]>,
     /// The comments that wait for a picture, in the order they were asked for.
     pictured: VecDeque<u32>,
+}
+
+/// How the page is drawn: its pictures follow it too.
+#[derive(Clone, PartialEq)]
+struct Worn {
+    palette: Palette,
+    is_dark: bool,
+    zoom: f32,
+    size: [f32; 2],
 }
 
 struct Sending {
@@ -98,10 +109,10 @@ type Key = (Option<String>, String);
 #[derive(Default)]
 pub(crate) struct Webs {
     waker: Option<Waker>,
-    live: BTreeMap<PageId, Live>,
+    live: HashMap<Target, Live>,
     notes: HashMap<Key, Notes>,
     /// The comment in the field.
-    writing: Option<(PageId, u32)>,
+    writing: Option<(Target, u32)>,
     words: TextEdit,
     sending: Vec<Sending>,
 }
@@ -132,32 +143,33 @@ fn key(file: &PanelFile) -> Key {
 }
 
 /// Whether the file on screen has a page to show beside its source.
-pub(crate) fn has_page(app: &App, id: PageId) -> bool {
-    let page = &app[&PAGE][id].page;
-    let is_html = page.file().is_some_and(|file| is_html(&file.path));
-    is_html && cfg!(target_os = "macos") && matches!(page.preview().content(), Content::Text { .. })
+pub(crate) fn has_page(app: &App, id: Target) -> bool {
+    let preview = id.preview(app);
+    let is_html = preview.file().is_some_and(|file| is_html(&file.path));
+    is_html && cfg!(target_os = "macos") && matches!(preview.content(), Content::Text { .. })
 }
 
-pub(crate) fn is_shown(app: &App, id: PageId) -> bool {
+pub(crate) fn is_shown(app: &App, id: Target) -> bool {
     app[&WEB].live.contains_key(&id)
 }
 
 /// The file whose page is on screen here.
-fn shown(app: &App, id: PageId) -> Option<PanelFile> {
-    let is_source = app[&PAGE].place(&app[&STORE], id).options.md_source;
-    let file = app[&PAGE][id].page.file().filter(|_| !is_source && has_page(app, id));
-    file.cloned()
+fn shown(app: &App, id: Target) -> Option<PanelFile> {
+    let is_shown = has_page(app, id) && !id.md_source(app);
+    id.preview(app).file().filter(|_| is_shown).cloned()
 }
 
 /// Follows the files on screen, and takes what the pages, the files and the agents say.
-pub(crate) fn poll(app: &mut App, ids: &[PageId], tx: &mut Tx) -> bool {
+pub(crate) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
     let mut changed = false;
     if app[&WEB].live.keys().any(|id| !ids.contains(id)) {
         app[&WEB].live.retain(|id, _| ids.contains(id));
         changed = true;
     }
     for id in ids.iter().copied() {
-        if app[&PAGE].shown(id).is_some() {
+        // What is behind another page stays as it is.
+        let is_behind = matches!(id, Target::Page(id) if app[&PAGE].shown(id).is_none());
+        if !is_behind {
             changed |= follow(app, id);
         }
         changed |= hear(app, id, tx);
@@ -171,7 +183,7 @@ pub(crate) fn poll(app: &mut App, ids: &[PageId], tx: &mut Tx) -> bool {
 }
 
 /// Opens the page of the file on screen, and lets one go that is not there any more.
-fn follow(app: &mut App, id: PageId) -> bool {
+fn follow(app: &mut App, id: Target) -> bool {
     let wanted = shown(app, id);
     let has = app[&WEB].live.get(&id).map(|live| &live.file);
     if match (&wanted, has) {
@@ -190,10 +202,10 @@ fn follow(app: &mut App, id: PageId) -> bool {
             file,
             slot,
             page,
-            worn: Cell::new(None),
+            worn: RefCell::new(None),
             is_loaded: false,
             problem: None,
-            is_commenting: false,
+            tool: None,
             over: None,
             pictured: VecDeque::new(),
         })
@@ -207,7 +219,7 @@ fn follow(app: &mut App, id: PageId) -> bool {
     true
 }
 
-fn hear(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
+fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     let has_news = |live: &Live| live.page.has_events() || live.files.has_news();
     if !app[&WEB].live.get(&id).is_some_and(has_news) {
         return false;
@@ -241,7 +253,7 @@ fn hear(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
                     let number = live.pictured.pop_front();
                     let mark = notes.marks.iter_mut().find(|mark| Some(mark.number) == number);
                     if let (Some(mark), Some(bytes)) = (mark, bytes) {
-                        mark.picture = Some(bytes.into());
+                        mark.picture = Some(live.draw_into(mark, bytes).into());
                     }
                 }
                 Event::Failed(why) => live.problem = Some(why),
@@ -254,7 +266,59 @@ fn hear(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     true
 }
 
+impl Mark {
+    /// The mark where it is in the visible part now; None when its element is gone.
+    fn seen(&self) -> Option<marks::Mark> {
+        let shape = match (&self.about, self.rect) {
+            (None, _) => self.drawn.clone(),
+            (Some(_), Some([x, y, ..])) => moved(&self.drawn, [x, y]),
+            (Some(_), None) => return None,
+        };
+        Some(marks::Mark {
+            number: self.number as usize,
+            shape,
+            state: match self.stage {
+                Stage::Open => MarkState::Written,
+                Stage::Sending | Stage::Working { .. } => MarkState::Working,
+                Stage::Answered => MarkState::Answered,
+            },
+        })
+    }
+}
+
+fn moved(shape: &MarkShape, [dx, dy]: [f32; 2]) -> MarkShape {
+    let by = |[x, y]: [f32; 2]| [x + dx, y + dy];
+    match shape {
+        MarkShape::Point { at } => MarkShape::Point { at: by(*at) },
+        MarkShape::Box { rect: [x, y, w, h] } => MarkShape::Box {
+            rect: [x + dx, y + dy, *w, *h],
+        },
+        MarkShape::Arrow { from, to } => MarkShape::Arrow {
+            from: by(*from),
+            to: by(*to),
+        },
+        MarkShape::Pen { samples } => MarkShape::Pen {
+            samples: samples
+                .iter()
+                .map(|sample| PenSample {
+                    at: by(sample.at),
+                    ..*sample
+                })
+                .collect(),
+        },
+    }
+}
+
 impl Live {
+    /// The picture with the mark in it, or as it is when that fails.
+    fn draw_into(&self, mark: &Mark, picture: Vec<u8>) -> Vec<u8> {
+        let worn = self.worn.borrow();
+        let drawn = worn.as_ref().zip(mark.seen()).and_then(|(worn, mark)| {
+            marks::draw_into_viewport_png(&picture, worn.size, &mark, &worn.palette, worn.is_dark).ok()
+        });
+        drawn.unwrap_or(picture)
+    }
+
     fn loaded(&mut self, notes: &Notes) {
         self.is_loaded = true;
         self.over = None;
@@ -272,14 +336,12 @@ impl Live {
 
     fn hear(&mut self, said: Said, notes: &mut Notes) {
         match said {
-            Said::Over { rect } => self.over = self.is_commenting.then_some(rect),
+            Said::Over { rect } => self.over = (self.tool == Some(Tool::Point)).then_some(rect),
             Said::Kept { number, about, rect } => {
                 let Some(mark) = notes.marks.iter_mut().find(|mark| mark.number == number) else {
                     return;
                 };
-                for point in &mut mark.points {
-                    *point = [point[0] - rect[0], point[1] - rect[1]];
-                }
+                mark.drawn = moved(&mark.drawn, [-rect[0], -rect[1]]);
                 mark.about = Some(about);
                 mark.rect = Some(rect);
                 self.pictured.push_back(number);
@@ -300,7 +362,7 @@ impl Live {
 }
 
 /// A link to another page of the folder opens that file; one to the web opens in the browser.
-fn follow_link(app: &mut App, id: PageId, url: &str, tx: &mut Tx) {
+fn follow_link(app: &mut App, id: Target, url: &str, tx: &mut Tx) {
     if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
         return vibest_ui::prose::open_url(app, url, tx);
     }
@@ -316,29 +378,39 @@ fn follow_link(app: &mut App, id: PageId, url: &str, tx: &mut Tx) {
 }
 
 /// Begins or ends writing comments on the page.
-fn toggle(app: &mut App, id: PageId, tx: &mut Tx) {
+fn toggle(app: &mut App, id: Target) {
     let Some(live) = app[&WEB].live.get_mut(&id) else {
         return;
     };
-    live.is_commenting = !live.is_commenting;
     live.over = None;
-    match live.is_commenting {
-        true => tx.focus_when_shown(id.key(view::LAYER), false),
-        false => stop_writing(app),
+    live.tool = match live.tool {
+        Some(_) => None,
+        None => Some(Tool::Point),
+    };
+    if live.tool.is_none() {
+        stop_writing(app);
     }
 }
 
-/// Puts a mark where the person pressed, and opens the field for it.
-fn put(app: &mut App, id: PageId, shape: Shape, points: Vec<[f32; 2]>, place: &[f32], tx: &mut Tx) {
+/// Puts a mark where the person drew it, and opens the field for it.
+fn put(app: &mut App, id: Target, drawn: MarkShape, tx: &mut Tx) {
     keep_writing(app);
     let webs = &mut app[&WEB];
     let Some(live) = webs.live.get_mut(&id) else { return };
+    // An arrow means what it points at; the rest what is under it.
+    let place = match &drawn {
+        MarkShape::Point { at } | MarkShape::Arrow { to: at, .. } => at.to_vec(),
+        MarkShape::Box { rect } => rect.to_vec(),
+        MarkShape::Pen { .. } => match drawn.bounds() {
+            Some(rect) => rect.to_vec(),
+            None => return,
+        },
+    };
     let notes = webs.notes.entry(key(&live.file)).or_default();
     let number = notes.marks.iter().map(|mark| mark.number).max().unwrap_or(0) + 1;
     notes.marks.push(Mark {
         number,
-        shape,
-        points,
+        drawn,
         about: None,
         rect: None,
         words: String::new(),
@@ -353,7 +425,7 @@ fn put(app: &mut App, id: PageId, shape: Shape, points: Vec<[f32; 2]>, place: &[
     tx.focus_when_shown(view::WORDS, false);
 }
 
-fn write_on(app: &mut App, id: PageId, number: u32, tx: &mut Tx) {
+fn write_on(app: &mut App, id: Target, number: u32, tx: &mut Tx) {
     keep_writing(app);
     let webs = &mut app[&WEB];
     let Some(mark) = webs.mark_mut(id, number) else { return };
@@ -389,16 +461,16 @@ fn stop_writing(app: &mut App) {
 }
 
 impl Webs {
-    fn notes(&self, id: PageId) -> Option<&Notes> {
+    fn notes(&self, id: Target) -> Option<&Notes> {
         self.notes.get(&key(&self.live.get(&id)?.file))
     }
 
-    fn mark_mut(&mut self, id: PageId, number: u32) -> Option<&mut Mark> {
+    fn mark_mut(&mut self, id: Target, number: u32) -> Option<&mut Mark> {
         let notes = self.notes.get_mut(&key(&self.live.get(&id)?.file))?;
         notes.marks.iter_mut().find(|mark| mark.number == number)
     }
 
-    fn remove(&mut self, id: PageId, number: u32) {
+    fn remove(&mut self, id: Target, number: u32) {
         let Some(live) = self.live.get(&id) else { return };
         live.page.run(&format!("vibest.forget({number})"));
         if let Some(notes) = self.notes.get_mut(&key(&live.file)) {
@@ -409,19 +481,20 @@ impl Webs {
 
 /// The agent that gets the comments: the one of the conversation beside the page, when it is on the machine of the file,
 /// else the one a document has.
-fn agent<'a>(app: &'a App, id: PageId) -> Option<&'a Session> {
-    let page = &app[&PAGE][id].page;
-    let store: &'a Store = &app[&STORE];
-    let of_document = page.agent(store);
+fn agent(app: &App, id: Target) -> Option<&Session> {
+    let store: &Store = &app[&STORE];
+    let file = id.preview(app).file()?;
+    let of_document = store.document_comment_agent(&doc_review_key(file), file);
     let here = |session: &&Session| of_document.is_none_or(|agent| agent.environment_id() == session.environment_id());
-    store.session().filter(here).or(of_document)
+    // Attention has no conversation beside it.
+    let beside = store.session().filter(|_| matches!(id, Target::Page(_)));
+    beside.filter(here).or(of_document)
 }
 
 /// Sends the comments that are open as one ordinary message, with their pictures.
-fn send(app: &mut App, id: PageId) {
+fn send(app: &mut App, id: Target) {
     keep_writing(app);
-    let (Some(agent), Content::Text { text, .. }) = (agent(app, id).cloned(), app[&PAGE][id].page.preview().content())
-    else {
+    let (Some(agent), Content::Text { text, .. }) = (agent(app, id).cloned(), id.preview(app).content()) else {
         return;
     };
     let html = text.clone();
@@ -444,7 +517,12 @@ fn send(app: &mut App, id: PageId) {
             name
         });
         noted.push(Noted {
-            shape: mark.shape,
+            shape: match mark.drawn {
+                MarkShape::Point { .. } => Shape::Point,
+                MarkShape::Box { .. } => Shape::Box,
+                MarkShape::Arrow { .. } => Shape::Arrow,
+                MarkShape::Pen { .. } => Shape::Pen,
+            },
             about,
             is_gone: mark.rect.is_none(),
             picture,
@@ -550,6 +628,21 @@ fn follow_agents(app: &mut App) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_follows_its_element() {
+        let arrow = MarkShape::Arrow {
+            from: [10.0, 20.0],
+            to: [30.0, 40.0],
+        };
+        let kept = moved(&arrow, [-5.0, -10.0]);
+        assert_eq!(moved(&kept, [5.0, 10.0]), arrow);
+        let up = MarkShape::Arrow {
+            from: [10.0, 10.0],
+            to: [30.0, 30.0],
+        };
+        assert_eq!(moved(&kept, [5.0, 0.0]), up);
+    }
 
     #[test]
     fn what_the_script_says_is_read() {

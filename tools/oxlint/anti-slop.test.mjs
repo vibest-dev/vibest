@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import { isAntiSlop, oxlintFindings, root } from "./findings.mjs"
+import { isAntiSlop, oxlintBatch, root } from "./findings.mjs"
 
 const antiSlopCases = [
   {
@@ -232,14 +232,20 @@ export const s = Store
 ]
 
 describe("anti-slop", () => {
-  const antiSlopFindings = (source, rules) => oxlintFindings(source, "fixture.ts", { rules, keep: isAntiSlop })
+  const batch = oxlintBatch({ keep: isAntiSlop })
 
-  it.each(antiSlopCases)("$rule reports its pattern", ({ reported, findings }) => {
-    expect(antiSlopFindings(reported)).toEqual(findings)
+  const checked = antiSlopCases.map((entry) => ({
+    ...entry,
+    reportedFindings: batch.file(entry.reported),
+    acceptedFindings: batch.file(entry.accepted),
+  }))
+
+  it.each(checked)("$rule reports its pattern", ({ reportedFindings, findings }) => {
+    expect(reportedFindings()).toEqual(findings)
   })
 
-  it.each(antiSlopCases)("$rule accepts the same intent written plainly", ({ accepted }) => {
-    expect(antiSlopFindings(accepted)).toEqual([])
+  it.each(checked)("$rule accepts the same intent written plainly", ({ acceptedFindings }) => {
+    expect(acceptedFindings()).toEqual([])
   })
 
   it("every enabled anti-slop rule has a case", () => {
@@ -253,16 +259,21 @@ describe("anti-slop", () => {
   })
 
   it("require-safety-comment-for-type-assertion, off in the config, reports an assertion without a SAFETY note when enabled", () => {
-    const rules = { "anti-slop/require-safety-comment-for-type-assertion": "error" }
-    expect(antiSlopFindings(`export const f = (x: string | number) => x as string\n`, rules)).toEqual([
-      "1 anti-slop(require-safety-comment-for-type-assertion)",
-    ])
-    expect(
-      antiSlopFindings(
-        `export const f = (x: string | number) =>\n  // SAFETY: callers pass a string\n  x as string\n`,
-        rules,
-      ),
-    ).toEqual([])
-    expect(antiSlopFindings(`export const f = () => ["a"] as const\n`, rules)).toEqual([])
+    const safety = oxlintBatch({
+      rules: { "anti-slop/require-safety-comment-for-type-assertion": "error" },
+      keep: isAntiSlop,
+    })
+
+    const bare = safety.file(`export const f = (x: string | number) => x as string\n`)
+
+    const commented = safety.file(
+      `export const f = (x: string | number) =>\n  // SAFETY: callers pass a string\n  x as string\n`,
+    )
+
+    const asConst = safety.file(`export const f = () => ["a"] as const\n`)
+
+    expect(bare()).toEqual(["1 anti-slop(require-safety-comment-for-type-assertion)"])
+    expect(commented()).toEqual([])
+    expect(asConst()).toEqual([])
   })
 })

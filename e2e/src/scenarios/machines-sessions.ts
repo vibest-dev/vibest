@@ -8,7 +8,7 @@ import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { vibestdAs } from "../world-http.ts"
 import { alive, binary, expect, row, until } from "../world.ts"
-import { setup, stopVibestd, type Setup } from "./machines.ts"
+import { setup, stopVibestd, unavailableEnvironment, type Setup } from "./machines.ts"
 
 type Listed = { sessionId: string; state?: string }
 
@@ -172,7 +172,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         expect(
-          ran.code !== 0 && ran.stderr.includes(s.bId),
+          ran.code !== 0 && unavailableEnvironment(ran.stderr, "mb"),
           `run --environment while mb is away: ${ran.code} ${ran.stderr}`,
         )
 
@@ -184,7 +184,10 @@ const checks: ReadonlyArray<Check> = [
           ["archive", id, "--environment", s.bId],
         ]) {
           const r = await s.onA(args)
-          expect(r.code !== 0 && r.stderr.includes(s.bId), `vibest ${args[0]} while mb is away: ${r.code} ${r.stderr}`)
+          expect(
+            r.code !== 0 && unavailableEnvironment(r.stderr, "mb"),
+            `vibest ${args[0]} while mb is away: ${r.code} ${r.stderr}`,
+          )
         }
 
         const written = row<{ n: number }>(
@@ -266,7 +269,14 @@ const checks: ReadonlyArray<Check> = [
         ])
           expect((await w.run(w.repository, argv)).code === 0, argv.join(" "))
         const commit = (await w.run(w.repository, ["git", "rev-parse", "HEAD"])).stdout.trim()
-        await s.refusedByB("mrefused", commit, "push it and fetch it there")
+        await s.refusedByB(
+          "mrefused",
+          "NoCommit:",
+          "mb's checkout ",
+          `does not have ${commit}`,
+          "Next: Push it, run git -C ",
+          " fetch on mb, then run it again; no session was started.",
+        )
       } finally {
         await s?.stop()
       }
@@ -350,7 +360,10 @@ const checks: ReadonlyArray<Check> = [
         await until("the first notice", () => s!.notices(id, "marchived") === 1, 120_000)
         await s.cut()
         const away = await s.onA(["archive", id, "--environment", s.bId])
-        expect(away.code !== 0 && away.stderr.includes(s.bId), `archive while mb is away: ${away.code} ${away.stderr}`)
+        expect(
+          away.code !== 0 && unavailableEnvironment(away.stderr, "mb"),
+          `archive while mb is away: ${away.code} ${away.stderr}`,
+        )
 
         const endedOnB = () =>
           s!.bDb<{ ended: number | null }>("SELECT ended_at AS ended FROM session WHERE id = ?", id)

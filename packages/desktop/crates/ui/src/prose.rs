@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use rune::el::ElFlags;
 use rune::memo::{cached, digest, layout_with};
-use rune::{El, KeyEvent, Tx, col, row};
+use rune::{El, KeyEvent, Tx, Waker, col, row};
 use rune_kit::markdown::{Block, Dialect, MissingImage, parse_cached_with};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
@@ -15,7 +15,7 @@ use vibest_kernel::{App, Slot};
 use crate::feedback::{copies, last_copied};
 use crate::icons;
 use crate::messages;
-use crate::parts::icon_button;
+use crate::parts::inline_icon_button;
 use crate::style::{
     BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, markdown_look, markdown_surface,
 };
@@ -71,6 +71,38 @@ impl Wrapped {
 }
 
 pub(crate) static WRAPPED: Slot<Wrapped> = Slot::new();
+
+/// Background LaTeX math renderer wake state shared across all Markdown views.
+pub(crate) static MATH: Slot<rune_kit::math::Client> = Slot::new();
+
+pub(crate) fn start(app: &mut App, waker: Waker) {
+    app[&MATH].set_waker(waker);
+}
+
+pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+    app[&MATH].changed()
+}
+
+/// Runs `build` inside Rune's scoped math-readiness collector for `key` when `words` may contain math, so
+/// [`math_version`] advances only when a formula drawn by this document finishes rendering.
+pub fn collect_math<R>(key: &str, words: &str, build: impl FnOnce() -> R) -> R {
+    if rune_kit::math::may_have_math(words) {
+        rune_kit::math::collect(key, build)
+    } else {
+        build()
+    }
+}
+
+/// Readiness version for math drawn under `key` via [`collect_math`]. Returns `0` for documents without math and
+/// advances only when a pending formula drawn by this document finishes rendering (never on keystrokes or unrelated
+/// documents).
+pub(crate) fn math_version(key: &str, words: &str) -> u64 {
+    if rune_kit::math::may_have_math(words) {
+        rune_kit::math::version(key)
+    } else {
+        0
+    }
+}
 
 /// A text or drawn Markdown that can be selected. The keyboard stays where it is: a field that gets it back would take
 /// the selection away.
@@ -178,12 +210,14 @@ fn markdown_with(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> 
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
+        .windowed(true)
         .missing_image(MissingImage::AltText)
         .on_link_tx(open_url)
         .link_help(|url| (!url.is_empty()).then(|| url.to_owned()))
         .link_help_key(())
         .code_wrap_key(wrapped.as_deref())
-        .code_frame_key((copied.clone(), k.dark, name));
+        .code_frame_key((copied.clone(), k.dark, name))
+        .diagram_frame_key((copied.clone(), k.dark, name));
     let drawn = match wrapped {
         Some(indices) => drawn.code_wrap(move |index, _| indices.binary_search(&index).is_ok()),
         None => drawn,
@@ -213,6 +247,11 @@ fn markdown_with(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> 
         let key = format!("{code}-{}", block.index);
         let wrap = show_wrap.then(|| wrap_button(&doc, &key, block.index, block.wrapped, &kit));
         with_copy(card, &key, last.as_deref(), block.source, wrap, &kit)
+    });
+    let (diagram, last, kit) = (format!("{name}-diagram"), copied.clone(), k.clone());
+    let drawn = drawn.diagram_frame(move |card, block| {
+        let key = format!("{diagram}-{}", block.index);
+        with_copy(card, &key, last.as_deref(), block.source, None, &kit)
     });
     // Rune keeps settled words as they were drawn only without this frame.
     if !is_live && (!has_fence || !has_diff(words, dialect)) {
@@ -286,7 +325,7 @@ fn clear_corner(part: &mut El, room: f32) {
 fn wrap_button(doc: &str, code_key: &str, index: usize, wrapped: bool, k: &Kit) -> El {
     let label = if wrapped { "Unwrap lines" } else { "Wrap lines" };
     let doc = doc.to_string();
-    icon_button(&icons::WRAP_TEXT, label, wrapped)
+    inline_icon_button(&icons::WRAP_TEXT, label, wrapped)
         .on_press(move |app: &mut App, _: &mut Tx| app[&WRAPPED].toggle(&doc, index))
         .build(k)
         .key(format!("{code_key}-wrap"))

@@ -1,68 +1,79 @@
-//! What stands over a live page: the numbers of its comments, the card a comment is written in, and the bar that sends them.
+//! What stands over a live page: the marks of its comments, the card a comment is written in, and the bar that sends them.
 
-use rune::{Cursor, Cx, Drag, El, Key, KeyEvent, Phase, PointerEvent, Tx, WheelEvent, col, el, icon, row, text};
-use rune_kit::{Kit, TextArea};
-use vibest_client::panel_pages::PageId;
+use rune::{Cx, El, Key, KeyEvent, Tx, WheelEvent, col, row, text};
+use rune_kit::{Kit, SegmentedControl, TextArea};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::page_comments::Shape;
-use vibest_ui::comments::host::ReviewStore as _;
-use vibest_ui::comments::{agent_name, plural};
-use vibest_ui::icons;
-use vibest_ui::parts::{card, pill, working_mark_in};
-use vibest_ui::style::{
-    BORDER_FOCUS, BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM,
-};
+use vibest_ui::comments::{ReviewStore as _, agent_name, plural};
+use vibest_ui::marks::{self, Layer, Placement, Tool};
+use vibest_ui::parts::{card, pill, segmented};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_POPOVER, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use super::{Live, Mark, Stage, WEB, agent, keep_writing, put, send, stop_writing, toggle, write_on};
+use super::{Live, Mark, Stage, WEB, Worn, agent, keep_writing, put, send, stop_writing, toggle, write_on};
+use crate::preview::Target;
 
-pub(super) const LAYER: &str = "page-marks";
+const LAYER: &str = "page-marks";
 pub(super) const WORDS: &str = "page-comment-words";
 /// The room the page is in, whose size says what is seen of it.
 const ROOM: &str = "page-room";
-const NUMBER: f32 = 20.0;
 const CARD_HEIGHT: f32 = 170.0;
+const TOOLS: [(Tool, &str); 4] = [
+    (Tool::Point, "Point"),
+    (Tool::Box, "Box"),
+    (Tool::Arrow, "Arrow"),
+    (Tool::Pen, "Pen"),
+];
 
 /// The button in the head of the file.
-pub(crate) fn button(app: &App, id: PageId, k: &Kit) -> Option<El> {
+pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
     let live = app[&WEB].live.get(&id)?;
-    let button = pill("Comment", live.is_commenting);
+    let button = pill("Comment", live.tool.is_some());
     Some(
         button
-            .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, id, tx))
+            .on_press(move |app: &mut App| toggle(app, id))
             .build(k)
-            .key("page-comment"),
+            .key(id.key("page-comment")),
     )
 }
 
 /// The page with what stands over it; None when the file on screen has none.
-pub(crate) fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> Option<El> {
+pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> Option<El> {
     let live = app[&WEB].live.get(&id)?;
     if let Some(why) = &live.problem {
         return Some(crate::said(why, p.muted_foreground));
     }
-    let look = (k.dark, app[&FILES].settings().zoom as f32);
-    if live.worn.replace(Some(look)) != Some(look) {
-        live.page.wear(look.0, look.1);
+    let size = cx.layout_size(&id.key(ROOM)).unwrap_or_default();
+    let worn = Worn {
+        palette: p.clone(),
+        is_dark: k.dark,
+        zoom: app[&FILES].settings().zoom as f32,
+        size,
+    };
+    if live.worn.borrow().as_ref() != Some(&worn) {
+        live.page.wear(worn.is_dark, worn.zoom);
+        live.worn.replace(Some(worn));
     }
-    let whole = || col().absolute(0.0, 0.0).w_full().h_full();
-    let page = whole().key(id.key("page-host")).native_view_under(&live.slot);
+    let page = col()
+        .key(id.key("page-host"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .native_view_under(&live.slot);
     // While comments are written, the pointer is the layer's.
-    let page = if live.is_commenting { page.inert() } else { page };
-    let room = cx.layout_size(&id.key(ROOM)).unwrap_or_default();
+    let page = if live.tool.is_some() { page.inert() } else { page };
     let stage = col()
         .key(id.key(ROOM))
+        .role("group")
+        .label("Page")
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .child(page)
-        .children(live.is_commenting.then(|| layer(whole(), id, live, p)))
-        .children(marks(app, id, room, p))
-        .children(field(app, id, room, k, p));
+        .child(layer(app, id, live, size, k))
+        .children(field(app, id, size, k, p));
     Some(
         col()
             .key("file-page")
@@ -73,46 +84,36 @@ pub(crate) fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette
     )
 }
 
-/// Hears the pointer over the page, and gives the wheel on to it.
-fn layer(layer: El, id: PageId, live: &Live, p: &Palette) -> El {
-    let outline = live.over.map(|[x, y, w, h]| {
-        el().key("page-over")
-            .absolute(x, y)
-            .size(w, h)
-            .border(BORDER_FOCUS, p.link)
-            .fill(p.link.alpha(0.08))
-    });
-    layer
-        .key(id.key(LAYER))
-        .label("Comments on the page")
-        .cursor(Cursor::Crosshair)
-        .focusable(true)
-        .focus_on_press()
-        .no_focus_ring()
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let leaves = event.key == Key::Escape;
-            if leaves {
-                toggle(app, id, tx);
-            }
-            leaves
-        })
-        .on_pointer_move_local(move |app: &mut App, event: PointerEvent, tx: &mut Tx| {
-            if let Some(live) = app[&WEB].live.get(&id).filter(|_| !event.pressing) {
-                live.page.run(&format!("vibest.over({}, {})", event.x, event.y));
-            }
-            tx.live_only();
-        })
-        .on_hover_change(move |app: &mut App, inside: bool, _: &mut Tx| {
-            if let Some(live) = app[&WEB].live.get_mut(&id).filter(|_| !inside) {
-                live.over = None;
+/// The marks where their elements are now. With a tool it hears the pointer, and gives the wheel on to the page.
+fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
+    let webs = &app[&WEB];
+    let marks: Vec<marks::Mark> = webs
+        .notes(id)
+        .map(|notes| notes.marks.iter().filter_map(Mark::seen).collect())
+        .unwrap_or_default();
+    let writing = webs.writing.filter(|(at, _)| *at == id);
+    Layer::new(&id.key(LAYER), &marks, Placement::viewport(size))
+        .tool(live.tool)
+        .outline(live.over)
+        .selected(writing.map(|(_, number)| number as usize))
+        .on_finish(move |app, drawn, tx| put(app, id, drawn, tx))
+        .on_press(move |app, number, tx| write_on(app, id, number as u32, tx))
+        .on_escape(move |app, _| toggle(app, id))
+        .on_hover(move |app, at, tx| {
+            let Some(live) = app[&WEB].live.get(&id) else { return };
+            match at {
+                Some([x, y]) if live.tool == Some(Tool::Point) => {
+                    live.page.run(&format!("vibest.over({x}, {y})"));
+                    tx.live_only();
+                }
+                _ => {
+                    if let Some(live) = app[&WEB].live.get_mut(&id) {
+                        live.over = None;
+                    }
+                }
             }
         })
-        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
-            if drag.phase == Phase::Up && !drag.cancelled() {
-                put(app, id, Shape::Point, vec![], &[drag.start_x, drag.start_y], tx);
-            }
-        })
-        .on_wheel(move |app: &mut App, event: WheelEvent, tx: &mut Tx| {
+        .on_wheel(move |app, event, tx| {
             if let Some(live) = app[&WEB].live.get(&id) {
                 let WheelEvent { x, y, dx, dy, .. } = event;
                 live.page.run(&format!("vibest.wheel({x}, {y}, {}, {})", -dx, -dy));
@@ -120,57 +121,15 @@ fn layer(layer: El, id: PageId, live: &Live, p: &Palette) -> El {
             tx.live_only();
             true
         })
-        .children(outline)
-}
-
-/// A number at the corner of each element with a comment that is seen.
-fn marks(app: &App, id: PageId, [width, height]: [f32; 2], p: &Palette) -> Vec<El> {
-    let marks = app[&WEB].notes(id).map_or(&[][..], |notes| &notes.marks);
-    let seen = marks.iter().filter_map(|mark| {
-        let [x, y, w, h] = mark.rect?;
-        let is_seen = x < width && y < height && x + w > 0.0 && y + h > 0.0;
-        is_seen.then(|| number(id, mark, [(x + w).min(width) - NUMBER, y.max(0.0)], p))
-    });
-    seen.collect()
-}
-
-fn number(id: PageId, mark: &Mark, [x, y]: [f32; 2], p: &Palette) -> El {
-    let number = mark.number;
-    let ink = p.primary_foreground;
-    let (says, sign) = match mark.stage {
-        Stage::Open => ("", text(number.to_string()).font(TEXT_XS_MEDIUM).color(ink)),
-        Stage::Sending | Stage::Working { .. } => (", the agent is at it", working_mark_in(ink)),
-        Stage::Answered => (", answered", icon(&icons::CHECK, SIZE_ICON_SM).color(ink)),
-    };
-    row()
-        .key(format!("page-mark-{number}"))
-        .label(format!("Comment {number}{says}"))
-        .role("button")
-        .absolute(x.max(0.0), y)
-        .size(NUMBER, NUMBER)
-        .radius(NUMBER / 2.0)
-        .center()
-        .fill(p.primary)
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .on_press(move |app: &mut App, tx: &mut Tx| write_on(app, id, number, tx))
-        .child(sign)
+        .build(app, k)
 }
 
 /// The card of the comment that is open, beside its element.
-fn field(app: &App, id: PageId, [width, height]: [f32; 2], k: &Kit, p: &Palette) -> Option<El> {
+fn field(app: &App, id: Target, size: [f32; 2], k: &Kit, p: &Palette) -> Option<El> {
     let webs = &app[&WEB];
     let (_, number) = webs.writing.filter(|(at, _)| *at == id)?;
     let mark = webs.notes(id)?.marks.iter().find(|mark| mark.number == number)?;
-    let [x, y, _, h] = mark.rect?;
-    let left = x.min(width - SIZE_POPOVER - EDGE).max(EDGE);
-    let below = y + h + EDGE;
-    let top = if below + CARD_HEIGHT <= height {
-        below
-    } else {
-        y - CARD_HEIGHT - EDGE
-    };
-    let top = top.min(height - CARD_HEIGHT - EDGE).max(EDGE);
+    let [left, top] = marks::card_place(&mark.seen()?, Placement::viewport(size), [SIZE_POPOVER, CARD_HEIGHT])?;
     let about = mark.about.as_ref().map_or("", |about| about.path.as_str());
     let head = text(format!("{number} · {about}"))
         .font(TEXT_XS)
@@ -212,22 +171,20 @@ fn field(app: &App, id: PageId, [width, height]: [f32; 2], k: &Kit, p: &Palette)
         .plain()
         .width(None)
         .on_edit(|app: &mut App| &mut app[&WEB].words)
-        .on_submit(move |app: &mut App, tx: &mut Tx| keep(app, id, tx))
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        .on_submit(|app: &mut App, _: &mut Tx| keep_writing(app))
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let leaves = event.key == Key::Escape;
             if leaves {
                 stop_writing(app);
-                tx.focus_when_shown(id.key(LAYER), false);
             }
             leaves
         })
         .build(k);
-    let remove = pill("Remove", false).on_press(move |app: &mut App, tx: &mut Tx| {
+    let remove = pill("Remove", false).on_press(move |app: &mut App| {
         app[&WEB].writing = None;
         app[&WEB].remove(id, number);
-        tx.focus_when_shown(id.key(LAYER), false);
     });
-    let done = pill("Comment", true).on_press(move |app: &mut App, tx: &mut Tx| keep(app, id, tx));
+    let done = pill("Comment", true).on_press(|app: &mut App| keep_writing(app));
     let foot = row()
         .w_full()
         .justify_end()
@@ -237,26 +194,35 @@ fn field(app: &App, id: PageId, [width, height]: [f32; 2], k: &Kit, p: &Palette)
     Some(card.child(words.key(WORDS).w_full()).child(foot))
 }
 
-fn keep(app: &mut App, id: PageId, tx: &mut Tx) {
-    keep_writing(app);
-    tx.focus_when_shown(id.key(LAYER), false);
-}
-
 /// How many comments wait, whose elements are gone, and the button that sends them.
-fn bar(app: &App, id: PageId, live: &Live, k: &Kit, p: &Palette) -> Option<El> {
+fn bar(app: &App, id: Target, live: &Live, k: &Kit, p: &Palette) -> Option<El> {
     let marks = app[&WEB].notes(id).map_or(&[][..], |notes| &notes.marks);
     let open = marks.iter().filter(|mark| mark.stage == Stage::Open).count();
     let gone: Vec<&Mark> = marks
         .iter()
         .filter(|mark| mark.about.is_some() && mark.rect.is_none())
         .collect();
-    if !live.is_commenting && open == 0 && gone.is_empty() {
+    if live.tool.is_none() && open == 0 && gone.is_empty() {
         return None;
     }
-    let said = match open {
-        0 => "Press a part of the page to comment on it".to_string(),
-        open => plural(open),
-    };
+    let tools = live.tool.map(|tool| {
+        let chosen = TOOLS.iter().position(|(one, _)| *one == tool);
+        SegmentedControl::new(&TOOLS.map(|(_, name)| name), chosen)
+            .key(id.key("page-tools"))
+            .segment_key(0, "page-tool-Point")
+            .segment_key(1, "page-tool-Box")
+            .segment_key(2, "page-tool-Arrow")
+            .segment_key(3, "page-tool-Pen")
+            .label("What to draw")
+            .fit()
+            .on_pick(move |app: &mut App, at, _: &mut Tx| {
+                if let Some(live) = app[&WEB].live.get_mut(&id) {
+                    live.over = None;
+                    live.tool = Some(TOOLS[at].0);
+                }
+            })
+    });
+    let said = if open == 0 { String::new() } else { plural(open) };
     let store = &app[&STORE];
     let to = agent(app, id).map(|agent| agent_name(store.sessions(), store.watched(), agent).0);
     let label = to.as_ref().map_or("Send".into(), |to| format!("Send to {to}"));
@@ -271,6 +237,7 @@ fn bar(app: &App, id: PageId, live: &Live, k: &Kit, p: &Palette) -> Option<El> {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
+        .children(tools.map(|tools| segmented(tools, k)))
         .child(text(said).font(TEXT_XS).color(p.muted_foreground).truncate().grow(1.0))
         .child(send.build(k).key("page-send"));
     Some(

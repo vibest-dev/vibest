@@ -21,7 +21,7 @@ import { besideLayout, isNarrowList, LIBRARY_SIDE, listBounds, WIDE_LIST_ROWS } 
 import { chevron, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import { DocViewer } from "../../shared/doc-viewer.ts"
+import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
 import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { iconButton } from "../../shared/icon-button.ts"
@@ -29,12 +29,12 @@ import { listBackPanel, panelOpen, toggleListPanel, updatePanel } from "../../sh
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, panelDivider, RADIUS } from "../../shared/tokens.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS } from "../../shared/tokens.ts"
 import { LibraryFiles, type Location } from "./library-files.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
-const HEAD_HEIGHT = 36
-const ROW_HEIGHT = 40
+const HEAD_HEIGHT = 28
+const ROW_HEIGHT = 28
 const LEAST_ROWS = 4
 
 const thumbnails = async (where: Location, recent: readonly LibraryEntry[]) => {
@@ -75,13 +75,17 @@ export class Library {
     this.list = new RowList(handle, (entry) => entry.path)
   }
 
+  init(cx: AsyncContext, onFocus: (focused: boolean) => void): void {
+    this.viewer.init(cx, onFocus)
+  }
+
   close(): void {
     this.viewer.close()
     this.list.close()
   }
 
   get focused(): boolean {
-    return this.list.focused || this.viewer.editorFocused
+    return this.list.focused || this.viewer.focused
   }
 
   follow(
@@ -211,6 +215,7 @@ export class Library {
               .rounded(RADIUS)
               .overflow_hidden()
               .text_size(META)
+              .text_color(t.muted)
               .when(preview !== undefined, (el) => el.child(preview ?? ""))
               .when(!preview, (el) => el.justify_center().items_center().child(fileBadge(t, name))),
           ),
@@ -241,7 +246,7 @@ export class Library {
       .rounded(RADIUS)
       .cursor_pointer()
       .tooltip(entry.path)
-      .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.dim))))
+      .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.muted))))
       .when(!entry.dir, (row) => row.child(fileGlyph(t, entry.path)))
       .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
       .child(metadata(t, withSize ? (entry.dir ? "" : fileSize(entry.size)) : null, modifiedDate(entry.modified)))
@@ -272,7 +277,8 @@ export class Library {
       .size_full()
       .min_h(0)
       .overflow_y_scroll()
-      .p(CARD_INSET_X)
+      .px(CARD_INSET_X)
+      .pb(CARD_INSET_X)
       .gap(12)
       .text_size(BODY)
       .text_color(t.foreground)
@@ -306,7 +312,7 @@ export class Library {
             .id("library-recent")
             .w_full()
             .flex_none()
-            .gap(12)
+            .gap(INLINE_GAP)
             .overflow_x_scroll()
             .pb(8)
             .children(recent.map((e) => this.card(t, e, open))),
@@ -321,11 +327,12 @@ export class Library {
               h_flex()
                 .h(HEAD_HEIGHT)
                 .flex_none()
-                .px(10)
+                .px(INLINE_GAP)
                 .items_center()
-                .bg(t.hover)
+                .text_size(META)
+                .font_medium()
+                .text_color(t.muted)
                 .rounded(RADIUS)
-                .map((row) => panelDivider(t, row))
                 .child(this.heading("name", "Name"))
                 .child(
                   metadata(t, withSize ? this.heading("size", "Size") : null, this.heading("modified", "Modified")),
@@ -363,11 +370,12 @@ export class Library {
       readonly onFocus: (focused: boolean) => void
       readonly openFile: (file: PanelFile, keep: boolean) => void
       readonly onPress: (event: MouseButtonEvent, cx: Context) => boolean
+      readonly comments: DocCommentContext
     },
   ): Element {
     if (!member) return noProject(t)
 
-    const { openDoc, listShown, width, onFocus, openFile, onPress } = options
+    const { openDoc, listShown, width, onFocus, openFile, onPress, comments } = options
 
     if (openDoc !== null) {
       if (isNarrowList(width)) {
@@ -383,6 +391,7 @@ export class Library {
           },
           onFocus,
           onPress,
+          comments,
         )
       }
 
@@ -399,6 +408,7 @@ export class Library {
         },
         onFocus,
         onPress,
+        comments,
       )
 
       const withSize = listBounds(width, this.listWidth).size >= WIDE_LIST_ROWS

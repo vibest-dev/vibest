@@ -24,10 +24,10 @@ import {
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   PANEL_INSET,
-  RADIUS_SMALL,
   raisedSurface,
-  ROW_HEIGHT,
   SECTION_GAP,
+  HEADING_HEIGHT,
+  MENU_ITEM_RADIUS,
 } from "../../shared/tokens.ts"
 import type { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
@@ -36,7 +36,7 @@ import { readySection } from "./ready-panel.ts"
 
 const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
   button(`overview-${tab}`, "Show", label)
-    .h(ROW_HEIGHT)
+    .h(HEADING_HEIGHT)
     .items_center()
     .text_size(BODY)
     .text_color(t.muted)
@@ -80,7 +80,7 @@ const detailRow = (
     .flex_none()
     .h(DETAIL_ROW)
     .px(CARD_INSET_X - CARD_PART_GAP)
-    .rounded(RADIUS_SMALL)
+    .rounded(MENU_ITEM_RADIUS)
     .gap(INLINE_GAP)
     .items_center()
     .child(glyph)
@@ -95,7 +95,7 @@ const detailRow = (
 }
 
 const detailIcon = (t: Theme, iconName: string): Element =>
-  svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.dim)
+  svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.muted)
 
 const dimText = (t: Theme, text: string): Element => div().flex_none().text_size(META).text_color(t.muted).child(text)
 
@@ -223,7 +223,8 @@ export const overviewBody = (
     .id("overview")
     .flex_1()
     .min_h(0)
-    .p(PANEL_INSET)
+    .px(PANEL_INSET)
+    .pb(PANEL_INSET)
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
     .track_scroll(ui.overviewScroll)

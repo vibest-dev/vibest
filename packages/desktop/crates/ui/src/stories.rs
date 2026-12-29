@@ -70,6 +70,8 @@ pub const STORIES: &[Story] = &[
     ("apps", |app| show(app, app_icons)),
     ("text", |app| show(app, words)),
     ("markdown", |app| show(app, crate::markdown_story::show_page)),
+    ("markdown-long", |app| show(app, crate::markdown_story::show_long_page)),
+    ("marks-layer", crate::marks::story::setup),
     ("empty", |app| {
         show(app, |_, cx, _| {
             empty_state(
@@ -102,7 +104,7 @@ pub const STORIES: &[Story] = &[
     }),
     ("rename", |app| {
         show(app, list);
-        dialog::rename(app, "Rename tab", "Window frame", |_, _, _| {});
+        dialog::rename(app, "Rename session", "Window frame", |_, _, _| {});
     }),
     ("choose", |app| {
         show(app, list);
@@ -153,8 +155,8 @@ fn group(label: &str, k: &Kit, parts: Vec<El>) -> El {
 fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let sizes = [
-        ("Beside text", ControlSize::Regular),
-        ("Alone", ControlSize::Large),
+        ("Small", ControlSize::Small),
+        ("Standard", ControlSize::Regular),
         ("In a dialog", ControlSize::ExtraLarge),
     ];
     page(vec![
@@ -188,7 +190,7 @@ fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             "Icons, with a tooltip",
             &k,
             vec![
-                icon_button(&icons::PLUS, "New tab", false).build(&k),
+                icon_button(&icons::PLUS, "New session", false).build(&k),
                 icon_button(&icons::PANEL_LEFT, "Hide the sidebar", true).build(&k),
                 icon_button(&icons::X, "Close", false).disabled(true).build(&k),
                 copy_button(app, "copy-branch", "Copy the branch", "desktop/rune".into(), &k),
@@ -298,7 +300,7 @@ fn dropped(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
 fn menu(_: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
     let k = cx.kit();
     let menu = Menu::new("tab-menu")
-        .trigger(pill("Tab", false).expanded(true).build(&k))
+        .trigger(pill("Session", false).expanded(true).build(&k))
         .min_width(220.0)
         .item(MenuItem::new("Rename…"))
         .item(MenuItem::new("Keep on top").checked(true))
@@ -425,11 +427,11 @@ fn app_icons(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         ),
         group("Programs", &k, vec![col().gap(INLINE_GAP).children(programs)]),
         group(
-            "The programs of a tab, and its state",
+            "The programs of a session, and its state",
             &k,
             vec![
                 stack(&["claude"], badge(p.working, false)),
-                stack(&["claude", "vim"], badge(p.blocked, true)),
+                stack(&["claude", "vim"], badge(p.warning, true)),
                 stack(&["vite", "shell", "claude", "psql"], None),
             ],
         ),

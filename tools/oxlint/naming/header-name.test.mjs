@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintFindingsOf } from "../findings.mjs"
 
 describe("header-name", () => {
   it("reports a header name written outside headers.ts, in every form a header is sent or read", () => {
@@ -16,15 +16,22 @@ export const i = { "x-cli": {} }
 export const j = headers.get("x-api-key")
 `
 
-    expect(oxlintFindings(source, "packages/server/src/a.ts")).toEqual([
+    const findings = oxlintFindingsOf({
+      "packages/server/src/a.ts": source,
+      "apps/vibest-herdr-app-layout/src/a.ts": source,
+      "packages/schema/src/headers.ts": source,
+      "packages/server/test/a.test.ts": source,
+    })
+
+    expect(findings["packages/server/src/a.ts"]).toEqual([
       "1 vibest(header-name)",
       "2 vibest(header-name)",
       "3 vibest(header-name)",
       "4 vibest(header-name)",
       "5 vibest(header-name)",
     ])
-    expect(oxlintFindings(source, "apps/vibest-herdr-app-layout/src/a.ts")).toHaveLength(5)
-    expect(oxlintFindings(source, "packages/schema/src/headers.ts")).toEqual([])
-    expect(oxlintFindings(source, "packages/server/test/a.test.ts")).toEqual([])
+    expect(findings["apps/vibest-herdr-app-layout/src/a.ts"]).toHaveLength(5)
+    expect(findings["packages/schema/src/headers.ts"]).toEqual([])
+    expect(findings["packages/server/test/a.test.ts"]).toEqual([])
   })
 })

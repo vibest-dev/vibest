@@ -18,15 +18,14 @@ import { type AsyncContext, type Context, div, type Element, svg } from "gpui-ki
 import { checking, notify, panes } from "herdr"
 
 import { agentInlineBody } from "../../shared/agent-questions.ts"
-import { askInlineBody } from "../../shared/ask-detail.ts"
+import { askInlineBody, dismissOrResolveButton } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
 import { answerFor, askKey, showAttentionIssue } from "../../shared/attention-selection.ts"
 import { chevron, sectionLabel } from "../../shared/card.ts"
-import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubView } from "../../shared/hub-data.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { Inputs } from "../../shared/inputs.ts"
 import { panelMode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -48,7 +47,6 @@ import {
   INLINE_GAP_TIGHT,
   RADIUS,
   raisedSurface,
-  SECTION_GAP,
 } from "../../shared/tokens.ts"
 import {
   answerSession,
@@ -309,8 +307,7 @@ export class OverviewAttention {
 
       const openButton = (buttonId: string, open: (cx: Context) => void) =>
         button(buttonId, "Open session")
-          .text_size(BODY)
-          .font_medium()
+          .text_size(META)
           .text_color(t.muted)
           .hover((el) => el.text_color(t.foreground))
           .cursor_pointer()
@@ -463,17 +460,9 @@ export class OverviewAttention {
               .items_center()
               .gap(INLINE_GAP_TIGHT)
               .when(resolve !== null && (isOpen || this.hovered === key) && !busy && !disconnected, (el) =>
-                el.child(
-                  iconButton(
-                    t,
-                    `attention-resolve-${resolve!.attentionId}`,
-                    "check",
-                    controlName("Resolve", item.summary),
-                    (cx) => this.send(group.key, resolve!, null, cx),
-                  ),
-                ),
+                el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(group.key, resolve!, null, cx))),
               )
-              .child(chevron(isOpen).text_color(t.dim)),
+              .child(chevron(isOpen).text_color(t.muted)),
           ),
       )
       .child(facts)
@@ -486,8 +475,8 @@ export class OverviewAttention {
             .id(`attention-open-body-${id}`)
             .w_full()
             .px(CARD_INSET_X)
-            .py(SECTION_GAP)
-            .gap(SECTION_GAP)
+            .py(12)
+            .gap(12)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .child(body!),
         ),

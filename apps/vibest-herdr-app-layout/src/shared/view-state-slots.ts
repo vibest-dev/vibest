@@ -1,5 +1,5 @@
 import { normalizePanels, type Panels } from "@vibest/state/panel-state"
-import type { MarkChoice } from "@vibest/state/project-mark"
+import type { ProjectMarks } from "@vibest/state/project-mark"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "@vibest/state/project-tabs"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
@@ -14,7 +14,7 @@ export interface Slot<T> {
   readonly serialize: (value: T) => Stored
 }
 
-export type ProjectMarks = Readonly<Record<string, MarkChoice>>
+export type { ProjectMarks }
 
 const text = (stored: Stored): string => String(stored ?? "")
 
@@ -124,4 +124,6 @@ export const SIGNAL = {
   homeEnvironment: "vibest.environment.home-environment",
   startAsked: "vibest.environment.start-asked",
   shownTab: "vibest.environment.shown-tab",
+  addedProject: "vibest.environment.added-project",
+  renameSession: "vibest.rename-session",
 } as const

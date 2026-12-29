@@ -239,7 +239,8 @@ fn attach_inner(
             signature: digest(&(digest(&words), words.len())),
             drawn_images: Vec::new(),
         });
-        let signature = digest(&(tag, signature));
+        let math_version = prose::math_version(md_key, words);
+        let signature = digest(&(tag, signature, math_version));
         if search.signature != signature {
             *search = DocumentSearch {
                 signature,
@@ -725,5 +726,46 @@ mod tests {
             .map(|ranges| ranges.iter().map(|r| &doc[r.clone()]).collect())
             .collect();
         assert_eq!(after_texts, ["deck", "deck"]);
+    }
+
+    #[test]
+    fn search_renews_when_math_fence_finishes_rendering_and_stays_stable_after() {
+        let doc = "```math\n\\mathrm{uniqueformula} = x + 1\n```\n\nBody mentions uniqueformula once.\n";
+        let app = vibest_kernel::App::new(&[crate::register]);
+        let kit = Kit::neutral(false);
+        let md_key = "test-math-search-doc";
+        let layout = Layout {
+            text_width: 600.0,
+            pane_height: 400.0,
+            image_key: "test-math-img".into(),
+            revision: "test-math#1".into(),
+            is_live: false,
+        };
+        let mut search = DocumentSearch::default();
+        let attach = |search: &mut DocumentSearch| {
+            let drawn = prose::markdown(&app, md_key, doc, &kit).windowed(false);
+            attach_with_search(&app, drawn, md_key, doc, Scope::default(), layout.clone(), &kit, search)
+        };
+
+        let words = attach(&mut search);
+        let sig_before = search.signature();
+        assert_eq!(search.find(doc, "uniqueformula").len(), 2);
+        let _ = prose::collect_math(md_key, doc, || words.build(&kit));
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while prose::math_version(md_key, doc) == 0 {
+            let _ = app[&prose::MATH].changed();
+            assert!(std::time::Instant::now() < deadline, "math render timed out");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        let words = attach(&mut search);
+        let sig_after = search.signature();
+        assert_ne!(sig_after, sig_before);
+        assert_eq!(search.find(doc, "uniqueformula").len(), 1);
+        let _ = prose::collect_math(md_key, doc, || words.build(&kit));
+
+        let _ = attach(&mut search);
+        assert_eq!(search.signature(), sig_after);
     }
 }

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use rune::{El, Icon, col, row, text};
+use rune::{El, Icon, ScrollSpec, col, row, text};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use vibest_api::types::{SessionMessagePart as Part, SessionStepKind as Kind};
 use vibest_client::live::now;
@@ -17,11 +17,11 @@ use vibest_state::model::{shown_status, status_label_of};
 use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
-use vibest_ui::parts::{status_word, tone};
+use vibest_ui::parts::{status_mark_tone, status_word};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
-    CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TILE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
-    TEXT_XS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_CARD_ROUNDED, SIZE_TILE, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_SM_MONO, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -230,7 +230,7 @@ impl Drawing<'_> {
         let harness = session.map_or("", |session| session.session.harness.as_str());
         let badge = status.filter(|status| status_label_of(*status).is_some());
         let badge = badge.map(|status| Badge {
-            state: tone(status, p),
+            state: status_mark_tone(status, p),
             ring: p.background,
             waits: false,
         });
@@ -276,7 +276,8 @@ pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
     output_in(name, said, true, k)
 }
 
-pub fn output_inline(name: &str, said: &AnsiLog, k: &Kit) -> El {
+/// What a permission request runs, whole up to the question pane's limit and then scrolling inside its box.
+pub fn output_box(name: &str, said: &AnsiLog, k: &Kit) -> El {
     output_in(name, said, false, k)
 }
 
@@ -289,16 +290,40 @@ fn output_in(name: &str, said: &AnsiLog, bounded: bool, k: &Kit) -> El {
         .pad_x(0.0)
         .pad_y(0.0)
         .label("Output");
-    let said = match bounded {
-        true => said.max_height(OUTPUT_MAX).stick_bottom(true).scroll_bar(),
-        false => said,
+    let inner = match bounded {
+        true => said
+            .max_height(OUTPUT_MAX)
+            .stick_bottom(true)
+            .scroll_bar()
+            .build(k)
+            .key(format!("chat-output-{name}")),
+        false => {
+            let log = said.build(k).key(format!("chat-output-{name}"));
+            k.scroll_bar(
+                col()
+                    .key(format!("chat-output-scroll-{name}"))
+                    .w_full()
+                    .shrink()
+                    .min_h(0.0)
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .child(log),
+            )
+        }
     };
     let frame = framed(col(), &p)
         .w_full()
+        .shrink()
+        .min_h(0.0)
         .fill(p.canvas)
-        .clip_rounded(CARD_ROUNDED)
-        .child(said.build(k).key(format!("chat-output-{name}")));
-    col().w_full().pt(INLINE_GAP_TIGHT).pb(INLINE_GAP).child(frame)
+        .clip_rounded(PANEL_CARD_ROUNDED)
+        .child(inner);
+    col()
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .pt(INLINE_GAP_TIGHT)
+        .pb(INLINE_GAP)
+        .child(frame)
 }
 
 #[cfg(test)]

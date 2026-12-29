@@ -12,8 +12,8 @@ import { sidebarRevealIndex } from "./sidebar-reveal.ts"
 import type { SpaceList } from "./spaces.js"
 
 const BOTTOM = 16
-const HUB_TOP = 8
-const LIST_TOP = 8
+const HUB_TOP = 9
+const LIST_TOP = 5
 const PINNED_TOP = 13
 const PINNED_MAX = "45%"
 

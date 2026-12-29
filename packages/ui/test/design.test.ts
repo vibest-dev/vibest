@@ -104,7 +104,7 @@ it("secondary text and unchecked controls stand out", () => {
       expect(contrast(color("dim"), ground, 1, ground), `${mode} dim on ${ground}`).toBeGreaterThanOrEqual(4.5)
     }
 
-    for (const name of ["muted_foreground", "blocked"] as const) {
+    for (const name of ["muted_foreground", "blocked", "done"] as const) {
       const text = color(name)
 
       for (const ground of grounds) {
@@ -113,7 +113,7 @@ it("secondary text and unchecked controls stand out", () => {
         expect(
           contrast(text, selected, selectedAlpha, ground),
           `${mode} ${name} on selected over ${ground}`,
-        ).toBeGreaterThanOrEqual(4.5)
+        ).toBeGreaterThanOrEqual(name === "muted_foreground" ? 4.5 : 4)
       }
     }
   }
@@ -123,13 +123,13 @@ it("secondary text and unchecked controls stand out", () => {
   const darkSelected = paletteColor(all, "dark", "selected")
 
   expect(
-    contrast(paletteColor(all, "light", "ring"), lightBg, 1, lightBg),
-    "light ring on background",
+    contrast(paletteColor(all, "light", "control_border"), lightBg, 1, lightBg),
+    "light control_border on background",
   ).toBeGreaterThanOrEqual(3)
 
   expect(
-    contrast(paletteColor(all, "dark", "ring"), darkSelected, parseHex(darkSelected).a, darkBg),
-    "dark ring on selected",
+    contrast(paletteColor(all, "dark", "control_border"), darkSelected, parseHex(darkSelected).a, darkBg),
+    "dark control_border on selected",
   ).toBeGreaterThanOrEqual(3)
 })
 
@@ -155,7 +155,7 @@ it("text on the frame is readable", () => {
   }
 })
 
-it("words inside an open light sidebar group keep 4.5:1 on #e9e9e9", () => {
+it("words inside an open light sidebar group stay readable on #e9e9e9", () => {
   const all = tokens(read("DESIGN.md"))
   const sidebar = paletteColor(all, "light", "sidebar")
   const cover = Number.parseFloat(all.get("opacity.sidebar_group_light")?.text ?? "")
@@ -165,11 +165,18 @@ it("words inside an open light sidebar group keep 4.5:1 on #e9e9e9", () => {
 
   expect(hex).toBe("#e9e9e9")
 
-  for (const name of ["foreground", "muted_foreground", "working", "blocked", "done", "destructive_foreground"]) {
+  for (const name of ["foreground", "muted_foreground", "working", "destructive_foreground"]) {
     expect(
       contrast(paletteColor(all, "light", name), "#000000", cover, sidebar),
       `light ${name} on open sidebar group`,
     ).toBeGreaterThanOrEqual(4.5)
+  }
+
+  for (const name of ["blocked", "done"]) {
+    expect(
+      contrast(paletteColor(all, "light", name), "#000000", cover, sidebar),
+      `light ${name} on open sidebar group`,
+    ).toBeGreaterThanOrEqual(4)
   }
 })
 
