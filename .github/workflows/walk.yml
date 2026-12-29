@@ -49,16 +49,52 @@ jobs:
         run: cargo clippy --locked --all-targets --keep-going -- -D warnings
       - continue-on-error: true
         run: cargo test --locked --no-fail-fast
+  # Vibest Prototype.app for Apple silicon, made as desktop-app.yml makes Vibest.app.
+  app:
+    needs: check
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+        working-directory: packages/desktop
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: cache
+        with:
+          path: &app-cached |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: desktop-app-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh') }}
+          restore-keys: desktop-app-${{ runner.os }}-
+      - run: bash walk-build.sh app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest Prototype
+          path: walk-out/*.zip
+          if-no-files-found: error
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --locked --workspace --release --target aarch64-apple-darwin
+        working-directory: packages/desktop
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: *app-cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
   walk:
     needs: check
-    strategy:
-      fail-fast: false
-      # One waits for a Mac at a time: a job is given up after 15 minutes in the queue.
-      max-parallel: 1
-      matrix:
-        job: [walk, app]
-    runs-on: macos-15
-    timeout-minutes: 90
+    runs-on: macos-26-intel
+    timeout-minutes: 120
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
@@ -81,20 +117,19 @@ jobs:
             ~/.cargo/git/db
             ~/rune-cli
             packages/desktop/target
-          key: page-comments-${{ matrix.job }}-${{ github.run_id }}
-          restore-keys: page-comments-${{ matrix.job }}-
-      - run: bash walk-build.sh ${{ matrix.job }}
-      - if: always()
+          key: page-comments-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh') }}
+      - run: bash walk-build.sh walk
+      - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
         continue-on-error: true
         with:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: matrix.job == 'walk'
-        run: bash walk.sh
+      - run: bash walk.sh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ matrix.job == 'app' && 'Vibest Prototype' || 'walk' }}
+          name: walk
           path: walk-out/
           if-no-files-found: ignore
