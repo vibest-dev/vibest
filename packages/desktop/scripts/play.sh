@@ -199,13 +199,7 @@ export PLAY_FIXTURE="$fixture"
 export PLAY_TMPDIR="$tmpdir"
 
 if [ "$count" -gt 0 ]; then
-  if [ "$jobs" -eq 1 ]; then
-    while IFS= read -r spec; do
-      run_task "$spec"
-    done < "$tasks"
-  else
-    tr '\n' '\0' < "$tasks" | xargs -0 -P "$jobs" -n 1 bash "$script_path" --run-task
-  fi
+  tr '\n' '\0' < "$tasks" | xargs -0 -P "$jobs" -n 1 bash "$script_path" --run-task
 fi
 
 bad=()

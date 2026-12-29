@@ -154,22 +154,28 @@ jobs:
       run:
         working-directory: packages/desktop
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - &desktop-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           submodules: true
-      - run: |
+      - &desktop-apt
+        run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
-      - run: rustup toolchain install
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      - &desktop-rustup
+        run: rustup toolchain install
+      - &desktop-zig
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
-      - run: |
+      - &desktop-zig-env
+        run: |
           echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
           echo "ZIG_LOCAL_CACHE_DIR=$PWD/target/zig/local" >> "$GITHUB_ENV"
-      - id: cache
+      - &desktop-cache
+        id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: &cached |
@@ -218,26 +224,12 @@ jobs:
       run:
         working-directory: packages/desktop
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          submodules: true
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
-      - run: rustup toolchain install
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ env.ZIG_VERSION }}
-          use-cache: false
-      - run: |
-          echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
-          echo "ZIG_LOCAL_CACHE_DIR=$PWD/target/zig/local" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: *cached
-          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/ghostty/build.zig.zon') }}
-          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - *desktop-checkout
+      - *desktop-apt
+      - *desktop-rustup
+      - *desktop-zig
+      - *desktop-zig-env
+      - *desktop-cache
       - run: cargo build --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -245,10 +237,11 @@ jobs:
           path: packages/desktop/target/debug/vibest-desktop
           compression-level: 1
           if-no-files-found: error
+          overwrite: true
           retention-days: 1
 
   # Plays every desktop script and story without a window, with Mesa's Vulkan driver for the processor, split across two
-  # runners that share desktop-build's binary. check merges the shard uploads into the single artifact "pictures".
+  # runners that share desktop-build's binary. check combines the shard uploads into the single artifact "pictures".
   desktop-play:
     name: desktop · play ${{ matrix.shard }}
     needs: [changes, desktop-build]
@@ -282,7 +275,8 @@ jobs:
           name: pictures-${{ strategy.job-index }}
           path: packages/desktop/captures
           compression-level: 1
-          if-no-files-found: ignore
+          if-no-files-found: error
+          overwrite: true
           retention-days: 1
 
   # The one status the "CI required on main" ruleset requires: every part passed, and the desktop jobs passed or
@@ -301,19 +295,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Combine the shard uploads into one "pictures" artifact without deleting the 1-day shards, and overwrite on reruns
+      # (upload-artifact/merge has no overwrite input).
       - if: ${{ !cancelled() && (needs.desktop-play.result == 'success' || needs.desktop-play.result == 'failure') }}
         continue-on-error: ${{ needs.desktop-play.result != 'success' }}
-        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: "pictures-*"
+          merge-multiple: true
+          path: ${{ runner.temp }}/pictures
+      - if: ${{ !cancelled() && (needs.desktop-play.result == 'success' || needs.desktop-play.result == 'failure') }}
+        continue-on-error: ${{ needs.desktop-play.result != 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pictures
-          pattern: "pictures-*"
-          delete-merged: true
+          path: ${{ runner.temp }}/pictures
           compression-level: 1
+          if-no-files-found: error
+          overwrite: true
           retention-days: 7
-      - run: test "${{ needs.check-part.result }}" = success && test "${{ needs.changes.result }}" = success
-      - run: test "${{ needs.desktop.result }}" = "${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}"
-      - run: test "${{ needs.desktop-build.result }}" = "${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}"
-      - run: test "${{ needs.desktop-play.result }}" = "${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}"
+      - run: |
+          test "${{ needs.check-part.result }}" = success
+          test "${{ needs.changes.result }}" = success
+          expected=${{ needs.changes.outputs.desktop == 'false' && 'skipped' || 'success' }}
+          test "${{ needs.desktop.result }}" = "$expected"
+          test "${{ needs.desktop-build.result }}" = "$expected"
+          test "${{ needs.desktop-play.result }}" = "$expected"
 
   e2e-build:
     if: github.event_name == 'workflow_dispatch'
