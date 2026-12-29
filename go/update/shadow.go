@@ -52,7 +52,34 @@ func FindVibestsOnPath(pathEnv string) []PathVibest {
 		packages, _, _ := strings.Cut(real, "/@vibest/")
 		found = append(found, PathVibest{Link: link, Real: real, LinkDir: linkDir, LinkNeedsRoot: needsRoot(linkDir), PackagesNeedsRoot: needsRoot(packages)})
 	}
-	return found
+	return dropVersionFoldersOfSameInstall(found)
+}
+
+func dropVersionFoldersOfSameInstall(found []PathVibest) []PathVibest {
+	kept := make([]PathVibest, 0, len(found))
+	for i, entry := range found {
+		if share, ok := extractCurlShareDir(joinPath(entry.LinkDir, "vibest")); ok && hasSameInstall(found, i, share) {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	return kept
+}
+
+func hasSameInstall(found []PathVibest, skip int, share string) bool {
+	for i, other := range found {
+		if i == skip {
+			continue
+		}
+		otherShare, ok := extractCurlShareDir(other.Real)
+		if !ok || otherShare != share {
+			continue
+		}
+		if _, isVersionDir := extractCurlShareDir(joinPath(other.LinkDir, "vibest")); !isVersionDir || i > skip {
+			return true
+		}
+	}
+	return false
 }
 
 func needsRoot(dir string) bool {

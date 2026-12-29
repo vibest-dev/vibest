@@ -14,7 +14,7 @@ use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use crate::field::{DRAFTS, Draft, choose, name};
+use crate::field::{DRAFTS, Draft, choose, editor, mark_dirty, name};
 use crate::line::to_terminal;
 
 const LIST: &str = "chat-commands";
@@ -166,7 +166,7 @@ pub fn refuse(app: &mut App, pane: &RowId, command: &str, tx: &mut Tx) {
 
 /// Writes a command or the path of a file into the field, where words can follow it.
 fn fill(app: &mut App, pane: &Field, id: &str, tx: &mut Tx) {
-    let draft = app[&DRAFTS].of(pane);
+    let draft = editor(app, pane);
     match draft.mention().map(|(at, _)| at) {
         Some(at) => {
             draft.edit.set_selection(at, draft.edit.focus);
@@ -175,5 +175,6 @@ fn fill(app: &mut App, pane: &Field, id: &str, tx: &mut Tx) {
         }
         None => draft.write(format!("/{id} ")),
     }
+    mark_dirty(app, pane);
     choose(pane, tx);
 }

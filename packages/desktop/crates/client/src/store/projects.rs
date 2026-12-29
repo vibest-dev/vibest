@@ -1,6 +1,7 @@
 //! The current item, its tree and the project of the focused leaf. Other items keep their trees untouched.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
+use vibest_state::groups::folder_key;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::project_tabs::Change;
 use vibest_state::split_layout::{Side, SplitLayout};
@@ -14,6 +15,45 @@ pub(super) enum Leave {
 }
 
 impl Store {
+    /// What was kept for a project goes on under its new key, once its repository has a remote.
+    pub(super) fn follow_remotes(&mut self) {
+        fn carry<T>(kept: &mut BTreeMap<ProjectKey, T>, from: &ProjectKey, to: &ProjectKey) -> bool {
+            match kept.remove(from) {
+                Some(value) => {
+                    kept.entry(to.clone()).or_insert(value);
+                    true
+                }
+                None => false,
+            }
+        }
+        for group in &self.groups {
+            for member in &group.members {
+                let (from, to) = (folder_key(&member.project), &group.key);
+                if from == *to {
+                    continue;
+                }
+                let mut carried = carry(&mut self.inventory.by_project, &from, to);
+                self.numbers.follow(&from, to);
+                self.sidebar.follow(&from, to);
+                carried |= carry(&mut self.colors, &from, to);
+                carried |= carry(&mut self.panels, &from, to);
+                carried |= carry(&mut self.last_agent, &from, to);
+                if self.last_work.as_ref() == Some(&Page::Project(from.clone())) {
+                    self.last_work = Some(Page::Project(to.clone()));
+                    carried = true;
+                }
+                if self.page == Page::Project(from.clone()) {
+                    self.page = Page::Project(to.clone());
+                    carried = true;
+                }
+                if self.starts.iter().any(|start| start.request.key == from) {
+                    carried = true;
+                }
+                self.drafts.follow(&from, to, carried);
+            }
+        }
+    }
+
     pub(super) fn sort_groups(&mut self) {
         self.groups.sort_by_cached_key(|group| {
             self.sidebar
@@ -275,7 +315,9 @@ impl Store {
             .iter()
             .map(|entry| (project.clone(), entry.key()))
             .collect();
+        let row_ids: Vec<RowId> = rows.iter().map(|(_, row)| row.clone()).collect();
         self.leave(rows, Leave::Remove);
+        self.drop_project_drafts(project, &row_ids);
         let retired = Page::Project(project.clone());
         if self.last_work.as_ref() == Some(&retired) {
             self.last_work = Some(Page::Home);
