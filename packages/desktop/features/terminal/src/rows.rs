@@ -123,7 +123,7 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
             if letters > 1 {
                 let room = letters as f32 * cell_w;
                 style.tracking = (room - rune::text::advance(&text, style)) / letters as f32;
-            } else if !cell.wide || cell.italic {
+            } else if !cell.wide || cell.italic || !text.starts_with(is_asian) {
                 style = borrowed(
                     &text,
                     style,
@@ -253,13 +253,18 @@ fn keeps_to_its_column(c: char) -> bool {
     c.is_ascii_graphic() || ('\u{00A0}'..='\u{024F}').contains(&c)
 }
 
+/// Chinese, Japanese and Korean, and nothing that is drawn in colour.
+fn is_asian(c: char) -> bool {
+    ('\u{2E80}'..='\u{FFEF}').contains(&c)
+}
+
 fn is_icon(c: char) -> bool {
     matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{10FFFD}')
 }
 
 /// A character that another font draws, because the terminal's own lacks it. It stands upright in slanted text, and in
-/// two cells keeps its size. In one, an icon is as large as its cell lets it be, and larger when the next cell is free;
-/// anything else is smaller when it is wider than its cell.
+/// two cells keeps its size, unless it is an emoji. In one, an icon is as large as its cell lets it be, and larger when
+/// the next cell is free; anything else is smaller when it is wider than its cell.
 // ponytail: an icon starts at the left of its cell, since the grid gives no way to move it into the middle.
 fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, wide: bool, next_is_free: bool) -> TextStyle {
     let (cell_w, cell_h) = metrics.cell;
@@ -273,7 +278,9 @@ fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, wide: bool, nex
     };
     style.italic = false;
     if wide {
-        return style;
+        let colour = FontRef::from_index(run.font_data(), run.font_index())
+            .is_ok_and(|font| font.sbix().is_ok_and(|pictures| pictures.is_some()));
+        return if colour { emoji(style, metrics) } else { style };
     }
     if text.starts_with(is_icon) {
         let Some([x0, y0, x1, y1]) = outline(run) else {
@@ -293,6 +300,13 @@ fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, wide: bool, nex
     }
     style.size *= cell_w / width;
     metrics.stand_on(style, metrics.baseline)
+}
+
+/// macOS draws its emoji larger than their font up to 24 points, by a quarter up to 16, around the same middle.
+fn emoji(mut style: TextStyle, metrics: &Metrics) -> TextStyle {
+    let size = style.size;
+    style.size = (1.25 * size).min(12.0 + size / 2.0).max(size);
+    metrics.stand_on(style, metrics.baseline + 0.375 * (style.size - size))
 }
 
 /// The edges of the first letter's outline, from the point it stands on, for a size of 1.
@@ -329,9 +343,17 @@ mod tests {
             wide: true,
             ..Cell::default()
         };
-        let cells = [wide("中"), Cell::default(), wide("🙂"), Cell::default()];
-        let row = grid_row(&cells, &metrics, false);
-        let sizes: Vec<f32> = row.cells.iter().map(|cell| cell.style().size).collect();
-        assert_eq!(sizes, [metrics.style.size; 2]);
+        let row = grid_row(&[wide("中"), Cell::default()], &metrics, false);
+        assert_eq!(row.cells[0].style().size, metrics.style.size);
+    }
+
+    #[test]
+    fn an_emoji_is_as_large_as_macos_draws_it() {
+        let metrics = Metrics::new(&Font::default(), 2.0);
+        let drawn = |size| emoji(TextStyle { size, ..metrics.style }, &metrics).size;
+        assert_eq!(
+            [14.0, 16.0, 20.0, 24.0, 32.0].map(drawn),
+            [17.5, 20.0, 22.0, 24.0, 32.0]
+        );
     }
 }
