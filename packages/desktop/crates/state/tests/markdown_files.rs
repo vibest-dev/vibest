@@ -1,6 +1,6 @@
 use vibest_state::markdown_files::{
-    Scope, find_text_paths, fit_image, has_url_scheme, heading_anchors, heading_slug, index, is_external_url,
-    reads_as_path, resolve_code_path, resolve_file_candidates, resolve_in, same_document_heading, scan_images,
+    Scope, find_text_paths, fit_image, has_url_scheme, heading_slug, index, is_external_url, reads_as_path,
+    resolve_code_path, resolve_file_candidates, resolve_in, same_document_heading,
 };
 
 #[test]
@@ -17,7 +17,7 @@ fn images_are_found_in_prose_quotes_lists_and_tables_never_in_code() {
         "```markdown\n![In fence](docs/fence.png)\n```\n\n",
         "    ![Indented code](docs/indent.png)\n",
     );
-    let found = scan_images(words);
+    let found = index(words).images;
     let summary: Vec<(&str, &str, bool)> = found
         .iter()
         .map(|img| (img.alt.as_str(), img.src.as_str(), img.in_table))
@@ -44,7 +44,7 @@ fn images_inside_links_and_reference_images_are_classified() {
         "![Ref pic][pic]\n\n",
         "[pic]: docs/ref.png\n",
     );
-    let found = scan_images(words);
+    let found = index(words).images;
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].src, "badge.svg");
     assert!(found[0].in_link);
@@ -147,7 +147,7 @@ fn headings_use_parsed_text_keep_underscores_and_disambiguate_duplicates() {
         "## Repeat\n\n",
         "Setext Title\n---\n",
     );
-    let anchors = heading_anchors(md);
+    let anchors = index(md).headings;
     let slugs: Vec<&str> = anchors.iter().map(|(_, s)| s.as_str()).collect();
     assert_eq!(
         slugs,

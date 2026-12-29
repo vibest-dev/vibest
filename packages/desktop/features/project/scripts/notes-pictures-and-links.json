@@ -35,14 +35,14 @@
       "words": [
         "exists",
         "/home/project",
-        "/work/cards",
         "/work",
+        "/work/cards",
         "--",
         "/home/project/src/main.rs",
-        "/work/cards/src/main.rs",
-        "/work/src/main.rs"
+        "/work/src/main.rs",
+        "/work/cards/src/main.rs"
       ],
-      "stdout": "0\n0\n1\n"
+      "stdout": "0\n1\n0\n"
     }
   ],
   "events": [

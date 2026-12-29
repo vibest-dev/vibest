@@ -18,20 +18,30 @@ fn machine_for(store: &Store, place: &EnvironmentPlace) -> Machine {
     Machine::from_hc(place.machine.clone())
 }
 
-fn project_scope(
+fn member_for<'a>(
+    store: &Store,
+    group: &'a ProjectGroup,
+    environment_id: &str,
+    project_id: Option<&str>,
+    machine: &Machine,
+) -> Option<&'a ProjectMember> {
+    group.members.iter().find(|m| {
+        m.place.environment_id == environment_id
+            && project_id.is_none_or(|id| m.project.id() == id)
+            && machine_for(store, &m.place) == *machine
+    })
+}
+
+fn member_scope(
     machine: Machine,
     base: Option<String>,
     owner_dir: Option<&str>,
     owner: Option<(&ProjectGroup, &ProjectMember)>,
-    prefer_project_base: bool,
-    prefer_pull: bool,
 ) -> Scope {
     let project_key = owner.map(|(group, _)| group.key.clone());
     if machine == Machine::Unavailable {
         return Scope {
             project_key,
-            prefer_project_base,
-            prefer_pull,
             ..Scope::default()
         };
     }
@@ -51,56 +61,29 @@ fn project_scope(
         machine,
         base,
         roots,
-        project: None,
         project_key,
-        open_file: None,
         vibest_project,
-        prefer_project_base,
-        prefer_pull,
+        ..Scope::default()
     }
-}
-
-fn member_for<'a>(
-    store: &Store,
-    group: &'a ProjectGroup,
-    environment_id: &str,
-    project_id: Option<&str>,
-    machine: &Machine,
-) -> Option<&'a ProjectMember> {
-    group.members.iter().find(|m| {
-        m.place.environment_id == environment_id
-            && project_id.is_none_or(|id| m.project.id() == id)
-            && machine_for(store, &m.place) == *machine
-    })
 }
 
 /// Scope for a session's conversation, plan, or tool step.
 pub fn scope_session(store: &Store, pane: &RowId) -> Scope {
-    let group = store
-        .groups()
-        .iter()
-        .find(|group| group.listed().any(|each| each.key() == *pane));
+    let session = store.session_at(pane);
+    let group = session.and_then(|s| project_of(store.groups(), pane.environment_id(), s.session.project_id.as_str()));
     let place = environment_place(&store.snapshot().state, pane.environment_id());
     let machine = machine_for(store, &place);
-    let session = store.session_at(pane);
     let folder = session.map(|s| s.session.directory.clone());
-    let member = group.and_then(|group| {
+    let member = group.and_then(|g| {
         member_for(
             store,
-            group,
+            g,
             pane.environment_id(),
             session.map(|s| s.session.project_id.as_str()),
             &machine,
         )
     });
-    let mut scope = project_scope(
-        machine,
-        folder.clone(),
-        folder.as_deref(),
-        group.zip(member),
-        false,
-        false,
-    );
+    let mut scope = member_scope(machine, folder.clone(), folder.as_deref(), group.zip(member));
     scope.project_key = group.map(|g| g.key.clone());
     scope
 }
@@ -168,44 +151,32 @@ pub fn scope_document(store: &Store, file: &PanelFile) -> Scope {
         project_key,
         open_file: Some(file.path.clone()),
         vibest_project,
-        prefer_project_base: false,
-        prefer_pull: false,
+        ..Scope::default()
     }
 }
 
 /// Scope for the project's `notes.md` page.
 pub fn scope_notes(store: &Store) -> Scope {
-    let Some((group, data)) = store.group().zip(store.project()) else {
-        return Scope {
-            project_key: store.group().map(|g| g.key.clone()),
-            ..Scope::default()
-        };
-    };
-    let machine = machine_for(store, &data.member.place);
-    let mut scope = project_scope(machine, None, None, Some((group, &data.member)), true, false);
-    if scope.machine != Machine::Unavailable {
-        push_root(&mut scope.roots, &data.directory);
-    }
+    let mut scope = scope_project(store);
+    scope.base = None;
+    scope.prefer_project_base = true;
     scope
 }
 
 /// Scope for project-panel Markdown (pull requests).
-pub fn scope_project(store: &Store, prefer_pull: bool) -> Scope {
+pub fn scope_project(store: &Store) -> Scope {
     let Some((group, data)) = store.group().zip(store.project()) else {
         return Scope {
             project_key: store.group().map(|g| g.key.clone()),
-            prefer_pull,
             ..Scope::default()
         };
     };
     let machine = machine_for(store, &data.member.place);
-    project_scope(
+    member_scope(
         machine,
         Some(data.directory.clone()),
         Some(&data.directory),
         Some((group, &data.member)),
-        false,
-        prefer_pull,
     )
 }
 
@@ -215,12 +186,6 @@ pub fn scope_workflow(store: &Store, at: &WorkflowRef) -> Scope {
     let creator = store.session_at(&creator_key);
     let group = creator
         .and_then(|s| project_of(store.groups(), &at.environment_id, s.session.project_id.as_str()))
-        .or_else(|| {
-            store
-                .groups()
-                .iter()
-                .find(|g| g.listed().any(|s| s.key() == creator_key))
-        })
         .or_else(|| {
             store
                 .group()
@@ -241,17 +206,17 @@ pub fn scope_workflow(store: &Store, at: &WorkflowRef) -> Scope {
     let base = session_dir
         .clone()
         .or_else(|| member.map(|m| m.project.project.directory.clone()));
-    let mut scope = project_scope(machine, base, session_dir.as_deref(), group.zip(member), false, true);
+    let mut scope = member_scope(machine, base, session_dir.as_deref(), group.zip(member));
     scope.project_key = group.map(|g| g.key.clone());
+    scope.prefer_pull = true;
     scope
 }
 
 /// Scope for Hub Markdown (Attention items, waiting agent details, and Automation prompts).
 pub fn scope_hub(store: &Store, environment_id: &str, project_id: &str, session: Option<&Session>) -> Scope {
     let group = project_of(store.groups(), environment_id, project_id);
-    let member = group.and_then(|group| {
-        group
-            .members
+    let member = group.and_then(|g| {
+        g.members
             .iter()
             .find(|m| m.place.environment_id == environment_id && m.project.id() == project_id)
     });
@@ -268,14 +233,7 @@ pub fn scope_hub(store: &Store, environment_id: &str, project_id: &str, session:
     let base = session_dir
         .clone()
         .or_else(|| Some(member.project.project.directory.clone()));
-    project_scope(
-        machine,
-        base,
-        session_dir.as_deref(),
-        Some((group, member)),
-        false,
-        false,
-    )
+    member_scope(machine, base, session_dir.as_deref(), Some((group, member)))
 }
 
 fn document_owner<'a>(

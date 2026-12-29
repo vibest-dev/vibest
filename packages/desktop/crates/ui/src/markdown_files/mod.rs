@@ -8,13 +8,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::memo::digest;
-use rune::{Cursor, Image, InlineAlign, InlineBox, PointerPress, SurfaceFit, Tx, el};
+use rune::{Cursor, El, Image, InlineAlign, InlineBox, PointerPress, SurfaceFit, Tx, el};
 use rune_kit::markdown::{InlineBoxItem, InlineDecorations, InputEdit, InputTransform, TextLink};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
     DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_slug, index, is_external_url,
-    is_line_anchor, resolve_in, same_document_heading, scan_images,
+    is_line_anchor, resolve_in, same_document_heading,
 };
 use vibest_state::panel_tabs::file_name;
 
@@ -27,8 +27,9 @@ pub(crate) use link_menu::{LINK_MENU, draw as draw_link_menu};
 
 const DECODED_CAP: usize = 64;
 const INDEX_CAP: usize = 64;
-const SENTINEL_START: &str = "\u{E000}\u{2063}";
-const SENTINEL_END: char = '\u{E001}';
+const TABLE_MARKER: &str = "\u{E000}\u{2063}";
+const TABLE_SLOT_BASE: u32 = 0xE001;
+const TABLE_SLOT_LIMIT: usize = 0x18FE;
 
 /// Client-backed hooks plugged in once when the desktop window starts.
 #[derive(Clone, Copy)]
@@ -88,18 +89,12 @@ pub struct Layout {
 }
 
 #[derive(Clone)]
-struct TransformPolicy {
-    base: Option<String>,
-    roots: Vec<String>,
-    folder_ready: bool,
-    table_ids: HashMap<String, u64>,
-}
-
-#[derive(Clone)]
-struct TablePicture {
+struct TableSlot {
+    id: u64,
     src: String,
     name: String,
     path: String,
+    nth: usize,
     image: Image,
 }
 
@@ -123,7 +118,7 @@ pub fn attach(
             drawn = drawn.block_keys(indexed.headings.iter().map(|(at, slug)| (*at, heading_key(tag, slug))));
         }
         let hooks = app[&HOOKS];
-        drawn = attach_images(app, drawn, &indexed.images, &scope, &layout, hooks);
+        drawn = attach_images(app, drawn, words, &indexed.images, &scope, &layout, hooks);
         if let Some(hooks) = hooks {
             drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, hooks, k);
         }
@@ -233,6 +228,7 @@ fn attach_file_paths(
 fn attach_images(
     app: &App,
     mut drawn: Markdown,
+    words: &str,
     refs: &[ImageRef],
     scope: &Scope,
     layout: &Layout,
@@ -245,29 +241,26 @@ fn attach_images(
     let effective = is_reachable
         .then(|| hooks.and_then(|hooks| (hooks.effective_scope)(app, scope)))
         .flatten();
-    let mut needs_link_rewrite = false;
+    let mut edits = Vec::new();
     let mut block_images: HashMap<String, (Image, String)> = HashMap::new();
-    let mut table_ids: HashMap<String, u64> = HashMap::new();
-    let mut table_pictures: HashMap<u64, TablePicture> = HashMap::new();
+    let mut table_slots: Vec<TableSlot> = Vec::new();
+    let mut table_counts: HashMap<&str, usize> = HashMap::new();
 
     for img in refs {
-        if is_external_url(&img.src) {
-            if !img.in_link {
-                needs_link_rewrite = true;
+        let is_web_or_outside = is_external_url(&img.src)
+            || effective
+                .as_ref()
+                .is_some_and(|eff| resolve_in(eff.base.as_deref(), &eff.root_refs(), &img.src).is_empty());
+        if is_web_or_outside {
+            if !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
+                edits.push(InputEdit::new(
+                    img.range.start..img.range.start + 2,
+                    link_open(&img.alt, &img.src),
+                ));
             }
             continue;
         }
-        let Some(effective) = &effective else {
-            continue;
-        };
-        let roots = effective.root_refs();
-        if resolve_in(effective.base.as_deref(), &roots, &img.src).is_empty() {
-            if !img.in_link {
-                needs_link_rewrite = true;
-            }
-            continue;
-        }
-        let Some(hooks) = hooks else {
+        let (Some(_), Some(hooks)) = (&effective, hooks) else {
             continue;
         };
         if let ImageFile::Ready { id, path, bytes } = (hooks.image)(app, scope, &layout.revision, &img.src)
@@ -276,36 +269,42 @@ fn attach_images(
             && image.error().is_none()
         {
             if img.in_table && !img.in_link {
-                let name = picture_name(&img.alt, &img.src);
-                table_ids.entry(img.src.clone()).or_insert(id);
-                table_pictures.entry(id).or_insert(TablePicture {
-                    src: img.src.clone(),
-                    name,
-                    path,
-                    image,
-                });
+                if let Some(token) = table_token(table_slots.len()) {
+                    let count = table_counts.entry(img.src.as_str()).or_insert(0);
+                    let nth = *count;
+                    *count += 1;
+                    edits.push(InputEdit::new(img.range.clone(), token));
+                    table_slots.push(TableSlot {
+                        id,
+                        src: img.src.clone(),
+                        name: picture_name(&img.alt, &img.src),
+                        path,
+                        nth,
+                        image,
+                    });
+                }
             } else if !img.in_table {
                 block_images.entry(img.src.clone()).or_insert((image, path));
             }
         }
     }
 
-    if needs_link_rewrite || !table_ids.is_empty() {
-        let mut table_key: Vec<(String, u64)> = table_ids.iter().map(|(k, v)| (k.clone(), *v)).collect();
-        table_key.sort();
-        let policy = TransformPolicy {
-            base: effective.as_ref().and_then(|s| s.base.clone()),
-            roots: effective.as_ref().map_or_else(Vec::new, |s| s.roots.clone()),
-            folder_ready: effective.is_some(),
-            table_ids,
-        };
-        let key = (
-            policy.base.clone(),
-            policy.roots.clone(),
-            policy.folder_ready,
-            table_key,
+    if !edits.is_empty() {
+        let words_len = words.len();
+        let key = edits.clone();
+        drawn = drawn.input_transform(
+            InputTransform::new(move |slice| {
+                let Some(base) = words_len.checked_sub(slice.len()) else {
+                    return Vec::new();
+                };
+                edits
+                    .iter()
+                    .filter(|e| e.range.start >= base && e.range.end <= words_len)
+                    .map(|e| InputEdit::new((e.range.start - base)..(e.range.end - base), e.replacement.clone()))
+                    .collect()
+            })
+            .key(key),
         );
-        drawn = drawn.input_transform(InputTransform::new(move |slice| rewrite_images(slice, &policy)).key(key));
     }
 
     if !block_images.is_empty() {
@@ -319,32 +318,22 @@ fn attach_images(
             let intrinsic = frame.image.intrinsic_size().unwrap_or_default();
             let [fit_w, _] = fit_image(intrinsic, max_w, max_h);
             let name = picture_name(frame.alt, frame.src);
-            let key = format!("{image_key}:{}", frame.src);
-            let mut el = el
-                .key(key)
-                .role("button")
-                .label(format!("Open {name}"))
-                .focusable(true)
-                .cursor(Cursor::Pointer);
+            let mut el = picture_button(
+                el,
+                format!("{image_key}:{}", frame.src),
+                &name,
+                block_images.get(frame.src).map(|(_, path)| path.clone()),
+                scope_for_press.clone(),
+            );
             if fit_w > 0.0 {
                 el = el.max_w(fit_w);
-            }
-            if let Some((_, path)) = block_images.get(frame.src) {
-                let path = path.clone();
-                let scope = scope_for_press.clone();
-                el = el.on_press(move |app: &mut App| {
-                    if let Some(hooks) = app[&HOOKS] {
-                        (hooks.open_picture)(app, &scope, &path);
-                    }
-                });
             }
             el
         });
     }
 
-    if !table_pictures.is_empty() {
-        let mut ids: Vec<u64> = table_pictures.keys().copied().collect();
-        ids.sort_unstable();
+    if !table_slots.is_empty() {
+        let ids: Vec<u64> = table_slots.iter().map(|slot| slot.id).collect();
         let max_w = (layout.text_width * 0.6).min((layout.text_width - 24.0).max(48.0));
         let max_h = layout.pane_height * 0.5;
         let image_key = format!("{}:table", layout.image_key);
@@ -355,42 +344,33 @@ fn attach_images(
             for run in ctx.plain_runs() {
                 let slice = &content[run.clone()];
                 let mut pos = 0usize;
-                while let Some(rel) = slice[pos..].find(SENTINEL_START) {
+                while let Some(rel) = slice[pos..].find(TABLE_MARKER) {
                     let start = pos + rel;
-                    let after = start + SENTINEL_START.len();
-                    let Some(end_rel) = slice[after..].find(SENTINEL_END) else {
+                    let after = start + TABLE_MARKER.len();
+                    let Some(ch) = slice[after..].chars().next() else {
                         break;
                     };
-                    let end = after + end_rel + SENTINEL_END.len_utf8();
-                    let token = &slice[after..after + end_rel];
-                    if let Some((id_str, nth_str)) = token.split_once(':')
-                        && let (Ok(id), Ok(nth)) = (id_str.parse::<u64>(), nth_str.parse::<usize>())
-                        && let Some(pic) = table_pictures.get(&id)
-                    {
+                    let end = after + ch.len_utf8();
+                    let Some(slot_idx) = u32::from(ch).checked_sub(TABLE_SLOT_BASE).map(|n| n as usize) else {
+                        pos = end;
+                        continue;
+                    };
+                    if let Some(pic) = table_slots.get(slot_idx) {
                         let intrinsic = pic.image.intrinsic_size().unwrap_or_default();
                         let [w, h] = fit_image(intrinsic, max_w, max_h);
                         if w > 0.0 && h > 0.0 {
-                            let key = indexed_key(&image_key, &pic.src, nth);
-                            let path = pic.path.clone();
-                            let scope = scope_for_press.clone();
-                            let button = el()
-                                .key(key)
-                                .role("button")
-                                .label(format!("Open {}", pic.name))
-                                .focusable(true)
-                                .cursor(Cursor::Pointer)
-                                .size(w, h)
-                                .radius(4.0)
-                                .pixels_fit(pic.image.pixels(), SurfaceFit::Fit)
-                                .on_press(move |app: &mut App| {
-                                    if let Some(hooks) = app[&HOOKS] {
-                                        (hooks.open_picture)(app, &scope, &path);
-                                    }
-                                });
+                            let button = picture_button(
+                                el().size(w, h)
+                                    .radius(4.0)
+                                    .pixels_fit(pic.image.pixels(), SurfaceFit::Fit),
+                                indexed_key(&image_key, &pic.src, pic.nth),
+                                &pic.name,
+                                Some(pic.path.clone()),
+                                scope_for_press.clone(),
+                            );
                             let slot = InlineBox::new(w, h).align(InlineAlign::TextCenter);
-                            let range = run.start + start..run.start + end;
                             out.push_inline_box(
-                                InlineBoxItem::replace(range, slot, button)
+                                InlineBoxItem::replace(run.start + start..run.start + end, slot, button)
                                     .copy_replaced(false)
                                     .a11y_exclude_replaced(true),
                             );
@@ -406,36 +386,32 @@ fn attach_images(
     drawn
 }
 
-fn rewrite_images(slice: &str, policy: &TransformPolicy) -> Vec<InputEdit> {
-    let root_refs: Vec<&str> = policy.roots.iter().map(String::as_str).collect();
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    let mut edits = Vec::new();
-    for img in scan_images(slice) {
-        if img.in_link {
-            continue;
-        }
-        let is_web_or_outside = is_external_url(&img.src)
-            || (policy.folder_ready && resolve_in(policy.base.as_deref(), &root_refs, &img.src).is_empty());
-        if is_web_or_outside {
-            if slice.get(img.range.start..img.range.start + 2) == Some("![") {
-                edits.push(InputEdit::new(
-                    img.range.start..img.range.start + 2,
-                    link_open(&img.alt, &img.src),
-                ));
+fn picture_button(el: El, key: String, name: &str, path: Option<String>, scope: Scope) -> El {
+    let el = el
+        .key(key)
+        .role("button")
+        .label(format!("Open {name}"))
+        .focusable(true)
+        .cursor(Cursor::Pointer);
+    match path {
+        Some(path) => el.on_press(move |app: &mut App| {
+            if let Some(hooks) = app[&HOOKS] {
+                (hooks.open_picture)(app, &scope, &path);
             }
-        } else if img.in_table
-            && let Some(&id) = policy.table_ids.get(&img.src)
-        {
-            let count = counts.entry(img.src).or_insert(0);
-            let nth = *count;
-            *count += 1;
-            edits.push(InputEdit::new(
-                img.range,
-                format!("{SENTINEL_START}{id}:{nth}{SENTINEL_END}"),
-            ));
-        }
+        }),
+        None => el,
     }
-    edits
+}
+
+fn table_token(slot: usize) -> Option<String> {
+    if slot >= TABLE_SLOT_LIMIT {
+        return None;
+    }
+    let ch = char::from_u32(TABLE_SLOT_BASE + slot as u32)?;
+    let mut token = String::with_capacity(TABLE_MARKER.len() + ch.len_utf8());
+    token.push_str(TABLE_MARKER);
+    token.push(ch);
+    Some(token)
 }
 
 fn link_open(alt: &str, src: &str) -> String {

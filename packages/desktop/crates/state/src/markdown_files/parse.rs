@@ -11,11 +11,11 @@ use super::{ImageRef, Slugger, has_url_scheme, reads_as_path};
 const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
     .union(Options::ENABLE_TABLES)
     .union(Options::ENABLE_TASKLISTS)
-    .union(Options::ENABLE_ALERTS)
-    .union(Options::ENABLE_AUTOLINKS)
     .union(Options::NO_TABLE_CELL_PADDING)
     .union(Options::TABLES_INTERRUPT_PARAGRAPH)
     .union(Options::STRIKETHROUGH_DOUBLE_TILDE);
+
+const TOKEN_BREAKS: &str = "()[]{}<>'\",;`“”‘’（）【】「」『』《》，。、；：！？";
 
 /// Everything a settled Markdown document needs for pictures, headings, backtick paths, and plain-text paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -172,34 +172,23 @@ pub fn index(words: &str) -> DocumentIndex {
     out
 }
 
-/// Images in `words` (including inside tables) via `rune-markdown`, for `InputTransform` slices.
-pub fn scan_images(words: &str) -> Vec<ImageRef> {
-    if !words.contains("![") {
-        return vec![];
-    }
-    index(words).images
-}
-
-/// Top-level heading anchors `(line_start_byte_offset, slug)` derived from parsed heading text.
-pub fn heading_anchors(words: &str) -> Vec<(usize, String)> {
-    index(words).headings
-}
-
 /// Finds file-path candidates inside a plain-text run (shared by [`index`] and `Markdown::text_links`).
 pub fn find_text_paths(run: &str) -> Vec<(Range<usize>, String)> {
     let mut out = Vec::new();
-    let mut start: Option<usize> = None;
-    for (idx, ch) in run.char_indices() {
-        if is_token_break(ch) {
-            if let Some(s) = start.take() {
-                push_text_path(run, s, idx, &mut out);
-            }
-        } else if start.is_none() {
-            start = Some(idx);
+    let base = run.as_ptr() as usize;
+    for raw in run.split(|ch: char| ch.is_whitespace() || TOKEN_BREAKS.contains(ch)) {
+        let token = raw
+            .trim_start_matches([':', '!', '?'])
+            .trim_end_matches(['.', ':', '!', '?']);
+        if token.is_empty()
+            || token.get(..4).is_some_and(|head| head.eq_ignore_ascii_case("www."))
+            || has_url_scheme(token)
+            || !reads_as_path(token)
+        {
+            continue;
         }
-    }
-    if let Some(s) = start {
-        push_text_path(run, s, run.len(), &mut out);
+        let start = token.as_ptr() as usize - base;
+        out.push((start..start + token.len(), token.to_owned()));
     }
     out
 }
@@ -219,77 +208,4 @@ fn flush_plain(run: &mut String, seen: &mut HashSet<String>, out: &mut Vec<Strin
 fn line_start(words: &str, offset: usize) -> usize {
     let prefix = &words[..offset.min(words.len())];
     prefix.rfind('\n').map_or(0, |nl| nl + 1)
-}
-
-fn is_token_break(ch: char) -> bool {
-    ch.is_whitespace()
-        || matches!(
-            ch,
-            '(' | ')'
-                | '['
-                | ']'
-                | '{'
-                | '}'
-                | '<'
-                | '>'
-                | '\''
-                | '"'
-                | ','
-                | ';'
-                | '`'
-                | '“'
-                | '”'
-                | '‘'
-                | '’'
-                | '（'
-                | '）'
-                | '【'
-                | '】'
-                | '「'
-                | '」'
-                | '『'
-                | '』'
-                | '《'
-                | '》'
-                | '，'
-                | '。'
-                | '、'
-                | '；'
-                | '：'
-                | '！'
-                | '？'
-        )
-}
-
-fn push_text_path(run: &str, mut start: usize, mut end: usize, out: &mut Vec<(Range<usize>, String)>) {
-    while start < end {
-        let Some(ch) = run[start..end].chars().next() else {
-            break;
-        };
-        if matches!(ch, ':' | '!' | '?') {
-            start += ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-    while start < end {
-        let Some(ch) = run[start..end].chars().next_back() else {
-            break;
-        };
-        if matches!(ch, '.' | ':' | '!' | '?') {
-            end -= ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-    if start >= end {
-        return;
-    }
-    let token = &run[start..end];
-    if token.get(..4).is_some_and(|head| head.eq_ignore_ascii_case("www.")) || has_url_scheme(token) {
-        return;
-    }
-    if reads_as_path(token) {
-        out.push((start..end, token.to_owned()));
-    }
 }

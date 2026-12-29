@@ -16,13 +16,13 @@ use vibest_state::identity::ProjectKey;
 use vibest_state::markdown_files::{ImageFile, Machine, Scope, resolve_code_path, resolve_in};
 use vibest_state::panel_tabs::{FileProject, PanelFile};
 
-use crate::exec::{Command, Exec};
+use crate::exec::Exec;
 use crate::preview::is_image;
 use crate::store::Store;
 use crate::work::{Job, Work};
 
-pub(crate) use confined::FIND_CONFINED;
 use confined::{EXISTS_CONFINED, READ_CONFINED_IMAGE, parse_image_output};
+pub(crate) use confined::{FIND_CONFINED, confined_command};
 pub use scopes::{scope_document, scope_hub, scope_notes, scope_project, scope_session, scope_workflow};
 
 const IMAGE_CAP: usize = 64;
@@ -292,15 +292,13 @@ impl ProseFiles {
             ImageEntry::Ready { seen, .. } | ImageEntry::Missing { seen } => Some(*seen),
             ImageEntry::Loading(_) => None,
         });
-        let command = {
-            let argv: Vec<&str> = ["sh", "-c", READ_CONFINED_IMAGE, "markdown-image"]
-                .into_iter()
-                .chain(roots.iter().copied())
-                .chain(std::iter::once("--"))
-                .chain(candidates.iter().map(String::as_str))
-                .collect();
-            Command::new(on.as_deref(), None, &argv)
-        };
+        let command = confined_command(
+            on.as_deref(),
+            READ_CONFINED_IMAGE,
+            "markdown-image",
+            &roots,
+            candidates.iter().map(String::as_str),
+        );
         let exec = exec.clone();
         let job = work.start(async move {
             let output = exec.run(command).await.ok()?;
@@ -379,15 +377,13 @@ impl ProseFiles {
                 PathEntry::Found { seen } | PathEntry::Missing { seen } => Some(*seen),
                 PathEntry::Checking => None,
             });
-            let command = {
-                let argv: Vec<&str> = ["sh", "-c", EXISTS_CONFINED, "exists"]
-                    .into_iter()
-                    .chain(roots.iter().copied())
-                    .chain(std::iter::once("--"))
-                    .chain(to_check.iter().map(String::as_str))
-                    .collect();
-                Command::new(on.as_deref(), None, &argv)
-            };
+            let command = confined_command(
+                on.as_deref(),
+                EXISTS_CONFINED,
+                "exists",
+                &roots,
+                to_check.iter().map(String::as_str),
+            );
             let exec = exec.clone();
             let count = to_check.len();
             let job = work.start(async move {
