@@ -316,7 +316,7 @@ impl Page<'_> {
             words,
             scope_workflow(&self.app[&STORE], self.at),
             Layout {
-                text_width: self.room.min(SIZE_READ).max(160.0),
+                text_width: self.room.clamp(160.0, SIZE_READ),
                 pane_height: self.height,
                 image_key: format!("wf-img-{key}"),
                 revision: format!("wf:{}:{key}", self.at.run_id),
