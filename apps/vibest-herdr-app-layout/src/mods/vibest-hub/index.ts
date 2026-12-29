@@ -4,10 +4,8 @@ import { ago, automationSections, type HubAutomation, runningName, titleOf } fro
 import { NO_PROJECT } from "@vibest/state/panel-data"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
-import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
   environmentPlace,
-  cannotWatch,
   isDisconnected,
   sessionKey,
   type SessionRef,
@@ -17,10 +15,8 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, notify, props, run, window } from "herdr"
 
-import { actionPill } from "../../shared/card.ts"
-import { controlName, environmentName } from "../../shared/control-name.ts"
+import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { HubView, HubPage } from "../../shared/hub-data.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -28,11 +24,10 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { panelOpen, showPanelIssue } from "../../shared/panel-tabs.ts"
+import { panelOpen } from "../../shared/panel-tabs.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
-import { readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { hubPage, openSessionOrStart, openTop, showProjectHome, takeHubItem } from "../../shared/session-ui.ts"
+import { hubPage, takeHubItem } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -43,7 +38,6 @@ import {
   INLINE_GAP_TIGHT,
   PANEL_INSET,
   RADIUS,
-  raisedSurface,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import {
@@ -59,16 +53,16 @@ import {
   stepAutomation,
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { agentDetail, NOTIFICATION_SPACE, scrolledDetail } from "./agent-questions.ts"
-import { drawnUi, mountUi, type ShownUi } from "./attention-card.ts"
-import { answerFor, askKey, AttentionSelection, chosenOf, showAttentionIssue } from "./attention-selection.ts"
-import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
+import { agentDetail, NOTIFICATION_SPACE } from "./agent-questions.ts"
+import { askDetail } from "./ask-detail.ts"
+import { mountUi, type ShownUi } from "./attention-card.ts"
+import { answerFor, askKey, AttentionSelection, chosenOf } from "./attention-selection.ts"
+import { surfaceOf } from "./attention-ui.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 import { Inputs } from "./inputs.ts"
-import { part } from "./part.ts"
 import type { QuestionAnswer } from "./question-answer.ts"
-import { markdown, plain, ShownBodies } from "./selectable-text.ts"
+import { ShownBodies } from "./selectable-text.ts"
 import { type AskContext, type AskedIssue, type Asker, type AskIssue, asks } from "./shared-asks.ts"
 
 const PANEL_CHILD = "attention"
@@ -461,194 +455,29 @@ export default class Hub extends View {
     return null
   }
 
-  askerPart(
-    t: Theme,
-    item: VibestAttention,
-    context: AskContext | null,
-    open: Element | null,
-    withForm: boolean,
-    prose: (id: string, text: string) => Element,
-  ): Element | null {
-    if (context === null) return null
-
-    const asked = v_flex()
-      .gap(SECTION_GAP)
-      .child(
-        part(
-          t,
-          "Asked by",
-          h_flex()
-            .gap(INLINE_GAP)
-            .items_center()
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_size(BODY)
-                .text_color(t.foreground)
-                .child(`${harnessVisual(context.harness, []).label} · ${context.title}`),
-            )
-            .when(open !== null, (el) => el.child(open!)),
-        ),
-      )
-
-    if (withForm) return asked
-
-    return asked.when(!!context.task, (el) =>
-      el.child(part(t, "Working on", prose(`attention-task-${item.attentionId}`, context.task))),
-    )
-  }
-
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention, closed: boolean): Element {
-    const machine = environmentName(environmentPlace(state, item.environmentId))
     const disconnected = isDisconnected(state, item.environmentId)
-    const issue = this.issueOfItem(item, disconnected)
-
-    const issueLine =
-      issue === null || issue === "loading"
-        ? null
-        : `I-${issue.number} · ${issue.title} · ${issue.status.replaceAll("_", " ")}`
-
     const key = askKey(item)
-
     const { context: live, canAnswer, target } = answerFor(group, item, disconnected)
-    const context = live ?? (canAnswer ? this.linkedAsker(item) : null)
-    const shown = closed ? asks.uis.get(key) : canAnswer ? this.uiOf(item) : null
-    const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
-    const withForm = hasForm(shown?.state ?? null, tree)
-    const sending = asks.busy.has(key)
 
-    const prose = (id: string, text: string): Element =>
-      div()
-        .text_size(BODY)
-        .text_color(t.foreground)
-        .child(markdown(t, this.bodies, item.attentionId, id, text))
-
-    const open =
-      group === null || target === null
-        ? null
-        : actionPill(
-            t,
-            `attention-open-${item.attentionId}`,
-            controlName("Open session for", item.summary),
-            "Open session",
-            false,
-            false,
-            (cx) => openSessionOrStart(group, target, cx),
-          )
-
-    const asker = this.askerPart(t, item, context, open, withForm, prose)
-
-    const parts =
-      shown?.state === "drawn" && tree
-        ? drawnUi(t, item, shown, tree, {
-            sending,
-            closed,
-            bodies: this.bodies,
-            inputs: this.inputs,
-            answer: (message, cx) => this.send(item, message, cx),
-          })
-        : null
-
-    const answer = parts
-      ? parts.body
-      : shown?.state === "failed"
-        ? h_flex()
-            .gap(INLINE_GAP)
-            .items_center()
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .text_size(META)
-                .text_color(t.muted)
-                .child(plain("attention-failed-" + key, "Couldn't load the form: " + shown.why)),
-            )
-            .child(
-              actionPill(t, "attention-retry", "Try again", "Try again", false, false, (cx) => {
-                asks.uis.delete(key)
-                cx.notify()
-              }),
-            )
-        : shown?.state === "loading"
-          ? div().text_size(META).text_color(t.dim).child("Loading the form…")
-          : h_flex()
-              .gap(INLINE_GAP)
-              .items_center()
-              .child(
-                div()
-                  .flex_1()
-                  .text_size(BODY)
-                  .text_color(t.muted)
-                  .child(
-                    disconnected
-                      ? `${cannotWatch(state.note) ? state.note : `${machine} is disconnected`}. Answer when it is back.`
-                      : item.sessionId === null
-                        ? "No session asked this, so there is no one to answer. Resolve it when it is done."
-                        : "No form for this one. Answer in the session, in your own words.",
-                  ),
-              )
-
-    const content = v_flex()
-      .flex_none()
-      .gap(SECTION_GAP * 2)
-      .child(
-        v_flex()
-          .gap(INLINE_GAP)
-          .child(
-            h_flex()
-              .gap(INLINE_GAP)
-              .items_center()
-              .text_size(META)
-              .text_color(t.dim)
-              .when(group !== null, (el) => el.child(this.tiles.tile(group!, null, t.background)))
-              .child(`${group?.label ?? "Unknown project"} · ${machine} · ${ago(item.updatedAt, Date.now())}`),
-          )
-          .child(
-            div()
-              .text_size(SECTION)
-              .font_semibold()
-              .text_color(disconnected ? t.dim : t.foreground)
-              .child(plain("attention-summary-" + key, item.summary)),
-          ),
-      )
-      .when(issueLine !== null, (el) =>
-        el.child(
-          part(
-            t,
-            "Issue",
-            group === null || disconnected
-              ? div().text_size(BODY).text_color(t.muted).child(issueLine!)
-              : button("attention-issue-" + item.issueId, "Open", issueLine!)
-                  .text_size(BODY)
-                  .text_color(t.foreground)
-                  .cursor_pointer()
-                  .hover((row) => row.text_color(t.accent))
-                  .on_click((_, cx) =>
-                    showAttentionIssue(group, item, lastActiveProjectTab(readProjectTabs(), group.key), {
-                      conversation: (shown, top) => openTop(shown, top, cx),
-                      home: showProjectHome,
-                      issue: showPanelIssue,
-                    }),
-                  )
-                  .child(issueLine!),
-          ),
-        ),
-      )
-      .when(asker !== null, (el) => el.child(asker!))
-      .child(part(t, "Your answer", answer))
-
-    return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
-      .p(CARD_INSET_X * 2)
-      .gap(SECTION_GAP)
-      .child(scrolledDetail("attention-detail-" + key, content))
-      .when(closed, (el) =>
-        el.child(
-          div().flex_none().text_size(META).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),
-        ),
-      )
-      .when(!!parts?.dock, (el) => el.child(v_flex().flex_none().child(parts.dock)))
+    return askDetail(t, state, {
+      group,
+      tile: group === null ? null : this.tiles.tile(group, null, t.background),
+      item,
+      closed,
+      issue: this.issueOfItem(item, disconnected),
+      context: live ?? (canAnswer ? this.linkedAsker(item) : null),
+      target,
+      shown: closed || disconnected ? asks.uis.get(key) : canAnswer ? this.uiOf(item) : null,
+      sending: asks.busy.has(key),
+      bodies: this.bodies,
+      inputs: this.inputs,
+      retry: (cx) => {
+        asks.uis.delete(key)
+        cx.notify()
+      },
+      send: (message, cx) => this.send(item, message, cx),
+    })
   }
 
   detail(t: Theme, state: VibestState, group: ProjectGroup | null, item: Waiting, closed: boolean): Element {
