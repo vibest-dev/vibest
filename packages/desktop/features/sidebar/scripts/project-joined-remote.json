@@ -39,7 +39,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"project-environment:00000000-0000-4000-8000-000000000002:/srv/work\" and .itemSelected and .label == \"work · studio · Build worker\")",
-    "first(.elements[] | select(.key == \"project-environment:00000000-0000-4000-8000-000000000002:/srv/work\") | .rect) as $row | any(.elements[]; .text == \"studio\" and .rect[1] >= $row[1] and .rect[1] + .rect[3] <= $row[1] + $row[3])",
+    "first(.elements[] | select(.key == \"project-environment:00000000-0000-4000-8000-000000000002:/srv/work\") | .rect) as $row | any(.elements[]; .text == \"studio\" and .rect[0] >= $row[0] and .rect[0] + .rect[2] <= $row[0] + $row[2] and .rect[1] >= $row[1] and .rect[1] + .rect[3] <= $row[1] + $row[3])",
     "first(.elements[] | select(.key == \"split-preview\") | .rect) as $card | [.elements[] | select(.text == \"studio\" and .rect[0] >= $card[0] and .rect[0] < $card[0] + $card[2] and .rect[1] >= $card[1] and .rect[1] < $card[1] + $card[3])] | length == 2",
     "all(.elements[]; .key != \"split-row-1\")"
   ]
