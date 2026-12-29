@@ -6,7 +6,7 @@
 //! cell apart.
 
 use rune::{Family, TextStyle};
-use ttf_parser::{Face, LineMetrics};
+use rune_font::{Decoration, FontRef};
 use vibest_ui::look::MONO;
 use vibest_ui::style::TEXT_SM_MONO;
 
@@ -72,7 +72,7 @@ impl Metrics {
         let face = letters
             .glyph_runs()
             .next()
-            .and_then(|run| Face::parse(run.font_data(), run.font_index()).ok());
+            .and_then(|run| FontRef::from_index(run.font_data(), run.font_index()).ok());
         let cell = face.map_or_else(
             || Cell::usual(em),
             |face| Cell::measured(&face, em, font.line_height, font.cell_width),
@@ -147,20 +147,10 @@ impl Cell {
         }
     }
 
-    /// What the font says about itself, in the order in which Ghostty asks.
-    fn measured(face: &Face, em: f32, line_height: f32, cell_width: f32) -> Self {
-        let unit = em / f32::from(face.units_per_em());
-        let of = |units: i16| f32::from(units) * unit;
-        let tables = face.tables();
-        let (ascent, descent, gap) = match tables.os2.filter(|os2| os2.use_typographic_metrics()) {
-            Some(os2) => (
-                os2.typographic_ascender(),
-                os2.typographic_descender(),
-                os2.typographic_line_gap(),
-            ),
-            None => (tables.hhea.ascender, tables.hhea.descender, tables.hhea.line_gap),
-        };
-        let (ascent, descent, gap) = (of(ascent), of(descent), of(gap));
+    /// What the font says about itself.
+    fn measured(font: &FontRef, em: f32, line_height: f32, cell_width: f32) -> Self {
+        let said = font.scaled_metrics(Some(em), &[]);
+        let (ascent, descent, gap) = (said.ascent, said.descent, said.leading);
         let face_height = ascent - descent + gap;
         let height = face_height.round().max(1.0);
         let face_baseline = gap / 2.0 - descent;
@@ -169,25 +159,20 @@ impl Cell {
         let (height, top) = adjusted_cell_height(height, face_height, baseline_bottom - face_baseline, line_height);
         let baseline = baseline + top;
 
-        let measured_height = |c| Some(face.glyph_bounding_box(face.glyph_index(c)?)?.height());
-        let ex = tables.os2.and_then(|os2| os2.x_height()).filter(|height| *height > 0);
-        let ex = ex.or_else(|| measured_height('x')).map_or(ascent * 0.5625, of);
-        let underline = tables.post.map(|post| post.underline_metrics);
-        let strike = tables.os2.map(|os2| os2.strikeout_metrics());
-        let thick = underline.map(|line| line.thickness).filter(|thick| *thick > 0);
-        let thick = thick.map_or(ex * 0.15, of);
-        let strike_thick = strike.map(|line| line.thickness).filter(|thick| *thick > 0);
-        let strike_thick = strike_thick.map_or(thick, of);
-        let said = |line: &LineMetrics| line.thickness != 0 || line.position != 0;
-        let underline = underline.filter(said).map_or(-thick, |line| of(line.position));
-        let strike = strike
-            .filter(said)
-            .map_or((ex + strike_thick) * 0.5, |line| of(line.position));
+        let ex = said.x_height.filter(|height| *height > 0.0).unwrap_or(ascent * 0.5625);
+        let thickness = |line: Option<Decoration>| line.map(|line| line.thickness).filter(|thick| *thick > 0.0);
+        let thick = thickness(said.underline).unwrap_or(ex * 0.15);
+        let strike_thick = thickness(said.strikeout).unwrap_or(thick);
+        let offset = |line: Option<Decoration>| {
+            line.filter(|line| line.thickness != 0.0 || line.offset != 0.0)
+                .map(|line| line.offset)
+        };
+        let underline = offset(said.underline).unwrap_or(-thick);
+        let strike = offset(said.strikeout).unwrap_or((ex + strike_thick) * 0.5);
 
-        let widest = (' '..='~')
-            .filter_map(|c| face.glyph_hor_advance(face.glyph_index(c)?))
-            .max();
-        let face_width = widest.map_or(em * 0.6, |units| f32::from(units) * unit);
+        let letters = font.cmap().ok();
+        let advance = |c| font.advance_width(letters.as_ref()?.map(c)?, Some(em), &[]);
+        let face_width = (' '..='~').filter_map(advance).reduce(f32::max).unwrap_or(em * 0.6);
         Self {
             width: adjusted_cell_width(face_width.round().max(1.0), cell_width),
             height,
@@ -226,7 +211,7 @@ mod tests {
     #[test]
     fn a_cell_is_as_the_font_says() {
         let file = include_bytes!("../../../apps/desktop/assets/fonts/JetBrainsMono-Variable.ttf");
-        let face = Face::parse(file, 0).unwrap();
+        let face = FontRef::from_index(file, 0).unwrap();
         let cell = Cell::measured(&face, 28.0, 1.0, 1.0);
         let usual = Cell {
             width: 17.0,

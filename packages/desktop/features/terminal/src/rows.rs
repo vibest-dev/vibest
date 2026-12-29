@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use rune::text::MeasuredGlyphRun;
 use rune::{Color, GridRow, LineCap, Shape, Span, TextStyle};
-use ttf_parser::{Face, GlyphId};
+use rune_font::{FontRef, GlyphId, GlyphScratch, OutlineSink};
 use vibest_terminal::bidi::{bidi_row, bidi_shaping_order};
 use vibest_terminal::vt::{Cell, Rgb, Underline};
 
@@ -282,11 +282,23 @@ fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, next_is_free: b
 
 /// The edges of the first letter's outline, from the point it stands on, for a size of 1.
 fn outline(run: MeasuredGlyphRun<'_>) -> Option<[f32; 4]> {
-    let face = Face::parse(run.font_data(), run.font_index()).ok()?;
-    let letter = u16::try_from(run.glyphs().next()?.id).ok()?;
-    let edges = face.glyph_bounding_box(GlyphId(letter))?;
-    let edges = [edges.x_min, edges.y_min, edges.x_max, edges.y_max];
-    Some(edges.map(|units| f32::from(units) / f32::from(face.units_per_em())))
+    let font = FontRef::from_index(run.font_data(), run.font_index()).ok()?;
+    let letter = GlyphId(u16::try_from(run.glyphs().next()?.id).ok()?);
+    let drawn = font.outline_glyph(letter, &[], &mut GlyphScratch::new(), &mut Nowhere);
+    let edges = drawn.ok()?.bbox?;
+    let em = f32::from(font.head().ok()?.units_per_em);
+    Some([edges.x_min, edges.y_min, edges.x_max, edges.y_max].map(|units| units / em))
+}
+
+/// Takes an outline of which only the edges are wanted.
+struct Nowhere;
+
+impl OutlineSink for Nowhere {
+    fn move_to(&mut self, _: f32, _: f32) {}
+    fn line_to(&mut self, _: f32, _: f32) {}
+    fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {}
+    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {}
+    fn close(&mut self) {}
 }
 
 #[cfg(test)]
