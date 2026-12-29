@@ -1,0 +1,17 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    stopApp: false
+- openLink: vibest:///
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: ".*[Ss]igned out of .*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${PICTURE}

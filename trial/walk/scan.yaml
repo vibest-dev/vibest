@@ -1,0 +1,10 @@
+appId: dev.vibest.mobile
+---
+- tapOn: "Scan the code"
+- tapOn:
+    text: "While using the app|Only this time|Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 60000

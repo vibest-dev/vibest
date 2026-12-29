@@ -1,0 +1,91 @@
+# Agents and the strip of a computer that is away, before and after (trial/away.mjs). Starts on a push to
+# trial/phone-away; never merged into main.
+name: Proof phone away
+on:
+  push:
+    branches: ["trial/phone-away"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: proof-away
+  cancel-in-progress: true
+env:
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  REQUEST: /dev/null
+jobs:
+  app:
+    name: Phone app (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bash trial/app.sh android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android
+          path: app
+          if-no-files-found: error
+          retention-days: 7
+  walk:
+    name: Walk (${{ matrix.which }})
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [before, after]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: trial/pictures
+          path: .kit
+          persist-credentials: false
+      - run: bash .kit/prepare.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 52304202035
+          github-token: ${{ github.token }}
+          name: vibest-linux-x64
+          path: vibest-linux-x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: ${{ matrix.which == 'before' && '52304202035' || github.run_id }}
+          github-token: ${{ github.token }}
+          name: android
+          path: android
+      - run: bash trial/programs.sh
+      - run: |
+          echo "OUT=$PWD/walk-out" >> "$GITHUB_ENV"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          WHO=pi OUT="$PWD/walk-out" bash trial/world.sh vibest-linux-x64/vibest-linux-x64.tar.gz
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          APK: android/vibest.apk
+          WHICH: ${{ matrix.which }}
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: node trial/away.mjs
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-${{ matrix.which }}
+          path: |
+            walk-out/pictures/
+            walk-out/proof.jsonl
+          if-no-files-found: ignore
+          retention-days: 14
