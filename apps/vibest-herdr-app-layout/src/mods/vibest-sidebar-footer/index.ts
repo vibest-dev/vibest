@@ -8,7 +8,7 @@ import { HIT_BOX, iconButton } from "../../shared/icon-button.ts"
 import { LAYOUT_VERSION } from "../../shared/layout-version.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import { SIDEBAR_INSET, SIDEBAR_PAD } from "../../shared/sidebar-row.ts"
-import { META } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -69,7 +69,7 @@ export default class SidebarFooter extends View {
           .min_w(0)
           .truncate()
           .text_right()
-          .text_size(META)
+          .text_size(BODY)
           .text_color(t.blocked)
           .when(shown && step === "failed", (el) => el.tooltip(error).child(error)),
       )

@@ -112,6 +112,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.move", c["server.project"]["project.move"]({ payload: { from: "/x", to: "/y" } })],
         ["project.archive", c["server.project"]["project.archive"]({ params: { projectId: "prj_x" }, payload: {} })],
         ["project.list", c["server.project"]["project.list"]({ query: {} })],
+        ["project.suggestion.list", c["server.project"]["project.suggestion.list"]()],
         ["session.attach", c["server.session"]["session.attach"]({ headers: {}, payload: { callerEnv: {} } })],
         ["session.list", c["server.session"]["session.list"]({ headers: {}, query: { stopped: true } })],
         [
@@ -243,6 +244,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["experimental.command.list", c["server.command"]["experimental.command.list"]({ query: { sessionId: id } })],
         ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],
+        ["fs.directory.list", c["server.fs"]["fs.directory.list"]({ query: {} })],
         ["vcs.get", c["server.vcs"]["vcs.get"]({ query: {} })],
         ["vcs.base", c["server.vcs"]["vcs.base"]({ query: {} })],
         ["vcs.status", c["server.vcs"]["vcs.status"]({ query: {} })],

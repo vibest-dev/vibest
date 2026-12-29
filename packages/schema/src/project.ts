@@ -37,6 +37,12 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
+export const Suggestion = Schema.Struct({
+  directory: Schema.String,
+}).annotate({ identifier: "ProjectSuggestion" })
+
+export type Suggestion = typeof Suggestion.Type
+
 export const Event = {
   Updated: ephemeral({ type: "project.updated", schema: { project: Info } }),
   Removed: ephemeral({ type: "project.removed", schema: { projectId: ProjectId } }),
