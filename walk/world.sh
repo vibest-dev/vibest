@@ -83,7 +83,7 @@ on_box hc server start | head -2
 vibest server start
 on_box vibest server start
 on_box vibest project add | tail -1
-printf 'y\n' | script -q /dev/null vibest harness setup agy | tail -4
+expect -c 'set timeout 30; spawn vibest harness setup agy; expect "Y/n"; send "y\r"; expect eof' | tail -2
 
 # Antigravity asks a few things once. That happens on the other computer's terminals, so that no trace of it shows here.
 hc_box() { HC_SOCKET="$box/hc.sock" hc "$@"; }
@@ -109,10 +109,12 @@ vibest environment ls
 say conversations
 opens() { (cd ~/Projects/$1 && vibest api session.launch --harness "$2" --runtime hc --title "$3" --prompt "$4"); sleep 4; }
 opens help agy Returns 'Write the help page for returns.'
-opens api grok 'Price list' 'Put the new prices in.'
 opens api pi 'Stock levels' 'The stock is wrong after a refund.'
-opens shop opencode 'Plant photos' 'Make the plant photos smaller.'
+opens api grok 'Price list' 'Put the new prices in.'
 opens shop claude 'Fast checkout' 'Checkout takes 5 seconds. Make it fast.' | tee "$OUT/lead.json"
-sleep 60
-vibest ls
+opens shop opencode 'Plant photos' 'Make the plant photos smaller.'
+# Cart reports after CART_AFTER seconds, and the other agents grow a little older than its message.
+sleep $((${CART_AFTER:-60} + 60))
+vibest ls | tee "$OUT/ls.json" | jq -r '.data[] | [.title, .harness, .state, .needs, .execution.outcome, .execution.summary] | @tsv'
+for t in $(jq -r '.data[] | select(.environmentId == .to[0].environmentId or .parentSessionId == null) | .terminal.target.address' "$OUT/ls.json"); do hc read "$t" > "$OUT/screen-$t.txt"; done
 say "the world stands"

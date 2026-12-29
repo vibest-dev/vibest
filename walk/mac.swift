@@ -1,6 +1,6 @@
 import AppKit
 
-// The hands and eyes of the walk: displays, windows, the names on a window, one click.
+// The hands and eyes of the walk: displays, windows, one click.
 let args = CommandLine.arguments
 
 func modes(_ display: CGDirectDisplayID) -> [CGDisplayMode] {
@@ -10,20 +10,6 @@ func modes(_ display: CGDirectDisplayID) -> [CGDisplayMode] {
 func read(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
     return AXUIElementCopyAttributeValue(e, name as CFString, &value) == .success ? value : nil
-}
-func frame(_ e: AXUIElement) -> CGRect {
-    var at = CGPoint.zero, size = CGSize.zero
-    if let v = read(e, "AXPosition") { AXValueGetValue(v as! AXValue, .cgPoint, &at) }
-    if let v = read(e, "AXSize") { AXValueGetValue(v as! AXValue, .cgSize, &size) }
-    return CGRect(origin: at, size: size)
-}
-var seen = 0
-func named(_ e: AXUIElement, _ depth: Int = 0) -> [(String, String, CGRect)] {
-    seen += 1
-    if seen > 5000 || depth > 90 { return [] }
-    let name = ["AXTitle", "AXDescription", "AXValue"].compactMap { read(e, $0) as? String }.first { !$0.isEmpty }
-    let own = name.map { [(read(e, "AXRole") as? String ?? "", String($0.prefix(160)), frame(e))] } ?? []
-    return own + ((read(e, "AXChildren") as? [AXUIElement]) ?? []).flatMap { named($0, depth + 1) }
 }
 func mouse(_ x: Double, _ y: Double, _ types: [CGEventType]) {
     for type in types {
@@ -68,17 +54,6 @@ case "place":
         AXUIElementSetAttributeValue(window, "AXSize" as CFString, AXValueCreate(.cgSize, &size)!)
         usleep(300000)
     }
-case "names":
-    // names <pid>: everything on its windows that has a name
-    for (role, name, at) in named(AXUIElementCreateApplication(pid_t(args[2])!)) {
-        print(role, Int(at.minX), Int(at.minY), Int(at.width), Int(at.height), name.replacingOccurrences(of: "\n", with: " / "), separator: "\t")
-    }
-case "press":
-    // press <pid> <name>: clicks the first thing of that name
-    let all = named(AXUIElementCreateApplication(pid_t(args[2])!)).filter { $0.2.width > 0 }
-    guard let it = all.first(where: { $0.1 == args[3] }) ?? all.first(where: { $0.1.hasPrefix(args[3]) }) else { print("nothing is called \(args[3])"); exit(1) }
-    print("press \(it.1) at \(it.2)")
-    mouse(it.2.midX, it.2.midY, [.mouseMoved, .leftMouseDown, .leftMouseUp])
 case "click":
     // click <x> <y>, in points of the screen
     mouse(Double(args[2])!, Double(args[3])!, [.mouseMoved, .leftMouseDown, .leftMouseUp])
