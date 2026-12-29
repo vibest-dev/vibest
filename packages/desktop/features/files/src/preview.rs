@@ -6,11 +6,11 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
-use rune::{Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, TextStyle, Tx, col, text};
+use rune::{Color, Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, TextStyle, Tx, col, text};
+use rune_kit::Kit;
 use rune_kit::code_editor::{
     CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
 };
-use rune_kit::{Kit, ScrollBarStyle};
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
@@ -297,9 +297,6 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .map(|mark| range_of(&shown.code.text, &mark.lines()));
             let style = code_font(&settings.terminal_font, settings.terminal_font_size as f32);
             let gutter = gutter_width(line_digits(&shown.code.text), style);
-            let mut look = k.clone();
-            let clear = p.background.alpha(0.0);
-            (look.c.layer_01, look.c.border_muted) = (clear, clear);
             let code = CodeEditor::new(&shown.code)
                 .key(CODE)
                 .label(label)
@@ -311,7 +308,7 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .plain()
                 .wrap(!shown.is_unwrapped)
                 .height(high)
-                .scroll_bar_styled(ScrollBarStyle::from_kit(k))
+                .scroll_bar(true)
                 .highlight_active_line(false)
                 .layout_handle(&shown.layout)
                 .line_fills(marked.map(|range| {
@@ -326,8 +323,8 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 })
                 .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.code);
             let (layout, scroll) = (shown.layout.clone(), shown.code_scroll());
-            let mut built = code.build(&look);
-            narrow_gutter(&mut built, gutter);
+            let mut built = code.build(k);
+            narrow_gutter(&mut built, gutter, p.background.alpha(0.0));
             built.on_mount(move |_: &mut App, tx| {
                 let [x, y] = layout.scroll_offset();
                 if x != 0. || y != 0. {
@@ -413,11 +410,13 @@ fn gutter_width(digits: usize, style: TextStyle) -> f32 {
 }
 
 /// Makes up for two Rune faults: fixed gutter/pane padding and unwrapped line numbers that stay left-aligned.
-fn narrow_gutter(part: &mut El, gutter: f32) {
+fn narrow_gutter(part: &mut El, gutter: f32, clear: Color) {
     match part.key_ref() {
         Some("gutter") => {
-            part.set_pl(SPACING_1);
-            part.set_pr(SIZE_ICON_SM);
+            part.set_fill(clear)
+                .set_border(0.0, clear)
+                .set_pl(SPACING_1)
+                .set_pr(SIZE_ICON_SM);
             for child in &mut part.children {
                 match child.key_ref() {
                     Some("gutter-numbers") => {
@@ -441,7 +440,7 @@ fn narrow_gutter(part: &mut El, gutter: f32) {
         }
         _ => {
             for child in &mut part.children {
-                narrow_gutter(child, gutter);
+                narrow_gutter(child, gutter, clear);
             }
         }
     }
