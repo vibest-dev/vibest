@@ -45,15 +45,15 @@ it). When Vibest on this Mac is older than the app, one dialog over the window s
 the app.”, and its button “Update” brings Vibest to the version of the app the way it was installed: an `install.sh`
 installation gets the release in the bundle, an npm, pnpm or bun installation, and any installation when the app carries
 no bundle, is updated with `vibest upgrade`. No second copy is installed, and an older version never replaces a newer
-one. Running agents go on, `vibestd` is stopped and started, the button shows the working mark, and the dialog goes away
-once the app is connected to the new `vibestd`. While the two versions still understand each other, “Later” puts the
-dialog away until the app starts the next time; when `vibestd` refuses the app, the dialog stays until the update is
-done. When an update fails, the dialog says why in one sentence, offers “Update” again and shows `vibest upgrade` to
-copy. When the app is older than `vibestd`, a banner over the page shows “This app is too old” and tells you to update
-the app. When no coding agent is installed on this Mac, the home page and start page show “No coding agent found on this
-Mac” with clickable links to install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically
-once one is installed. When the connection drops, what was read stays, and the window catches up by itself: it asks
-again at once, then every three seconds.
+one. Running agents go on, `vibestd` is stopped and started, the button reads “Updating…”, and the dialog goes away once
+the app is connected to the new `vibestd`. While the two versions still understand each other, “Later” puts the dialog
+away until the app starts the next time; when `vibestd` refuses the app, the dialog stays until the update is done. When
+an update fails, the dialog says why in one sentence, offers “Update” again and shows `vibest upgrade` to copy. When the
+app is older than `vibestd`, a banner over the page shows “This app is too old” and tells you to update the app. When no
+coding agent is installed on this Mac, the home page and start page show “No coding agent found on this Mac” with
+clickable links to install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is
+installed. When the connection drops, what was read stays, and the window catches up by itself: it asks again at once,
+then every three seconds.
 
 ## Sidebar
 

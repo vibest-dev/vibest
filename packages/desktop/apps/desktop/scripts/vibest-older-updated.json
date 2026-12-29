@@ -104,7 +104,7 @@
     ],
     "1.2": [
       "any(.elements[]; .text == \"Vibest on this Mac is older than the app.\")",
-      "any(.elements[]; .key == \"update-vibest\" and .disabled == true)",
+      "any(.elements[]; .key == \"update-vibest\" and .label == \"Updating…\" and .disabled == true)",
       "all(.elements[]; .key != \"update-no\" and .key != \"copy-upgrade\" and .key != \"banner\")"
     ]
   },

@@ -13,7 +13,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::model::HERE_WITHIN;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
-use vibest_ui::parts::{beside_toggle, pill, working_mark};
+use vibest_ui::parts::{beside_toggle, pill, working_mark_in};
 use vibest_ui::prose::readable;
 #[cfg(feature = "tooling")]
 use vibest_ui::stories::{self, Story};
@@ -141,7 +141,7 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
             let is_starting = start == Start::Runs;
             let button = pill("Start vibest", true).disabled(is_starting).on_press(start_vibest);
             let button = match is_starting {
-                true => button.leading(working_mark(&p)),
+                true => button.leading_with(working_mark_in),
                 false => button,
             };
             Some(button.build(k).key("start-vibest"))

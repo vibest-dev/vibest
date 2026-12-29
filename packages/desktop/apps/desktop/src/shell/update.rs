@@ -6,7 +6,7 @@ use vibest_client::store::{STORE, VibestUpdate};
 use vibest_kernel::App;
 use vibest_ui::dialog::{Dialog, large};
 use vibest_ui::feedback::copy_button;
-use vibest_ui::parts::{solid, working_mark};
+use vibest_ui::parts::{solid, working_mark_in};
 #[cfg(feature = "tooling")]
 use vibest_ui::stories::{self, Story};
 use vibest_ui::style::{INLINE_GAP, TEXT_SM_MONO};
@@ -62,14 +62,17 @@ fn ask(app: &App, update: &VibestUpdate, can_wait: bool, cx: &Cx<App>, over: &mu
         let copy = copy_button(app, "copy-upgrade", "Copy command", UPGRADE.into(), &k);
         row().center_y().gap(INLINE_GAP).child(line).child(copy)
     });
-    let yes = solid(large("Update")).disabled(runs).on_press(begin);
-    let yes = if runs { yes.leading(working_mark(&p)) } else { yes };
+    let yes = match runs {
+        true => solid(large("Updating…")).leading_with(working_mark_in),
+        false => solid(large("Update")),
+    };
+    let yes = yes.disabled(runs).on_press(begin).build(&k);
     let dialog = Dialog {
         key: "update",
         title: TITLE,
         words: why.as_deref(),
         parts: Vec::from_iter(by_hand),
-        yes: Some(yes.build(&k).default_button().autofocus().key("update-vibest")),
+        yes: Some(yes.default_button().autofocus().key("update-vibest")),
         no: (can_wait && !runs).then_some("Later"),
         is_alert: true,
         close: |app| app[&STORE].put_off_update(),
