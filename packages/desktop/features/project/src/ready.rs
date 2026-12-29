@@ -149,6 +149,7 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
     });
     let words = col()
         .w_full()
+        .pl(SPACING_1_5)
         .pr(BUTTON_ICON_XS_SIZE + SPACING_2)
         .radius(RADIUS_SM)
         .child(head)
@@ -215,18 +216,10 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
                 .on_press(move |app: &mut App| toggle(app, &key)),
         );
     }
-    let links = (!parts.is_empty()).then(|| {
-        row()
-            .ml(-SPACING_1_5)
-            .flex_wrap()
-            .gaps(0.0, SPACING_1)
-            .pt(SPACING_1)
-            .children(parts)
-    });
+    let links = (!parts.is_empty()).then(|| row().flex_wrap().gaps(0.0, SPACING_1).pt(SPACING_1).children(parts));
     let kids = (is_open && !agent.children.is_empty()).then(|| {
         col()
             .key(format!("ready-kids-{}", s.widget()))
-            .ml(-SPACING_1_5)
             .pt(SPACING_0_5)
             .children(agent.children.iter().map(|child| child_row(app, child, k, p)))
     });
@@ -260,7 +253,7 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
         .key(format!("ready-agent-{}", s.widget()))
         .w_full()
         .items_start()
-        .gap(INLINE_GAP)
+        .gap(SPACING_0_5)
         .padding(SPACING_2)
         .radius(LIST_ROW_ROUNDED)
         .hover_fill(p.accent)
@@ -345,6 +338,7 @@ fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], p
             .key(format!("ready-issue-open-{}", issue.issue_id.as_str()))
             .label(title)
             .w_full()
+            .pl(SPACING_1_5)
             .radius(RADIUS_SM)
             .focusable(true)
             .child(
@@ -371,19 +365,17 @@ fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], p
             p,
         ));
     }
-    let body = col().grow(1.0).shrink().min_w(0.0).child(words).child(
-        row()
-            .ml(-SPACING_1_5)
-            .flex_wrap()
-            .gaps(0.0, SPACING_1)
-            .pt(SPACING_1)
-            .children(parts),
-    );
+    let body = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .child(words)
+        .child(row().flex_wrap().gaps(0.0, SPACING_1).pt(SPACING_1).children(parts));
     row()
         .key(format!("ready-issue-row-{}", issue.issue_id.as_str()))
         .w_full()
         .items_start()
-        .gap(INLINE_GAP)
+        .gap(SPACING_0_5)
         .padding(SPACING_2)
         .radius(LIST_ROW_ROUNDED)
         .hover_fill(p.accent)
