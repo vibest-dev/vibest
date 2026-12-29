@@ -97,7 +97,7 @@ describe("project-tabs", () => {
     expect(projectTabList(closedSub.next, "proj-a").entries).toEqual([session("s1")])
   })
 
-  it("auto-includes all live top-level sessions in stable order while preserving subagent tabs", () => {
+  it("auto-includes all live top-level sessions before later ones while preserving subagent tabs", () => {
     let state = EMPTY_PROJECT_TABS
 
     state = activateProjectTab(state, "proj-a", session("s2", "Second"))
@@ -147,8 +147,8 @@ describe("project-tabs", () => {
     })
 
     expect(projectTabList(synced, "proj-a").entries).toEqual([
-      session("s2", "Second live"),
       session("s1", "First"),
+      session("s2", "Second live"),
       session("r1", "Remote", MINI),
       session("sub1", "Subagent", LOCAL, false),
     ])

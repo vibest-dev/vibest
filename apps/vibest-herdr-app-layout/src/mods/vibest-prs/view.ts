@@ -1,17 +1,17 @@
-import { PULL_LABELS, PULL_STATES, pullColor, type PullState } from "@vibest/state/github-pull"
+import { PULL_LABELS, PULL_STATES, type PullState } from "@vibest/state/github-pull"
 import { BLOCKER_LABELS, BLOCKERS, isDone, PROGRESS_LABELS, type PullGroup, type PullRow } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { chevron, countedLabel, iconPlace } from "../../shared/card.ts"
+import { chevron, countedLabel, emptyState, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuBox, menuItem } from "../../shared/menu.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
-import { BODY, META, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { BODY, META } from "../../shared/text-size.ts"
+import { destructiveColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
   CARD_ROW_HEIGHT,
@@ -27,7 +27,7 @@ import {
 } from "../../shared/tokens.ts"
 
 export const pullIcon = (t: Theme, state: PullState) =>
-  svg(icon(PULL_ICONS[state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
+  svg(icon(PULL_ICONS[state])).size(INLINE_ICON).flex_none().text_color(pullToneColor(t, state))
 
 export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
   h_flex()
@@ -35,7 +35,7 @@ export const lineCounts = (t: Theme, additions: number, deletions: number): Elem
     .gap(INLINE_GAP)
     .text_size(META)
     .child(div().text_color(t.done).child(`+${additions}`))
-    .child(div().text_color(t.ansi1).child(`−${deletions}`))
+    .child(div().text_color(destructiveColor(t)).child(`−${deletions}`))
 
 export type FilterMenu = "" | "filter" | "status" | "blockers" | "agent"
 
@@ -71,7 +71,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
   const about = pull.agent === null ? number : `${number} · ${pull.agent}`
 
   const states = [
-    ...pull.blockers.map((blocker) => ({ label: BLOCKER_LABELS[blocker], color: t.ansi1 })),
+    ...pull.blockers.map((blocker) => ({ label: BLOCKER_LABELS[blocker], color: destructiveColor(t) })),
     ...pull.progress.map((at) => ({ label: PROGRESS_LABELS[at], color: isDone(at) ? t.done : t.blocked })),
   ]
 
@@ -274,7 +274,7 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
     .cursor_pointer()
     .rounded(RADIUS)
     .tooltip("Filter")
-    .when(filtered, (el) => el.bg(t.border))
+    .when(filtered, (el) => el.bg(t.selected))
     .hover((el) => el.bg(t.hover))
     .on_mouse_down("left", (_, cx) => cx.stop_propagation())
     .on_click((_, cx) => {
@@ -284,7 +284,7 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
     .child(
       svg(icon("filter"))
         .size(CHROME_ICON)
-        .text_color(filtered ? t.accent : t.muted),
+        .text_color(filtered ? t.foreground : t.muted),
     )
 
   return h_flex()
@@ -303,7 +303,8 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
         .gap(INLINE_GAP_TIGHT)
         .rounded(CARD_RADIUS)
         .border_1()
-        .border_color(t.border)
+        .border_color(t.input)
+        .bg(t.background)
         .text_size(META)
         .text_color(t.muted)
         .on_mouse_down("left", (_, cx) => cx.stop_propagation())
@@ -361,15 +362,14 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
 
     if (ui.loading) return body.child(readable("prs-loading", "Loading pull requests…").px(CONTROL_INSET_X))
 
-    return body
-      .items_center()
-      .justify_center()
-      .child(readable("prs-empty", "No pull requests yet").text_size(TITLE).font_semibold().text_color(t.foreground))
-      .child(
-        readable("prs-empty-help", "Pull requests opened on GitHub for this project show up here.")
-          .px(16)
-          .text_center(),
-      )
+    return body.child(
+      emptyState(
+        t,
+        "prs-empty",
+        "No pull requests yet",
+        "Pull requests opened on GitHub for this project show up here.",
+      ),
+    )
   }
 
   const rows: Element[] = []

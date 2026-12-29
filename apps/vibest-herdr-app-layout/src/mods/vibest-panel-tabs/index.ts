@@ -1,5 +1,4 @@
 import { relativeFilePath } from "@vibest/state/file-meta"
-import { pullColor } from "@vibest/state/github-pull"
 import { fileName, sameFile } from "@vibest/state/panel-file"
 import { isPanelTab, type PanelItem, type PanelState, visibleDoc } from "@vibest/state/panel-state"
 import {
@@ -45,7 +44,7 @@ import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { showOverviewAttention } from "../../shared/session-ui.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { pullToneColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, RADIUS, TAB_HEIGHT } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
@@ -222,7 +221,7 @@ export default class PanelTabs extends View {
         builtIn
           ? svg(icon(PANEL_ICONS[item])).size(CHROME_ICON).flex_none()
           : pull
-            ? svg(icon(PULL_ICONS[pull.state])).size(CHROME_ICON).flex_none().text_color(pullColor(t, pull.state))
+            ? svg(icon(PULL_ICONS[pull.state])).size(CHROME_ICON).flex_none().text_color(pullToneColor(t, pull.state))
             : issue
               ? svg(icon(PANEL_ICONS.issues)).size(CHROME_ICON).flex_none()
               : fileBadge(t, item.path, true),

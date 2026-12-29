@@ -29,7 +29,7 @@ import { listBackPanel, panelOpen, toggleListPanel, updatePanel } from "../../sh
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS } from "../../shared/tokens.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface } from "../../shared/tokens.ts"
 import { LibraryFiles, type Location } from "./library-files.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
@@ -46,7 +46,7 @@ const thumbnails = async (where: Location, recent: readonly LibraryEntry[]) => {
 
       if (text) {
         const { title, body } = markdownDocument(text)
-        previews.set(entry.path, title || Text.cut(body.trim(), 120))
+        previews.set(entry.path, title || Text.cut(body.trim(), 280))
       }
     }),
   )
@@ -190,43 +190,45 @@ export class Library {
     const preview = this.previews.get(entry.path)
     const kind = isMarkdown(name) ? "Markdown" : name.split(".").pop()?.toUpperCase()
 
-    return button("recent-" + entry.path, "Open recent", entry.path)
-      .v_flex()
-      .items_stretch()
+    return raisedSurface(
+      t,
+      button("recent-" + entry.path, "Open recent", entry.path)
+        .v_flex()
+        .items_stretch(),
+    )
       .w(168)
       .flex_none()
-      .gap(6)
+      .p(CARD_INSET_X)
+      .gap(INLINE_GAP)
       .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
       .tooltip(entry.path)
       .on_click((event) => open(entry.path, event.click_count === 2))
       .child(
         v_flex()
+          .w_full()
           .h(144)
-          .p(10)
-          .rounded(RADIUS)
-          .bg(t.hover)
-          .hover((s) => s.bg(t.border))
           .overflow_hidden()
-          .child(
-            v_flex()
-              .size_full()
-              .p(10)
-              .bg(t.background)
-              .rounded(RADIUS)
-              .overflow_hidden()
-              .text_size(META)
-              .text_color(t.muted)
-              .when(preview !== undefined, (el) => el.child(preview ?? ""))
-              .when(!preview, (el) => el.justify_center().items_center().child(fileBadge(t, name))),
-          ),
+          .when(preview !== undefined, (el) =>
+            el.child(
+              div()
+                .w_full()
+                .whitespace_normal()
+                .text_size(META)
+                .text_color(t.muted)
+                .child(preview ?? ""),
+            ),
+          )
+          .when(!preview, (el) => el.justify_center().items_center().child(fileBadge(t, name))),
       )
-      .child(div().truncate().child(name))
+      .child(div().w_full().truncate().text_size(BODY).text_color(t.foreground).child(name))
       .child(
         div()
+          .w_full()
           .text_color(t.muted)
           .text_size(META)
           .truncate()
-          .child(kind + " · " + modifiedDate(entry.modified)),
+          .child(`${kind} · ${modifiedDate(entry.modified)}`),
       )
   }
 
@@ -378,6 +380,8 @@ export class Library {
     const { openDoc, listShown, width, onFocus, openFile, onPress, comments } = options
 
     if (openDoc !== null) {
+      const openSibling = (next: PanelFile) => openFile(next, false)
+
       if (isNarrowList(width)) {
         return this.viewer.render(
           t,
@@ -392,6 +396,7 @@ export class Library {
           onFocus,
           onPress,
           comments,
+          openSibling,
         )
       }
 
@@ -409,6 +414,7 @@ export class Library {
         onFocus,
         onPress,
         comments,
+        openSibling,
       )
 
       const withSize = listBounds(width, this.listWidth).size >= WIDE_LIST_ROWS

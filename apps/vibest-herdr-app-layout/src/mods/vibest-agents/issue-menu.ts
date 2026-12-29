@@ -1,3 +1,4 @@
+import { issueTone } from "@vibest/state/panel-data"
 import { ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import { issueTask } from "@vibest/state/start"
@@ -8,11 +9,11 @@ import { iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { menuBox, menuItem } from "../../shared/menu.ts"
+import { menuBox, menuItem, menuSeparator } from "../../shared/menu.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
-import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
+import { BODY, BODY_LINE_PX, META } from "../../shared/text-size.ts"
+import { hoverOnGround, type Theme, tintBg } from "../../shared/theme-colors.ts"
 import {
   HEADING_HEIGHT,
   INLINE_GAP_TIGHT,
@@ -69,6 +70,7 @@ const statusMenu = (t: Theme, state: IssueState, issue?: VibestIssue) => {
               if (!state.statuses.delete(status)) state.statuses.add(status)
               state.searchFolds.clear()
               state.match = 0
+              state.first = 0
               state.reveal = true
               cx.notify()
             }
@@ -122,11 +124,11 @@ export const statusFilter = (t: Theme, state: IssueState) =>
     "filter-status",
     state,
     trigger(t, "issues-filter", "Filter by status")
-      .when(state.statuses.size > 0, (el) => el.bg(t.border))
+      .when(state.statuses.size > 0, (el) => el.bg(t.selected))
       .child(
         svg(icon("filter"))
           .size(CHROME_ICON)
-          .text_color(state.statuses.size ? t.accent : t.muted),
+          .text_color(state.statuses.size ? t.foreground : t.muted),
       ),
     () => statusMenu(t, state),
   ).anchor("top_right")
@@ -142,12 +144,16 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
       "issue-status-" + issue.issueId,
       controlName("Change status for", `I-${issue.number}`),
       "Change status: " + issueLabel(issue.status),
-    ).child(statusIcon(t, issue.status)),
+    )
+      .size(BODY_LINE_PX)
+      .child(statusIcon(t, issue.status)),
     () => statusMenu(t, state, issue),
   )
 
-export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue) =>
-  clickPopover(
+export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue) => {
+  const tone = t[issueTone(issue.status)] ?? t.muted
+
+  return clickPopover(
     `page-${changeId(issue)}`,
     state,
     button("issue-page-status", controlName("Change status:", issueLabel(issue.status)))
@@ -156,15 +162,16 @@ export const issueStatusBadge = (t: Theme, state: IssueState, issue: VibestIssue
       .gap(INLINE_GAP_TIGHT)
       .items_center()
       .rounded(MENU_ITEM_RADIUS)
-      .bg(t.hover)
+      .bg(tintBg(t, tone))
       .hover((el) => el.bg(hoverOnGround(t)))
       .cursor_pointer()
       .tooltip("Change status")
       .child(statusIcon(t, issue.status, INLINE_ICON))
-      .child(div().text_size(META).font_medium().text_color(t.foreground).child(issueLabel(issue.status)))
+      .child(div().text_size(META).font_medium().text_color(tone).child(issueLabel(issue.status)))
       .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.muted)),
     () => statusMenu(t, state, issue),
   )
+}
 
 export const startAgent = ({ projectId, environmentId }: IssueState, { issueId, number, title }: VibestIssue): void => {
   const { chosen } = panelProject()
@@ -183,14 +190,25 @@ export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: 
       .id("issue-actions")
       .role("menu")
       .child(
+        item(t, button("issue-actions-start", "Start an agent on", `I-${issue.number}`).role("menu_item"))
+          .on_click((_, cx) => {
+            cx.stop_propagation()
+            state.setMenu("", cx)
+            startAgent(state, issue)
+          })
+          .child(iconPlace(svg(icon("plus")).size(INLINE_ICON).flex_none().text_color(t.muted)))
+          .child("Start an agent…"),
+      )
+      .child(menuSeparator(t, "issue-actions-sep"))
+      .child(
         item(t, button("issue-actions-status", "Status for", `I-${issue.number}`).role("menu_item"))
           .on_click((_, cx) => {
             cx.stop_propagation()
             state.setMenu(changeId(issue), cx)
           })
-          .child(statusIcon(t, issue.status))
+          .child(iconPlace(statusIcon(t, issue.status, INLINE_ICON)))
           .child(div().flex_1().child("Status"))
-          .child(svg(icon("chevron-right")).size(INLINE_ICON)),
+          .child(svg(icon("chevron-right")).size(INLINE_ICON).flex_none().text_color(t.muted)),
       )
       .child(
         item(t, button("issue-actions-rename", "Rename", `I-${issue.number}`).role("menu_item"))
@@ -198,17 +216,7 @@ export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: 
             cx.stop_propagation()
             state.startRename(issue, cx)
           })
-          .child(svg(icon("square-pen")).size(INLINE_ICON))
+          .child(iconPlace(svg(icon("square-pen")).size(INLINE_ICON).flex_none().text_color(t.muted)))
           .child("Rename"),
-      )
-      .child(
-        item(t, button("issue-actions-start", "Start an agent on", `I-${issue.number}`).role("menu_item"))
-          .on_click((_, cx) => {
-            cx.stop_propagation()
-            state.setMenu("", cx)
-            startAgent(state, issue)
-          })
-          .child(svg(icon("terminal")).size(INLINE_ICON))
-          .child("Start an agent"),
       ),
   ).mouse_button("right")

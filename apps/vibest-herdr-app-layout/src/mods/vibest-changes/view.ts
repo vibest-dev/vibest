@@ -1,11 +1,20 @@
 import type { ChangedFile } from "@vibest/state/changed-files"
 import type { BranchOption, GroupKind } from "@vibest/state/changes"
-import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, type TextareaState, v_flex } from "gpui-base"
+import {
+  Checkbox,
+  h_flex,
+  h_resizable,
+  Popover,
+  resizable_panel,
+  Textarea,
+  type TextareaState,
+  v_flex,
+} from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron, iconPlace } from "../../shared/card.ts"
 import { fileLine, lineCounts } from "../../shared/changed-file.ts"
-import { type CommentsUi, commentsView, hasComments, textBox } from "../../shared/comments-ui.ts"
+import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
 import { type DiffLines, diffView } from "../../shared/diff-view.ts"
@@ -14,8 +23,17 @@ import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import { untilTurned } from "../../shared/page-turn.ts"
 import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, MENU_PAD, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
+import {
+  CARD_RADIUS,
+  CLEAR,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  MENU_PAD,
+  PANEL_INSET,
+  RADIUS,
+} from "../../shared/tokens.ts"
 import { LIST_MIN_W } from "./list-room.ts"
 import type { ChangeRow, DiffPage, FileRow, GroupRow } from "./rows.ts"
 
@@ -64,8 +82,11 @@ export interface ChangesUi {
   readonly refresh: (cx: Context) => void
 }
 
-const statusColor = (t: Theme, status: ChangedFile["status"]): Color =>
-  ({ A: t.done, D: t.ansi1, U: t.ansi1, M: t.muted })[status]
+const statusColor = (t: Theme, status: ChangedFile["status"]): Color => {
+  const red = destructiveColor(t)
+
+  return { A: t.done, D: red, U: red, M: t.muted }[status]
+}
 
 const branchLabel = (t: Theme, option: BranchOption): Element =>
   v_flex()
@@ -205,9 +226,15 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
       .tooltip(group.title)
       .text_size(META)
       .child(iconPlace(chevron(!folded).text_color(t.muted)))
-      .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
-      .child(div().flex_none().text_color(t.muted).child(String(group.files.length)))
-      .child(div().flex_1()),
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(INLINE_GAP_TIGHT)
+          .items_center()
+          .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
+          .child(div().flex_none().text_color(t.muted).child(String(group.files.length))),
+      ),
     add,
     del,
   )
@@ -273,11 +300,11 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
   const { page } = ui
 
   if (page === null) {
-    if (ui.open === null || !ui.late) return body
+    if (ui.open !== null && !ui.late) return body
 
-    return body.child(
-      readable("diff-hint", "Loading this diff…").px(16).py(INLINE_GAP_TIGHT).text_size(BODY).text_color(t.muted),
-    )
+    const hint = ui.open === null ? "Select a file to see its changes" : "Loading this diff…"
+
+    return body.child(readable("diff-hint", hint).px(16).py(INLINE_GAP_TIGHT).text_size(BODY).text_color(t.muted))
   }
 
   return body
@@ -293,11 +320,33 @@ const commitLabel = (ui: ChangesUi): string => {
   return ui.toCommit?.staged ? `Commit ${ui.toCommit.count} staged` : `Commit all ${ui.toCommit?.count}`
 }
 
+const commitField = (t: Theme, state: TextareaState): Element =>
+  h_flex()
+    .flex_1()
+    .min_w(0)
+    .min_h(32)
+    .px(12)
+    .items_center()
+    .rounded(CARD_RADIUS)
+    .border_1()
+    .border_color(t.input)
+    .bg(t.background)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .child(
+      Textarea.new(state)
+        .accessibility_label("Commit message")
+        .w_full()
+        .border_0()
+        .bg(CLEAR)
+        .text_size(BODY)
+        .text_color(t.foreground),
+    )
+
 const commitBox = (t: Theme, ui: ChangesUi): Element =>
   h_flex()
     .gap(INLINE_GAP)
     .items_center()
-    .child(textBox(t, ui.message, "Commit message"))
+    .child(commitField(t, ui.message))
     .child(
       actionPill(
         t,
@@ -317,7 +366,7 @@ const commitRefused = (t: Theme, why: string): Element =>
     .overflow_y_scroll()
     .px(CONTROL_INSET_X)
     .text_size(META)
-    .text_color(t.ansi1)
+    .text_color(destructiveColor(t))
     .whitespace_normal()
     .child(`Commit failed: ${why}`)
 

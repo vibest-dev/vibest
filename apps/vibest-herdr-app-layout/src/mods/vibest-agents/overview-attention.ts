@@ -375,7 +375,6 @@ export class OverviewAttention {
 
       return askInlineBody(t, state, {
         group,
-        tile: null,
         item,
         closed,
         issue,
