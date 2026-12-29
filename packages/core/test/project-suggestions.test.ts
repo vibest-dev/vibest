@@ -1,148 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { fileInfo } from "@vibest/core/fakes/files"
+import { virtualFs } from "@vibest/core/fakes/files"
 import { ProjectStore } from "@vibest/core/project/store"
 import { ProjectSuggestions } from "@vibest/core/project/suggestions"
 import { Project } from "@vibest/schema/project"
-import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect"
-
-const systemFailure = (
-  _tag: "NotFound" | "PermissionDenied" | "BadResource",
-  method: string,
-  pathOrDescriptor: string,
-) => PlatformError.systemError({ _tag, module: "FileSystem", method, pathOrDescriptor })
-
-const makeVirtualFs = (spec: {
-  readonly directories: ReadonlyArray<string>
-  readonly files?: ReadonlyMap<string, number>
-  readonly links?: ReadonlyMap<string, string>
-  readonly unreadable?: ReadonlySet<string>
-  readonly notDirAsNotFound?: boolean
-}) => {
-  const dirs = new Set(spec.directories)
-  const fileEntries = spec.files ?? new Map<string, number>()
-  const linkEntries = spec.links ?? new Map<string, string>()
-  const denied = spec.unreadable ?? new Set<string>()
-  const childrenByParent = new Map<string, Array<FileSystem.DirectoryEntry>>()
-
-  const addChild = (entryPath: string, type: FileSystem.File.Type) => {
-    if (entryPath === "/") return
-    const slash = entryPath.lastIndexOf("/")
-    const parent = slash <= 0 ? "/" : entryPath.slice(0, slash)
-    const name = entryPath.slice(slash + 1)
-    const existing = childrenByParent.get(parent)
-
-    if (existing === undefined) childrenByParent.set(parent, [{ name, type }])
-    else if (!existing.some((entry) => entry.name === name)) existing.push({ name, type })
-  }
-
-  for (const link of linkEntries.keys()) addChild(link, "SymbolicLink")
-
-  for (const dir of dirs) if (!linkEntries.has(dir)) addChild(dir, "Directory")
-
-  for (const file of fileEntries.keys()) if (!linkEntries.has(file)) addChild(file, "File")
-
-  const follow = (target: string) => {
-    let current = target
-
-    for (let hops = 0; hops < 8; hops++) {
-      let moved = false
-
-      for (const [link, dest] of linkEntries) {
-        if (current === link || current.startsWith(`${link}/`)) {
-          current = dest + current.slice(link.length)
-          moved = true
-          break
-        }
-      }
-
-      if (!moved) break
-    }
-
-    return current
-  }
-
-  const hasFileAncestor = (target: string) => {
-    let slash = target.lastIndexOf("/")
-
-    while (slash > 0) {
-      const ancestor = target.slice(0, slash)
-
-      if (fileEntries.has(ancestor)) return true
-      slash = ancestor.lastIndexOf("/")
-    }
-
-    return false
-  }
-
-  const counts = { readDirectoryEntries: 0, stat: 0, exists: 0, realPath: 0 }
-  const readDirs: Array<string> = []
-
-  const reset = () => {
-    counts.readDirectoryEntries = 0
-    counts.stat = 0
-    counts.exists = 0
-    counts.realPath = 0
-    readDirs.length = 0
-  }
-
-  const layer = FileSystem.layerNoop({
-    readDirectoryEntries: (dir) =>
-      Effect.suspend(() => {
-        counts.readDirectoryEntries += 1
-        readDirs.push(dir)
-        const real = follow(dir)
-
-        if (denied.has(dir) || denied.has(real))
-          return Effect.fail(systemFailure("PermissionDenied", "readDirectoryEntries", dir))
-
-        if (fileEntries.has(real)) return Effect.fail(systemFailure("BadResource", "readDirectoryEntries", dir))
-
-        if (!dirs.has(real)) return Effect.fail(systemFailure("NotFound", "readDirectoryEntries", dir))
-
-        return Effect.succeed(childrenByParent.get(real) ?? [])
-      }),
-    stat: (target) =>
-      Effect.suspend(() => {
-        counts.stat += 1
-        const real = follow(target)
-
-        if (denied.has(target) || denied.has(real))
-          return Effect.fail(systemFailure("PermissionDenied", "stat", target))
-
-        if (!spec.notDirAsNotFound && hasFileAncestor(real))
-          return Effect.fail(systemFailure("BadResource", "stat", target))
-
-        const mtime = fileEntries.get(real)
-
-        if (mtime !== undefined) return Effect.succeed(fileInfo(mtime))
-
-        if (dirs.has(real)) return Effect.succeed({ ...fileInfo(0), type: "Directory" })
-
-        return Effect.fail(systemFailure("NotFound", "stat", target))
-      }),
-    exists: (target) =>
-      Effect.suspend(() => {
-        counts.exists += 1
-        const real = follow(target)
-
-        if (denied.has(target) || denied.has(real))
-          return Effect.fail(systemFailure("PermissionDenied", "exists", target))
-
-        return Effect.succeed(fileEntries.has(real) || dirs.has(real))
-      }),
-    realPath: (target) =>
-      Effect.suspend(() => {
-        counts.realPath += 1
-        const real = follow(target)
-
-        if (fileEntries.has(real) || dirs.has(real)) return Effect.succeed(real)
-
-        return Effect.fail(systemFailure("NotFound", "realPath", target))
-      }),
-  })
-
-  return { layer, counts, readDirs, reset }
-}
+import { ConfigProvider, Effect, type FileSystem, Layer, Path } from "effect"
 
 const addRepo = (directories: Array<string>, files: Map<string, number>, repoDir: string, headLogMtime?: number) => {
   directories.push(repoDir, `${repoDir}/.git`)
@@ -210,8 +71,8 @@ describe("ProjectSuggestions", () => {
         ["/Users/mira/code/atlas-link", "/Users/mira/code/atlas"],
       ])
 
-      const vfs = makeVirtualFs({ directories, files, links })
-      const vfsNotFoundFallback = makeVirtualFs({ directories, files, links, notDirAsNotFound: true })
+      const vfs = virtualFs({ directories, files, links })
+      const vfsNotFoundFallback = virtualFs({ directories, files, links, notDirAsNotFound: true })
 
       return Effect.gen(function* () {
         for (const candidate of [vfs, vfsNotFoundFallback]) {
@@ -265,7 +126,7 @@ describe("ProjectSuggestions", () => {
       addRepo(directories, files, "/Users/mira/code/clients/solo", 4000)
       directories.push("/Users/mira/code/clients/solo/src")
 
-      const vfs = makeVirtualFs({
+      const vfs = virtualFs({
         directories,
         files,
         unreadable: new Set(["/Users/mira/code/clients/locked"]),
@@ -343,7 +204,7 @@ describe("ProjectSuggestions", () => {
 
       return Effect.gen(function* () {
         for (const testCase of cases) {
-          const vfs = makeVirtualFs({
+          const vfs = virtualFs({
             directories,
             files,
             unreadable: new Set(["/Users/mira/Documents"]),
@@ -364,8 +225,92 @@ describe("ProjectSuggestions", () => {
     },
   )
 
+  it.effect(
+    "does not read the top of a mounted disk while still suggesting neighbours in the project's parent, and reads deeper folders on the same disk",
+    () => {
+      const directories = [
+        "/",
+        "/Users",
+        "/Users/mira",
+        "/Volumes",
+        "/Volumes/Backup",
+        "/Volumes/SSD",
+        "/Volumes/SSD/Photos",
+        "/Volumes/SSD/code",
+        "/Volumes/SSD/code/acme",
+        "/Volumes/SSD/code/beta",
+      ]
+
+      const files = new Map<string, number>()
+
+      addRepo(directories, files, "/Volumes/SSD/code/atlas", 5000)
+      addRepo(directories, files, "/Volumes/SSD/code/kiln", 7000)
+      addRepo(directories, files, "/Volumes/SSD/Photos/album", 9000)
+      addRepo(directories, files, "/Volumes/SSD/code/acme/portal", 6000)
+      addRepo(directories, files, "/Volumes/SSD/code/beta/web", 8000)
+      addRepo(directories, files, "/Volumes/SSD/root-repo", 5000)
+      addRepo(directories, files, "/Volumes/SSD/harbor", 6500)
+      addRepo(directories, files, "/Volumes/Backup/archive", 9500)
+
+      const mounts = new Map([
+        ["/Volumes/SSD", 2n],
+        ["/Volumes/Backup", 3n],
+      ])
+
+      return Effect.gen(function* () {
+        const directOnMount = virtualFs({ directories, files, mounts })
+
+        const besideCode = yield* Effect.gen(function* () {
+          const service = yield* ProjectSuggestions.Service
+          directOnMount.reset()
+
+          return yield* service.list()
+        }).pipe(Effect.provide(suggestionsLayer(directOnMount.layer, ["/Volumes/SSD/code/atlas"])))
+
+        assert.deepStrictEqual(
+          besideCode.map((item) => item.directory),
+          ["/Volumes/SSD/code/kiln"],
+        )
+        assert.notInclude(directOnMount.readDirs, "/Volumes/SSD")
+        assert.notInclude(directOnMount.readDirs, "/Volumes/SSD/Photos")
+
+        const nestedOnMount = virtualFs({ directories, files, mounts })
+
+        const deeper = yield* Effect.gen(function* () {
+          const service = yield* ProjectSuggestions.Service
+          nestedOnMount.reset()
+
+          return yield* service.list()
+        }).pipe(Effect.provide(suggestionsLayer(nestedOnMount.layer, ["/Volumes/SSD/code/acme/portal"])))
+
+        assert.deepStrictEqual(
+          deeper.map((item) => item.directory),
+          ["/Volumes/SSD/code/beta/web", "/Volumes/SSD/code/kiln", "/Volumes/SSD/code/atlas"],
+        )
+        assert.include(nestedOnMount.readDirs, "/Volumes/SSD/code")
+        assert.notInclude(nestedOnMount.readDirs, "/Volumes/SSD")
+
+        const atMountRoot = virtualFs({ directories, files, mounts })
+
+        const rootSiblings = yield* Effect.gen(function* () {
+          const service = yield* ProjectSuggestions.Service
+          atMountRoot.reset()
+
+          return yield* service.list()
+        }).pipe(Effect.provide(suggestionsLayer(atMountRoot.layer, ["/Volumes/SSD/root-repo"])))
+
+        assert.deepStrictEqual(
+          rootSiblings.map((item) => item.directory),
+          ["/Volumes/SSD/harbor"],
+        )
+        assert.notInclude(atMountRoot.readDirs, "/Volumes")
+        assert.notInclude(atMountRoot.readDirs, "/Volumes/Backup")
+      })
+    },
+  )
+
   it.effect("returns empty with zero filesystem calls when there are no projects", () => {
-    const vfs = makeVirtualFs({ directories: ["/", "/Users", "/Users/mira"] })
+    const vfs = virtualFs({ directories: ["/", "/Users", "/Users/mira"] })
 
     return Effect.gen(function* () {
       const service = yield* ProjectSuggestions.Service
@@ -380,7 +325,7 @@ describe("ProjectSuggestions", () => {
     }).pipe(Effect.provide(suggestionsLayer(vfs.layer, [])))
   })
 
-  it.effect("scans 250 owner folders with 300 repositories in 251 directory reads and 299 stat calls", () => {
+  it.effect("scans 250 owner folders with 300 repositories in 251 directory reads and 302 stat calls", () => {
     const directories = ["/", "/Users", "/Users/mira", "/Users/mira/ghq", "/Users/mira/ghq/github.com"]
     const files = new Map<string, number>()
     let tick = 1000
@@ -396,7 +341,7 @@ describe("ProjectSuggestions", () => {
       }
     }
 
-    const vfs = makeVirtualFs({ directories, files })
+    const vfs = virtualFs({ directories, files })
 
     return Effect.gen(function* () {
       const service = yield* ProjectSuggestions.Service
@@ -407,7 +352,7 @@ describe("ProjectSuggestions", () => {
       assert.strictEqual(listed[0]?.directory, "/Users/mira/ghq/github.com/owner-249/repo-0")
       assert.strictEqual(listed.at(-1)?.directory, "/Users/mira/ghq/github.com/owner-000/repo-1")
       assert.strictEqual(vfs.counts.readDirectoryEntries, 251)
-      assert.strictEqual(vfs.counts.stat, 299)
+      assert.strictEqual(vfs.counts.stat, 302)
       assert.strictEqual(vfs.counts.exists, 0)
       assert.strictEqual(vfs.counts.realPath, 0)
     }).pipe(Effect.provide(suggestionsLayer(vfs.layer, ["/Users/mira/ghq/github.com/owner-000/repo-0"])))

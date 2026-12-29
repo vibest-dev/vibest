@@ -26,7 +26,7 @@ interface ScanTarget {
 interface Candidate {
   readonly directory: string
   readonly canonical: string
-  readonly confirmedMain: boolean
+  readonly gitType?: FileSystem.File.Type
 }
 
 export interface Interface {
@@ -50,7 +50,23 @@ export const make = Effect.gen(function* () {
     return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative)
   }
 
-  const canReadAbove = (above: string) => path.dirname(above) !== above && (userHome === "" || !inside(above, userHome))
+  const devOf = (directory: string) =>
+    fs.stat(directory).pipe(
+      Effect.map((info) => info.dev),
+      Effect.option,
+    )
+
+  const mayReadAbove = (above: string) => path.dirname(above) !== above && (userHome === "" || !inside(above, userHome))
+
+  const canReadAbove = (above: string, parents: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const [aboveDev, upDev] = yield* Effect.all([devOf(above), devOf(path.dirname(above))], { concurrency: 2 })
+
+      if (Option.isNone(aboveDev) || Option.isNone(upDev) || aboveDev.value !== upDev.value) return false
+      const parentDevs = yield* Effect.forEach(parents, devOf, { concurrency: SCAN_CONCURRENCY })
+
+      return parentDevs.some((dev) => Option.isSome(dev) && dev.value === aboveDev.value)
+    })
 
   const readEntries = (directory: string) =>
     fs.readDirectoryEntries(directory).pipe(Effect.orElseSucceed((): ReadonlyArray<FileSystem.DirectoryEntry> => []))
@@ -78,23 +94,25 @@ export const make = Effect.gen(function* () {
     })
   }
 
-  const headLogTime = (directory: string) =>
-    fs.stat(path.join(directory, ".git", "logs", "HEAD")).pipe(
-      Effect.map((info) => (info.type === "File" ? (Option.getOrUndefined(info.mtime)?.getTime() ?? 0) : 0)),
-      Effect.orElseSucceed(() => 0),
-    )
+  const probeRepository = (directory: string, gitType?: FileSystem.File.Type): Effect.Effect<number | undefined> => {
+    if (gitType === "File") return Effect.succeed(undefined)
+    const confirmedDirectory = gitType === "Directory"
 
-  const inspectCandidate = (directory: string): Effect.Effect<number | undefined> =>
-    fs.stat(path.join(directory, ".git", "logs", "HEAD")).pipe(
-      Effect.map((info) => (info.type === "File" ? (Option.getOrUndefined(info.mtime)?.getTime() ?? 0) : undefined)),
-      Effect.catchReason("PlatformError", "NotFound", () =>
-        fs.stat(path.join(directory, ".git")).pipe(
-          Effect.map((info) => (info.type === "Directory" ? 0 : undefined)),
-          Effect.orElseSucceed(() => undefined),
-        ),
+    return fs.stat(path.join(directory, ".git", "logs", "HEAD")).pipe(
+      Effect.map((info) =>
+        info.type === "File" ? (Option.getOrUndefined(info.mtime)?.getTime() ?? 0) : confirmedDirectory ? 0 : undefined,
       ),
-      Effect.orElseSucceed(() => undefined),
+      Effect.catchReason("PlatformError", "NotFound", () =>
+        confirmedDirectory
+          ? Effect.succeed(0)
+          : fs.stat(path.join(directory, ".git")).pipe(
+              Effect.map((info) => (info.type === "Directory" ? 0 : undefined)),
+              Effect.orElseSucceed(() => undefined),
+            ),
+      ),
+      Effect.orElseSucceed(() => (confirmedDirectory ? 0 : undefined)),
     )
+  }
 
   const list = Effect.fn("ProjectSuggestions.list")(function* () {
     const projects = yield* projectStore.listProjects()
@@ -103,14 +121,18 @@ export const make = Effect.gen(function* () {
 
     const known = new Set(projects.map((project) => project.directory))
     const directParents = new Set<string>()
-    const aboveRoots = new Set<string>()
+    const candidateAbove = new Map<string, Array<string>>()
 
     for (const project of projects) {
       const parent = path.dirname(project.directory)
       directParents.add(parent)
       const above = path.dirname(parent)
 
-      if (canReadAbove(above)) aboveRoots.add(above)
+      if (!mayReadAbove(above)) continue
+      const parents = candidateAbove.get(above)
+
+      if (parents === undefined) candidateAbove.set(above, [parent])
+      else if (!parents.includes(parent)) parents.push(parent)
     }
 
     const cachedEntries = new Map<string, ReadonlyArray<FileSystem.DirectoryEntry>>()
@@ -126,9 +148,10 @@ export const make = Effect.gen(function* () {
     }
 
     const expandedFromAbove = yield* Effect.forEach(
-      [...aboveRoots],
-      (above) =>
+      [...candidateAbove],
+      ([above, parents]) =>
         Effect.gen(function* () {
+          if (!(yield* canReadAbove(above, parents))) return []
           const entries = yield* entriesOf(above)
 
           const folders = yield* Effect.forEach(entries, (entry) => resolveFolder(above, above, entry), {
@@ -164,13 +187,7 @@ export const make = Effect.gen(function* () {
           const entries = yield* entriesOf(directory)
           const gitEntry = direct ? undefined : entries.find((entry) => entry.name === ".git")
 
-          if (gitEntry !== undefined) {
-            if (gitEntry.type === "File") return []
-
-            if (gitEntry.type === "Directory") return [{ directory, canonical, confirmedMain: true }]
-
-            return [{ directory, canonical, confirmedMain: false }]
-          }
+          if (gitEntry !== undefined) return [{ directory, canonical, gitType: gitEntry.type }]
 
           const children = yield* Effect.forEach(entries, (entry) => resolveFolder(directory, canonical, entry), {
             concurrency: LINK_CONCURRENCY,
@@ -179,7 +196,7 @@ export const make = Effect.gen(function* () {
           return children.flatMap((child): ReadonlyArray<Candidate> =>
             child === undefined || known.has(child.directory) || known.has(child.canonical)
               ? []
-              : [{ directory: child.directory, canonical: child.canonical, confirmedMain: false }],
+              : [{ directory: child.directory, canonical: child.canonical }],
           )
         }),
       { concurrency: SCAN_CONCURRENCY },
@@ -198,7 +215,7 @@ export const make = Effect.gen(function* () {
     const timed = yield* Effect.forEach(
       candidates,
       (candidate) =>
-        (candidate.confirmedMain ? headLogTime(candidate.directory) : inspectCandidate(candidate.directory)).pipe(
+        probeRepository(candidate.directory, candidate.gitType).pipe(
           Effect.map((usedAt) => (usedAt === undefined ? undefined : { directory: candidate.directory, usedAt })),
         ),
       { concurrency: SCAN_CONCURRENCY },

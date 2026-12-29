@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { fileInfo } from "@vibest/core/fakes/files"
+import { fileInfo, virtualFs } from "@vibest/core/fakes/files"
 import { Files } from "@vibest/core/files"
 import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError, Stream } from "effect"
 
@@ -146,131 +146,6 @@ describe("Files", () => {
   )
 })
 
-const systemFailure = (
-  _tag: "NotFound" | "PermissionDenied" | "BadResource",
-  method: string,
-  pathOrDescriptor: string,
-) => PlatformError.systemError({ _tag, module: "FileSystem", method, pathOrDescriptor })
-
-const makeVirtualFs = (spec: {
-  readonly directories: ReadonlyArray<string>
-  readonly files?: ReadonlyMap<string, number>
-  readonly links?: ReadonlyMap<string, string>
-  readonly unreadable?: ReadonlySet<string>
-}) => {
-  const dirs = new Set(spec.directories)
-  const fileEntries = spec.files ?? new Map<string, number>()
-  const linkEntries = spec.links ?? new Map<string, string>()
-  const denied = spec.unreadable ?? new Set<string>()
-  const childrenByParent = new Map<string, Array<FileSystem.DirectoryEntry>>()
-
-  const addChild = (entryPath: string, type: FileSystem.File.Type) => {
-    if (entryPath === "/") return
-    const slash = entryPath.lastIndexOf("/")
-    const parent = slash <= 0 ? "/" : entryPath.slice(0, slash)
-    const name = entryPath.slice(slash + 1)
-    const existing = childrenByParent.get(parent)
-
-    if (existing === undefined) childrenByParent.set(parent, [{ name, type }])
-    else if (!existing.some((entry) => entry.name === name)) existing.push({ name, type })
-  }
-
-  for (const link of linkEntries.keys()) addChild(link, "SymbolicLink")
-
-  for (const dir of dirs) if (!linkEntries.has(dir)) addChild(dir, "Directory")
-
-  for (const file of fileEntries.keys()) if (!linkEntries.has(file)) addChild(file, "File")
-
-  const follow = (target: string) => {
-    let current = target
-
-    for (let hops = 0; hops < 8; hops++) {
-      let moved = false
-
-      for (const [link, dest] of linkEntries) {
-        if (current === link || current.startsWith(`${link}/`)) {
-          current = dest + current.slice(link.length)
-          moved = true
-          break
-        }
-      }
-
-      if (!moved) break
-    }
-
-    return current
-  }
-
-  const counts = { readDirectoryEntries: 0, stat: 0, exists: 0, realPath: 0 }
-  const readDirs: Array<string> = []
-  const existsPaths: Array<string> = []
-
-  const reset = () => {
-    counts.readDirectoryEntries = 0
-    counts.stat = 0
-    counts.exists = 0
-    counts.realPath = 0
-    readDirs.length = 0
-    existsPaths.length = 0
-  }
-
-  const layer = FileSystem.layerNoop({
-    readDirectoryEntries: (dir) =>
-      Effect.suspend(() => {
-        counts.readDirectoryEntries += 1
-        readDirs.push(dir)
-        const real = follow(dir)
-
-        if (denied.has(dir) || denied.has(real))
-          return Effect.fail(systemFailure("PermissionDenied", "readDirectoryEntries", dir))
-
-        if (fileEntries.has(real)) return Effect.fail(systemFailure("BadResource", "readDirectoryEntries", dir))
-
-        if (!dirs.has(real)) return Effect.fail(systemFailure("NotFound", "readDirectoryEntries", dir))
-
-        return Effect.succeed(childrenByParent.get(real) ?? [])
-      }),
-    stat: (target) =>
-      Effect.suspend(() => {
-        counts.stat += 1
-        const real = follow(target)
-
-        if (denied.has(target) || denied.has(real))
-          return Effect.fail(systemFailure("PermissionDenied", "stat", target))
-
-        const mtime = fileEntries.get(real)
-
-        if (mtime !== undefined) return Effect.succeed(fileInfo(mtime))
-
-        if (dirs.has(real)) return Effect.succeed({ ...fileInfo(0), type: "Directory" })
-
-        return Effect.fail(systemFailure("NotFound", "stat", target))
-      }),
-    exists: (target) =>
-      Effect.suspend(() => {
-        counts.exists += 1
-        existsPaths.push(target)
-        const real = follow(target)
-
-        if (denied.has(target) || denied.has(real))
-          return Effect.fail(systemFailure("PermissionDenied", "exists", target))
-
-        return Effect.succeed(fileEntries.has(real) || dirs.has(real))
-      }),
-    realPath: (target) =>
-      Effect.suspend(() => {
-        counts.realPath += 1
-        const real = follow(target)
-
-        if (fileEntries.has(real) || dirs.has(real)) return Effect.succeed(real)
-
-        return Effect.fail(systemFailure("NotFound", "realPath", target))
-      }),
-  })
-
-  return { layer, counts, readDirs, existsPaths, reset }
-}
-
 const directoryService = (fsLayer: Layer.Layer<FileSystem.FileSystem>, home = "/Users/mira") =>
   Files.layer.pipe(
     Layer.provide(
@@ -282,7 +157,7 @@ describe("Files.listDirectories", () => {
   it.effect(
     "lists hidden folders, links to folders and repositories sorted by name without files, defaulting to home and reading only the asked folder",
     () => {
-      const vfs = makeVirtualFs({
+      const vfs = virtualFs({
         directories: [
           "/",
           "/Users",
@@ -349,7 +224,7 @@ describe("Files.listDirectories", () => {
   )
 
   it.effect("returns DirectoryNotFound for missing folders and files, and DirectoryUnreadable when denied", () => {
-    const vfs = makeVirtualFs({
+    const vfs = virtualFs({
       directories: ["/", "/Users", "/Users/mira", "/Users/mira/Documents"],
       files: new Map([["/Users/mira/todo.txt", 1000]]),
       unreadable: new Set(["/Users/mira/Documents"]),
@@ -388,7 +263,7 @@ describe("Files.listDirectories", () => {
 
     for (let i = 0; i < 50; i++) files.set(`/Users/mira/big/file-${i}.txt`, 1000)
 
-    const vfs = makeVirtualFs({ directories, files })
+    const vfs = virtualFs({ directories, files })
 
     return Effect.gen(function* () {
       const service = yield* Files.Service
