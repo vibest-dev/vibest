@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 45
     env:
       OUT: ${{ github.workspace }}/walk-out
-      APP_RUN: "52465245209" # 8ab6b6d42
+      APP_RUN: "52500780031" # b6ea47219
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
