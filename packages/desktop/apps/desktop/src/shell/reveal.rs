@@ -1,11 +1,15 @@
 //! The hidden sidebar over the page: it comes when the pointer rests at the window's left edge and goes when the pointer
 //! has left it. Rune's timer of a tooltip counts both waits.
 
-use rune::{El, PointerButton, PointerEvent, Tx, WakeKey};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use rune::{El, PointerButton, PointerEvent, Tx, WakeKey, WindowPointerEvent, WindowPointerKind};
 use rune_kit::headless::{TooltipEffect, TooltipEvent, TooltipState};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_ui::parts::is_on_sidebar;
+use vibest_ui::split::Moved;
 use vibest_ui::style::PANE_GAP;
 
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_7369_6465);
@@ -15,6 +19,14 @@ const REST: f64 = 0.15;
 const GRACE: f64 = 0.3;
 /// How wide the strip at the window's left edge is where the pointer or a dragged row brings the sidebar out.
 const EDGE_REACH: f32 = 20.;
+
+#[derive(Default)]
+struct Strip {
+    /// Where the left-edge strip starts below the traffic lights.
+    top: Cell<f32>,
+    /// A wheel turned inside the strip since `follow` last ran.
+    wheeled: Cell<bool>,
+}
 
 pub struct Reveal {
     timer: TooltipState,
@@ -26,8 +38,9 @@ pub struct Reveal {
     at_edge: bool,
     /// A mouse button went down or is held; keeps the sidebar from opening until the pointer moves freely again.
     is_pressed: bool,
-    /// It was hidden with the pointer at the edge, which has to leave that once before the sidebar comes.
+    /// It was hidden with the pointer at the edge, or a wheel turned there; it has to leave once before the sidebar comes.
     waits: bool,
+    strip: Rc<Strip>,
 }
 
 impl Default for Reveal {
@@ -39,11 +52,16 @@ impl Default for Reveal {
             at_edge: false,
             is_pressed: false,
             waits: false,
+            strip: Rc::default(),
         }
     }
 }
 
 pub static REVEAL: Slot<Reveal> = Slot::new();
+
+fn in_strip(x: f32, y: f32, top: f32) -> bool {
+    x < EDGE_REACH && y >= top
+}
 
 pub fn is_out(app: &App) -> bool {
     app[&REVEAL].timer.is_open()
@@ -67,9 +85,12 @@ pub fn hold(app: &mut App, is_resized: bool) {
 /// Shows the sidebar beside the page, as wide as it was over it, or hides it.
 pub fn toggle(app: &mut App, tx: &mut Tx) {
     let at_edge = app[&REVEAL].at_edge;
+    let strip = Rc::clone(&app[&REVEAL].strip);
+    strip.wheeled.set(false);
     let next = Reveal {
         at_edge,
         waits: at_edge,
+        strip,
         ..Reveal::default()
     };
     let over = std::mem::replace(&mut app[&REVEAL], next);
@@ -81,16 +102,30 @@ pub fn toggle(app: &mut App, tx: &mut Tx) {
     tx.animated();
 }
 
+/// Hears wheel turns anywhere in the window so scrolling over the first column stops the sidebar from opening.
+pub fn hear_wheel(window: rune::App<App>, app: &App) -> rune::App<App> {
+    let strip = Rc::clone(&app[&REVEAL].strip);
+    window.on_window_pointer(move |event: &WindowPointerEvent| {
+        if event.kind() == WindowPointerKind::Scroll {
+            let [x, y] = event.pos();
+            if in_strip(x, y, strip.top.get()) {
+                strip.wheeled.set(true);
+            }
+        }
+    })
+}
+
 /// Watches the pointer over the window without taking clicks, wheels or hover from what lies inside.
-pub fn watch(shell: El, top: f32) -> El {
-    let in_strip = move |event: PointerEvent| event.window_x < EDGE_REACH && event.window_y >= top;
+pub fn watch(app: &App, shell: El, top: f32) -> El {
+    app[&REVEAL].strip.top.set(top);
+    let inside = move |event: PointerEvent| in_strip(event.window_x, event.window_y, top);
     shell
         .on_pointer_move_local(move |app: &mut App, event: PointerEvent, tx: &mut Tx| {
-            update_pointer(app, in_strip(event), event.pressing, tx);
+            update_pointer(app, inside(event), event.pressing, tx);
         })
         .on_any_press(
             move |app: &mut App, _: PointerButton, event: PointerEvent, tx: &mut Tx| {
-                update_pointer(app, in_strip(event), true, tx);
+                update_pointer(app, inside(event), true, tx);
             },
         )
         .on_hover_change(|app: &mut App, inside: bool, tx: &mut Tx| {
@@ -120,7 +155,11 @@ pub fn heard(part: El) -> El {
 fn update_pointer(app: &mut App, at_edge: bool, is_pressed: bool, tx: &mut Tx) {
     let reveal = &app[&REVEAL];
     let was_open = reveal.timer.is_open();
-    if reveal.at_edge == at_edge && reveal.is_pressed == is_pressed && tx.active_app_drag().is_none() {
+    if reveal.at_edge == at_edge
+        && reveal.is_pressed == is_pressed
+        && !reveal.strip.wheeled.get()
+        && !tx.is_app_dragging()
+    {
         tx.live_only();
         return;
     }
@@ -138,7 +177,11 @@ fn update_pointer(app: &mut App, at_edge: bool, is_pressed: bool, tx: &mut Tx) {
 
 pub fn follow(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&STORE].sidebar_open() {
+        app[&REVEAL].strip.wheeled.set(false);
         return false;
+    }
+    if app[&REVEAL].strip.wheeled.replace(false) && !is_out(app) && app[&REVEAL].at_edge && !app[&REVEAL].waits {
+        app[&REVEAL].waits = true;
     }
     if app[&REVEAL].waits && !app[&REVEAL].at_edge {
         app[&REVEAL].waits = false;
@@ -165,10 +208,16 @@ pub fn follow(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 
 fn is_wanted(app: &App, tx: &Tx) -> bool {
     let is_out = is_out(app);
-    // The row that is dragged has the pointer, wherever that is.
+    // The row, pane or project that is dragged has the pointer, wherever that is.
     if let Some(drag) = tx.active_app_drag() {
-        let reach = if is_out { PANE_GAP + width(app) } else { EDGE_REACH };
-        return drag.pointer().is_some_and(|[x, _]| x < reach);
+        if !drag.payload().is::<Moved>() {
+            return false;
+        }
+        let top = app[&REVEAL].strip.top.get();
+        return drag.pointer().is_some_and(|[x, y]| match is_out {
+            true => x < PANE_GAP + width(app),
+            false => in_strip(x, y, top),
+        });
     }
     let reveal = &app[&REVEAL];
     if is_out {

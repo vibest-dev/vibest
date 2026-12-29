@@ -10,19 +10,40 @@
     },
     {
       "t": 0.8,
-      "type": "wheel",
-      "x": 14,
-      "y": 400,
-      "dy": 2000
-    },
-    {
-      "t": 0.9,
       "type": "move",
-      "x": 400,
+      "x": 14,
       "y": 400
     },
     {
-      "t": 1.2,
+      "t": 0.88,
+      "type": "wheel",
+      "x": 14,
+      "y": 400,
+      "dy": 600
+    },
+    {
+      "t": 0.98,
+      "type": "wheel",
+      "x": 14,
+      "y": 400,
+      "dy": 600
+    },
+    {
+      "t": 1.08,
+      "type": "wheel",
+      "x": 14,
+      "y": 400,
+      "dy": 600
+    },
+    {
+      "t": 1.18,
+      "type": "wheel",
+      "x": 14,
+      "y": 400,
+      "dy": 600
+    },
+    {
+      "t": 1.5,
       "type": "drag",
       "x": 17,
       "y": 59,
@@ -30,16 +51,19 @@
       "dy": 0
     },
     {
-      "t": 1.9,
+      "t": 2.1,
       "menu": "terminal.find"
     },
     {
-      "t": 2.2,
+      "t": 2.4,
       "type": "key",
       "name": "v",
       "cmd": true
     }
   ],
+  "frames": {
+    "1.15": ["all(.elements[]; .key != \"sidebar-drawer\")"]
+  },
   "expect": [
     "all(.elements[]; .key != \"sidebar-drawer\")",
     "any(.elements[]; .role == \"textbox\" and .key == \"terminal-t21-find\" and .focused and .text == \"top of scrollback\")",

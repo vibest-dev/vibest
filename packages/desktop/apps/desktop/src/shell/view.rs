@@ -82,7 +82,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(sidebar_toggle(cx, is_open))
         .children(drawer)
         .child(page);
-    let shell = reveal::watch(shell, top);
+    let shell = reveal::watch(app, shell, top);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
     lands(
