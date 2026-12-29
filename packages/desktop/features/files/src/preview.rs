@@ -5,12 +5,11 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use rune::{Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, Tx, col, text};
+use rune::{Cx, El, Image, LineFill, ScrollSpec, TextEdit, Tx, col, text};
 use rune_kit::Kit;
 use rune_kit::code_editor::{
     CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
 };
-use rune_kit::markdown::Highlight;
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
@@ -19,7 +18,6 @@ use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::content_search::Matches;
-use vibest_state::markdown_files::Scope;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
 use vibest_ui::markdown_files::{self, Layout};
@@ -27,7 +25,7 @@ use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
 use vibest_ui::prose::{markdown, selectable};
-use vibest_ui::style::{BORDER_LINE, EDGE, SPACING_4, TEXT_SM};
+use vibest_ui::style::{EDGE, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
@@ -73,8 +71,8 @@ impl Shown {
         format!("{}/{CODE}/scroll-scroll-area/scroll", self.sheet())
     }
 
-    pub(crate) fn markdown_scroll(&self) -> String {
-        format!("{}-scroll", self.sheet())
+    pub(crate) fn version(&self) -> u64 {
+        self.version
     }
 
     pub fn is_behind(&self, page: &FilesPage) -> bool {
@@ -195,29 +193,6 @@ pub(crate) fn is_code(app: &App, id: PageId) -> bool {
     }
 }
 
-fn md_key(path: &str) -> String {
-    format!("file-{path}")
-}
-
-/// Returns the Markdown body, element key, and file scope for searching the open drawn document.
-pub(crate) fn document_search(app: &App, id: PageId) -> Option<(String, String, Scope)> {
-    let files = &app[&PAGE][id];
-    let Content::Text {
-        document: Some(document),
-        ..
-    } = files.page.preview().content()
-    else {
-        return None;
-    };
-    let path = files.page.file().map_or("", |file| file.path.as_str());
-    let scope = files
-        .page
-        .file()
-        .map(|file| scope_document(&app[&STORE], file, files.page.folder().map(|folder| folder.root())))
-        .unwrap_or_default();
-    Some((document.clone(), md_key(path), scope))
-}
-
 /// Goes to the line that waits for the text, once that was drawn. Whether one waits.
 pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     let Some(line) = app[&PAGE][id].preview.place.filter(|_| is_code(app, id)) else {
@@ -271,29 +246,32 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             ..
         } if !is_code(app, id) => {
             let path = files.page.file().map_or("", |file| file.path.as_str());
-            let md_key = md_key(path);
+            let md_key = format!("file-{path}");
             let [room_w, room_h] = cx.layout_size(&id.key(ROOM)).unwrap_or([760.0, 640.0]);
             let scope = files
                 .page
                 .file()
                 .map(|file| scope_document(&app[&STORE], file, files.page.folder().map(|folder| folder.root())))
                 .unwrap_or_default();
-            let mut words = markdown_files::attach(
-                app,
-                markdown(app, &md_key, document, k),
-                &md_key,
-                document,
-                scope,
-                Layout {
-                    text_width: (room_w - 2.0 * SPACING_4).max(160.0),
-                    pane_height: room_h,
-                    image_key: format!("file-img-{path}"),
-                    is_live: false,
-                },
-                k,
-            );
-            if files.preview.find.is_open && !files.preview.find.document().is_empty() {
-                words = words.highlights(markdown_matches(&files.preview.find, p));
+            let layout = Layout {
+                text_width: (room_w - 2.0 * SPACING_4).max(160.0),
+                pane_height: room_h,
+                image_key: format!("file-img-{path}"),
+                is_live: false,
+            };
+            let drawn = markdown(app, &md_key, document, k);
+            let mut words = if files.preview.find.is_open {
+                files.preview.find.prepare_markdown(document, |search| {
+                    markdown_files::attach_with_search(app, drawn, &md_key, document, scope, layout, k, search)
+                })
+            } else {
+                markdown_files::attach(app, drawn, &md_key, document, scope, layout, k)
+            };
+            if files.preview.find.is_open {
+                let highlights = files.preview.find.markdown_highlights(p);
+                if !highlights.is_empty() {
+                    words = words.highlights(highlights);
+                }
             }
             let page = col()
                 .w_full()
@@ -304,7 +282,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             k.scroll_bar(vibest_ui::reading::remember(
                 page,
                 "files",
-                &files.preview.markdown_scroll(),
+                &format!("{}-scroll", files.preview.sheet()),
             ))
             .key("file-document")
         }
@@ -314,6 +292,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
 
 fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = &app[&PAGE][id].preview;
+    shown.find.sync_code(shown.version, &shown.code.text);
     let settings = app[&FILES].settings();
     let path = shown.file.as_ref().map_or("", |file| file.path.as_str());
     // The code scrolls by itself, for which it has to know how high it is.
@@ -346,7 +325,7 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                         .bg(p.terminal_selection)
                         .radius(0.0)
                 }))
-                .text_highlights(matches(&shown.find, p))
+                .text_highlights(shown.find.code_highlights(p))
                 .folds(&shown.folds)
                 .on_fold_toggle(move |app: &mut App, line, _| {
                     toggle_fold(&mut app[&PAGE][id].preview.folds, line);
@@ -361,28 +340,6 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
             })
         }
     }
-}
-
-fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {
-    let (this, other) = (p.link.alpha(0.5), p.link.alpha(0.2));
-    let found = find.found().iter().enumerate();
-    found.map(move |(at, range)| TextHighlight::new(range.clone(), if at == find.at() { this } else { other }))
-}
-
-fn markdown_matches(find: &Find, p: &Palette) -> Vec<(Vec<Range<usize>>, Highlight)> {
-    let other = Highlight::new().bg(p.link.alpha(0.2));
-    let active = Highlight::current()
-        .bg(p.link.alpha(0.5))
-        .ring(p.link, BORDER_LINE)
-        .key(ACTIVE_MATCH);
-    find.document()
-        .iter()
-        .enumerate()
-        .map(|(at, found)| {
-            let look = if at == find.at() { active.clone() } else { other.clone() };
-            (found.ranges.clone(), look)
-        })
-        .collect()
 }
 
 fn image(shown: &Shown, p: &Palette) -> El {

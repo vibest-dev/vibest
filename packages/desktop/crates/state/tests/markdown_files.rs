@@ -41,15 +41,26 @@ fn images_are_found_in_prose_quotes_lists_and_tables_never_in_code() {
 fn images_inside_links_and_reference_images_are_classified() {
     let words = concat!(
         "[![Badge](badge.svg)](https://example.com)\n\n",
+        "*![In emphasis](em.png)*\n\n",
+        "## ![In heading](head.png)\n\n",
+        "![Missing **deck**](missing.png)\n\n",
         "![Ref pic][pic]\n\n",
         "[pic]: docs/ref.png\n",
     );
     let found = scan_images(words);
-    assert_eq!(found.len(), 2);
+    assert_eq!(found.len(), 5);
     assert_eq!(found[0].src, "badge.svg");
-    assert!(found[0].in_link);
-    assert_eq!(found[1].src, "docs/ref.png");
-    assert!(!found[1].in_link);
+    assert!(found[0].in_link && !found[0].is_block);
+    assert_eq!(found[1].src, "em.png");
+    assert!(!found[1].is_block);
+    assert_eq!(found[2].src, "head.png");
+    assert!(!found[2].is_block);
+    assert_eq!(found[3].src, "missing.png");
+    assert!(found[3].is_block);
+    assert_eq!(&words[found[3].alt_range.clone()], "Missing **deck**");
+    assert_eq!(found[4].src, "docs/ref.png");
+    assert!(!found[4].in_link && found[4].is_block);
+    assert_eq!(&words[found[4].alt_range.clone()], "Ref pic");
 }
 
 #[test]

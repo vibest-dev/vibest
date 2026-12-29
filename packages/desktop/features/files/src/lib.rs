@@ -98,17 +98,7 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     files.preview.follow(&page, arrived.and_then(|arrived| arrived.image));
     files.tree.follow(&page);
     files.page = page;
-    if is_behind {
-        find::sync(app, id);
-    }
     said
-}
-
-pub(crate) fn set_source(app: &mut App, id: PageId, is_source: bool, tx: &mut Tx) {
-    app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = is_source);
-    if app[&PAGE][id].preview.find.is_open {
-        find::refresh(app, id, tx);
-    }
 }
 
 /// Lets a picture that was read on screen once it is decoded.
@@ -277,7 +267,9 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
         .segment_key(1, "files-md-Source")
         .label("View")
         .fit()
-        .on_pick(move |app: &mut App, at, tx: &mut Tx| set_source(app, id, at == 1, tx));
+        .on_pick(|app: &mut App, at, _: &mut Tx| {
+            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
+        });
     row()
         .w_full()
         .h(SIZE_TOOLBAR)

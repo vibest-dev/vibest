@@ -84,7 +84,9 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
     if is_document {
         let label = if is_source { "Preview Markdown" } else { "View source" };
         let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
-        menu = menu.item(item.on_select_tx(move |app: &mut App, tx| crate::set_source(app, id, !is_source, tx)));
+        menu = menu.item(item.on_select(move |app: &mut App| {
+            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = !is_source)
+        }));
     }
     if is_text && (is_source || !is_document) {
         let label = match files.preview.wraps() {

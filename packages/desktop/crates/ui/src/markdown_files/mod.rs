@@ -1,20 +1,22 @@
 //! Shared Markdown wiring for local pictures (including inside tables), clickable file paths (backtick and plain text),
-//! right-click link menu, same-document `#heading` jumps, and confined local/external link handling.
+//! right-click link menu, same-document `#heading` jumps, confined local/external links, and rendered-text search.
 
 mod link_menu;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use rune::memo::digest;
 use rune::{Cursor, Image, InlineAlign, InlineBox, PointerPress, SurfaceFit, Tx, el};
-use rune_kit::markdown::{InlineBoxItem, InlineDecorations, InputEdit, InputTransform, TextLink};
+use rune_kit::markdown::{Case, InlineBoxItem, InlineDecorations, InputEdit, InputTransform, Rendered, TextLink};
+use rune_kit::search::Fold;
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
-    DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_anchors, heading_slug, index,
-    is_external_url, is_line_anchor, resolve_in, same_document_heading, scan_images,
+    DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_slug, index, is_external_url,
+    is_line_anchor, resolve_in, same_document_heading, scan_images,
 };
 use vibest_state::panel_tabs::file_name;
 
@@ -27,10 +29,10 @@ pub(crate) use link_menu::{LINK_MENU, draw as draw_link_menu};
 
 const DECODED_CAP: usize = 64;
 const INDEX_CAP: usize = 64;
-const SENTINEL_START: &str = "\u{E000}\u{2063}";
-const SENTINEL_SEP: char = '\u{E002}';
-const SENTINEL_END: char = '\u{E001}';
-const SENTINEL_HEX: u32 = 0xE010;
+/// Private-use marker prefix plus dense slot index (`U+E001 + slot`) for ready table pictures.
+const SENTINEL_PREFIX: &str = "\u{E000}\u{2063}";
+const SENTINEL_BASE: u32 = 0xE001;
+const SENTINEL_CAP: usize = 6000;
 
 /// Client-backed hooks plugged in once when the desktop window starts.
 #[derive(Clone, Copy)]
@@ -87,19 +89,60 @@ pub struct Layout {
     pub is_live: bool,
 }
 
+/// Prepared rendered-text search index for a drawn Markdown document, built once via [`Markdown::rendered`] and reused
+/// until the document text or resolved picture state changes.
+#[derive(Clone, Debug, Default)]
+pub struct DocumentSearch {
+    signature: (u64, u64),
+    rendered: Rendered,
+    drawn_images: Vec<Range<usize>>,
+}
+
+impl DocumentSearch {
+    /// Signature of the document text and picture state this index was prepared from.
+    pub fn signature(&self) -> (u64, u64) {
+        self.signature
+    }
+
+    /// Finds matches of `query` in the rendered text of `document`, leaving out hits inside block pictures drawn as
+    /// pixels (whose alt text is not visible on screen).
+    pub fn find(&self, document: &str, query: &str) -> Vec<Vec<Range<usize>>> {
+        if query.is_empty() {
+            return vec![];
+        }
+        self.rendered
+            .find(document, query, Case::Folded(Fold::default()))
+            .into_iter()
+            .filter(|ranges| !ranges_inside_any(ranges, &self.drawn_images))
+            .collect()
+    }
+
+    /// Builds a [`DocumentSearch`] directly from a configured [`Markdown`] builder and drawn block-image ranges.
+    pub fn from_markdown(drawn: &Markdown, drawn_images: Vec<Range<usize>>) -> Self {
+        Self {
+            signature: (1, 0),
+            rendered: drawn.rendered(),
+            drawn_images,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct TransformPolicy {
     base: Option<String>,
     roots: Vec<String>,
     folder_ready: bool,
-    table_ids: HashMap<String, u64>,
+    missing_srcs: HashSet<String>,
+    table_srcs: HashSet<String>,
 }
 
 #[derive(Clone)]
-struct TablePicture {
+struct TableSlot {
+    id: u64,
     src: String,
     name: String,
     path: String,
+    nth: usize,
     image: Image,
 }
 
@@ -108,31 +151,44 @@ struct ResolvedImages {
     effective: Option<Scope>,
     needs_link_rewrite: bool,
     block_images: HashMap<String, (Image, String)>,
-    table_ids: HashMap<String, u64>,
-    table_pictures: HashMap<u64, TablePicture>,
-}
-
-/// Returns the same [`InputTransform`] that [`attach`] applies to `words`, so rendered-text search stays aligned with
-/// rewritten web images and table pictures and shares Rune's parse cache.
-pub fn input_transform(app: &App, words: &str, scope: &Scope) -> Option<InputTransform> {
-    let indexed = cached_index(app, words);
-    let resolved = resolve_images(app, &indexed.images, scope, app[&HOOKS]);
-    build_transform(resolved.effective, resolved.needs_link_rewrite, resolved.table_ids)
-}
-
-/// Returns the custom top-level block keys (`source_byte_offset -> key`) that [`attach`] assigns to headings in
-/// `words`.
-pub fn heading_keys(md_key: &str, words: &str) -> HashMap<usize, String> {
-    let tag = digest(&md_key);
-    heading_anchors(words)
-        .into_iter()
-        .map(|(at, slug)| (at, heading_key(tag, &slug)))
-        .collect()
+    drawn_images: Vec<Range<usize>>,
+    missing_srcs: HashSet<String>,
+    table_srcs: HashSet<String>,
+    table_slots: Vec<TableSlot>,
 }
 
 /// Attaches shared picture loading, table picture boxes, clickable file paths, right-click link menu, `#heading`
 /// anchor scroll, and error-reporting links to `drawn`.
 pub fn attach(
+    app: &App,
+    drawn: Markdown,
+    md_key: &str,
+    words: &str,
+    scope: Scope,
+    layout: Layout,
+    k: &Kit,
+) -> Markdown {
+    attach_inner(app, drawn, md_key, words, scope, layout, k, None)
+}
+
+/// Like [`attach`], and keeps `search` updated from `drawn.rendered()` whenever the document text or resolved picture
+/// state changes (reusing it untouched on redraws and keystrokes when nothing changed).
+#[allow(clippy::too_many_arguments)]
+pub fn attach_with_search(
+    app: &App,
+    drawn: Markdown,
+    md_key: &str,
+    words: &str,
+    scope: Scope,
+    layout: Layout,
+    k: &Kit,
+    search: &mut DocumentSearch,
+) -> Markdown {
+    attach_inner(app, drawn, md_key, words, scope, layout, k, Some(search))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn attach_inner(
     app: &App,
     mut drawn: Markdown,
     md_key: &str,
@@ -140,26 +196,29 @@ pub fn attach(
     scope: Scope,
     layout: Layout,
     k: &Kit,
+    search: Option<&mut DocumentSearch>,
 ) -> Markdown {
     let tag = digest(&md_key);
-    let heading_slugs = if layout.is_live {
-        Vec::new()
+    let (heading_slugs, search_state) = if layout.is_live {
+        (Vec::new(), None)
     } else {
         let indexed = cached_index(app, words);
         if !indexed.headings.is_empty() {
             drawn = drawn.block_keys(indexed.headings.iter().map(|(at, slug)| (*at, heading_key(tag, slug))));
         }
         let hooks = app[&HOOKS];
-        drawn = attach_images(app, drawn, &indexed.images, &scope, &layout, hooks);
+        let (next, state) = attach_images(app, drawn, words, &indexed.images, &scope, &layout, hooks);
+        drawn = next;
         if let Some(hooks) = hooks {
             drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, hooks, k);
         }
-        indexed.headings.iter().map(|(_, slug)| slug.clone()).collect()
+        let slugs = indexed.headings.iter().map(|(_, slug)| slug.clone()).collect();
+        (slugs, Some(state))
     };
 
     let link_key = (scope.clone(), tag, heading_slugs.clone());
     let (scope_menu, slugs_menu) = (scope.clone(), heading_slugs.clone());
-    drawn
+    drawn = drawn
         .on_link_key(link_key.clone())
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
             handle_link(app, link, &scope, tag, &heading_slugs, tx);
@@ -167,7 +226,21 @@ pub fn attach(
         .on_link_secondary_key(link_key)
         .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
             link_menu::open(app, press, link.to_owned(), scope_menu.clone(), tag, slugs_menu.clone());
-        })
+        });
+
+    if let Some(search) = search {
+        let (signature, drawn_images) =
+            search_state.unwrap_or_else(|| (digest(&(digest(&words), words.len())), vec![]));
+        if search.signature != signature {
+            *search = DocumentSearch {
+                signature,
+                rendered: drawn.rendered(),
+                drawn_images,
+            };
+        }
+    }
+
+    drawn
 }
 
 fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
@@ -269,11 +342,18 @@ fn resolve_images(app: &App, refs: &[ImageRef], scope: &Scope, hooks: Option<Hoo
         effective,
         ..ResolvedImages::default()
     };
+    let mut table_counts: HashMap<String, usize> = HashMap::new();
 
     for img in refs {
         if is_external_url(&img.src) {
             if !img.in_link {
                 resolved.needs_link_rewrite = true;
+            }
+            continue;
+        }
+        if !is_reachable {
+            if !img.in_link {
+                resolved.missing_srcs.insert(img.src.clone());
             }
             continue;
         }
@@ -290,72 +370,84 @@ fn resolve_images(app: &App, refs: &[ImageRef], scope: &Scope, hooks: Option<Hoo
         let Some(hooks) = hooks else {
             continue;
         };
-        if let ImageFile::Ready { id, path, bytes } = (hooks.image)(app, scope, &img.src)
-            && let Some(image) = decode(app, id, bytes)
-            && image.is_ready()
-            && image.error().is_none()
-        {
-            if img.in_table && !img.in_link {
-                let name = picture_name(&img.alt, &img.src);
-                resolved.table_ids.entry(img.src.clone()).or_insert(id);
-                resolved.table_pictures.entry(id).or_insert(TablePicture {
-                    src: img.src.clone(),
-                    name,
-                    path,
-                    image,
-                });
-            } else if !img.in_table {
-                resolved.block_images.entry(img.src.clone()).or_insert((image, path));
+        match (hooks.image)(app, scope, &img.src) {
+            ImageFile::Loading => {}
+            ImageFile::Missing => {
+                if !img.in_link {
+                    resolved.missing_srcs.insert(img.src.clone());
+                }
             }
+            ImageFile::Ready { id, path, bytes } => match decode(app, id, bytes) {
+                Some(image) if image.is_ready() && image.error().is_none() => {
+                    if img.in_table && !img.in_link {
+                        let count = table_counts.entry(img.src.clone()).or_insert(0);
+                        let nth = *count;
+                        *count += 1;
+                        resolved.table_srcs.insert(img.src.clone());
+                        resolved.table_slots.push(TableSlot {
+                            id,
+                            src: img.src.clone(),
+                            name: picture_name(&img.alt, &img.src),
+                            path,
+                            nth,
+                            image,
+                        });
+                    } else if img.is_block {
+                        resolved.drawn_images.push(img.range.clone());
+                        resolved.block_images.entry(img.src.clone()).or_insert((image, path));
+                    }
+                }
+                Some(image) if image.error().is_some() => {
+                    if !img.in_link {
+                        resolved.missing_srcs.insert(img.src.clone());
+                    }
+                }
+                _ => {}
+            },
         }
     }
 
     resolved
 }
 
-fn build_transform(
-    effective: Option<Scope>,
-    needs_link_rewrite: bool,
-    table_ids: HashMap<String, u64>,
-) -> Option<InputTransform> {
-    if !needs_link_rewrite && table_ids.is_empty() {
-        return None;
-    }
-    let mut table_key: Vec<(String, u64)> = table_ids.iter().map(|(k, v)| (k.clone(), *v)).collect();
-    table_key.sort();
-    let policy = TransformPolicy {
-        base: effective.as_ref().and_then(|s| s.base.clone()),
-        roots: effective.as_ref().map_or_else(Vec::new, |s| s.roots.clone()),
-        folder_ready: effective.is_some(),
-        table_ids,
-    };
-    let key = (
-        policy.base.clone(),
-        policy.roots.clone(),
-        policy.folder_ready,
-        table_key,
-    );
-    Some(InputTransform::new(move |slice| rewrite_images(slice, &policy)).key(key))
-}
-
 fn attach_images(
     app: &App,
     mut drawn: Markdown,
+    words: &str,
     refs: &[ImageRef],
     scope: &Scope,
     layout: &Layout,
     hooks: Option<Hooks>,
-) -> Markdown {
+) -> (Markdown, ((u64, u64), Vec<Range<usize>>)) {
     let ResolvedImages {
         effective,
         needs_link_rewrite,
         block_images,
-        table_ids,
-        table_pictures,
+        drawn_images,
+        missing_srcs,
+        table_srcs,
+        table_slots,
     } = resolve_images(app, refs, scope, hooks);
 
-    if let Some(transform) = build_transform(effective, needs_link_rewrite, table_ids) {
-        drawn = drawn.input_transform(transform);
+    let mut missing_key: Vec<String> = missing_srcs.iter().cloned().collect();
+    missing_key.sort();
+    let table_key: Vec<(String, u64)> = table_slots.iter().map(|slot| (slot.src.clone(), slot.id)).collect();
+    let base = effective.as_ref().and_then(|s| s.base.clone());
+    let roots = effective.as_ref().map_or_else(Vec::new, |s| s.roots.clone());
+    let folder_ready = effective.is_some();
+    let transform_key = (base.clone(), roots.clone(), folder_ready, missing_key, table_key);
+    let signature = digest(&(digest(&words), words.len(), &transform_key, &drawn_images));
+
+    if needs_link_rewrite || !missing_srcs.is_empty() || !table_srcs.is_empty() {
+        let policy = TransformPolicy {
+            base,
+            roots,
+            folder_ready,
+            missing_srcs,
+            table_srcs,
+        };
+        drawn =
+            drawn.input_transform(InputTransform::new(move |slice| rewrite_images(slice, &policy)).key(transform_key));
     }
 
     if !block_images.is_empty() {
@@ -392,9 +484,8 @@ fn attach_images(
         });
     }
 
-    if !table_pictures.is_empty() {
-        let mut ids: Vec<u64> = table_pictures.keys().copied().collect();
-        ids.sort_unstable();
+    if !table_slots.is_empty() {
+        let ids: Vec<u64> = table_slots.iter().map(|slot| slot.id).collect();
         let max_w = (layout.text_width * 0.6).min((layout.text_width - 24.0).max(48.0));
         let max_h = layout.pane_height * 0.5;
         let image_key = format!("{}:table", layout.image_key);
@@ -405,21 +496,19 @@ fn attach_images(
             for run in ctx.plain_runs() {
                 let slice = &content[run.clone()];
                 let mut pos = 0usize;
-                while let Some(rel) = slice[pos..].find(SENTINEL_START) {
+                while let Some(rel) = slice[pos..].find(SENTINEL_PREFIX) {
                     let start = pos + rel;
-                    let after = start + SENTINEL_START.len();
-                    let Some(end_rel) = slice[after..].find(SENTINEL_END) else {
-                        break;
+                    let after = start + SENTINEL_PREFIX.len();
+                    let Some((slot, len)) = decode_table_slot(&slice[after..]) else {
+                        pos = after;
+                        continue;
                     };
-                    let end = after + end_rel + SENTINEL_END.len_utf8();
-                    let token = &slice[after..after + end_rel];
-                    if let Some((id, nth)) = decode_sentinel(token)
-                        && let Some(pic) = table_pictures.get(&id)
-                    {
+                    let end = after + len;
+                    if let Some(pic) = table_slots.get(slot) {
                         let intrinsic = pic.image.intrinsic_size().unwrap_or_default();
                         let [w, h] = fit_image(intrinsic, max_w, max_h);
                         if w > 0.0 && h > 0.0 {
-                            let key = indexed_key(&image_key, &pic.src, nth);
+                            let key = indexed_key(&image_key, &pic.src, pic.nth);
                             let path = pic.path.clone();
                             let scope = scope_for_press.clone();
                             let button = el()
@@ -452,12 +541,12 @@ fn attach_images(
         });
     }
 
-    drawn
+    (drawn, (signature, drawn_images))
 }
 
 fn rewrite_images(slice: &str, policy: &TransformPolicy) -> Vec<InputEdit> {
     let root_refs: Vec<&str> = policy.roots.iter().map(String::as_str).collect();
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut table_slot = 0usize;
     let mut edits = Vec::new();
     for img in scan_images(slice) {
         if img.in_link {
@@ -472,16 +561,45 @@ fn rewrite_images(slice: &str, policy: &TransformPolicy) -> Vec<InputEdit> {
                     link_open(&img.alt, &img.src),
                 ));
             }
-        } else if img.in_table
-            && let Some(&id) = policy.table_ids.get(&img.src)
-        {
-            let count = counts.entry(img.src).or_insert(0);
-            let nth = *count;
-            *count += 1;
-            edits.push(InputEdit::new(img.range, encode_sentinel(id, nth)));
+        } else if img.in_table && policy.table_srcs.contains(&img.src) {
+            if let Some(token) = table_token(table_slot) {
+                edits.push(InputEdit::new(img.range, token));
+                table_slot += 1;
+            }
+        } else if policy.missing_srcs.contains(&img.src) {
+            if !img.alt.is_empty() && !img.alt_range.is_empty() {
+                edits.push(InputEdit::delete(img.range.start..img.alt_range.start));
+                edits.push(InputEdit::delete(img.alt_range.end..img.range.end));
+            } else {
+                edits.push(InputEdit::delete(img.range));
+            }
         }
     }
     edits
+}
+
+fn table_token(slot: usize) -> Option<String> {
+    let ch = (slot < SENTINEL_CAP)
+        .then(|| char::from_u32(SENTINEL_BASE + slot as u32))
+        .flatten()?;
+    let mut out = String::with_capacity(SENTINEL_PREFIX.len() + ch.len_utf8());
+    out.push_str(SENTINEL_PREFIX);
+    out.push(ch);
+    Some(out)
+}
+
+fn decode_table_slot(rest: &str) -> Option<(usize, usize)> {
+    let ch = rest.chars().next()?;
+    let slot = usize::try_from(u32::from(ch).checked_sub(SENTINEL_BASE)?).ok()?;
+    (slot < SENTINEL_CAP).then_some((slot, ch.len_utf8()))
+}
+
+fn ranges_inside_any(ranges: &[Range<usize>], excluded: &[Range<usize>]) -> bool {
+    !excluded.is_empty()
+        && !ranges.is_empty()
+        && ranges
+            .iter()
+            .all(|range| excluded.iter().any(|ex| range.start >= ex.start && range.end <= ex.end))
 }
 
 fn link_open(alt: &str, src: &str) -> String {
@@ -575,78 +693,72 @@ fn handle_link(app: &mut App, link: &str, scope: &Scope, tag: (u64, u64), headin
     }
 }
 
-fn push_pua_hex(out: &mut String, mut value: u64) {
-    let mut digits = [0u8; 16];
-    let mut len = 0usize;
-    loop {
-        digits[len] = (value & 0xF) as u8;
-        len += 1;
-        value >>= 4;
-        if value == 0 {
-            break;
-        }
-    }
-    for &nibble in digits[..len].iter().rev() {
-        if let Some(ch) = char::from_u32(SENTINEL_HEX + u32::from(nibble)) {
-            out.push(ch);
-        }
-    }
-}
-
-fn parse_pua_hex(text: &str) -> Option<u64> {
-    if text.is_empty() {
-        return None;
-    }
-    let mut value = 0u64;
-    for ch in text.chars() {
-        let nibble = u32::from(ch).checked_sub(SENTINEL_HEX)?;
-        if nibble >= 16 {
-            return None;
-        }
-        value = value.checked_mul(16)?.checked_add(u64::from(nibble))?;
-    }
-    Some(value)
-}
-
-fn encode_sentinel(id: u64, nth: usize) -> String {
-    let mut out = String::from(SENTINEL_START);
-    push_pua_hex(&mut out, id);
-    out.push(SENTINEL_SEP);
-    push_pua_hex(&mut out, nth as u64);
-    out.push(SENTINEL_END);
-    out
-}
-
-fn decode_sentinel(token: &str) -> Option<(u64, usize)> {
-    let (id, nth) = token.split_once(SENTINEL_SEP)?;
-    let id = parse_pua_hex(id)?;
-    let nth = usize::try_from(parse_pua_hex(nth)?).ok()?;
-    Some((id, nth))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn table_image_sentinel_uses_no_searchable_ascii() {
-        for (id, nth) in [(0, 0), (42, 3), (u64::MAX, 17)] {
-            let encoded = encode_sentinel(id, nth);
-            assert!(encoded.chars().all(|ch| !ch.is_ascii()));
-            let inner = encoded
-                .strip_prefix(SENTINEL_START)
-                .and_then(|rest| rest.strip_suffix(SENTINEL_END));
-            assert_eq!(inner.and_then(decode_sentinel), Some((id, nth)));
+    fn table_image_token_uses_no_searchable_ascii() {
+        for slot in [0, 1, 42, 5999] {
+            let Some(token) = table_token(slot) else {
+                panic!("expected token for slot {slot}");
+            };
+            assert!(token.chars().all(|ch| !ch.is_ascii()));
+            let rest = token.strip_prefix(SENTINEL_PREFIX);
+            assert_eq!(rest.and_then(decode_table_slot).map(|(s, _)| s), Some(slot));
         }
+        assert!(table_token(SENTINEL_CAP).is_none());
     }
 
     #[test]
-    fn heading_keys_match_heading_offsets() {
-        let doc = "# First\n\nParagraph.\n\n## Second\n";
-        let keys = heading_keys("file-/work/README.md", doc);
-        assert_eq!(keys.len(), 2);
-        assert!(keys.get(&0).is_some_and(|key| key.ends_with("-first")));
-        let second = doc.find("## Second").unwrap_or_default();
-        assert!(keys.get(&second).is_some_and(|key| key.ends_with("-second")));
+    fn search_skips_drawn_pictures_keeps_missing_and_tracks_table_picture_load() {
+        let doc = concat!(
+            "![Deck art](deck.svg)\n\n",
+            "Missing: ![Missing deck](missing.png)\n\n",
+            "A **deck** of cards.\n\n",
+            "| Item | Preview |\n",
+            "| --- | --- |\n",
+            "| Logo | ![Deck badge](badge.svg) |\n",
+        );
+        let refs = scan_images(doc);
+        let drawn_block = vec![refs[0].range.clone()];
+
+        // Before badge.svg loads: deck.svg is drawn (skipped), missing.png is rewritten to plain alt text (matched),
+        // visible "deck" matches, and unloaded badge.svg alt text matches.
+        let before_policy = TransformPolicy {
+            base: Some("/work".into()),
+            roots: vec!["/work".into()],
+            folder_ready: true,
+            missing_srcs: HashSet::from(["missing.png".into()]),
+            table_srcs: HashSet::new(),
+        };
+        let before_md = Markdown::new(doc)
+            .input_transform(InputTransform::new(move |slice| rewrite_images(slice, &before_policy)).key(1u64));
+        let before_search = DocumentSearch::from_markdown(&before_md, drawn_block.clone());
+        let before_hits = before_search.find(doc, "deck");
+        let before_texts: Vec<String> = before_hits
+            .iter()
+            .map(|ranges| ranges.iter().map(|r| &doc[r.clone()]).collect())
+            .collect();
+        assert_eq!(before_texts, ["deck", "deck", "Deck"]);
+        assert!(before_hits[0][0].start >= refs[1].alt_range.start && before_hits[0][0].end <= refs[1].alt_range.end);
+
+        // Once badge.svg loads: replaced by PUA token, so its alt text disappears from hits.
+        let after_policy = TransformPolicy {
+            base: Some("/work".into()),
+            roots: vec!["/work".into()],
+            folder_ready: true,
+            missing_srcs: HashSet::from(["missing.png".into()]),
+            table_srcs: HashSet::from(["badge.svg".into()]),
+        };
+        let after_md = Markdown::new(doc)
+            .input_transform(InputTransform::new(move |slice| rewrite_images(slice, &after_policy)).key(2u64));
+        let after_search = DocumentSearch::from_markdown(&after_md, drawn_block);
+        let after_hits = after_search.find(doc, "deck");
+        let after_texts: Vec<String> = after_hits
+            .iter()
+            .map(|ranges| ranges.iter().map(|r| &doc[r.clone()]).collect())
+            .collect();
+        assert_eq!(after_texts, ["deck", "deck"]);
     }
 }

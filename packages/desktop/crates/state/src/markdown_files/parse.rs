@@ -28,9 +28,11 @@ pub struct DocumentIndex {
 
 struct OpenImage {
     range: Range<usize>,
+    max_child_end: usize,
     src: String,
     in_table: bool,
     in_link: bool,
+    is_block: bool,
     alt: String,
 }
 
@@ -44,6 +46,7 @@ pub fn index(words: &str) -> DocumentIndex {
     let mut container_depth = 0usize;
     let mut table_depth = 0usize;
     let mut link_depth = 0usize;
+    let mut inline_depth = 0usize;
     let mut in_code_block = false;
     let mut open_heading: Option<(usize, String)> = None;
     let mut images: Vec<OpenImage> = Vec::new();
@@ -52,7 +55,9 @@ pub fn index(words: &str) -> DocumentIndex {
     for (event, range) in Parser::new_ext(words, OPTIONS).into_offset_iter() {
         match event {
             Event::Start(tag) => match tag {
-                Tag::Emphasis | Tag::Strong | Tag::Strikethrough => {}
+                Tag::Emphasis | Tag::Strong | Tag::Strikethrough => {
+                    inline_depth += 1;
+                }
                 Tag::BlockQuote(_) | Tag::List(_) | Tag::FootnoteDefinition(_) => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
                     container_depth += 1;
@@ -78,18 +83,30 @@ pub fn index(words: &str) -> DocumentIndex {
                 }
                 Tag::Image { dest_url, .. } => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
+                    let is_block = open_heading.is_none()
+                        && table_depth == 0
+                        && link_depth == 0
+                        && inline_depth == 0
+                        && images.is_empty();
                     images.push(OpenImage {
+                        max_child_end: (range.start + 2).min(range.end),
                         range,
                         src: dest_url.into_owned(),
                         in_table: table_depth > 0,
                         in_link: link_depth > 0,
+                        is_block,
                         alt: String::new(),
                     });
                 }
                 _ => flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths),
             },
             Event::End(tag) => match tag {
-                TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {}
+                TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {
+                    inline_depth = inline_depth.saturating_sub(1);
+                    if let Some(image) = images.last_mut() {
+                        image.max_child_end = image.max_child_end.max(range.end);
+                    }
+                }
                 TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::FootnoteDefinition => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
                     container_depth = container_depth.saturating_sub(1);
@@ -118,14 +135,28 @@ pub fn index(words: &str) -> DocumentIndex {
                     if let Some(open) = images.pop() {
                         if let Some(parent) = images.last_mut() {
                             parent.alt.push_str(&open.alt);
+                            parent.max_child_end = parent.max_child_end.max(open.range.end);
                         }
                         if !open.src.is_empty() {
+                            let alt_start = (open.range.start + 2).min(open.range.end);
+                            let alt_end = if open.alt.is_empty() || words.get(open.range.start..alt_start) != Some("![")
+                            {
+                                alt_start
+                            } else {
+                                let from = open.max_child_end.clamp(alt_start, open.range.end);
+                                words
+                                    .get(from..open.range.end)
+                                    .and_then(|rest| rest.find(']'))
+                                    .map_or(from, |rel| from + rel)
+                            };
                             out.images.push(ImageRef {
                                 range: open.range,
+                                alt_range: alt_start.min(alt_end)..alt_end,
                                 alt: open.alt,
                                 src: open.src,
                                 in_table: open.in_table,
                                 in_link: open.in_link,
+                                is_block: open.is_block,
                             });
                         }
                     }
@@ -138,6 +169,7 @@ pub fn index(words: &str) -> DocumentIndex {
                 }
                 if let Some(image) = images.last_mut() {
                     image.alt.push_str(&text);
+                    image.max_child_end = image.max_child_end.max(range.end);
                 } else if !in_code_block && link_depth == 0 {
                     plain_run.push_str(&text);
                 }
@@ -149,6 +181,7 @@ pub fn index(words: &str) -> DocumentIndex {
                 }
                 if let Some(image) = images.last_mut() {
                     image.alt.push_str(&code);
+                    image.max_child_end = image.max_child_end.max(range.end);
                 } else if link_depth == 0 {
                     let trimmed = code.trim();
                     if reads_as_path(trimmed) && seen_code.insert(trimmed.to_owned()) {
@@ -163,6 +196,7 @@ pub fn index(words: &str) -> DocumentIndex {
                 }
                 if let Some(image) = images.last_mut() {
                     image.alt.push(' ');
+                    image.max_child_end = image.max_child_end.max(range.end);
                 }
             }
             _ => flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths),

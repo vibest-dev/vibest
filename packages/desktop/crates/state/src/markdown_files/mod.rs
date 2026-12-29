@@ -112,12 +112,16 @@ impl Scope {
 pub struct ImageRef {
     /// Full UTF-8 byte range of `![alt](...)` or `![alt][ref]` in the source.
     pub range: Range<usize>,
+    /// Raw UTF-8 byte range of the alt text inside `![...]` (empty when alt is empty).
+    pub alt_range: Range<usize>,
     pub alt: String,
     pub src: String,
     /// Inside a GFM table row, where Rune keeps images inline instead of lifting them to blocks.
     pub in_table: bool,
     /// Inside a link `[...](...)`, where rewriting to `[alt](src)` would nest links.
     pub in_link: bool,
+    /// In a plain paragraph (outside headings, tables, links, and inline styles), where Rune lifts images to blocks.
+    pub is_block: bool,
 }
 
 /// Scales `intrinsic` down uniformly to fit within `max_w` and `max_h`, keeping proportions and never upscaling.
