@@ -1,10 +1,15 @@
 import {
   type Comment,
   commentOnPassage,
+  commentOnTextLines,
   commentPlaceInDocument,
+  commentPlaceInText,
   docReviewKey,
   documentAgent,
   documentOwner,
+  textLineOffsetsForRange,
+  textLineRangeForOffsets,
+  type TextRange,
   unsentComments,
 } from "@vibest/state/comments"
 import { isImageFile, relativeFilePath } from "@vibest/state/file-meta"
@@ -90,8 +95,11 @@ const environmentFor = (
 export class DocViewer {
   private key = ""
   private cx: AsyncContext | null = null
+  private onFocus: ((focused: boolean) => void) | null = null
   private reviews: ReviewController | null = null
   private crumbs = new Breadcrumbs()
+  private editorPressed = false
+  private lastEditorRange: TextRange | null = null
   page: DocPage = NO_PAGE
   late = false
   mdSource = false
@@ -101,6 +109,7 @@ export class DocViewer {
 
   init(cx: AsyncContext, onFocus: (focused: boolean) => void): void {
     this.cx = cx
+    this.onFocus = onFocus
     this.reviews?.release()
     this.reviews = new ReviewController(TextareaState.new({ placeholder: "What is wrong here?", rows: 2 }), (on) => {
       this.commentFocused = on
@@ -116,8 +125,11 @@ export class DocViewer {
     this.page.loaded.state?.release()
     this.reviews?.release()
     this.reviews = null
+    this.onFocus = null
     this.page = NO_PAGE
     this.key = ""
+    this.editorPressed = false
+    this.lastEditorRange = null
     this.editorFocused = false
     this.commentFocused = false
   }
@@ -139,10 +151,41 @@ export class DocViewer {
 
   private turn(page: DocPage, onTurn?: () => void): void {
     this.page.loaded.state?.release()
+    this.editorPressed = false
+    this.lastEditorRange = null
     this.editorFocused = false
     this.late = false
     this.page = page
     onTurn?.()
+  }
+
+  reload(cx: Context, onFocus: (focused: boolean) => void): void {
+    const file = this.page.file
+
+    if (file === null || checking()) return
+
+    const key = this.key
+    const isImage = isImageFile(file.path)
+
+    cx.spawn(async (spawned) => {
+      const loaded = isImage ? await this.readImage(file) : await this.readText(file, onFocus)
+
+      if (this.key === key) this.turn({ key, file, loaded })
+      else loaded.state?.release()
+
+      spawned.notify()
+    })
+  }
+
+  selectEditorRange(range: TextRange, focus = false): void {
+    const state = this.page.loaded.state
+
+    if (state === null) return
+
+    this.lastEditorRange = { start: Math.min(range.start, range.end), end: Math.max(range.start, range.end) }
+    state.set_selected_range(range)
+
+    if (focus) state.focus()
   }
 
   private async readImage(file: PanelFile): Promise<Loaded> {
@@ -198,7 +241,7 @@ export class DocViewer {
 
     this.key = key
     this.crumbs.menu = null
-    this.reviews?.show(file && isMarkdown(file.path) ? docReviewKey(file) : null)
+    this.reviews?.show(file ? docReviewKey(file) : null)
     options.onOpen?.(file)
 
     if (file === null) {
@@ -251,6 +294,98 @@ export class DocViewer {
     this.mdSource = false
     updatePanel({ mdSource: false })
     cx.notify()
+  }
+
+  private ensureSource(file: PanelFile, cx: Context): void {
+    if (!this.mdSource) {
+      this.mdSource = true
+      updatePanel({ mdSource: true })
+    }
+
+    const { loaded } = this.page
+
+    if (loaded.state === null && loaded.rawText !== null && this.onFocus !== null) {
+      loaded.state = this.attachEditor(
+        editorState(file.path, loaded.rawText, {
+          softWrap: this.softWrap,
+          languageOverride: isMarkdown(file.path) ? "markdown" : undefined,
+        }),
+        this.onFocus,
+      )
+    }
+
+    cx.notify()
+  }
+
+  private ensureModeFor(file: PanelFile, comment: Comment, cx: Context): void {
+    if (!isMarkdown(file.path)) return
+
+    if (comment.anchor.kind === "text-lines") this.ensureSource(file, cx)
+    else if (comment.anchor.kind === "passage") this.ensurePreview(cx)
+  }
+
+  private revealComment(file: PanelFile, comment: Comment, cx: Context): void {
+    this.ensureModeFor(file, comment, cx)
+
+    if (comment.anchor.kind !== "text-lines") return
+
+    const { rawText, markdown, state } = this.page.loaded
+
+    if (rawText === null || state === null) return
+
+    const place = commentPlaceInText(comment, rawText, markdown)
+
+    if (place?.kind !== "text-lines") return
+
+    const offsets = textLineOffsetsForRange(state.value(), place)
+
+    if (offsets !== null) this.selectEditorRange(offsets, true)
+  }
+
+  private captureEditorSelection(file: PanelFile, rawText: string, state: EditorState): boolean {
+    if (this.page.loaded.state !== state || this.reviews === null) return false
+
+    if (isMarkdown(file.path) && !this.mdSource) return false
+
+    const raw = state.selected_range()
+    const start = Math.min(raw.start, raw.end)
+    const end = Math.max(raw.start, raw.end)
+
+    if (start === end) {
+      this.lastEditorRange = null
+
+      return false
+    }
+
+    if (this.lastEditorRange !== null && this.lastEditorRange.start === start && this.lastEditorRange.end === end) {
+      return false
+    }
+
+    const shown = state.value()
+    const lines = textLineRangeForOffsets(shown, { start, end })
+
+    if (lines === null) return false
+
+    const comment = commentOnTextLines(fileName(file.path), lines, rawText)
+
+    if (comment === null) return false
+
+    this.lastEditorRange = { start, end }
+    this.reviews.show(docReviewKey(file))
+    this.reviews.write(comment, shown.slice(start, end))
+
+    return true
+  }
+
+  private onEditorMouseUp(file: PanelFile, rawText: string, state: EditorState, cx: Context): void {
+    if (!this.editorPressed && !this.editorFocused) return
+
+    this.editorPressed = false
+    cx.spawn(async (task) => {
+      await task.sleep(0)
+
+      if (this.captureEditorSelection(file, rawText, state)) task.notify()
+    })
   }
 
   toggleWrap(cx: Context): void {
@@ -322,7 +457,12 @@ export class DocViewer {
     return highlights
   }
 
-  private commentsUi(file: PanelFile, markdown: string, context: DocCommentContext): CommentsUi | null {
+  private commentsUi(
+    file: PanelFile,
+    rawText: string,
+    markdown: string | null,
+    context: DocCommentContext,
+  ): CommentsUi | null {
     const reviews = this.reviews
 
     if (reviews === null) return null
@@ -375,11 +515,14 @@ export class DocViewer {
       sessions,
       fallbackAgent,
       openSessionKey: context.openSessionKey,
-      placeOf: (comment: Comment) => commentPlaceInDocument(comment, markdown),
+      placeOf: (comment: Comment) => commentPlaceInText(comment, rawText, markdown),
       showEditorInBar: true,
-      onOpen: (_comment, cx) => this.ensurePreview(cx),
+      onOpen: (comment, cx) => this.revealComment(file, comment, cx),
       onEdit: (id, cx) => {
-        this.ensurePreview(cx)
+        const found = reviews.review.comments.find((comment) => comment.id === id)
+
+        if (found) this.ensureModeFor(file, found, cx)
+
         reviews.edit(id)
         cx.notify()
       },
@@ -424,14 +567,25 @@ export class DocViewer {
     }
 
     if (loaded.state !== null) {
+      const editor = loaded.state
+
       return div()
         .size_full()
         .on_mouse_down("left", (e, clicked) => {
+          this.editorPressed = true
+
+          if (e.click_count >= 2) this.lastEditorRange = null
+
           options?.onPress?.(e, clicked)
           clicked.stop_propagation()
         })
+        .on_window_mouse_up("left", (_e, released) => {
+          if (options?.comments && loaded.rawText !== null) {
+            this.onEditorMouseUp(file, loaded.rawText, editor, released)
+          }
+        })
         .child(
-          Editor.new(loaded.state)
+          Editor.new(editor)
             .font_family(terminalFont() || "JetBrains Mono")
             .text_size(terminalFontSize())
             .size_full(),
@@ -446,8 +600,8 @@ export class DocViewer {
     const main = untilTurned(this.body(t, idPrefix, options), this.late)
 
     const comments =
-      file !== null && loaded.markdown !== null && options?.comments
-        ? this.commentsUi(file, loaded.markdown, options.comments)
+      file !== null && loaded.rawText !== null && options?.comments
+        ? this.commentsUi(file, loaded.rawText, loaded.markdown, options.comments)
         : null
 
     if (comments === null || !hasComments(comments)) return main

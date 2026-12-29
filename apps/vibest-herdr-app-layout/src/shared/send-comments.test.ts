@@ -1,4 +1,4 @@
-import { commentOnDiff, commentOnPassage, pullDiffLayout } from "@vibest/state/comments"
+import { commentOnDiff, commentOnPassage, commentOnTextLines, pullDiffLayout } from "@vibest/state/comments"
 import { describe, expect, it } from "vitest"
 
 import { sendDocumentComments, sendPullComments } from "./send-comments.ts"
@@ -59,6 +59,59 @@ describe("sendDocumentComments", () => {
 
     expect(refused).toBe("Couldn't read the file, so nothing was sent")
     expect(called).toBe(false)
+  })
+
+  it("re-reads a plain text file at Send, tracks shifted lines, and marks edited lines as changed", async () => {
+    const before = [
+      "09:41:10  info   starting build",
+      "09:41:10  info   reading pricing.json",
+      "09:41:11  info   rendering /",
+      "09:41:11  info   rendering /docs",
+      "09:41:12  error  /pricing: Team price missing",
+      "09:41:12  error  1 page was left out",
+      "09:41:12  info   done",
+    ].join("\n")
+
+    const comment = {
+      ...commentOnTextLines("build.log", { start: 5, end: 6 }, before)!,
+      text: "Why did this not stop the build?",
+    }
+
+    let sent = ""
+
+    const shifted = await sendDocumentComments(
+      "/work/build.log",
+      [comment],
+      async () => `09:41:09  info   cache warm\n${before}`,
+      async (message) => {
+        sent = message
+      },
+    )
+
+    expect(shifted).toBeNull()
+    expect(sent).toBe(
+      [
+        "Please go through these comments on /work/build.log.",
+        "",
+        "build.log, lines 6-7:",
+        "> 09:41:12  error  /pricing: Team price missing",
+        "> 09:41:12  error  1 page was left out",
+        "Why did this not stop the build?",
+        "",
+      ].join("\n"),
+    )
+
+    const changed = await sendDocumentComments(
+      "/work/build.log",
+      [comment],
+      async () => before.replace("1 page was left out", "0 pages left out"),
+      async (message) => {
+        sent = message
+      },
+    )
+
+    expect(changed).toBeNull()
+    expect(sent).toContain("\nbuild.log, this passage has changed since:\n")
   })
 })
 

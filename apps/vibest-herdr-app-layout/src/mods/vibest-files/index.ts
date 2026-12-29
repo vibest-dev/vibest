@@ -217,10 +217,7 @@ export default class Files extends View {
 
     if (!this.goTo || file?.path !== this.goTo.path || state === null || rawText === null) return
 
-    state.set_selected_range(hitRange(rawText, this.goTo))
-
-    if (!this.goTo.keepsField) state.focus()
-
+    this.doc.selectEditorRange(hitRange(rawText, this.goTo), !this.goTo.keepsField)
     this.goTo = null
   }
 
@@ -556,6 +553,7 @@ export default class Files extends View {
             tool(t, "files-refresh", "refresh-cw", "Refresh files", (cx) => {
               folder.changes += 1
               folder.refresh(cx)
+              this.doc.reload(cx, this.onEditorFocus)
               cx.notify()
             }),
           ),
