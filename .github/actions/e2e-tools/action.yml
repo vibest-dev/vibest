@@ -86,8 +86,6 @@ runs:
         ln -sf "$(command -v node)" "$bin/node"
         ln -sf "$(command -v npm)" "$bin/npm"
         echo "$bin" >> "$GITHUB_PATH"
-        # vibest lists the processes working in a worktree with lsof, which the Linux image lacks.
-        command -v lsof >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq lsof; }
         # A machine Claude Code has already run on: a first run writes its onboarding state into ~/.claude.json, which
         # E2E counts as a change to the user's files.
         [ -e "$HOME/.claude.json" ] || cat > "$HOME/.claude.json" <<'JSON'
@@ -102,3 +100,8 @@ runs:
         echo 'PATH="$HOME/.local/bin:$PATH"' >> "$profile"
         env -i HOME="$HOME" PATH=/usr/bin:/bin bash -l -i -c \
           'for b in herdr hc pi claude opencode grok node npm; do printf "%s: " "$b"; "$b" --version 2>&1 | head -1 || exit 1; command -v "$b" >/dev/null || exit 1; done'
+    # vibest lists the processes working in a worktree with lsof, which the Linux image lacks.
+    - if: runner.os == 'Linux'
+      uses: ./.github/actions/apt-install
+      with:
+        packages: lsof

@@ -1,0 +1,31 @@
+name: Install apt packages
+description: Installs Ubuntu packages with short HTTP timeouts and a fallback from the Azure mirror to archive.ubuntu.com
+inputs:
+  packages:
+    description: Space-separated apt package names
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -euo pipefail
+        read -r -a pkgs <<< "$PACKAGES"
+        opts=(-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=2)
+        install() {
+          local update_limit=$1 install_limit=$2
+          sudo DEBIAN_FRONTEND=noninteractive timeout -k 10 "$update_limit" apt-get "${opts[@]}" update -qq
+          sudo DEBIAN_FRONTEND=noninteractive timeout -k 10 "$install_limit" apt-get "${opts[@]}" install -y -qq --no-install-recommends "${pkgs[@]}"
+        }
+        if ! install 40 90; then
+          echo "::warning::apt-get failed on the default mirror; retrying with archive.ubuntu.com"
+          sudo dpkg --configure -a || true
+          shopt -s nullglob
+          sources=(/etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources)
+          if [ "${#sources[@]}" -gt 0 ]; then
+            sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' "${sources[@]}"
+          fi
+          install 45 120
+        fi
