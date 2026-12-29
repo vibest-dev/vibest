@@ -1,5 +1,7 @@
 //! A sample Markdown document for visual inspection and scripted checks across light/dark themes and laptop/wide widths.
 
+use std::sync::OnceLock;
+
 use rune::{Cx, El, ScrollSpec, col};
 use rune_kit::KitCx as _;
 use vibest_kernel::App;
@@ -136,4 +138,64 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .scroll(ScrollSpec { stick_bottom: false })
         .child(selectable(words));
     k.scroll_bar(page)
+}
+
+/// Builds a deterministic 5,000-line Markdown document for windowed rendering and scroll benchmarks.
+fn long_sample() -> &'static str {
+    static DOC: OnceLock<String> = OnceLock::new();
+    DOC.get_or_init(|| {
+        const SECTIONS: usize = 250;
+        (1..=SECTIONS)
+            .map(|section| {
+                let first_metric = section * 10;
+                let second_metric = section * 20;
+                // Exactly 20 lines per section * 250 sections = 5,000 lines.
+                format!(
+                    "## Section {section:03}: Windowed Markdown Document\n\
+\n\
+Paragraph {section} exercises **bold**, *italic*, `inline_code_{section}`, and 中文长文档分段渲染，验证五千行文档打开与滚动的性能表现。\n\
+\n\
+- First bullet item in section {section} with `key_{section}`\n\
+- Second bullet item describing virtual block mounting and overscan\n\
+  - Nested detail keeping reading width at 760 points\n\
+\n\
+| Column | Metric | Note |\n\
+| --- | ---: | --- |\n\
+| section-{section:03} | {first_metric} | Windowed table row |\n\
+| block-{section:03} | {second_metric} | Scrolls without mounting offscreen blocks |\n\
+\n\
+```rust\n\
+pub fn section_{section:03}(n: usize) -> usize {{\n\
+    n.saturating_add({section})\n\
+}}\n\
+```\n\
+> Section {section:03} summary note.\n\
+\n"
+                )
+            })
+            .collect()
+    })
+}
+
+pub(crate) fn show_long_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let k = cx.kit();
+    let words = markdown(app, "story-markdown-long", long_sample(), &k).build(&k);
+    let page = col()
+        .key("markdown-long-scroll")
+        .w_full()
+        .h_full()
+        .padding(SPACING_6)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .child(selectable(words));
+    k.scroll_bar(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::long_sample;
+
+    #[test]
+    fn long_sample_has_five_thousand_lines() {
+        assert_eq!(long_sample().lines().count(), 5_000);
+    }
 }

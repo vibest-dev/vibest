@@ -1,0 +1,106 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        { "harnessId": "pi", "binary": "pi", "status": { "type": "available" }, "listing": { "type": "pending" } }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/usage 00000000-0000-4000-8000-000000000001": {
+      "data": [{ "harness": "pi", "provider": "demo", "account": { "type": "api_key" }, "limits": [], "updatedAt": 1 }],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "menu": "palette.open"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "session"
+    },
+    {
+      "t": 2.2,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 2.5,
+      "menu": "palette.open"
+    },
+    {
+      "t": 3,
+      "type": "type",
+      "text": "copy session id"
+    },
+    {
+      "t": 3.5,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 4,
+      "menu": "palette.open"
+    },
+    {
+      "t": 4.5,
+      "type": "type",
+      "text": "hand off"
+    },
+    {
+      "t": 5,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 5.8,
+      "type": "tap",
+      "key": "handoff-no"
+    },
+    {
+      "t": 6.2,
+      "menu": "palette.open"
+    },
+    {
+      "t": 6.7,
+      "type": "type",
+      "text": "stop session"
+    },
+    {
+      "t": 7.2,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "frames": {
+    "2.0": [
+      "any(.elements[]; .key == \"choices-option-tab.put-away\")",
+      "any(.elements[]; .key == \"choices-option-session.handoff\")",
+      "any(.elements[]; .key == \"choices-option-session.stop\")",
+      "any(.elements[]; .key == \"choices-option-session.copy-id\")",
+      "any(.elements[]; .text == \"Put away\")",
+      "any(.elements[]; .text == \"Hand off…\")",
+      "any(.elements[]; .text == \"Stop session\")",
+      "any(.elements[]; .text == \"Copy session ID\")"
+    ],
+    "3.8": ["all(.elements[]; .key != \"choices-field\")"],
+    "5.5": [
+      "any(.elements[]; .key == \"handoff-dialog\")",
+      "any(.elements[]; .text == \"Hand off to…\")",
+      "any(.elements[]; .key == \"handoff-pi\" and (.disabled | not))"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .text == \"Stop Helper B?\")",
+    "any(.elements[]; .text == \"1 agent it started stops too: Reviewer. A message resumes any of them.\")",
+    "any(.elements[]; .key == \"question-yes\" and .focused)"
+  ]
+}

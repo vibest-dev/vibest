@@ -419,4 +419,65 @@ mod tests {
         let keys: Vec<_> = el.children.iter().filter_map(|child| child.key.as_deref()).collect();
         assert_eq!(keys, ["md-h-heading", "doc-notes-b0", "b1"]);
     }
+
+    #[test]
+    fn long_unwindowed_document_keeps_block_children_for_inline_notes() {
+        let mut doc: String = (0..36)
+            .map(|i| format!("Paragraph {i} with searchable words.\n\n"))
+            .collect();
+        doc.push_str("- First tail item\n- Second tail item with anchor target\n\nClosing paragraph.\n");
+
+        let app = vibest_kernel::App::new(&[crate::register]);
+        let kit = Kit::neutral(false);
+
+        // Default `prose::markdown` windows >32 blocks under `"vblocks"`.
+        let mut windowed = crate::prose::markdown(&app, "long-win", &doc, &kit).build(&kit);
+        fn has_key(el: &mut El, target: &str) -> bool {
+            el.expand_memo();
+            el.key_ref() == Some(target) || el.children.iter_mut().any(|child| has_key(child, target))
+        }
+        assert!(
+            has_key(&mut windowed, "vblocks"),
+            "expected >32-block prose::markdown to default to windowed vblocks"
+        );
+
+        // Document reader disables windowing so inline notes splice directly after b35 and inside b36/i1.
+        let drawn = crate::prose::markdown(&app, "long-doc", &doc, &kit).windowed(false);
+        let rendered = drawn.rendered();
+        let p35 = doc.find("Paragraph 35").unwrap();
+        let item1 = doc.find("anchor target").unwrap();
+        assert_eq!(
+            note_anchor(&rendered, &doc, &(p35..p35 + 12)),
+            Some(NoteAnchor::Block(35))
+        );
+        assert_eq!(
+            note_anchor(&rendered, &doc, &(item1..item1 + 13)),
+            Some(NoteAnchor::ListItem(36, 1))
+        );
+
+        let mut el = drawn.build(&kit);
+        insert_doc_notes(
+            &mut el,
+            vec![
+                (NoteAnchor::Block(35), text("Note on block 35").key("n35")),
+                (NoteAnchor::ListItem(36, 1), text("Note on list item").key("n36")),
+            ],
+        );
+        let keys: Vec<_> = el.children.iter().filter_map(|child| child.key.as_deref()).collect();
+        let pos_b35 = keys.iter().position(|&k| k == "b35").expect("b35 mounted");
+        assert_eq!(keys.get(pos_b35 + 1).copied(), Some("doc-notes-b35"));
+        let list = &el.children[pos_b35 + 2];
+        assert_eq!(list.key.as_deref(), Some("b36"));
+        let item = list
+            .children
+            .iter()
+            .find(|child| child.key.as_deref() == Some("i1"))
+            .expect("i1 mounted");
+        let body = item.children.last().expect("i1 body");
+        assert!(
+            body.children
+                .iter()
+                .any(|child| child.key.as_deref() == Some("doc-notes-b36-i1"))
+        );
+    }
 }

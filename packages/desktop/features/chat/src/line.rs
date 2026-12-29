@@ -7,6 +7,7 @@ use std::rc::Rc;
 use vibest_state::identity::{Field, RowId};
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune_kit::markdown::StreamSourceKey;
 use rune_kit::{Button, ButtonVariant, Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_session;
@@ -86,7 +87,7 @@ impl Drawing<'_> {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
             Line::Item(item) => self.item(key, item, is_last),
-            Line::Writes(text) => self.words(key, key, text, true),
+            Line::Writes(text, epoch) => self.words(key, key, text, Some(*epoch)),
             Line::Thinks => self.thought(key, is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
@@ -129,7 +130,7 @@ impl Drawing<'_> {
                 } => self.agents_message(key, message, (environment_id, session_id), title),
                 Sender::System(name) => self.system_message(key, message, name),
             },
-            Item::Text { id, text } => self.words(key, id, text, false).hover_group_shared(self.over(id)),
+            Item::Text { id, text } => self.words(key, id, text, None).hover_group_shared(self.over(id)),
             Item::Reasoning { .. } => self.thought(key, is_last),
             Item::Files { files, .. } => {
                 let page = col().w_full().px(CONTROL_INSET_X).py(INLINE_GAP);
@@ -146,17 +147,21 @@ impl Drawing<'_> {
     }
 
     /// The agent's words with this id, which it may be writing just now.
-    fn words(&self, key: &str, id: &str, words: &str, is_live: bool) -> El {
-        let drawn = markdown_in(
+    fn words(&self, key: &str, id: &str, words: &str, live_epoch: Option<u64>) -> El {
+        let mut drawn = markdown_in(
             self.app,
             self.pane,
             key,
             &format!("chat-named-{id}"),
             words,
             (self.width, self.height),
-            is_live,
+            live_epoch.is_some(),
             self.k,
         );
+        if let Some(epoch) = live_epoch {
+            let source_id = rune::memo::digest(&(self.pane, key)).0;
+            drawn = drawn.stream_key(StreamSourceKey::new(source_id, epoch, words.len()));
+        }
         col()
             .w_full()
             .px(CONTROL_INSET_X)

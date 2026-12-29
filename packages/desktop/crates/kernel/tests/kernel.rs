@@ -18,7 +18,7 @@ fn window(app: &mut Builder) {
     let toggle = Command::new("sidebar.toggle", "Show or hide the sidebar", |app, _| {
         app[&WINDOW].sidebar ^= true;
     });
-    let rename = Command::new("tab.rename", "Rename tab", |app, _| app[&WINDOW].renaming = true);
+    let rename = Command::new("tab.rename", "Rename session", |app, _| app[&WINDOW].renaming = true);
     app.slot(&WINDOW)
         .command(toggle.keys(&["cmd+b"]))
         .command(rename.keys(&["f2"]).when(|app| app[&WINDOW].has_tab))
@@ -92,4 +92,12 @@ fn a_dialog_keeps_the_keys_from_the_window_until_escape_closes_it() {
     assert!(!window.state[&WINDOW].renaming);
     press(&mut window, Key::Command('b'), true);
     assert!(window.state[&WINDOW].sidebar);
+}
+
+#[test]
+fn session_and_tab_commands_stand_under_session() {
+    let rename = Command::new("tab.rename", "Rename session or terminal", |_, _| {});
+    let start = Command::new("session.new", "Start with a task…", |_, _| {});
+    assert_eq!(rename.group(), "Session");
+    assert_eq!(start.group(), "Session");
 }

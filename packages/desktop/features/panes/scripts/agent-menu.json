@@ -19,21 +19,19 @@
     {
       "t": 2.1,
       "type": "move",
-      "key": "tab-menu-copy-id"
+      "key": "tab-menu-changes"
     }
   ],
   "frames": {
-    "2.8": ["any(.elements[]; .text == \"Copy session ID\")"]
+    "2.8": ["any(.elements[]; .text == \"Open\")"]
   },
   "expect": [
     "any(.elements[]; .text == \"Look into it\")",
-    "any(.elements[]; .text == \"Open as tab\")",
-    "any(.elements[]; .text == \"Keep beside this pane\")",
-    "any(.elements[]; .text == \"Keep below this pane\")",
+    "any(.elements[]; .text == \"Open\")",
+    "any(.elements[]; .text == \"Open to the right\")",
+    "any(.elements[]; .text == \"Open below\")",
     "any(.elements[]; .key == \"tab-menu-changes\")",
-    "any(.elements[]; .text == \"Copy session ID\")",
-    "any(.elements[]; .text == \"Hand off…\")",
-    "any(.elements[]; .text == \"Stop session\")",
-    "any(.elements[]; .text == \"Archive\")"
+    "any(.elements[]; .text == \"Archive\")",
+    "all(.elements[]; .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-stop\" and .text != \"Open as tab\")"
   ]
 }

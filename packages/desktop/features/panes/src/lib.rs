@@ -341,14 +341,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let entries = match of {
         MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
-        MenuOf::Tab(owner, tab, ..) => {
-            let (mut entries, ends) = tab_menu::entries(app, owner, tab, cx.window_size());
-            if !ends.is_empty() {
-                entries.push(MenuEntry::Separator);
-            }
-            entries.extend(ends);
-            entries
-        }
+        MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab, cx.window_size()),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, pane, cx.window_size()),
         MenuOf::Harness => start::harnesses(app, project, &k),

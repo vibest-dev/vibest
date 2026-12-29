@@ -7,21 +7,30 @@
     },
     {
       "t": 1.1,
-      "type": "secondary-click",
+      "type": "tap",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
     },
     {
       "t": 1.6,
-      "type": "tap",
-      "key": "tab-menu-put-away"
+      "menu": "palette.open"
     },
     {
       "t": 2.1,
+      "type": "type",
+      "text": "put away"
+    },
+    {
+      "t": 2.6,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 3.1,
       "type": "move",
       "key": "project-h/cards"
     },
     {
-      "t": 2.7,
+      "t": 3.7,
       "type": "tap",
       "key": "new-session-h/cards"
     }

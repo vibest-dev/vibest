@@ -27,7 +27,7 @@ use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
-use vibest_ui::prose::{markdown, selectable};
+use vibest_ui::prose::{collect_math, markdown, selectable};
 use vibest_ui::style::{EDGE, SIZE_ICON_SM, SPACING_1, SPACING_2, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
@@ -360,7 +360,11 @@ fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) ->
                 Target::Page(id) => {
                     let files = &app[&PAGE][id];
                     let md_key = id.key(&format!("md-{}", files.preview.sheet()));
-                    let drawn = markdown(app, &md_key, document, k);
+                    // Keep the document reader unwindowed: inline comments splice cards directly beneath top-level
+                    // blocks and list items (`insert_doc_notes`), Find centers highlights by key, and
+                    // `on_selection_change` needs untruncated cross-block selections for comments and copying; Rune's
+                    // windowed Markdown wraps >32 blocks in an opaque virtual list with no per-block hook.
+                    let drawn = markdown(app, &md_key, document, k).windowed(false);
                     let mut words = files.preview.find.prepare_markdown(document, |search| {
                         markdown_files::attach_with_search(app, drawn, &md_key, document, scope, layout, k, search)
                     });
@@ -375,7 +379,7 @@ fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) ->
                     if !highlights.is_empty() {
                         words = words.highlights(highlights);
                     }
-                    let mut built = words.build(k);
+                    let mut built = collect_math(&md_key, document, || words.build(k));
                     let (notes, _) = comments::notes(app, id, document, k);
                     insert_doc_notes(&mut built, notes);
                     let md_key_sel = md_key.clone();
@@ -390,7 +394,9 @@ fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) ->
                     let sheet_key = target.sheet_key(shown);
                     let md_key = format!("md-{sheet_key}");
                     let drawn = markdown(app, &md_key, document, k);
-                    let built = markdown_files::attach(app, drawn, &md_key, document, scope, layout, k).build(k);
+                    let built = collect_math(&md_key, document, || {
+                        markdown_files::attach(app, drawn, &md_key, document, scope, layout, k).build(k)
+                    });
                     (selectable(built), format!("{sheet_key}-scroll"))
                 }
             };

@@ -33,7 +33,7 @@ use vibest_ui::{icons, messages};
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
+use crate::rows::{Line, NOW, Row, turn_rows, worked_key, writes_epoch};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
@@ -231,7 +231,7 @@ impl Page {
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
-        let mut now = written_rows(live, &self.rows);
+        let mut now = written_rows(live, &self.rows, &was);
         now.extend(doing.map(|doing| Row {
             key: NOW.into(),
             is_inside: false,
@@ -304,7 +304,7 @@ impl Page {
         let mut new: Vec<&mut Row> = new.collect();
         for was in was {
             let became = new.iter().position(|row| match (&was.line, &row.line) {
-                (Line::Writes(words), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
+                (Line::Writes(words, _), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
                 (Line::Thinks, Line::Item(Item::Reasoning { .. })) => true,
                 _ => false,
             });
@@ -390,12 +390,12 @@ impl Page {
 }
 
 /// The lines of what the agent is writing. What the conversation has already is not said twice.
-fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -> Vec<Row> {
+fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row], was: &[Row]) -> Vec<Row> {
     let lines = live.into_iter().filter_map(|writing| {
         let key = format!("live-{}", writing.id);
         let line = match writing.is_thought {
             true => Line::Thinks,
-            false => Line::Writes(writing.text.clone()),
+            false => Line::Writes(writing.text.clone(), writes_epoch(was, &key, &writing.text)),
         };
         let is_empty = !writing.is_thought && writing.text.trim().is_empty();
         (!is_empty && !rows.iter().any(|row| row.key == key)).then_some(Row {

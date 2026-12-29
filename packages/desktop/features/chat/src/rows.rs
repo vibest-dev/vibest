@@ -3,6 +3,8 @@
 //!
 //! The lines of the page: what of a turn folds into one, and what a turn came to.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use vibest_api::types::SessionStepKind as Kind;
 use vibest_state::chat::{Doing, duration};
 
@@ -25,8 +27,8 @@ pub struct Row {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
     Item(Item),
-    /// What the agent is writing.
-    Writes(String),
+    /// What the agent is writing, paired with a monotonic epoch that stays fixed across append-only updates.
+    Writes(String, u64),
     /// That the agent thinks, before the conversation has it.
     Thinks,
     /// Steps that only look at something, in one line.
@@ -58,6 +60,17 @@ pub enum Line {
 /// The key of the line a turn that is over folds into.
 pub fn worked_key(turn: &str) -> String {
     format!("{turn}/worked")
+}
+
+/// Keeps a live writing's stream epoch across append-only updates and allocates a fresh one on any rewrite or new row.
+pub fn writes_epoch(was: &[Row], key: &str, next: &str) -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    was.iter()
+        .find_map(|row| match &row.line {
+            Line::Writes(text, epoch) if row.key == key && next.starts_with(text.as_str()) => Some(*epoch),
+            _ => None,
+        })
+        .unwrap_or_else(|| NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 /// The lines of a turn. One that is over shows its answer, and what came before in one line; `open` says which folded
@@ -753,5 +766,18 @@ mod tests {
         assert_eq!(keys(&earlier_rows), ["u1", "turn-1/worked", "call_14"]);
         assert_eq!(earlier_rows[1].line, Line::Worked("3s · 1 step".into()));
         assert!(matches!(&earlier_rows[2].line, Line::Item(Item::Step(step)) if step.state == StepState::Asked));
+    }
+
+    #[test]
+    fn writes_epoch_stays_fixed_on_append_and_bumps_on_rewrite() {
+        let first = writes_epoch(&[], "live-1", "Hello");
+        let row = Row {
+            key: "live-1".into(),
+            is_inside: false,
+            line: Line::Writes("Hello".into(), first),
+        };
+        assert_eq!(writes_epoch(std::slice::from_ref(&row), "live-1", "Hello world"), first);
+        let rewritten = writes_epoch(std::slice::from_ref(&row), "live-1", "Different");
+        assert_ne!(rewritten, first);
     }
 }
