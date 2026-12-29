@@ -16,25 +16,19 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Build website
+      - name: Lint, typecheck, and build website
         run: |
+          pnpm --filter @vibest/website lint
+          pnpm --filter @vibest/website typecheck
           pnpm --filter @vibest/website build
-          find apps/website/dist/client -maxdepth 4 -type f | sort
-      - name: Upload built site
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: website-dist
-          path: apps/website/dist/client
-          include-hidden-files: true
-          retention-days: 3
       - name: Install Playwright Chromium
         run: |
           mkdir -p /tmp/pw
           npm --prefix /tmp/pw install --no-save playwright
           /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
-      - name: Render card variants
+      - name: Verify desktop screenshots on page
         run: |
-          cat <<'EOF' > /tmp/render-cards.mjs
+          cat <<'EOF' > /tmp/check-mac.mjs
           import fs from "node:fs"
           import http from "node:http"
           import path from "node:path"
@@ -44,316 +38,111 @@ jobs:
           const playwright = require("playwright")
 
           const distDir = path.resolve("apps/website/dist/client")
-          const outDir = "/tmp/website-cards"
+          const outDir = "/tmp/website-mac-shots"
           fs.rmSync(outDir, { recursive: true, force: true })
           fs.mkdirSync(outDir, { recursive: true })
-
-          const indexHtml = fs.readFileSync(path.join(distDir, "index.html"), "utf8")
-          const cssMatch = /href="(\/assets\/[^"]+\.css)"/.exec(indexHtml)
-          if (!cssMatch) throw new Error("Could not find built site stylesheet in dist/client/index.html")
-          const cssHref = cssMatch[1]
-
-          const blocks = [
-            { who: "pi", area: "1 / 1" },
-            { who: "claude", area: "1 / 2" },
-            { who: "claude", area: "1 / 5" },
-            { who: "antigravity", area: "1 / 6" },
-            { who: "opencode", area: "2 / 1" },
-            { who: "grok", area: "2 / 2" },
-            { who: "opencode", area: "2 / 5" },
-            { who: "pi", area: "2 / 6" },
-            { who: "antigravity", area: "3 / 2" },
-            { who: "pi", area: "3 / 3" },
-            { who: "grok", area: "3 / 4" },
-            { who: "claude", area: "3 / 5" },
-            { who: "grok", area: "4 / 2" },
-            { who: "opencode", area: "4 / 3" },
-            { who: "pi", area: "4 / 4" },
-            { who: "antigravity", area: "4 / 5" },
-            { who: "grok", area: "5 / 3" },
-            { who: "claude", area: "5 / 4" },
-          ]
-
-          const blocksHtml = blocks
-            .map(
-              (b) =>
-                `<div class="block" data-who="${b.who}" data-state="on" style="grid-area: ${b.area}"><svg aria-hidden="true"><use href="#${b.who}" /></svg></div>`,
-            )
-            .join("\n        ")
-
-          const cardHtml = (variant) => `<!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8" />
-            <link rel="stylesheet" href="${cssHref}" />
-            <style>
-              html {
-                color-scheme: light;
-              }
-              body {
-                width: 1200px;
-                height: 630px;
-                min-height: 0;
-                overflow: hidden;
-                background: var(--canvas);
-                color: var(--foreground);
-              }
-              *, *::before, *::after {
-                transition: none !important;
-                animation: none !important;
-              }
-              .card {
-                position: relative;
-                width: 1200px;
-                height: 630px;
-                background: var(--canvas);
-                overflow: hidden;
-              }
-              .brand {
-                display: inline-flex;
-                align-items: center;
-                font-weight: 600;
-                letter-spacing: -0.02em;
-                line-height: 1;
-                color: var(--foreground);
-              }
-              .brand svg {
-                flex: none;
-              }
-              .card h1 {
-                font-weight: 600;
-                letter-spacing: -0.045em;
-                line-height: 0.96;
-                color: var(--foreground);
-                white-space: nowrap;
-              }
-
-              /* Variant A: centered hero lockup, generous margins */
-              .card[data-variant="a"] {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) max-content;
-                align-items: center;
-                gap: 44px;
-                padding: 0 68px;
-              }
-              .card[data-variant="a"] .left {
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 28px;
-              }
-              .card[data-variant="a"] .brand {
-                gap: 12px;
-                font-size: 28px;
-              }
-              .card[data-variant="a"] .brand svg {
-                width: 30px;
-                height: 25px;
-              }
-              .card[data-variant="a"] h1 {
-                font-size: 82px;
-              }
-              .card[data-variant="a"] .v {
-                --b: 84px;
-                --g: 6px;
-              }
-
-              /* Variant B: editorial sheet — mark top-left, headline bottom-left, full-height V */
-              .card[data-variant="b"] {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) max-content;
-                align-items: stretch;
-                gap: 36px;
-                padding: 68px 60px;
-              }
-              .card[data-variant="b"] .left {
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                justify-content: space-between;
-                padding: 2px 0 4px;
-              }
-              .card[data-variant="b"] .brand {
-                gap: 12px;
-                font-size: 30px;
-              }
-              .card[data-variant="b"] .brand svg {
-                width: 36px;
-                height: 30px;
-              }
-              .card[data-variant="b"] h1 {
-                font-size: 78px;
-              }
-              .card[data-variant="b"] .v {
-                --b: 94px;
-                --g: 6px;
-              }
-
-              /* Variant C: bold diagonal — hero-scale headline nested into larger V contour */
-              .card[data-variant="c"] .v {
-                position: absolute;
-                top: 41px;
-                right: 40px;
-                --b: 104px;
-                --g: 7px;
-              }
-              .card[data-variant="c"] .left {
-                position: absolute;
-                left: 56px;
-                top: 232px;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 28px;
-              }
-              .card[data-variant="c"] .brand {
-                gap: 14px;
-                font-size: 34px;
-              }
-              .card[data-variant="c"] .brand svg {
-                width: 42px;
-                height: 35px;
-              }
-              .card[data-variant="c"] h1 {
-                font-size: 90px;
-                line-height: 0.95;
-              }
-            </style>
-          </head>
-          <body>
-            <svg class="sprite" width="0" height="0" aria-hidden="true">
-              <symbol id="claude" viewBox="0 0 24 24">
-                <path fill-rule="evenodd" d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z" />
-              </symbol>
-              <symbol id="grok" viewBox="0 0 24 24">
-                <path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815" />
-              </symbol>
-              <symbol id="pi" viewBox="100 100 600 600">
-                <path fill-rule="evenodd" d="M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65ZM517.36 400H634.72V634.72H517.36Z" />
-              </symbol>
-              <symbol id="opencode" viewBox="0 0 24 24">
-                <path fill-rule="evenodd" d="M16 6H8v12h8V6zm4 16H4V2h16v20z" />
-              </symbol>
-              <symbol id="antigravity" viewBox="0 0 24 24">
-                <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" />
-              </symbol>
-            </svg>
-            <main class="card" data-variant="${variant}">
-              <div class="left">
-                <div class="brand">
-                  <svg viewBox="0 0 6 5" aria-hidden="true">
-                    <path d="M0 0h2v2h2V0h2v2H5v2H4v1H2V4H1V2H0z" />
-                  </svg>
-                  Vibest
-                </div>
-                <h1>Run projects,<br />not sessions.</h1>
-              </div>
-              <div class="v" aria-hidden="true">
-                ${blocksHtml}
-              </div>
-            </main>
-          </body>
-          </html>`
 
           const mimeTypes = {
             ".html": "text/html; charset=utf-8",
             ".css": "text/css; charset=utf-8",
             ".js": "application/javascript; charset=utf-8",
             ".svg": "image/svg+xml",
+            ".webp": "image/webp",
+            ".jpg": "image/jpeg",
+            ".png": "image/png",
             ".woff2": "font/woff2",
           }
 
           const server = http.createServer((req, res) => {
-            const url = new URL(req.url ?? "/", "http://127.0.0.1")
-            if (url.pathname === "/card.html") {
-              const v = url.searchParams.get("v") || "a"
-              res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
-              res.end(cardHtml(v))
+            const clean = path.posix.normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/")).replace(/^\/+/, "")
+            const candidates = [path.join(distDir, clean), path.join(distDir, clean, "index.html")]
+            const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
+            if (!found) {
+              res.writeHead(404)
+              res.end("not found")
               return
             }
-            const clean = path.posix.normalize(decodeURIComponent(url.pathname)).replace(/^\/+/, "")
-            const filePath = path.join(distDir, clean)
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-              res.writeHead(200, { "Content-Type": mimeTypes[path.extname(filePath)] ?? "application/octet-stream" })
-              fs.createReadStream(filePath).pipe(res)
-              return
-            }
-            res.writeHead(404)
-            res.end("not found")
+            res.writeHead(200, { "Content-Type": mimeTypes[path.extname(found)] ?? "application/octet-stream" })
+            fs.createReadStream(found).pipe(res)
           })
 
           await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
           const { port } = server.address()
 
           const browser = await playwright.chromium.launch()
-          const ctx = await browser.newContext({
-            viewport: { width: 1200, height: 630 },
-            deviceScaleFactor: 1,
-            colorScheme: "light",
-          })
+          const results = []
+          const expectedAlt =
+            "The desktop client. The project shop on the left, and a conversation in which you asked for a fast checkout and the agent has started others: Cart, and Payment, which is working."
 
-          const metrics = {}
-          for (const v of ["a", "b", "c"]) {
-            const page = await ctx.newPage()
-            const errors = []
-            page.on("pageerror", (e) => errors.push(String(e)))
-            page.on("console", (msg) => {
-              if (msg.type() === "error") errors.push(msg.text())
-            })
-            await page.goto(`http://127.0.0.1:${port}/card.html?v=${v}`, { waitUntil: "networkidle" })
-            await page.evaluate(() => document.fonts.ready)
+          for (const width of [1440, 390]) {
+            for (const scheme of ["light", "dark"]) {
+              const ctx = await browser.newContext({
+                viewport: { width, height: 900 },
+                deviceScaleFactor: 2,
+                colorScheme: scheme,
+              })
+              const page = await ctx.newPage()
+              const errors = []
+              page.on("pageerror", (e) => errors.push(String(e)))
+              page.on("console", (msg) => {
+                if (msg.type() === "error") errors.push(msg.text())
+              })
+              page.on("request", (req) => {
+                const u = req.url()
+                if (!u.startsWith(`http://127.0.0.1:${port}`)) errors.push(`external:${u}`)
+              })
+              await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" })
+              await page.evaluate(() => document.fonts.ready)
 
-            const info = await page.evaluate(() => {
-              const rect = (el) => {
-                const r = el.getBoundingClientRect()
-                return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }
+              const mac = page.locator(".mac")
+              await mac.scrollIntoViewIfNeeded()
+              await page.waitForTimeout(100)
+
+              const info = await page.evaluate(() => {
+                const img = document.querySelector(".mac img")
+                const r = img.getBoundingClientRect()
+                const overflow = document.documentElement.scrollWidth > window.innerWidth
+                return {
+                  complete: img.complete,
+                  naturalWidth: img.naturalWidth,
+                  naturalHeight: img.naturalHeight,
+                  currentSrc: img.currentSrc,
+                  alt: img.alt,
+                  renderedWidth: Math.round(r.width),
+                  renderedHeight: Math.round(r.height),
+                  overflow,
+                }
+              })
+
+              if (errors.length > 0) throw new Error(`${width}/${scheme} errors: ${errors.join(", ")}`)
+              if (!info.complete || info.naturalWidth !== 1446 || info.naturalHeight !== 468) {
+                throw new Error(`${width}/${scheme} bad img: ${JSON.stringify(info)}`)
               }
-              const boxDist = (a, b) => {
-                const dx = Math.max(0, a.left - b.right, b.left - a.right)
-                const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom)
-                return Math.round(Math.hypot(dx, dy))
+              if (info.alt !== expectedAlt) throw new Error(`${width}/${scheme} alt mismatch: ${info.alt}`)
+              if (info.overflow) throw new Error(`${width}/${scheme} horizontal overflow`)
+              if (scheme === "dark" && !info.currentSrc.includes("desktop-dark")) {
+                throw new Error(`${width}/${scheme} expected desktop-dark, got ${info.currentSrc}`)
               }
-              const brand = rect(document.querySelector(".brand"))
-              const h1 = rect(document.querySelector("h1"))
-              const vBox = rect(document.querySelector(".v"))
-              const blockRects = [...document.querySelectorAll(".block")].map(rect)
-              const minH1Dist = Math.min(...blockRects.map((b) => boxDist(h1, b)))
-              const minBrandDist = Math.min(...blockRects.map((b) => boxDist(brand, b)))
-              const fonts = [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family)
-              const bg = getComputedStyle(document.querySelector(".card")).backgroundColor
-              return { brand, h1, vBox, minH1Dist, minBrandDist, fonts: [...new Set(fonts)], bg }
-            })
+              if (scheme === "light" && !info.currentSrc.includes("desktop-light")) {
+                throw new Error(`${width}/${scheme} expected desktop-light, got ${info.currentSrc}`)
+              }
 
-            metrics[v] = { ...info, errors }
-            if (errors.length > 0) throw new Error(`Variant ${v} errors: ${errors.join("; ")}`)
-            if (!info.fonts.some((f) => f.includes("Geist"))) throw new Error(`Variant ${v}: Geist did not load (${info.fonts.join(", ")})`)
-            if (info.minH1Dist < 24 || info.minBrandDist < 24) {
-              throw new Error(`Variant ${v}: tight clearance minH1Dist=${info.minH1Dist}, minBrandDist=${info.minBrandDist}`)
+              await mac.screenshot({ path: path.join(outDir, `mac-${width}-${scheme}.png`) })
+              results.push({ width, scheme, ...info })
+              await ctx.close()
             }
-            if (info.h1.right > 1200 || info.vBox.right > 1200 || info.vBox.bottom > 630 || info.h1.bottom > 630) {
-              throw new Error(`Variant ${v}: clipped outside 1200x630: ${JSON.stringify(info)}`)
-            }
-
-            await page.screenshot({
-              path: path.join(outDir, `variant-${v}.jpg`),
-              type: "jpeg",
-              quality: 95,
-            })
-            await page.close()
           }
 
-          fs.writeFileSync(path.join(outDir, "metrics.json"), JSON.stringify(metrics, null, 2))
-          console.log("=== CARD METRICS ===")
-          console.log(JSON.stringify(metrics, null, 2))
-
+          fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(results, null, 2))
+          console.log(JSON.stringify(results, null, 2))
           await browser.close()
           server.close()
           EOF
-          node /tmp/render-cards.mjs
-      - name: Upload card variants
+          node /tmp/check-mac.mjs
+      - name: Upload mac section screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: website-cards
-          path: /tmp/website-cards
+          name: website-mac-shots
+          path: /tmp/website-mac-shots
           retention-days: 3
