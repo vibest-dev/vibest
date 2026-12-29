@@ -606,7 +606,6 @@ impl<'a> Layer<'a> {
             .occludes(false)
             .transition(Transition::none())
             .hit()
-            .wheel_passes_below()
             .cursor(Cursor::Crosshair)
             .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
                 handle_drag(
@@ -621,9 +620,11 @@ impl<'a> Layer<'a> {
                 );
             });
 
-        if let Some(on_wheel) = self.on_wheel.clone() {
-            surface = surface.on_wheel(move |app: &mut App, ev: WheelEvent, tx: &mut Tx| on_wheel(app, ev, tx));
-        }
+        // With wheel_passes_below Rune would not give this element the wheel at all.
+        surface = match self.on_wheel.clone() {
+            Some(on_wheel) => surface.on_wheel(move |app: &mut App, ev: WheelEvent, tx: &mut Tx| on_wheel(app, ev, tx)),
+            None => surface.wheel_passes_below(),
+        };
 
         let key_esc = self.key.to_owned();
         let on_escape = self.on_escape.clone();
