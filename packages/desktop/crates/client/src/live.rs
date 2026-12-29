@@ -412,9 +412,11 @@ impl Live {
     /// Takes why vibestd refused.
     fn refused(&mut self, error: &Error) {
         self.snapshot.problem = problem_of(error);
+        // One that is stopping, such as for its update, says nothing of its version.
+        let is_stopping = matches!(error, Error::Api { tag, .. } if tag == "ServerStopping");
         match self.snapshot.problem {
             Some(Problem::VibestTooOld) => self.snapshot.is_vibest_older = true,
-            Some(Problem::AppTooOld) => self.snapshot.is_vibest_older = false,
+            Some(Problem::AppTooOld | Problem::Refused { .. }) if !is_stopping => self.snapshot.is_vibest_older = false,
             _ => {}
         }
         // Who refuses is installed: when it stops, such as for its update, nothing is set up.
