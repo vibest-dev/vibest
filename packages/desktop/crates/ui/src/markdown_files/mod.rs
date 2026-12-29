@@ -1,15 +1,17 @@
 //! Shared Markdown wiring for local pictures (including inside tables), clickable file paths (backtick and plain text),
-//! right-click link menu, same-document `#heading` jumps, and confined local/external link handling.
+//! right-click link menu, same-document `#heading` jumps, confined local/external links, and rendered-text search.
 
 mod link_menu;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use rune::memo::digest;
 use rune::{Cursor, El, Image, InlineAlign, InlineBox, PointerPress, SurfaceFit, Tx, el};
-use rune_kit::markdown::{InlineBoxItem, InlineDecorations, InputEdit, InputTransform, TextLink};
+use rune_kit::markdown::{Case, InlineBoxItem, InlineDecorations, InputEdit, InputTransform, Rendered, TextLink};
+use rune_kit::search::Fold;
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
@@ -56,10 +58,12 @@ struct CachedIndex {
     seen: u64,
 }
 
+type WordsKey = ((u64, u64), usize);
+
 #[derive(Default)]
 struct IndexCacheState {
     tick: u64,
-    entries: HashMap<((u64, u64), usize), CachedIndex>,
+    entries: HashMap<WordsKey, CachedIndex>,
 }
 
 #[derive(Default)]
@@ -87,6 +91,49 @@ pub struct Layout {
     pub is_live: bool,
 }
 
+/// Prepared rendered-text search index for a drawn Markdown document, built once via [`Markdown::rendered`] and reused
+/// until the document text or resolved picture state changes.
+#[derive(Clone, Debug, Default)]
+pub struct DocumentSearch {
+    signature: (u64, u64),
+    rendered: Rendered,
+    drawn_images: Vec<Range<usize>>,
+}
+
+impl DocumentSearch {
+    /// Signature of the document text and picture state this index was prepared from.
+    pub fn signature(&self) -> (u64, u64) {
+        self.signature
+    }
+
+    /// Finds matches of `query` in the rendered text of `document`, leaving out hits inside block pictures drawn as
+    /// pixels (whose alt text is not visible on screen).
+    pub fn find(&self, document: &str, query: &str) -> Vec<Vec<Range<usize>>> {
+        if query.is_empty() {
+            return vec![];
+        }
+        self.rendered
+            .find(document, query, Case::Folded(Fold::default()))
+            .into_iter()
+            .filter(|ranges| !ranges_inside_any(ranges, &self.drawn_images))
+            .collect()
+    }
+
+    /// Builds a [`DocumentSearch`] directly from a configured [`Markdown`] builder and drawn block-image ranges.
+    pub fn from_markdown(drawn: &Markdown, drawn_images: Vec<Range<usize>>) -> Self {
+        Self {
+            signature: (1, 0),
+            rendered: drawn.rendered(),
+            drawn_images,
+        }
+    }
+}
+
+struct SearchState {
+    signature: (u64, u64),
+    drawn_images: Vec<Range<usize>>,
+}
+
 #[derive(Clone)]
 struct TableSlot {
     id: u64,
@@ -101,32 +148,75 @@ struct TableSlot {
 /// anchor scroll, and error-reporting links to `drawn`.
 pub fn attach(
     app: &App,
-    mut drawn: Markdown,
+    drawn: Markdown,
     md_key: &str,
     words: &str,
     scope: Scope,
     layout: Layout,
     k: &Kit,
 ) -> Markdown {
+    attach_inner(app, drawn, md_key, words, scope, layout, k, None)
+}
+
+/// Like [`attach`], and keeps `search` updated from `drawn.rendered()` whenever the document text or resolved picture
+/// state changes (reusing it untouched on redraws and keystrokes when nothing changed).
+#[allow(clippy::too_many_arguments)]
+pub fn attach_with_search(
+    app: &App,
+    drawn: Markdown,
+    md_key: &str,
+    words: &str,
+    scope: Scope,
+    layout: Layout,
+    k: &Kit,
+    search: &mut DocumentSearch,
+) -> Markdown {
+    attach_inner(app, drawn, md_key, words, scope, layout, k, Some(search))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn attach_inner(
+    app: &App,
+    mut drawn: Markdown,
+    md_key: &str,
+    words: &str,
+    scope: Scope,
+    layout: Layout,
+    k: &Kit,
+    search: Option<&mut DocumentSearch>,
+) -> Markdown {
     let tag = digest(&md_key);
-    let heading_slugs = if layout.is_live {
-        Vec::new()
+    let for_search = search.is_some();
+    let (heading_slugs, search_state) = if layout.is_live {
+        (Vec::new(), None)
     } else {
-        let indexed = cached_index(app, words);
+        let (words_key, indexed) = cached_index(app, words);
         if !indexed.headings.is_empty() {
             drawn = drawn.block_keys(indexed.headings.iter().map(|(at, slug)| (*at, heading_key(tag, slug))));
         }
         let hooks = app[&HOOKS];
-        drawn = attach_images(app, drawn, words, &indexed.images, &scope, &layout, hooks);
+        let (next, state) = attach_images(
+            app,
+            drawn,
+            words,
+            words_key,
+            &indexed.images,
+            &scope,
+            &layout,
+            hooks,
+            for_search,
+        );
+        drawn = next;
         if let Some(hooks) = hooks {
             drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, hooks, k);
         }
-        indexed.headings.iter().map(|(_, slug)| slug.clone()).collect()
+        let slugs = indexed.headings.iter().map(|(_, slug)| slug.clone()).collect();
+        (slugs, state)
     };
 
     let link_key = (scope.clone(), tag, heading_slugs.clone());
     let (scope_menu, slugs_menu) = (scope.clone(), heading_slugs.clone());
-    drawn
+    drawn = drawn
         .on_link_key(link_key.clone())
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
             handle_link(app, link, &scope, tag, &heading_slugs, tx);
@@ -134,10 +224,29 @@ pub fn attach(
         .on_link_secondary_key(link_key)
         .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
             link_menu::open(app, press, link.to_owned(), scope_menu.clone(), tag, slugs_menu.clone());
-        })
+        });
+
+    if let Some(search) = search {
+        let SearchState {
+            signature,
+            drawn_images,
+        } = search_state.unwrap_or_else(|| SearchState {
+            signature: digest(&(digest(&words), words.len())),
+            drawn_images: Vec::new(),
+        });
+        if search.signature != signature {
+            *search = DocumentSearch {
+                signature,
+                rendered: drawn.rendered(),
+                drawn_images,
+            };
+        }
+    }
+
+    drawn
 }
 
-fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
+fn cached_index(app: &App, words: &str) -> (WordsKey, Arc<DocumentIndex>) {
     let key = (digest(&words), words.len());
     let mut cache = app[&INDEX_CACHE].state.borrow_mut();
     cache.tick += 1;
@@ -146,7 +255,7 @@ fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
         && entry.words.as_ref() == words
     {
         entry.seen = tick;
-        return entry.index.clone();
+        return (key, entry.index.clone());
     }
     if cache.entries.len() >= INDEX_CAP {
         let oldest = cache
@@ -167,7 +276,7 @@ fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
             seen: tick,
         },
     );
-    indexed
+    (key, indexed)
 }
 
 fn attach_file_paths(
@@ -224,84 +333,82 @@ fn attach_file_paths(
     drawn
 }
 
+#[allow(clippy::too_many_arguments)]
 fn attach_images(
     app: &App,
     mut drawn: Markdown,
     words: &str,
+    words_key: WordsKey,
     refs: &[ImageRef],
     scope: &Scope,
     layout: &Layout,
     hooks: Option<Hooks>,
-) -> Markdown {
+    for_search: bool,
+) -> (Markdown, Option<SearchState>) {
     if refs.is_empty() {
-        return drawn;
+        let state = for_search.then(|| SearchState {
+            signature: digest(&(words_key, 0u8)),
+            drawn_images: Vec::new(),
+        });
+        return (drawn, state);
     }
     let mut edits = Vec::new();
     let mut block_images: HashMap<String, (Image, String)> = HashMap::new();
+    let mut drawn_images: Vec<Range<usize>> = Vec::new();
     let mut table_slots: Vec<TableSlot> = Vec::new();
     let mut table_counts: HashMap<&str, usize> = HashMap::new();
 
     for img in refs {
-        let is_outside = if is_external_url(&img.src) {
-            true
-        } else if let Some(hooks) = hooks {
-            match (hooks.image)(app, scope, &layout.revision, &img.src) {
-                ImageFile::Outside => true,
-                ImageFile::Ready { id, path, bytes } => {
-                    if let Some(image) = decode(app, id, bytes)
-                        && image.is_ready()
-                        && image.error().is_none()
-                    {
-                        if img.in_table && !img.in_link {
-                            if let Some(token) = table_token(table_slots.len()) {
-                                let count = table_counts.entry(img.src.as_str()).or_insert(0);
-                                let nth = *count;
-                                *count += 1;
-                                edits.push(InputEdit::new(img.range.clone(), token));
-                                table_slots.push(TableSlot {
-                                    id,
-                                    src: img.src.clone(),
-                                    name: picture_name(&img.alt, &img.src),
-                                    path,
-                                    nth,
-                                    image,
-                                });
-                            }
-                        } else if !img.in_table {
-                            block_images.entry(img.src.clone()).or_insert((image, path));
-                        }
-                    }
-                    false
-                }
-                ImageFile::Loading | ImageFile::Missing => false,
-            }
-        } else {
-            false
+        if is_external_url(&img.src) {
+            push_link_edit(&mut edits, words, img);
+            continue;
+        }
+        if scope.machine == Machine::Unavailable {
+            push_missing_edits(&mut edits, img);
+            continue;
+        }
+        let Some(hooks) = hooks else {
+            continue;
         };
-        if is_outside && !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
-            edits.push(InputEdit::new(
-                img.range.start..img.range.start + 2,
-                link_open(&img.alt, &img.src),
-            ));
+        match (hooks.image)(app, scope, &layout.revision, &img.src) {
+            ImageFile::Outside => push_link_edit(&mut edits, words, img),
+            ImageFile::Loading => {}
+            ImageFile::Missing => push_missing_edits(&mut edits, img),
+            ImageFile::Ready { id, path, bytes } => match decode(app, id, bytes) {
+                Some(image) if image.is_ready() && image.error().is_none() => {
+                    if img.in_table && !img.in_link {
+                        if let Some(token) = table_token(table_slots.len()) {
+                            let count = table_counts.entry(img.src.as_str()).or_insert(0);
+                            let nth = *count;
+                            *count += 1;
+                            edits.push(InputEdit::new(img.range.clone(), token));
+                            table_slots.push(TableSlot {
+                                id,
+                                src: img.src.clone(),
+                                name: picture_name(&img.alt, &img.src),
+                                path,
+                                nth,
+                                image,
+                            });
+                        }
+                    } else if img.is_block {
+                        drawn_images.push(img.range.clone());
+                        block_images.entry(img.src.clone()).or_insert((image, path));
+                    }
+                }
+                Some(image) if image.error().is_some() => push_missing_edits(&mut edits, img),
+                _ => {}
+            },
         }
     }
 
+    let state = for_search.then(|| SearchState {
+        signature: digest(&(words_key, &edits, &drawn_images)),
+        drawn_images,
+    });
+
     if !edits.is_empty() {
-        let words_len = words.len();
-        let key = edits.clone();
-        drawn = drawn.input_transform(
-            InputTransform::new(move |slice| {
-                let Some(base) = words_len.checked_sub(slice.len()) else {
-                    return Vec::new();
-                };
-                edits
-                    .iter()
-                    .filter(|e| e.range.start >= base && e.range.end <= words_len)
-                    .map(|e| InputEdit::new((e.range.start - base)..(e.range.end - base), e.replacement.clone()))
-                    .collect()
-            })
-            .key(key),
-        );
+        drawn = drawn.input_transform(edits_transform(words.len(), edits));
     }
 
     if !block_images.is_empty() {
@@ -344,14 +451,11 @@ fn attach_images(
                 while let Some(rel) = slice[pos..].find(TABLE_MARKER) {
                     let start = pos + rel;
                     let after = start + TABLE_MARKER.len();
-                    let Some(ch) = slice[after..].chars().next() else {
-                        break;
-                    };
-                    let end = after + ch.len_utf8();
-                    let Some(slot_idx) = u32::from(ch).checked_sub(TABLE_SLOT_BASE).map(|n| n as usize) else {
-                        pos = end;
+                    let Some((slot_idx, len)) = decode_table_slot(&slice[after..]) else {
+                        pos = after;
                         continue;
                     };
+                    let end = after + len;
                     if let Some(pic) = table_slots.get(slot_idx) {
                         let intrinsic = pic.image.intrinsic_size().unwrap_or_default();
                         let [w, h] = fit_image(intrinsic, max_w, max_h);
@@ -380,7 +484,43 @@ fn attach_images(
         });
     }
 
-    drawn
+    (drawn, state)
+}
+
+fn push_link_edit(edits: &mut Vec<InputEdit>, words: &str, img: &ImageRef) {
+    if !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
+        edits.push(InputEdit::new(
+            img.range.start..img.range.start + 2,
+            link_open(&img.alt, &img.src),
+        ));
+    }
+}
+
+fn push_missing_edits(edits: &mut Vec<InputEdit>, img: &ImageRef) {
+    if img.in_link {
+        return;
+    }
+    if !img.alt.is_empty() && !img.alt_range.is_empty() {
+        edits.push(InputEdit::delete(img.range.start..img.alt_range.start));
+        edits.push(InputEdit::delete(img.alt_range.end..img.range.end));
+    } else {
+        edits.push(InputEdit::delete(img.range.clone()));
+    }
+}
+
+fn edits_transform(words_len: usize, edits: Vec<InputEdit>) -> InputTransform {
+    let key = edits.clone();
+    InputTransform::new(move |slice| {
+        let Some(base) = words_len.checked_sub(slice.len()) else {
+            return Vec::new();
+        };
+        edits
+            .iter()
+            .filter(|e| e.range.start >= base && e.range.end <= words_len)
+            .map(|e| InputEdit::new((e.range.start - base)..(e.range.end - base), e.replacement.clone()))
+            .collect()
+    })
+    .key(key)
 }
 
 fn picture_button(el: El, key: String, name: &str, path: Option<String>, scope: Scope) -> El {
@@ -409,6 +549,20 @@ fn table_token(slot: usize) -> Option<String> {
     token.push_str(TABLE_MARKER);
     token.push(ch);
     Some(token)
+}
+
+fn decode_table_slot(rest: &str) -> Option<(usize, usize)> {
+    let ch = rest.chars().next()?;
+    let slot = usize::try_from(u32::from(ch).checked_sub(TABLE_SLOT_BASE)?).ok()?;
+    (slot < TABLE_SLOT_LIMIT).then_some((slot, ch.len_utf8()))
+}
+
+fn ranges_inside_any(ranges: &[Range<usize>], excluded: &[Range<usize>]) -> bool {
+    !excluded.is_empty()
+        && !ranges.is_empty()
+        && ranges
+            .iter()
+            .all(|range| excluded.iter().any(|ex| range.start >= ex.start && range.end <= ex.end))
 }
 
 fn link_open(alt: &str, src: &str) -> String {
@@ -499,5 +653,71 @@ fn handle_link(app: &mut App, link: &str, scope: &Scope, tag: (u64, u64), headin
         (hooks.open_file_link)(app, scope, target);
     } else {
         prose::open_url(app, trimmed, tx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_image_token_uses_no_searchable_ascii() {
+        for slot in [0, 1, 42, TABLE_SLOT_LIMIT - 1] {
+            let Some(token) = table_token(slot) else {
+                panic!("expected token for slot {slot}");
+            };
+            assert!(token.chars().all(|ch| !ch.is_ascii()));
+            let rest = token.strip_prefix(TABLE_MARKER);
+            assert_eq!(rest.and_then(decode_table_slot).map(|(s, _)| s), Some(slot));
+        }
+        assert!(table_token(TABLE_SLOT_LIMIT).is_none());
+    }
+
+    #[test]
+    fn search_skips_drawn_pictures_keeps_missing_and_tracks_table_picture_load() {
+        let doc = concat!(
+            "![Deck art](deck.svg)\n\n",
+            "Missing: ![Missing deck](missing.png)\n\n",
+            "A **deck** of cards.\n\n",
+            "| Item | Preview |\n",
+            "| --- | --- |\n",
+            "| Logo | ![Deck badge](badge.svg) |\n",
+        );
+        let refs = index(doc).images;
+        let drawn_block = vec![refs[0].range.clone()];
+
+        // Before badge.svg loads: deck.svg is drawn (skipped), missing.png is rewritten to plain alt text (matched),
+        // visible "deck" matches, and unloaded badge.svg alt text matches.
+        let mut before_edits = Vec::new();
+        push_missing_edits(&mut before_edits, &refs[1]);
+        let before_md = Markdown::new(doc)
+            .dialect(prose::markdown_dialect())
+            .input_transform(edits_transform(doc.len(), before_edits));
+        let before_search = DocumentSearch::from_markdown(&before_md, drawn_block.clone());
+        let before_hits = before_search.find(doc, "deck");
+        let before_texts: Vec<String> = before_hits
+            .iter()
+            .map(|ranges| ranges.iter().map(|r| &doc[r.clone()]).collect())
+            .collect();
+        assert_eq!(before_texts, ["deck", "deck", "Deck"]);
+        assert!(before_hits[0][0].start >= refs[1].alt_range.start && before_hits[0][0].end <= refs[1].alt_range.end);
+
+        // Once badge.svg loads: replaced by PUA token, so its alt text disappears from hits.
+        let mut after_edits = Vec::new();
+        push_missing_edits(&mut after_edits, &refs[1]);
+        after_edits.push(InputEdit::new(
+            refs[2].range.clone(),
+            table_token(0).unwrap_or_default(),
+        ));
+        let after_md = Markdown::new(doc)
+            .dialect(prose::markdown_dialect())
+            .input_transform(edits_transform(doc.len(), after_edits));
+        let after_search = DocumentSearch::from_markdown(&after_md, drawn_block);
+        let after_hits = after_search.find(doc, "deck");
+        let after_texts: Vec<String> = after_hits
+            .iter()
+            .map(|ranges| ranges.iter().map(|r| &doc[r.clone()]).collect())
+            .collect();
+        assert_eq!(after_texts, ["deck", "deck"]);
     }
 }

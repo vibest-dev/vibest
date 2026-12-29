@@ -77,7 +77,7 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
-        .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_code))
+        .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu);
 }
