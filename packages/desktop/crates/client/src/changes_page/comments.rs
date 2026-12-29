@@ -81,18 +81,28 @@ impl Comments {
         files.iter().any(|file| !patches.contains_key(file))
     }
 
-    /// Takes the mark from the files that are not what the person saw any more. What is not committed is in the folder
-    /// alone, so a branch that is read without one tells nothing about it.
+    /// Takes the mark from the files that are not what the person saw any more. The same change keeps it in the group it
+    /// moved to, as when it is staged. What is not committed is in the folder alone, so a branch that is read without one
+    /// tells nothing about it.
     pub fn forget_seen(&mut self, read: &Read, patches: &Patches) {
         let folder = read.branch.reference.is_none();
-        let same = |seen: &Seen| {
+        let now = |seen: &Seen| {
+            let same = |patch: &String| version(patch) == seen.version;
             let told = folder || seen.file.group == GroupKind::Commits;
-            let patch = patches.get(&seen.file).filter(|_| told);
-            patch.is_none_or(|patch| version(patch) == seen.version)
+            if patches.get(&seen.file).filter(|_| told).is_none_or(same) {
+                return Some(seen.clone());
+            }
+            let mut of_file = patches.iter().filter(|(file, _)| file.path == seen.file.path);
+            let (file, _) = of_file.find(|(_, patch)| same(patch))?;
+            Some(Seen {
+                file: file.clone(),
+                version: seen.version.clone(),
+            })
         };
-        let review = self.of(&self.branch);
-        if review.is_some_and(|review| !review.seen.iter().all(same)) {
-            self.change_shown(|review| review.seen.retain(same));
+        let Some(review) = self.of(&self.branch) else { return };
+        let seen: Vec<Seen> = review.seen.iter().filter_map(now).collect();
+        if seen != review.seen {
+            self.change_shown(|review| review.seen = seen);
         }
     }
 
@@ -114,12 +124,14 @@ impl Comments {
     }
 }
 
-/// The files whose patches a review needs: those that are seen, and those with comments, in each group they are in.
+/// The files whose patches a review needs: those that are seen and those with comments, in each group they are in.
 pub(super) fn reviewed(review: Option<&Review>, read: &Read) -> HashSet<Selection> {
     let Some(review) = review else {
         return HashSet::new();
     };
-    let commented: HashSet<&str> = review.all().map(|comment| comment.file.path.as_str()).collect();
+    let commented = review.all().map(|comment| &comment.file);
+    let about = commented.chain(review.seen.iter().map(|seen| &seen.file));
+    let about: HashSet<&str> = about.map(|file| file.path.as_str()).collect();
     let files = read.groups.iter().flat_map(|group| {
         group.files.iter().map(|file| Selection {
             group: group.kind,
@@ -127,7 +139,7 @@ pub(super) fn reviewed(review: Option<&Review>, read: &Read) -> HashSet<Selectio
         })
     });
     files
-        .filter(|file| commented.contains(file.path.as_str()))
+        .filter(|file| about.contains(file.path.as_str()))
         .chain(review.seen.iter().map(|seen| seen.file.clone()))
         .collect()
 }
