@@ -3,14 +3,15 @@
 //! agent that is still to start.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, WakeKey, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
-use serde_json::{Value, json};
 use vibest_client::attached::Adding;
 use vibest_client::store::STORE;
+use vibest_client::work::Work;
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::composer::{Attached, Letter, mention};
+use vibest_state::composer::{Attached, Letter, Unsent, mention};
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::parts::{faded, working_mark_in};
 use vibest_ui::style::{
@@ -58,40 +59,66 @@ pub struct Drafts {
 
 pub static DRAFTS: Slot<Drafts> = Slot::new();
 
-/// The words that were not sent, in what the store keeps over a restart.
-const UNSENT: &str = "unsent";
+const DRAFT_SAVE_WAKE: WakeKey = WakeKey::new(0x7669_6265_6472_6166);
+/// Delay before flushing a typed draft into `Store`, which then settles 400 ms before writing `state.json`.
+const SAVE_DELAY: f64 = 0.6;
+/// Minimum interval between consecutive draft flushes while typing continuously.
+const SAVE_INTERVAL: f64 = 1.0;
 
-#[derive(Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-struct Unsent {
-    field: Field,
-    words: String,
+#[derive(Default)]
+struct DraftSync {
+    drafts_version: u64,
+    store_version: u64,
+    save_at: Option<f64>,
+    last_flush: Option<f64>,
 }
+
+static DRAFT_SYNC: Slot<DraftSync> = Slot::new();
 
 impl Drafts {
     pub fn of(&mut self, pane: &Field) -> &mut Draft {
         self.by_pane.entry(pane.clone()).or_default()
     }
 
-    /// The words that were not sent, by the key of the pane. The files that go with them are not among them.
     fn unsent(&self) -> Vec<Unsent> {
         self.by_pane
             .iter()
             .filter_map(|(field, draft)| {
-                let words = draft.edit.text.trim();
-                if words.is_empty() || matches!(field, Field::Answer { .. }) {
+                if matches!(field, Field::Answer { .. }) {
                     return None;
                 }
-                Some(Unsent {
+                let words = if draft.edit.text.trim().is_empty() {
+                    String::new()
+                } else {
+                    draft.edit.text.clone()
+                };
+                let files: Vec<PathBuf> = draft
+                    .files
+                    .iter()
+                    .filter_map(|file| file.path.clone())
+                    .chain(draft.adding.pending_paths().cloned())
+                    .collect();
+                let item = Unsent {
                     field: field.clone(),
-                    words: words.to_owned(),
-                })
+                    words,
+                    files,
+                };
+                (!item.is_empty()).then_some(item)
             })
             .collect()
     }
 
-    fn restore(&mut self, unsent: Vec<Unsent>) {
-        for Unsent { field, words } in unsent {
-            self.of(&field).write(words);
+    fn restore(&mut self, unsent: Vec<Unsent>, work: Option<&Work>) {
+        for Unsent { field, words, files } in unsent {
+            let draft = self.of(&field);
+            if !words.is_empty() {
+                draft.write(words);
+            }
+            if let Some(work) = work
+                && !files.is_empty()
+            {
+                draft.adding.restore(files, work);
+            }
         }
     }
 }
@@ -151,23 +178,100 @@ impl Draft {
 }
 
 pub fn register(app: &mut Builder) {
-    let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
+    let drafts = app.slot(&DRAFTS).slot(&DRAFT_SYNC).layer(Layer::Menu, commands::draw);
     drafts.on_start(|app, _| {
-        let unsent = app[&STORE].kept(UNSENT).unwrap_or_default();
-        app[&DRAFTS].restore(unsent);
+        let unsent = app[&STORE].unsent().to_vec();
+        let work = app[&STORE].work().clone();
+        app[&DRAFTS].restore(unsent, Some(&work));
+        let drafts_version = app.version(&DRAFTS);
+        let store_version = app.version(&STORE);
+        let sync = &mut app[&DRAFT_SYNC];
+        sync.drafts_version = drafts_version;
+        sync.store_version = store_version;
     });
-    drafts.on_poll(|app, _, tx| {
+    drafts.on_poll(|app, now, tx| {
         let is_new = [attach::poll(app, tx), take_returned(app), take_task(app, tx)];
-        is_new.contains(&true)
+        let changed = is_new.contains(&true);
+        if changed {
+            schedule_unsent(app, now, tx);
+        }
+        changed
     });
+}
+
+pub fn ready(app: &App) -> bool {
+    app[&DRAFTS].by_pane.values().all(|draft| draft.adding.is_empty())
 }
 
 /// Has the store keep what was written and not sent. Not at each letter: the whole window would be drawn again for it.
 pub fn keep_unsent(app: &mut App) {
-    let unsent = json!(app[&DRAFTS].unsent());
-    if app[&STORE].kept::<Value>(UNSENT).unwrap_or_else(|| json!([])) != unsent {
-        app[&STORE].keep(UNSENT, unsent);
+    let unsent = app[&DRAFTS].unsent();
+    if app[&STORE].unsent() != unsent.as_slice() {
+        app[&STORE].set_unsent(unsent);
     }
+    let drafts_version = app.version(&DRAFTS);
+    let store_version = app.version(&STORE);
+    let sync = &mut app[&DRAFT_SYNC];
+    sync.drafts_version = drafts_version;
+    sync.store_version = store_version;
+    sync.save_at = None;
+}
+
+/// Prunes drafts of archived conversations and flushes unsent drafts into `Store` at most about once a second while typing.
+pub fn follow_unsent(app: &mut App, now: f64, tx: &mut Tx) {
+    prune_archived(app);
+    if app[&DRAFT_SYNC].save_at.is_some_and(|due| now >= due) {
+        app[&DRAFT_SYNC].last_flush = Some(now);
+        keep_unsent(app);
+        return;
+    }
+    schedule_unsent(app, now, tx);
+}
+
+fn schedule_unsent(app: &mut App, now: f64, tx: &mut Tx) {
+    let drafts_version = app.version(&DRAFTS);
+    let sync = &app[&DRAFT_SYNC];
+    if sync.save_at.is_some() || sync.drafts_version == drafts_version {
+        return;
+    }
+    let changed = app[&DRAFTS].unsent().as_slice() != app[&STORE].unsent();
+    let sync = &mut app[&DRAFT_SYNC];
+    sync.drafts_version = drafts_version;
+    if !changed {
+        return;
+    }
+    let due = match sync.last_flush {
+        Some(last) => (now + SAVE_DELAY).max(last + SAVE_INTERVAL),
+        None => now + SAVE_DELAY,
+    };
+    sync.save_at = Some(due);
+    tx.wake_at_key(DRAFT_SAVE_WAKE, due);
+}
+
+fn prune_archived(app: &mut App) {
+    let store_version = app.version(&STORE);
+    if app[&DRAFT_SYNC].store_version == store_version {
+        return;
+    }
+    let archived: Vec<Field> = app[&DRAFTS]
+        .by_pane
+        .keys()
+        .filter(|field| {
+            field
+                .row()
+                .and_then(RowId::session_ids)
+                .is_some_and(|(env, id)| app[&STORE].is_archived(env, id))
+        })
+        .cloned()
+        .collect();
+    if !archived.is_empty() {
+        for field in archived {
+            app[&DRAFTS].by_pane.remove(&field);
+        }
+        keep_unsent(app);
+        return;
+    }
+    app[&DRAFT_SYNC].store_version = store_version;
 }
 
 /// Puts the messages that came back into their fields. The keyboard stays where it is.
@@ -439,6 +543,7 @@ fn send(app: &mut App, pane: &Field, tx: &mut Tx) {
     let letter = app[&DRAFTS].of(pane).take();
     match app[&STORE].send_chat(pane, letter) {
         Ok(()) => {
+            keep_unsent(app);
             if let Some(row) = pane.row() {
                 tx.scroll_to_bottom(list_key(row));
             }
@@ -492,14 +597,30 @@ mod tests {
 
     #[test]
     fn the_words_that_were_not_sent_are_in_their_fields_again_after_a_restart() {
+        use serde_json::json;
+        use std::sync::Arc;
+
         let mut drafts = Drafts::default();
         let one = Field::Message {
             row: RowId::session("here", "one"),
+        };
+        let two = Field::Message {
+            row: RowId::session("here", "two"),
         };
         let start = Field::Start {
             project: vibest_state::identity::ProjectKey::repository("shop"),
         };
         drafts.of(&one).write("Look at @src".into());
+        drafts.of(&two).files.push(Attached {
+            name: "poster.png".into(),
+            bytes: Arc::default(),
+            path: Some(PathBuf::from("/tmp/poster.png")),
+        });
+        drafts.of(&two).files.push(Attached {
+            name: "picture-2.png".into(),
+            bytes: Arc::default(),
+            path: None,
+        });
         drafts
             .of(&Field::Message {
                 row: RowId::session("there", "one"),
@@ -514,10 +635,16 @@ mod tests {
         let kept = json!(drafts.unsent());
         assert_eq!(
             kept,
-            json!([{ "field": one, "words": "Look at @src" }, { "field": start, "words": "Fix the tests" }])
+            json!([
+                { "field": one, "words": "Look at @src" },
+                { "field": two, "files": ["/tmp/poster.png"] },
+                { "field": start, "words": "Fix the tests" }
+            ])
         );
         let mut after = Drafts::default();
-        after.restore(serde_json::from_value(kept).unwrap_or_default());
-        assert_eq!(after.unsent(), drafts.unsent());
+        let parsed: Vec<Unsent> = serde_json::from_value(kept).unwrap_or_default();
+        after.restore(parsed, None);
+        assert_eq!(after.of(&one).edit.text, "Look at @src");
+        assert_eq!(after.of(&start).edit.text, "Fix the tests");
     }
 }

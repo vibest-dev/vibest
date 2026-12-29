@@ -194,6 +194,10 @@ impl Keeper {
         }
     }
 
+    pub fn is_settled(&self) -> bool {
+        self.waiting.is_none()
+    }
+
     /// Writes it now, as the app quits.
     pub fn write(&mut self, store: &Store, place: &Place) {
         self.waiting = None;
@@ -221,5 +225,81 @@ fn replacing_the_old_state_keeps_the_original_words_once() -> std::io::Result<()
     write(&file, &saved, true)?;
     assert_eq!(std::fs::read(dir.join("state.before-sidebar.json"))?, old);
     assert_eq!(read(&file), saved);
+    std::fs::remove_dir_all(dir)
+}
+
+#[tokio::test]
+async fn unsent_drafts_written_to_state_file_come_back_after_restart() -> std::io::Result<()> {
+    use std::sync::Arc;
+    use tokio::sync::watch;
+    use vibest_state::composer::Unsent;
+    use vibest_state::identity::RowId;
+
+    use crate::cores::Cores;
+    use crate::exec::Exec;
+    use crate::fake::FakeVibestd;
+    use crate::live::Snapshot;
+    use crate::work::Work;
+
+    let dir = std::env::temp_dir().join(format!("vibest-drafts-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::create_dir(&dir)?;
+    let file = dir.join("state.json");
+    let place = Place {
+        x: 0.,
+        y: 0.,
+        width: FIRST.0,
+        height: FIRST.1,
+        full_screen: false,
+        display: None,
+    };
+
+    let make_store = || {
+        let (_, snapshots) = watch::channel(Arc::new(Snapshot::default()));
+        let work = Work::new(tokio::runtime::Handle::current(), Arc::new(|| {}));
+        Store::new(
+            snapshots,
+            FakeVibestd::default().client(),
+            Cores::new(|_| None),
+            Exec::played(&json!([])),
+            work,
+        )
+    };
+
+    let open = Field::Message {
+        row: RowId::session("here", "open"),
+    };
+    let closed = Field::Message {
+        row: RowId::session("here", "closed"),
+    };
+    let expected = vec![
+        Unsent {
+            field: open.clone(),
+            words: "Hold the rye loaf update".into(),
+            files: vec![PathBuf::from("/tmp/poster.png")],
+        },
+        Unsent {
+            field: closed,
+            words: "Check the allergens".into(),
+            files: vec![],
+        },
+    ];
+
+    let mut before = make_store();
+    before.set_unsent(expected.clone());
+    let mut keeper = Keeper::new(file.clone(), false);
+    keeper.write(&before, &place);
+
+    let mut after = make_store();
+    after.restore(read(&file));
+    assert_eq!(after.unsent(), expected.as_slice());
+
+    after.set_unsent(vec![]);
+    keeper.write(&after, &place);
+    let mut cleared = make_store();
+    cleared.restore(read(&file));
+    assert!(cleared.unsent().is_empty());
+    assert!(!read(&file).contains_key("unsent"));
+
     std::fs::remove_dir_all(dir)
 }

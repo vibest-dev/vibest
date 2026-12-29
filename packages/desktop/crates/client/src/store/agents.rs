@@ -96,6 +96,7 @@ impl Store {
             }
         }
         self.leave(removed, Leave::Remove);
+        self.drop_archived_drafts();
     }
 
     /// The session of a pane, in whichever project it is.

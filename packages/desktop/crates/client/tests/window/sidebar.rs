@@ -412,3 +412,46 @@ async fn the_old_layout_goes_but_not_the_words_or_the_project_panel() {
         ]
     );
 }
+
+#[tokio::test]
+async fn unsent_drafts_round_trip_and_older_state_files_without_files_still_load() {
+    use std::path::PathBuf;
+    use vibest_state::composer::Unsent;
+
+    let mut before = store().await;
+    let project = ProjectKey::repository("h/cards");
+    let first = before.group_of(&project).unwrap().tops[0].key();
+    let second = before.group_of(&project).unwrap().tops[1].key();
+    let drafts = vec![
+        Unsent {
+            field: Field::Message { row: first.clone() },
+            words: "Hold the rye loaf update".into(),
+            files: vec![PathBuf::from("/tmp/poster.png")],
+        },
+        Unsent {
+            field: Field::Message { row: second },
+            words: "Not open right now".into(),
+            files: vec![],
+        },
+    ];
+    before.set_unsent(drafts.clone());
+    let saved = before.saved();
+
+    let mut after = store().await;
+    after.restore(saved);
+    assert_eq!(after.unsent(), drafts.as_slice());
+
+    let older = json!({
+        "sidebar": { "open": true, "width": 260.0, "projects": [], "pinned": [] },
+        "unsent": [{ "field": Field::Message { row: first.clone() }, "words": "From before files existed" }]
+    });
+    after.restore(older.as_object().unwrap().clone());
+    assert_eq!(
+        after.unsent(),
+        [Unsent {
+            field: Field::Message { row: first },
+            words: "From before files existed".into(),
+            files: vec![],
+        }]
+    );
+}

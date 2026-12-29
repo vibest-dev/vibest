@@ -1,6 +1,11 @@
 //! What the person writes to an agent: the words, and the files and pictures that go with them.
 
+use std::path::PathBuf;
 use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::identity::Field;
 
 /// So many bytes the files of one message have at most, as vibestd takes them (SEND_FILES_LIMIT).
 pub const FILES_LIMIT: usize = 25 * 1024 * 1024;
@@ -10,6 +15,7 @@ pub const FILES_LIMIT: usize = 25 * 1024 * 1024;
 pub struct Attached {
     pub name: String,
     pub bytes: Arc<[u8]>,
+    pub path: Option<PathBuf>,
 }
 
 impl Attached {
@@ -42,6 +48,22 @@ pub fn attach(files: &mut Vec<Attached>, file: Attached) -> Result<(), String> {
 pub struct Letter {
     pub text: String,
     pub files: Vec<Attached>,
+}
+
+/// What was written in a field and not sent yet, as kept in `state.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unsent {
+    pub field: Field,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub words: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PathBuf>,
+}
+
+impl Unsent {
+    pub fn is_empty(&self) -> bool {
+        self.words.trim().is_empty() && self.files.is_empty()
+    }
 }
 
 impl Letter {
@@ -89,6 +111,7 @@ mod tests {
         let files = files.iter().map(|name| Attached {
             name: name.to_string(),
             bytes: Arc::default(),
+            path: None,
         });
         Letter {
             text: text.into(),
@@ -113,6 +136,7 @@ mod tests {
         let half = |name: &str| Attached {
             name: name.into(),
             bytes: vec![0; FILES_LIMIT / 2].into(),
+            path: None,
         };
         let mut files = vec![];
         assert_eq!(
@@ -129,5 +153,45 @@ mod tests {
         );
         let kinds = files.iter().map(Attached::picture);
         assert_eq!(kinds.collect::<Vec<_>>(), [Some("image/png"), None]);
+    }
+
+    #[test]
+    fn unsent_drafts_keep_files_and_load_older_entries_without_them() {
+        use crate::identity::RowId;
+        use serde_json::{from_value, json};
+
+        let field = Field::Message {
+            row: RowId::session("here", "one"),
+        };
+        let old = json!({ "field": field, "words": "Look at @src" });
+        let loaded: Unsent = from_value(old.clone()).unwrap();
+        assert_eq!(
+            loaded,
+            Unsent {
+                field: field.clone(),
+                words: "Look at @src".into(),
+                files: vec![],
+            }
+        );
+        assert_eq!(json!(loaded), old);
+
+        let files_only = Unsent {
+            field: field.clone(),
+            words: String::new(),
+            files: vec![PathBuf::from("/tmp/poster.png")],
+        };
+        assert!(!files_only.is_empty());
+        assert_eq!(
+            json!(files_only),
+            json!({ "field": field, "files": ["/tmp/poster.png"] })
+        );
+        assert_eq!(from_value::<Unsent>(json!(files_only)).unwrap(), files_only);
+
+        let blank = Unsent {
+            field,
+            words: "  \n ".into(),
+            files: vec![],
+        };
+        assert!(blank.is_empty());
     }
 }

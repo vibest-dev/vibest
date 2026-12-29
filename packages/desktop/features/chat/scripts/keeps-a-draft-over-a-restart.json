@@ -1,0 +1,49 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "drop_files": {
+        "paths": ["AGENTS.md", "../../apps/vibest-web/public/icon-192.png"],
+        "key": "chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
+        "hover": 0.1
+      }
+    },
+    {
+      "t": 2.2,
+      "type": "type",
+      "text": "Hold the rye loaf update."
+    },
+    {
+      "t": 3.0,
+      "type": "tap",
+      "key": "settings"
+    }
+  ],
+  "restart": [
+    {
+      "t": 0.3,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .role == \"textbox\" and .text == \"Hold the rye loaf update.\")",
+    "any(.elements[]; .text == \"AGENTS.md\")",
+    "any(.elements[]; .text == \"icon-192.png\")",
+    "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Send\" and (.disabled | not))"
+  ]
+}

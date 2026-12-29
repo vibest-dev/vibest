@@ -199,7 +199,7 @@ pub fn on_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
 }
 
 /// Takes what came from other threads and from the person's files, and has the window follow it.
-fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&FILES].has_news() {
         app[&FILES].poll();
     }
@@ -214,9 +214,19 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
     let is_new_minute = follow_minute(app, tx);
+    vibest_feature_chat::follow_unsent(app, now, tx);
     keep(app);
     count_in_dock(app);
     has_news || is_new || is_new_minute || prose_news
+}
+
+#[cfg(feature = "tooling")]
+pub fn ready(app: &App) -> bool {
+    let frame = &app[&FRAME];
+    frame
+        .keeper
+        .as_ref()
+        .is_none_or(|keeper| keeper.is_settled() && frame.store == app.version(&STORE) && !frame.has_moved)
 }
 
 /// Wakes the window at the next wall-clock minute and asks for one redraw when the minute changes.
@@ -333,7 +343,7 @@ mod tests {
             Exec::played(&json!([])),
             work,
         );
-        let mut app = App::new(&[vibest_ui::register, register]);
+        let mut app = App::new(&[vibest_ui::register, register, vibest_feature_chat::register]);
         app.put(&DRAWS, Cell::new(0));
         app.put(&STORE, store);
         app.put(&FILES, files);
@@ -390,5 +400,55 @@ mod tests {
         rt.frame(0.0);
         assert_eq!(rt.state[&DRAWS].get(), 3);
         assert_eq!(rt.wake_deadline(), Some(105.0));
+    }
+
+    #[test]
+    fn typing_flushes_drafts_at_most_once_a_second_and_immediately_on_quit() {
+        use vibest_state::identity::{Field, RowId};
+
+        let (app, _tokio, _snapshots) = quiet_app();
+        let mut rt = Runtime::new(app, count_draws, (100., 40.), Env::default());
+        rt.poll = Some(tick);
+        let pane = Field::Message {
+            row: RowId::session("here", "one"),
+        };
+
+        rt.frame(0.0);
+        let store_version = rt.state.version(&STORE);
+
+        rt.state[&vibest_feature_chat::DRAFTS].of(&pane).write("H".into());
+        rt.frame(0.25);
+        assert!(rt.state[&STORE].unsent().is_empty());
+        assert_eq!(rt.state.version(&STORE), store_version);
+
+        rt.state[&vibest_feature_chat::DRAFTS].of(&pane).write("He".into());
+        rt.frame(0.25);
+        assert!(rt.state[&STORE].unsent().is_empty());
+        assert_eq!(rt.state.version(&STORE), store_version);
+
+        rt.state[&vibest_feature_chat::DRAFTS].of(&pane).write("Hel".into());
+        rt.frame(0.5);
+        assert_eq!(rt.state[&STORE].unsent().len(), 1);
+        assert_eq!(rt.state[&STORE].unsent()[0].words, "Hel");
+        let after_first_flush = rt.state.version(&STORE);
+
+        rt.state[&vibest_feature_chat::DRAFTS].of(&pane).write("Hell".into());
+        rt.frame(0.25);
+        rt.frame(0.5);
+        assert_eq!(rt.state[&STORE].unsent()[0].words, "Hel");
+        assert_eq!(rt.state.version(&STORE), after_first_flush);
+
+        rt.state[&vibest_feature_chat::DRAFTS].of(&pane).write("Hello".into());
+        rt.frame(0.25);
+        assert_eq!(rt.state[&STORE].unsent()[0].words, "Hello");
+
+        rt.state[&vibest_feature_chat::DRAFTS].of(&pane).write("Hello!".into());
+        vibest_feature_chat::keep_unsent(&mut rt.state);
+        assert_eq!(rt.state[&STORE].unsent()[0].words, "Hello!");
+
+        rt.state[&vibest_feature_chat::DRAFTS].of(&pane).write(String::new());
+        rt.frame(0.25);
+        rt.frame(0.75);
+        assert!(rt.state[&STORE].unsent().is_empty());
     }
 }

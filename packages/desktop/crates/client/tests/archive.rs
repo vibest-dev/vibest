@@ -16,7 +16,8 @@ use vibest_api::types::SessionArchiveInput;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Event, Page};
-use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::composer::Unsent;
+use vibest_state::identity::{Field, ProjectKey, RowId};
 use vibest_state::project_tabs::TabEntry;
 
 use playing::{store_running, until};
@@ -65,6 +66,29 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     let helper_b_tab = RowId::session(LOCAL, HELPER_B);
     let helper_a_tab = RowId::session(LOCAL, HELPER_A);
     let helper_d_tab = RowId::session(LOCAL, HELPER_D);
+    store.set_unsent(vec![
+        Unsent {
+            field: Field::Message {
+                row: helper_b_tab.clone(),
+            },
+            words: "Draft for B".into(),
+            files: vec![],
+        },
+        Unsent {
+            field: Field::Message {
+                row: helper_a_tab.clone(),
+            },
+            words: "Draft for A".into(),
+            files: vec![],
+        },
+        Unsent {
+            field: Field::Message {
+                row: helper_d_tab.clone(),
+            },
+            words: "Draft for D".into(),
+            files: vec![],
+        },
+    ]);
     store.select_tab(&ProjectKey::repository("h/cards"), &helper_b_tab);
     store.put_away(&ProjectKey::repository("h/cards"), &helper_a_tab);
     assert_eq!(store.tab().map(TabEntry::key), Some(helper_b_tab.clone()));
@@ -137,6 +161,10 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     .await;
 
     assert!(store.session_at(&helper_b_tab).is_none());
+    assert!(store.unsent().iter().all(|draft| draft.field
+        != Field::Message {
+            row: helper_b_tab.clone()
+        }));
     assert!(
         store
             .all_tabs(&ProjectKey::repository("h/cards"))
@@ -174,6 +202,16 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     })
     .await;
     assert!(store.away(&ProjectKey::repository("h/cards")).next().is_none());
+    assert_eq!(
+        store.unsent(),
+        [Unsent {
+            field: Field::Message {
+                row: helper_d_tab.clone(),
+            },
+            words: "Draft for D".into(),
+            files: vec![],
+        }]
+    );
     assert_eq!(vibestd.asked(&archive_b)[0].body, Some(json!({})));
     assert_eq!(vibestd.asked(&archive_a)[0].body, Some(json!({ "yes": true })));
 
@@ -189,6 +227,8 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     })
     .await;
     assert!(!store.is_archived(LOCAL, HELPER_D));
+    assert_eq!(store.unsent().len(), 1);
+    assert_eq!(store.unsent()[0].words, "Draft for D");
     assert!(store.session_at(&helper_d_tab).is_some());
     assert!(
         store
