@@ -23,6 +23,14 @@ export class FirstPopup {
     return this.talked === false || this.shown !== null
   }
 
+  suspend(): void {
+    if (this.shown === null) return
+
+    this.host.close(this.shown)
+    this.shown = null
+    this.welcomed = false
+  }
+
   follow({ vibest, popup, page }: FirstStart): void {
     if (vibest === "ready" && !this.asked) {
       this.asked = true

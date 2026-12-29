@@ -1,10 +1,11 @@
 import { NOT_CONNECTED } from "@vibest/state/vibest-model"
 import type { exec } from "herdr"
 
+import { vibestShellArgv } from "../../shared/vibest-shell.ts"
+
 const LOOK_AGAIN_MS = 3000
 const START_TIMEOUT_MS = 60_000
 const ANSWER_MS = 15_000
-const WITH_INSTALL_FOLDER = 'PATH="$PATH:$HOME/.local/bin"; '
 
 export type After = (ms: number, then: () => void) => void
 
@@ -20,7 +21,10 @@ export class VibestProgram {
   private looking = false
   private readonly views = new Set<ProgramView>()
 
-  constructor(readonly run: typeof exec) {}
+  constructor(
+    readonly run: typeof exec,
+    readonly homeDir: () => Promise<string> = async () => "",
+  ) {}
 
   join(view: ProgramView): void {
     this.views.add(view)
@@ -41,7 +45,8 @@ export class VibestProgram {
 
     this.looking = true
     view.spawn(async (after) => {
-      const found = await this.run("sh", ["-c", `${WITH_INSTALL_FOLDER}command -v vibest`]).catch((): null => null)
+      const [command, args] = vibestShellArgv("command -v vibest", await this.homeDir().catch(() => ""))
+      const found = await this.run(command, args).catch((): null => null)
 
       this.installed = found?.code === 0
 
@@ -63,9 +68,8 @@ export class VibestProgram {
     this.failed = false
     this.changed()
     view.spawn(async (after) => {
-      const started = await this.run("sh", ["-c", `${WITH_INSTALL_FOLDER}exec vibest server start`], {
-        timeout: START_TIMEOUT_MS,
-      }).catch((): null => null)
+      const [command, args] = vibestShellArgv("exec vibest server start", await this.homeDir().catch(() => ""))
+      const started = await this.run(command, args, { timeout: START_TIMEOUT_MS }).catch((): null => null)
 
       if (started?.code === 0) after(ANSWER_MS, () => this.giveUp())
       else this.giveUp()
