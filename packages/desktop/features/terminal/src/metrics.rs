@@ -29,7 +29,7 @@ impl Default for Font {
             family: Family::Named(MONO),
             size: TEXT_SM_MONO.size,
             weight: TEXT_SM_MONO.weight,
-            bold: 700.0,
+            bold: 600.0,
             ligatures: false,
             line_height: 1.0,
             cell_width: 1.0,

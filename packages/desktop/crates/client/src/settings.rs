@@ -115,7 +115,8 @@ impl Default for Settings {
             terminal_font: MONO.into(),
             terminal_font_size: TEXT_SM_MONO.size.into(),
             terminal_font_weight: TEXT_SM_MONO.weight as u16,
-            terminal_font_weight_bold: 700,
+            // Lighter than usual on purpose: 700 is heavy to read, Chinese most of all.
+            terminal_font_weight_bold: 600,
             terminal_ligatures: false,
             terminal_right_to_left: false,
             terminal_minimum_contrast: 1.,
