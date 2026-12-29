@@ -102,15 +102,18 @@ the serving host with a 5 s cache; a routed read has a 3 s limit. It takes no de
 ### Invite codes and iroh
 
 `environment.invite` on B returns a code: B's iroh public key, its UUID, a 32-byte secret and the URL of its relay
-(`packages/core/src/environment/invite-code.ts`). B keeps the secret in memory for 10 minutes. `environment.add` on A
+(`packages/core/src/environment/invite-code.ts`). It also returns `url`, the link for a phone
+(`packages/schema/src/device-link.ts`): the same key and relay, B's own `relays` and another secret, of 16 bytes so that the
+QR code stays small. The secrets differ because they allow different things: a phone acts as B's user, an environment
+does not. B keeps both in memory for 10 minutes, and using one ends both. `environment.add` on A
 (`vibest environment add <name> --invite <code>`) with `target: { type: "iroh", code }` dials B on the ALPN `vibest/redeem/1` and sends the secret, A's UUID, name and
 generation. B compares the secret in constant time. A different generation is refused without spending the code. On
 success B stores A in `guest` (UUID, public key, name) and the code is spent; A stores B's public key in
 `environment.public_key` and B's relay URL in `environment.target`. Neither leaves through the API: the target of
 such an environment reads `{ type: "iroh" }`.
 
-Every later connection uses the ALPN `vibest/pipe/1`. iroh proves the peer's public key. B looks it up in `guest`
-before it reads a byte and closes any other key with code 403. One UUID has one key and one key has one UUID across
+Every later connection uses the ALPN `vibest/pipe/1`. iroh proves the peer's public key. B looks it up in `guest` and `device`
+before it reads a byte and closes any other key with code 403, which a phone reads as signed out. One UUID has one key and one key has one UUID across
 `guest` and `environment` together, checked in the transaction that writes either table. A conflict is refused and does
 not spend the code; the old entry must be removed or revoked first. A also refuses, and does not save, an environment
 whose `remote.hello` names another UUID than the code.
@@ -120,11 +123,23 @@ whose `remote.hello` names another UUID than the code.
 calls before the handshake: it goes through with every vibest header removed. So a guest is always a remote caller, with
 the access of any peer, and cannot pose as B's user, as a session or as another environment.
 
+A phone uses the same two ALPNs. It sends its secret and its name, and B adds a row to `device` with an id of its
+own; the phone keeps its secret key and B's public key and relays. The table that has the key decides where a request
+goes: the one of a phone goes to vibestd's own listener on `127.0.0.1` with a bearer that only vibestd knows, without the `authorization`, `cookie` and `origin` headers
+the phone sent, so it is a `Tcp` caller like the web UI. By that bearer the listener refuses it `web.open` and
+`/auth/enter`: a browser's cookie lasts as long as vibestd, so it would outlive the removal of the phone. A phone that
+was not used for 30 days is removed when `device` is read; its last use is written at most once a day.
+
+An environment is a Vibest that does work, a device is what a person uses Vibest with, so a computer can be both.
+`device.list` answers both tables, a `guest` with its UUID as `deviceId`, and `device.remove` takes an id of either.
+`environment.list` and `environment.revoke` know guests only.
+
 `Guests` (`packages/server/src/environment/guests.ts`) owns invites, the accept loop and the live connections. It accepts
-only while there is a guest or a live invite. `environment.revoke` deletes the guest, then closes its connections; a
+from its start while there is a guest or a device, else from the first invite, and then until vibestd stops, so that one
+that was removed still hears it. `device.remove` and `environment.revoke` delete the row, then close its connections; a
 connection registers itself before the guest lookup, so none slips between the two. `Iroh` owns the key
-(`<home>/iroh.key`, 0600, made on first use) and one shared endpoint, bound on first use and closed after a minute
-without one. `packages/cli/src/vibestd/iroh.bun.ts` is the only file that imports `@number0/iroh`, on demand.
+(`<home>/iroh.key`, 0600, made on first use) and one shared endpoint, bound on first use and closed a minute
+after its last use. `packages/cli/src/vibestd/iroh.bun.ts` is the only file that imports `@number0/iroh`, on demand.
 
 With `relays` in `vibest.json` the endpoint starts from iroh's minimal preset with those relays only: it publishes nothing
 to iroh's lookup service and asks it nothing. A dials the public key with the saved relay URL, which is enough by itself.

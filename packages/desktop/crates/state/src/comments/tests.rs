@@ -49,6 +49,21 @@ fn now(comment: &Comment, patch: &str) -> Option<Lines> {
 
 #[test]
 fn the_message_names_the_file_the_lines_as_they_are_now_and_their_text() {
+    let single = commented(lines((Side::Old, 2), (Side::Old, 2)), "Keep the old name.");
+    let single_place = Place::Lines {
+        group: Some(GroupKind::Unstaged),
+        lines: lines((Side::Old, 4), (Side::Old, 4)),
+    };
+    assert_eq!(
+        message(
+            Subject::Branch {
+                branch: "feature",
+                folder: "/srv/web",
+            },
+            &[(&single.comments[0], Some(&single_place))],
+        ),
+        "Please go through these comments on the changes of feature in /srv/web.\n\na.rs, old line 4:\n```diff\n-    old();\n```\nKeep the old name.\n"
+    );
     let review = commented(lines((Side::Old, 2), (Side::New, 2)), "Keep the old name.");
     let comment = &review.comments[0];
     let place = Place::Lines {

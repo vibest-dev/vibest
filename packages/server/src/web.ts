@@ -66,7 +66,7 @@ export const admission = (request: {
   if (isPage(request.method, path)) {
     if (!ours) return refused(403, `open the web UI at http://${host}`)
 
-    if (path === ENTER || request.cookie) return { type: "page" }
+    if (request.cookie || (path === ENTER && !request.bearer)) return { type: "page" }
 
     return refused(401, "not signed in: open the web UI again from herdr-app or with vibest web")
   }

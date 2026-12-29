@@ -2,8 +2,11 @@ package cli
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"rsc.io/qr"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
@@ -108,6 +111,14 @@ func TestAnUpgradeOverAnInviteNeedsVibestdOnTheVersionOfTheCommand(t *testing.T)
 		if out.Code != 1 || out.Stdout != "" || len(reqs) != 2 || !strings.Contains(out.Stderr, "vibestd here runs "+version) || !strings.Contains(out.Stderr, next) {
 			t.Fatalf("%s: %+v %+v", version, out, reqs)
 		}
+	}
+}
+
+func TestAnInviteOfAVibestdThatLetsInNoPhoneIsTheCommandAlone(t *testing.T) {
+	h := newHarness(t, false)
+	out, reqs := h.mockScript(t, []string{"environment", "invite"}, ok200(pingWith("0.0.8", "")), ok200(`{"code":"vbi1_abc","name":"mini","expiresAt":1}`))
+	if out.Code != 0 || out.Stdout != "vibest environment add mini --invite vbi1_abc\n" || len(reqs) != 2 {
+		t.Fatalf("%+v %+v", out, reqs)
 	}
 }
 
@@ -261,5 +272,36 @@ func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 	ui := newScriptedUI(false, "")
 	if code, err := offerHC(ui, true, "mb", "u@b", none, "/bin/hc", func(string, ...string) int { return 3 }); code != 1 || err == nil || !strings.Contains(err.Error(), command) {
 		t.Fatalf("%d %v", code, err)
+	}
+}
+
+func TestQRTextLeavesTheTopOfEveryLineToTheBackgroundBecauseFontsDoNotReachIt(t *testing.T) {
+	const link = "vibest://connect?link=0123456789abcdef0123456789abcdef"
+	drawn, err := qrText(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := qr.Encode(link, qr.L)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cell := regexp.MustCompile("\x1b\\[38;5;(16|231);48;5;(16|231)m([ ▄])")
+	width := code.Size + 2*qrMargin
+	rows := strings.Split(strings.TrimSuffix(drawn, "\n"), "\n")
+	if len(rows) != (width+1)/2 {
+		t.Fatalf("%d rows for a code %d wide", len(rows), width)
+	}
+	for row, line := range rows {
+		cells := cell.FindAllStringSubmatch(line, -1)
+		if len(cells) != width || cell.ReplaceAllString(line, "") != "\x1b[0m" {
+			t.Fatalf("row %d has %d cells of %d: %q", row, len(cells), width, line)
+		}
+		for column, found := range cells {
+			x, y := column-qrMargin, row*2-qrMargin
+			top, bottom := code.Black(x, y), code.Black(x, y+1)
+			if (found[2] == "16") != top || (found[1] == "16") != bottom || (found[3] == " ") != (top == bottom) {
+				t.Fatalf("the cell at %d, %d is not the one of the code", x, y)
+			}
+		}
 	}
 }

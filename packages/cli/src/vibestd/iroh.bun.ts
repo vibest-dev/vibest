@@ -1,10 +1,10 @@
 import type { BiStream, Connection, Endpoint, Incoming } from "@number0/iroh"
 import { stdioSocket } from "@vibest/client/pipe"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { messageOf } from "@vibest/schema/error"
 import { Iroh } from "@vibest/server/environment/iroh"
 import { Cause, Deferred, Effect, Stream } from "effect"
 
-const PROTOCOLS = { pipe: "vibest/pipe/1", redeem: "vibest/redeem/1" } as const
 const REFUSED = 403n
 const CHUNK = 64 * 1024
 const CLOSE_WAIT = "2 seconds"
@@ -61,7 +61,7 @@ export const handshake = <C extends Native>(
 
       return {
         publicKey: connection.remoteId().toString(),
-        protocol: new TextDecoder().decode(connection.alpn()) === PROTOCOLS.redeem ? "redeem" : "pipe",
+        protocol: new TextDecoder().decode(connection.alpn()) === DeviceLink.ALPN.redeem ? "redeem" : "pipe",
         socket: Effect.flatMap(
           attempt(() => stream(connection)),
           socketOf,
@@ -108,7 +108,7 @@ export const bind: Iroh.Bind["Service"] = ({ secretKey, relays }) =>
         }
 
         builder.secretKey(secretKey)
-        builder.alpns(Object.values(PROTOCOLS).map(bytes))
+        builder.alpns(Object.values(DeviceLink.ALPN).map(bytes))
 
         return builder.bind()
       }),
@@ -131,7 +131,7 @@ export const bind: Iroh.Bind["Service"] = ({ secretKey, relays }) =>
           () =>
             endpoint.connect(
               new iroh.EndpointAddr(iroh.EndpointId.fromString(publicKey), relay),
-              bytes(PROTOCOLS[protocol]),
+              bytes(DeviceLink.ALPN[protocol]),
             ),
           (connection) => connection.openBi(),
         ),

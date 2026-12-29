@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["VibestIrohModule"]
+  },
+  "android": {
+    "modules": ["dev.vibest.iroh.VibestIrohModule"]
+  }
+}

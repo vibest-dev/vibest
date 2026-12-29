@@ -218,7 +218,6 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     let mut line = sidebar_row(k)
         .key(id.clone())
         .label(group.full_name())
-        .child(tile(app, group, SIZE_TILE_SM))
         .on_secondary_press(move |app: &mut App, at, tx| open_menu(app, &asked, at, tx));
     let clicked = project.clone();
     let empty = !framed && alone.is_none() && hidden.is_empty();
@@ -234,6 +233,15 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     } else {
         p.foreground
     };
+    let front = tile(app, group, SIZE_TILE_SM);
+    let icons = match alone {
+        Some(item) => {
+            let ring = if is_current { p.card } else { p.sidebar };
+            joined(app, item, &store.item_entry(item)?.1.row, front, ring, k)?
+        }
+        None => front,
+    };
+    line = line.child(icons);
     let title = row()
         .center_y()
         .grow(1.)
@@ -321,6 +329,27 @@ fn stack(front: El, behind: impl Iterator<Item = El>, ring: Color, k: &Kit) -> E
         .child(front.absolute(0., 0.).radius(SIZE_TILE_SM * 0.3).outline(1., 0., ring))
 }
 
+/// `front`, with a coloured back for each pane of a joined `item` other than the one on `used`.
+fn joined(app: &App, item: &Item, used: &RowId, front: El, ring: Color, k: &Kit) -> Option<El> {
+    if matches!(item, Item::Row(_)) {
+        return Some(front);
+    }
+    let store = &app[&STORE];
+    let rows = app[&SIDEBAR].rows?;
+    let rest = store
+        .item_rows(item)
+        .into_iter()
+        .filter(|other| *other != used)
+        .filter_map(|other| {
+            let (owner, _) = store.item_entry(&Item::Row(other.clone()))?;
+            Some(apps::back(
+                (rows.program)(store, store.group_of(owner)?, other),
+                SIZE_TILE_SM,
+            ))
+        });
+    Some(stack(front, rest, ring, k))
+}
+
 fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
@@ -362,20 +391,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         (stack(front, rest, ring, k), names)
     } else {
         let front = apps::tile(program, SIZE_TILE_SM, None, k);
-        let icons = if matches!(item, Item::Row(_)) {
-            front
-        } else {
-            let panes = store.item_rows(item);
-            let rest = panes.into_iter().filter(|other| *other != row).filter_map(|other| {
-                let (owner, _) = store.item_entry(&Item::Row(other.clone()))?;
-                Some(apps::back(
-                    (rows.program)(store, store.group_of(owner)?, other),
-                    SIZE_TILE_SM,
-                ))
-            });
-            stack(front, rest, ring, k)
-        };
-        (icons, tab.label().to_owned())
+        (joined(app, item, row, front, ring, k)?, tab.label().to_owned())
     };
     let mut line = if member {
         rune::row()
