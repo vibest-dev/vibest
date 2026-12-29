@@ -6,6 +6,7 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { joinVirtual, until } from "@vibest/core/fakes/observe"
+import { createIsolatedWorktrees } from "@vibest/core/project/create"
 import { locateOrFolder, locateProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
@@ -13,7 +14,8 @@ import { SessionStore } from "@vibest/core/session/store"
 import { renderError } from "@vibest/schema/guided-error"
 import { DIRECTORY_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
-import { ConfigProvider, Effect, FileSystem } from "effect"
+import { Layout } from "@vibest/schema/layout"
+import { ConfigProvider, Effect, FileSystem, Path } from "effect"
 
 const projects = Effect.map(client, (raw) => authed(raw, cliHeaders())["server.project"])
 
@@ -203,17 +205,26 @@ describe("a project that is not a git repository", () => {
   )
 
   test(
-    "session.list in a folder that is no project does not treat its child repositories as a project until added",
+    "session.list in a folder that is no project does not treat its child repositories as a project even with an unrelated multi-repository project recorded",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const raw = yield* client
+      const git = yield* FakeGit
+      const combo = yield* fs.realPath(yield* tempDirectory("vibest-combo-"))
+      yield* fs.makeDirectory(`${combo}/app`)
+      yield* fs.makeDirectory(`${combo}/sdk`)
+      yield* git.repository(`${combo}/app`)
+      yield* git.repository(`${combo}/sdk`)
+      yield* add(combo)
+
       const parent = yield* fs.realPath(yield* tempDirectory("vibest-non-project-"))
       const app = `${parent}/app`
       const sdk = `${parent}/sdk`
+      yield* fs.makeDirectory(`${parent}/Desktop`)
       yield* fs.makeDirectory(app)
       yield* fs.makeDirectory(sdk)
-      yield* (yield* FakeGit).repository(app)
-      yield* (yield* FakeGit).repository(sdk)
+      yield* git.repository(app)
+      yield* git.repository(sdk)
 
       const listed = yield* withHeaders(raw["server.session"]["session.list"]({ headers: {}, query: {} }), {
         ...cliHeaders(),
@@ -230,6 +241,66 @@ describe("a project that is not a git repository", () => {
       assert.strictEqual(added.directory, parent)
       assert.deepStrictEqual(added.repositories.map((entry) => entry.path).sort(), [app, sdk])
       assert.strictEqual((yield* locate(parent)).projectId, added.projectId)
+    }),
+  )
+
+  test(
+    "opening a multi-repository subfolder inside an existing plain-folder project opens the subfolder",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const git = yield* FakeGit
+      const work = yield* fs.realPath(yield* tempDirectory("vibest-work-"))
+      const addedWork = yield* add(work)
+
+      const stack = `${work}/stack`
+      const app = `${stack}/app`
+      const sdk = `${stack}/sdk`
+      yield* fs.makeDirectory(app, { recursive: true })
+      yield* fs.makeDirectory(sdk, { recursive: true })
+      yield* git.repository(app)
+      yield* git.repository(sdk)
+
+      const addedStack = yield* add(stack)
+      assert.notStrictEqual(addedStack.projectId, addedWork.projectId)
+      assert.strictEqual(addedStack.directory, stack)
+      assert.deepStrictEqual(addedStack.repositories.map((entry) => entry.path).sort(), [app, sdk])
+    }),
+  )
+
+  test(
+    "a managed worktree of a multi-repository project with different repository folder names is still located",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const git = yield* FakeGit
+      const raw = yield* client
+      const layout = yield* Layout
+      const combo = yield* fs.realPath(yield* tempDirectory("vibest-renamed-wt-"))
+      const one = `${combo}/one`
+      const two = `${combo}/two`
+      yield* fs.makeDirectory(one)
+      yield* fs.makeDirectory(two)
+      yield* git.repository(one)
+      yield* git.repository(two)
+      const added = yield* add(combo)
+
+      const worktree = path.join(layout.worktrees, "combo", "a1b2")
+      yield* createIsolatedWorktrees(
+        [
+          { name: "x", path: one },
+          { name: "y", path: two },
+        ],
+        worktree,
+      )
+
+      assert.strictEqual((yield* locate(worktree)).projectId, added.projectId)
+
+      const listed = yield* withHeaders(raw["server.session"]["session.list"]({ headers: {}, query: {} }), {
+        ...cliHeaders(),
+        [DIRECTORY_HEADER]: worktree,
+      })
+
+      assert.deepStrictEqual(listed.data, [])
     }),
   )
 

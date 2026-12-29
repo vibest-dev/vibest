@@ -8,13 +8,7 @@ import { projectOf } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { until, writeEnd } from "@vibest/core/fakes/observe"
 import { Project } from "@vibest/core/project"
-import {
-  createIsolatedWorktrees,
-  createProject,
-  listProjectRepositories,
-  projectRepositories,
-  projectRoot,
-} from "@vibest/core/project/create"
+import { createProject, listProjectRepositories, projectRepositories, projectRoot } from "@vibest/core/project/create"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
@@ -383,8 +377,6 @@ describe("multi-repository isolated workspace", () => {
       yield* fs.makeDirectory(root)
       yield* repositoryWithOneCommitOnMain(root, "app")
       yield* repositoryWithOneCommitOnMain(root, "sdk")
-      const workspace = path.join(parent, "ws")
-      yield* createIsolatedWorktrees((yield* listProjectRepositories(root))!, workspace)
       const raw = yield* connect((yield* Layout).socket)
       const cli = yield* asCli(raw, root)
 
@@ -406,6 +398,7 @@ describe("multi-repository isolated workspace", () => {
       const id = SessionSchema.Id.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "open")
+      const workspace = (yield* sessionStore.sessionDirectory(id))!
       assert.strictEqual((yield* sessionStore.getSession(id))!.projectId, (yield* projectStore.projectAt(root))?.id)
       assert.isUndefined(yield* projectStore.projectAt(workspace))
       assert.strictEqual((yield* herdr.callsTo("open"))[0]!.directory, root)

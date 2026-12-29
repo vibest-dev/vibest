@@ -170,14 +170,6 @@ export const make = Effect.gen(function* () {
       sql<{ path: string; url: string | null }>`SELECT path, url FROM project_repository
         WHERE project_id = ${projectId} ORDER BY rowid`.pipe(Effect.orDie),
     ),
-
-    multiRepositoryProjects: Effect.fn("ProjectStore.multiRepositoryProjects")(() =>
-      sql<{ projectId: string; directory: string; path: string }>`SELECT p.id AS project_id, p.directory, r.path
-        FROM project p
-        JOIN project_repository r ON r.project_id = p.id
-        WHERE p.archived_at IS NULL AND p.directory IS NOT NULL AND r.path != p.directory
-        ORDER BY p.rowid, r.rowid`.pipe(Effect.orDie),
-    ),
   }
 })
 

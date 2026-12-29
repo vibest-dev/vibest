@@ -14,7 +14,13 @@ import {
   projectRoot,
   workspaceGit,
 } from "@vibest/core/project/create"
-import { locateOrFolder, locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
+import {
+  locateKnownOrFolder,
+  locateOrFolder,
+  locateProject,
+  moveProjectHere,
+  resolveProject,
+} from "@vibest/core/project/identity"
 import { projectRemotes, rankedRemotes } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
@@ -578,16 +584,24 @@ layer(database(memorySqlOnly).pipe(Layer.provideMerge(files)))("a refused folder
       const fs = yield* FileSystem.FileSystem
       const projects = yield* ProjectStore.Service
       const root = yield* fs.realPath(yield* tempDirectory("vibest-no-scan-"))
+      const combo = `${root}/combo`
       const home = `${root}/home`
-      const parent = `${root}/workspace`
+      const foreign = `${root}/foreign`
+
+      yield* projects.createProject(combo, [
+        { path: `${combo}/app`, url: undefined },
+        { path: `${combo}/sdk`, url: undefined },
+      ])
 
       for (const folder of [
         `${home}/Desktop`,
         `${home}/Documents`,
         `${home}/Downloads`,
-        `${home}/shop/.git`,
-        `${parent}/Documents`,
-        `${parent}/shop/.git`,
+        `${home}/app/.git`,
+        `${home}/sdk/.git`,
+        `${foreign}/Documents`,
+        `${foreign}/app/.git`,
+        `${foreign}/sdk/.git`,
       ])
         yield* fs.makeDirectory(folder, { recursive: true })
 
@@ -595,9 +609,11 @@ layer(database(memorySqlOnly).pipe(Layer.provideMerge(files)))("a refused folder
         `${home}/Desktop`,
         `${home}/Documents`,
         `${home}/Downloads`,
-        `${home}/shop`,
-        `${parent}/Documents`,
-        `${parent}/shop`,
+        `${home}/app`,
+        `${home}/sdk`,
+        `${foreign}/Documents`,
+        `${foreign}/app`,
+        `${foreign}/sdk`,
       ]
 
       const touched: Array<string> = []
@@ -639,9 +655,9 @@ layer(database(memorySqlOnly).pipe(Layer.provideMerge(files)))("a refused folder
         )
 
       assert.isUndefined(yield* run(locateProject(projects, home)))
-      assert.strictEqual((yield* Effect.flip(run(locateOrFolder(projects, home))))._tag, "ProjectFolderRefused")
-      assert.isUndefined(yield* run(locateProject(projects, parent)))
-      assert.strictEqual((yield* run(locateOrFolder(projects, parent, { searchChildren: false }))).root, parent)
+      assert.strictEqual((yield* Effect.flip(run(locateKnownOrFolder(projects, home))))._tag, "ProjectFolderRefused")
+      assert.isUndefined(yield* run(locateProject(projects, foreign)))
+      assert.strictEqual((yield* run(locateKnownOrFolder(projects, foreign))).root, foreign)
       assert.deepStrictEqual(touched, [])
       assert.deepStrictEqual(
         fake.calls.filter((call) =>

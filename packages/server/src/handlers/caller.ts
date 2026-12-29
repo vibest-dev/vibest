@@ -9,7 +9,9 @@ import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
 import {
   type Located,
   folderToWorkIn,
+  holdsEveryFolder,
   knownProject,
+  locateKnownOrFolder,
   locateOrFolder,
   locateProject,
   resolveProject,
@@ -117,8 +119,26 @@ export const make = Effect.gen(function* () {
   const openAt = (directory: string) =>
     folderAt(directory).pipe(Effect.flatMap((at) => attach(at, resolveProject(projectStore, at))))
 
+  const upwards = (directory: string): ReadonlyArray<string> => {
+    const parent = path.dirname(directory)
+
+    return parent === directory ? [directory] : [directory, ...upwards(parent)]
+  }
+
+  const knownDirectory = (directory: string) =>
+    Effect.gen(function* () {
+      const sessionDir = yield* sessionStore.sessionDirectoryAround(directory)
+
+      if (sessionDir !== undefined && (sessionDir === directory || !(yield* provided(holdsEveryFolder(sessionDir)))))
+        return true
+
+      const checks = yield* Effect.forEach(upwards(directory), (place) => location.managed(place, undefined))
+
+      return checks.some(Boolean)
+    })
+
   const knownAt = (directory: string) =>
-    provided(locateProject(projectStore, directory)).pipe(
+    provided(locateProject(projectStore, directory, knownDirectory)).pipe(
       Effect.catchTag("PlatformError", (e) => Effect.die(e)),
       Effect.flatMap((at) =>
         at === undefined ? Effect.succeed(undefined) : attach(at, knownProject(projectStore, at)),
@@ -130,7 +150,7 @@ export const make = Effect.gen(function* () {
       const c = yield* Caller
       const folder = shellQuote(Predicate.isTagged(c, "Cli") && c.directory === directory ? "." : directory)
 
-      return yield* provided(locateOrFolder(projectStore, directory, { searchChildren: false })).pipe(
+      return yield* provided(locateKnownOrFolder(projectStore, directory, knownDirectory)).pipe(
         Effect.catchTag("PlatformError", (e) => Effect.die(e)),
         Effect.match({
           onFailure: ({ message, action }) => ({ message, action }),

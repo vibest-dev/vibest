@@ -194,6 +194,16 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
     ),
   ),
 
+  sessionDirectoryAround: Effect.fn("SessionStore.sessionDirectoryAround")((directory: string) =>
+    sql<{ directory: string }>`SELECT directory FROM session
+      WHERE directory != ''
+        AND (directory = ${directory} OR substr(${directory}, 1, length(directory) + 1) = directory || '/')
+      ORDER BY length(directory) DESC LIMIT 1`.pipe(
+      Effect.map((rows) => rows[0]?.directory),
+      Effect.orDie,
+    ),
+  ),
+
   othersLiveInDirectory: Effect.fn("SessionStore.othersLiveInDirectory")((id: string) =>
     sql<{ id: string }>`SELECT o.id FROM session o JOIN session s ON s.id = ${id}
         WHERE o.id != s.id AND o.directory = s.directory AND s.directory != '' AND o.ended_at IS NULL
