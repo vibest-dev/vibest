@@ -389,24 +389,29 @@ mod tests {
         let kit = Kit::neutral(false);
         let p = kit.ext::<Palette>();
         let heading_at = doc.find("Heading").unwrap();
+        let heading = heading_at..heading_at + 7;
         let deck_at = doc.find("deck").unwrap();
+        let deck = deck_at..deck_at + 4;
+        let highlights: Vec<(Vec<Range<usize>>, Highlight)> = vec![
+            (
+                std::iter::once(heading.clone()).collect(),
+                Highlight::new().bg(p.link.alpha(OPACITY_TINT_DARK)).radius(RADIUS_XS),
+            ),
+            (
+                std::iter::once(deck).collect(),
+                Highlight::current()
+                    .bg(p.link.alpha(OPACITY_SCRIM))
+                    .key("file-find-active"),
+            ),
+        ];
         let drawn = Markdown::new(doc)
             .key("doc")
             .dialect(crate::prose::markdown_dialect())
             .selectable(true)
             .block_keys([(0usize, "md-h-heading".to_string())])
-            .highlights(vec![
-                (
-                    vec![heading_at..heading_at + 7],
-                    Highlight::new().bg(p.link.alpha(OPACITY_TINT_DARK)).radius(RADIUS_XS),
-                ),
-                (
-                    vec![deck_at..deck_at + 4],
-                    Highlight::current().bg(p.link.alpha(0.5)).key("file-find-active"),
-                ),
-            ]);
+            .highlights(highlights);
         let rendered = drawn.rendered();
-        let anchor = note_anchor(&rendered, doc, &(heading_at..heading_at + 7));
+        let anchor = note_anchor(&rendered, doc, &heading);
         assert_eq!(anchor, Some(NoteAnchor::Block(0)));
 
         let mut el = drawn.build(&kit);
