@@ -631,6 +631,40 @@ describe("harness output", () => {
     ])
     assert.isUndefined(piModels([piList]))
 
+    const piUnlisted = j({
+      id: "vibest-state",
+      type: "response",
+      command: "get_state",
+      success: true,
+      data: { model: { provider: "zai", id: "glm-5.3-custom", name: "glm-5.3-custom" } },
+    })
+
+    assert.deepStrictEqual(
+      piModels([piUnlisted, piList])?.map((m) => [m.provider, m.model, m.default]),
+      [
+        ["xai", "grok-4.3", false],
+        ["zai", "glm-5.3", false],
+      ],
+    )
+
+    const piAnswers = JSON.parse(
+      fs.readFileSync(new URL("fixtures/pi-models.json", import.meta.url), "utf8"),
+    ) as Record<string, ReadonlyArray<Schema.Json>>
+
+    const listed = (answers: ReadonlyArray<Schema.Json>) =>
+      piModels(answers.map(j))?.map((m) => `${m.provider}/${m.model}${m.default ? " (default)" : ""}`)
+
+    assert.deepStrictEqual(
+      Object.fromEntries(Object.entries(piAnswers).map(([of, answers]) => [of, listed(answers)])),
+      {
+        "a saved default": ["local/glm-5.4", "local/glm-5.4-air (default)"],
+        "no saved default": ["local/glm-5.4 (default)", "local/glm-5.4-air"],
+        "a saved default without a key": ["local/glm-5.4 (default)", "local/glm-5.4-air"],
+        "no model at its start": ["local/glm-5.4"],
+        "no models available": [],
+      },
+    )
+
     const grokList = [
       "You are not authenticated.",
       "",

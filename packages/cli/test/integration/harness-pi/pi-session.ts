@@ -38,6 +38,7 @@ export const pulled = {
       ...PI,
       delivery: "pull" as const,
       switchModel: "session" as const,
+      switchWithoutModel: true,
       request: (event: Schema.JsonObject) => Effect.succeed(piRequest(event)),
     },
     CLAUDE,
