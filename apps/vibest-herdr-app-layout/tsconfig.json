@@ -9,7 +9,6 @@
     "strict": true,
     "strictNullChecks": false,
     "noEmit": true,
-    "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "typeRoots": ["./types/herdr-app-0.1.21"]

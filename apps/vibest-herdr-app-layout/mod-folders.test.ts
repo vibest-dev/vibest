@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { chosenColor } from "./src/shared/chosen-color.ts"
 import { findNode, type LayoutNode, RIGHT_PANEL } from "./src/shared/layout-tree.ts"
 import { PANE_CARD, PANE_SPLIT } from "./src/shared/tokens.ts"
 
@@ -84,6 +85,20 @@ it("gives the light theme the darker sidebar chrome and 4.5:1 status tones from 
     blocked: "#ba3e0c",
     done: "#007650",
   })
+})
+
+it("gives a chosen row the colour that Vibest's themes give it", () => {
+  const themes = import.meta.glob(["./src/themes/vibest-{light,dark}.json"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  })
+
+  for (const mode of ["light", "dark"]) {
+    const { colors } = JSON.parse(themes[`./src/themes/vibest-${mode}.json`]!)
+
+    expect(chosenColor("#123456", "#123456", mode === "light")).toBe(colors.selected)
+  }
 })
 
 it("uses only the shared text sizes from DESIGN.md in every view", () => {
