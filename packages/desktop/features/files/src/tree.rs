@@ -18,7 +18,7 @@ use vibest_state::panel_tabs::FileMark;
 use vibest_ui::changed::{status_color, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, file_words, icon_button, list_row, segmented};
+use vibest_ui::parts::{file_glyph, file_words, icon_button, inline_icon_button, list_row, segmented};
 use vibest_ui::style::{
     BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_TOOLBAR,
     TEXT_XS_MEDIUM,
@@ -288,7 +288,7 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
         ),
         true => {
             let close =
-                icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));
+                inline_icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));
             TextInput::new(&tree.query)
                 .placeholder(if tree.contents {
                     "Find text…"

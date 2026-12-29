@@ -31,7 +31,7 @@ use vibest_ui::icons;
 use vibest_ui::look::for_menu;
 use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected, sidebar_selected_ink};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
+    BORDER_LINE, BUTTON_ICON_SM_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
     SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM, TEXT_XS,
     TEXT_XS_MEDIUM,
 };
@@ -233,7 +233,7 @@ fn heading(note: &str, k: &Kit) -> El {
     list_line()
         .h(ROW)
         .pl(PAD)
-        .pr(PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.)
+        .pr(PAD - (BUTTON_ICON_SM_SIZE - SIZE_ICON) / 2.)
         .child(text("Projects").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(
             row().grow(1.0).shrink().min_w(0.0).justify_end().child(
@@ -252,7 +252,7 @@ fn footer(k: &Kit) -> El {
     let settings = icon_button(&icons::SETTINGS, "Settings", false)
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
     // The glyph stands under those of the rows; the bottom keeps the same room to the edge.
-    let edge = PANE_GAP + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0;
+    let edge = PANE_GAP + PAD - (BUTTON_ICON_SM_SIZE - SIZE_TILE_SM) / 2.0;
     row()
         .w_full()
         .px(edge)

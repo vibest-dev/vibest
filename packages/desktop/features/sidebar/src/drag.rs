@@ -10,8 +10,8 @@ use vibest_state::identity::ProjectKey;
 use vibest_state::splits::Item;
 use vibest_ui::split::{Moved, Over, lands};
 
-use super::rows::Line;
-use super::{ROW, ROW_GAP, SIDEBAR};
+use super::rows::{Line, row_height};
+use super::{ROW_GAP, SIDEBAR};
 
 /// The project whose lines this is one of.
 fn owner<'a>(store: &'a Store, line: &'a Line) -> Option<&'a ProjectKey> {
@@ -51,15 +51,18 @@ fn answer(
         let after = lines[at..].iter().position(is_other);
         (first, after.map_or(lines.len(), |after| at + after) - 1)
     };
+    let row_pitch = |line: &Line| row_height(line) + ROW_GAP;
     let below = || {
         let (first, last) = ends();
-        let from_top = (at - first) as f32 * (ROW + ROW_GAP) + point.y;
-        from_top > (last + 1 - first) as f32 * (ROW + ROW_GAP) / 2.
+        let before: f32 = lines[first..at].iter().map(row_pitch).sum();
+        let total: f32 = lines[first..=last].iter().map(row_pitch).sum();
+        before + point.y > total / 2.
     };
+    let height = row_height(&lines[at]);
     let spot = Spot::Line {
         project,
         item: item(&lines[at]),
-        ends: (point.y, ROW - point.y),
+        ends: (point.y, height - point.y),
         below: &below,
     };
     let landing = store.landing_of(moved, &spot, window);

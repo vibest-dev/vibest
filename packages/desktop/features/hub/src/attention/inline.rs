@@ -12,8 +12,8 @@ use vibest_ui::motion;
 use vibest_ui::parts::{chevron, raised, section_label};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, SPACING_1,
-    SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
+    SPACING_1, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -108,7 +108,7 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
                     col()
                         .key(format!("attention-open-body-{id}"))
                         .w_full()
-                        .px(CARD_PADDING)
+                        .px(PANEL_CARD_PADDING)
                         .py(SPACING_3)
                         .gap(SPACING_3)
                         .transition(Transition::none())
@@ -158,9 +158,9 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
         .focusable(true)
         .w_full()
         .gap(SPACING_1)
-        .px(CARD_PADDING)
-        .py(CARD_PADDING)
-        .radius(CARD_ROUNDED)
+        .px(PANEL_CARD_PADDING)
+        .py(PANEL_CARD_PADDING)
+        .radius(PANEL_CARD_ROUNDED)
         .hover_group()
         .hover_fill(p.accent)
         .transition(motion::fade())
@@ -178,7 +178,7 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
         });
     let recovery = match waiting {
         Waiting::Agent { session, .. } => vibest_ui::recovery::recovery(session, store.at_reset(session), k)
-            .map(|rec| col().w_full().px(CARD_PADDING).pb(CARD_PADDING).child(rec)),
+            .map(|rec| col().w_full().px(PANEL_CARD_PADDING).pb(PANEL_CARD_PADDING).child(rec)),
         Waiting::Item(_) => None,
     };
     raised(col(), &p)

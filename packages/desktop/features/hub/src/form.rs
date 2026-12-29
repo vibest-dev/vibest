@@ -21,8 +21,8 @@ use vibest_client::a2ui::{
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_ui::parts::{pill, refused, segmented};
-use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{pill, refused, segmented_form};
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INPUT_PADDING, PANEL_CARD_ROUNDED, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, Typed, answer_bar, resolve, sending};
@@ -427,7 +427,7 @@ impl Ui<'_> {
             }
             Drawn::Card { grow, child } => grown(col(), *grow)
                 .padding(SPACING_3)
-                .radius(CARD_ROUNDED)
+                .radius(PANEL_CARD_ROUNDED)
                 .border(BORDER_LINE, p.border)
                 .fill(if self.inline { p.background } else { p.card })
                 .child(self.node(child)),
@@ -511,7 +511,7 @@ impl Ui<'_> {
                                 pick(app);
                             }
                         });
-                        row().child(segmented(control, k))
+                        row().child(segmented_form(control, k))
                     }
                     (true, _) => {
                         let chips = each.map(|(name, each)| {

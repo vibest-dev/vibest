@@ -237,7 +237,7 @@ impl Places {
 
 /// The button that closes a tab.
 pub fn close_button(key: String, hint: &str, press: impl Fn(&mut App) + 'static, k: &Kit) -> El {
-    let button = icon_button(&icons::X, hint, false).control_size(ControlSize::Small);
+    let button = icon_button(&icons::X, hint, false).control_size(ControlSize::Mini);
     button.on_press(press).build(k).key(key).focus_group_item(false)
 }
 

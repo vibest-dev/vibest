@@ -23,6 +23,7 @@ use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
+use vibest_ui::look::for_tooltip;
 use vibest_ui::parts::{machine_icon, pill, status_word};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON_SM, SIZE_TILE_SM,
@@ -434,7 +435,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .open(true)
         .on_hover_tx(hover::content)
         .child(col().w_full().max_h(room).child(body).children(starts))
-        .build_overlay(&k, over);
+        .build_overlay(&for_tooltip(&k), over);
 }
 
 fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {

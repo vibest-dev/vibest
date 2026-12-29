@@ -22,7 +22,7 @@ use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    INLINE_GAP, MENU_POPUP_ROUNDED, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_0_5, SPACING_3, SPACING_4,
     TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
@@ -493,12 +493,11 @@ pub fn card_in(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>, framed:
         .label("The agent asks")
         .on_background_press(move |_: &mut App, tx: &mut Tx| tx.focus(key(&clicked), tx.by_keys()));
     let box_el = if framed {
-        popover::raised(k, col(), CARD_ROUNDED)
+        popover::raised(k, col(), MENU_POPUP_ROUNDED)
             .shrink()
             .min_h(0.0)
             .scroll(ScrollSpec::default())
-            .px(SPACING_3)
-            .py(SPACING_2)
+            .padding(SPACING_4)
     } else {
         col()
     };
@@ -565,7 +564,7 @@ impl Drawn<'_> {
         };
         let title = self.not_said_above(asked, title);
         // The title is whole, also a long path: it wraps.
-        let sign = icon(glyph(kind_of(asked)), SIZE_ICON).color(self.p.blocked);
+        let sign = icon(glyph(kind_of(asked)), SIZE_ICON).color(self.p.warning);
         let head = row()
             .w_full()
             .items_start()

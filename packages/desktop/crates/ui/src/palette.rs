@@ -20,6 +20,7 @@ pub struct Palette {
     pub pane_border: Color,
     pub input: Color,
     pub ring: Color,
+    pub control_border: Color,
     pub foreground: Color,
     pub muted_foreground: Color,
     pub dim: Color,
@@ -27,6 +28,8 @@ pub struct Palette {
     pub primary_foreground: Color,
     pub destructive: Color,
     pub destructive_foreground: Color,
+    pub warning: Color,
+    pub success: Color,
     pub link: Color,
     pub link_foreground: Color,
     pub working: Color,
@@ -85,9 +88,12 @@ impl Palette {
             terminal_selection: color,
             terminal_cursor: color,
             pane_border: own(Color::srgba(0x00000018), Color::srgba(0xffffff24)),
-            ring: own(Color::srgb(0x8f8f8f), Color::srgb(0x737373)),
-            destructive: own(Color::srgb(0xc10007), Color::srgb(0xff6467)),
+            ring: own(Color::srgb(0xa1a1a1), Color::srgb(0x737373)),
+            control_border: own(Color::srgb(0x8f8f8f), Color::srgb(0x737373)),
+            destructive: own(Color::srgb(0xfb2c36), Color::srgb(0xfb414a)),
             destructive_foreground: own(Color::srgb(0xc10007), Color::srgb(0xff6467)),
+            warning: own(Color::srgb(0xfe9a00), Color::srgb(0xfe9a00)),
+            success: own(Color::srgb(0x00bc7d), Color::srgb(0x00bc7d)),
         }
     }
 

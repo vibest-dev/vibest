@@ -19,19 +19,22 @@ colors:
     border: "#00000014" # follows
     pane_border: "#00000018" # ours
     input: "#0000001a" # follows
-    ring: "#8f8f8f" # differs: an empty checkbox needs 3:1 on a pane
+    ring: "#a1a1a1" # follows
+    control_border: "#8f8f8f" # ours, differs from input: an empty checkbox, radio or switch needs 3:1 on a pane
     foreground: "#262626" # follows
     muted_foreground: "#686868" # follows
     dim: "#737373" # ours
     primary: "#262626" # follows
     primary_foreground: "#fafafa" # follows
-    destructive: "#c10007" # differs: the words on it need 4.5:1
+    destructive: "#fb2c36" # follows
     destructive_foreground: "#c10007" # follows
+    warning: "#fe9a00" # ours, follows warning
+    success: "#00bc7d" # ours, follows success
     link: "#0969da" # ours
     link_foreground: "#ffffff" # ours
     working: "#1447e6" # ours, follows info-foreground
-    blocked: "#ba3e0c" # ours, differs from warning-foreground: 4.5:1 on a chosen row too
-    done: "#007650" # ours, differs from success-foreground: 4.5:1 on the sidebar
+    blocked: "#bb4d00" # ours, follows warning-foreground
+    done: "#007a55" # ours, follows success-foreground
     idle: "#71717b" # ours
     unknown: "#9f9fa9" # ours
     issue: # ours
@@ -75,17 +78,20 @@ colors:
     pane_border: "#ffffff24" # ours
     input: "#ffffff14" # follows
     ring: "#737373" # follows
+    control_border: "#737373" # ours, differs from input: an empty checkbox, radio or switch needs 3:1 on a chosen row
     foreground: "#f5f5f5" # follows
     muted_foreground: "#999999" # differs: 4.5:1 on a chosen row too
     dim: "#8a8a8a" # ours
     primary: "#f5f5f5" # follows
     primary_foreground: "#262626" # follows
-    destructive: "#ff6467" # differs: the words on it need 4.5:1
+    destructive: "#fb414a" # follows
     destructive_foreground: "#ff6467" # follows
+    warning: "#fe9a00" # ours, follows warning
+    success: "#00bc7d" # ours, follows success
     link: "#2f81f7" # ours
     link_foreground: "#ffffff" # ours
     working: "#51a2ff" # ours, follows info-foreground
-    blocked: "#ffb86a" # ours, differs from warning-foreground: the orange of the light one, not a yellow
+    blocked: "#ffb900" # ours, follows warning-foreground
     done: "#00d492" # ours, follows success-foreground
     idle: "#a1a1a1" # ours
     unknown: "#737373" # ours
@@ -169,12 +175,14 @@ shadows:
   pane: "0 2px 12px #00000016" # ours
   control: "0 1px 2px #0000000d" # follows button.shadow
   row: "0 1px 4px #0000002e" # ours
-  float: "0 8px 16px #0000000f" # differs from menu-popup.shadow: one layer in place of two
+  float: "0 10px 15px -3px #0000000d, 0 4px 6px -4px #0000000d" # follows menu-popup.shadow
+  tooltip: "0 4px 6px -1px #0000000d, 0 2px 4px -2px #0000000d" # follows tooltip.shadow
 opacity:
   disabled: 0.64 # follows button.disabled
   scrim: 0.32 # follows dialog-backdrop.scrim
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
+  jump_popover: 0.9 # ours
   sidebar_active_dark: 0.12 # ours
   sidebar_hover_light: 0.67 # ours
   sidebar_group_light: 0.045 # ours
@@ -188,7 +196,6 @@ components:
     rounded: "{rounded.md}" # follows
     padding: "{spacing.2}" # follows
     icon: "{spacing.size.icon_sm}" # follows
-    typography: "{typography.sm_medium}" # differs: words on a button have one size
   button-sm:
     height: 28px # follows
     rounded: "{rounded.lg}" # follows button.rounded
@@ -203,7 +210,15 @@ components:
   button-icon-xs:
     size: 24px # follows
     rounded: "{rounded.md}" # follows
-    icon: "{spacing.size.icon}" # differs: no words beside it say what it does
+    icon: "{spacing.size.icon_sm}" # follows
+  button-icon-sm:
+    size: 28px # follows
+    rounded: "{rounded.lg}" # follows button.rounded
+    icon: "{spacing.size.icon}" # follows button.icon
+  button-icon:
+    size: 32px # follows
+    rounded: "{rounded.lg}" # follows button.rounded
+    icon: "{spacing.size.icon}" # follows button.icon
   tab:
     height: 28px # ours
     minWidth: 128px # ours
@@ -218,10 +233,13 @@ components:
     rounded: "{rounded.lg}" # follows
     padding: "{spacing.0.5}" # follows
   segmented-control-item:
-    height: 24px # differs: it stands in a row of tabs
+    height: 26px # follows
     rounded: "{rounded.md}" # follows
     padding: "{spacing.2}" # follows
     typography: "{typography.sm_medium}" # follows
+  segmented-control-form-item:
+    height: 30px # follows
+    padding: 10px # follows
   list-row:
     height: 28px # ours
     twoLines: 52px # ours
@@ -229,10 +247,14 @@ components:
     padding: "{spacing.2}" # ours
     typography: "{typography.sm}" # ours
   sidebar-menu-button:
-    height: 36px # differs: room for a project tile
-    rounded: "{rounded.lg}" # differs: follows the group around it
-    padding: 9px # differs: half a tile
+    height: 32px # follows
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.2}" # follows
     typography: "{typography.sm}" # follows
+  sidebar-menu-sub-button:
+    height: 28px # follows
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.2}" # follows
   menu-popup:
     rounded: "{rounded.lg}" # follows
     padding: "{spacing.1}" # follows
@@ -242,11 +264,12 @@ components:
     padding: "{spacing.2}" # follows
     typography: "{typography.sm}" # follows
   dialog-popup:
-    width: 400px # differs: ours ask one sentence
+    width: 512px # follows
+    smallWidth: 384px # ours
     top: 70px # ours
     rounded: "{rounded.2xl}" # follows
-    padding: "{spacing.4}" # differs: ours ask one sentence
-    title: "{typography.base_semibold}" # differs: ours ask one sentence
+    padding: "{spacing.6}" # follows
+    title: "{typography.base_semibold}" # differs: ours keep title size 16
   command-popup:
     width: 576px # follows
     rounded: "{rounded.2xl}" # follows
@@ -268,12 +291,16 @@ components:
     thumb: 16px # follows
     padding: 1px # follows
   card:
-    rounded: "{rounded.lg}" # differs: no card is rounder than its pane
-    padding: "{spacing.2}" # differs: a pane is narrow
+    rounded: "{rounded.2xl}" # follows
+    padding: "{spacing.6}" # follows
+  panel-card:
+    rounded: "{rounded.lg}" # ours
+    padding: "{spacing.2}" # ours
   badge:
-    height: 20px # differs: it stands beside words of 14
+    height: 18px # follows
     rounded: "{rounded.sm}" # follows
-    padding: "{spacing.1.5}" # differs: its icon stands at the edge
+    padding: "{spacing.1}" # follows
+    icon: "{spacing.size.icon_xs}" # follows
     typography: "{typography.xs_medium}" # follows
   kbd:
     height: 20px # follows
@@ -315,38 +342,40 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 
 ## Colors
 
-| Name                            | For                                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------------------ |
-| `sidebar`                       | the window behind the panes and the sidebar                                          |
-| `canvas`                        | the ground of code in a page; in light also what fades a pane without the keyboard   |
-| `background`                    | a pane, the terminal in it, and a field                                              |
-| `card`                          | a card, an outlined button                                                           |
-| `raised`                        | the field that sends a message                                                       |
-| `popover`                       | what floats: menu, dialog, message, tooltip. Always opaque                           |
-| `accent`                        | a row, tab or button under the pointer; the track of a segmented control             |
-| `selected`                      | what is chosen or pressed, and nothing else                                          |
-| `border`                        | the line of a card, a float, and between two parts of a page                         |
-| `pane_border`                   | the outline of a pane, stronger than a line inside one: ground and pane are close    |
-| `input`                         | the line of a field and of an outlined button                                        |
-| `ring`                          | keyboard focus; the line of an empty checkbox; the track of a switch that is off     |
-| `foreground`                    | names, text to read                                                                  |
-| `muted_foreground`              | facts beside a name, icons, tabs and rows not chosen                                 |
-| `dim`                           | placeholders, disabled words, line numbers. Not on a chosen row: too little contrast |
-| `link`, `link_foreground`       | links and search hits only, and the words on such a fill                             |
-| `primary`, `primary_foreground` | the one button that is meant to be pressed, and its words                            |
-| `destructive_foreground`        | a failure, and the words of what deletes or ends something                           |
-| `destructive`                   | the fill of the button that deletes or ends something; its words are `background`    |
-| `blocked`, `working`, `done`    | the state of an agent. Amber is "needs you", never an error                          |
+| Name                            | For                                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| `sidebar`                       | the window behind the panes and the sidebar                                            |
+| `canvas`                        | the ground of code in a page; in light also what fades a pane without the keyboard     |
+| `background`                    | a pane, the terminal in it, and a field                                                |
+| `card`                          | a card, an outlined button                                                             |
+| `raised`                        | the field that sends a message                                                         |
+| `popover`                       | what floats: menu, dialog, message, tooltip. Always opaque                             |
+| `accent`                        | a row, tab or button under the pointer; the track of a segmented control               |
+| `selected`                      | what is chosen or pressed, and nothing else                                            |
+| `border`                        | the line of a card, a float, and between two parts of a page                           |
+| `pane_border`                   | the outline of a pane, stronger than a line inside one: ground and pane are close      |
+| `input`                         | the line of a field and of an outlined button                                          |
+| `ring`                          | keyboard focus                                                                         |
+| `control_border`                | the line of an empty checkbox or radio; the track of a switch that is off              |
+| `foreground`                    | names, text to read                                                                    |
+| `muted_foreground`              | facts beside a name, icons, tabs and rows not chosen                                   |
+| `dim`                           | placeholders, disabled words, line numbers. Not on a chosen row: too little contrast   |
+| `link`, `link_foreground`       | links and search hits only, and the words on such a fill                               |
+| `primary`, `primary_foreground` | the one button that is meant to be pressed, and its words                              |
+| `destructive_foreground`        | a failure, and the words of what deletes or ends something                             |
+| `destructive`                   | the fill of the button that deletes or ends something (white words), and failure icons |
+| `warning`, `success`            | status icons and dots for amber ("needs you") and green ("done")                       |
+| `blocked`, `working`, `done`    | the state words of an agent. Amber is "needs you", never an error                      |
 
 - One green and one red: added lines and counts take `done`, deleted ones `destructive_foreground`. Changed files are the usual
   case and stay `muted_foreground`. The 16 terminal colours are for the terminal and for code.
 - A tint is the colour at `opacity.tint_light` or `opacity.tint_dark`.
-- Words and state keep a contrast of 4.5:1, also on a chosen row; focus and empty boxes 3:1. The word in a badge repeats
+- Words keep a contrast of 4.5:1 on their base grounds (state words `blocked` and `done` follow coss ui and stay above 4:1 on a chosen light row or open sidebar group); empty checkboxes, radios and switches keep 3:1. The word in a badge repeats
   its icon and may be fainter.
 
 A person's theme file for the desktop client has names of its own, which stay: `chrome` is `sidebar`, `surface` is `card`,
 `hover` is `accent`, `muted` is `muted_foreground`, `accent` is `link`, `solid` is `primary`. They are translated where the file
-is loaded. `pane_border`, `ring`, `destructive` and `destructive_foreground` are not in it: they are Vibest's under every
+is loaded. `pane_border`, `ring`, `control_border`, `destructive`, `destructive_foreground`, `warning` and `success` are not in it: they are Vibest's under every
 theme. A theme whose `selected` equals its `background` is read as if it did not name `selected`.
 
 ## Typography
@@ -477,15 +506,15 @@ the 50 % that Rune's kit fixes.
   the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
-- **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
-- **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
-- **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. In a column
+- **Composer.** The field that sends, with a `button-icon` (`32`, radius `lg`) inside.
+- **Choice.** Checkbox, radio, switch. Empty ones have a `control_border` line; that of coss ui is `input`, hardly seen.
+- **Card.** Page-level cards (`card`) use radius `2xl` and padding `6`; small cards inside narrow panels (`panel-card`) keep radius `lg` and padding `2`. The heading over it begins where its words do, not at its line. In a column
   it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.
-- **Badge.** Tint and word of one colour, optional icon. The state of an agent is a coloured word without a ground.
+- **Badge.** Tint and word of one colour, optional icon (`icon_xs`). The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.
-- **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a
-  warning, `destructive_foreground` for a failure.
-- **Tooltip.** On `popover` with line and shadow. Its words are `foreground`, as in coss ui: no name stands beside them.
+- **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `success`, `warning` for a
+  warning, `destructive` for a failure.
+- **Tooltip.** On `popover` with line and `tooltip` shadow. Its words are `foreground`, as in coss ui: no name stands beside them.
 - **Empty page.** `base_semibold`, one line of `sm` in `muted_foreground`, then one button if there is something to do. Centred. A
   list that is only filtered empty says so in one `muted_foreground` line.
 

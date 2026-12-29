@@ -21,7 +21,7 @@ pub use self::host::{CommentBox, CommentHooks, PollOutcome, ReviewStore, agents_
 use crate::apps::{row_of, tile};
 use crate::icons;
 use crate::look::for_menu;
-use crate::parts::{card, icon_button, pill};
+use crate::parts::{card, inline_icon_button, pill};
 use crate::prose::readable;
 use crate::style::{
     BORDER_FOCUS, BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM,
@@ -269,10 +269,11 @@ pub fn comment_card(
     let location = comment.location_label(place, listed);
     let sent = (!comment.is_unsent()).then(|| text("Sent").font(TEXT_XS).color(p.muted_foreground).key(name("sent")));
     let edit_fn = actions.edit.clone();
-    let edits = icon_button(&icons::SQUARE_PEN, "Edit", false)
+    let edits = inline_icon_button(&icons::SQUARE_PEN, "Edit", false)
         .on_press(move |app: &mut App, tx: &mut Tx| (edit_fn)(app, number, tx));
     let remove_fn = actions.remove.clone();
-    let removes = icon_button(&icons::X, "Remove", false).on_press(move |app: &mut App| (remove_fn)(app, number));
+    let removes =
+        inline_icon_button(&icons::X, "Remove", false).on_press(move |app: &mut App| (remove_fn)(app, number));
     let about = text(location.as_str())
         .font(TEXT_XS)
         .color(p.muted_foreground)

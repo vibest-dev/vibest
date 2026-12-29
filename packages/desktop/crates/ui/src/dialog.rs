@@ -10,8 +10,8 @@ use vibest_kernel::{App, Slot};
 use crate::motion;
 use crate::parts::{danger, solid};
 use crate::style::{
-    DIALOG_POPUP_PADDING, DIALOG_POPUP_ROUNDED, DIALOG_POPUP_TITLE, DIALOG_POPUP_TOP, DIALOG_POPUP_WIDTH, INLINE_GAP,
-    SPACING_4, TEXT_SM,
+    DIALOG_POPUP_PADDING, DIALOG_POPUP_ROUNDED, DIALOG_POPUP_SMALL_WIDTH, DIALOG_POPUP_TITLE, DIALOG_POPUP_TOP,
+    DIALOG_POPUP_WIDTH, INLINE_GAP, SPACING_4, TEXT_SM,
 };
 use crate::theme::Palette;
 
@@ -43,6 +43,10 @@ pub(crate) fn room(cx: &Cx<App>) -> (f32, f32) {
 impl Dialog<'_> {
     /// In a low window what stands above the buttons scrolls.
     pub fn draw(self, cx: &Cx<App>, over: &mut Vec<El>) {
+        self.draw_with_width(DIALOG_POPUP_WIDTH, cx, over);
+    }
+
+    fn draw_with_width(self, max_width: f32, cx: &Cx<App>, over: &mut Vec<El>) {
         let k = &cx.kit();
         let p = k.ext::<Palette>();
         let (key, close) = (self.key, self.close);
@@ -69,7 +73,7 @@ impl Dialog<'_> {
             .child(col().w_full().gap(INLINE_GAP).child(title).children(words))
             .children(self.parts);
         let sheet = col()
-            .w(DIALOG_POPUP_WIDTH.min(width))
+            .w(max_width.min(width))
             .max_h(height)
             .padding(DIALOG_POPUP_PADDING)
             .gap(SPACING_4)
@@ -231,5 +235,10 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         is_alert: true,
         close: cancel,
     };
-    question.draw(cx, over);
+    let width = if asked.name.is_some() {
+        DIALOG_POPUP_SMALL_WIDTH
+    } else {
+        DIALOG_POPUP_WIDTH
+    };
+    question.draw_with_width(width, cx, over);
 }

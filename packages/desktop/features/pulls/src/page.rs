@@ -20,7 +20,7 @@ use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFil
 use vibest_state::start::pull_task;
 use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon};
-use vibest_ui::feedback::copy_button;
+use vibest_ui::feedback::copy_bar_button;
 use vibest_ui::icons;
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::at_once;
@@ -170,7 +170,7 @@ fn header(
         .child(
             row()
                 .gap(INLINE_GAP_TIGHT)
-                .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
+                .child(copy_bar_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
                 .child(open.build(k).key("pull-open"))
                 .child(refresh.build(k).key("pull-refresh"))
                 .children(toggle),
@@ -437,9 +437,9 @@ fn commit(commit: &PullCommit, p: &Palette) -> El {
 
 fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
     let (glyph, tone) = match check.state {
-        CheckState::Pass => (&icons::CHECK, p.done),
-        CheckState::Fail => (&icons::X, p.destructive_foreground),
-        CheckState::Pending => (&icons::MINUS, p.blocked),
+        CheckState::Pass => (&icons::CHECK, p.success),
+        CheckState::Fail => (&icons::X, p.destructive),
+        CheckState::Pending => (&icons::MINUS, p.warning),
     };
     list_line()
         .key(format!("pull-check-{at}"))
