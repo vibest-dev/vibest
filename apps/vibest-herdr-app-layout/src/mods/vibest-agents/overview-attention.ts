@@ -36,8 +36,8 @@ import { memberKeyOf, projectPageKey } from "../../shared/project-selection.ts"
 import { heldConversation, readProjectTabs, sessionInFront } from "../../shared/project-tabs-store.ts"
 import type { QuestionAnswer } from "../../shared/question-answer.ts"
 import { ShownBodies } from "../../shared/selectable-text.ts"
-import { openSessionOrStart, openTop, showProjectHome, takeHubTarget } from "../../shared/session-ui.ts"
-import { type AskContext, type AskedIssue, type Asker, type AskIssue, asks } from "../../shared/shared-asks.ts"
+import { openSessionOrStart, openTop, showProjectHome, takeOverviewAttention } from "../../shared/session-ui.ts"
+import { type AskContext, type AskIssue, asks } from "../../shared/shared-asks.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -142,11 +142,7 @@ export class OverviewAttention {
     const key = askKey(item)
     const known = asks.uis.get(key)
 
-    if (known) {
-      asks.hydrateAsk(key, known)
-
-      return known
-    }
+    if (known) return known
 
     const loading: ShownUi = { state: "loading" }
 
@@ -166,7 +162,6 @@ export class OverviewAttention {
       if (asks.uis.get(key) !== loading) return
 
       asks.uis.set(key, result)
-      asks.hydrateAsk(key, result)
       asks.redraw()
     }
 
@@ -182,57 +177,57 @@ export class OverviewAttention {
 
     if (update !== null) return { number: update.number, title: update.title, status: update.status }
 
-    const key = askKey(item)
+    const key = `${item.environmentId}:${item.issueId}`
 
-    if (asks.issue?.key === key) return asks.issue.value
+    if (disconnected) {
+      const known = asks.issues.peek(key)
 
-    if (disconnected) return null
-
-    const pending: AskedIssue = { key, value: "loading" }
-
-    asks.issue = pending
-
-    const reading = async () => {
-      const found = await issueOf(item.projectId, item.environmentId, item.issueId!).then(
-        (issue): AskIssue | null =>
-          issue === null ? null : { number: issue.number, title: issue.title, status: issue.status },
-        (): AskIssue | null => null,
-      )
-
-      if (asks.issue !== pending) return
-
-      pending.value = found
-      asks.redraw()
+      return known === undefined ? null : known.loading ? "loading" : known.value
     }
 
-    this.cx.spawn(reading, { owner: null })
+    const entry = asks.issues.read(key, (finish) => {
+      this.cx.spawn(
+        async () => {
+          const found = await issueOf(item.projectId, item.environmentId, item.issueId!).then(
+            (issue): AskIssue | null =>
+              issue === null ? null : { number: issue.number, title: issue.title, status: issue.status },
+            (): AskIssue | null => null,
+          )
 
-    return "loading"
+          finish(found)
+          asks.redraw()
+        },
+        { owner: null },
+      )
+    })
+
+    return entry.loading ? "loading" : entry.value
   }
 
-  private linkedAsker({ environmentId, sessionId }: VibestAttention): AskContext | null {
+  private linkedAsker({ environmentId, sessionId }: VibestAttention, disconnected: boolean): AskContext | null {
     if (sessionId === null || checking()) return null
     const ref = { environmentId, sessionId }
     const key = sessionKey(ref)
 
-    if (asks.asker?.key === key) return asks.asker.session
+    if (disconnected) {
+      const known = asks.askers.peek(key)
 
-    const asker: Asker = { key, session: null }
-
-    asks.asker = asker
-
-    const reading = async () => {
-      const session = await linkedSession(ref).catch((): null => null)
-
-      if (!session || asks.asker !== asker) return
-
-      asker.session = session
-      asks.redraw()
+      return known && !known.loading ? known.value : null
     }
 
-    this.cx.spawn(reading, { owner: null })
+    const entry = asks.askers.read(key, (finish) => {
+      this.cx.spawn(
+        async () => {
+          const session = await linkedSession(ref).catch((): null => null)
 
-    return null
+          finish(session)
+          asks.redraw()
+        },
+        { owner: null },
+      )
+    })
+
+    return entry.loading ? null : entry.value
   }
 
   private send(projectKey: string, item: VibestAttention, message: string | null, cx: Context): void {
@@ -250,7 +245,6 @@ export class OverviewAttention {
 
         asks.uis.set(key, { state: "summary" })
         asks.busy.delete(key)
-        asks.clearDraft(key)
         this.selection.answered(projectKey, key)
         asks.redraw()
       } catch {
@@ -272,10 +266,7 @@ export class OverviewAttention {
     const sending = async () => {
       await draft.send(payload, answerSession)
 
-      if (draft.status === "sent") {
-        asks.clearDraft(key)
-        this.selection.answered(projectKey, key)
-      }
+      if (draft.status === "sent") this.selection.answered(projectKey, key)
 
       asks.redraw()
     }
@@ -303,12 +294,10 @@ export class OverviewAttention {
     const resolve = closed || "agent" in item ? null : item
     const info = "agent" in item ? null : answerFor(group, item, disconnected)
     const liveAsker = "agent" in item ? item.agent.session : (info?.context ?? null)
-    const asker = liveAsker ?? (!("agent" in item) && info?.canAnswer ? this.linkedAsker(item) : null)
+    const asker = liveAsker ?? (!("agent" in item) && info?.canAnswer ? this.linkedAsker(item, disconnected) : null)
     const issue = "agent" in item ? null : this.issueOfItem(item, disconnected)
     const issueKnown = issue !== null && issue !== "loading" ? issue : null
     const draft = "agent" in item ? asks.questions.drafts.get(key) : undefined
-
-    if (draft) asks.hydrateAgent(key, draft)
 
     const request = draft?.request
     const agentForm = request && "fields" in request ? request : null
@@ -384,14 +373,11 @@ export class OverviewAttention {
           inline: true,
           bodies: this.bodies,
           inputs: this.inputs,
-          onDraftChange: () => asks.syncAgentDraft(key),
           answer: (d, payload, cx) => this.answer(group.key, d, payload, cx),
         })
       }
 
       const shown = closed || disconnected ? asks.uis.get(key) : info!.canAnswer ? this.uiOf(item) : null
-
-      if (shown) asks.hydrateAsk(key, shown)
 
       return askInlineBody(t, state, {
         group,
@@ -406,7 +392,6 @@ export class OverviewAttention {
         isBeside: Boolean(info!.target?.session && this.isBeside(info!.target.session.session)),
         bodies: this.bodies,
         inputs: this.inputs,
-        onDraftChange: () => asks.syncAskDraft(key),
         retry: (cx) => {
           asks.uis.delete(key)
           cx.notify()
@@ -535,16 +520,7 @@ export class OverviewAttention {
     this.on = true
     this.beside = this.conversationBeside(groups, state)
 
-    const requested = checking() ? null : takeHubTarget()
-
-    if (requested !== null) {
-      if ("section" in requested) this.selection.requestSection()
-      else {
-        const forgotten = this.selection.requestItem(group.key, askKey(requested))
-
-        if (forgotten) asks.forget(forgotten)
-      }
-    }
+    if (!checking() && takeOverviewAttention()) this.selection.requestSection()
 
     const members = new Set(group.members.map(memberKeyOf))
 

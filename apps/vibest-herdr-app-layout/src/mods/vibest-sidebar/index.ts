@@ -48,8 +48,6 @@ export default class Sidebar extends View {
 
     this.vibestUpdate = new VibestUpdateFollower()
 
-    if (!checking()) viewState.attentionDrafts.set({})
-
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })

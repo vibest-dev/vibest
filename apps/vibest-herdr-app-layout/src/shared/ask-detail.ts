@@ -39,7 +39,6 @@ export interface AskDetailView {
   readonly isBeside: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
-  readonly onDraftChange?: () => void
   retry(cx: Context): void
   send(message: string, cx: Context): void
 }
@@ -130,7 +129,6 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): El
           away: !closed && disconnected,
           bodies: view.bodies,
           inputs: view.inputs,
-          onDraftChange: view.onDraftChange,
           answer: (message, cx) => view.send(message, cx),
         })
       : null
@@ -264,7 +262,6 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
           away: !closed && disconnected,
           bodies: view.bodies,
           inputs: view.inputs,
-          onDraftChange: view.onDraftChange,
           answer: (message, cx) => view.send(message, cx),
         })
       : null

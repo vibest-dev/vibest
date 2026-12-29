@@ -73,7 +73,7 @@ describe("OverviewAttentionState", () => {
     expect(state.takeScrollIndex(3, cards, () => false)).toBe(3)
     expect(state.takeScrollIndex(3, cards, () => false)).toBeNull()
 
-    state.requestItem("proj", "env_local:att_1")
+    state.toggle("proj", "env_local:att_1")
     expect(state.takeScrollIndex(3, cards, () => true)).toBe(4)
     expect(state.takeScrollIndex(3, cards, () => true)).toBeNull()
     expect(state.takeScrollIndex(3, cards, () => false)).toBe(4)

@@ -32,7 +32,7 @@ import { ProjectTiles } from "../../shared/project-tile.ts"
 import type { QuestionAnswer } from "../../shared/question-answer.ts"
 import { ShownBodies } from "../../shared/selectable-text.ts"
 import { hubPage } from "../../shared/session-ui.ts"
-import { type AskContext, type AskedIssue, type Asker, type AskIssue, asks } from "../../shared/shared-asks.ts"
+import { type AskContext, type AskIssue, asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -158,11 +158,6 @@ export default class Hub extends View {
     this.seen = closed
   }
 
-  answered(key: string): void {
-    asks.clearDraft(key)
-    asks.redraw()
-  }
-
   nameOf(group: ProjectGroup | null, ref: SessionRef): string | null {
     const running = runningName(group, ref)
     const key = sessionKey(ref)
@@ -204,11 +199,7 @@ export default class Hub extends View {
     const key = askKey(item)
     const known = asks.uis.get(key)
 
-    if (known) {
-      asks.hydrateAsk(key, known)
-
-      return known
-    }
+    if (known) return known
 
     const loading: ShownUi = { state: "loading" }
 
@@ -228,7 +219,6 @@ export default class Hub extends View {
       if (asks.uis.get(key) !== loading) return
 
       asks.uis.set(key, result)
-      asks.hydrateAsk(key, result)
       asks.redraw()
     }
 
@@ -252,7 +242,7 @@ export default class Hub extends View {
 
         asks.uis.set(key, { state: "summary" })
         asks.busy.delete(key)
-        this.answered(key)
+        asks.redraw()
       } catch {
         asks.busy.delete(key)
         asks.redraw()
@@ -269,9 +259,7 @@ export default class Hub extends View {
   answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void {
     const sending = async () => {
       await draft.send(payload, answerSession)
-
-      if (draft.status === "sent") this.answered(askKey(draft.ref))
-      else asks.redraw()
+      asks.redraw()
     }
 
     this.cx.spawn(sending, { owner: null })
@@ -289,32 +277,31 @@ export default class Hub extends View {
 
     if (update !== null) return { number: update.number, title: update.title, status: update.status }
 
-    const key = askKey(item)
+    const key = `${item.environmentId}:${item.issueId}`
 
-    if (asks.issue?.key === key) return asks.issue.value
+    if (disconnected) {
+      const known = asks.issues.peek(key)
 
-    if (disconnected) return null
-
-    const pending: AskedIssue = { key, value: "loading" }
-
-    asks.issue = pending
-
-    const reading = async () => {
-      const found = await issueOf(item.projectId, item.environmentId, item.issueId!).then(
-        (issue): AskIssue | null =>
-          issue === null ? null : { number: issue.number, title: issue.title, status: issue.status },
-        (): AskIssue | null => null,
-      )
-
-      if (asks.issue !== pending) return
-
-      pending.value = found
-      asks.redraw()
+      return known === undefined ? null : known.loading ? "loading" : known.value
     }
 
-    this.cx.spawn(reading, { owner: null })
+    const entry = asks.issues.read(key, (finish) => {
+      this.cx.spawn(
+        async () => {
+          const found = await issueOf(item.projectId, item.environmentId, item.issueId!).then(
+            (issue): AskIssue | null =>
+              issue === null ? null : { number: issue.number, title: issue.title, status: issue.status },
+            (): AskIssue | null => null,
+          )
 
-    return "loading"
+          finish(found)
+          asks.redraw()
+        },
+        { owner: null },
+      )
+    })
+
+    return entry.loading ? "loading" : entry.value
   }
 
   listRow(t: Theme, state: VibestState, item: Waiting, on: boolean, closed = false): Element {
@@ -418,29 +405,30 @@ export default class Hub extends View {
       )
   }
 
-  linkedAsker({ environmentId, sessionId }: VibestAttention): AskContext | null {
+  linkedAsker({ environmentId, sessionId }: VibestAttention, disconnected: boolean): AskContext | null {
     if (sessionId === null || checking()) return null
     const ref = { environmentId, sessionId }
     const key = sessionKey(ref)
 
-    if (asks.asker?.key === key) return asks.asker.session
+    if (disconnected) {
+      const known = asks.askers.peek(key)
 
-    const asker: Asker = { key, session: null }
-
-    asks.asker = asker
-
-    const reading = async () => {
-      const session = await linkedSession(ref).catch((): null => null)
-
-      if (!session || asks.asker !== asker) return
-
-      asker.session = session
-      asks.redraw()
+      return known && !known.loading ? known.value : null
     }
 
-    this.cx.spawn(reading, { owner: null })
+    const entry = asks.askers.read(key, (finish) => {
+      this.cx.spawn(
+        async () => {
+          const session = await linkedSession(ref).catch((): null => null)
 
-    return null
+          finish(session)
+          asks.redraw()
+        },
+        { owner: null },
+      )
+    })
+
+    return entry.loading ? null : entry.value
   }
 
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention, closed: boolean): Element {
@@ -449,22 +437,19 @@ export default class Hub extends View {
     const { context: live, canAnswer, target } = answerFor(group, item, disconnected)
     const shown = closed || disconnected ? asks.uis.get(key) : canAnswer ? this.uiOf(item) : null
 
-    if (shown) asks.hydrateAsk(key, shown)
-
     return askDetail(t, state, {
       group,
       tile: group === null ? null : this.tiles.tile(group, null, t.background),
       item,
       closed,
       issue: this.issueOfItem(item, disconnected),
-      context: live ?? (canAnswer ? this.linkedAsker(item) : null),
+      context: live ?? (canAnswer ? this.linkedAsker(item, disconnected) : null),
       target,
       shown,
       sending: asks.busy.has(key),
       isBeside: false,
       bodies: this.bodies,
       inputs: this.inputs,
-      onDraftChange: () => asks.syncAskDraft(key),
       retry: (cx) => {
         asks.uis.delete(key)
         cx.notify()
@@ -479,8 +464,6 @@ export default class Hub extends View {
     if ("agent" in item) {
       const draft = asks.questions.drafts.get(key)
 
-      asks.hydrateAgent(key, draft)
-
       return agentDetail(
         t,
         group,
@@ -492,7 +475,6 @@ export default class Hub extends View {
         this.bodies,
         this.inputs,
         (d, payload, cx) => this.answer(d, payload, cx),
-        () => asks.syncAgentDraft(key),
       ).track_focus(this.card)
     }
 

@@ -8,7 +8,6 @@ import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { checking, window } from "herdr"
 
 import { mark } from "./attention-card.ts"
-import { type AgentDraft } from "./attention-drafts.ts"
 import { askKey } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import { button } from "./controls.ts"
@@ -117,32 +116,6 @@ export const scrolledDetail = (id: string, content: Element): Element =>
     .child(v_flex().id(id).size_full().overflow_y_scroll().child(content))
     .child(Scrollbar.vertical(id).mode("always").absolute().inset_0())
 
-export const extractAgentDraft = (draft: QuestionAnswer | undefined): AgentDraft | null => {
-  if (!draft || !draft.filled) return null
-
-  return { kind: "agent", words: Object.fromEntries(draft.words), choices: Object.fromEntries(draft.choices) }
-}
-
-export const applyAgentDraft = (draft: QuestionAnswer, saved: AgentDraft | null): void => {
-  draft.words.clear()
-  draft.choices.clear()
-
-  if (saved) {
-    for (const [key, value] of Object.entries(saved.words)) draft.words.set(key, value)
-
-    for (const [key, value] of Object.entries(saved.choices)) draft.choices.set(key, value)
-
-    return
-  }
-
-  for (const field of draft.form.fields) {
-    if (field.default === undefined) continue
-
-    if (field.type === "string" && !field.options) draft.words.set(field.key, field.default)
-    else draft.choices.set(field.key, [field.default].flat())
-  }
-}
-
 export interface AgentBodyOptions {
   readonly group: ProjectGroup | null
   readonly item: AgentQuestion
@@ -153,12 +126,11 @@ export interface AgentBodyOptions {
   readonly inline: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
-  readonly onDraftChange?: () => void
   answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void
 }
 
 export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
-  const { group, item, draft, isClosed, status, isBeside, inline, bodies, inputs, onDraftChange, answer } = options
+  const { group, item, draft, isClosed, status, isBeside, inline, bodies, inputs, answer } = options
   const { agent, facts } = item
   const { session } = agent
   const key = askKey(item)
@@ -212,7 +184,6 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
             .when(!disabled, (el) =>
               el.cursor_pointer().on_click((_, cx) => {
                 draft.choose(field, option.value)
-                onDraftChange?.()
                 cx.notify()
               }),
             )
@@ -249,10 +220,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
             placeholder:
               (field.type === "string" && field.placeholder) ||
               (field.options ? "Other…" : field.key === "message" ? INSTEAD : "Your answer"),
-            write: (next) => {
-              draft.write(field, next)
-              onDraftChange?.()
-            },
+            write: (next) => draft.write(field, next),
           })
 
           section.child(frame.h(64).when(input !== null, (el) => el.child(input!.size_full().disabled(disabled))))
@@ -356,7 +324,6 @@ export const agentDetail = (
   bodies: ShownBodies,
   inputs: Inputs,
   answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
-  onDraftChange?: () => void,
 ): Element => {
   const { agent, summary, updatedAt } = item
   const { session } = agent
@@ -380,7 +347,6 @@ export const agentDetail = (
     inline: false,
     bodies,
     inputs,
-    onDraftChange,
     answer,
   })
 

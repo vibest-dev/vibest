@@ -2,7 +2,6 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
-import { type AskDraft } from "./attention-drafts.ts"
 import { askKey } from "./attention-selection.ts"
 import {
   type Choice,
@@ -41,7 +40,6 @@ export interface Answering {
   readonly away?: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
-  readonly onDraftChange?: () => void
   answer(message: string, cx: Context): void
 }
 
@@ -67,26 +65,6 @@ export const filledIn = (shown: ShownUi | undefined): boolean =>
   shown?.state === "drawn" &&
   (JSON.stringify(shown.data) !== JSON.stringify(shown.surface.data) ||
     fieldsAtFirst(shown.surface).some(({ id, value }) => shown.words.get(id) !== value))
-
-export const extractAskDraft = (shown: ShownUi | undefined): AskDraft | null => {
-  if (!shown || shown.state !== "drawn" || !filledIn(shown)) return null
-
-  return { kind: "ask", data: copyData(shown.data), words: Object.fromEntries(shown.words) }
-}
-
-export const applyAskDraft = (shown: Extract<ShownUi, { state: "drawn" }>, draft: AskDraft | null): void => {
-  const nextData = draft ? copyData(draft.data) : copyData(shown.surface.data)
-
-  for (const key of Object.keys(shown.data)) delete shown.data[key]
-
-  for (const [key, value] of Object.entries(nextData)) shown.data[key] = value
-
-  shown.words.clear()
-
-  for (const { id, value } of fieldsAtFirst(shown.surface)) {
-    shown.words.set(id, draft?.words[id] ?? value)
-  }
-}
 
 export const mark = (t: Theme, round: boolean, on: boolean): Box =>
   h_flex()
@@ -133,7 +111,6 @@ export const drawnUi = (
   const put = (path: string | null, value: Json, cx: Context): void => {
     if (path !== null) setAt(shown.data, path, value)
 
-    ui.onDraftChange?.()
     cx.notify()
   }
 
@@ -213,8 +190,6 @@ export const drawnUi = (
                 shown.words.set(d.id, next)
 
                 if (d.path !== null) setAt(shown.data, d.path, next)
-
-                ui.onDraftChange?.()
               },
             })
 

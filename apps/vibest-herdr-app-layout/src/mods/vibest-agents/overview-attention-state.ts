@@ -40,13 +40,6 @@ export class OverviewAttentionState {
     this.scrollGoal = { kind: "section" }
   }
 
-  requestItem(projectKey: string, key: string): string | null {
-    this.openByProject.set(projectKey, key)
-    this.scrollGoal = { kind: "item", key, waitingForForm: false }
-
-    return this.takeSeenClosed(null)
-  }
-
   answered(projectKey: string, key: string): void {
     if (this.openKey(projectKey) === key) this.openByProject.set(projectKey, null)
 
