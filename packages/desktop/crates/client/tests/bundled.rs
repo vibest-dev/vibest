@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
-use vibest_client::bundled::{InstallKind, LocalVibest, Probe, UpdatePlan, VibestHost, plan_update};
+use vibest_client::bundled::{InstallKind, LocalVibest, Probe, VibestHost};
 use vibest_client::fake::{FakeVibestd, Stream, page};
 use vibest_client::live::{Live, Problem, Snapshot};
 use vibest_state::harness::{Availability, harness_view};
@@ -94,7 +94,6 @@ struct FakeHost {
     bundled: Option<String>,
     installed: Probe,
     installs: AtomicUsize,
-    restarts: AtomicUsize,
     on_install: Mutex<Option<InstallHook>>,
 }
 
@@ -104,7 +103,6 @@ impl FakeHost {
             bundled: bundled.map(String::from),
             installed,
             installs: AtomicUsize::new(0),
-            restarts: AtomicUsize::new(0),
             on_install: Mutex::new(None),
         }
     }
@@ -116,10 +114,6 @@ impl FakeHost {
 
     fn install_count(&self) -> usize {
         self.installs.load(Ordering::SeqCst)
-    }
-
-    fn restart_count(&self) -> usize {
-        self.restarts.load(Ordering::SeqCst)
     }
 }
 
@@ -141,19 +135,16 @@ impl VibestHost for FakeHost {
     }
 
     fn update_and_restart(&self) -> Result<(), String> {
-        let bundled = self.bundled.as_deref().ok_or("no bundle")?;
-        match plan_update(bundled, &self.installed)? {
-            UpdatePlan::InstallAndRestart => {
-                self.installs.fetch_add(1, Ordering::SeqCst);
-                self.restarts.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            }
-            UpdatePlan::RestartOnly => {
-                self.restarts.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            }
-        }
+        Ok(())
     }
+}
+
+fn installed(kind: InstallKind, version: &str) -> Probe {
+    Probe::Installed(LocalVibest {
+        binary: "/home/bin/vibest".into(),
+        kind,
+        version: Some(version.into()),
+    })
 }
 
 #[tokio::test]
@@ -212,179 +203,97 @@ async fn same_or_newer_vibest_is_left_alone() {
     );
     let host = Arc::new(FakeHost::new(
         Some("0.0.10"),
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.11".into()),
-        }),
+        installed(InstallKind::InstallSh, "0.0.11"),
     ));
     let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, Arc::default());
     tokio::spawn(live.with_host(host.clone()).run());
 
     let ready = until(&mut snapshots, |s| s.state.note.is_empty()).await;
-    assert_eq!(ready.problem, None);
+    assert_eq!((&ready.problem, ready.is_vibest_older), (&None, false));
     assert_eq!(host.install_count(), 0);
 }
 
 #[tokio::test]
-async fn protocol_rejected_offers_update_for_install_sh_and_copy_command_for_npm() {
-    let vibestd = local_machine(
-        json!({
-            "GET /api/server/ping": {
-                "version": "0.0.9",
-                "command": ["/Users/alice/.local/share/vibest/versions/0.0.9/bin/vibest"],
-            }
-        }),
-        None,
-    );
-    vibestd.data().streams.extend([
-        Stream::Refused(json!({
-            "_tag": "ProtocolRejected",
-            "protocol": 74,
-            "callerProtocol": "75",
-            "message": "vibestd is older",
-            "action": "vibest upgrade",
-        })),
-        Stream::Refused(json!({
-            "_tag": "ProtocolRejected",
-            "protocol": 74,
-            "callerProtocol": "75",
-            "message": "vibestd is older",
-            "action": "vibest upgrade",
-        })),
-    ]);
+async fn a_vibest_that_refuses_the_app_stays_too_old_until_the_new_one_answers() {
+    let vibestd = local_machine(json!({}), None);
+    vibestd.data().streams.push_back(Stream::Refused(json!({
+        "_tag": "ProtocolRejected",
+        "protocol": 74,
+        "callerProtocol": "75",
+        "message": "vibestd is older",
+        "action": "vibest upgrade",
+    })));
     let wake = Arc::new(Notify::new());
-    let host = Arc::new(FakeHost::new(
-        Some("0.0.10"),
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.9".into()),
-        }),
-    ));
+    // In the middle of an update there may be none.
+    let host = Arc::new(FakeHost::new(Some("0.0.10"), Probe::Missing));
     let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, wake.clone());
-    tokio::spawn(live.with_host(host).run());
+    tokio::spawn(live.with_host(host.clone()).run());
 
-    until(&mut snapshots, |s| {
-        s.problem == Some(Problem::VibestTooOld { can_update: true }) && s.state.note == RECONNECTING
-    })
-    .await;
+    let is_too_old =
+        |s: &Snapshot| s.problem == Some(Problem::VibestTooOld) && s.is_vibest_older && s.state.note == RECONNECTING;
+    until(&mut snapshots, is_too_old).await;
 
-    vibestd.data().answers.insert(
-        "GET /api/server/ping".into(),
-        json!({
-            "version": "0.0.9",
-            "command": ["/opt/homebrew/lib/node_modules/@vibest/cli/bin/vibest"],
-        }),
-    );
+    // vibestd is stopped, and nothing else is told or set up.
     wake.notify_one();
-    until(&mut snapshots, |s| {
-        s.problem == Some(Problem::VibestTooOld { can_update: false })
-    })
-    .await;
+    snapshots.changed().await.unwrap();
+    until(&mut snapshots, is_too_old).await;
+    assert_eq!(host.install_count(), 0);
+
+    vibestd.data().streams.push_back(Stream::Events {
+        events: vec![connected("s1")],
+        open: true,
+    });
+    wake.notify_one();
+    let ready = until(&mut snapshots, |s| s.state.note.is_empty()).await;
+    assert_eq!((&ready.problem, ready.is_vibest_older), (&None, false));
 }
 
 #[tokio::test]
-async fn connected_older_vibest_shows_banner_over_working_app() {
+async fn an_older_vibest_that_understands_the_app_is_told_over_a_working_app() {
     let vibestd = local_machine(
-        json!({
-            "GET /api/server/ping": {
-                "version": "0.0.9",
-                "command": ["/Users/alice/.local/share/vibest/versions/0.0.9/bin/vibest"],
-            }
-        }),
+        json!({ "GET /api/server/ping": { "version": "0.0.9" } }),
         Some(Stream::Events {
             events: vec![connected("s1")],
             open: true,
         }),
     );
-    let host = Arc::new(FakeHost::new(
-        Some("0.0.10"),
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.9".into()),
-        }),
-    ));
-    let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, Arc::default());
+    let host = Arc::new(FakeHost::new(Some("0.0.10"), installed(InstallKind::Other, "0.0.9")));
+    let wake = Arc::new(Notify::new());
+    let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, wake.clone());
     tokio::spawn(live.with_host(host).run());
 
-    // Lists still load and the app works while the Update banner is shown.
-    let loaded = until(&mut snapshots, |s| {
-        s.problem == Some(Problem::VibestTooOld { can_update: true }) && s.state.lists.len() >= 6
-    })
-    .await;
-    assert_eq!(loaded.state.note, "");
-}
+    let loaded = until(&mut snapshots, |s| s.is_vibest_older && s.state.lists.len() >= 6).await;
+    assert_eq!((&loaded.problem, loaded.state.note.as_str()), (&None, ""));
 
-#[tokio::test]
-async fn update_restarts_newer_installed_vibest_without_downgrading() {
-    let vibestd = local_machine(
-        json!({
-            "GET /api/server/ping": {
-                "version": "0.0.9",
-                "command": ["/Users/alice/.local/share/vibest/versions/0.0.9/bin/vibest"],
-            }
-        }),
-        Some(Stream::Events {
-            events: vec![connected("s1")],
-            open: false,
-        }),
-    );
-    let wake = Arc::new(Notify::new());
-    let host = Arc::new(FakeHost::new(
-        Some("0.0.10"),
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.11".into()),
-        }),
-    ));
-    let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, wake.clone());
-    tokio::spawn(live.with_host(host.clone()).run());
-
-    until(&mut snapshots, |s| {
-        s.problem == Some(Problem::VibestTooOld { can_update: true }) && s.state.note == RECONNECTING
-    })
-    .await;
-
-    // Clicking Update restarts the service using the installed 0.0.11 binary without installing 0.0.10 over it.
-    host.update_and_restart().unwrap();
-    assert_eq!(host.install_count(), 0);
-    assert_eq!(host.restart_count(), 1);
-
-    vibestd.data().answers.insert(
-        "GET /api/server/ping".into(),
-        json!({
-            "version": "0.0.11",
-            "command": ["/Users/alice/.local/share/vibest/versions/0.0.11/bin/vibest"],
-        }),
-    );
-    vibestd.data().streams.push_back(Stream::Events {
-        events: vec![connected("s2")],
-        open: true,
-    });
+    // Updated, by the app or in a terminal, it is not older any more.
+    {
+        let mut data = vibestd.data();
+        let ping = json!({ "version": "0.0.10" });
+        data.answers.insert("GET /api/server/ping".into(), ping);
+        data.streams.push_back(Stream::Events {
+            events: vec![connected("s2")],
+            open: true,
+        });
+    }
+    vibestd.hang_up();
     wake.notify_one();
-
-    let ready = until(&mut snapshots, |s| s.problem.is_none() && s.state.note.is_empty()).await;
-    assert_eq!(ready.problem, None);
-    assert_eq!(host.install_count(), 0);
+    until(&mut snapshots, |s| !s.is_vibest_older && s.state.note.is_empty()).await;
 }
 
 #[tokio::test]
-async fn stopped_older_install_sh_offers_update() {
-    let vibestd = local_machine(json!({}), None);
-    let host = Arc::new(FakeHost::new(
-        Some("0.0.10"),
-        Probe::Installed(LocalVibest {
-            kind: InstallKind::InstallSh,
-            version: Some("0.0.9".into()),
-        }),
-    ));
-    let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, Arc::default());
-    tokio::spawn(live.with_host(host.clone()).run());
+async fn a_stopped_older_vibest_is_told_however_it_was_installed() {
+    for kind in [InstallKind::InstallSh, InstallKind::Other] {
+        let vibestd = local_machine(json!({}), None);
+        let host = Arc::new(FakeHost::new(Some("0.0.10"), installed(kind, "0.0.9")));
+        let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, Arc::default());
+        tokio::spawn(live.with_host(host.clone()).run());
 
-    until(&mut snapshots, |s| {
-        s.problem == Some(Problem::VibestTooOld { can_update: true }) && s.state.note == RECONNECTING
-    })
-    .await;
-    assert_eq!(host.install_count(), 0);
+        until(&mut snapshots, |s| {
+            s.problem == Some(Problem::NotRunning) && s.is_vibest_older && s.state.note == RECONNECTING
+        })
+        .await;
+        assert_eq!(host.install_count(), 0);
+    }
 }
 
 #[tokio::test]
