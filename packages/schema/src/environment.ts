@@ -153,13 +153,13 @@ export class GuestNotFound extends GuidedError<GuestNotFound>()(
   "GuestNotFound",
   { environmentId: Id, known: Schema.Array(Id), message: Schema.String },
   404,
-  () => ({ action: "Use the ID of one that `vibest environment ls` lists under guests or devices.", actionBy: "user" }),
+  () => ({ action: "Use the ID of a guest that `vibest environment ls` lists.", actionBy: "user" }),
 ) {
   static of(environmentId: Id, known: ReadonlyArray<Id>) {
     return new GuestNotFound({
       environmentId,
       known,
-      message: `${environmentId} has no access here; ${known.length === 0 ? "there are none" : "guests: " + known.join(", ")}`,
+      message: `${environmentId} is not a guest here; ${known.length === 0 ? "there are none" : "guests: " + known.join(", ")}`,
     })
   }
 }
@@ -307,24 +307,7 @@ export const Guest = Schema.Struct({
 
 export type Guest = typeof Guest.Type
 
-export const Device = Schema.Struct({
-  deviceId: Id,
-  name: Schema.String,
-  connected: Schema.Boolean,
-  createdAt: Schema.Number,
-  usedAt: Schema.Number.annotate({ description: "When it last connected, to the day; 30 days later its access ends" }),
-}).annotate({
-  identifier: "EnvironmentDevice",
-  description: "A device of the user, such as a phone, that may connect to this environment",
-})
-
-export type Device = typeof Device.Type
-
-export const Revoked = Schema.Struct({
-  environmentId: Id,
-  deviceId: Schema.optionalKey(Id),
-  name: Schema.String,
-}).annotate({
+export const Revoked = Schema.Struct({ environmentId: Id, name: Schema.String }).annotate({
   identifier: "EnvironmentRevoked",
 })
 

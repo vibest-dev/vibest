@@ -26,6 +26,8 @@ var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path
 var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialId}", SSE: false, JSON: false}
 var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialId}/activate", SSE: false, JSON: false}
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false, JSON: true}
+var EndpointDeviceList = Endpoint{ID: "device.list", Method: "GET", Path: "/api/device", SSE: false, JSON: true}
+var EndpointDeviceRemove = Endpoint{ID: "device.remove", Method: "DELETE", Path: "/api/device/{deviceId}", SSE: false, JSON: true}
 var EndpointEnvironmentList = Endpoint{ID: "environment.list", Method: "GET", Path: "/api/environment", SSE: false, JSON: true}
 var EndpointEnvironmentAdd = Endpoint{ID: "environment.add", Method: "POST", Path: "/api/environment", SSE: false, JSON: true}
 var EndpointEnvironmentRevoke = Endpoint{ID: "environment.revoke", Method: "DELETE", Path: "/api/environment/guest/{environmentId}", SSE: false, JSON: true}
@@ -171,6 +173,8 @@ var AllEndpoints = []Endpoint{
 	EndpointCredentialRemove,
 	EndpointCredentialActivate,
 	EndpointDebugHeapDump,
+	EndpointDeviceList,
+	EndpointDeviceRemove,
 	EndpointEnvironmentList,
 	EndpointEnvironmentAdd,
 	EndpointEnvironmentRevoke,
@@ -315,6 +319,8 @@ var RouteAutomationResume = Route[AutomationResumeResponse]{EndpointAutomationRe
 var RouteAutomationRunNow = Route[AutomationRunNowResponse]{EndpointAutomationRunNow}
 var RouteCredentialList = Route[CredentialListResponse]{EndpointCredentialList}
 var RouteDebugHeapDump = Route[DebugHeapDumpResponse]{EndpointDebugHeapDump}
+var RouteDeviceList = Route[DeviceListResponse]{EndpointDeviceList}
+var RouteDeviceRemove = Route[DeviceRemoveResponse]{EndpointDeviceRemove}
 var RouteEnvironmentList = Route[EnvironmentListResponse]{EndpointEnvironmentList}
 var RouteEnvironmentAdd = Route[EnvironmentAddResponse]{EndpointEnvironmentAdd}
 var RouteEnvironmentRevoke = Route[EnvironmentRevokeResponse]{EndpointEnvironmentRevoke}
@@ -452,6 +458,10 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteCredentialList.Decode(data)
 	case "debug.heapDump":
 		return true, RouteDebugHeapDump.Decode(data)
+	case "device.list":
+		return true, RouteDeviceList.Decode(data)
+	case "device.remove":
+		return true, RouteDeviceRemove.Decode(data)
 	case "environment.list":
 		return true, RouteEnvironmentList.Decode(data)
 	case "environment.add":
@@ -1898,6 +1908,49 @@ func (v DebugHeapDumpInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type Device struct {
+	DeviceId  EnvironmentID `json:"deviceId"`
+	Name      string        `json:"name"`
+	Connected bool          `json:"connected"`
+	CreatedAt Float         `json:"createdAt"`
+	UsedAt    *Float        `json:"usedAt,omitzero"`
+}
+
+func (v Device) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DeviceNotFoundEncoded struct {
+	Tag      string          `json:"_tag"`
+	Message  string          `json:"message"`
+	Action   *string         `json:"action,omitzero"`
+	ActionBy *ErrorActionBy  `json:"actionBy,omitzero"`
+	DeviceId EnvironmentID   `json:"deviceId"`
+	Known    []EnvironmentID `json:"known"`
+}
+
+func (v DeviceNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DevicePage struct {
+	Data   []Device   `json:"data"`
+	Cursor PageCursor `json:"cursor"`
+}
+
+func (v DevicePage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DeviceRemoved struct {
+	DeviceId EnvironmentID `json:"deviceId"`
+	Name     string        `json:"name"`
+}
+
+func (v DeviceRemoved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type DirectoryEntry struct {
 	Name       string `json:"name"`
 	Repository bool   `json:"repository"`
@@ -2209,18 +2262,6 @@ func (v *EnvironmentDestination) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
-type EnvironmentDevice struct {
-	DeviceId  EnvironmentID `json:"deviceId"`
-	Name      string        `json:"name"`
-	Connected bool          `json:"connected"`
-	CreatedAt Float         `json:"createdAt"`
-	UsedAt    Float         `json:"usedAt"`
-}
-
-func (v EnvironmentDevice) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
 type EnvironmentFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -2396,12 +2437,10 @@ func (v EnvironmentNotFoundEncoded) MarshalJSON() ([]byte, error) {
 }
 
 type EnvironmentPage struct {
-	Data          []EnvironmentInfo   `json:"data"`
-	Cursor        PageCursor          `json:"cursor"`
-	EnvironmentID EnvironmentID       `json:"environmentId"`
-	Guests        []EnvironmentGuest  `json:"guests"`
-	Devices       []EnvironmentDevice `json:"devices,omitzero"`
-	Name          *string             `json:"name,omitzero"`
+	Data          []EnvironmentInfo  `json:"data"`
+	Cursor        PageCursor         `json:"cursor"`
+	EnvironmentID EnvironmentID      `json:"environmentId"`
+	Guests        []EnvironmentGuest `json:"guests"`
 }
 
 func (v EnvironmentPage) MarshalJSON() ([]byte, error) {
@@ -2459,9 +2498,8 @@ func (v EnvironmentReport) MarshalJSON() ([]byte, error) {
 }
 
 type EnvironmentRevoked struct {
-	EnvironmentID EnvironmentID  `json:"environmentId"`
-	DeviceId      *EnvironmentID `json:"deviceId,omitzero"`
-	Name          string         `json:"name"`
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	Name          string        `json:"name"`
 }
 
 func (v EnvironmentRevoked) MarshalJSON() ([]byte, error) {
@@ -8815,6 +8853,10 @@ type CredentialListResponse = CredentialPage
 type DebugHeapDumpRequest = DebugHeapDumpInput
 
 type DebugHeapDumpResponse = DebugHeapDump
+
+type DeviceListResponse = DevicePage
+
+type DeviceRemoveResponse = DeviceRemoved
 
 type EnvironmentListResponse = EnvironmentPage
 

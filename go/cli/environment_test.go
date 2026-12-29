@@ -140,13 +140,11 @@ func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 const (
 	boxEnvironmentID   = "00000000-0000-4000-8000-000000000003"
 	otherEnvironmentID = "00000000-0000-4000-8000-000000000004"
-	deviceID           = "00000000-0000-4000-8000-000000000005"
 	namedPage          = `{"environmentId":"` + localEnvironmentID + `","data":[` +
 		`{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"u@mini"},"status":"connected"},` +
 		`{"name":"box","environmentId":"` + boxEnvironmentID + `","target":{"type":"ssh","destination":"u@box"},"status":"needs_login"},` +
 		`{"name":"box","environmentId":"` + otherEnvironmentID + `","target":{"type":"iroh"},"status":"unreachable"}],"cursor":{},` +
-		`"guests":[{"environmentId":"` + otherEnvironmentID + `","name":"laptop","connected":true,"createdAt":1}],` +
-		`"devices":[{"deviceId":"` + deviceID + `","name":"iPhone","connected":false,"createdAt":1,"usedAt":1}]}`
+		`"guests":[{"environmentId":"` + otherEnvironmentID + `","name":"laptop","connected":true,"createdAt":1}]}`
 	ambiguousBox = "AmbiguousEnvironment: 2 environments are named box:\n" +
 		"  box, ssh u@box, needs_login, " + boxEnvironmentID + "\n" +
 		"  box, invite code, unreachable, " + otherEnvironmentID + "\n" +
@@ -190,11 +188,6 @@ func TestCommandsSendTheUUIDOfANamedEnvironment(t *testing.T) {
 	out, reqs = h.mockScript(t, []string{"environment", "revoke", "laptop"}, ok200(namedPage), ok200(revoked))
 	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+otherEnvironmentID {
 		t.Errorf("revoke: %+v %+v", out, reqs)
-	}
-	revoked = `{"environmentId":"` + localEnvironmentID + `","deviceId":"` + deviceID + `","name":"iPhone"}`
-	out, reqs = h.mockScript(t, []string{"environment", "revoke", "iphone"}, ok200(namedPage), ok200(revoked))
-	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+deviceID {
-		t.Errorf("revoke a device: %+v %+v", out, reqs)
 	}
 	out, reqs = h.mockScript(t, []string{"read", "ses_1", "--environment", "mini"}, ok200(namedPage), ok200(`{"text":"hi"}`))
 	if out.Code != 0 || len(reqs) != 2 || reqs[0].Headers[sock.HeaderEnvironmentID] != "" || reqs[1].Route != "/api/session/ses_1/read" || reqs[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {

@@ -62,22 +62,16 @@ func savedEnvironments(page api.EnvironmentListResponse) []namedEnvironment {
 	return saved
 }
 
-func connectedText(connected bool) string {
-	if connected {
-		return "connected"
-	}
-	return "not connected"
-}
-
-func guestsAndDevices(page api.EnvironmentListResponse) []namedEnvironment {
-	var allowed []namedEnvironment
+func guestEnvironments(page api.EnvironmentListResponse) []namedEnvironment {
+	var guests []namedEnvironment
 	for _, each := range page.Guests {
-		allowed = append(allowed, namedEnvironment{each.Name, each.EnvironmentID, "invite code", connectedText(each.Connected)})
+		status := "not connected"
+		if each.Connected {
+			status = "connected"
+		}
+		guests = append(guests, namedEnvironment{each.Name, each.EnvironmentID, "invite code", status})
 	}
-	for _, each := range page.Devices {
-		allowed = append(allowed, namedEnvironment{each.Name, each.DeviceId, "device", connectedText(each.Connected)})
-	}
-	return allowed
+	return guests
 }
 
 func environmentNotFound(given string) error {
@@ -85,21 +79,12 @@ func environmentNotFound(given string) error {
 }
 
 func environmentNamed(ui Ui, name string, among []namedEnvironment) (string, error) {
-	var found, similar []namedEnvironment
+	var found []namedEnvironment
+	var choices []string
 	for _, each := range among {
 		if each.name == name {
-			found = append(found, each)
+			found, choices = append(found, each), append(choices, each.String())
 		}
-		if strings.EqualFold(each.name, name) {
-			similar = append(similar, each)
-		}
-	}
-	if len(found) == 0 {
-		found = similar
-	}
-	var choices []string
-	for _, each := range found {
-		choices = append(choices, each.String())
 	}
 	switch {
 	case len(found) == 0:
@@ -169,9 +154,9 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:  "revoke",
-				About: "Stop an environment or a device that came in by a code from connecting to this one, and close its connection at once. vibest environment ls lists them under guests and devices. Only the user may run it",
+				About: "Stop a machine added by an invite code from connecting to this one, and close its connection at once. guests in vibest environment ls lists them. Only the user may run it",
 				Args: []*Arg{
-					environmentArg(guestsAndDevices),
+					environmentArg(guestEnvironments),
 				},
 				Run:     environmentRevoke,
 				Returns: []string{"environment.revoke"},
@@ -198,7 +183,7 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:    "ls",
-				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and those that may connect to it: environments under guests, phones and tablets under devices. Use vibest api experimental.environment.load --environment-id <environment-id> to read one environment's load",
+				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and guests, the ones an invite code lets connect to it. Use vibest api experimental.environment.load --environment-id <environment-id> to read one environment's load",
 				Run:     environmentLs,
 				Returns: []string{"environment.list"},
 			},

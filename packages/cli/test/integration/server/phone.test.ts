@@ -53,11 +53,11 @@ const redeem = (phone: Phone, link: DeviceLink.Link, secret = link.secret) =>
   redeemOver(phone.dial(link, "redeem"), { secret, name: "Phone" })
 
 const invite = (on: Stack) => on.cli(on.raw["server.environment"]["environment.invite"]())
-const listed = (on: Stack) => on.cli(on.raw["server.environment"]["environment.list"]({}))
+const listed = (on: Stack) => on.cli(on.raw["server.device"]["device.list"]()).pipe(Effect.map(({ data }) => data))
 const linkFrom = (on: Stack) => Effect.map(invite(on), ({ url }) => DeviceLink.decode(url!)!)
 
 describe("a phone", () => {
-  it.live("comes in once with the link, calls and listens with its key, and is out as soon as it is revoked", () => {
+  it.live("comes in once with the link, calls and listens with its key, and is out as soon as it is removed", () => {
     const logs: Array<unknown> = []
     const net = new IrohNet()
 
@@ -66,13 +66,17 @@ describe("a phone", () => {
         const info = yield* TcpListener.Service
         const raw = yield* client
         const repo = yield* makeRepository
-        const user = (yield* asCli(raw, repo))["server.environment"]
-        const agent = (yield* asEntry(raw, repo))["server.environment"]
+        const user = yield* asCli(raw, repo)
+        const agent = yield* asEntry(raw, repo)
 
-        assert.strictEqual(failureTag(yield* Effect.exit(agent["environment.invite"]())), "Forbidden")
+        assert.strictEqual(
+          failureTag(yield* Effect.exit(agent["server.environment"]["environment.invite"]())),
+          "Forbidden",
+        )
+        assert.strictEqual(failureTag(yield* Effect.exit(agent["server.device"]["device.list"]())), "Forbidden")
         assert.lengthOf(net.bound, 0)
 
-        const { url } = yield* user["environment.invite"]()
+        const { url } = yield* user["server.environment"]["environment.invite"]()
         const link = DeviceLink.decode(url!)!
         assert.deepStrictEqual(link.relays, [RELAY])
         const phone = yield* phoneOn(net, 5)
@@ -111,21 +115,20 @@ describe("a phone", () => {
         )
 
         assert.strictEqual(opened.status, 403)
-        const web = yield* (yield* asCli(raw, repo))["server.web"]["web.open"]({ payload: { next: "/" } })
+        const web = yield* user["server.web"]["web.open"]({ payload: { next: "/" } })
         const entered = yield* call(mine, web.url.slice(info.url.length))
         assert.strictEqual(entered.status, 401)
         assert.notProperty(entered.headers, "set-cookie")
         const events = yield* call(mine, "/api/event")
         const listening = yield* Effect.forkChild(Stream.runDrain(events.stream).pipe(Effect.exit))
 
-        const page = yield* user["environment.list"]({})
-        assert.deepInclude(page.devices?.[0], { deviceId, name: "Phone", connected: true })
-        assert.lengthOf(page.guests, 0)
-        assert.deepStrictEqual(yield* user["environment.revoke"]({ params: { environmentId: deviceId } }), {
-          environmentId: page.environmentId,
-          deviceId,
-          name: "Phone",
-        })
+        const { data } = yield* user["server.device"]["device.list"]()
+        assert.lengthOf(data, 1)
+        assert.deepInclude(data[0], { deviceId, name: "Phone", connected: true })
+        assert.lengthOf((yield* user["server.environment"]["environment.list"]({})).guests, 0)
+        const remove = user["server.device"]["device.remove"]({ params: { deviceId } })
+        assert.deepStrictEqual(yield* remove, { deviceId, name: "Phone" })
+        assert.strictEqual(failureTag(yield* Effect.exit(remove)), "DeviceNotFound")
         yield* Fiber.join(listening)
         yield* until(
           call(mine, "/api/session").pipe(
@@ -147,7 +150,7 @@ describe("a phone", () => {
     )
   })
 
-  it.effect("the two codes of an invite end together", () =>
+  it.effect("the two codes of an invite end together, and a computer is a device like a phone", () =>
     Effect.gen(function* () {
       const net = new IrohNet()
       const a = yield* repoStack(undefined, { iroh: net.bind })
@@ -170,8 +173,12 @@ describe("a phone", () => {
       assert.notStrictEqual(link.secret, InviteCode.decode(second.code)!.secret)
       yield* add(second.code)
       assert.strictEqual((yield* Effect.flip(redeem(phone, link)))._tag, "LineRefused")
-      const { guests, devices } = yield* listed(b)
-      assert.deepStrictEqual([guests.length, devices?.length], [1, 1])
+      const devices = Effect.map(listed(b), (data) => data.map(({ deviceId, name }) => [name, deviceId === a.id]))
+      const held = ["Phone", false]
+      assert.deepStrictEqual(yield* devices, [["test-host", true], held])
+      yield* b.cli(b.raw["server.device"]["device.remove"]({ params: { deviceId: a.id } }))
+      assert.deepStrictEqual(yield* devices, [held])
+      assert.lengthOf((yield* b.cli(b.raw["server.environment"]["environment.list"]({}))).guests, 0)
     }).pipe(Effect.provide(services)),
   )
 
@@ -196,14 +203,14 @@ describe("a phone", () => {
       const link = yield* linkFrom(b)
       const phone = yield* phoneOn(net, 5)
       yield* redeem(phone, link)
-      const { usedAt } = (yield* listed(b)).devices![0]!
+      const usedAt = (yield* listed(b))[0]!.usedAt!
       yield* TestClock.adjust("20 days")
       const line = yield* phone.dial(link, "pipe")
-      yield* until(listed(b), ({ devices }) => devices![0]!.usedAt > usedAt)
+      yield* until(listed(b), ([device]) => device!.usedAt! > usedAt)
       yield* TestClock.adjust("20 days")
-      assert.lengthOf((yield* listed(b)).devices!, 1)
+      assert.lengthOf(yield* listed(b), 1)
       yield* TestClock.adjust(Guests.DEVICE_IDLE)
-      assert.lengthOf((yield* listed(b)).devices!, 0)
+      assert.lengthOf(yield* listed(b), 0)
       assert.strictEqual(yield* Effect.promise(() => line.closed()), REFUSED)
     }).pipe(Effect.provide(services)),
   )

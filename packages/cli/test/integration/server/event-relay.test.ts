@@ -124,9 +124,7 @@ describe("the event stream with remote environments", () => {
         assert.deepStrictEqual(yield* a.cli(a.raw["server.environment"]["environment.list"]({})), {
           environmentId: a.id,
           data: [],
-          name: "test-host",
           guests: [],
-          devices: [],
           cursor: {},
         })
 

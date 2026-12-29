@@ -140,22 +140,26 @@ export const make = Effect.gen(function* () {
       tx(publish(EnvironmentEvent.DeviceUsed, { deviceId })).pipe(Effect.asVoid, Effect.orDie),
     ),
 
+    removeDevice: Effect.fn("RemoteStore.removeDevice")((id: Environment.Id) =>
+      tx(
+        Effect.gen(function* () {
+          const row = (yield* readDevices(sql)).find((device) => device.id === id)
+
+          if (row !== undefined) yield* publish(EnvironmentEvent.DeviceRemoved, { deviceId: id })
+
+          return row
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>
       tx(
         Effect.gen(function* () {
-          const guest = (yield* readGuests(sql)).find((row) => row.environmentId === id)
+          const row = (yield* readGuests(sql)).find((guest) => guest.environmentId === id)
 
-          if (guest !== undefined) {
-            yield* publish(EnvironmentEvent.GuestRemoved, { environmentId: id })
+          if (row !== undefined) yield* publish(EnvironmentEvent.GuestRemoved, { environmentId: id })
 
-            return guest
-          }
-
-          const device = (yield* readDevices(sql)).find((row) => row.id === id)
-
-          if (device !== undefined) yield* publish(EnvironmentEvent.DeviceRemoved, { deviceId: id })
-
-          return device
+          return row
         }),
       ).pipe(Effect.orDie),
     ),

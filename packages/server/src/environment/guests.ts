@@ -5,6 +5,7 @@ import { InviteCode } from "@vibest/core/environment/invite-code"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { GENERATION } from "@vibest/protocol/protocol"
+import { DeviceNotFound } from "@vibest/schema/device"
 import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment, EnvironmentInviteFailed, GuestNotFound } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
@@ -59,8 +60,10 @@ const make = Effect.gen(function* () {
   const live = new Map<string, Set<Iroh.Connection>>()
   let accepting = false
 
-  const remove = Effect.fnUntraced(function* (id: Environment.Id) {
-    const removed = yield* remoteStore.removeGuest(id)
+  const removing = Effect.fnUntraced(function* (
+    remove: Effect.Effect<{ readonly publicKey: string; readonly name: string } | undefined>,
+  ) {
+    const removed = yield* remove
 
     if (removed !== undefined)
       yield* Effect.forEach([...(live.get(removed.publicKey) ?? [])], (connection) => connection.refuse("revoked"), {
@@ -70,19 +73,33 @@ const make = Effect.gen(function* () {
     return removed
   })
 
-  const devices = Effect.gen(function* () {
+  const phones = Effect.gen(function* () {
     const since = (yield* Clock.currentTimeMillis) - Duration.toMillis(DEVICE_IDLE)
 
     return yield* Effect.filter(yield* remoteStore.devices, ({ id, usedAt }) =>
-      usedAt > since ? Effect.succeed(true) : Effect.as(remove(id), false),
+      usedAt > since ? Effect.succeed(true) : Effect.as(removing(remoteStore.removeDevice(id)), false),
     )
   })
+
+  const list = Effect.map(remoteStore.guests, (rows) =>
+    rows.map(({ environmentId, name, publicKey, createdAt }) => ({
+      environmentId,
+      name,
+      connected: live.has(publicKey),
+      createdAt,
+    })),
+  )
+
+  const devices = Effect.map(Effect.all([list, phones]), ([computers, rows]) => [
+    ...computers.map(({ environmentId, ...computer }) => ({ deviceId: environmentId, ...computer })),
+    ...rows.map(({ id, publicKey, ...phone }) => ({ deviceId: id, ...phone, connected: live.has(publicKey) })),
+  ])
 
   const access = Effect.fnUntraced(function* (publicKey: string) {
     const guest = (yield* remoteStore.guests).find((row) => row.publicKey === publicKey)
 
     if (guest !== undefined) return { admit: admitted(guest.environmentId), http }
-    const device = (yield* devices).find((row) => row.publicKey === publicKey)
+    const device = (yield* phones).find((row) => row.publicKey === publicKey)
 
     if (device === undefined) return undefined
 
@@ -186,7 +203,7 @@ const make = Effect.gen(function* () {
   }).pipe(lock.withPermit)
 
   yield* Effect.gen(function* () {
-    if ((yield* remoteStore.guests).length + (yield* devices).length > 0) yield* listen
+    if ((yield* devices).length > 0) yield* listen
   }).pipe(
     Effect.catch((error) =>
       Effect.logWarning(`environments and devices added by code cannot connect: ${error.message}`),
@@ -202,19 +219,9 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    list: Effect.map(Effect.all([remoteStore.guests, devices]), ([guests, devices]) => ({
-      guests: guests.map(({ environmentId, name, publicKey, createdAt }) => ({
-        environmentId,
-        name,
-        connected: live.has(publicKey),
-        createdAt,
-      })),
-      devices: devices.map(({ id, publicKey, ...device }) => ({
-        deviceId: id,
-        ...device,
-        connected: live.has(publicKey),
-      })),
-    })),
+    list,
+
+    devices,
 
     invite: Effect.fn("Guests.invite")(function* () {
       const now = yield* Clock.currentTimeMillis
@@ -249,17 +256,28 @@ const make = Effect.gen(function* () {
     }),
 
     revoke: Effect.fn("Guests.revoke")(function* (environmentId: Environment.Id) {
-      const guest = yield* remove(environmentId)
+      const guest = yield* removing(remoteStore.removeGuest(environmentId))
 
       if (guest === undefined)
-        return yield* GuestNotFound.of(environmentId, [
-          ...(yield* remoteStore.guests).map((row) => row.environmentId),
-          ...(yield* remoteStore.devices).map((row) => row.id),
-        ])
+        return yield* GuestNotFound.of(
+          environmentId,
+          (yield* list).map((row) => row.environmentId),
+        )
 
-      return "environmentId" in guest
-        ? { environmentId, name: guest.name }
-        : { environmentId: self.id, deviceId: environmentId, name: guest.name }
+      return { environmentId, name: guest.name }
+    }),
+
+    remove: Effect.fn("Guests.remove")(function* (deviceId: Environment.Id) {
+      const device =
+        (yield* removing(remoteStore.removeDevice(deviceId))) ?? (yield* removing(remoteStore.removeGuest(deviceId)))
+
+      if (device === undefined)
+        return yield* DeviceNotFound.of(
+          deviceId,
+          (yield* devices).map((row) => row.deviceId),
+        )
+
+      return { deviceId, name: device.name }
     }),
   }
 })

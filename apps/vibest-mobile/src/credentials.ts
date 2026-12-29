@@ -47,7 +47,7 @@ const leave = async (computer: Computer) => {
   if (!computer.url.startsWith("http") || (await signOut(computer, phone))) return
   Alert.alert(
     "Removed from this phone only",
-    `${computer.name} was offline, so it still lists this phone. Remove it there with vibest environment revoke.`,
+    `${computer.name} was offline, so it still lists this phone. Remove it there with vibest device remove.`,
   )
 }
 

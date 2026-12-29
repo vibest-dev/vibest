@@ -17,8 +17,6 @@ import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { Page } from "../page.ts"
 
-export const GUEST_PATH = "/api/environment/guest"
-
 export const EnvironmentGroup = callerGroup(
   "environment",
   "Other environments this vibestd reaches over ssh or by invite code: list, add, invite, revoke, load, connect, upgrade, remove",
@@ -26,15 +24,13 @@ export const EnvironmentGroup = callerGroup(
     success: Page("EnvironmentPage", Environment.Info, {
       environmentId: Environment.Id,
       guests: Schema.Array(Environment.Guest),
-      devices: Schema.optionalKey(Schema.Array(Environment.Device)),
-      name: Schema.optionalKey(Schema.String).annotateKey({ description: "This environment's own name" }),
     }),
     error: [Forbidden],
   }).pipe(
     described("List environments", "open", {
       codemode: "offered",
       description:
-        "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, the environments that may connect to it by code; devices, the phones and tablets that may.",
+        "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, those added by code that may connect to it.",
     }),
   ),
   HttpApiEndpoint.post("environment.add", "/api/environment", {
@@ -50,17 +46,11 @@ export const EnvironmentGroup = callerGroup(
       here: "link",
     }),
   ),
-  HttpApiEndpoint.delete("environment.revoke", `${GUEST_PATH}/:environmentId`, {
+  HttpApiEndpoint.delete("environment.revoke", "/api/environment/guest/:environmentId", {
     params: Schema.Struct({ environmentId: Environment.Id }),
     success: Environment.Revoked,
     error: [Forbidden, GuestNotFound],
-  }).pipe(
-    described("Stop an environment or a device that came in by code from connecting to this one", "user", {
-      here: "link",
-      description:
-        "Takes the id of an environment under guests or of a device under devices. For a device the answer has its deviceId, and in environmentId this environment.",
-    }),
-  ),
+  }).pipe(described("Stop an environment added by code from connecting to this one", "user", { here: "link" })),
   HttpApiEndpoint.get("experimental.environment.load", "/api/experimental/environment/load", {
     success: EnvironmentLoad,
     error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],

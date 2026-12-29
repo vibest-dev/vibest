@@ -131,7 +131,7 @@ describe("pairing", () => {
               return first && reads === 1 ? PIPE_MAGIC : lost()
             },
             write: async (bytes) => {
-              if (new TextDecoder().decode(bytes).includes(COMPUTER.deviceId)) removed.resolve()
+              if (new TextDecoder().decode(bytes).includes(`/api/device/${COMPUTER.deviceId}`)) removed.resolve()
             },
             closed: async () => {
               await removed.promise

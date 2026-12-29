@@ -1,5 +1,5 @@
 import { PIPE_BASE } from "@vibest/client/pipe"
-import { GUEST_PATH } from "@vibest/protocol/groups/environment"
+import { DEVICE_PATH } from "@vibest/protocol/groups/device"
 import { DeviceLink } from "@vibest/schema/device-link"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -72,7 +72,7 @@ export const signOut = async (computer: Computer, phone: Phone): Promise<boolean
   try {
     return await runtime.runPromise(
       HttpClient.execute(
-        HttpClientRequest.delete(`${computer.url}${GUEST_PATH}/${computer.deviceId}`).pipe(
+        HttpClientRequest.delete(`${computer.url}${DEVICE_PATH}/${computer.deviceId}`).pipe(
           HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
           HttpClientRequest.bearerToken(computer.token),
         ),

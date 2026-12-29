@@ -12,7 +12,7 @@ An id is the session id (`ses_…`), or a unique prefix of it that starts with `
 
 ## Naming
 
-A verb names what happens to the user's thing, as `docker stop` and `docker rm`, and Paseo `stop`. One name per operation. The only aliases are `rm` for `vibest environment remove`, `vibest mcp remove`, `vibest automation remove`, `vibest auth remove` and `vibest secret remove`. Nothing is deleted from the event log: ending a session, forgetting an environment, or any later removal keeps the record.
+A verb names what happens to the user's thing, as `docker stop` and `docker rm`, and Paseo `stop`. One name per operation. The only aliases are `rm` for `vibest environment remove`, `vibest device remove`, `vibest mcp remove`, `vibest automation remove`, `vibest auth remove` and `vibest secret remove`. Nothing is deleted from the event log: ending a session, forgetting an environment, or any later removal keeps the record.
 
 Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias, and prints a page `{ data, cursor }`. Removing is `remove` (alias `rm`).
 
@@ -111,10 +111,13 @@ to `send`, `read`, `interrupt`, `stop`, `handoff` and `archive`. Without a targe
 `vibest api` mirrors the API, with `--environment-id` and UUIDs only; every other command takes `--environment` with a
 name or a UUID.
 
-`<environment>` is a name or a UUID from `vibest environment ls`: of a saved environment, or of a guest or a device for
-`vibest environment revoke`. A value in UUID form is only ever an ID. Any other value must equal a name, or be the only one that differs in upper and lower case; the CLI looks it
+`<environment>` is a name or a UUID from `vibest environment ls`: of a saved environment, or of a guest for
+`vibest environment revoke`. A value in UUID form is only ever an ID. Any other value must equal a name; the CLI looks it
 up with `environment.list` and sends the UUID. When several environments have the name, the command asks which one in a
 terminal; otherwise it fails and lists them with their UUIDs. No match is `EnvironmentNotFound`. A printed command shows the name when one saved environment has it, else the UUID.
+
+`<device>` in `vibest device remove` is a name, in any case, or an ID from `vibest device ls`. No match is `DeviceNotFound`;
+several of one name fail with `AmbiguousDevice`, which lists their IDs.
 
 `session link`, `session unlink`, the repeatable `run` flags `--from`, `--to` and `--with` and the issue flags
 `--session`, `--add-session` and `--remove-session` take one full session ID each. When the CLI knows other

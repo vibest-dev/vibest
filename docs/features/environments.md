@@ -36,10 +36,12 @@ address is refused, and so are an address and a code together.
   a phone end together: using one ends the other. A used, expired or wrong code is refused.
 - It pairs one direction: A reaches B. For the other direction, invite from A as well.
 - Only the user can invite or revoke. An agent's session, a CodeMode script and another environment are refused.
-- `vibest environment ls` on B lists A under `guests` and phones and tablets under `devices`, with the day each was
-  last used. `vibest environment revoke <environment>` there takes either, forgets it, closes its connection at once and refuses the
-  next one; A then shows B as `unreachable` and stops trying. `vibest environment remove <environment>` on A forgets B only
-  on A.
+- `vibest environment ls` on B lists A under `guests`. `vibest environment revoke <environment>` there forgets A, closes its
+  connection at once and refuses the next one; A then shows B as `unreachable` and stops trying.
+  `vibest environment remove <environment>` on A forgets B only on A.
+- `vibest device ls` on B lists every computer, phone and tablet that came in by a code and whether it is connected, a phone
+  or tablet with the day it was last used. `vibest device remove <device>` ends the access of any of them, as a revoke does.
+  Only the user can run them.
 - After either side restarts, A reconnects by itself and queued messages arrive as in M2.
 - `vibest environment upgrade <environment>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
   SSH only and say what to do instead.
@@ -62,14 +64,14 @@ open on either side. The phone makes its key pair once, for all its environments
 store. Letting the same phone in again changes its name and keeps its place in the list.
 
 - The phone is in when the app shows B's projects, and when the same link is refused the second time.
-- It stays in over restarts of vibestd and of the phone. 30 days without use end it, as a revoke does.
+- It stays in over restarts of vibestd and of the phone. 30 days without use end it, as `vibest device remove` does.
 - It acts as the user on B, as the web UI does ([D18](server.md#d18-web-ui-sign-in)), and also reaches the environments
-  that B reaches. It gets no page and no sign-in link of the web UI: that sign-in stays on B, as it would outlive a revoke.
+  that B reaches. It gets no page and no sign-in link of the web UI: that sign-in stays on B, as it would outlive the removal.
 - Removing the environment on the phone ends the phone's own place in B's list. When B does not answer then, the app says
-  that B still lists the phone and how to revoke it there.
-- A phone that is revoked says that it was signed out, in one sentence, and stays signed out until it scans a new code.
+  that B still lists the phone and how to remove it there.
+- A phone that is removed says that it was signed out, in one sentence, and stays signed out until it scans a new code.
   When another environment of the phone reaches that one, the phone goes on showing it through there, and says both.
-  Revoked while it is offline, it learns that when it connects again. When vibestd was restarted in between and nobody
+  Removed while it is offline, it learns that when it connects again. When vibestd was restarted in between and nobody
   else is left who may connect, vibestd no longer listens, and the phone says that the environment does not answer.
 - The app holds one connection per environment and one event stream in it. It ends the stream when the app goes to the
   background and connects anew when it is back. A connection without a sign of life for 45 seconds is replaced. While it
@@ -325,7 +327,7 @@ the body. The CLI's `--environment` sets that field for `run`. Process-local cal
 `server.stop`, `server.upgrade`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`,
 `experimental.agent.restart` and `experimental.codemode.execute`)
 and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
-`environment.upgrade`, `environment.remove`, `remote.*`) are not forwarded.
+`environment.upgrade`, `environment.remove`, `device.*`, `remote.*`) are not forwarded.
 
 ## M20. A handoff stays in the owning environment
 

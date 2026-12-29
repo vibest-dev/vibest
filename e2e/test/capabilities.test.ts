@@ -119,7 +119,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
   [
     "M25",
-    "packages/cli/test/integration/server/environment-invite.test.ts, phone.test.ts, go/cli/environment_test.go, packages/app-api/test/pairing.test.ts, apps/vibest-mobile/test/connect.test.tsx and acceptance by hand over real iroh",
+    "packages/cli/test/integration/server/environment-invite.test.ts, phone.test.ts, go/cli/environment_test.go and device_test.go, packages/app-api/test/pairing.test.ts, apps/vibest-mobile/test/connect.test.tsx and acceptance by hand over real iroh",
   ],
   ["M24", "go/cli/environment_test.go and packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts"],
   [

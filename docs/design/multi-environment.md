@@ -95,8 +95,8 @@ fails while the line stays up. Each time it answers `server.connected`, A calls
 `remote.hello` again for the runtimes: a status that changed before the subscription sends no event, and later changes
 arrive after this answer.
 
-`environment.list` returns `{ environmentId, name, data, guests, devices, cursor }`. The outer ID and name belong to the serving environment;
-`data` contains the peers it reaches, `guests` the environments an invite code lets in and `devices` the phones and tablets. `name` and `devices` are absent from vibest 0.0.11 and older. Read the owner even if there are no peers. `experimental.environment.load` measures
+`environment.list` returns `{ environmentId, data, guests, cursor }`. The outer ID belongs to the serving environment;
+`data` contains the peers it reaches and `guests` the ones an invite code lets in. Read the owner even if there are no peers. `experimental.environment.load` measures
 the serving host with a 5 s cache; a routed read has a 3 s limit. It takes no destination query field.
 
 ### Invite codes and iroh
@@ -124,16 +124,19 @@ calls before the handshake: it goes through with every vibest header removed. So
 the access of any peer, and cannot pose as B's user, as a session or as another environment.
 
 A phone uses the same two ALPNs. It sends its secret and its name, and B adds a row to `device` with an id of its
-own; the phone keeps its secret key and B's public key and relays. An environment is a Vibest that does work, a device is
-what its user holds, so the table that has the key decides where a request goes: a device's goes to vibestd's own
-listener on `127.0.0.1` with a bearer that only vibestd knows, without the `authorization`, `cookie` and `origin` headers
+own; the phone keeps its secret key and B's public key and relays. The table that has the key decides where a request
+goes: the one of a phone goes to vibestd's own listener on `127.0.0.1` with a bearer that only vibestd knows, without the `authorization`, `cookie` and `origin` headers
 the phone sent, so it is a `Tcp` caller like the web UI. By that bearer the listener refuses it `web.open` and
-`/auth/enter`: a browser's cookie lasts as long as vibestd, so it would outlive the revoke of the device. A device that
-was not used for 30 days is removed when the devices are read; its last use is written at most once a day.
+`/auth/enter`: a browser's cookie lasts as long as vibestd, so it would outlive the removal of the phone. A phone that
+was not used for 30 days is removed when `device` is read; its last use is written at most once a day.
+
+An environment is a Vibest that does work, a device is what a person uses Vibest with, so a computer can be both.
+`device.list` answers both tables, a `guest` with its UUID as `deviceId`, and `device.remove` takes an id of either.
+`environment.list` and `environment.revoke` know guests only.
 
 `Guests` (`packages/server/src/environment/guests.ts`) owns invites, the accept loop and the live connections. It accepts
 from its start while there is a guest or a device, else from the first invite, and then until vibestd stops, so that one
-that was revoked still hears it. `environment.revoke` deletes the row, then closes its connections; a
+that was removed still hears it. `device.remove` and `environment.revoke` delete the row, then close its connections; a
 connection registers itself before the guest lookup, so none slips between the two. `Iroh` owns the key
 (`<home>/iroh.key`, 0600, made on first use) and one shared endpoint, bound on first use and closed a minute
 after its last use. `packages/cli/src/vibestd/iroh.bun.ts` is the only file that imports `@number0/iroh`, on demand.

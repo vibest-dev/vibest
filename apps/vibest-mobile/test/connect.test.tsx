@@ -248,7 +248,7 @@ it("a computer that does not answer while it is removed still lists this phone, 
     () =>
       expect(told).toHaveBeenCalledWith(
         "Removed from this phone only",
-        expect.stringContaining("vibest environment revoke"),
+        expect.stringContaining("vibest device remove"),
       ),
     4000,
   )
