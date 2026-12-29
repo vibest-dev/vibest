@@ -4,13 +4,13 @@ import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { chevron, countedLabel, iconPlace } from "../../shared/card.ts"
+import { chevron, countedLabel, emptyState, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuBox, menuItem } from "../../shared/menu.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
-import { BODY, META, TITLE } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { destructiveColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
@@ -303,7 +303,8 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
         .gap(INLINE_GAP_TIGHT)
         .rounded(CARD_RADIUS)
         .border_1()
-        .border_color(t.border)
+        .border_color(t.input)
+        .bg(t.background)
         .text_size(META)
         .text_color(t.muted)
         .on_mouse_down("left", (_, cx) => cx.stop_propagation())
@@ -361,15 +362,14 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
 
     if (ui.loading) return body.child(readable("prs-loading", "Loading pull requests…").px(CONTROL_INSET_X))
 
-    return body
-      .items_center()
-      .justify_center()
-      .child(readable("prs-empty", "No pull requests yet").text_size(TITLE).font_semibold().text_color(t.foreground))
-      .child(
-        readable("prs-empty-help", "Pull requests opened on GitHub for this project show up here.")
-          .px(16)
-          .text_center(),
-      )
+    return body.child(
+      emptyState(
+        t,
+        "prs-empty",
+        "No pull requests yet",
+        "Pull requests opened on GitHub for this project show up here.",
+      ),
+    )
   }
 
   const rows: Element[] = []

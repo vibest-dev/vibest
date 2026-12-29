@@ -4,9 +4,10 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { button } from "./controls.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
 import { BODY, BODY_LINE, META, TITLE } from "./text-size.ts"
-import { type Theme, tintBg } from "./theme-colors.ts"
+import { isLight, type Theme, tintBg } from "./theme-colors.ts"
 import {
   CARD_INSET_X,
+  CARD_RADIUS,
   CONTROL_INSET_X,
   HEADING_HEIGHT,
   INLINE_GAP,
@@ -109,6 +110,50 @@ export const tintedBadge = (
     .when(lead !== null, (el) => el.child(lead!))
     .child(label)
     .when(trail !== null, (el) => el.child(trail!))
+
+export const segmentedControl = (
+  t: Theme,
+  idPrefix: string,
+  items: readonly string[],
+  activeIndex: number,
+  onPick: (index: number, cx: Context) => void,
+): Box => {
+  const lit = isLight(t)
+
+  return h_flex()
+    .id(idPrefix)
+    .flex_none()
+    .h(ROW_HEIGHT + 4)
+    .p(2)
+    .gap(2)
+    .items_center()
+    .rounded(CARD_RADIUS)
+    .bg(t.hover)
+    .children(
+      items.map((label, index) => {
+        const active = index === activeIndex
+
+        return button(`${idPrefix}-${label}`, label)
+          .selected(active)
+          .h(ROW_HEIGHT)
+          .px(CONTROL_INSET_X)
+          .rounded(RADIUS)
+          .items_center()
+          .text_size(BODY)
+          .font_medium()
+          .cursor_pointer()
+          .when(active, (el) =>
+            el
+              .text_color(t.foreground)
+              .when(lit, (s) => s.bg(t.background).shadow_sm())
+              .when(!lit, (s) => s.bg(t.selected)),
+          )
+          .when(!active, (el) => el.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
+          .on_click((_e, cx) => onPick(index, cx))
+          .child(label)
+      }),
+    )
+}
 
 export const actionPill = (
   t: Theme,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { agentStatusColor, destructiveColor, pullToneColor, type Theme, tintBg } from "./theme-colors.ts"
+import { agentStatusColor, destructiveColor, pullToneColor, tintBg } from "./chosen-color.ts"
+import type { Theme } from "./theme-colors.ts"
 
 const sample = (background: `#${string}`): Theme => ({
   background,

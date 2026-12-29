@@ -7,7 +7,7 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { backButton, listToggleButton, type PageEdge } from "../../shared/beside.ts"
 import { actionPill, iconPlace, tintedBadge } from "../../shared/card.ts"
-import { fileLine } from "../../shared/changed-file.ts"
+import { lineCounts as rowLineCounts } from "../../shared/changed-file.ts"
 import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
@@ -86,17 +86,19 @@ const partial =
 
 const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
   detail.files.map((file) =>
-    fileLine(
+    rowLineCounts(
       t,
       h_flex()
         .id(`${id}-${file.path}`)
+        .w_full()
         .min_w(0)
         .h(HEADING_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .items_center()
-        .child(iconPlace(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted))),
-      file.path,
+        .tooltip(file.path)
+        .child(iconPlace(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted)))
+        .child(div().flex_1().min_w(0).truncate().text_size(BODY).text_color(t.foreground).child(file.path)),
       file.additions,
       file.deletions,
     ),
@@ -256,7 +258,11 @@ const sectionNote = (section: PullSection, detail: PullDetail): string => {
 const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
   switch (ui.section) {
     case "description":
-      return [detail.body.trim() ? markdown("pull-body", detail.body) : empty(t, "No description provided.")]
+      return [
+        detail.body.trim()
+          ? div().w_full().px(CONTROL_INSET_X).child(markdown("pull-body", detail.body))
+          : empty(t, "No description provided."),
+      ]
     case "changes":
       if (ui.patch.reading) return [empty(t, "Loading changes…")]
 
@@ -332,7 +338,6 @@ const sectionPart = (t: Theme, ui: PullUi, detail: PullDetail): Element =>
         .id("pull-section-body")
         .flex_1()
         .min_h(0)
-        .px(CONTROL_INSET_X)
         .overflow_y_scrollbar()
         .children(sectionBody(t, ui, detail))
         .map(partial(t, "pull-more", sectionNote(ui.section, detail)))

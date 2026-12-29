@@ -20,7 +20,8 @@ import {
 } from "gpui-kit"
 import { checking, exec, nextCommand, panes } from "herdr"
 
-import { iconPlace } from "../../shared/card.ts"
+import { Breadcrumbs } from "../../shared/breadcrumbs.ts"
+import { emptyState, iconPlace, segmentedControl } from "../../shared/card.ts"
 import { openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
@@ -43,10 +44,17 @@ import {
 import { panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { RowList } from "../../shared/row-list.ts"
-import { BODY, META, TITLE } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { panelDivider, RADIUS, INLINE_GAP } from "../../shared/tokens.ts"
-import { Breadcrumbs } from "./breadcrumbs.ts"
+import {
+  CARD_RADIUS,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  panelDivider,
+  RADIUS,
+  ROW_HEIGHT,
+} from "../../shared/tokens.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesMark } from "./hit-rows.ts"
 import { TREE_ROW_H, type TreeRow } from "./rows.ts"
@@ -217,33 +225,19 @@ export default class Files extends View {
 
   choices(t: Theme): Element {
     return h_flex()
-      .px(8)
-      .pb(4)
-      .gap(2)
+      .w_full()
+      .h(TOOLBAR_H)
+      .px(CONTROL_INSET_X)
       .flex_none()
       .items_center()
-      .children(
-        ["Names", "Contents"].map((label) => {
-          const active = this.contents === (label === "Contents")
+      .child(
+        segmentedControl(t, "files-search", ["Names", "Contents"], this.contents ? 1 : 0, (index, cx) => {
+          const wantContents = index === 1
 
-          return button("files-search-" + label, label)
-            .selected(active)
-            .h(26)
-            .px(8)
-            .rounded_full()
-            .items_center()
-            .text_size(BODY)
-            .font_medium()
-            .cursor_pointer()
-            .when(active, (el) => el.bg(t.border))
-            .when(!active, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover)))
-            .on_click((_e, cx) => {
-              if (!active) this.searchIn(label === "Contents")
-              else this.filterInput.focus()
+          if (wantContents !== this.contents) this.searchIn(wantContents)
+          else this.filterInput.focus()
 
-              cx.notify()
-            })
-            .child(label)
+          cx.notify()
         }),
       )
   }
@@ -522,11 +516,15 @@ export default class Files extends View {
               h_flex()
                 .flex_1()
                 .min_w(0)
-                .h(28)
-                .pl(6)
+                .h(32)
+                .pl(12)
+                .pr(INLINE_GAP_TIGHT)
+                .gap(INLINE_GAP_TIGHT)
                 .items_center()
-                .rounded(RADIUS)
-                .bg(t.hover)
+                .rounded(CARD_RADIUS)
+                .border_1()
+                .border_color(t.input)
+                .bg(t.background)
                 .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
                 .on_key_down((e, cx) => this.onSearchKey(e, cx))
                 .child(
@@ -617,6 +615,7 @@ export default class Files extends View {
         .gap(INLINE_GAP)
         .child(
           h_flex()
+            .pl(CONTROL_INSET_X)
             .items_center()
             .justify_between()
             .gap(8)
@@ -635,13 +634,17 @@ export default class Files extends View {
             )
             .child(
               button("files-empty-open-changes", "Open diff")
+                .h(ROW_HEIGHT)
+                .px(CONTROL_INSET_X)
+                .items_center()
+                .rounded(RADIUS)
                 .text_size(BODY)
                 .font_medium()
-                .text_color(t.accent ?? t.ansi4)
-                .hover((s) => s.text_color(t.foreground))
+                .text_color(t.foreground)
+                .hover((s) => s.bg(t.hover))
                 .cursor_pointer()
                 .on_click(() => showPanelChanges())
-                .child("Open diff →"),
+                .child("Open diff"),
             ),
         )
         .child(
@@ -681,15 +684,7 @@ export default class Files extends View {
         )
     }
 
-    return v_flex()
-      .size_full()
-      .gap(8)
-      .items_center()
-      .justify_center()
-      .px(20)
-      .text_color(t.muted)
-      .child(div().font_semibold().text_size(TITLE).text_color(t.foreground).child("No file open"))
-      .child(readable("file-hint", "Pick or filter a file on the right").text_size(BODY))
+    return emptyState(t, "file-empty", "No file open", "Pick or filter a file on the right")
   }
 
   render(cx: Context): Element {

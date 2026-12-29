@@ -21,13 +21,14 @@ import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
+  CARD_STACK_GAP,
+  HEADING_HEIGHT,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
   PANEL_INSET,
   raisedSurface,
   SECTION_GAP,
-  HEADING_HEIGHT,
-  MENU_ITEM_RADIUS,
 } from "../../shared/tokens.ts"
 import type { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
@@ -193,20 +194,27 @@ export const overviewBody = (
 
   const children: Element[] = []
 
-  if (member !== null) children.push(contextSection(t, group, ui.projectTile, member, ui.work, state))
+  const addSection = (el: Element): void => {
+    children.push(children.length === 0 ? el : el.mt(SECTION_GAP))
+  }
 
-  if (bundle?.loadFailed) children.push(readable("load-error", ISSUES_NOT_LOADED).text_size(BODY).text_color(t.muted))
+  if (member !== null) addSection(contextSection(t, group, ui.projectTile, member, ui.work, state))
+
+  if (bundle?.loadFailed) addSection(readable("load-error", ISSUES_NOT_LOADED).text_size(BODY).text_color(t.muted))
 
   const ready = readySection(t, ui.ready)
 
-  if (ready !== null) children.push(ready)
+  if (ready !== null) addSection(ready)
 
-  if (working > 0 || openIssues > 0) children.push(elsewhere(t, working, openIssues))
+  if (working > 0 || openIssues > 0) addSection(elsewhere(t, working, openIssues))
 
   const base = children.length
   const rendered = ui.overviewAttention.render(t, state, ui.groups, group, now, ui.overviewVisible)
 
-  for (const el of rendered.elements) children.push(el)
+  rendered.elements.forEach((el, index) => {
+    if (index === 0) addSection(el)
+    else children.push(el.mt(CARD_STACK_GAP))
+  })
 
   const headingIndex = rendered.headingOffset === null ? null : base + rendered.headingOffset
   const cardIndexes = new Map<string, number>()
@@ -225,7 +233,6 @@ export const overviewBody = (
     .min_h(0)
     .px(PANEL_INSET)
     .pb(PANEL_INSET)
-    .gap(SECTION_GAP)
     .overflow_y_scrollbar()
     .track_scroll(ui.overviewScroll)
     .children(children)
