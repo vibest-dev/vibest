@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import fs from "node:fs/promises"
 import path from "node:path"
 
@@ -34,8 +35,8 @@ const shop = await slot.fixtureRepository("shop", "# Print Shop\nA small neighbo
 await fs.writeFile(path.join(shop, "menu.md"), "# Print Menu\n\n- Business cards: £18\n- Flyers (100): £24\n- Posters (A3): £6\n")
 await fs.writeFile(path.join(shop, "notes.txt"), "Order recycled cream paper before Friday.\n")
 await fs.writeFile(path.join(shop, "NOTES.md"), "# Shop Notes\n\nKeep the front display tidy before 09:00.\n")
-await slot.git(shop, ["add", "menu.md", "notes.txt", "NOTES.md"])
-await slot.git(shop, ["commit", "-m", "Add print shop menu and notes"])
+execFileSync("git", ["add", "menu.md", "notes.txt", "NOTES.md"], { cwd: shop, env: slot.env() })
+execFileSync("git", ["-c", "user.name=Sam", "-c", "user.email=sam@shop.example", "commit", "-m", "Add print shop menu and notes"], { cwd: shop, env: slot.env() })
 
 const docs = await slot.fixtureRepository("docs", "# docs\nThe shop's user guide.\n")
 await slot.liveModel()
