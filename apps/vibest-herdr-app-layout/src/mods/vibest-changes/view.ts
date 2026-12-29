@@ -356,7 +356,6 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
     .on_size_change((size, cx) => ui.resize(size.width, cx))
     .min_h(0)
     .overflow_hidden()
-    .bg(t.background)
     .text_color(t.foreground)
     .text_size(BODY)
     .child(

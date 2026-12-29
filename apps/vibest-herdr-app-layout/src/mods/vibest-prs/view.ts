@@ -345,7 +345,6 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
     .min_h(0)
     .p(PANEL_INSET)
     .gap(CARD_STACK_GAP)
-    .bg(t.background)
     .text_size(BODY)
     .text_color(t.muted)
 

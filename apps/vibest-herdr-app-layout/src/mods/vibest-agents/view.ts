@@ -62,7 +62,6 @@ export const inspectorView = (
     .id("agents")
     .size_full()
     .min_h(0)
-    .bg(t.background)
     .overflow_hidden()
     .on_size_change((size, cx) => ui.resize(size.width, cx))
     .track_focus(ui.handle)

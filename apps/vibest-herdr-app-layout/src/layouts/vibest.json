@@ -149,7 +149,7 @@
                     "color": "input"
                   },
                   "radius": 12,
-                  "shadow": "md"
+                  "shadow": "sm"
                 },
                 {
                   "id": "right-panel",
@@ -221,7 +221,7 @@
                     "color": "input"
                   },
                   "radius": 12,
-                  "shadow": "md"
+                  "shadow": "sm"
                 }
               ],
               "divider": {
@@ -247,7 +247,7 @@
                     "color": "input"
                   },
                   "radius": 12,
-                  "shadow": "md",
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "space-topbar",
@@ -314,7 +314,7 @@
                     "color": "input"
                   },
                   "radius": 12,
-                  "shadow": "md",
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "first",
@@ -345,7 +345,7 @@
                     "color": "input"
                   },
                   "radius": 12,
-                  "shadow": "md",
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "hub",

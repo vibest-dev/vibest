@@ -39,7 +39,7 @@ export const PANE_DIVIDER = 2
 export const PANE_CARD = {
   radius: PANE_RADIUS,
   border: { width: CARD_BORDER, color: "input" },
-  shadow: "md",
+  shadow: "sm",
 } as const
 
 export const PANE_SPLIT = {

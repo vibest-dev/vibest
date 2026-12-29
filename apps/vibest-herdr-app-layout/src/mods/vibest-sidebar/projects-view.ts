@@ -41,7 +41,7 @@ import {
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { hoverOnGround, isLight, rowText, type Theme } from "../../shared/theme-colors.ts"
+import { hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
@@ -70,7 +70,7 @@ const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const PLACE_MAX = 88
 const LINK_ROW = 44
-const HARNESS_TILE = 16
+const HARNESS_TILE = 18
 const FRAME_BORDER = 1
 const FRAME_LEFT = 16
 const FRAME_END = 3
@@ -115,7 +115,7 @@ export class ProjectsView {
   }
 
   title(text: string, on: boolean, strong = on): Element {
-    const ink = on ? sidebarSelectedInk(this.t) : strong || isLight(this.t) ? this.t.foreground : rowText(this.t)
+    const ink = on ? sidebarSelectedInk(this.t) : strong || isLight(this.t) ? this.t.foreground : this.t.muted
 
     return div().flex_1().min_w(0).truncate().text_size(BODY).text_color(ink).child(text)
   }
