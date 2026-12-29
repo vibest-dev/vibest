@@ -98,6 +98,10 @@ export class SseResponse {
     return this.blocks(bytes).flatMap((block) => (block.event === "message" ? [block.body] : []))
   }
 
+  errorText(): string {
+    return text(this.pending)
+  }
+
   refusal(): Refusal {
     try {
       const { _tag, version, protocol, generation } = JSON.parse(text(this.pending))
