@@ -641,10 +641,7 @@ async fn overview_beside_a_kept_pull_request_watches_the_list_once_and_ignores_h
     assert!(store.open_pull(PULL));
     let kept = PanelItem::File(PanelFile {
         path: OTHER_PULL.into(),
-        pull: Some(FilePull {
-            number: 15,
-            state: PullState::Open,
-        }),
+        pull: Some(Box::new(FilePull::new(15, PullState::Open))),
         ..PanelFile::default()
     });
     store.open_item(kept.clone(), true);

@@ -67,10 +67,7 @@ async fn pull_request_comments_send_one_message_to_the_branch_agent_without_writ
     let url = "https://github.com/acme/vibest/pull/25";
     let pull = PanelFile {
         path: url.into(),
-        pull: Some(FilePull {
-            number: 25,
-            state: PullState::Open,
-        }),
+        pull: Some(Box::new(FilePull::new(25, PullState::Open))),
         ..PanelFile::default()
     };
     store.open_item(PanelItem::File(pull), true);
@@ -407,10 +404,7 @@ async fn fork_pull_request_does_not_match_a_local_branch_with_the_same_name() {
     store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     let pull = PanelFile {
         path: "https://github.com/acme/vibest/pull/25".into(),
-        pull: Some(FilePull {
-            number: 25,
-            state: PullState::Open,
-        }),
+        pull: Some(Box::new(FilePull::new(25, PullState::Open))),
         ..PanelFile::default()
     };
     store.open_item(PanelItem::File(pull), true);

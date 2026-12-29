@@ -704,6 +704,15 @@ fn statuses(at: &IssueRef, now: IssueStatus, p: &Palette) -> Vec<MenuItem> {
     ISSUE_ORDER.into_iter().map(item).collect()
 }
 
+/// Reads past-session and artifact-heading links for an issue shown standalone on the page Attention.
+pub(crate) fn sync_issue(app: &mut App, at: &IssueRef) {
+    let mut links = std::mem::take(&mut app[&ISSUES].links);
+    if let Some(issue) = app[&STORE].issue(at) {
+        links.read(&app[&STORE], &at.environment_id, issue);
+    }
+    app[&ISSUES].links = links;
+}
+
 /// Opens the start page for an agent on this issue.
 pub(crate) fn start_agent(app: &mut App, at: &IssueRef) {
     let task = app[&STORE].issue(at).map(|issue| {
@@ -711,6 +720,19 @@ pub(crate) fn start_agent(app: &mut App, at: &IssueRef) {
         (name, issue_task(issue))
     });
     if let Some((name, words)) = task {
-        app[&STORE].open_start_with(name, words, Some(at.clone()));
+        if app[&STORE].group().is_some() {
+            app[&STORE].open_start_with(name, words, Some(at.clone()));
+        } else {
+            let project = app[&STORE].groups().iter().find_map(|group| {
+                group
+                    .members
+                    .iter()
+                    .any(|m| m.place.environment_id == at.environment_id && m.project.id() == at.project_id)
+                    .then(|| group.key.clone())
+            });
+            if let Some(project) = project {
+                app[&STORE].open_start_in(project, &at.environment_id, name, words, Some(at.clone()));
+            }
+        }
     }
 }

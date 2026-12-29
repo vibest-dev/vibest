@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 mod dock;
 mod pictures;
 
-pub use dock::{Dock, split};
+pub use dock::{Dock, FormParts, parts, split};
 
 pub type Data = Map<String, Value>;
 
@@ -100,6 +100,35 @@ struct Component {
 pub struct Surface {
     components: HashMap<String, Component>,
     pub data: Data,
+}
+
+impl Surface {
+    /// Every Text component's resolved Markdown string in tree order, before pictures are cut out.
+    pub fn raw_texts(&self, data: &Data) -> Vec<String> {
+        fn visit(id: &str, surface: &Surface, data: &Data, out: &mut Vec<String>) {
+            let Some(component) = surface.components.get(id) else {
+                return;
+            };
+            match &component.kind {
+                Kind::Stack { children, .. } => {
+                    for child in children {
+                        visit(child, surface, data, out);
+                    }
+                }
+                Kind::Card { child } => visit(child, surface, data, out),
+                Kind::Text { text: t, .. } => {
+                    let words = text(t, data);
+                    if !words.is_empty() {
+                        out.push(words);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = vec![];
+        visit("root", self, data, &mut out);
+        out
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

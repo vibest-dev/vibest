@@ -362,10 +362,7 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     let pull = PanelFile {
         path: "https://github.com/acme/vibest/pull/25".into(),
-        pull: Some(FilePull {
-            number: 25,
-            state: PullState::Open,
-        }),
+        pull: Some(Box::new(FilePull::new(25, PullState::Open))),
         ..PanelFile::default()
     };
     store.open_item(PanelItem::File(pull), true);
