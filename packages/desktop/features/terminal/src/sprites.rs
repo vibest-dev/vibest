@@ -320,7 +320,7 @@ fn paint_part(shape: &mut Shape, c: char, cell: Place, color: Color) {
             rect(left, y0, cx - join, y1, color);
         }
         let drawn = std::mem::take(shape);
-        *shape = if index % 2 == 0 {
+        *shape = if index.is_multiple_of(2) {
             drawn.rounded_rect([cx - r, cy - r, 2.0 * r, 2.0 * r], r, color)
         } else {
             let circle = (0..32).map(|i| {
