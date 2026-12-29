@@ -1,10 +1,12 @@
 import { useLive } from "@vibest/app-api/context"
+import type { Way } from "@vibest/app-api/fleet"
+import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import Constants from "expo-constants"
 import { useRouter } from "expo-router"
 import { Linking, StyleSheet, View } from "react-native"
 
 import { computerIcon, computerLook } from "../computer-state.ts"
-import { useComputers } from "../computers.ts"
+import { useComputers, useWay } from "../computers.ts"
 import { ICONS } from "../icon.tsx"
 import { Logo, StatusDot } from "../marks.tsx"
 import { changePreferences, type Preferences, showAppearance, usePreferences } from "../preferences.ts"
@@ -20,13 +22,36 @@ const APPEARANCES: readonly { readonly id: Preferences["appearance"]; readonly l
   { id: "dark", label: "Dark" },
 ]
 
+const WAYS: Readonly<Record<Way, string | undefined>> = {
+  direct: undefined,
+  through: "Through another environment",
+  signed_out: "Through another environment · this phone is signed out",
+}
+
+function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment) {
+  const router = useRouter()
+  const { text, tone } = computerLook(status)
+
+  return (
+    <ListRow
+      chevron
+      detail={text}
+      label={`${name}, ${text}`}
+      leading={<RowIcon name={computerIcon(kind)} />}
+      onPress={() => router.push(computerHref(environmentId))}
+      subtitle={WAYS[useWay(environmentId)]}
+      title={name}
+      trailing={<StatusDot tone={tone} />}
+    />
+  )
+}
+
 export function SettingsScreen() {
   const theme = useTheme()
   const router = useRouter()
   const environments = useLive((state) => state.environments)
-  const { demo, list, showDemo, leaveDemo } = useComputers()
+  const { demo, showDemo, leaveDemo } = useComputers()
   const { appearance } = usePreferences()
-  const paired = new Set(list.map(({ id }) => id))
 
   return (
     <Screen>
@@ -35,18 +60,8 @@ export function SettingsScreen() {
         inset={ICON_ROW_INSET}
         title="Environments"
       >
-        {environments.map(({ environmentId, name, kind, status }) => (
-          <ListRow
-            chevron
-            detail={computerLook(status).text}
-            key={environmentId}
-            label={`${name}, ${computerLook(status).text}`}
-            leading={<RowIcon name={computerIcon(kind)} />}
-            onPress={() => router.push(computerHref(environmentId))}
-            subtitle={paired.has(environmentId) ? undefined : "Through another environment"}
-            title={name}
-            trailing={<StatusDot tone={computerLook(status).tone} />}
-          />
+        {environments.map((environment) => (
+          <EnvironmentRow key={environment.environmentId} {...environment} />
         ))}
         {demo ? null : (
           <ListRow

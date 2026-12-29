@@ -124,6 +124,7 @@ function Connected({
       leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(refresh),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
       hostName: (environmentId) => fleet.hostName(environmentId),
+      way: (environmentId) => fleet.way(environmentId),
     }
   }, [computers, demo, fleet, onChanged, save, store])
 

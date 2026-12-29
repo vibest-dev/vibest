@@ -3,7 +3,7 @@ import { emptyState } from "@vibest/state/watch-state"
 import { describe, expect, it } from "vitest"
 
 import { DEMO, DEMO_COMPUTERS, DEMO_MACHINE, DEMO_SERVER, makeDemo } from "../src/demo.ts"
-import { Fleet, hostOf, mergedState, type SeenComputer } from "../src/fleet.ts"
+import { Fleet, hostOf, mergedState, type SeenComputer, wayOf } from "../src/fleet.ts"
 import { CONNECTING } from "../src/live.ts"
 
 const until = async (ready: () => boolean) => {
@@ -86,5 +86,12 @@ describe("fleet", () => {
     const signedOut = { ...seen(mini, "Signed out"), problem: { type: "signed_out" as const, message: "Signed out" } }
 
     expect(mergedState([signedOut]).environments[0]?.status).toBe("needs_login")
+
+    const ended = { ...seen(server, "Signed out"), problem: signedOut.problem }
+
+    expect(wayOf(throughMini, DEMO_SERVER)).toBe("through")
+    expect(wayOf([seen(mini, "", [DEMO_SERVER]), ended], DEMO_SERVER)).toBe("signed_out")
+    expect(wayOf([seen(mini, "", [DEMO_SERVER]), seen(server, "")], DEMO_SERVER)).toBe("direct")
+    expect(wayOf([ended], DEMO_SERVER)).toBe("direct")
   })
 })

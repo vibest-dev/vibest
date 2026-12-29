@@ -1,10 +1,11 @@
+import { problemOf } from "@vibest/app-api/connection-problem"
 import { useLive } from "@vibest/app-api/context"
 import { useGroups } from "@vibest/app-api/project-data"
 import { useRouter } from "expo-router"
 import { Alert, StyleSheet, View } from "react-native"
 
 import { computerIcon, computerLook, seenAgo } from "../computer-state.ts"
-import { useComputers } from "../computers.ts"
+import { useComputers, useWay } from "../computers.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { useNow } from "../now.ts"
@@ -28,6 +29,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   const environment = useLive((state) => state.environments.find((each) => each.environmentId === environmentId))
   const idle = useLive((state) => state.sessions.every(({ session }) => session.environmentId !== environmentId))
   const paired = list.find((each) => each.id === environmentId)
+  const way = useWay(environmentId)
 
   if (environment === undefined) {
     return (
@@ -38,6 +40,9 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   }
 
   const look = computerLook(environment.status)
+  const signedOut = way === "signed_out" || (environment.status === "needs_login" && paired !== undefined)
+  const away = environment.status === "connected" || environment.why === look.text ? undefined : environment.why
+  const why = way === "signed_out" ? problemOf({ status: 401 }, environment).message : away
   const seen = lastAnswer(environmentId)
 
   const projects = groups.flatMap((group) =>
@@ -69,15 +74,14 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
           {environment.name}
         </Txt>
         <StatusPill tone={look.tone}>{look.text}</StatusPill>
-        {environment.status === "connected" || environment.why === undefined || environment.why === look.text ? null : (
+        {way === "direct" ? null : <Txt kind="small">Through another environment</Txt>}
+        {why === undefined ? null : (
           <Txt color={theme.mutedForeground} style={styles.centered}>
-            <Coded>{environment.why}</Coded>
+            <Coded>{why}</Coded>
           </Txt>
         )}
         {seen === null ? null : <Txt kind="small">Last seen {seenAgo(seen, now)}</Txt>}
-        {environment.status === "needs_login" && paired !== undefined ? (
-          <Button onPress={() => router.push(CONNECT)}>Sign in again</Button>
-        ) : null}
+        {signedOut ? <Button onPress={() => router.push(CONNECT)}>Sign in again</Button> : null}
       </View>
       <Section
         footer={environment.status === "connected" ? nextOf(projects.length === 0, idle) : undefined}

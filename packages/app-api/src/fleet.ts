@@ -61,6 +61,16 @@ export const hostOf = <Seen extends SeenComputer>(fleet: readonly Seen[], enviro
   )
 }
 
+export type Way = "direct" | "through" | "signed_out"
+
+export const wayOf = (fleet: readonly SeenComputer[], environmentId: string): Way => {
+  if (hostOf(fleet, environmentId)?.computer.id === environmentId) return "direct"
+
+  return fleet.some(({ computer, problem }) => computer.id === environmentId && problem?.type === "signed_out")
+    ? "signed_out"
+    : "through"
+}
+
 const STATUS: Readonly<Partial<Record<Problem["type"], VibestEnvironment["status"]>>> = {
   signed_out: "needs_login",
   version: "needs_upgrade",
@@ -221,6 +231,10 @@ export class Fleet implements Live {
     const host = hostOf(this.seen(), environmentId)
 
     return host === undefined || answers(host) ? null : (this.answeredAt.get(host.computer.id) ?? null)
+  }
+
+  way(environmentId: string): Way {
+    return wayOf(this.seen(), environmentId)
   }
 
   hostName(environmentId: string): string {
