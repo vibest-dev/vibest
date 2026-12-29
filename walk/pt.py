@@ -80,4 +80,4 @@ elif args[0] == "screen":
 elif args[0] == "place":
     x("windowactivate", "--sync", args[1])
     x("windowsize", "--sync", args[1], args[2], args[3])
-    x("windowmove", args[1], 20, 40)
+    x("windowmove", args[1], 20, 10)

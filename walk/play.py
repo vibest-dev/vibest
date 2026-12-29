@@ -147,7 +147,7 @@ def run_walk():
         time.sleep(0.5)
     check("herdr-app window opened", bool(win))
     if not MAC:
-        pt("place", win["id"], "1440", "860")
+        pt("place", win["id"], "1440", "820")
         time.sleep(0.8)
         refresh_win()
 
@@ -253,11 +253,11 @@ def run_walk():
     print("\n== STEP 6: Agent card menu ==", flush=True)
     if lead_row is not None:
         click(lead_row, pause=0.8)
-    agents_tab = find_el(lambda r: r["name"] == "Agents", wait=10)
-    check("Agents panel tab found", agents_tab is not None)
+    agents_tab = find_el(lambda r: r["name"].startswith("Agents") and r["x"] > win["x"] + 400, wait=10)
+    check("Agents panel tab found", agents_tab is not None, str(agents_tab))
     if agents_tab is not None:
         click(agents_tab, pause=1.0)
-    helper_card = find_el(lambda r: "Helper worker" in r["name"] and r["x"] > win["x"] + 500, wait=12)
+    helper_card = find_el(lambda r: "Helper worker" in r["name"] and r["x"] > win["x"] + 400, wait=12)
     check("Helper worker agent card found", helper_card is not None, str(helper_card))
     if helper_card is not None:
         rclick(helper_card)
