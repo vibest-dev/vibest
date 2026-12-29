@@ -74,5 +74,8 @@ rune = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler"] }
 rune-host.workspace = true
 rune-objc.workspace = true
 
+[dev-dependencies]
+tokio.workspace = true
+
 [lints]
 workspace = true
