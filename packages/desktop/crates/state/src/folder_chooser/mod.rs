@@ -10,7 +10,7 @@ pub use paths::*;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use vibest_api::types::{EnvironmentInfoKind, EnvironmentInfoStatus};
-use vibest_api::{DirectoryEntry, DirectoryPage};
+use vibest_api::{DirectoryEntry, DirectoryPage, Older};
 
 use crate::model::{HERE, HERE_WITHIN, Watched, environment_place, is_connected};
 
@@ -182,11 +182,20 @@ impl ActionVerb {
     }
 }
 
+/// Destination for submitting the chooser action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ActionTarget {
+    /// A specific folder path on the chosen computer.
+    Dir(String),
+    /// Server default clone destination (`directory: None` in `project.clone`).
+    DefaultClone,
+}
+
 /// What the status line and primary button show for the currently marked row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Action {
     pub path: String,
-    pub target_dir: Option<String>,
+    pub target: Option<ActionTarget>,
     pub verb: ActionVerb,
     pub name: String,
     pub primary: bool,
@@ -222,6 +231,8 @@ pub struct HostCache {
     pub open: BTreeSet<String>,
     pub dots: HashSet<String>,
     pub suggestions: SuggestionsState,
+    /// The Vibest that does not know `fs.directory.list` yet.
+    pub too_old: Option<Older>,
     pub initialized: bool,
 }
 
@@ -269,6 +280,118 @@ impl ChooserState {
         self.is_local && cfg!(target_os = "macos")
     }
 
+    /// Which Vibest does not know `fs.directory.list` for the chosen computer, if any.
+    pub fn browse_unsupported(&self) -> Option<Older> {
+        self.cache()?.too_old
+    }
+
+    /// Quiet line shown in place of the tree when Vibest on this or the chosen computer cannot list folders yet.
+    pub fn browse_unsupported_note(&self) -> Option<String> {
+        let too_old = self.browse_unsupported()?;
+        let machine = match too_old {
+            Older::Here => HERE_WITHIN,
+            Older::There => self.there(),
+        };
+        Some(format!("Update Vibest on {machine} to browse its folders."))
+    }
+
+    /// Records that `host_id` cannot list folders because `older` Vibest does not know `fs.directory.list`.
+    pub fn on_browse_unsupported(&mut self, host_id: &str, older: Older, local_home: Option<&str>) {
+        let entry = self.caches.entry(host_id.into()).or_default();
+        entry.too_old = Some(older);
+        entry.suggestions = SuggestionsState::Unsupported;
+        entry.initialized = true;
+        if entry.user_home.is_none()
+            && let Some(home) = local_home.filter(|h| !h.is_empty())
+        {
+            entry.user_home = Some(normalize_path(home));
+        }
+    }
+
+    /// Fallback action for a typed path or Git URL when folder browsing is unavailable.
+    fn direct_action(&self, text: &str, kind: InputKind, projects: &HashSet<String>) -> Option<Action> {
+        let trimmed = text.trim();
+        match kind {
+            InputKind::Url => {
+                let name = repo_name_from_url(trimmed)?;
+                Some(Action {
+                    path: String::new(),
+                    target: Some(ActionTarget::DefaultClone),
+                    verb: ActionVerb::Clone,
+                    name,
+                    primary: true,
+                    enter_acts: true,
+                    note: None,
+                    refused: false,
+                })
+            }
+            InputKind::Dir => {
+                let home = self.home();
+                let resolved = if trimmed == "~" {
+                    home.map(normalize_path)
+                } else if let Some(rest) = trimmed.strip_prefix("~/") {
+                    home.map(|h| {
+                        if rest.is_empty() {
+                            normalize_path(h)
+                        } else {
+                            normalize_path(&join_path(h, rest))
+                        }
+                    })
+                } else {
+                    Some(normalize_path(trimmed))
+                };
+                let Some(path) = resolved else {
+                    return Some(Action {
+                        path: trimmed.into(),
+                        target: None,
+                        verb: ActionVerb::Add,
+                        name: base_name(trimmed).into(),
+                        primary: true,
+                        enter_acts: false,
+                        note: Some(format!("Enter the full path on {}, starting with /.", self.there())),
+                        refused: true,
+                    });
+                };
+                let name = base_name(&path).to_owned();
+                if is_forbidden_root(&path, home) {
+                    return Some(Action {
+                        path,
+                        target: None,
+                        verb: ActionVerb::Add,
+                        name,
+                        primary: true,
+                        enter_acts: false,
+                        note: Some("It cannot be a project: it holds all your other folders.".into()),
+                        refused: true,
+                    });
+                }
+                if projects.contains(&path) {
+                    return Some(Action {
+                        path: path.clone(),
+                        target: Some(ActionTarget::Dir(path)),
+                        verb: ActionVerb::Open,
+                        name,
+                        primary: true,
+                        enter_acts: true,
+                        note: Some("Already a project.".into()),
+                        refused: false,
+                    });
+                }
+                Some(Action {
+                    path: path.clone(),
+                    target: Some(ActionTarget::Dir(path)),
+                    verb: ActionVerb::Add,
+                    name,
+                    primary: true,
+                    enter_acts: true,
+                    note: None,
+                    refused: false,
+                })
+            }
+            InputKind::Pick | InputKind::Find => None,
+        }
+    }
+
     /// Switches to `host`, initializing its cache and returning what needs to be fetched.
     pub fn begin_host(&mut self, host: &HostOption, last_project_dir: Option<&str>, text: &str) -> FetchPlan {
         self.host_id = host.environment_id.clone();
@@ -280,6 +403,9 @@ impl ChooserState {
 
         let mut plan = FetchPlan::default();
         let entry = self.caches.entry(host.environment_id.clone()).or_default();
+        if entry.too_old.is_some() {
+            return plan;
+        }
         if matches!(entry.suggestions, SuggestionsState::Loading) && !entry.initialized {
             plan.suggestions = true;
         }
@@ -312,6 +438,7 @@ impl ChooserState {
         let home_norm = normalize_path(&page.user_home);
         let dir_norm = normalize_path(&page.directory);
         let entry = self.caches.entry(host_id.into()).or_default();
+        entry.too_old = None;
         entry.user_home = Some(home_norm.clone());
         entry.dirs.insert(dir_norm, DirState::Loaded(page.data));
 
