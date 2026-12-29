@@ -159,13 +159,16 @@ it("every desktop theme file uses valid keys and hex colours", () => {
   const canonical = JSON.parse(read(`${THEMES_DIR}/vibest-light.json`)) as ThemeFile
   const allowedTop = new Set(Object.keys(canonical))
   const allowedColors = new Set(Object.keys(canonical.colors ?? {}))
+  const themeSource = read("packages/desktop/crates/ui/src/theme.rs")
 
-  const files = fs
-    .readdirSync(path.join(ROOT, THEMES_DIR))
-    .filter((file) => file.endsWith(".json"))
-    .toSorted()
+  const included = [...themeSource.matchAll(/include_str!\("\.\.\/assets\/themes\/([^"]+\.json)"\)/g)].map(
+    ([, file]) => file ?? "",
+  )
 
-  expect(files.length).toBeGreaterThan(0)
+  const onDisk = fs.readdirSync(path.join(ROOT, THEMES_DIR)).filter((file) => file.endsWith(".json"))
+  const files = [...new Set([...included, ...onDisk])].toSorted()
+
+  expect(included.length).toBeGreaterThan(0)
 
   for (const file of files) {
     const parsed = JSON.parse(read(`${THEMES_DIR}/${file}`)) as ThemeFile
