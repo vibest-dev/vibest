@@ -259,13 +259,13 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
     let turn = |app: &mut App| app[&SHOWN].on ^= true;
     let switch = |on: bool, label: &str| Switch::new(on).label(label).on_toggle(turn).build(&k);
     let checkbox = |on: bool, label: &str| Checkbox::new(on).label(label).on_toggle(turn).build(&k);
-    let select = Select::new("font", &["Geist Mono", "Menlo", "Monaco"])
+    let select = Select::new("font", &["JetBrains Mono", "Menlo", "Monaco"])
         .label("Font")
         .appearance(SelectAppearance::Field)
         .control_size(ControlSize::ExtraLarge)
         .width(200.0)
         .match_trigger_width()
-        .current(Some("Geist Mono"))
+        .current(Some("JetBrains Mono"))
         .open(on)
         .on_toggle(turn)
         .on_close(turn);

@@ -225,16 +225,16 @@ mod tests {
 
     #[test]
     fn a_cell_is_as_the_font_says() {
-        let file = include_bytes!("../../../apps/desktop/assets/fonts/GeistMono-Regular.ttf");
+        let file = include_bytes!("../../../apps/desktop/assets/fonts/JetBrainsMono-Variable.ttf");
         let face = Face::parse(file, 0).unwrap();
         let cell = Cell::measured(&face, 28.0, 1.0, 1.0);
         let usual = Cell {
             width: 17.0,
-            height: 36.0,
-            baseline: 28.0,
-            underline: 31.0,
+            height: 37.0,
+            baseline: 29.0,
+            underline: 33.0,
             thick: 2.0,
-            strike: 19.0,
+            strike: 20.0,
             strike_thick: 2.0,
         };
         assert_eq!(cell, usual);
@@ -243,10 +243,10 @@ mod tests {
             larger,
             Cell {
                 width: 18.0,
-                height: 43.0,
-                baseline: 31.0,
-                underline: 34.0,
-                strike: 22.0,
+                height: 44.0,
+                baseline: 32.0,
+                underline: 36.0,
+                strike: 23.0,
                 ..usual
             }
         );
