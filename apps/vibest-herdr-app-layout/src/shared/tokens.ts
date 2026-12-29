@@ -42,7 +42,7 @@ export const PANE_SPLIT = {
 export const panelDivider = (t: Theme, el: Box, edge: "bottom" | "left" = "bottom"): Box =>
   (edge === "left" ? el.border_l(1) : el.border_b(1)).border_color(t.border)
 
-export const hoverFill = (t: Theme): Color => `${t.border}80`
+export const hoverFill = (t: Theme): Color => (t.border.length === 7 ? `${t.border}80` : t.border)
 
 export const raisedSurface = (t: Theme, el: Box): Box =>
   el.rounded(RADIUS).border(1).border_color(t.border).bg(t.selected)

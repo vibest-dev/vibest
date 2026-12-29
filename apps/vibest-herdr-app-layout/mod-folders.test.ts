@@ -63,6 +63,19 @@ it("keeps a copy of each mod with shortcuts shown whatever view or panel is hidd
   ])
 })
 
+it("gives the light theme the darker sidebar chrome and 4.5:1 status tones from #1975", () => {
+  const themes = import.meta.glob(["./src/themes/vibest-light.json"], { query: "?raw", import: "default", eager: true })
+  const light = JSON.parse(themes["./src/themes/vibest-light.json"]!)
+
+  expect(light.colors).toMatchObject({
+    canvas: "#fafafa",
+    chrome: "#e8e8e8",
+    border: "#00000014",
+    blocked: "#ba3e0c",
+    done: "#007650",
+  })
+})
+
 describe("mod folders", () => {
   it("gives every mod folder an index.ts entry and a mod.json", () => {
     const withEntry = files.filter((file) => file.endsWith("/index.ts")).map(folderOf)

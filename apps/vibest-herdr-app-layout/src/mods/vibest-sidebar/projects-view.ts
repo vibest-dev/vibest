@@ -34,10 +34,12 @@ import {
   SIDEBAR_PAD,
   SIDEBAR_RADIUS,
   SIDEBAR_ROW,
+  sidebarHover,
   sidebarRow,
+  sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
-import { hoverOnGround, rowText, type Theme } from "../../shared/theme-colors.ts"
+import { hoverOnGround, isLight, rowText, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 
@@ -90,7 +92,7 @@ export class ProjectsView {
     readonly ui: ProjectsUi,
   ) {}
 
-  button(id: string, name: string, on: boolean, onClick: (cx: Context) => void, hover = this.t.hover): Element {
+  button(id: string, name: string, on: boolean, onClick: (cx: Context) => void, hover = sidebarHover(this.t)): Element {
     return button(id, name)
       .h(SIDEBAR_ROW)
       .px(SIDEBAR_PAD)
@@ -109,14 +111,10 @@ export class ProjectsView {
     return this.button(id, name, on, onClick, hover).mx(SIDEBAR_INSET).on_hover(this.ui.hover(id))
   }
 
-  title(text: string, strong: boolean): Element {
-    return div()
-      .flex_1()
-      .min_w(0)
-      .truncate()
-      .text_size(BODY)
-      .text_color(strong ? this.t.foreground : rowText(this.t))
-      .child(text)
+  title(text: string, on: boolean, strong = on): Element {
+    const ink = on ? sidebarSelectedInk(this.t) : strong || isLight(this.t) ? this.t.foreground : rowText(this.t)
+
+    return div().flex_1().min_w(0).truncate().text_size(BODY).text_color(ink).child(text)
   }
 
   mark(g: ProjectGroup, badge: Color | null, ring: Color, status?: string): Element {
@@ -188,7 +186,15 @@ export class ProjectsView {
       .child(this.tile(row))
       .child(this.title(row.title, row.active))
       .when(place !== null, (line) =>
-        line.child(div().flex_none().max_w(PLACE_MAX).truncate().text_size(META).text_color(this.t.dim).child(place!)),
+        line.child(
+          div()
+            .flex_none()
+            .max_w(PLACE_MAX)
+            .truncate()
+            .text_size(META)
+            .text_color(isLight(this.t) ? this.t.muted : this.t.dim)
+            .child(place!),
+        ),
       )
       .when(label !== null, (line) => line.child(label!))
       .when(row.down !== null, (line) => line.opacity(0.6))
@@ -218,7 +224,13 @@ export class ProjectsView {
           .children(
             withControlNames(rows, rowName).map((row) =>
               this.filled(
-                this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
+                this.button(
+                  `folded-${row.key}`,
+                  row.controlName,
+                  row.active,
+                  (cx) => this.ui.openRow(row, cx),
+                  t.hover,
+                ),
                 row,
                 otherComputer(row),
               ),
@@ -226,7 +238,13 @@ export class ProjectsView {
           ),
       )
       .child(
-        this.button(`folded-new-${g.key}`, controlName("New session for", projectName(g)), false, this.newMenu(g))
+        this.button(
+          `folded-new-${g.key}`,
+          controlName("New session for", projectName(g)),
+          false,
+          this.newMenu(g),
+          t.hover,
+        )
           .child(svg(icon("plus")).size(HARNESS_TILE).flex_none().text_color(t.muted))
           .child(div().flex_1().min_w(0).truncate().text_size(BODY).text_color(t.muted).child("New session")),
       )
@@ -311,7 +329,7 @@ export class ProjectsView {
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
-      .bg(t.hover)
+      .when(!isLight(t), (el) => el.bg(t.hover))
       .child(row)
   }
 
@@ -322,7 +340,7 @@ export class ProjectsView {
     const id = `group-${g.key}`
     const hovered = ui.hovered === id
     const label = statusText(t, line.status)
-    const title = this.title(fullName(g), true)
+    const title = this.title(fullName(g), on, true)
     const empty = fold === null && line.loneAgent === null
     const down = line.loneAgent?.down ?? null
 
@@ -332,7 +350,7 @@ export class ProjectsView {
       else openProject(g, cx)
     }
 
-    const row = this.row(id, line.controlName, on, open, framed ? hoverOnGround(t) : t.hover)
+    const row = this.row(id, line.controlName, on, open, !isLight(t) && framed ? hoverOnGround(t) : sidebarHover(t))
       .when(down !== null, (el) => el.opacity(0.6))
       .when(framed, (el) => el.mx(-FRAME_BORDER).mt(-FRAME_BORDER))
       .on_mouse_down("right", (_e, cx) => {
@@ -388,7 +406,7 @@ export class ProjectsView {
   line(row: Named<MemberRow>, pinnedFrom: ProjectGroup | null): Element {
     const id = `row-${row.key}`
     const framed = pinnedFrom === null
-    const hover = framed ? hoverOnGround(this.t) : this.t.hover
+    const hover = !isLight(this.t) && framed ? hoverOnGround(this.t) : sidebarHover(this.t)
     const line = this.row(id, row.controlName, row.active, (cx) => this.ui.openRow(row, cx), hover)
 
     return this.withCard(
@@ -414,7 +432,7 @@ export class ProjectsView {
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
-      .bg(t.hover)
+      .when(!isLight(t), (el) => el.bg(t.hover))
       .when(last, (el) =>
         el
           .pb(FRAME_END - FRAME_BORDER)
@@ -434,10 +452,10 @@ export class ProjectsView {
           svg(icon(page))
             .size(CHROME_ICON)
             .flex_none()
-            .text_color(on ? t.foreground : t.muted),
+            .text_color(on ? sidebarSelectedInk(t) : t.muted),
         ),
       )
-      .child(this.title(label, true))
+      .child(this.title(label, on, true))
       .when(count > 0, (el) =>
         el.child(
           div()
@@ -473,7 +491,12 @@ export class ProjectsView {
           .flex_1()
           .min_w(0)
           .child(div().truncate().text_color(t.muted).child(row.name))
-          .child(div().truncate().text_color(t.dim).child(row.note)),
+          .child(
+            div()
+              .truncate()
+              .text_color(isLight(t) ? t.muted : t.dim)
+              .child(row.note),
+          ),
       )
       .when(row.login !== null, (el) =>
         el.child(

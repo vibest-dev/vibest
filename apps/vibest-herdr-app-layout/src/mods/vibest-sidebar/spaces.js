@@ -44,9 +44,13 @@ import {
   SIDEBAR_PAD,
   SIDEBAR_RADIUS,
   SIDEBAR_ROW,
+  sidebarHover,
   sidebarRow,
+  sidebarSelectedFill,
+  sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { isLight } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
@@ -815,7 +819,15 @@ export default class Spaces {
           .when(!tree, (el) =>
             el.child(spaceTile(fill, HAS_LETTER.test(w.name) ? projectMark(w.name).text : chosenText(w.name))),
           )
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_size(BODY).text_color(t.foreground).child(w.name))
+          .child(
+            div()
+              .flex_initial()
+              .min_w(SIDE_MIN)
+              .truncate()
+              .text_size(BODY)
+              .text_color(on ? sidebarSelectedInk(t) : t.foreground)
+              .child(w.name),
+          )
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
       .map((row) =>
@@ -845,13 +857,13 @@ export default class Spaces {
         .items_center()
         .border(1)
         .border_color(w.active && inSpaces() ? t.border : CLEAR)
-        .when(w.active && inSpaces(), (el) => el.bg(t.selected).shadow_xs())
-        .when(!w.active || !inSpaces(), (el) => el.hover((s) => s.bg(t.hover)))
+        .when(w.active && inSpaces(), (el) => el.bg(sidebarSelectedFill(t)).when(isLight(t), (lit) => lit.shadow_sm()))
+        .when(!w.active || !inSpaces(), (el) => el.hover((s) => s.bg(sidebarHover(t))))
         .cursor_pointer()
         .on_click(() => selectSpace(w.id))
         .child(
           div()
-            .text_color(w.active && inSpaces() ? t.foreground : t.muted)
+            .text_color(w.active && inSpaces() ? sidebarSelectedInk(t) : t.muted)
             .child(String(i + 1)),
         )
         .child(div().absolute().right(4).text_color(tone(t, w.status)).child(glyph(w.status))),
