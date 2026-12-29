@@ -38,13 +38,11 @@ press 100 227; picture desktop-terminal
 press 728 26; sleep 2; picture desktop-folded
 # The steps of the first answer: the six agents it started. Then the question of Delivery day, in Overview.
 press 367 146; picture desktop-asks
-press 900 290; sleep 1; picture desktop-light
-look dark; picture desktop-dark
-# ponytail: a trial without the waiting message and in a higher window; one of the three stays.
+press 900 290
+# Vibest's own notice about that question waits for the conversation. Taken out, as a person can do, all fits without a scrollbar.
 lead=$(jq -r .sessionId "$OUT/lead.json")
 for i in $(vibest api experimental.session.inbox.list --session-id "$lead" | jq -r '.data[].id'); do vibest api experimental.session.inbox.cancel --session-id "$lead" --inbox-id "$i" > /dev/null; done
-picture desktop-quiet-dark; look light; picture desktop-quiet-light
-low=$H H=860; place; picture desktop-tall-light; look dark; picture desktop-tall-dark; H=$low
+picture desktop-light; look dark; picture desktop-dark
 cp ~/.vibest/desktop/state.json "$OUT/desktop-state.json"
 osascript -e 'tell application "Vibest" to quit' || kill "$pid"
 sleep 2
@@ -61,11 +59,9 @@ look light
 open -n --env HERDR_RELEASES_URL=http://127.0.0.1:9 "$HOME/Applications/Herdr.app"; sleep 10; place
 herdr-app do layout.switch --name vibest > /dev/null; sleep 4
 herdr-app do layout.resize --id right-panel --px 440 > /dev/null
-# "Updated to ..." and its x; then api and shop open, the conversation, and the tab Agents.
+# "Updated to ..." and its x; then the conversation and the tab Agents. The projects are open by themselves.
 press 1204 $((H - 33)); picture layout-0
-press 50 219; picture layout-1
-press 50 178; picture layout-2
-press 100 218; picture layout-3
+press 100 225; picture layout-1
 press 870 26; picture layout-light
 look dark; picture layout-dark
 herdr-app ls > "$OUT/layout-ls.txt"
