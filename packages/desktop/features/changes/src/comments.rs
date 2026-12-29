@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use rune::{Cx, El, TextStyle, Tx};
+use rune_kit::Kit;
 use rune_kit::diff::{Annotation, DiffView, LineRange, LineRef};
-use rune_kit::{Kit, MenuState};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::live::now;
 use vibest_client::settings::files::FILES;
@@ -14,8 +14,8 @@ use vibest_state::comments::{Comment, Lines};
 use vibest_state::model::Session;
 use vibest_ui::changed::code_font;
 use vibest_ui::comments::{
-    self, CommentActions, CommentBar, EDITOR, WORDS, agent_name, agent_options, agents_menu, diff_annotation,
-    diff_annotations, is_line_in_sight, line_of, line_ref,
+    self, CommentActions, CommentBar, CommentHooks, EDITOR, WORDS, agents_overlay, diff_annotation, diff_annotations,
+    is_line_in_sight, line_of, line_ref,
 };
 use vibest_ui::theme::Palette;
 
@@ -25,23 +25,20 @@ use crate::{CHANGES, with_page};
 const AGENTS: &str = "comments-agents";
 
 fn actions() -> CommentActions {
-    CommentActions {
-        edit_words: Rc::new(|app: &mut App| &mut app[&CHANGES].comments.words),
-        keep: Rc::new(|app: &mut App| with_page(app, |page, store| page.keep_writing(store))),
-        cancel: Rc::new(|app: &mut App| with_page(app, |page, store| page.stop_writing(store))),
+    let mut actions = CommentHooks {
+        store: &STORE,
+        box_mut: Rc::new(|app: &mut App| &mut app[&CHANGES].comments),
+        key: Rc::new(|app: &App| Some(app[&CHANGES].page.review_key().to_string())),
         edit: Rc::new(edit),
-        remove: Rc::new(|app: &mut App, number| with_page(app, |page, store| page.remove_comment(store, number))),
         open: Rc::new(open),
-        toggle_list: Rc::new(|app: &mut App| {
-            let comments = &mut app[&CHANGES].comments;
-            comments.unfolded = !comments.unfolded;
-        }),
-        toggle_agents: Rc::new(|app: &mut App| {
-            let agents = &mut app[&CHANGES].comments.agents;
-            *agents = MenuState::with_open(!agents.is_open());
-        }),
         send: Rc::new(|app: &mut App| with_page(app, |page, store| page.send_comments(store))),
+        after_change: Rc::new(|app: &mut App| with_page(app, |_, _| {})),
+        cancel_escape: None,
     }
+    .actions();
+    // Changes keeps its own `places` map in `ChangesPage`, so `keep` routes through `ChangesPage::keep_writing`.
+    actions.keep = Rc::new(|app: &mut App| with_page(app, |page, store| page.keep_writing(store)));
+    actions
 }
 
 fn font(app: &App) -> TextStyle {
@@ -69,14 +66,14 @@ fn write_on(app: &mut App, range: LineRange, tx: &mut Tx) {
 
 fn edit(app: &mut App, number: u64, tx: &mut Tx) {
     with_page(app, |page, store| page.edit_comment(store, number));
-    app[&CHANGES].reveal = Some(number);
+    app[&CHANGES].comments.reveal = Some(number);
     reveal(app, tx);
     tx.focus_when_shown(WORDS, false);
 }
 
 fn open(app: &mut App, number: u64, tx: &mut Tx) {
     with_page(app, |page, store| page.show_comment(store, number));
-    app[&CHANGES].reveal = Some(number);
+    app[&CHANGES].comments.reveal = Some(number);
     reveal(app, tx);
 }
 
@@ -84,6 +81,7 @@ fn open(app: &mut App, number: u64, tx: &mut Tx) {
 pub fn reveal(app: &mut App, tx: &mut Tx) -> bool {
     let (changes, store) = (&app[&CHANGES], &app[&STORE]);
     let comment = changes
+        .comments
         .reveal
         .and_then(|number| changes.page.review(store)?.get(number));
     let Some((_, at)) = comment.and_then(|comment| position(&changes.page, &changes.diff, comment)) else {
@@ -93,7 +91,7 @@ pub fn reveal(app: &mut App, tx: &mut Tx) -> bool {
         tx.focus_when_shown(WORDS, false);
     }
     let changes = &mut app[&CHANGES];
-    changes.reveal = None;
+    changes.comments.reveal = None;
     changes.diff.diff.scroll_to_line(0, at, tx);
     true
 }
@@ -134,22 +132,19 @@ pub fn on_lines(diff: DiffView<App>, shown: &Shown, k: &Rc<Kit>) -> DiffView<App
 pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
     let (changes, store) = (&app[&CHANGES], &app[&STORE]);
     let page = &changes.page;
-    let review = page.review(store);
-    let away_writing = page
-        .writing(store)
+    let review = page.review(store)?;
+    let away_writing = review
+        .writing
+        .as_ref()
         .is_some_and(|comment| position(page, &changes.diff, comment).is_none());
-    let sessions = store.group().map_or(&[][..], |group| group.sessions.as_slice());
-    let agent = page
-        .agent(store)
-        .map(|session| agent_name(sessions, &store.snapshot().state, session));
     let actions = actions();
     comments::bar(
         &CommentBar {
-            review,
+            review: Some(review),
             places: page.places(),
             state: &changes.comments,
             code_font: font(app),
-            agent,
+            agent: changes.comments.bar_agent(),
             is_sending: page.is_sending(store),
             menu_key: AGENTS,
             away_writing,
@@ -162,24 +157,20 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
 
 pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let (changes, store) = (&app[&CHANGES], &app[&STORE]);
-    let (true, Some(group)) = (changes.comments.agents.is_open(), store.group()) else {
+    if !changes.comments.agents.is_open() {
         return;
-    };
+    }
     let chosen = changes.page.agent(store).map(Session::key);
-    let open = store.session().map(Session::key);
-    let options = agent_options(
-        &group.sessions,
-        &store.snapshot().state,
-        chosen.as_ref(),
-        open.as_ref(),
-        now(),
-    );
-    agents_menu(
+    agents_overlay(
+        app,
+        &STORE,
         AGENTS,
         &changes.comments.agents,
+        chosen,
+        now(),
         |app: &mut App| &mut app[&CHANGES].comments.agents,
-        options,
-        |app: &mut App, key| with_page(app, |page, store| page.choose_agent(store, key)),
+        |app: &App| Some(app[&CHANGES].page.review_key().to_string()),
+        |app: &mut App| with_page(app, |_, _| {}),
         cx,
         over,
     );

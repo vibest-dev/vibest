@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Cx, El, TextStyle, Tx};
+use rune_kit::Kit;
 use rune_kit::diff::{Annotation, DiffView, LineRange, LineRef};
-use rune_kit::{Kit, MenuState};
 use vibest_client::live::now;
 use vibest_client::panel_pages::PageId;
 use vibest_client::pulls_page::{PullsPage, Section};
@@ -16,7 +16,7 @@ use vibest_state::comments::{Comment, Lines};
 use vibest_state::model::Session;
 use vibest_ui::changed::code_font;
 use vibest_ui::comments::{
-    self, CommentActions, CommentBar, EDITOR, WORDS, agent_name, agent_options, agents_menu, diff_annotation,
+    self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay, diff_annotation,
     diff_annotations, is_line_in_sight, line_of, line_ref,
 };
 use vibest_ui::theme::Palette;
@@ -30,68 +30,28 @@ fn font(app: &App) -> TextStyle {
     code_font(&settings.terminal_font, settings.terminal_font_size as f32)
 }
 
-fn keep_words(app: &mut App, id: PageId) {
-    let Some(key) = app[&PULLS][id].page.review_key() else {
-        return;
-    };
-    let words = app[&PULLS][id].comments.words().to_string();
-    app[&STORE].keep_comment_words(&key, &words);
-}
-
 fn actions(id: PageId) -> CommentActions {
-    CommentActions {
-        edit_words: Rc::new(move |app: &mut App| &mut app[&PULLS][id].comments.words),
-        keep: Rc::new(move |app: &mut App| {
-            keep_words(app, id);
-            if let Some(key) = app[&PULLS][id].page.review_key() {
-                app[&STORE].keep_writing_comment(&key);
-            }
-            sync(app, id);
-        }),
-        cancel: Rc::new(move |app: &mut App| {
-            if let Some(key) = app[&PULLS][id].page.review_key() {
-                app[&STORE].stop_writing_comment(&key);
-            }
-            sync(app, id);
-        }),
+    CommentHooks {
+        store: &STORE,
+        box_mut: Rc::new(move |app: &mut App| &mut app[&PULLS][id].comments),
+        key: Rc::new(move |app: &App| app[&PULLS][id].page.review_key()),
         edit: Rc::new(move |app: &mut App, number, tx| edit(app, id, number, tx)),
-        remove: Rc::new(move |app: &mut App, number| {
-            if let Some(key) = app[&PULLS][id].page.review_key() {
-                app[&STORE].remove_comment(&key, number);
-            }
-            sync(app, id);
-        }),
         open: Rc::new(move |app: &mut App, number, tx| open(app, id, number, tx)),
-        toggle_list: Rc::new(move |app: &mut App| {
-            let comments = &mut app[&PULLS][id].comments;
-            comments.unfolded = !comments.unfolded;
-        }),
-        toggle_agents: Rc::new(move |app: &mut App| {
-            let agents = &mut app[&PULLS][id].comments.agents;
-            *agents = MenuState::with_open(!agents.is_open());
-        }),
         send: Rc::new(move |app: &mut App| {
-            keep_words(app, id);
             let page = std::mem::take(&mut app[&PULLS][id].page);
             page.send_comments(&mut app[&STORE]);
             app[&PULLS][id].page = page;
             sync(app, id);
         }),
+        after_change: Rc::new(move |app: &mut App| sync(app, id)),
+        cancel_escape: None,
     }
+    .actions()
 }
 
-/// Syncs placed comment positions, diff annotations, and editor text with the store.
-pub fn sync(app: &mut App, id: PageId) {
+fn sync_places(app: &mut App, id: PageId) {
     let key = app[&PULLS][id].page.review_key().unwrap_or_default();
-    let (turn, sent_turn, sending, review) = {
-        let store = &app[&STORE];
-        (
-            store.review_turn(),
-            store.review_sent_turn(),
-            store.is_sending_comments(&key),
-            store.review(&key).cloned(),
-        )
-    };
+    let review = app[&STORE].review(&key).cloned();
     let pulls = &mut app[&PULLS][id];
     let mut places = HashMap::new();
     if let Some(review) = &review {
@@ -108,45 +68,43 @@ pub fn sync(app: &mut App, id: PageId) {
     if annotations != pulls.diff.annotations() {
         pulls.diff.set_annotations(annotations);
     }
-    pulls.review_turn = turn;
-    pulls.sent_turn = sent_turn;
-    if pulls.comments.sync(
-        &key,
-        turn,
-        sent_turn,
-        sending,
-        review.as_ref().and_then(|review| review.writing.as_ref()),
-    ) {
-        pulls.reveal = None;
-    }
 }
 
-/// Syncs in-progress editor text to the store during poll when the user has typed.
+fn sync_agent(app: &mut App, id: PageId) {
+    let key = app[&PULLS][id].page.review_key().unwrap_or_default();
+    let data_version = app[&PULLS][id].data_version;
+    CommentBox::sync_agent_in(
+        app,
+        &STORE,
+        &key,
+        data_version,
+        move |app| &app[&PULLS][id].comments,
+        move |app| &mut app[&PULLS][id].comments,
+        move |app| app[&PULLS][id].page.agent(&app[&STORE]),
+    );
+}
+
+/// Flushes outgoing field owner if switching, loads the current PR review, and rebuilds diff annotations.
+pub fn sync(app: &mut App, id: PageId) {
+    let key = app[&PULLS][id].page.review_key().unwrap_or_default();
+    CommentBox::poll_in(app, &STORE, &key, move |app| &mut app[&PULLS][id].comments);
+    sync_places(app, id);
+    sync_agent(app, id);
+}
+
+/// Polls shared field ownership and syncs diff places only on structure changes (never on every typed letter).
 pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     let key = app[&PULLS][id].page.review_key().unwrap_or_default();
-    let (writes, changed) = {
-        let (pulls, store) = (&app[&PULLS][id], &app[&STORE]);
-        let writes = store
-            .review(&key)
-            .and_then(|review| review.writing.as_ref())
-            .is_some_and(|comment| comment.text != pulls.comments.words());
-        let changed = pulls.review_turn != store.review_turn()
-            || pulls.sent_turn != store.review_sent_turn()
-            || pulls.comments_key != key;
-        (writes, changed)
-    };
-    if writes {
-        keep_words(app, id);
+    let outcome = CommentBox::poll_in(app, &STORE, &key, move |app| &mut app[&PULLS][id].comments);
+    if outcome.structure_changed {
+        sync_places(app, id);
     }
-    if writes || changed {
-        app[&PULLS][id].comments_key = key;
-        sync(app, id);
-    }
-    reveal(app, id, tx) || writes || changed
+    sync_agent(app, id);
+    reveal(app, id, tx) || outcome.any()
 }
 
 fn write_on(app: &mut App, id: PageId, range: LineRange, tx: &mut Tx) {
-    keep_words(app, id);
+    CommentBox::flush_in(app, &STORE, move |app| &app[&PULLS][id].comments);
     let Some(key) = app[&PULLS][id].page.review_key() else {
         return;
     };
@@ -187,20 +145,20 @@ fn ensure_changes(app: &mut App, id: PageId) {
 }
 
 fn edit(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
-    keep_words(app, id);
+    CommentBox::flush_in(app, &STORE, move |app| &app[&PULLS][id].comments);
     ensure_changes(app, id);
     if let Some(key) = app[&PULLS][id].page.review_key() {
         app[&STORE].edit_comment(&key, number);
     }
     sync(app, id);
-    app[&PULLS][id].reveal = Some(number);
+    app[&PULLS][id].comments.reveal = Some(number);
     reveal(app, id, tx);
     tx.focus_when_shown(WORDS, false);
 }
 
 fn open(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
     ensure_changes(app, id);
-    app[&PULLS][id].reveal = Some(number);
+    app[&PULLS][id].comments.reveal = Some(number);
     reveal(app, id, tx);
 }
 
@@ -220,7 +178,7 @@ pub fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
         let Some(review) = store.review(&key) else {
             return false;
         };
-        let Some(comment) = pulls.reveal.and_then(|number| review.get(number)) else {
+        let Some(comment) = pulls.comments.reveal.and_then(|number| review.get(number)) else {
             return false;
         };
         let Some((file, at)) = position(pulls, comment) else {
@@ -236,7 +194,7 @@ pub fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     if focus_editor {
         tx.focus_when_shown(WORDS, false);
     }
-    pulls.reveal = None;
+    pulls.comments.reveal = None;
     pulls.diff.scroll_to_line(file, at, tx);
     true
 }
@@ -274,28 +232,24 @@ pub fn on_lines(diff: DiffView<App>, id: PageId, pulls: &Pulls, k: &Rc<Kit>) -> 
 pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
     let (pulls, store) = (&app[&PULLS][id], &app[&STORE]);
     let key = pulls.page.review_key()?;
-    let review = store.review(&key);
+    let review = store.review(&key)?;
     let in_changes = pulls
         .page
         .page()
         .is_some_and(|page| page.section == Section::Changes && !pulls.diff.files().is_empty());
     let away_writing = review
-        .and_then(|review| review.writing.as_ref())
+        .writing
+        .as_ref()
         .is_some_and(|comment| !in_changes || position(pulls, comment).is_none());
-    let sessions = store.group().map_or(&[][..], |group| group.sessions.as_slice());
-    let agent = pulls
-        .page
-        .agent(store)
-        .map(|session| agent_name(sessions, &store.snapshot().state, session));
     let menu_key = id.key(AGENTS);
     let actions = actions(id);
     comments::bar(
         &CommentBar {
-            review,
+            review: Some(review),
             places: &pulls.places,
             state: &pulls.comments,
             code_font: font(app),
-            agent,
+            agent: pulls.comments.bar_agent(),
             is_sending: store.is_sending_comments(&key),
             menu_key: &menu_key,
             away_writing,
@@ -307,33 +261,23 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
 }
 
 pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let store = &app[&STORE];
-    let Some(group) = store.group() else { return };
     for id in app[&PULLS].visible() {
         let pulls = &app[&PULLS][id];
         if !pulls.comments.agents.is_open() {
             continue;
         }
-        let chosen = pulls.page.agent(store).map(Session::key);
-        let open = store.session().map(Session::key);
-        let options = agent_options(
-            &group.sessions,
-            &store.snapshot().state,
-            chosen.as_ref(),
-            open.as_ref(),
-            now(),
-        );
+        let chosen = pulls.page.agent(&app[&STORE]).map(Session::key);
         let menu_key = id.key(AGENTS);
-        agents_menu(
+        agents_overlay(
+            app,
+            &STORE,
             &menu_key,
             &pulls.comments.agents,
+            chosen,
+            now(),
             move |app: &mut App| &mut app[&PULLS][id].comments.agents,
-            options,
-            move |app: &mut App, key| {
-                if let Some(review_key) = app[&PULLS][id].page.review_key() {
-                    app[&STORE].choose_comment_agent(&review_key, key);
-                }
-            },
+            move |app: &App| app[&PULLS][id].page.review_key(),
+            move |app: &mut App| sync_agent(app, id),
             cx,
             over,
         );

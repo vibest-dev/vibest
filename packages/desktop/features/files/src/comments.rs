@@ -1,10 +1,11 @@
 //! Markdown-document-specific wiring onto the shared comments UI in `vibest_ui::comments`.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use rune::{Cx, El, SelectionChange, TextStyle, Tx};
-use rune_kit::{Kit, MenuState};
+use rune_kit::Kit;
 use vibest_client::live::now;
 use vibest_client::panel_pages::PageId;
 use vibest_client::preview::Content;
@@ -16,80 +17,84 @@ use vibest_state::model::Session;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::code_font;
 use vibest_ui::comments::markdown::{NoteAnchor, doc_notes, note_anchor, scroll_key, selected_passage};
-use vibest_ui::comments::{self, CommentActions, CommentBar, EDITOR, WORDS, agent_name, agent_options, agents_menu};
+use vibest_ui::comments::{self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, preview};
 
 const AGENTS: &str = "doc-comments-agents";
 
+/// The document text selection that opened the current new inline comment box, kept so Cmd+C copies it while the
+/// field is empty and Escape closes the box while leaving the words marked.
+#[derive(Clone, Debug)]
+pub(crate) struct SavedSelection {
+    pub key: String,
+    pub copy_text: String,
+    pub single_piece: Option<(String, Range<usize>)>,
+}
+
 fn font(app: &App) -> TextStyle {
     let settings = app[&FILES].settings();
     code_font(&settings.terminal_font, settings.terminal_font_size as f32)
 }
 
-fn keep_words(app: &mut App, id: PageId) {
-    let Some(key) = app[&PAGE][id].page.review_key() else {
-        return;
-    };
-    let words = app[&PAGE][id].comments.words().to_string();
-    app[&STORE].keep_comment_words(&key, &words);
-}
-
 fn actions(id: PageId) -> CommentActions {
-    CommentActions {
-        edit_words: Rc::new(move |app: &mut App| &mut app[&PAGE][id].comments.words),
-        keep: Rc::new(move |app: &mut App| {
-            keep_words(app, id);
-            if let Some(key) = app[&PAGE][id].page.review_key() {
-                app[&STORE].keep_writing_comment(&key);
-            }
-            sync(app, id);
-        }),
-        cancel: Rc::new(move |app: &mut App| {
-            if let Some(key) = app[&PAGE][id].page.review_key() {
-                app[&STORE].stop_writing_comment(&key);
-            }
-            sync(app, id);
-        }),
+    let mut actions = CommentHooks {
+        store: &STORE,
+        box_mut: Rc::new(move |app: &mut App| &mut app[&PAGE][id].comments),
+        key: Rc::new(move |app: &App| app[&PAGE][id].page.review_key()),
         edit: Rc::new(move |app: &mut App, number, tx| edit(app, id, number, tx)),
-        remove: Rc::new(move |app: &mut App, number| {
-            if let Some(key) = app[&PAGE][id].page.review_key() {
-                app[&STORE].remove_comment(&key, number);
-            }
-            sync(app, id);
-        }),
         open: Rc::new(move |app: &mut App, number, tx| open(app, id, number, tx)),
-        toggle_list: Rc::new(move |app: &mut App| {
-            let comments = &mut app[&PAGE][id].comments;
-            comments.unfolded = !comments.unfolded;
-        }),
-        toggle_agents: Rc::new(move |app: &mut App| {
-            let agents = &mut app[&PAGE][id].comments.agents;
-            *agents = MenuState::with_open(!agents.is_open());
-        }),
         send: Rc::new(move |app: &mut App| {
-            keep_words(app, id);
             let page = std::mem::take(&mut app[&PAGE][id].page);
             page.send_comments(&mut app[&STORE]);
             app[&PAGE][id].page = page;
             sync(app, id);
         }),
+        after_change: Rc::new(move |app: &mut App| {
+            app[&PAGE][id].selection = None;
+            sync(app, id);
+        }),
+        cancel_escape: Some(Rc::new(move |app: &mut App, tx: &mut Tx| cancel_escape(app, id, tx))),
+    }
+    .actions();
+    let keep = actions.keep;
+    actions.keep = Rc::new(move |app: &mut App| {
+        app[&PAGE][id].selection = None;
+        (keep)(app);
+    });
+    actions
+}
+
+fn cancel_escape(app: &mut App, id: PageId, tx: &mut Tx) {
+    let Some(key) = app[&PAGE][id].page.review_key() else {
+        return;
+    };
+    let is_new = app[&STORE]
+        .review(&key)
+        .and_then(|review| review.writing.as_ref())
+        .is_some_and(|comment| comment.id == 0);
+    let restore = if is_new {
+        app[&PAGE][id]
+            .selection
+            .take()
+            .filter(|saved| saved.key == key)
+            .and_then(|saved| saved.single_piece)
+    } else {
+        app[&PAGE][id].selection = None;
+        None
+    };
+    app[&STORE].stop_writing_comment(&key);
+    sync(app, id);
+    if let Some((piece_key, range)) = restore {
+        app[&PAGE][id].suppressed_selection = Some((piece_key.clone(), range.clone()));
+        tx.select_text(piece_key, range);
     }
 }
 
-/// Syncs placed passage ranges and editor text with the store.
-pub fn sync(app: &mut App, id: PageId) {
+fn sync_places(app: &mut App, id: PageId) {
     let key = app[&PAGE][id].page.review_key().unwrap_or_default();
-    let (turn, sent_turn, sending, review) = {
-        let store = &app[&STORE];
-        (
-            store.review_turn(),
-            store.review_sent_turn(),
-            store.is_sending_comments(&key),
-            store.review(&key).cloned(),
-        )
-    };
+    let review = app[&STORE].review(&key).cloned();
     let files = &mut app[&PAGE][id];
     let mut places = HashMap::new();
     if let (
@@ -106,48 +111,49 @@ pub fn sync(app: &mut App, id: PageId) {
         }
     }
     files.places = places;
-    files.review_turn = turn;
-    files.sent_turn = sent_turn;
-    if files.comments.sync(
-        &key,
-        turn,
-        sent_turn,
-        sending,
-        review.as_ref().and_then(|review| review.writing.as_ref()),
-    ) {
-        files.reveal = None;
-    }
 }
 
+fn sync_agent(app: &mut App, id: PageId) {
+    let key = app[&PAGE][id].page.review_key().unwrap_or_default();
+    let data_version = app[&PAGE][id].data_version;
+    CommentBox::sync_agent_in(
+        app,
+        &STORE,
+        &key,
+        data_version,
+        move |app| &app[&PAGE][id].comments,
+        move |app| &mut app[&PAGE][id].comments,
+        move |app| app[&PAGE][id].page.agent(&app[&STORE]),
+    );
+}
+
+/// Flushes outgoing field owner if switching, loads the current document review, and recomputes passage places.
+pub fn sync(app: &mut App, id: PageId) {
+    let key = app[&PAGE][id].page.review_key().unwrap_or_default();
+    CommentBox::poll_in(app, &STORE, &key, move |app| &mut app[&PAGE][id].comments);
+    sync_places(app, id);
+    sync_agent(app, id);
+}
+
+/// Polls shared field ownership and recomputes passage places only on structure changes (never on every typed letter).
 pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     let key = app[&PAGE][id].page.review_key().unwrap_or_default();
-    let (writes, changed) = {
-        let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-        let writes = store
-            .review(&key)
-            .and_then(|review| review.writing.as_ref())
-            .is_some_and(|comment| comment.text != files.comments.words());
-        let changed = files.review_turn != store.review_turn()
-            || files.sent_turn != store.review_sent_turn()
-            || files.comments_key != key;
-        (writes, changed)
-    };
-    if writes {
-        keep_words(app, id);
+    let outcome = CommentBox::poll_in(app, &STORE, &key, move |app| &mut app[&PAGE][id].comments);
+    if outcome.structure_changed {
+        sync_places(app, id);
     }
-    if writes || changed {
-        app[&PAGE][id].comments_key = key;
-        sync(app, id);
-    }
-    reveal(app, id, tx) || writes || changed
+    sync_agent(app, id);
+    reveal(app, id, tx) || outcome.any()
 }
 
-/// Opens the inline comment editor when a pointer selection finishes on words of a Markdown document.
+/// Opens the inline comment editor when a pointer selection finishes on words of a Markdown document, keeping the
+/// chosen words marked for Cmd+C copying and Escape dismissal.
 pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionChange, tx: &mut Tx) {
     if change.dragging() {
         return;
     }
     let Some(selection) = change.selection() else {
+        app[&PAGE][id].suppressed_selection = None;
         return;
     };
     let (file, doc, rendered) = {
@@ -166,14 +172,23 @@ pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionC
     let Some(selected) = selected_passage(&rendered, &doc, md_key, selection) else {
         return;
     };
+    if let Some(suppressed) = app[&PAGE][id].suppressed_selection.take()
+        && selected.single_piece.as_ref() == Some(&suppressed)
+    {
+        return;
+    }
     let Some(comment) = Comment::on_passage(file_name(&file.path).into(), selected.quote, selected.range, &doc) else {
         return;
     };
-    keep_words(app, id);
+    CommentBox::flush_in(app, &STORE, move |app| &app[&PAGE][id].comments);
     let key = doc_review_key(&file);
     app[&STORE].write_comment(&key, comment);
+    app[&PAGE][id].selection = Some(SavedSelection {
+        key,
+        copy_text: selected.copy_text,
+        single_piece: selected.single_piece,
+    });
     sync(app, id);
-    tx.clear_text_selection();
     tx.scroll_into_view(EDITOR);
     tx.focus_when_shown(WORDS, false);
 }
@@ -192,20 +207,21 @@ fn ensure_preview(app: &mut App, id: PageId) {
 }
 
 fn edit(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
-    keep_words(app, id);
+    CommentBox::flush_in(app, &STORE, move |app| &app[&PAGE][id].comments);
+    app[&PAGE][id].selection = None;
     ensure_preview(app, id);
     if let Some(key) = app[&PAGE][id].page.review_key() {
         app[&STORE].edit_comment(&key, number);
     }
     sync(app, id);
-    app[&PAGE][id].reveal = Some(number);
+    app[&PAGE][id].comments.reveal = Some(number);
     reveal(app, id, tx);
     tx.focus_when_shown(WORDS, false);
 }
 
 fn open(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
     ensure_preview(app, id);
-    app[&PAGE][id].reveal = Some(number);
+    app[&PAGE][id].comments.reveal = Some(number);
     reveal(app, id, tx);
 }
 
@@ -215,7 +231,7 @@ fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     }
     let target = {
         let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-        let Some(number) = files.reveal else {
+        let Some(number) = files.comments.reveal else {
             return false;
         };
         let Some(key) = files.page.review_key() else {
@@ -236,7 +252,7 @@ fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     let Some((target_key, focus_editor)) = target else {
         return false;
     };
-    app[&PAGE][id].reveal = None;
+    app[&PAGE][id].comments.reveal = None;
     tx.scroll_into_view(target_key);
     if focus_editor {
         tx.focus_when_shown(WORDS, false);
@@ -246,7 +262,20 @@ fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 
 pub fn notes(app: &App, id: PageId, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)>, bool) {
     let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-    let review = files.page.review_key().and_then(|key| store.review(&key));
+    let key = files.page.review_key().unwrap_or_default();
+    let review = store.review(&key);
+    let copy_on_empty = files
+        .selection
+        .as_ref()
+        .filter(|saved| saved.key == key)
+        .map(|saved| saved.copy_text.clone())
+        .or_else(|| {
+            review
+                .and_then(|review| review.writing.as_ref())
+                .filter(|comment| comment.id == 0)
+                .and_then(Comment::passage)
+                .map(|passage| passage.quote.clone())
+        });
     let actions = actions(id);
     doc_notes(
         review,
@@ -255,6 +284,7 @@ pub fn notes(app: &App, id: PageId, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)
         doc,
         &files.comments,
         font(app),
+        copy_on_empty,
         &actions,
         k,
     )
@@ -263,43 +293,33 @@ pub fn notes(app: &App, id: PageId, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)
 pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
     let (files, store) = (&app[&PAGE][id], &app[&STORE]);
     let key = files.page.review_key()?;
-    let review = store.review(&key);
+    let review = store.review(&key)?;
     let doc = match files.page.preview().content() {
         Content::Text {
             document: Some(doc), ..
         } => Some(doc.as_str()),
         _ => None,
     };
-    if doc.is_none() && review.is_none() {
-        return None;
-    }
     let in_preview = doc.is_some() && !preview::is_code(app, id);
-    let away_writing = review
-        .and_then(|review| review.writing.as_ref())
-        .is_some_and(|comment| {
-            if !in_preview {
-                return true;
-            }
-            let Some(doc) = doc else { return true };
-            let Some(range) = files.places.get(&comment.id).and_then(Place::passage) else {
-                return true;
-            };
-            note_anchor(&files.preview.rendered, doc, range).is_none()
-        });
-    let sessions = store.group().map_or(&[][..], |group| group.sessions.as_slice());
-    let agent = files
-        .page
-        .agent(store)
-        .map(|session| agent_name(sessions, &store.snapshot().state, session));
+    let away_writing = review.writing.as_ref().is_some_and(|comment| {
+        if !in_preview {
+            return true;
+        }
+        let Some(doc) = doc else { return true };
+        let Some(range) = files.places.get(&comment.id).and_then(Place::passage) else {
+            return true;
+        };
+        note_anchor(&files.preview.rendered, doc, range).is_none()
+    });
     let menu_key = id.key(AGENTS);
     let actions = actions(id);
     comments::bar(
         &CommentBar {
-            review,
+            review: Some(review),
             places: &files.places,
             state: &files.comments,
             code_font: font(app),
-            agent,
+            agent: files.comments.bar_agent(),
             is_sending: store.is_sending_comments(&key),
             menu_key: &menu_key,
             away_writing,
@@ -311,33 +331,23 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
 }
 
 pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let store = &app[&STORE];
-    let Some(group) = store.group() else { return };
     for id in app[&PAGE].visible() {
         let files = &app[&PAGE][id];
         if !files.comments.agents.is_open() {
             continue;
         }
-        let chosen = files.page.agent(store).map(Session::key);
-        let open = store.session().map(Session::key);
-        let options = agent_options(
-            &group.sessions,
-            &store.snapshot().state,
-            chosen.as_ref(),
-            open.as_ref(),
-            now(),
-        );
+        let chosen = files.page.agent(&app[&STORE]).map(Session::key);
         let menu_key = id.key(AGENTS);
-        agents_menu(
+        agents_overlay(
+            app,
+            &STORE,
             &menu_key,
             &files.comments.agents,
+            chosen,
+            now(),
             move |app: &mut App| &mut app[&PAGE][id].comments.agents,
-            options,
-            move |app: &mut App, key| {
-                if let Some(review_key) = app[&PAGE][id].page.review_key() {
-                    app[&STORE].choose_comment_agent(&review_key, key);
-                }
-            },
+            move |app: &App| app[&PAGE][id].page.review_key(),
+            move |app: &mut App| sync_agent(app, id),
             cx,
             over,
         );

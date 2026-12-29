@@ -51,10 +51,7 @@ pub(crate) struct Pulls {
     file_lines: Rc<Vec<HashSet<Line>>>,
     places: HashMap<u64, Place>,
     comments: CommentBox,
-    comments_key: String,
-    reveal: Option<u64>,
-    review_turn: u64,
-    sent_turn: u64,
+    data_version: u64,
     list_width: ListWidth,
     /// Cached watch mode per store version so idle ticks do not rebuild Overview's review rows.
     watch: Option<(u64, PullsWatch)>,
@@ -72,10 +69,7 @@ impl Default for Pulls {
             file_lines: Rc::new(vec![]),
             places: HashMap::new(),
             comments: CommentBox::default(),
-            comments_key: String::new(),
-            reveal: None,
-            review_turn: 0,
-            sent_turn: 0,
+            data_version: 0,
             list_width: ListWidth::of(SIZE_LIST),
             watch: None,
         }
@@ -98,6 +92,7 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &
     let said = change(&mut page, &app[&STORE]);
     let pulls = &mut app[&PULLS][id];
     pulls.page = page;
+    pulls.data_version += 1;
     let patch = match pulls.page.page().map(|page| &page.patch) {
         Some(Patch::Read(patch)) => patch.as_str(),
         _ => "",

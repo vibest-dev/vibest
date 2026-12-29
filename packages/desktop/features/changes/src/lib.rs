@@ -50,9 +50,7 @@ pub(crate) struct Changes {
     branches: MenuState,
     message: TextEdit,
     comments: CommentBox,
-    reveal: Option<u64>,
-    review_turn: u64,
-    sent_turn: u64,
+    data_version: u64,
 }
 
 pub(crate) static CHANGES: Slot<Changes> = Slot::new();
@@ -68,8 +66,7 @@ pub fn register(app: &mut Builder) {
 /// Lets the page follow the store and what is written. The diff and the editor on screen follow the page.
 fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &mut Store) -> T) -> T {
     let mut page = std::mem::take(&mut app[&CHANGES].page);
-    let words = app[&CHANGES].comments.words().to_string();
-    page.keep_words(&mut app[&STORE], &words);
+    CommentBox::flush_in(app, &STORE, |app| &app[&CHANGES].comments);
     let said = change(&mut page, &mut app[&STORE]);
     if let Some(open) = page.picture().filter(|open| open.version() != app[&CHANGES].picture.0) {
         let version = open.version();
@@ -81,21 +78,21 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &mut Store)
     }
     app[&CHANGES].diff.follow(page.patch());
     let annotations = comments::annotations(&page, &app[&STORE], &app[&CHANGES].diff);
-    let turn = app[&STORE].review_turn();
-    let sent_turn = app[&STORE].review_sent_turn();
-    let sending = page.is_sending(&app[&STORE]);
-    let writing = page.writing(&app[&STORE]).cloned();
-    let changes = &mut app[&CHANGES];
-    changes.review_turn = turn;
-    changes.sent_turn = sent_turn;
-    if changes
-        .comments
-        .sync(page.review_key(), turn, sent_turn, sending, writing.as_ref())
-    {
-        changes.reveal = None;
-    }
-    changes.diff.annotate(annotations);
-    changes.page = page;
+    app[&CHANGES].data_version += 1;
+    let data_version = app[&CHANGES].data_version;
+    let key = page.review_key().to_string();
+    CommentBox::load_in(app, &STORE, &key, |app| &mut app[&CHANGES].comments);
+    app[&CHANGES].diff.annotate(annotations);
+    app[&CHANGES].page = page;
+    CommentBox::sync_agent_in(
+        app,
+        &STORE,
+        &key,
+        data_version,
+        |app| &app[&CHANGES].comments,
+        |app| &mut app[&CHANGES].comments,
+        |app| app[&CHANGES].page.agent(&app[&STORE]),
+    );
     said
 }
 
@@ -118,18 +115,25 @@ fn decode(app: &mut App) -> bool {
 }
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    let (changes, store) = (&app[&CHANGES], &app[&STORE]);
-    let writes = changes
-        .page
-        .writing(store)
-        .is_some_and(|comment| comment.text != changes.comments.words());
-    let reviews_changed = changes.review_turn != store.review_turn() || changes.sent_turn != store.review_sent_turn();
-    let has_news = writes || reviews_changed || changes.page.has_news(store);
-    let news = if has_news {
+    let key = app[&CHANGES].page.review_key().to_string();
+    let outcome = CommentBox::poll_in(app, &STORE, &key, |app| &mut app[&CHANGES].comments);
+    let page_news = app[&CHANGES].page.has_news(&app[&STORE]);
+    let news = if outcome.structure_changed || page_news {
         with_page(app, |page, store| page.poll(store))
     } else {
         vec![]
     };
+    let key = app[&CHANGES].page.review_key().to_string();
+    let data_version = app[&CHANGES].data_version;
+    CommentBox::sync_agent_in(
+        app,
+        &STORE,
+        &key,
+        data_version,
+        |app| &app[&CHANGES].comments,
+        |app| &mut app[&CHANGES].comments,
+        |app| app[&CHANGES].page.agent(&app[&STORE]),
+    );
     for news in news {
         match news {
             News::Committed(message) => {
@@ -149,7 +153,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
     }
     let is_decoded = decode(app);
-    comments::reveal(app, tx) || has_news || is_decoded
+    comments::reveal(app, tx) || outcome.any() || page_news || is_decoded
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {

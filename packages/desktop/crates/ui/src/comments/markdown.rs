@@ -18,6 +18,10 @@ use crate::theme::Palette;
 pub struct SelectedPassage {
     pub quote: String,
     pub range: Range<usize>,
+    /// The selected words as copying takes them.
+    pub copy_text: String,
+    /// Key path (`md_key/...`) and byte range when the selection lies within one text element (for `Tx::select_text`).
+    pub single_piece: Option<(String, Range<usize>)>,
 }
 
 /// Where inline comment notes stand inside a rendered Markdown element tree.
@@ -49,6 +53,7 @@ pub fn selected_passage(
     let mut end = 0usize;
     let mut quote = String::new();
     let mut last_text_idx = None;
+    let mut pieces = vec![];
     for piece in selection.texts() {
         let Some((text_idx, vis_range)) = rendered.text_at(root, piece) else {
             continue;
@@ -61,6 +66,12 @@ pub fn selected_passage(
             start = start.min(range.start);
             end = end.max(range.end);
         }
+        let path = piece.path();
+        let rel_path = path
+            .strip_prefix(root)
+            .map(|tail| format!("{md_key}{tail}"))
+            .unwrap_or_else(|| path.to_string());
+        pieces.push((rel_path, piece.range()));
         let part = piece.text();
         if !part.is_empty() {
             if let Some(prev) = last_text_idx
@@ -78,9 +89,19 @@ pub fn selected_passage(
     if quote.is_empty() || start >= end || end > doc.len() {
         return None;
     }
+    let copy_text = match selection.text().trim().is_empty() {
+        true => quote.clone(),
+        false => selection.text().to_string(),
+    };
+    let single_piece = match pieces.len() {
+        1 => pieces.into_iter().next(),
+        _ => None,
+    };
     Some(SelectedPassage {
         quote,
         range: start..end,
+        copy_text,
+        single_piece,
     })
 }
 
@@ -264,6 +285,7 @@ pub fn doc_notes(
     doc: &str,
     state: &CommentBox,
     code_font: TextStyle,
+    copy_on_empty: Option<String>,
     actions: &CommentActions,
     k: &Kit,
 ) -> (Vec<(NoteAnchor, El)>, bool) {
@@ -282,7 +304,7 @@ pub fn doc_notes(
         if let Some(editing) = writing.filter(|editing| editing.id == comment.id) {
             notes.push((
                 anchor,
-                editor(editing, Some(place), &state.words, code_font, actions, k),
+                editor(editing, Some(place), &state.words, code_font, None, actions, k),
             ));
             writing_placed = true;
         } else {
@@ -294,7 +316,10 @@ pub fn doc_notes(
         && let Some(range) = place.passage()
         && let Some(anchor) = note_anchor(rendered, doc, range)
     {
-        notes.push((anchor, editor(new, Some(place), &state.words, code_font, actions, k)));
+        notes.push((
+            anchor,
+            editor(new, Some(place), &state.words, code_font, copy_on_empty, actions, k),
+        ));
         writing_placed = true;
     }
     (notes, writing_placed)

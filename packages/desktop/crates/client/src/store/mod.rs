@@ -436,7 +436,7 @@ impl Store {
         read(&mut saved, "chats", &mut self.views);
         read(&mut saved, "start", &mut self.chosen);
         read(&mut saved, "inventory", &mut self.inventory);
-        read(&mut saved, "reviews", &mut self.reviews.by_key);
+        self.reviews.restore(&mut saved);
         saved.retain(|name, _| {
             !matches!(
                 name.as_str(),

@@ -137,6 +137,8 @@ pub enum Patch {
 #[derive(Default)]
 pub struct PullPage {
     pub detail: Asked<PullDetail>,
+    /// True when the pull request's head branch lives in a fork repository.
+    pub is_fork: bool,
     pub next: Option<PullNext>,
     /// What has an agent follow it until it is merged.
     pub follow: Option<Errand>,
@@ -647,6 +649,7 @@ impl PullsPage {
         page.detail.answered(answer.map(|now| {
             next_answer = Some((now.detail.url.clone(), now.next.clone()));
             (page.next, page.worktrees) = (now.next, now.worktrees);
+            page.is_fork = now.is_fork;
             page.follow = now.follow;
             now.detail
         }));

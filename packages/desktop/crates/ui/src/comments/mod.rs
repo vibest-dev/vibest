@@ -1,6 +1,7 @@
 //! Shared inline comments UI used by Changes, Pull Requests, and Markdown documents: the inline editor, comment cards,
 //! bottom bar with agent picker, diff annotation helpers, and Markdown document highlight/note placement.
 
+pub mod host;
 pub mod markdown;
 
 use std::collections::HashMap;
@@ -14,6 +15,8 @@ use vibest_state::automations::ago;
 use vibest_state::comments::{Anchor, Comment, Line, Place, Review, Side};
 use vibest_state::identity::RowId;
 use vibest_state::model::{HERE, Session, Watched, environment_place};
+
+pub use self::host::{CommentBox, CommentHooks, PollOutcome, ReviewStore, agents_overlay};
 
 use crate::apps::{row_of, tile};
 use crate::icons;
@@ -33,51 +36,11 @@ const ROWS: (usize, usize) = (2, 12);
 const MAX_LIST: f32 = 240.0;
 const MAX_AGENT: f32 = 240.0;
 
-/// UI state for the comments editor, list fold, and agent menu in one view.
-#[derive(Default)]
-pub struct CommentBox {
-    pub words: TextEdit,
-    key: String,
-    turn: u64,
-    sent_turn: u64,
-    was_sending: bool,
-    pub unfolded: bool,
-    pub agents: MenuState,
-}
-
-impl CommentBox {
-    pub fn words(&self) -> &str {
-        &self.words.text
-    }
-
-    pub fn fold(&mut self) {
-        self.unfolded = false;
-    }
-
-    /// Syncs the editor buffer with the review in the store, and folds the list once a send completes.
-    /// Returns true if the active comment or review key switched.
-    pub fn sync(&mut self, key: &str, turn: u64, sent_turn: u64, is_sending: bool, writing: Option<&Comment>) -> bool {
-        let mut switched = false;
-        if self.key != key || self.turn != turn {
-            self.key = key.into();
-            self.turn = turn;
-            self.words
-                .replace_text(writing.map_or("", |comment| comment.text.as_str()));
-            switched = true;
-        }
-        if self.was_sending && !is_sending && self.sent_turn != sent_turn {
-            self.unfolded = false;
-        }
-        self.was_sending = is_sending;
-        self.sent_turn = sent_turn;
-        switched
-    }
-}
-
 type EditWords = Rc<dyn Fn(&mut App) -> &mut TextEdit>;
-type Action = Rc<dyn Fn(&mut App)>;
+pub(super) type Action = Rc<dyn Fn(&mut App)>;
+type ActionTx = Rc<dyn Fn(&mut App, &mut Tx)>;
 type ById = Rc<dyn Fn(&mut App, u64)>;
-type ByIdTx = Rc<dyn Fn(&mut App, u64, &mut Tx)>;
+pub(super) type ByIdTx = Rc<dyn Fn(&mut App, u64, &mut Tx)>;
 
 /// Callbacks wiring the shared comment UI into a feature's slot and store.
 #[derive(Clone)]
@@ -85,6 +48,7 @@ pub struct CommentActions {
     pub edit_words: EditWords,
     pub keep: Action,
     pub cancel: Action,
+    pub cancel_escape: ActionTx,
     pub edit: ByIdTx,
     pub remove: ById,
     pub open: ByIdTx,
@@ -181,7 +145,15 @@ pub fn diff_annotation(
 ) -> El {
     let is = |comment: &&Comment| comment.id.to_string() == annotation_id;
     if let Some(comment) = review.and_then(|review| review.writing.as_ref()).filter(is) {
-        return editor(comment, places.get(&comment.id), &state.words, code_font, actions, k);
+        return editor(
+            comment,
+            places.get(&comment.id),
+            &state.words,
+            code_font,
+            None,
+            actions,
+            k,
+        );
     }
     let comments = review.map_or(&[][..], |review| review.comments.as_slice());
     comments.iter().find(is).map_or_else(col, |comment| {
@@ -218,22 +190,26 @@ fn changed_quote(comment: &Comment, place: Option<&Place>, code_font: TextStyle,
     }
 }
 
-/// The inline comment editor card.
+/// The inline comment editor card. When `copy_on_empty` is `Some`, Cmd+C copies those selected words while the new
+/// field is still empty.
 pub fn editor(
     comment: &Comment,
     place: Option<&Place>,
     words: &TextEdit,
     code_font: TextStyle,
+    copy_on_empty: Option<String>,
     actions: &CommentActions,
     k: &Kit,
 ) -> El {
     let p = k.ext::<Palette>();
     let about = comment.location_label(place, true);
     let edit_words = actions.edit_words.clone();
+    let edit_words_check = actions.edit_words.clone();
     let keep_submit = actions.keep.clone();
-    let cancel_esc = actions.cancel.clone();
+    let cancel_esc = actions.cancel_escape.clone();
     let cancel_btn = actions.cancel.clone();
     let keep_btn = actions.keep.clone();
+    let copy_text = (comment.id == 0).then_some(copy_on_empty).flatten();
     let field = TextArea::new(words)
         .label("Comment")
         .placeholder("What is wrong here?")
@@ -242,10 +218,17 @@ pub fn editor(
         .width(None)
         .on_edit(move |app: &mut App| (edit_words)(app))
         .on_submit(move |app: &mut App, _: &mut Tx| (keep_submit)(app))
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            if event.edit_command() == Some('c')
+                && let Some(copied) = copy_text.as_deref()
+                && (edit_words_check)(app).text.is_empty()
+            {
+                tx.copy(copied);
+                return true;
+            }
             let leaves = event.key == Key::Escape;
             if leaves {
-                (cancel_esc)(app);
+                (cancel_esc)(app, tx);
             }
             leaves
         })
@@ -336,8 +319,8 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
         return None;
     }
     let unsent = comments.iter().filter(|comment| comment.is_unsent()).count();
-    let has_writing = view.review.is_some_and(|review| review.writing.is_some());
-    let idle = (unsent == 0 && !has_writing) || view.is_sending || view.agent.is_none();
+    let is_writing = view.review.is_some_and(|review| review.writing.is_some());
+    let idle = unsent == 0 || is_writing || view.is_sending || view.agent.is_none();
     let list = view.state.unfolded.then(|| {
         col()
             .key("comments-list")
@@ -405,6 +388,7 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
                     view.places.get(&comment.id),
                     &view.state.words,
                     view.code_font,
+                    None,
                     view.actions,
                     k,
                 )
@@ -513,4 +497,112 @@ pub fn agents_menu(
         });
     }
     menu.open_state(state, open_mut).build_overlay(&for_menu(&k), over);
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::El;
+    use vibest_state::comments::{Comment, Line, Lines, Review, Side};
+
+    use super::*;
+    use crate::theme::Palette;
+
+    fn find_key<'a>(el: &'a El, target: &str) -> Option<&'a El> {
+        if el.key.as_deref() == Some(target) {
+            return Some(el);
+        }
+        el.children.iter().find_map(|child| find_key(child, target))
+    }
+
+    fn dummy_actions() -> CommentActions {
+        CommentActions {
+            edit_words: Rc::new(|_| unreachable!()),
+            keep: Rc::new(|_| {}),
+            cancel: Rc::new(|_| {}),
+            cancel_escape: Rc::new(|_, _| {}),
+            edit: Rc::new(|_, _, _| {}),
+            remove: Rc::new(|_, _| {}),
+            open: Rc::new(|_, _, _| {}),
+            toggle_list: Rc::new(|_| {}),
+            toggle_agents: Rc::new(|_| {}),
+            send: Rc::new(|_| {}),
+        }
+    }
+
+    #[test]
+    fn send_button_is_disabled_while_a_comment_is_being_written() {
+        let patch = "@@ -1,1 +1,1 @@\n-old\n+new\n";
+        let make = |text: &str| {
+            let mut comment = Comment::on_diff(
+                "a.rs".into(),
+                Lines {
+                    start: Line {
+                        side: Side::New,
+                        number: 1,
+                    },
+                    end: Line {
+                        side: Side::New,
+                        number: 1,
+                    },
+                },
+                patch,
+            )
+            .unwrap();
+            comment.text = text.into();
+            comment
+        };
+        let mut review = Review {
+            writing: Some(make("First kept comment")),
+            ..Default::default()
+        };
+        review.keep_writing();
+        review.writing = Some(make("Second unfinished comment"));
+
+        let kit = Kit::neutral(false);
+        let p = kit.ext::<Palette>();
+        let state = CommentBox::default();
+        let places = HashMap::new();
+        let actions = dummy_actions();
+        let el = bar(
+            &CommentBar {
+                review: Some(&review),
+                places: &places,
+                state: &state,
+                code_font: TEXT_SM,
+                agent: Some(("Helper".into(), None)),
+                is_sending: false,
+                menu_key: "agents",
+                away_writing: false,
+                actions: &actions,
+            },
+            &kit,
+            &p,
+        )
+        .unwrap();
+        let send = find_key(&el, "comments-send").unwrap();
+        assert!(
+            send.cold.a11y.disabled,
+            "Send must stay disabled while another comment is open in the editor"
+        );
+
+        review.writing = None;
+        let el = bar(
+            &CommentBar {
+                review: Some(&review),
+                places: &places,
+                state: &state,
+                code_font: TEXT_SM,
+                agent: Some(("Helper".into(), None)),
+                is_sending: false,
+                menu_key: "agents",
+                away_writing: false,
+                actions: &actions,
+            },
+            &kit,
+            &p,
+        )
+        .unwrap();
+        let send = find_key(&el, "comments-send").unwrap();
+        assert!(!send.cold.a11y.disabled, "Send enables once the editor is closed");
+    }
 }

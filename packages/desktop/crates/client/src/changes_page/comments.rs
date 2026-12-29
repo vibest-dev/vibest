@@ -246,8 +246,8 @@ impl ChangesPage {
     }
 
     /// Sends the comments that are new or were edited since the last time.
+    /// Refuses to send while another comment is still open in the editor.
     pub fn send_comments(&mut self, store: &mut Store) {
-        self.keep_writing(store);
         let (Some(target), Some(review), Some(agent)) = (
             self.target.clone(),
             self.review(store).cloned(),
@@ -255,6 +255,9 @@ impl ChangesPage {
         ) else {
             return;
         };
+        if review.writing.is_some() {
+            return;
+        }
         let went = review.unsent();
         if went.is_empty() || self.is_sending(store) {
             return;

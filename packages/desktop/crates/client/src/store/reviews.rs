@@ -7,16 +7,24 @@ use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::SessionSendInput;
 use vibest_state::comments::{Comment, Review, chosen_agent, document_agent, pull_agent};
+use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::identity::RowId;
-use vibest_state::model::Session;
+use vibest_state::model::{Session, Watched};
 use vibest_state::panel_tabs::PanelFile;
+use vibest_state::pulls::github_pull;
+use vibest_state::worktrees::holding;
+use vibest_ui::comments::ReviewStore;
 
-use super::Store;
-use crate::saved::Saved;
+use super::{Store, project};
+use crate::saved::{self, Saved};
 
-/// Key in `state.json` `"reviews"` for a pull request.
+/// Canonical key in `state.json` `"reviews"` for a pull request, using its repository and number so links with
+/// `/files` or `#discussion_r...` share one review with the pull request list.
 pub fn pull_review_key(url: &str) -> String {
-    format!("pull\0{url}")
+    match github_pull(url) {
+        Some(pull) => format!("pull\0{}#{}", pull.repository, pull.number),
+        None => format!("pull\0{url}"),
+    }
 }
 
 /// Key in `state.json` `"reviews"` for a Markdown document.
@@ -28,16 +36,42 @@ pub fn doc_review_key(file: &PanelFile) -> String {
 pub(super) struct Reviews {
     pub(super) by_key: BTreeMap<String, Review>,
     pub(super) sending: HashSet<String>,
+    /// Incremented whenever the active editor target changes (`write`, `edit`, `keep`, `stop`, `restore`).
     pub(super) turn: u64,
+    /// Incremented whenever review structure or recipient changes (not on individual typed letters).
+    pub(super) structure_turn: u64,
     pub(super) sent_turn: u64,
 }
 
 impl Reviews {
+    pub(super) fn restore(&mut self, saved: &mut Saved) {
+        if let Some(by_key) = saved::take(saved, "reviews") {
+            self.by_key = by_key;
+            self.turn += 1;
+            self.structure_turn += 1;
+        }
+    }
+
     pub(super) fn save(&self, saved: &mut Saved) {
         if !self.by_key.is_empty() {
             saved.insert("reviews".into(), json!(self.by_key));
         }
     }
+}
+
+fn file_project_id(file: &PanelFile) -> Option<&str> {
+    if let Some(project) = &file.project {
+        return project
+            .directory
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .filter(|id| !id.is_empty());
+    }
+    file.path
+        .rsplit_once("/artifacts/")
+        .and_then(|(before, _)| before.trim_end_matches('/').rsplit('/').next())
+        .filter(|id| !id.is_empty())
 }
 
 impl Store {
@@ -49,9 +83,14 @@ impl Store {
         &self.reviews.by_key
     }
 
-    /// Another number each time the editor opens or switches comment.
+    /// Another number each time the editor opens, switches, or closes a comment.
     pub fn review_turn(&self) -> u64 {
         self.reviews.turn
+    }
+
+    /// Another number each time comments, active editor target, send state, or chosen recipient change.
+    pub fn review_structure_turn(&self) -> u64 {
+        self.reviews.structure_turn
     }
 
     /// Another number each time a message of comments finishes sending.
@@ -76,6 +115,7 @@ impl Store {
         let kept = self.keep_writing_comment(key);
         self.change_review(key, |review| review.writing = Some(comment));
         self.reviews.turn += 1;
+        self.reviews.structure_turn += 1;
         kept
     }
 
@@ -85,11 +125,12 @@ impl Store {
         if let Some(comment) = self.review(key).and_then(|review| review.get(id)).cloned() {
             self.change_review(key, |review| review.writing = Some(comment));
             self.reviews.turn += 1;
+            self.reviews.structure_turn += 1;
         }
         kept
     }
 
-    /// Updates the in-progress text of the comment in the editor.
+    /// Updates the in-progress text of the comment in the editor without bumping `structure_turn`.
     pub fn keep_comment_words(&mut self, key: &str, words: &str) {
         let differs = self
             .review(key)
@@ -111,19 +152,34 @@ impl Store {
         }
         let mut id = None;
         self.change_review(key, |review| id = review.keep_writing());
+        self.reviews.turn += 1;
+        self.reviews.structure_turn += 1;
         id
     }
 
     pub fn stop_writing_comment(&mut self, key: &str) {
-        self.change_review(key, |review| review.writing = None);
+        if self.review(key).is_some_and(|review| review.writing.is_some()) {
+            self.change_review(key, |review| review.writing = None);
+            self.reviews.turn += 1;
+            self.reviews.structure_turn += 1;
+        }
     }
 
     pub fn remove_comment(&mut self, key: &str, id: u64) {
+        let was_writing = self
+            .review(key)
+            .and_then(|review| review.writing.as_ref())
+            .is_some_and(|comment| comment.id == id);
         self.change_review(key, |review| review.remove(id));
+        if was_writing {
+            self.reviews.turn += 1;
+        }
+        self.reviews.structure_turn += 1;
     }
 
     pub fn choose_comment_agent(&mut self, key: &str, agent: RowId) {
         self.change_review(key, |review| review.agent = Some(agent));
+        self.reviews.structure_turn += 1;
     }
 
     /// The chosen recipient for `key` if one was picked (None when that session is gone), else `fallback`.
@@ -146,37 +202,106 @@ impl Store {
         self.comment_agent(key, fallback)
     }
 
-    /// Default recipient for comments on a document: chosen one, else the session that wrote it, else the project's main agent.
+    /// Default recipient for comments on a document: chosen one, else the session that wrote it (looked up in the
+    /// project that owns the file, not whichever conversation is in front), else the main agent.
     pub fn document_comment_agent<'a>(&'a self, key: &str, file: &PanelFile) -> Option<&'a Session> {
-        let env = self.environment_for(file.on.as_deref());
-        let fallback = self.group().and_then(|group| {
-            let issues = self.project().map_or(&[][..], |data| data.issues.as_slice());
-            document_agent(group, issues, file, env)
-        });
-        self.comment_agent(key, fallback)
+        if let Some(chosen) = self.review(key).and_then(|review| review.agent.as_ref()) {
+            let sessions = self.group().map_or(&[][..], |group| group.sessions.as_slice());
+            if let Some(session) = chosen_agent(sessions, Some(chosen)) {
+                return Some(session);
+            }
+            for group in &self.groups {
+                if let Some(session) = chosen_agent(&group.sessions, Some(chosen)) {
+                    return Some(session);
+                }
+            }
+            return None;
+        }
+        let env = match file.on.as_deref() {
+            None => self.snapshot.state.local_environment_id.as_deref(),
+            Some(machine) => match self.environment_for(Some(machine)) {
+                Some(id) => Some(id),
+                None => return self.group().and_then(|group| document_agent(group, &[], file, None)),
+            },
+        };
+        let (owner_group, owner_member) = self.document_owner(file, env)?;
+        let issues = owner_member
+            .map(|member| project::issues_of(&self.snapshot, member))
+            .unwrap_or_default();
+        document_agent(owner_group, &issues, file, env)
+    }
+
+    /// Finds the `(ProjectGroup, Option<ProjectMember>)` that owns `file` on `env`.
+    fn document_owner<'a>(
+        &'a self,
+        file: &PanelFile,
+        env: Option<&str>,
+    ) -> Option<(&'a ProjectGroup, Option<&'a ProjectMember>)> {
+        let on_env = |member: &ProjectMember| env.is_none_or(|id| member.place.environment_id == id);
+        let groups = || self.group().into_iter().chain(self.groups.iter());
+        if let Some(project_id) = file_project_id(file) {
+            for group in groups() {
+                if let Some(member) = group
+                    .members
+                    .iter()
+                    .find(|member| on_env(member) && member.project.id() == project_id)
+                {
+                    return Some((group, Some(member)));
+                }
+            }
+        }
+        // Match by longest containing project directory or session worktree directory on `env`.
+        let mut best: Option<(usize, &'a ProjectGroup, &'a ProjectMember)> = None;
+        for group in groups() {
+            for member in group.members.iter().filter(|member| on_env(member)) {
+                let mut dirs = vec![member.project.project.directory.as_str()];
+                for session in &group.sessions {
+                    if session.environment_id() == member.place.environment_id
+                        && session.session.project_id.as_str() == member.project.id()
+                    {
+                        dirs.push(session.session.directory.as_str());
+                    }
+                }
+                if let Some(dir) = holding(dirs, &file.path)
+                    && best.is_none_or(|(len, ..)| dir.len() > len)
+                {
+                    best = Some((dir.len(), group, member));
+                }
+            }
+        }
+        if let Some((_, group, member)) = best {
+            return Some((group, Some(member)));
+        }
+        Some((self.group()?, None))
     }
 
     fn environment_for(&self, machine: Option<&str>) -> Option<&str> {
         match machine {
             None => self.snapshot.state.local_environment_id.as_deref(),
             Some(machine) => self
-                .group()?
-                .members
-                .iter()
+                .group()
+                .into_iter()
+                .chain(self.groups.iter())
+                .flat_map(|group| &group.members)
                 .find(|member| member.place.machine.as_deref() == Some(machine))
                 .map(|member| member.place.environment_id.as_str()),
         }
     }
 
     /// Builds and sends one ordinary message with all unsent comments for `key` to `agent`.
+    /// Refuses to send while a comment is still open in the editor.
     pub fn send_comments<F>(&mut self, key: String, agent: &Session, build: F)
     where
         F: Future<Output = Result<(Vec<Comment>, String), String>> + Send + 'static,
     {
-        if key.is_empty() || self.reviews.sending.contains(&key) {
+        if key.is_empty()
+            || self.reviews.sending.contains(&key)
+            || self.review(&key).is_some_and(|review| review.writing.is_some())
+        {
             return;
         }
         self.reviews.sending.insert(key.clone());
+        self.reviews.structure_turn += 1;
         let (client, to, session) = (
             self.client.clone(),
             At::environment(agent.environment_id()),
@@ -210,7 +335,62 @@ impl Store {
                 }
                 Err(why) => store.fail("Couldn't send the comments", why),
             }
+            store.reviews.structure_turn += 1;
         })
         .detach();
+    }
+}
+
+impl ReviewStore for Store {
+    fn review(&self, key: &str) -> Option<&Review> {
+        self.review(key)
+    }
+
+    fn review_turn(&self) -> u64 {
+        self.review_turn()
+    }
+
+    fn review_structure_turn(&self) -> u64 {
+        self.review_structure_turn()
+    }
+
+    fn review_sent_turn(&self) -> u64 {
+        self.review_sent_turn()
+    }
+
+    fn is_sending_comments(&self, key: &str) -> bool {
+        self.is_sending_comments(key)
+    }
+
+    fn keep_comment_words(&mut self, key: &str, words: &str) {
+        self.keep_comment_words(key, words);
+    }
+
+    fn keep_writing_comment(&mut self, key: &str) -> Option<u64> {
+        self.keep_writing_comment(key)
+    }
+
+    fn stop_writing_comment(&mut self, key: &str) {
+        self.stop_writing_comment(key);
+    }
+
+    fn remove_comment(&mut self, key: &str, id: u64) {
+        self.remove_comment(key, id);
+    }
+
+    fn choose_comment_agent(&mut self, key: &str, agent: RowId) {
+        self.choose_comment_agent(key, agent);
+    }
+
+    fn sessions(&self) -> &[Session] {
+        self.group().map_or(&[][..], |group| group.sessions.as_slice())
+    }
+
+    fn watched(&self) -> &Watched {
+        &self.snapshot.state
+    }
+
+    fn active_session_key(&self) -> Option<RowId> {
+        self.session().map(Session::key)
     }
 }

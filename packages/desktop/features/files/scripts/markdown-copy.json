@@ -1,0 +1,114 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000"
+    },
+    {
+      "words": ["files", "/work/README.md"],
+      "stdout": "---\ntitle: Cards\n---\n\n# Cards\n\nA *deck* of cards for two players.\n\n- Shuffle the deck\n- Deal five cards\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "README.md\u0000"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "README.md",
+      "wait_s": 2
+    },
+    {
+      "t": 2.2,
+      "type": "double-click",
+      "key": "md-file-sheet--work-README.md/b2/i0/b0",
+      "wait_s": 2
+    },
+    {
+      "t": 2.7,
+      "type": "key",
+      "name": "c",
+      "cmd": true
+    },
+    {
+      "t": 3.0,
+      "type": "key",
+      "name": "v",
+      "cmd": true
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "comment-keep",
+      "wait_s": 2
+    },
+    {
+      "t": 4.0,
+      "type": "drag",
+      "key": "md-file-sheet--work-README.md/b1",
+      "dx": -100,
+      "wait_s": 2
+    },
+    {
+      "t": 4.6,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 5.0,
+      "type": "key",
+      "name": "c",
+      "cmd": true
+    },
+    {
+      "t": 5.4,
+      "type": "tap",
+      "key": "files-search",
+      "wait_s": 2
+    },
+    {
+      "t": 5.8,
+      "type": "key",
+      "name": "v",
+      "cmd": true
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"comment-editor\")",
+    "any(.elements[]; .key == \"shown-comment-1\")",
+    "any(.elements[]; (.text // \"\") as $t | ($t | length >= 3) and (\"Shuffle the deck\" | contains($t)) and (.key == null))",
+    "any(.elements[]; .role == \"textbox\" and .focused and ((.text // \"\") | length >= 4) and ((.text // \"\") as $t | \"A deck of cards for two players.\" | contains($t)))"
+  ]
+}

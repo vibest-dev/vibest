@@ -16,19 +16,22 @@ impl PullsPage {
     /// The session that gets comments on the open pull request.
     pub fn agent<'a>(&self, store: &'a Store) -> Option<&'a Session> {
         let key = self.review_key()?;
-        let branch = self
-            .page()?
-            .detail
-            .value
-            .as_ref()
-            .map_or("", |detail| detail.head.as_str());
+        let page = self.page()?;
+        // Fork branches (such as a fork's `main`) never match a local branch or worktree.
+        let branch = (!page.is_fork)
+            .then(|| page.detail.value.as_ref().map(|detail| detail.head.as_str()))
+            .flatten()
+            .unwrap_or("");
         store.pull_comment_agent(&key, branch, self.branch_worker(store, branch))
     }
 
     /// Sends all unsent comments on the open pull request to the chosen agent (never to GitHub).
+    /// Refuses to send while another comment is still open in the editor.
     pub fn send_comments(&self, store: &mut Store) {
         let Some(key) = self.review_key() else { return };
-        store.keep_writing_comment(&key);
+        if store.review(&key).is_some_and(|review| review.writing.is_some()) {
+            return;
+        }
         let (Some(pull), Some(page), Some(agent)) = (self.pull().cloned(), self.page(), self.agent(store).cloned())
         else {
             return;

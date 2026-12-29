@@ -16,6 +16,7 @@ mod preview;
 mod tree;
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use rune::{Color, Cx, El, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
@@ -53,11 +54,10 @@ pub(crate) struct Files {
     menu: MenuState,
     menu_of: Option<MenuOf>,
     comments: CommentBox,
-    comments_key: String,
     places: HashMap<u64, Place>,
-    reveal: Option<u64>,
-    review_turn: u64,
-    sent_turn: u64,
+    data_version: u64,
+    selection: Option<comments::SavedSelection>,
+    suppressed_selection: Option<(String, Range<usize>)>,
     tree_width: ListWidth,
     tree_alone: bool,
 }
@@ -78,7 +78,9 @@ impl Frame<Sheet> for Files {
         self.page.put(page);
         self.preview = shown;
         self.tree_alone = false;
-        self.comments_key.clear();
+        self.data_version += 1;
+        self.selection = None;
+        self.suppressed_selection = None;
     }
 }
 
@@ -112,6 +114,8 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     files.tree.follow(&page);
     files.page = page;
     if is_behind {
+        files.data_version += 1;
+        files.selection = None;
         comments::sync(app, id);
     }
     said
@@ -149,6 +153,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         changed |= decode(app, id);
         if app[&PAGE].shown(id).is_none() {
+            CommentBox::flush_in(app, &STORE, move |app| &app[&PAGE][id].comments);
             continue;
         }
         if let Some(file) = app[&PAGE][id].page.file().cloned()

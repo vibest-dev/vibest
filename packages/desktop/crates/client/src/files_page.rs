@@ -243,10 +243,13 @@ impl FilesPage {
     }
 
     /// Sends all unsent comments on the open Markdown document to the chosen agent.
+    /// Refuses to send while another comment is still open in the editor.
     pub fn send_comments(&self, store: &mut Store) {
         let Some(file) = self.file().cloned() else { return };
         let key = doc_review_key(&file);
-        store.keep_writing_comment(&key);
+        if store.review(&key).is_some_and(|review| review.writing.is_some()) {
+            return;
+        }
         let Some(agent) = self.agent(store).cloned() else {
             return;
         };
