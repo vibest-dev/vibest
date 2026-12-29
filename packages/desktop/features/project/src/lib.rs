@@ -11,15 +11,16 @@ mod notes;
 mod overview;
 mod panel;
 mod places;
+mod ready;
 mod workflow_page;
 mod workflow_stories;
 mod workflows;
 
-use rune::{Color, Cx, El, ScrollSpec};
+use rune::{Color, Cx, El, ScrollSpec, Tx};
 use rune_kit::Kit;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::identity::ProjectKey;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{Session, is_disconnected};
 use vibest_state::panel_state::{PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
@@ -76,6 +77,8 @@ pub struct Others {
     pub show_waiting: fn(&mut App),
     /// The pull requests of the project on screen that GitHub told of.
     pub pulls: fn(&App) -> &[PullRow],
+    /// Scrolls an open chat conversation to its last reply.
+    pub show_last_reply: fn(&mut App, &RowId, &mut Tx),
 }
 
 static OTHERS: Slot<Option<Others>> = Slot::new();
@@ -88,6 +91,8 @@ pub fn register(app: &mut Builder) {
     app.slot(&OTHERS)
         .slot(&agents::EARLIER)
         .slot(&overview::CHECKOUT)
+        .slot(&ready::REVIEW_WORK)
+        .slot(&ready::UNFOLDED)
         .slot(&notes::NOTES)
         .slot(&workflows::WORKFLOWS)
         .slot(&workflows::UNFOLDED)
@@ -130,6 +135,12 @@ fn show_waiting(app: &mut App) {
 
 fn pulls(app: &App) -> &[PullRow] {
     app[&OTHERS].map_or(&[], |others| (others.pulls)(app))
+}
+
+fn show_last_reply(app: &mut App, pane: &RowId, tx: &mut Tx) {
+    if let Some(others) = app[&OTHERS] {
+        (others.show_last_reply)(app, pane, tx);
+    }
 }
 
 /// The colour of why something of this machine could not be loaded.

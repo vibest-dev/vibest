@@ -76,14 +76,15 @@ pub fn known(app: &App) -> &[PullRow] {
     list.map_or(&[], |list| &list.rows)
 }
 
-/// Issues shows the titles and the states of the pull requests it leads to, which the list has.
+/// Issues and Overview show the titles and states of pull requests, which the list has.
 fn shows_pulls(store: &Store, item: &PanelItem) -> bool {
-    if item.page() != PanelTab::Issues {
-        return false;
-    }
-    match item.file().and_then(|file| file.issue.as_ref()) {
-        Some(at) => store.issue(at).is_some_and(has_pull),
-        None => store.project().is_some_and(|data| data.issues.iter().any(has_pull)),
+    match item.page() {
+        PanelTab::Issues => match item.file().and_then(|file| file.issue.as_ref()) {
+            Some(at) => store.issue(at).is_some_and(has_pull),
+            None => store.project().is_some_and(|data| data.issues.iter().any(has_pull)),
+        },
+        PanelTab::Overview => store.shows_review_pulls(),
+        _ => false,
     }
 }
 
