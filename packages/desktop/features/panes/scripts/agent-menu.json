@@ -31,7 +31,6 @@
     "any(.elements[]; .text == \"Open to the right\")",
     "any(.elements[]; .text == \"Open below\")",
     "any(.elements[]; .key == \"tab-menu-changes\")",
-    "any(.elements[]; .text == \"Pin\")",
     "any(.elements[]; .text == \"Archive\")",
     "all(.elements[]; .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-stop\" and .text != \"Open as tab\")"
   ]

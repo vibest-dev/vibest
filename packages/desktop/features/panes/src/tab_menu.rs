@@ -212,9 +212,6 @@ pub fn close_start() -> MenuEntry {
 }
 
 fn splits(store: &Store, source: &Item, target: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
-    if matches!(source, Item::Row(row) if row == target) {
-        return vec![];
-    }
     [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),

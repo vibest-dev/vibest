@@ -97,9 +97,10 @@ row. A row shows the agent's status, its name and the machine it is on, and says
 Open to the right and Open below (for rows other than the active one), Rename… and Pin, and Archive (for a session) or
 Close terminal (for a terminal). A joined row offers Separate, then Rename… and Pin; a pane inside a joined row offers
 Take out and Archive or Close terminal. A row is moved by a drag, renamed, put away from the command palette and brought
-back from the list of Agent in the card of its project. Closing a terminal asks first while a program runs in it. A
-session can be stopped from its preview sheet (“Look into it”), which names the agents that stop with it; the row of one
-that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is opened or an
+back from the list of Agent in the card of its project. Closing a terminal asks first while a program runs in it. For
+the active session, the command palette also offers Hand off…, Stop session and Copy session ID; a session can also be
+stopped from its preview sheet (“Look into it”), which names the agents that stop with it, and the row of one that ended
+stays until it is closed. One that had ended before it came to the sidebar is put away until it is opened or an
 agent below it runs, on whichever computer. An agent that another one started has a row only while it runs and the chain
 above it has neither one that runs nor the one the person started; the chain ends at an archived one. Archiving a session
 from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay readable,

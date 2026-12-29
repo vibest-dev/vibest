@@ -119,18 +119,15 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
     };
     store.open(Page::Project(ProjectKey::repository("h/cards")));
     assert_eq!(store.main_share(), (0.5, 0.));
+    let target = store.focused_row().unwrap().clone();
     put_project(
         &mut store,
         &ProjectKey::repository("h/focus"),
-        &store.focused_row().unwrap().clone(),
+        &target,
         Some(Side::Right),
     );
-    put_project(
-        &mut store,
-        &ProjectKey::repository("h/idle"),
-        &store.focused_row().unwrap().clone(),
-        Some(Side::Down),
-    );
+    let target = store.focused_row().unwrap().clone();
+    put_project(&mut store, &ProjectKey::repository("h/idle"), &target, Some(Side::Down));
     let all = ["h/cards", "h/focus", "h/idle"];
     assert_eq!(shown(&store), of(&all, "h/idle"));
     // The panel follows the one in use, and its edge belongs to all of them.
@@ -437,6 +434,8 @@ async fn automatic_placement_needs_two_hundred_points_but_an_explicit_edge_accep
     assert!(store.offers_side(&incoming, &a, Side::Right, window(200.)));
     assert!(!store.offers_side(&incoming, &a, Side::Right, window(199.)));
     assert!(store.offers_side(&incoming, &a, Side::Down, window(199.)));
+    assert!(!store.offers_side(&Item::Row(a.clone()), &a, Side::Right, window(200.)));
+    assert!(!store.offers_side(&Item::Row(a.clone()), &a, Side::Down, window(200.)));
     assert!(
         store
             .landing(&incoming, &a, Some(Side::Right), window(199.), 100.)
@@ -517,10 +516,11 @@ async fn launching_from_another_project_does_not_replace_a_pane_or_take_the_keyb
     let vibestd = vibestd();
     let (mut store, woken) = store(&vibestd).await;
     store.open(Page::Project(ProjectKey::repository("h/focus")));
+    let target = store.focused_row().unwrap().clone();
     put_project(
         &mut store,
         &ProjectKey::repository("h/cards"),
-        &store.focused_row().unwrap().clone(),
+        &target,
         Some(Side::Left),
     );
     let original = store.active_split().unwrap().clone();

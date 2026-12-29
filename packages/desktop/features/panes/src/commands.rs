@@ -6,9 +6,10 @@
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::model::Session;
 use vibest_state::split_layout::Side;
 
-use crate::{close, is_awaited, new_menu, split, tabs, typed_into};
+use crate::{close, is_awaited, new_menu, split, tab_menu, tabs, typed_into};
 
 /// How far a command moves a divider.
 const RESIZE: f32 = 40.0;
@@ -63,6 +64,25 @@ pub fn register(app: &mut Builder) {
             }
         })
         .when(|app| has_tab(app) && shown_helper(app).is_none()),
+        Command::new("session.handoff", "Hand off…", |app, _| {
+            if let Some(session) = live_session(app).cloned() {
+                crate::handoff(app, &session);
+            }
+        })
+        .when(|app| live_session(app).is_some()),
+        Command::new("session.stop", "Stop session", |app, _| {
+            if let Some(session) = live_session(app) {
+                let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
+                tab_menu::stop(app, &environment_id, &id);
+            }
+        })
+        .when(|app| live_session(app).is_some()),
+        Command::new("session.copy-id", "Copy session ID", |app, tx| {
+            if let Some(session) = focused_session(app) {
+                tx.copy(session.id());
+            }
+        })
+        .when(|app| focused_session(app).is_some()),
         move_by("tab.move:left", "Move row up", -1).when(has_tab),
         move_by("tab.move:right", "Move row down", 1).when(has_tab),
         Command::new("agent.next", "Next agent", |app, _| app[&STORE].step_agent(1)).when(has_agents),
@@ -170,4 +190,15 @@ fn shown_project(app: &App) -> Option<ProjectKey> {
 
 fn shown_tab(app: &App) -> Option<RowId> {
     Some(app[&STORE].tab()?.key())
+}
+
+/// The focused row when it is a session.
+fn focused_session(app: &App) -> Option<&Session> {
+    let pane = shown_tab(app).filter(|_| !is_awaited(app))?;
+    app[&STORE].session_at(&pane)
+}
+
+/// The focused session when it is live here and can be stopped or handed off.
+fn live_session(app: &App) -> Option<&Session> {
+    focused_session(app).filter(|session| session.is_live() && !session.away)
 }
