@@ -9,7 +9,48 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Served at once, so that a mistake does not wait for a Mac.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+      - run: |
+          echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+          echo "ZIG_LOCAL_CACHE_DIR=$PWD/target/zig/local" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/ghostty/build.zig.zon') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - run: cargo check --locked --workspace --keep-going
+      - name: The web view of macOS, as far as it can be checked here
+        continue-on-error: true
+        run: cargo check --locked -p vibest-page --target aarch64-apple-darwin
+      - continue-on-error: true
+        run: cargo clippy --locked --all-targets --keep-going -- -D warnings
+      - continue-on-error: true
+        run: cargo test --locked --no-fail-fast
   walk:
+    needs: check
     strategy:
       fail-fast: false
       # One waits for a Mac at a time: a job is given up after 15 minutes in the queue.

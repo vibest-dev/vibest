@@ -18,6 +18,5 @@ if [ "$1" = app ]; then
 else
   cargo build --locked -p vibest-desktop
   rune
-  cargo test --locked -p vibest-page -p vibest-state -p vibest-client -p vibest-feature-files 2>&1 | tail -40 || echo "tests failed" | tee "$out/tests-failed"
-  cargo clippy --locked -p vibest-page -p vibest-state -p vibest-client -p vibest-feature-files --all-targets 2>&1 | tail -80 | tee "$out/clippy.txt" || true
+  cargo clippy --locked -p vibest-page --all-targets 2>&1 | tail -40 | tee "$out/clippy.txt" || true
 fi
