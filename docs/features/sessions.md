@@ -499,7 +499,7 @@ Claude Code gives no line; the error itself is the last text of the turn.
 A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
-A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
+A prompt with which vibest delivered messages lists them in `delivered`, in the order they were delivered: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
 item's summary there, not its id, which only the agent needs. A command stands there as it was sent (`/again`), also where
 the harness writes the command's text in its place. The text part stays what the terminal shows.

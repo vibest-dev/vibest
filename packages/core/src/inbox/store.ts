@@ -33,6 +33,7 @@ import {
   queueSend,
   repliesTo,
   type Said,
+  sendOrder,
   sendWhere,
   type Sent,
   tellSenders,
@@ -345,9 +346,11 @@ export const make = Effect.gen(function* () {
     ),
 
     handedIn: Effect.fn("InboxStore.handedIn")((sessionId: string, execution: number) =>
-      inboxWhere(sql, sql`m.recipient_session_id = ${sessionId} AND m.recipient_execution_id = ${execution}`).pipe(
-        Effect.orDie,
-      ),
+      inboxWhere(
+        sql,
+        sql`m.recipient_session_id = ${sessionId} AND m.recipient_execution_id = ${execution}`,
+        sendOrder(sql),
+      ).pipe(Effect.orDie),
     ),
 
     undeliveredTo: Effect.fn("InboxStore.undeliveredTo")((sessionId: string) =>
