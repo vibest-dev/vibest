@@ -23,6 +23,7 @@ import {
   readGuests,
   outboxOf,
   queueForRemote,
+  saidHello,
   sessionActorOf,
 } from "./sql.ts"
 
@@ -292,12 +293,7 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    remoteKnown: Effect.fn("RemoteStore.remoteKnown")((id: string) =>
-      sql`SELECT 1 FROM environment WHERE environment_id = ${id} AND calls_me IS NOT NULL`.pipe(
-        Effect.map((rows) => rows.length > 0),
-        Effect.orDie,
-      ),
-    ),
+    remoteKnown: Effect.fn("RemoteStore.remoteKnown")((id: string) => saidHello(sql, id).pipe(Effect.orDie)),
 
     sentToPeer: Effect.fn("RemoteStore.sentToPeer")((id: string, peer: string, recipient: string) =>
       sql`SELECT 1 ${deliverableOutbox(sql, local, peer)} AND o.session_id=${id}

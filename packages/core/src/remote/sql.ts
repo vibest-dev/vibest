@@ -61,6 +61,11 @@ export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, 
     : sql`EXISTS (SELECT 1 FROM session o WHERE o.id = ${session} AND (o.project_id = ${scope.project}
         OR (o.origin_environment_id = ${scope.remote} AND o.origin_project_id = ${scope.project})))`
 
+export const saidHello = (sql: SqlClient.SqlClient, id: string) =>
+  sql`SELECT 1 FROM environment WHERE environment_id = ${id} AND calls_me IS NOT NULL`.pipe(
+    Effect.map((rows) => rows.length > 0),
+  )
+
 export const queueForRemote = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
@@ -79,8 +84,7 @@ export const queueForRemote = (
   Effect.gen(function* () {
     if (recipientSession === null) return false
 
-    if ((yield* sql`SELECT 1 FROM environment WHERE environment_id = ${remote} AND calls_me IS NOT NULL`).length === 0)
-      return false
+    if (!(yield* saidHello(sql, remote))) return false
 
     if (
       row.type === "send" &&

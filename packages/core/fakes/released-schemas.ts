@@ -354,6 +354,16 @@ const WORKFLOW_TABLES = [
   `CREATE INDEX workflow_step_session ON workflow_step (session_id)`,
 ]
 
+const DEVICE_TABLES = [
+  `CREATE TABLE device (
+    id         TEXT PRIMARY KEY,
+    public_key TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    used_at    INTEGER NOT NULL
+  ) STRICT`,
+]
+
 const AUTOMATION_TABLES = [
   `CREATE TABLE automation (
     id               TEXT PRIMARY KEY,
@@ -420,6 +430,25 @@ export const RELEASED = {
       "20261222000000_guest",
       "20261223000000_session_needs_look",
       "20261225000000_workflow",
+    ],
+  },
+  "0.0.12": {
+    tables: [
+      ...LOG_TABLES,
+      ...sharedTables(COMPLETED),
+      ...ENVIRONMENT_TABLES,
+      ...GUEST_TABLES,
+      ...WORKFLOW_TABLES,
+      ...DEVICE_TABLES,
+      ...AUTOMATION_TABLES,
+    ],
+    migrations: [
+      "20261213000000_environment",
+      "20261214000000_execution_completed",
+      "20261222000000_guest",
+      "20261223000000_session_needs_look",
+      "20261225000000_workflow",
+      "20261227000000_device",
     ],
   },
 } as const
