@@ -1,8 +1,8 @@
-//! Splits a person's own chat message into verbatim text, fenced code blocks, and `> ` quotes so comments and pasted
-//! snippets render cleanly while all other text stays exactly as typed.
+//! Thin adapter that splits a person's own chat message into verbatim text, closed fenced code blocks (via
+//! `vibest_state::markdown_files::closed_fences`), and contiguous `> ` quotes so comments and pasted snippets render
+//! cleanly while all other text stays verbatim.
 
-/// About as many letters as a line of a message has, for estimating how many visual lines a message takes before layout.
-const LETTERS: usize = 80;
+use vibest_state::markdown_files::closed_fences;
 
 /// One block inside a person's own message.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,34 +39,6 @@ fn line_spans(text: &str) -> Vec<LineSpan> {
         });
     }
     out
-}
-
-fn strip_up_to_three_spaces(line: &str) -> &str {
-    let spaces = line.bytes().take(3).take_while(|&byte| byte == b' ').count();
-    &line[spaces..]
-}
-
-fn fence_open(line: &str) -> Option<(u8, usize)> {
-    let rest = strip_up_to_three_spaces(line);
-    let first = *rest.as_bytes().first()?;
-    if first != b'`' && first != b'~' {
-        return None;
-    }
-    let len = rest.bytes().take_while(|&byte| byte == first).count();
-    if len < 3 {
-        return None;
-    }
-    let info = &rest[len..];
-    if first == b'`' && info.contains('`') {
-        return None;
-    }
-    Some((first, len))
-}
-
-fn fence_close(line: &str, fence: u8, min_len: usize) -> bool {
-    let rest = strip_up_to_three_spaces(line);
-    let len = rest.bytes().take_while(|&byte| byte == fence).count();
-    len >= min_len && rest[len..].bytes().all(|byte| byte == b' ' || byte == b'\t')
 }
 
 fn has_following_quote_line(text: &str, rest: &[LineSpan]) -> bool {
@@ -109,38 +81,24 @@ fn flush_plain<'a>(
     Some(Segment::Plain(&text[lines[from].start..lines[to].content_end]))
 }
 
-/// Splits `text` into verbatim plain text, closed fenced code blocks, and contiguous `> ` quotes. When neither fenced
-/// blocks nor quotes appear, returns the original string untouched.
-pub(crate) fn parse(text: &str) -> Vec<Segment<'_>> {
-    let lines = line_spans(text);
-    let mut out = Vec::new();
+fn push_gap<'a>(gap: &'a str, trim_start: bool, trim_end: bool, out: &mut Vec<Segment<'a>>) {
+    let lines = line_spans(gap);
     let mut plain: Option<(usize, usize)> = None;
     let mut at = 0;
     while at < lines.len() {
-        let line = &text[lines[at].start..lines[at].content_end];
-        if let Some((fence, len)) = fence_open(line)
-            && let Some(close) = (at + 1..lines.len())
-                .find(|&next| fence_close(&text[lines[next].start..lines[next].content_end], fence, len))
-        {
-            if let Some(segment) = flush_plain(text, &lines, plain.take(), !out.is_empty(), true) {
-                out.push(segment);
-            }
-            out.push(Segment::Fence(&text[lines[at].start..lines[close].content_end]));
-            at = close + 1;
-            continue;
-        }
+        let line = &gap[lines[at].start..lines[at].content_end];
         if line.starts_with("> ") {
-            if let Some(segment) = flush_plain(text, &lines, plain.take(), !out.is_empty(), true) {
+            if let Some(segment) = flush_plain(gap, &lines, plain.take(), trim_start || !out.is_empty(), true) {
                 out.push(segment);
             }
             let mut quoted = Vec::new();
             let mut next = at;
             while next < lines.len() {
-                let candidate = &text[lines[next].start..lines[next].content_end];
+                let candidate = &gap[lines[next].start..lines[next].content_end];
                 if let Some(rest) = candidate.strip_prefix("> ") {
                     quoted.push(rest);
                     next += 1;
-                } else if candidate == ">" && has_following_quote_line(text, &lines[next + 1..]) {
+                } else if candidate == ">" && has_following_quote_line(gap, &lines[next + 1..]) {
                     quoted.push("");
                     next += 1;
                 } else {
@@ -157,62 +115,42 @@ pub(crate) fn parse(text: &str) -> Vec<Segment<'_>> {
         });
         at += 1;
     }
-    if out.is_empty() {
-        return vec![Segment::Plain(text)];
-    }
-    if let Some(segment) = flush_plain(text, &lines, plain, true, false) {
+    if let Some(segment) = flush_plain(gap, &lines, plain, trim_start || !out.is_empty(), trim_end) {
         out.push(segment);
     }
-    out
 }
 
-/// Estimated visual line count for wrapping prose text.
-pub(crate) fn visual_lines(text: &str) -> usize {
-    text.lines()
-        .map(|line| 1 + line.chars().count() / LETTERS)
-        .sum::<usize>()
-        .max(1)
-}
-
-/// Estimated visual line count for a fenced code block (body lines plus card vertical padding).
-pub(crate) fn fence_visual_lines(raw: &str) -> usize {
-    let lines = line_spans(raw);
-    let body = lines.len().saturating_sub(2);
-    body.max(1) + 1
-}
-
-/// Estimated visual line count across parsed segments.
-pub(crate) fn visual_lines_of(segments: &[Segment<'_>]) -> usize {
-    segments
-        .iter()
-        .map(|segment| match segment {
-            Segment::Plain(text) => visual_lines(text),
-            Segment::Quote(text) => visual_lines(text),
-            Segment::Fence(raw) => fence_visual_lines(raw),
-        })
-        .sum()
-}
-
-/// Keeps the opening and closing fence of `raw` and at most `max_body_lines` lines between them so a folded message
-/// still draws a valid code or diff block instead of raw backticks.
-pub(crate) fn truncate_fence(raw: &str, max_body_lines: usize) -> String {
-    let lines = line_spans(raw);
-    if lines.len() <= 2 {
-        return raw.to_owned();
+/// Splits `text` into verbatim plain text, closed fenced code blocks, and contiguous `> ` quotes.
+/// Returns `None` when `text` has neither a closed fence nor a `> ` quote, skipping parsing for ordinary messages.
+pub(crate) fn parse(text: &str) -> Option<Vec<Segment<'_>>> {
+    let has_fence_marker = text.contains("```") || text.contains("~~~");
+    let has_quote_marker = text.starts_with("> ") || text.contains("\n> ");
+    if !has_fence_marker && !has_quote_marker {
+        return None;
     }
-    let open = &raw[lines[0].start..lines[0].content_end];
-    let close = &raw[lines[lines.len() - 1].start..lines[lines.len() - 1].content_end];
-    let body = &lines[1..lines.len() - 1];
-    let kept = body.len().min(max_body_lines);
-    let mut out = String::with_capacity(raw.len());
-    out.push_str(open);
-    out.push('\n');
-    for span in &body[..kept] {
-        out.push_str(&raw[span.start..span.content_end]);
-        out.push('\n');
+    let fences = if has_fence_marker {
+        closed_fences(text)
+    } else {
+        Vec::new()
+    };
+    if fences.is_empty() && !has_quote_marker {
+        return None;
     }
-    out.push_str(close);
-    out
+    let mut out = Vec::new();
+    let mut pos = 0;
+    for range in fences {
+        if range.start > pos {
+            push_gap(&text[pos..range.start], !out.is_empty(), true, &mut out);
+        }
+        out.push(Segment::Fence(text[range.clone()].trim_end_matches(['\r', '\n'])));
+        pos = range.end;
+    }
+    if pos < text.len() {
+        push_gap(&text[pos..], !out.is_empty(), false, &mut out);
+    }
+    out.iter()
+        .any(|segment| matches!(segment, Segment::Fence(_) | Segment::Quote(_)))
+        .then_some(out)
 }
 
 #[cfg(test)]
@@ -222,15 +160,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ordinary_messages_stay_completely_verbatim() {
+    fn ordinary_messages_skip_block_parsing() {
         let raw = "Check #1993: rename `foo_bar` to *baz* and _qux_.\n- keep <tag>\n>no-space\n>\n```inline```\n";
-        assert_eq!(parse(raw), vec![Segment::Plain(raw)]);
+        assert_eq!(parse(raw), None);
     }
 
     #[test]
     fn unclosed_fences_stay_plain_text() {
         let raw = "Before\n```diff\n+not closed\nAfter";
-        assert_eq!(parse(raw), vec![Segment::Plain(raw)]);
+        assert_eq!(parse(raw), None);
     }
 
     #[test]
@@ -258,16 +196,15 @@ mod tests {
             },
             &[(&first, Some(&place))],
         );
-        let segments = parse(&formatted);
         assert_eq!(
-            segments,
-            vec![
+            parse(&formatted),
+            Some(vec![
                 Segment::Plain(
                     "Please go through these comments on the changes of main in /work/shop.\n\nmenu.md, line 1:"
                 ),
                 Segment::Fence("```diff\n+Opening: 07:30\n```"),
                 Segment::Plain("Check Sunday hours."),
-            ]
+            ])
         );
     }
 
@@ -276,11 +213,11 @@ mod tests {
         let raw = "docs.md, line 3:\n````diff\n+```rs\n+let x = 1;\n+```\n````\nFix indent.";
         assert_eq!(
             parse(raw),
-            vec![
+            Some(vec![
                 Segment::Plain("docs.md, line 3:"),
                 Segment::Fence("````diff\n+```rs\n+let x = 1;\n+```\n````"),
                 Segment::Plain("Fix indent."),
-            ]
+            ])
         );
     }
 
@@ -295,20 +232,20 @@ mod tests {
         let formatted = message(Subject::Document { path: "docs/plan.md" }, &[(&comment, Some(&place))]);
         assert_eq!(
             parse(&formatted),
-            vec![
+            Some(vec![
                 Segment::Plain("Please go through these comments on docs/plan.md.\n\ndocs/plan.md:"),
                 Segment::Quote("First paragraph.\nSecond paragraph.".into()),
                 Segment::Plain("Shorten this."),
-            ]
+            ])
         );
         let with_blank = "docs/plan.md:\n> First paragraph.\n>\n> Second paragraph.\nShorten this.";
         assert_eq!(
             parse(with_blank),
-            vec![
+            Some(vec![
                 Segment::Plain("docs/plan.md:"),
                 Segment::Quote("First paragraph.\n\nSecond paragraph.".into()),
                 Segment::Plain("Shorten this."),
-            ]
+            ])
         );
     }
 
@@ -317,19 +254,12 @@ mod tests {
         let raw = "Look:\n\n~~~md\n> keep inside fence\n~~~\n\n> outside quote\nDone.";
         assert_eq!(
             parse(raw),
-            vec![
+            Some(vec![
                 Segment::Plain("Look:"),
                 Segment::Fence("~~~md\n> keep inside fence\n~~~"),
                 Segment::Quote("outside quote".into()),
                 Segment::Plain("Done."),
-            ]
+            ])
         );
-    }
-
-    #[test]
-    fn truncate_fence_keeps_valid_opening_and_closing_markers() {
-        let raw = "````diff\n-one\n+two\n+three\n````";
-        assert_eq!(truncate_fence(raw, 2), "````diff\n-one\n+two\n````");
-        assert_eq!(truncate_fence(raw, 1), "````diff\n-one\n````");
     }
 }

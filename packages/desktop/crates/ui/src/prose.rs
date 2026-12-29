@@ -171,13 +171,9 @@ pub fn open_url(app: &mut App, url: &str, tx: &mut Tx) {
 }
 
 /// A block quote matching Markdown's `Block::Quote` look while keeping its text verbatim.
-pub fn quote(words: &str, max_lines: Option<usize>, k: &Kit) -> El {
+pub fn quote(words: &str, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let body = selectable(text(words).font(TEXT_SM_PROSE).color(p.foreground).wrap_anywhere());
-    let body = match max_lines {
-        Some(lines) => body.max_lines(lines),
-        None => body,
-    };
     row()
         .role("blockquote")
         .max_w_full()

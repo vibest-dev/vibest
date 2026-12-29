@@ -103,7 +103,7 @@ fn frame_size(intrinsic: Option<[f32; 2]>, room: [f32; 2]) -> [f32; 2] {
     };
     let [wide, high] = fit_image(intrinsic, room[0], room[1]);
     if wide > 0.0 && high > 0.0 {
-        [wide.max(1.0), high.max(1.0)]
+        [wide.round().max(1.0), high.round().max(1.0)]
     } else {
         room
     }

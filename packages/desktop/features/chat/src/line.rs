@@ -3,7 +3,6 @@
 //!
 //! One line of the conversation: a message, the agent's words, what the agent does, or what a turn came to.
 
-use std::borrow::Cow;
 use std::rc::Rc;
 use vibest_state::identity::{Field, RowId};
 
@@ -46,6 +45,8 @@ const OWN_WIDTH: f32 = 0.8;
 /// The lines a long message folds to: the person's, and another agent's.
 const OWN_LINES: usize = 12;
 const OTHER_LINES: usize = 6;
+/// About as many letters as a line of a message has.
+const LETTERS: usize = 80;
 /// How much there is to see of a message that the agent has not taken yet.
 const ON_ITS_WAY: f32 = 0.6;
 /// The seconds in which a word comes in.
@@ -251,7 +252,6 @@ impl Drawing<'_> {
     }
 
     fn own_message(&self, key: &str, message: &Message) -> El {
-        let p = self.p;
         let below = row()
             .h(BUTTON_XS_HEIGHT)
             .gap(INLINE_GAP_TIGHT)
@@ -283,69 +283,38 @@ impl Drawing<'_> {
     fn own_bubble(&self, key: &str, message: &str, opacity: f32) -> El {
         let p = self.p;
         let max_w = self.width * OWN_WIDTH;
-        let segments = own_blocks::parse(message);
-        let has_fence = segments.iter().any(|segment| matches!(segment, Segment::Fence(_)));
-        let is_rich = has_fence || segments.iter().any(|segment| matches!(segment, Segment::Quote(_)));
-        if !is_rich {
+        let Some(segments) = own_blocks::parse(message) else {
             return chat_bubble(col(), true, p)
                 .opacity(opacity)
                 .max_w(max_w)
                 .children(self.folded_text(key, message, OWN_LINES));
-        }
+        };
+        let has_fence = segments.iter().any(|segment| matches!(segment, Segment::Fence(_)));
         let is_open = self.is_open(key);
-        let is_long = own_blocks::visual_lines_of(&segments) > OWN_LINES;
-        let mut budget = (is_long && !is_open).then_some(OWN_LINES);
-        let mut drawn = Vec::new();
-        for (idx, segment) in segments.iter().enumerate() {
-            if budget == Some(0) {
-                break;
+        let is_long = is_long(message, OWN_LINES);
+        let drawn = segments.iter().enumerate().map(|(idx, segment)| match segment {
+            Segment::Plain(text) => words(text).color(p.foreground),
+            Segment::Quote(text) => prose::quote(text, self.k),
+            Segment::Fence(raw) => {
+                let block_key = format!("chat-own-{}-{key}-f{idx}", self.pane);
+                selectable(prose::markdown(self.app, &block_key, raw, self.k).build(self.k))
             }
-            match segment {
-                Segment::Plain(text) => {
-                    let used = own_blocks::visual_lines(text);
-                    let mut part = words(text).color(p.foreground);
-                    if let Some(left) = budget {
-                        if used > left {
-                            part = part.max_lines(left);
-                            budget = Some(0);
-                        } else {
-                            budget = Some(left - used);
-                        }
-                    }
-                    drawn.push(part);
-                }
-                Segment::Quote(text) => {
-                    let used = own_blocks::visual_lines(text);
-                    let limit = budget.and_then(|left| (used > left).then_some(left));
-                    if let Some(left) = budget {
-                        budget = Some(left.saturating_sub(used));
-                    }
-                    drawn.push(prose::quote(text, limit, self.k));
-                }
-                Segment::Fence(raw) => {
-                    let used = own_blocks::fence_visual_lines(raw);
-                    let block_key = format!("chat-own-{}-{key}-f{idx}", self.pane);
-                    let shown = match budget {
-                        Some(left) if used > left => {
-                            budget = Some(0);
-                            Cow::Owned(own_blocks::truncate_fence(raw, left.saturating_sub(1).max(1)))
-                        }
-                        Some(left) => {
-                            budget = Some(left - used);
-                            Cow::Borrowed(*raw)
-                        }
-                        None => Cow::Borrowed(*raw),
-                    };
-                    let block = prose::markdown(self.app, &block_key, &shown, self.k).build(self.k);
-                    drawn.push(selectable(block));
-                }
-            }
-        }
+        });
         let more = is_long.then(|| self.fold_toggle(key, is_open));
         let body = col().max_w_full().gap(INLINE_GAP).children(drawn);
         let (bubble, body) = match has_fence {
             true => (chat_bubble(col(), true, p).opacity(opacity).w(max_w), body.w_full()),
             false => (chat_bubble(col(), true, p).opacity(opacity).max_w(max_w), body),
+        };
+        let body = match is_long && !is_open {
+            true => {
+                let fold = col()
+                    .max_h(OWN_LINES as f32 * TEXT_SM_PROSE.line_height)
+                    .clip_y()
+                    .child(body.shrink_by(0.0));
+                if has_fence { fold.w_full() } else { fold.max_w_full() }
+            }
+            false => body,
         };
         bubble.child(body).children(more)
     }
@@ -690,7 +659,8 @@ pub fn words(message: &str) -> El {
 
 /// Whether a text takes more lines than these in a message.
 fn is_long(message: &str, lines: usize) -> bool {
-    own_blocks::visual_lines(message) > lines
+    let taken = message.lines().map(|line| 1 + line.chars().count() / LETTERS);
+    taken.sum::<usize>() > lines
 }
 
 #[cfg(test)]
