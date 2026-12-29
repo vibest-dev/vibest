@@ -368,7 +368,7 @@ fn issue_body(waiting: &Waiting, issue: &vibest_api::types::IssueInfo, max_h: f3
             issue
                 .sessions
                 .iter()
-                .any(|link| s.is(&link.environment_id, &link.session_id))
+                .any(|link| s.is(link.environment_id.as_str(), link.session_id.as_str()))
         })
         .map(|s| {
             row()

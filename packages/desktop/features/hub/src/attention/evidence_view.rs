@@ -533,7 +533,7 @@ fn issue_view(app: &App, group: &ProjectGroup, at: &IssueRef, is_right: bool, k:
             issue
                 .sessions
                 .iter()
-                .any(|link| s.is(&link.environment_id, &link.session_id))
+                .any(|link| s.is(link.environment_id.as_str(), link.session_id.as_str()))
         })
         .map(|s| {
             let (env, sid) = (s.environment_id().to_owned(), s.id().to_owned());

@@ -128,7 +128,7 @@ impl Store {
             .flat_map(|ask| {
                 let from_issue = crate::model::issue_of(&self.snapshot, ask.ask.info, ask.ask.environment_id)
                     .into_iter()
-                    .flat_map(|issue| issue.artifacts.iter().map(String::as_str))
+                    .flat_map(|issue| issue.artifacts.iter().map(|artifact| artifact.as_str()))
                     .filter(|artifact| github_pull(artifact).is_some())
                     .map(move |artifact| (ask.ask.info.attention_id.as_str(), artifact));
                 let from_summary = github_pull(ask.ask.info.summary.as_str())

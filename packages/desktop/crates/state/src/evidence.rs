@@ -134,6 +134,7 @@ pub fn extract_evidence<'a>(
     for issue in issues {
         let at = IssueRef::of(environment_id, issue);
         for reference in &issue.artifacts {
+            let reference = reference.as_str();
             if let Some(pull) = github_pull(reference) {
                 add_pull(reference.trim(), &pull.repository, pull.number, Some(at.clone()));
             } else if let Some(rel) = artifact_rel_path(reference) {

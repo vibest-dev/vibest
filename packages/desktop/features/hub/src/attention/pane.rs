@@ -90,7 +90,7 @@ fn agent_issues<'a>(
             issue
                 .sessions
                 .iter()
-                .any(|s| session.is(&s.environment_id, &s.session_id))
+                .any(|s| session.is(s.environment_id.as_str(), s.session_id.as_str()))
         })
         .collect()
 }
