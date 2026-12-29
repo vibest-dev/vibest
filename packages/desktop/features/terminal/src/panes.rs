@@ -280,7 +280,10 @@ impl Pane {
         };
         match self.status(app) {
             Some(status) if is_live(&status) => status == Status::Live || session.session.terminal.is_none(),
-            _ => self.last.text().is_some() && !is_away(session, store),
+            _ => {
+                (self.last.text().is_some() || (store.is_chat(key) && store.chat(key).is_some()))
+                    && !is_away(session, store)
+            }
         }
     }
 }

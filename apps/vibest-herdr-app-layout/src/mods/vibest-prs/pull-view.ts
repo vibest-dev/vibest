@@ -76,7 +76,7 @@ const copy = (t: Theme, id: string, label: string, text: string, color = t.muted
 const partial =
   (t: Theme, id: string, text: string) =>
   (el: Element): Element =>
-    text ? el.child(readable(id, text).px(CONTROL_INSET_X).text_size(META).text_color(t.dim)) : el
+    text ? el.child(readable(id, text).px(CONTROL_INSET_X).text_size(BODY).text_color(t.muted)) : el
 
 const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
   detail.files.map((file) =>
@@ -112,6 +112,7 @@ const changedFilesCard = (t: Theme, detail: PullDetail): Element =>
         .px(CONTROL_INSET_X)
         .py(CARD_INSET_Y)
         .text_size(META)
+        .font_medium()
         .text_color(t.muted),
     )
     .child(
@@ -134,6 +135,7 @@ const sectionTab = (t: Theme, ui: PullUi, section: PullSection, label: string, e
         .gap(INLINE_GAP_TIGHT)
         .items_center()
         .text_size(BODY)
+        .font_medium()
         .map((el) => cardTab(t, el, ui.section === section))
         .cursor_pointer()
         .child(label)
@@ -256,7 +258,7 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
       return detail.commits.length
         ? detail.commits.map((commit) =>
             listRow(t, "pull-commit-" + commit.oid)
-              .child(div().flex_none().font_family(monoFont()).text_size(META).text_color(t.dim).child(commit.oid))
+              .child(div().flex_none().font_family(monoFont()).text_size(META).text_color(t.muted).child(commit.oid))
               .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(commit.headline))
               .when(!!commit.author, (el) =>
                 el.child(div().flex_none().text_size(META).text_color(t.muted).child(commit.author!)),
@@ -267,7 +269,7 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
                   .min_w(36)
                   .text_right()
                   .text_size(META)
-                  .text_color(t.dim)
+                  .text_color(t.muted)
                   .child(relativeTime(commit.at, ui.now)),
               ),
           )
@@ -301,12 +303,12 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
                   .items_center()
                   .child(
                     div()
-                      .font_semibold()
+                      .font_medium()
                       .text_color(t.foreground)
                       .child(review.author ?? "ghost"),
                   )
-                  .child(div().text_color(t.muted).child(review.state))
-                  .child(div().text_size(META).text_color(t.dim).child(relativeTime(review.at, ui.now))),
+                  .child(div().text_size(META).text_color(t.muted).child(review.state))
+                  .child(div().text_size(META).text_color(t.muted).child(relativeTime(review.at, ui.now))),
               )
               .when(!!review.body.trim(), (el) => el.child(markdown("pull-review-body-" + i, review.body))),
           )
@@ -347,7 +349,7 @@ const stepLine = (t: Theme, ui: PullUi): Element =>
     )
     .when(ui.refused !== null, (el) =>
       el.child(
-        div().id("pull-refused").w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.refused!),
+        div().id("pull-refused").w_full().whitespace_normal().text_size(BODY).text_color(t.ansi1).child(ui.refused!),
       ),
     )
 
@@ -371,11 +373,13 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .items_center()
         .rounded_full()
         .bg(`${color}26`)
+        .text_size(META)
+        .font_medium()
         .text_color(color)
         .child(pullIcon(t, state))
         .child(readable("pull-state", PULL_LABELS[state])),
     )
-    .child(readable("pull-number", `#${ui.number}`).text_color(t.muted))
+    .child(readable("pull-number", `#${ui.number}`).text_size(META).text_color(t.muted))
     .child(div().flex_1())
     .when(!!detail, (el) =>
       el.child(actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)),
@@ -437,9 +441,9 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .gap(INLINE_GAP_TIGHT)
         .items_center()
         .text_size(META)
-        .when(!!detail.author, (el) => el.child(copy(t, "pull-author", "author", detail.author!, t.foreground)))
+        .when(!!detail.author, (el) => el.child(copy(t, "pull-author", "author", detail.author!)))
         .child(copy(t, "pull-head", "head branch", detail.head))
-        .child(div().flex_none().text_color(t.dim).child("→"))
+        .child(div().flex_none().text_color(t.muted).child("→"))
         .child(copy(t, "pull-base", "base branch", detail.base)),
     )
 
@@ -447,7 +451,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .child(head)
     .when(ui.step !== null || ui.follow !== null, (el) => el.child(stepLine(t, ui)))
     .when(!!ui.notice, (el) =>
-      el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(META).text_color(t.muted)),
+      el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(BODY).text_color(t.muted)),
     )
     .child(sections(t, ui, detail))
     .child(sectionPart(t, ui, detail))

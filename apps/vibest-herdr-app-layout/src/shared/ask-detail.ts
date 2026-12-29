@@ -22,7 +22,7 @@ import { readProjectTabs } from "./project-tabs-store.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart, openTop, showProjectHome } from "./session-ui.ts"
 import type { AskContext, AskIssue } from "./shared-asks.ts"
-import { BODY, META, SECTION } from "./text-size.ts"
+import { BODY, META, TITLE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "./tokens.ts"
 
@@ -143,13 +143,13 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): El
             div()
               .flex_1()
               .min_w(0)
-              .text_size(META)
-              .text_color(t.muted)
+              .text_size(BODY)
+              .text_color(t.ansi1)
               .child(plain("attention-failed-" + key, "Couldn't load the form: " + shown.why)),
           )
           .child(actionPill(t, "attention-retry", "Try again", "Try again", false, false, (cx) => view.retry(cx)))
       : away === null && shown?.state === "loading"
-        ? div().text_size(META).text_color(t.dim).child("Loading the form…")
+        ? div().text_size(BODY).text_color(t.muted).child("Loading the form…")
         : h_flex()
             .gap(INLINE_GAP)
             .items_center()
@@ -177,13 +177,13 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): El
             .gap(INLINE_GAP)
             .items_center()
             .text_size(META)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .when(tile !== null, (el) => el.child(tile!))
             .child(`${group?.label ?? "Unknown project"} · ${machine} · ${ago(item.updatedAt, Date.now())}`),
         )
         .child(
           div()
-            .text_size(SECTION)
+            .text_size(TITLE)
             .font_semibold()
             .text_color(disconnected ? t.dim : t.foreground)
             .child(plain("attention-summary-" + key, item.summary)),
@@ -221,11 +221,11 @@ export const askDetail = (t: Theme, state: VibestState, view: AskDetailView): El
     .child(scrolledDetail("attention-detail-" + key, content))
     .when(closed, (el) =>
       el.child(
-        div().flex_none().text_size(META).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),
+        div().flex_none().text_size(BODY).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),
       ),
     )
     .when(!closed && parts !== null && away !== null, (el) =>
-      el.child(div().flex_none().text_size(META).text_color(t.blocked).child(away!)),
+      el.child(div().flex_none().text_size(BODY).text_color(t.blocked).child(away!)),
     )
     .when(!!parts?.dock, (el) => el.child(v_flex().flex_none().child(parts.dock)))
 }
@@ -288,13 +288,13 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
             div()
               .flex_1()
               .min_w(0)
-              .text_size(META)
-              .text_color(t.muted)
+              .text_size(BODY)
+              .text_color(t.ansi1)
               .child(plain("attention-failed-" + key, "Couldn't load the form: " + shown.why)),
           )
           .child(actionPill(t, "attention-retry", "Try again", "Try again", false, false, (cx) => view.retry(cx)))
       : away === null && shown?.state === "loading"
-        ? div().text_size(META).text_color(t.dim).child("Loading the form…")
+        ? div().text_size(BODY).text_color(t.muted).child("Loading the form…")
         : h_flex()
             .flex_wrap()
             .gap(INLINE_GAP)
@@ -323,11 +323,11 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
     .child(parts ? parts.body : fallback)
     .when(closed, (el) =>
       el.child(
-        div().flex_none().text_size(META).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),
+        div().flex_none().text_size(BODY).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),
       ),
     )
     .when(!closed && parts !== null && away !== null, (el) =>
-      el.child(div().flex_none().text_size(META).text_color(t.blocked).child(away!)),
+      el.child(div().flex_none().text_size(BODY).text_color(t.blocked).child(away!)),
     )
     .when(!!parts?.dock, (el) => el.child(v_flex().flex_none().child(parts.dock)))
 }

@@ -113,8 +113,8 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/DESIGN.md",
         "$TURBO_ROOT$/apps/website/src/tokens.css",
-        "$TURBO_ROOT$/packages/desktop/crates/ui/src/{palette,tokens}.rs",
-        "$TURBO_ROOT$/packages/desktop/crates/ui/assets/themes/vibest-{dark,light}.json"
+        "$TURBO_ROOT$/packages/desktop/crates/ui/src/{look,palette,theme,tokens}.rs",
+        "$TURBO_ROOT$/packages/desktop/crates/ui/assets/themes/*.json"
       ],
       "outputs": []
     },

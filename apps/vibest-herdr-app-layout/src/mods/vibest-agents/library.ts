@@ -230,7 +230,9 @@ export class Library {
           .child(
             div()
               .flex_1()
-              .font_semibold()
+              .text_size(META)
+              .font_medium()
+              .text_color(t.muted)
               .child(recent.length > 0 ? "Recent files" : ""),
           )
           .child(

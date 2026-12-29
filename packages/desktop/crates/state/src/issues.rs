@@ -92,9 +92,29 @@ impl IssuePull<'_> {
         Some(self.known?.state)
     }
 
-    fn is_open(&self) -> bool {
+    pub(crate) fn is_open(&self) -> bool {
         matches!(self.state(), Some(PullState::Open | PullState::Draft))
     }
+}
+
+/// The pull request a reference points to, with what GitHub told of it.
+pub(crate) fn pull_of<'a>(reference: &'a str, pulls: &'a [PullRow]) -> Option<IssuePull<'a>> {
+    let pull = github_pull(reference)?;
+    let is_it = |row: &&PullRow| row.number == pull.number && row.repository.eq_ignore_ascii_case(&pull.repository);
+    Some(IssuePull {
+        url: reference,
+        number: pull.number,
+        known: pulls.iter().find(is_it),
+    })
+}
+
+/// All pull requests linked on an issue, with what GitHub told of them.
+pub fn issue_pulls<'a>(issue: &'a IssueInfo, pulls: &'a [PullRow]) -> Vec<IssuePull<'a>> {
+    issue
+        .artifacts
+        .iter()
+        .filter_map(|reference| pull_of(reference, pulls))
+        .collect()
 }
 
 /// An agent that is over. Its title and the rest are there once they are read.
@@ -138,14 +158,8 @@ pub fn issue_parts<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>) -> IssuePar
             let heading = heading.filter(|heading| !heading.is_empty());
             let title = heading.map_or(file_name(path), String::as_str);
             parts.files.push(IssueFile { path, title });
-        } else if let Some(pull) = github_pull(reference) {
-            let is_it =
-                |row: &&PullRow| row.number == pull.number && row.repository.eq_ignore_ascii_case(&pull.repository);
-            parts.pulls.push(IssuePull {
-                url: reference,
-                number: pull.number,
-                known: links.pulls.iter().find(is_it),
-            });
+        } else if let Some(pull) = pull_of(reference, links.pulls) {
+            parts.pulls.push(pull);
         } else {
             parts.links.push(reference);
         }

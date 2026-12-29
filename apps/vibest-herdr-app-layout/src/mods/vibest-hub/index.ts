@@ -34,7 +34,7 @@ import { ShownBodies } from "../../shared/selectable-text.ts"
 import { hubPage } from "../../shared/session-ui.ts"
 import { type AskContext, type AskIssue, asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
-import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, SECTION_GAP } from "../../shared/tokens.ts"
 import {
@@ -267,7 +267,7 @@ export default class Hub extends View {
   }
 
   quiet(t: Theme, text: string): Element {
-    return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.dim)
+    return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.muted)
   }
 
   issueOfItem(item: VibestAttention, disconnected: boolean): AskIssue | null | "loading" {
@@ -354,7 +354,7 @@ export default class Hub extends View {
               .text_color(disconnected ? t.dim : t.foreground)
               .child(oneLine(item.summary)),
           )
-          .child(div().truncate().text_size(META).text_color(t.dim).child(facts.join(" · "))),
+          .child(div().truncate().text_size(META).text_color(t.muted).child(facts.join(" · "))),
       )
       .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) =>
         el.child(
@@ -393,12 +393,12 @@ export default class Hub extends View {
                     .flex_1()
                     .min_w(0)
                     .truncate()
-                    .text_size(SECTION)
-                    .font_semibold()
+                    .text_size(META)
+                    .font_medium()
                     .text_color(t.muted)
                     .child(section.group ? fullName(section.group) : "Unknown project"),
                 )
-                .child(div().text_size(META).text_color(t.dim).child(String(section.items.length))),
+                .child(div().text_size(META).text_color(t.muted).child(String(section.items.length))),
             )
             .children(section.items.map(row)),
         ),
@@ -650,7 +650,7 @@ export default class Hub extends View {
       .text_color(t.foreground)
       .child(copy.title)
 
-    const blurb = div().flex_none().text_size(BODY).text_color(t.dim).child(copy.description)
+    const blurb = div().flex_none().text_size(BODY).text_color(t.muted).child(copy.description)
 
     const body = h_flex()
       .flex_1()

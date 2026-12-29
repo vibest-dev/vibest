@@ -303,16 +303,13 @@ fn blockers(pull: &ListedPull) -> Vec<Blocker> {
     if !matches!(pull.state, GitHubState::Open) {
         return vec![];
     }
+    let failed = checks(pull).is_some_and(|state| ["FAILURE", "ERROR"].contains(&state));
+    let conflicts = pull.mergeable.as_deref() == Some("CONFLICTING");
+    let changes = pull.review_decision.as_deref() == Some("CHANGES_REQUESTED");
     [
-        (
-            Blocker::Checks,
-            checks(pull).is_some_and(|state| ["FAILURE", "ERROR"].contains(&state)),
-        ),
-        (Blocker::Conflicts, pull.mergeable.as_deref() == Some("CONFLICTING")),
-        (
-            Blocker::Changes,
-            pull.review_decision.as_deref() == Some("CHANGES_REQUESTED"),
-        ),
+        (Blocker::Checks, failed),
+        (Blocker::Conflicts, conflicts),
+        (Blocker::Changes, changes),
     ]
     .into_iter()
     .filter_map(|(blocker, blocks)| blocks.then_some(blocker))
@@ -341,6 +338,8 @@ pub struct PullRow {
     pub blockers: Vec<Blocker>,
     #[serde(skip)]
     pub progress: Vec<Progress>,
+    #[serde(skip)]
+    pub branch: String,
     /// The session that works on its branch.
     pub agent: Option<String>,
 }
@@ -421,6 +420,7 @@ pub fn pull_rows(
             blockers: blockers(&pull),
             progress: progress(&pull),
             agent: agent(&pull.head_ref_name),
+            branch: pull.head_ref_name,
             url: pull.url,
             number: pull.number,
             title: pull.title,
