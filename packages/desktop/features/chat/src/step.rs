@@ -207,7 +207,6 @@ impl Drawing<'_> {
                     &key,
                     &format!("chat-plan-{}", step.part),
                     plan,
-                    p.foreground,
                     ((self.width - INSIDE).max(160.0), self.height),
                     false,
                     self.k,

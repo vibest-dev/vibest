@@ -1,0 +1,482 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "unit tests assert fixture and lookup invariants directly"
+)]
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::sync::Notify;
+use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::markdown_files::{ImageFile, Machine, Scope, resolve_in};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{FileProject, PanelFile};
+use vibest_state::watch::{List, reading, why_unread};
+
+use super::{ProseFiles, scope_document};
+use crate::cores::Cores;
+use crate::exec::{Exec, Output};
+use crate::fake::FakeVibestd;
+use crate::live::Live;
+use crate::store::{Page, Store};
+use crate::work::Work;
+
+fn work() -> (Work, Arc<Notify>) {
+    let woken = Arc::new(Notify::new());
+    let wake = {
+        let woken = woken.clone();
+        Arc::new(move || woken.notify_one())
+    };
+    (Work::new(tokio::runtime::Handle::current(), wake), woken)
+}
+
+async fn settle(files: &mut ProseFiles, woken: &Notify) {
+    while !files.ready() {
+        if files.has_news() {
+            files.poll();
+        } else {
+            woken.notified().await;
+            files.poll();
+        }
+    }
+}
+
+fn split_args(argv: &[String]) -> (&[String], &[String]) {
+    let rest = &argv[4..];
+    let Some(sep) = rest.iter().position(|arg| arg == "--") else {
+        panic!("missing -- separator");
+    };
+    (&rest[..sep], &rest[sep + 1..])
+}
+
+fn focus_fixture() -> Value {
+    let path = format!(
+        "{}/../../../../packages/state/fixtures/focus.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+async fn store_with(fixture: &Value) -> Store {
+    let vibestd = FakeVibestd::from_state_fixture(fixture);
+    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
+    let (work, woken) = work();
+    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+    let news = live.news();
+    tokio::spawn(live.run());
+    let mut store = Store::new(
+        snapshots,
+        vibestd.client(),
+        Cores::new(|_| None),
+        Exec::played(&json!([])),
+        work,
+    );
+    store.follow_news(news);
+    let ready = async {
+        loop {
+            if store.has_news() {
+                store.poll();
+            }
+            let state = &store.snapshot().state;
+            let is_here = |on: &&str| state.local_environment_id.as_deref() == Some(*on);
+            let mut unread = reading(state, &List::Earlier).filter(is_here);
+            let has_read = unread.all(|on| why_unread(state, on, List::Sessions).is_some());
+            if !store.groups().is_empty() && state.note.is_empty() && has_read {
+                break;
+            }
+            woken.notified().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), ready)
+        .await
+        .expect("store ready");
+    store
+}
+
+#[tokio::test]
+async fn images_resolve_relative_to_document_and_project_folder() {
+    let vibestd = FakeVibestd::from_state_fixture(&json!({
+        "answers": {
+            "GET /api/project/current": {
+                "directory": "/home/me/.vibest/projects/prj_1",
+                "preferences": "/home/me/.vibest/projects/prj_1/preferences.md",
+                "notes": "/home/me/.vibest/projects/prj_1/notes.md",
+                "memory": "/home/me/.vibest/projects/prj_1/memory",
+                "artifacts": "/home/me/.vibest/projects/prj_1/artifacts"
+            }
+        }
+    }));
+    let exec = Exec::fake(|command| {
+        assert_eq!(command.argv[3], "markdown-image");
+        let (roots, candidates) = split_args(&command.argv);
+        assert!(roots.iter().any(|r| r == "/work"));
+        assert!(roots.iter().any(|r| r == "/home/me/.vibest/projects/prj_1"));
+        for path in candidates {
+            if matches!(
+                path.as_str(),
+                "/work/docs/chart.svg" | "/home/me/.vibest/projects/prj_1/artifacts/shot.png"
+            ) {
+                let mut out = path.as_bytes().to_vec();
+                out.push(0);
+                out.extend_from_slice(b"\x89PNG\0payload");
+                return Output {
+                    code: Some(0),
+                    stdout: out,
+                    ..Output::default()
+                };
+            }
+        }
+        Output {
+            code: Some(3),
+            ..Output::default()
+        }
+    });
+    let (work, woken) = work();
+    let client = vibestd.client();
+    let mut files = ProseFiles::default();
+    let scope = Scope {
+        machine: Machine::Local,
+        base: Some("/work/docs".into()),
+        roots: vec!["/work".into()],
+        vibest_project: Some(("env_1".into(), "prj_1".into(), "cards".into())),
+        ..Scope::default()
+    };
+
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "doc:1", "chart.svg"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "doc:1", "chart.svg"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+
+    let ImageFile::Ready { path, bytes, .. } =
+        files.lookup_image_with(&client, &exec, &work, &scope, "doc:1", "chart.svg")
+    else {
+        panic!("expected ready chart.svg");
+    };
+    assert_eq!(path, "/work/docs/chart.svg");
+    assert_eq!(&bytes[..], b"\x89PNG\0payload");
+
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "doc:1", "artifacts/shot.png"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+
+    let ImageFile::Ready { path, .. } =
+        files.lookup_image_with(&client, &exec, &work, &scope, "doc:1", "artifacts/shot.png")
+    else {
+        panic!("expected ready project artifact");
+    };
+    assert_eq!(path, "/home/me/.vibest/projects/prj_1/artifacts/shot.png");
+
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "doc:1", "missing.png"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "doc:1", "missing.png"),
+        ImageFile::Missing
+    ));
+}
+
+#[tokio::test]
+async fn same_image_path_reads_fresh_bytes_on_next_revision() {
+    let vibestd = FakeVibestd::default();
+    let shot_calls = Arc::new(AtomicUsize::new(0));
+    let later_calls = Arc::new(AtomicUsize::new(0));
+    let shot_n = shot_calls.clone();
+    let later_n = later_calls.clone();
+    let exec = Exec::fake(move |command| {
+        let (_, candidates) = split_args(&command.argv);
+        if candidates.iter().any(|p| p == "/work/shot.png") {
+            let n = shot_n.fetch_add(1, Ordering::SeqCst);
+            let mut out = b"/work/shot.png\0".to_vec();
+            out.extend_from_slice(if n == 0 { b"PNG_V1" } else { b"PNG_V2" });
+            return Output {
+                code: Some(0),
+                stdout: out,
+                ..Output::default()
+            };
+        }
+        if candidates.iter().any(|p| p == "/work/later.png") {
+            let n = later_n.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                return Output {
+                    code: Some(3),
+                    ..Output::default()
+                };
+            }
+            let mut out = b"/work/later.png\0".to_vec();
+            out.extend_from_slice(b"PNG_LATER");
+            return Output {
+                code: Some(0),
+                stdout: out,
+                ..Output::default()
+            };
+        }
+        Output {
+            code: Some(3),
+            ..Output::default()
+        }
+    });
+    let (work, woken) = work();
+    let client = vibestd.client();
+    let mut files = ProseFiles::default();
+    let scope = Scope {
+        machine: Machine::Local,
+        base: Some("/work".into()),
+        roots: vec!["/work".into()],
+        ..Scope::default()
+    };
+
+    // First reply reads v1 and shares it across redraws of that reply.
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-1", "shot.png"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+    let ImageFile::Ready { id: id1, bytes: b1, .. } =
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-1", "shot.png")
+    else {
+        panic!("expected reply 1 shot.png");
+    };
+    assert_eq!(&b1[..], b"PNG_V1");
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-1", "shot.png"),
+        ImageFile::Ready { id, .. } if id == id1
+    ));
+    assert_eq!(shot_calls.load(Ordering::SeqCst), 1);
+
+    // Next reply naming the same path reads fresh bytes (v2) with a new decode id.
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-2", "shot.png"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+    let ImageFile::Ready { id: id2, bytes: b2, .. } =
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-2", "shot.png")
+    else {
+        panic!("expected reply 2 shot.png");
+    };
+    assert_eq!(&b2[..], b"PNG_V2");
+    assert_ne!(id1, id2);
+    assert_eq!(shot_calls.load(Ordering::SeqCst), 2);
+
+    // A picture missing in reply 1 loads when written before reply 2.
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-1", "later.png"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-1", "later.png"),
+        ImageFile::Missing
+    ));
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-2", "later.png"),
+        ImageFile::Loading
+    ));
+    settle(&mut files, &woken).await;
+    let ImageFile::Ready { bytes: later_bytes, .. } =
+        files.lookup_image_with(&client, &exec, &work, &scope, "ses_1:reply-2", "later.png")
+    else {
+        panic!("expected reply 2 later.png");
+    };
+    assert_eq!(&later_bytes[..], b"PNG_LATER");
+}
+
+#[tokio::test]
+async fn code_paths_are_checked_in_one_batch() {
+    let vibestd = FakeVibestd::default();
+    let exec = Exec::fake(|command| {
+        assert_eq!(command.argv[3], "exists");
+        let (roots, candidates) = split_args(&command.argv);
+        assert_eq!(roots, ["/work"]);
+        let mut out = String::new();
+        for path in candidates {
+            out.push_str(if path == "/work/src/main.rs" { "1\n" } else { "0\n" });
+        }
+        Output {
+            code: Some(0),
+            stdout: out.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (work, woken) = work();
+    let client = vibestd.client();
+    let mut files = ProseFiles::default();
+    let scope = Scope {
+        machine: Machine::Local,
+        base: Some("/work".into()),
+        roots: vec!["/work".into()],
+        ..Scope::default()
+    };
+    let candidates = vec!["src/main.rs:12".into(), "src/nope.rs".into()];
+    assert!(
+        files
+            .lookup_code_paths_with(&client, &exec, &work, &scope, &candidates)
+            .is_empty()
+    );
+    settle(&mut files, &woken).await;
+    let found = files.lookup_code_paths_with(&client, &exec, &work, &scope, &candidates);
+    assert!(found.contains("src/main.rs:12"));
+    assert!(!found.contains("src/nope.rs"));
+}
+
+#[tokio::test]
+async fn unavailable_machine_and_escaping_paths_run_no_commands() {
+    let vibestd = FakeVibestd::default();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let exec = Exec::fake(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        Output::default()
+    });
+    let (work, _woken) = work();
+    let client = vibestd.client();
+    let files = ProseFiles::default();
+
+    let away = Scope {
+        machine: Machine::Unavailable,
+        base: Some("/work".into()),
+        roots: vec!["/work".into()],
+        ..Scope::default()
+    };
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &away, "doc:1", "chart.svg"),
+        ImageFile::Missing
+    ));
+    assert!(
+        files
+            .lookup_code_paths_with(&client, &exec, &work, &away, &["src/main.rs".into()])
+            .is_empty()
+    );
+    assert!(files.picture_file(&away, "/work/chart.svg").is_none());
+
+    let local = Scope {
+        machine: Machine::Local,
+        base: Some("/work".into()),
+        roots: vec!["/work".into()],
+        ..Scope::default()
+    };
+    assert!(matches!(
+        files.lookup_image_with(&client, &exec, &work, &local, "doc:1", "../secret.png"),
+        ImageFile::Missing
+    ));
+    assert!(
+        files
+            .lookup_code_paths_with(
+                &client,
+                &exec,
+                &work,
+                &local,
+                &["/etc/passwd".into(), "~/secret.rs".into(), "../outside.rs".into()],
+            )
+            .is_empty()
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn kept_file_scope_ignores_terminal_home_and_sibling_checkouts() {
+    let mut focus = focus_fixture();
+    let sessions = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    for session in sessions.iter_mut() {
+        if session["projectId"] == "prj_00000000000bFixtureFixture" {
+            if session["title"] == "Helper D" {
+                session["directory"] = json!("/work/trees/beta");
+            } else {
+                session["directory"] = json!("/work/trees/alpha");
+            }
+        }
+    }
+    let mut store = store_with(&focus).await;
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
+
+    let kept = PanelFile {
+        path: "/work/trees/alpha/docs/README.md".into(),
+        ..PanelFile::default()
+    };
+    store.open_item(PanelItem::File(kept.clone()), true);
+
+    // Move a terminal of the same project to the home folder and focus it so work_place().wanted is /home/me.
+    store.play_terminals(&json!([
+        {
+            "address": "t90",
+            "state": "live",
+            "created_ms": 1,
+            "cwd": "/home/me",
+            "title": "shell",
+            "pid": 101,
+            "labels": {
+                "vibest.runtime": "hc",
+                "vibest.project": "prj_00000000000bFixtureFixture"
+            }
+        }
+    ]));
+    store.poll();
+    store.focus_terminal(&RowId::terminal("00000000-0000-4000-8000-000000000001", "t90"));
+    assert_eq!(store.work_place().unwrap().wanted, "/home/me");
+
+    // Kept README resolves only in its own checkout (/work/trees/alpha) and project's own folders,
+    // never in the focused terminal's /home/me or the sibling checkout /work/trees/beta.
+    let scope = scope_document(&store, &kept);
+    assert_eq!(scope.machine, Machine::Local);
+    assert_eq!(scope.base.as_deref(), Some("/work/trees/alpha/docs"));
+    assert_eq!(scope.roots, vec!["/work/trees/alpha", "/work/cards"]);
+    assert!(scope.vibest_project.is_some());
+    let roots = scope.root_refs();
+    assert_eq!(
+        resolve_in(scope.base.as_deref(), &roots, "../shot.png"),
+        vec!["/work/trees/alpha/shot.png"]
+    );
+    assert!(resolve_in(scope.base.as_deref(), &roots, "/home/me/secret.png").is_empty());
+    assert!(resolve_in(scope.base.as_deref(), &roots, "../../../home/me/secret.png").is_empty());
+    assert!(resolve_in(scope.base.as_deref(), &roots, "/work/trees/beta/shot.png").is_empty());
+
+    // Switching to the sibling session leaves the kept file bound to its own owner.
+    let sibling = store
+        .group()
+        .unwrap()
+        .sessions
+        .iter()
+        .find(|s| s.session.title.as_str() == "Helper D")
+        .unwrap()
+        .clone();
+    store.open_session(sibling.environment_id(), sibling.id());
+    let kept_again = scope_document(&store, &kept);
+    assert_eq!(kept_again.roots, vec!["/work/trees/alpha", "/work/cards"]);
+
+    // A file inside a Vibest project folder uses its project folder and matching project directory.
+    let artifact = PanelFile {
+        path: "/home/me/.vibest/projects/prj_cards/artifacts/report.md".into(),
+        project: Some(FileProject {
+            directory: "/home/me/.vibest/projects/prj_cards".into(),
+            label: store.group().unwrap().label.clone(),
+        }),
+        ..PanelFile::default()
+    };
+    let artifact_scope = scope_document(&store, &artifact);
+    assert_eq!(
+        artifact_scope.roots,
+        vec!["/home/me/.vibest/projects/prj_cards", "/work/cards"]
+    );
+
+    // A stray file outside every known session and project fails closed with empty roots.
+    let stray = PanelFile {
+        path: "/home/me/notes.md".into(),
+        ..PanelFile::default()
+    };
+    assert!(scope_document(&store, &stray).roots.is_empty());
+}

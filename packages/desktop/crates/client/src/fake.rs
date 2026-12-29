@@ -108,6 +108,10 @@ impl FakeData {
         );
         self.requests.push(request.clone());
         let asked = format!("{} {}", request.method, request.path);
+        let asked_environment = format!(
+            "{asked} {}",
+            request.target.environment_id.as_deref().unwrap_or_default()
+        );
         let is_events = route == "GET /api/event";
         if is_events && asked == route {
             return match self.streams.pop_front() {
@@ -124,7 +128,7 @@ impl FakeData {
                 },
             };
         }
-        let calls = [&asked, &project, &environment, &route];
+        let calls = [&asked_environment, &asked, &project, &environment, &route];
         let events = self.comes_after(&calls);
         if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
             stream.try_send(written(&events)).ok();

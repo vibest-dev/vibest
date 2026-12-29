@@ -69,6 +69,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             text_width: (room_w - 2.0 * SPACING_4).max(160.0),
             pane_height: room_h,
             image_key: format!("notes-img-{project_id}"),
+            revision: format!("notes:{project_id}#{}", notes.version()),
             is_live: false,
         },
         &k,

@@ -158,13 +158,13 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
             let list = sections.map(|section| section_of(app, section, now, k)).collect();
             let detail = chosen.map(|item| detail(app, cx, *item, now, k));
             list_and_detail(
+                cx,
                 "automation",
                 list,
                 detail,
                 "automation-list-edge",
                 app[&AUTOMATION].list_width,
                 |app| &mut app[&AUTOMATION].list_width,
-                k,
             )
         }
     };

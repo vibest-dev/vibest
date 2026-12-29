@@ -55,7 +55,7 @@ fn normal(value: Value) -> Value {
 /// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, a
 /// machine that is away says so without the words of ssh, each start page has a field of its own, and what a page shows of
 /// what was read is up to the page.
-const ONLY_LAYOUT: [&str; 14] = [
+const ONLY_LAYOUT: [&str; 15] = [
     "agentRows",
     "nextMenuHover",
     "closeStartPage",
@@ -70,6 +70,7 @@ const ONLY_LAYOUT: [&str; 14] = [
     "activePanelTab",
     "panelTabControls",
     "firstPrompt",
+    "withPullStates",
 ];
 
 /// Modules that only the layout has. The client keeps the rows of a project by rules of its own (tests/inventory.rs).

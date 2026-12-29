@@ -78,6 +78,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             waiting: vibest_feature_hub::overview_section,
             show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
+            show_last_reply: vibest_feature_chat::show_last_reply,
         },
     );
     app.put(&vibest_ui::recovery::HANDOFF, vibest_feature_panes::handoff);
@@ -88,7 +89,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         &mut app,
         vibest_ui::markdown_files::Hooks {
             effective_scope: |app, scope| app[&PROSE_FILES].effective_scope(&app[&STORE], scope),
-            image: |app, scope, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, src),
+            image: |app, scope, revision, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, revision, src),
             code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
             open_picture: |app, scope, path| {
                 if let Some((file, project_key)) = app[&PROSE_FILES].picture_file(scope, path) {

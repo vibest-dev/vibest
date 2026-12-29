@@ -3,7 +3,7 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { button } from "./controls.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
-import { META } from "./text-size.ts"
+import { BODY, BODY_LINE, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -51,7 +51,7 @@ export const countedLabel = (t: Theme, label: string, count: string): Box =>
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .child(div().text_size(META).font_medium().text_color(t.muted).child(label))
-    .child(div().text_size(META).text_color(t.dim).child(count))
+    .child(div().text_size(META).text_color(t.muted).child(count))
 
 export const sectionLabel = (text: string, color: Color): Box =>
   h_flex()
@@ -82,7 +82,9 @@ export const actionPill = (
     .border(1)
     .border_color(primary && !disabled ? t.solid : t.border)
     .bg(primary && !disabled ? t.solid : t.background)
-    .text_size(META)
+    .text_size(BODY)
+    .line_height(BODY_LINE)
+    .font_medium()
     .text_color(disabled ? t.dim : primary ? t.solid_foreground : t.foreground)
     .when(!disabled, (el) =>
       el

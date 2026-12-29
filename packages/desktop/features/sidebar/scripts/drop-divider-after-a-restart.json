@@ -49,10 +49,12 @@
     {
       "t": 0.3,
       "type": "tap",
-      "key": "split-row-1"
+      "key": "project-h/cards"
     }
   ],
   "expect": [
+    "any(.elements[]; .key == \"project-h/cards\" and .itemSelected)",
+    "all(.elements[]; .key != \"split-row-1\")",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[2]) > first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[2]) * 1.7",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\") | .rect[2]) == first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[2])",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\") | .rect[0]) == first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[0]) and first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\") | .rect[0]) > first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[0])",

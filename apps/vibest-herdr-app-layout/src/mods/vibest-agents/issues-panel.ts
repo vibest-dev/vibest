@@ -13,7 +13,7 @@ import { button, readable, readableLine } from "../../shared/controls.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -310,7 +310,7 @@ const newIssue = ({ issues: { projectId, environmentId } }: InspectorUi): void =
     mod: "vibest-new-issue",
     kind: "dialog",
     width: 360,
-    height: 104,
+    height: 112,
     props: { projectId, environmentId },
   })
 }
@@ -406,7 +406,7 @@ export const issuesBody = (
     .gap(CARD_STACK_GAP)
     .text_size(BODY)
     .text_color(t.muted)
-    .when(!!bundle?.loadFailed, (el) => el.child(readable("load-error", ISSUES_NOT_LOADED).text_size(META)))
+    .when(!!bundle?.loadFailed, (el) => el.child(readable("load-error", ISSUES_NOT_LOADED).text_size(BODY)))
 
   if (!issues.length) {
     if (bundle?.loadFailed) return body
@@ -416,7 +416,7 @@ export const issuesBody = (
     return body
       .items_center()
       .justify_center()
-      .child(readable("empty", "Nothing to track yet").font_semibold().text_color(t.foreground))
+      .child(readable("empty", "Nothing to track yet").text_size(TITLE).font_semibold().text_color(t.foreground))
       .child(
         readable("empty-help", "Ask your agent to create an issue and track its progress here.")
           .px(CARD_INSET_X)

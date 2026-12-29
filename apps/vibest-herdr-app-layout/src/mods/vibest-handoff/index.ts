@@ -12,7 +12,7 @@ import { harnessRowIcon } from "../../shared/icon-button.ts"
 import { menuHint, menuLabel, menuRow } from "../../shared/menu.ts"
 import { noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
-import { BODY, META, TITLE } from "../../shared/text-size.ts"
+import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
   handoffSession,
@@ -249,7 +249,6 @@ export default class Handoff extends View {
       .child(
         h_flex()
           .justify_end()
-          .text_size(META)
           .child(actionPill(t, "handoff-cancel", "Cancel", "Cancel", false, moving, () => this.close())),
       )
   }

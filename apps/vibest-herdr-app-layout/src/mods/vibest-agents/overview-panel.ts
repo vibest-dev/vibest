@@ -68,14 +68,18 @@ const focusCard = (t: Theme, item: FocusItem): Element => {
 
   return card(t, `focus-${item.id}`, name, open)
     .gap(CARD_PART_GAP)
-    .child((open === null || item.kind === "session" ? readable("title", title) : div().child(title)).text_size(BODY))
+    .child(
+      (open === null || item.kind === "session" ? readable("title", title) : div().child(title))
+        .text_size(BODY)
+        .font_medium(),
+    )
     .when(item.detail !== "", (el) =>
       el.child(
         div()
           .id(`focus-detail-${item.id}`)
           .truncate()
           .text_size(META)
-          .text_color(t.dim)
+          .text_color(t.muted)
           .tooltip(item.detail)
           .child(item.detail),
       ),
@@ -93,8 +97,8 @@ const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
   button(`overview-${tab}`, "Show", label)
     .h(ROW_HEIGHT)
     .items_center()
-    .text_size(META)
-    .text_color(t.dim)
+    .text_size(BODY)
+    .text_color(t.muted)
     .hover((el) => el.text_color(t.foreground))
     .cursor_pointer()
     .on_click(() => showPanelTab(tab))
@@ -107,7 +111,7 @@ const elsewhere = (t: Theme, working: number, openIssues: number): Element =>
     .gap(INLINE_GAP)
     .items_center()
     .when(working > 0, (el) => el.child(jump(t, "agents", `${working} working`)))
-    .when(working > 0 && openIssues > 0, (el) => el.child(div().text_size(META).text_color(t.dim).child("·")))
+    .when(working > 0 && openIssues > 0, (el) => el.child(div().text_size(BODY).text_color(t.muted).child("·")))
     .when(openIssues > 0, (el) =>
       el.child(jump(t, "issues", openIssues === 1 ? "1 open issue" : `${openIssues} open issues`)),
     )
@@ -252,7 +256,7 @@ export const overviewBody = (
 
   if (member !== null) children.push(contextSection(t, group, ui.projectTile, member, ui.work, state))
 
-  if (bundle?.loadFailed) children.push(readable("load-error", ISSUES_NOT_LOADED).text_size(META).text_color(t.muted))
+  if (bundle?.loadFailed) children.push(readable("load-error", ISSUES_NOT_LOADED).text_size(BODY).text_color(t.muted))
 
   if (focus.toReview.length > 0) children.push(focusSection(t, "Ready to review", t.done, focus.toReview))
 

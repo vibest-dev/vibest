@@ -70,6 +70,7 @@ fn scenes() -> &'static [stories::Story] {
         vibest_feature_chat::STORIES,
         vibest_feature_panes::STORIES,
         vibest_feature_files::STORIES,
+        vibest_feature_sidebar::STORIES,
     ]
     .concat()
     .leak()

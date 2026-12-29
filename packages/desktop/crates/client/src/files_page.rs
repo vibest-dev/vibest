@@ -6,7 +6,7 @@
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, TreeRoot, breadcrumb_menus, tree_root};
 use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
 use crate::content_search::Search;
 use crate::exec::Command;
@@ -68,16 +68,24 @@ pub fn no_folder(store: &Store) -> Option<String> {
 
 /// The file the store has open, in the folder it belongs to; None while the page, or a file in it, is not on screen.
 fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Asked> {
-    let file = item?.file().cloned();
-    let root = tree_root(file.as_ref(), || match store.work_place() {
-        Some(place) => TreeRoot {
-            key: place.key,
-            cwd: Some(place.wanted),
-            on: place.on,
-            project: None,
-        },
-        None => TreeRoot::default(),
-    });
+    let item = item?;
+    let file = match item {
+        PanelItem::Tab(PanelTab::Library) => store.panel().lists.open(PanelTab::Library).cloned(),
+        _ => item.file().cloned(),
+    };
+    let root = if *item == PanelItem::Tab(PanelTab::Library) && file.is_none() {
+        TreeRoot::default()
+    } else {
+        tree_root(file.as_ref(), || match store.work_place() {
+            Some(place) => TreeRoot {
+                key: place.key,
+                cwd: Some(place.wanted),
+                on: place.on,
+                project: None,
+            },
+            None => TreeRoot::default(),
+        })
+    };
     Some(Asked { root, file })
 }
 
@@ -133,8 +141,12 @@ impl FilesPage {
             return;
         };
         let is_first = self.folder.is_none();
-        let new_folder = || Folder::new(store.exec().clone(), store.work().clone());
-        self.folder.get_or_insert_with(new_folder).follow(root);
+        if root.cwd.is_some() {
+            let new_folder = || Folder::new(store.exec().clone(), store.work().clone());
+            self.folder.get_or_insert_with(new_folder).follow(root);
+        } else if let Some(folder) = &mut self.folder {
+            folder.rest();
+        }
         self.preview.show(store, file.as_ref());
         if is_first && self.preview.file().is_none() {
             // Nothing is on screen that could stay.

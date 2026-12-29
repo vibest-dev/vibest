@@ -10,7 +10,7 @@ colors:
   light:
     background: "#ffffff" # follows
     canvas: "#fafafa" # ours
-    sidebar: "#eeeeee" # differs: the rows on it are lighter than it
+    sidebar: "#f4f4f4" # differs: the rows on it are lighter than it
     card: "#ffffff" # follows
     popover: "#ffffff" # follows
     raised: "#ffffff" # ours
@@ -169,6 +169,7 @@ opacity:
   tint_dark: 0.16 # follows badge.tint-dark
   sidebar_active_dark: 0.12 # ours
   sidebar_hover_light: 0.67 # ours
+  sidebar_group_light: 0.045 # ours
 components:
   pane:
     gap: "{spacing.1.5}" # ours
@@ -438,7 +439,7 @@ the 50 % that Rune's kit fixes.
   group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. In light the current row is
   `background` with the `row` shadow and a black name; a list leaves it room for that shadow. The row under the pointer is
   `background` at `sidebar_hover_light`, without shadow. Other names are `foreground`, those of ended or unreachable
-  sessions `muted_foreground`; an open group is a `border` line without a fill. In dark the current row is 12% white.
+  sessions `muted_foreground`; an open group is a `border` line filled with black at `sidebar_group_light`. In dark the current row is 12% white.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** The words of all rows begin on one line: where one row has an icon, the others keep its place. The line between
