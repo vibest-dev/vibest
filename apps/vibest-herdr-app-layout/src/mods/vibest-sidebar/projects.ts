@@ -15,7 +15,7 @@ import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
 import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
-import { liveProjectTabs, renameSessionTab } from "../../shared/project-tabs-store.ts"
+import { liveProjectTabs, type LiveProjectTabsInput, renameSessionTab } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   askStartVibest,
@@ -138,6 +138,16 @@ export class Projects implements ProjectsUi {
     input.focus()
   }
 
+  private liveTabsInput(groups = projectGroups(this.feed.state)): LiveProjectTabsInput {
+    const state = this.feed.state
+
+    return {
+      groups,
+      pendingEnvironments: pendingEnvironments(state, this.feed.harnesses),
+      downEnvironments: downEnvironments(state),
+    }
+  }
+
   commitRename(cx: Context): void {
     const editing = this.editing
     const input = this.renameInput
@@ -150,7 +160,9 @@ export class Projects implements ProjectsUi {
     this.renameFocused = false
     input.blur()
 
-    if (typed !== editing.now) renameSessionTab(editing.projectKey, editing.tabKey, typed === "" ? null : typed)
+    if (typed !== editing.now) {
+      renameSessionTab(this.liveTabsInput(), editing.projectKey, editing.tabKey, typed === "" ? null : typed)
+    }
 
     cx.notify()
   }
@@ -513,11 +525,7 @@ export class Projects implements ProjectsUi {
     const rows = sidebarRows({
       state,
       groups,
-      tabs: liveProjectTabs({
-        groups,
-        pendingEnvironments: pendingEnvironments(state, this.feed.harnesses),
-        downEnvironments: downEnvironments(state),
-      }),
+      tabs: liveProjectTabs(this.liveTabsInput(groups)),
       foldedProjects: viewState.foldedProjects.get(),
       terminals: checking() ? [] : openTerminals(groups),
       pinnedTerminals: pinnedTerminals(terminals()),
