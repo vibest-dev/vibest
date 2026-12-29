@@ -17,6 +17,9 @@ export interface OwnerSession {
 
 export const trimmed = (path: string): string => (path.length > 1 ? path.replace(/\/+$/, "") : path)
 
+export const holding = (folders: readonly string[], folder: string): string | undefined =>
+  folders.filter((each) => `${trimmed(folder)}/`.startsWith(`${trimmed(each)}/`)).sort((a, b) => b.length - a.length)[0]
+
 const samePath = (a: string, b: string): boolean => trimmed(a) === trimmed(b)
 
 const parentOf = (path: string): string => trimmed(path).replace(/\/[^/]*$/, "") || "/"

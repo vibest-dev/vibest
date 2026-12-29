@@ -1,28 +1,54 @@
 import { describe, expect, it } from "vitest"
 
+import { environmentOf, issueOf, LOCAL, MINI, projectOf, sessionOf } from "../fakes/vibest-mock.ts"
 import { hunkLines, repositoryOptions } from "../src/changes.ts"
 import {
   cancelWriting,
+  chooseReviewAgent,
   type Comment,
+  commentAgentName,
+  commentAgentOptions,
   commentCount,
+  commentLocationLabel,
   commentOn,
+  commentOnDiff,
+  commentOnPassage,
   commentPlace,
+  commentPlaceInDiff,
+  commentPlaceInDocument,
   commentsMessage,
   diffVersion,
   diffVersions,
+  docReviewKey,
+  documentAgent,
+  documentOwner,
+  editComment,
   followSeen,
   isSeen,
+  isUnsent,
   keepWriting,
   lineLabel,
+  markSent,
   newFileVersion,
   NO_REVIEW,
+  pullAgent,
+  pullDiffLayout,
+  pullLineAt,
+  pullReviewKey,
+  removeComment,
+  resolveReviewAgent,
   reviewed,
   reviewKey,
+  reviewSummaryLabel,
+  shortQuote,
+  splitFilePatches,
   startWriting,
   toggleSeen,
-  withoutSent,
+  unsentComments,
   writeText,
 } from "../src/comments.ts"
+import type { ProjectGroup } from "../src/project-groups.ts"
+import { sessionKey, type VibestState } from "../src/vibest-model.ts"
 
 const PATCH = `diff --git a/a.rs b/a.rs
 --- a/a.rs
@@ -54,25 +80,43 @@ const added = (...blocks: string[]): string[] => {
 }
 
 describe("the message", () => {
-  it("has the words of the desktop client", () => {
+  it("has the words of the desktop client for branches, pull requests, and Markdown documents", () => {
     const comment = on(2, "Keep the old name.")
 
-    expect(commentsMessage("feature", "/srv/web", [{ comment, line: { side: "old", number: 4 } }])).toBe(
+    expect(
+      commentsMessage({ kind: "branch", branch: "feature", folder: "/srv/web" }, [
+        { comment, place: { kind: "line", group: "unstaged", line: { side: "old", number: 4 }, row: 2 } },
+      ]),
+    ).toBe(
       "Please go through these comments on the changes of feature in /srv/web.\n\na.rs, old line 4:\n```diff\n-    old();\n```\nKeep the old name.\n",
+    )
+
+    const pullComment = { ...commentOnDiff("app/cart.go", lines, 3)!, text: "Use subtotal before tax." }
+
+    expect(
+      commentsMessage({ kind: "pull", number: 31, title: "Include discounts", head: "fix/cart" }, [
+        { comment: pullComment, place: { kind: "line", group: null, line: { side: "new", number: 2 }, row: 3 } },
+      ]),
+    ).toBe(
+      "Please go through these comments on pull request #31 (Include discounts) on fix/cart.\n\napp/cart.go, line 2:\n```diff\n+    new();\n```\nUse subtotal before tax.\n",
     )
   })
 
   it("says so when the line is nowhere any more, and its fence is longer than one in the line", () => {
     const comment = on(1, "Why?", added("```ts\n"))
 
-    expect(commentsMessage("main", "/srv/web", [{ comment, line: null }])).toContain(
-      "\na.rs, these lines have changed since:\n````diff\n+```ts\n````\nWhy?\n",
-    )
+    expect(
+      commentsMessage({ kind: "branch", branch: "main", folder: "/srv/web" }, [{ comment, place: null }]),
+    ).toContain("\na.rs, these lines have changed since:\n````diff\n+```ts\n````\nWhy?\n")
   })
 })
 
 it("names a line by its number after the change, a removed one by its old number", () => {
-  expect([2, 3, 4].map((index) => lineLabel(on(index).line))).toEqual(["old line 2", "line 2", "line 3"])
+  expect([2, 3, 4].map((index) => lineLabel(on(index).anchor.kind === "line" ? on(index).anchor.line : null))).toEqual([
+    "old line 2",
+    "line 2",
+    "line 3",
+  ])
   expect(commentOn(file, lines, 0)).toBeNull()
 })
 
@@ -84,6 +128,8 @@ describe("the place of a comment", () => {
 
     expect(label(comment, lines)).toBe("line 2")
     expect(commentPlace(comment, [{ group: "unstaged", lines: lower }])).toEqual({
+      kind: "line",
+      group: "unstaged",
       line: { side: "new", number: 3 },
       row: 4,
     })
@@ -117,7 +163,99 @@ describe("the place of a comment", () => {
   })
 })
 
-describe("writing", () => {
+describe("pull request diffs", () => {
+  const multi = [
+    "diff --git a/app/cart.go b/app/cart.go",
+    "--- a/app/cart.go",
+    "+++ b/app/cart.go",
+    "@@ -1,2 +1,3 @@",
+    " package app",
+    "-var total = 1",
+    "+var total = 2",
+    "+var free = total >= 25",
+    "diff --git a/app/cart_test.go b/app/cart_test.go",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/app/cart_test.go",
+    "@@ -0,0 +1,1 @@",
+    "+package app",
+    "",
+  ].join("\n")
+
+  it("splits multi-file pull patches, maps flat rows to files, and locates diff comments", () => {
+    const split = splitFilePatches(multi)
+
+    expect(split.map((each) => each.path)).toEqual(["app/cart.go", "app/cart_test.go"])
+
+    const layout = pullDiffLayout(multi)
+
+    expect(layout.files).toHaveLength(2)
+    expect(layout.diff.rows[0]).toEqual({ kind: "file", text: "app/cart.go" })
+
+    const hit = pullLineAt(layout.files, layout.files[0]!.startRow + 3)!
+
+    expect(hit.file.path).toBe("app/cart.go")
+    expect(hit.lineIndex).toBe(3)
+
+    const comment = { ...commentOnDiff(hit.file.path, hit.file.lines, hit.lineIndex)!, text: "Clamp to zero." }
+    const place = commentPlaceInDiff(comment, hit.file.lines)!
+
+    expect(place).toEqual({ kind: "line", group: null, line: { side: "new", number: 2 }, row: 3 })
+    expect(commentLocationLabel(comment, place, true)).toBe("app/cart.go, line 2")
+    expect(commentLocationLabel(comment, place, false)).toBe("line 2")
+  })
+
+  it("canonicalizes pull request review keys across sub-paths and fragments", () => {
+    expect(pullReviewKey("https://github.com/acme/vibest/pull/31/files#diff-1")).toBe("pull\0acme/vibest#31")
+    expect(pullReviewKey("https://github.com/acme/vibest/pull/31")).toBe("pull\0acme/vibest#31")
+  })
+})
+
+describe("Markdown passage comments", () => {
+  const doc = "# Plan\n\nKeep the checkout button visible.\n\nKeep the checkout button visible at the bottom.\n"
+  const needle = "Keep the checkout button visible."
+  const start = doc.indexOf(needle)
+  const end = start + needle.length
+
+  it("follows its passage across edits above, detects changed passages, and formats the document message", () => {
+    const comment = {
+      ...commentOnPassage("plan.md", needle, { start, end }, doc)!,
+      text: "Make it sticky on phones too.",
+    }
+
+    expect(commentPlaceInDocument(comment, doc)).toEqual({ kind: "passage", start, end })
+
+    const shifted = `Intro paragraph.\n\n${doc}`
+    const moved = commentPlaceInDocument(comment, shifted)!
+
+    expect(moved).toEqual({ kind: "passage", start: start + 18, end: end + 18 })
+    expect(commentPlaceInDocument(comment, doc.replace("checkout button visible.", "pay button hidden."))).toBeNull()
+
+    expect(commentLocationLabel(comment, moved, true)).toBe("plan.md, “Keep the checkout button visible.”")
+    expect(commentLocationLabel(comment, moved, false)).toBe("“Keep the checkout button visible.”")
+    expect(commentLocationLabel(comment, null, true)).toBe("plan.md, this passage has changed since")
+    expect(commentLocationLabel(comment, null, false)).toBe("this passage has changed since")
+
+    expect(commentsMessage({ kind: "document", path: "/work/plan.md" }, [{ comment, place: moved }])).toBe(
+      "Please go through these comments on /work/plan.md.\n\nplan.md:\n> Keep the checkout button visible.\nMake it sticky on phones too.\n",
+    )
+
+    expect(commentsMessage({ kind: "document", path: "/work/plan.md" }, [{ comment, place: null }])).toContain(
+      "\nplan.md, this passage has changed since:\n> Keep the checkout button visible.\n",
+    )
+  })
+
+  it("shortens long quotes and formats document review keys", () => {
+    expect(shortQuote("Short\n  words")).toBe("Short words")
+    expect(shortQuote("One two three four five six seven eight nine ten eleven")).toBe(
+      "One two three four five six seven eight…",
+    )
+    expect(docReviewKey({ on: null, path: "/work/README.md" })).toBe("doc\0\0/work/README.md")
+    expect(docReviewKey({ on: "mac-mini", path: "/work/README.md" })).toBe("doc\0mac-mini\0/work/README.md")
+  })
+})
+
+describe("writing, editing, removing, and sending", () => {
   const texts = (comments: readonly Comment[]): string[] => comments.map(({ text }) => text)
 
   it("keeps the words of an open comment when another line is pressed", () => {
@@ -125,25 +263,164 @@ describe("writing", () => {
     const next = startWriting(first, on(3))
 
     expect(texts(next.comments)).toEqual(["Second"])
-    expect(next.writing?.comment.text).toBe("")
+    expect(next.writing?.text).toBe("")
     expect(texts(keepWriting(writeText(next, "First")).comments)).toEqual(["First", "Second"])
   })
 
-  it("changes a comment, drops it when it says nothing, and leaves it when cancelled", () => {
+  it("edits, removes, drops blank edits, and leaves a comment when cancelled", () => {
     const review = keepWriting(writeText(startWriting(NO_REVIEW, on(3)), "Why?"))
-    const again = startWriting(review, review.comments[0]!)
+    const id = review.comments[0]!.id
+    const again = editComment(review, id)
 
     expect(texts(again.comments)).toEqual(["Why?"])
     expect(texts(keepWriting(writeText(again, "Why this?")).comments)).toEqual(["Why this?"])
     expect(texts(cancelWriting(writeText(again, "Why this?")).comments)).toEqual(["Why?"])
     expect(keepWriting(writeText(again, " ")).comments).toEqual([])
+    expect(removeComment(again, id)).toEqual(NO_REVIEW)
   })
 
-  it("lets go only of what was sent", () => {
+  it("keeps sent comments marked Sent and sends a comment again only after it is edited", () => {
     const review = keepWriting(writeText(startWriting(NO_REVIEW, on(3)), "Why?"))
-    const more = keepWriting(writeText(startWriting(review, on(4)), "And this?"))
+    const went = unsentComments(review)
+    const sent = markSent(review, went)
 
-    expect(texts(withoutSent(more, review.comments).comments)).toEqual(["And this?"])
+    expect(sent.comments).toHaveLength(1)
+    expect(isUnsent(sent.comments[0]!)).toBe(false)
+    expect(unsentComments(sent)).toEqual([])
+    expect(reviewSummaryLabel(sent.comments)).toBe("1 comment sent")
+
+    const edited = keepWriting(writeText(editComment(sent, sent.comments[0]!.id), "Why this name?"))
+
+    expect(isUnsent(edited.comments[0]!)).toBe(true)
+    expect(unsentComments(edited)).toHaveLength(1)
+    expect(reviewSummaryLabel(edited.comments)).toBe("1 comment")
+    expect(isUnsent(markSent(edited, went).comments[0]!)).toBe(true)
+  })
+})
+
+describe("recipient agent resolution", () => {
+  const main = sessionOf({
+    environmentId: LOCAL,
+    sessionId: "ses_1",
+    projectId: "prj_1",
+    title: "Main",
+    agent: "coordinator",
+    directory: "/repo",
+    activeAt: 1000,
+    branch: "main",
+  })
+
+  const worker = sessionOf({
+    environmentId: LOCAL,
+    sessionId: "ses_2",
+    projectId: "prj_1",
+    title: "Cart",
+    agent: "helper",
+    directory: "/trees/cart",
+    activeAt: 2000,
+    branch: "fix/cart",
+  })
+
+  const remoteDup = sessionOf({
+    environmentId: MINI,
+    sessionId: "ses_3",
+    projectId: "prj_remote",
+    title: "Main",
+    agent: "coordinator",
+    directory: "/remote/repo",
+    activeAt: 3000,
+    branch: "main",
+  })
+
+  const group: ProjectGroup = {
+    key: "github.com/acme/shop",
+    label: "shop",
+    name: "shop",
+    machine: null,
+    members: [
+      {
+        environmentId: LOCAL,
+        label: null,
+        machine: null,
+        project: projectOf({ projectId: "prj_1", environmentId: LOCAL, directory: "/repo" }),
+      },
+      {
+        environmentId: MINI,
+        label: "mac-mini",
+        machine: "mac-mini",
+        project: projectOf({ projectId: "prj_remote", environmentId: MINI, directory: "/remote/repo" }),
+      },
+    ],
+    tops: [main],
+    sessions: [worker, main, remoteDup],
+  }
+
+  const state: VibestState = {
+    note: "",
+    localEnvironmentId: LOCAL,
+    localKind: null,
+    environments: [environmentOf(MINI, "mac-mini", "connected")],
+    projects: group.members.map((m) => m.project),
+    sessions: group.sessions,
+  }
+
+  it("picks branch worker for pull requests and issue/worktree writer for documents", () => {
+    expect(pullAgent(group, "fix/cart", null)?.session.sessionId).toBe("ses_2")
+    expect(pullAgent(group, "other-branch", null)?.session.sessionId).toBe("ses_1")
+
+    const issue = issueOf(7, "in_progress", {
+      title: "Plan cart",
+      artifacts: ["artifacts/plan.md"],
+      sessions: [{ environmentId: LOCAL, sessionId: "ses_2" }],
+    })
+
+    const artifact = {
+      path: "/home/.vibest/projects/prj_1/artifacts/plan.md",
+      on: null,
+      project: { directory: "/home/.vibest/projects/prj_1", label: "shop" },
+    }
+
+    expect(documentAgent(group, [issue], artifact, LOCAL)?.session.sessionId).toBe("ses_2")
+    expect(
+      documentAgent(group, [issue], { path: "/home/.vibest/projects/prj_1/artifacts/plan.md", on: null }, LOCAL)
+        ?.session.sessionId,
+    ).toBe("ses_2")
+    expect(documentAgent(group, [], { path: "/trees/cart/README.md", on: null }, LOCAL)?.session.sessionId).toBe(
+      "ses_2",
+    )
+    expect(
+      documentAgent(
+        group,
+        [],
+        {
+          path: "/home/.vibest/projects/prj_1/notes.md",
+          on: null,
+          project: { directory: "/home/.vibest/projects/prj_1", label: "shop" },
+        },
+        LOCAL,
+      )?.session.sessionId,
+    ).toBe("ses_1")
+    expect(
+      documentOwner([group], null, { path: "/trees/cart/README.md", on: null }, LOCAL)?.member?.environmentId,
+    ).toBe(LOCAL)
+  })
+
+  it("honors an explicitly chosen recipient and disambiguates duplicate session names by machine", () => {
+    const picked = chooseReviewAgent(NO_REVIEW, sessionKey(worker.session))
+
+    expect(resolveReviewAgent(group.sessions, picked.agent, main)?.session.sessionId).toBe("ses_2")
+    expect(resolveReviewAgent(group.sessions, `${LOCAL}:ses_gone`, main)).toBeNull()
+    expect(commentAgentName(group.sessions, state, worker)).toEqual({ name: "Cart", machine: null })
+    expect(commentAgentName(group.sessions, state, main)).toEqual({ name: "Main", machine: "This computer" })
+    expect(commentAgentName(group.sessions, state, remoteDup)).toEqual({ name: "Main", machine: "mac-mini" })
+
+    const opts = commentAgentOptions(group.sessions, state, sessionKey(main.session), sessionKey(main.session), 5000)
+
+    expect(opts.find((o) => o.key === sessionKey(main.session))).toMatchObject({
+      name: "Main",
+      chosen: true,
+      hint: "This computer · Active now · Open",
+    })
   })
 })
 
@@ -182,8 +459,9 @@ describe("a file that was seen", () => {
 
   it("keeps its mark while comments are written and sent", () => {
     const written = keepWriting(writeText(startWriting(review, on(3)), "Why?"))
+    const sent = markSent(written, written.comments)
 
-    expect(withoutSent(written, written.comments)).toEqual(review)
+    expect(sent.seen).toEqual(review.seen)
   })
 })
 

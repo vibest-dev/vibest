@@ -12,7 +12,7 @@ import {
 } from "./pulls.ts"
 import { pullTask } from "./start.ts"
 import { sameSession, type SessionRef, type VibestSession } from "./vibest-model.ts"
-import { ownsWorktree, trimmed } from "./worktrees.ts"
+import { holding, ownsWorktree, trimmed } from "./worktrees.ts"
 
 export interface Errand {
   readonly label: string
@@ -294,9 +294,6 @@ export const ghRefused = (code: number, stderr: string, machine: string | null):
 
   return why !== undefined && what === NO_ANSWER ? why : what
 }
-
-const holding = (folders: readonly string[], folder: string): string | undefined =>
-  folders.filter((each) => `${trimmed(folder)}/`.startsWith(`${trimmed(each)}/`)).sort((a, b) => b.length - a.length)[0]
 
 export const workerOf = (
   sessions: readonly VibestSession[],

@@ -1,29 +1,77 @@
-import { type DiffRow, diffRows, type GroupKind, type RepositoryBranches, type Selection } from "./changes.ts"
+import type { GroupKind, RepositoryBranches, Selection } from "./changes.ts"
+import {
+  CHANGED,
+  type FileDiff,
+  type Line,
+  type LineAnchor,
+  lineAnchorOn,
+  lineLabel,
+  type LinePlace,
+  linePlaceInDiffs,
+  type PullDiffLayout,
+  pullDiffLayout,
+  type PullFilePatch,
+  pullLineAt,
+  selectionAnchor,
+  splitFilePatches,
+  uniqueLineIn,
+} from "./comments-diff.ts"
+import {
+  CHANGED_PASSAGE,
+  oneLineQuote,
+  type PassageAnchor,
+  passageAnchorOn,
+  type PassagePlace,
+  passagePlaceIn,
+  shortQuote,
+  type TextRange,
+} from "./comments-passage.ts"
+import { relativeFilePath } from "./file-meta.ts"
+import { githubPull } from "./github-pull.ts"
+import { artifactRelPath } from "./panel-data.ts"
+import type { PanelFile } from "./panel-file.ts"
+import type { VibestIssue } from "./project-focus.ts"
+import { mainSession, type ProjectGroup, type ProjectMember } from "./project-groups.ts"
+import {
+  environmentPlace,
+  relativeTime,
+  sameSession,
+  sessionKey,
+  type VibestSession,
+  type VibestState,
+} from "./vibest-model.ts"
+import { holding, trimmed } from "./worktrees.ts"
 
-export interface Line {
-  readonly side: "old" | "new"
-  readonly number: number
+export {
+  CHANGED,
+  CHANGED_PASSAGE,
+  type FileDiff,
+  type Line,
+  type LineAnchor,
+  lineLabel,
+  type LinePlace,
+  oneLineQuote,
+  type PassageAnchor,
+  type PassagePlace,
+  type PullDiffLayout,
+  pullDiffLayout,
+  type PullFilePatch,
+  pullLineAt,
+  shortQuote,
+  splitFilePatches,
+  type TextRange,
 }
+
+export type Anchor = LineAnchor | PassageAnchor
 
 export interface Comment {
-  readonly file: Selection
-  readonly line: Line
-  readonly marked: string
-  readonly above: readonly string[]
-  readonly below: readonly string[]
-  readonly others: number
+  readonly id: number
+  readonly anchor: Anchor
   readonly text: string
+  readonly sent: string | null
 }
 
-export interface CommentPlace {
-  readonly line: Line
-  readonly row: number
-}
-
-export interface FileDiff {
-  readonly group: GroupKind
-  readonly lines: readonly string[]
-}
+export type Place = LinePlace | PassagePlace
 
 export interface Seen {
   readonly file: Selection
@@ -32,8 +80,9 @@ export interface Seen {
 
 export interface Review {
   readonly comments: readonly Comment[]
-  readonly writing: { readonly comment: Comment; readonly before: Comment | null } | null
+  readonly writing: Comment | null
   readonly seen: readonly Seen[]
+  readonly agent: string | null
 }
 
 export interface Reviewed {
@@ -41,83 +90,63 @@ export interface Reviewed {
   readonly name: string
 }
 
-export const NO_REVIEW: Review = { comments: [], writing: null, seen: [] }
+export type Subject =
+  | { readonly kind: "branch"; readonly branch: string; readonly folder: string }
+  | { readonly kind: "pull"; readonly number: number; readonly title: string; readonly head: string }
+  | { readonly kind: "document"; readonly path: string }
 
-const lineOn = (row: DiffRow | undefined, side: Line["side"]): Line | null => {
-  const number = side === "old" ? row?.before : row?.after
+export const NO_REVIEW: Review = { comments: [], writing: null, seen: [], agent: null }
 
-  return number === undefined ? null : { side, number }
-}
+export const commentPath = (comment: Comment): string =>
+  comment.anchor.kind === "line" ? comment.anchor.path : comment.anchor.file
 
-const sideOf = (lines: readonly string[], side: Line["side"]) =>
-  diffRows(lines).flatMap((each, row) => {
-    const line = lineOn(each, side)
+export const isUnsent = (comment: Comment): boolean => comment.sent !== comment.text
 
-    return line === null ? [] : [{ line, row, text: lines[row]!.slice(1) }]
-  })
-
-const shared = (now: readonly string[], at: number, then: readonly string[], from: number, step: 1 | -1): number => {
-  let count = 0
-
-  while (then[from + step * count] !== undefined && then[from + step * count] === now[at + step * count]) count++
-
-  return count
-}
-
-const foundIn = ({ line, marked, above, below }: Comment, lines: readonly string[]) => {
-  const all = sideOf(lines, line.side)
-  const texts = all.map(({ text }) => text)
-
-  return all.flatMap(({ text, ...place }, at) =>
-    text === marked.slice(1)
-      ? [{ place, near: shared(texts, at - 1, above, above.length - 1, -1) + shared(texts, at + 1, below, 0, 1) }]
-      : [],
-  )
-}
+export const unsentComments = (review: Review): readonly Comment[] => review.comments.filter(isUnsent)
 
 export const commentOn = (file: Selection, lines: readonly string[], index: number): Comment | null => {
-  const row = diffRows(lines)[index]
-  const line = lineOn(row, "new") ?? lineOn(row, "old")
+  const anchor = selectionAnchor(file, lines, index)
 
-  if (line === null) return null
+  return anchor === null ? null : { id: 0, anchor, text: "", sent: null }
+}
 
-  const all = sideOf(lines, line.side)
+export const commentOnDiff = (path: string, lines: readonly string[], index: number): Comment | null => {
+  const anchor = lineAnchorOn(null, path, lines, index)
 
-  const comment: Comment = {
-    file,
-    line,
-    marked: lines[index]!,
-    above: all.filter((each) => each.row < index).map(({ text }) => text),
-    below: all.filter((each) => each.row > index).map(({ text }) => text),
-    others: 0,
-    text: "",
+  return anchor === null ? null : { id: 0, anchor, text: "", sent: null }
+}
+
+export const commentOnPassage = (file: string, quote: string, range: TextRange, document: string): Comment | null => {
+  const anchor = passageAnchorOn(file, quote, range, document)
+
+  return anchor === null ? null : { id: 0, anchor, text: "", sent: null }
+}
+
+export const commentPlace = (comment: Comment, diffs: readonly FileDiff[]): LinePlace | null =>
+  comment.anchor.kind === "line" ? linePlaceInDiffs(comment.anchor, diffs) : null
+
+export const commentPlaceInDiff = (comment: Comment, lines: readonly string[]): LinePlace | null =>
+  comment.anchor.kind === "line" ? uniqueLineIn(comment.anchor, lines, null) : null
+
+export const commentPlaceInDocument = (comment: Comment, document: string): PassagePlace | null =>
+  comment.anchor.kind === "passage" ? passagePlaceIn(comment.anchor, document) : null
+
+export const commentLocationLabel = (comment: Comment, place: Place | null, withFile: boolean): string => {
+  if (comment.anchor.kind === "line") {
+    const at = place?.kind === "line" ? lineLabel(place.line) : CHANGED
+
+    return withFile ? `${comment.anchor.path}, ${at}` : at
   }
 
-  const others = foundIn(comment, lines).filter(({ place }) => place.row !== index)
+  const { file, quote } = comment.anchor
 
-  return { ...comment, others: Math.max(0, ...others.map(({ near }) => near)) }
+  if (place?.kind === "passage") return withFile ? `${file}, “${shortQuote(quote)}”` : `“${oneLineQuote(quote)}”`
+
+  return withFile ? `${file}, ${CHANGED_PASSAGE}` : CHANGED_PASSAGE
 }
 
-export const commentPlace = (comment: Comment, diffs: readonly FileDiff[]): CommentPlace | null => {
-  const alone = comment.above.length + comment.below.length === 0
-  const isHome = ({ group }: FileDiff): boolean => group === comment.file.group
-
-  for (const { lines } of [...diffs.filter(isHome), ...diffs.filter((diff) => !isHome(diff))]) {
-    const found = foundIn(comment, lines).filter(({ near }) => alone || near > comment.others)
-    const most = Math.max(...found.map(({ near }) => near))
-    const best = found.filter(({ near }) => near === most)
-
-    if (best.length > 0) return best.length === 1 ? best[0]!.place : null
-  }
-
-  return null
-}
-
-export const lineLabel = (line: Line | null): string => {
-  if (line === null) return "these lines have changed since"
-
-  return `${line.side === "old" ? "old " : ""}line ${line.number}`
-}
+export const commentCopyText = (comment: Comment): string =>
+  comment.anchor.kind === "line" ? comment.anchor.marked.slice(1) : comment.anchor.quote
 
 export const reviewed = (lists: readonly RepositoryBranches[], key: string): Reviewed => {
   for (const { path, label, worktrees } of lists) {
@@ -139,28 +168,75 @@ export const reviewed = (lists: readonly RepositoryBranches[], key: string): Rev
 export const reviewKey = (environmentId: string, lists: readonly RepositoryBranches[], key: string): string =>
   JSON.stringify([environmentId, reviewed(lists, key).id])
 
+export const pullReviewKey = (url: string): string => {
+  const pull = githubPull(url)
+
+  return pull === null ? `pull\0${url}` : `pull\0${pull.repository}#${pull.number}`
+}
+
+export const docReviewKey = (file: Pick<PanelFile, "on" | "path">): string => `doc\0${file.on ?? ""}\0${file.path}`
+
 export const commentCount = (count: number): string => `${count} comment${count === 1 ? "" : "s"}`
 
+export const reviewSummaryLabel = (comments: readonly Comment[]): string => {
+  const unsent = comments.filter(isUnsent).length
+
+  return unsent === 0 ? `${commentCount(comments.length)} sent` : commentCount(unsent)
+}
+
+const subjectHeader = (subject: Subject): string => {
+  if (subject.kind === "branch") {
+    return `Please go through these comments on the changes of ${subject.branch} in ${subject.folder}.\n`
+  }
+
+  if (subject.kind === "pull") {
+    return `Please go through these comments on pull request #${subject.number} (${subject.title}) on ${subject.head}.\n`
+  }
+
+  return `Please go through these comments on ${subject.path}.\n`
+}
+
 export const commentsMessage = (
-  branch: string,
-  folder: string,
-  comments: readonly { readonly comment: Comment; readonly line: Line | null }[],
+  subject: Subject,
+  comments: readonly { readonly comment: Comment; readonly place: Place | null }[],
 ): string =>
   [
-    `Please go through these comments on the changes of ${branch} in ${folder}.\n`,
-    ...comments.map(({ comment: { file, marked, text }, line }) => {
-      let fence = "```"
+    subjectHeader(subject),
+    ...comments.map(({ comment, place }) => {
+      if (comment.anchor.kind === "line") {
+        const { path, marked } = comment.anchor
+        let fence = "```"
 
-      while (marked.includes(fence)) fence += "`"
+        while (marked.includes(fence)) fence += "`"
 
-      return `\n${file.path}, ${lineLabel(line)}:\n${fence}diff\n${marked}\n${fence}\n${text}\n`
+        const lines = place?.kind === "line" ? lineLabel(place.line) : CHANGED
+
+        return `\n${path}, ${lines}:\n${fence}diff\n${marked}\n${fence}\n${comment.text}\n`
+      }
+
+      const { file, quote } = comment.anchor
+
+      const quoted = quote
+        .split("\n")
+        .map((line) => (line === "" ? ">" : `> ${line}`))
+        .join("\n")
+
+      const head = place?.kind === "passage" ? `${file}:` : `${file}, ${CHANGED_PASSAGE}:`
+
+      return `\n${head}\n${quoted}\n${comment.text}\n`
     }),
   ].join("")
 
-const inOrder = (a: Comment, b: Comment): number => {
-  if (a.file.path !== b.file.path) return a.file.path < b.file.path ? -1 : 1
+const sortPosition = (comment: Comment): number =>
+  comment.anchor.kind === "line" ? comment.anchor.line.number : comment.anchor.offset
 
-  return a.line.number - b.line.number
+const inOrder = (a: Comment, b: Comment): number => {
+  const pathA = commentPath(a)
+  const pathB = commentPath(b)
+
+  if (pathA !== pathB) return pathA < pathB ? -1 : 1
+
+  return sortPosition(a) - sortPosition(b)
 }
 
 export const keepWriting = (review: Review): Review => {
@@ -168,12 +244,27 @@ export const keepWriting = (review: Review): Review => {
 
   if (writing === null) return review
 
-  const text = writing.comment.text.trim()
-  const others = comments.filter((comment) => comment !== writing.before)
+  const text = writing.text.trim()
+
+  if (text === "") {
+    return {
+      ...review,
+      comments: writing.id > 0 ? comments.filter((each) => each.id !== writing.id) : comments,
+      writing: null,
+    }
+  }
+
+  if (writing.id > 0) {
+    const updated = comments.map((each) => (each.id === writing.id ? { ...each, text } : each))
+
+    return { ...review, comments: updated, writing: null }
+  }
+
+  const nextId = comments.reduce((max, each) => Math.max(max, each.id), 0) + 1
 
   return {
     ...review,
-    comments: text === "" ? others : [...others, { ...writing.comment, text }].sort(inOrder),
+    comments: [...comments, { ...writing, id: nextId, text }].sort(inOrder),
     writing: null,
   }
 }
@@ -181,19 +272,39 @@ export const keepWriting = (review: Review): Review => {
 export const startWriting = (review: Review, comment: Comment): Review => {
   const kept = keepWriting(review)
 
-  return { ...kept, writing: { comment, before: kept.comments.includes(comment) ? comment : null } }
+  return { ...kept, writing: comment }
+}
+
+export const editComment = (review: Review, id: number): Review => {
+  const kept = keepWriting(review)
+  const found = kept.comments.find((each) => each.id === id)
+
+  return found === undefined ? kept : { ...kept, writing: found }
 }
 
 export const writeText = (review: Review, text: string): Review =>
-  review.writing === null
-    ? review
-    : { ...review, writing: { ...review.writing, comment: { ...review.writing.comment, text } } }
+  review.writing === null ? review : { ...review, writing: { ...review.writing, text } }
 
 export const cancelWriting = (review: Review): Review => ({ ...review, writing: null })
 
-export const withoutSent = (review: Review, sent: readonly Comment[]): Review => ({
+export const removeComment = (review: Review, id: number): Review => ({
   ...review,
-  comments: review.comments.filter((comment) => !sent.includes(comment)),
+  comments: review.comments.filter((each) => each.id !== id),
+  writing: review.writing?.id === id ? null : review.writing,
+})
+
+export const markSent = (review: Review, went: readonly Comment[]): Review => ({
+  ...review,
+  comments: review.comments.map((comment) => {
+    const matched = went.find((each) => each.id === comment.id)
+
+    return matched === undefined ? comment : { ...comment, sent: matched.text }
+  }),
+})
+
+export const chooseReviewAgent = (review: Review, agentKey: string): Review => ({
+  ...review,
+  agent: agentKey,
 })
 
 export const newFileVersion = (hash: string): string => `${"0".repeat(hash.length)}..${hash}`
@@ -233,3 +344,201 @@ export const followSeen = (review: Review, judged: readonly Seen[], now: readonl
     return kept === undefined ? [] : [kept]
   }),
 })
+
+export const chosenAgent = (sessions: readonly VibestSession[], chosen: string | null): VibestSession | null =>
+  chosen === null ? null : (sessions.find((session) => sessionKey(session.session) === chosen) ?? null)
+
+export const defaultAgent = (group: ProjectGroup): VibestSession | null =>
+  mainSession(group.tops) ?? group.tops[0] ?? group.sessions[0] ?? null
+
+export const resolveReviewAgent = (
+  sessions: readonly VibestSession[],
+  chosenKey: string | null,
+  fallback: VibestSession | null,
+): VibestSession | null => (chosenKey !== null ? chosenAgent(sessions, chosenKey) : fallback)
+
+export const pullAgent = (group: ProjectGroup, branch: string, worker: VibestSession | null): VibestSession | null =>
+  worker ??
+  (branch !== "" ? (group.sessions.find((session) => session.branch === branch) ?? null) : null) ??
+  defaultAgent(group)
+
+const artifactTail = (file: PanelFile): string | null => {
+  const rel = relativeFilePath(file, null)
+
+  if (rel !== null) return artifactRelPath(rel)
+
+  const at = file.path.lastIndexOf("/artifacts/")
+
+  if (at < 0) return null
+
+  const tail = file.path.slice(at + "/artifacts/".length)
+
+  return tail === "" ? null : tail
+}
+
+const fileProjectId = (file: PanelFile): string | null => {
+  if (file.project) {
+    const seg = trimmed(file.project.directory).split("/").at(-1)
+
+    return seg || null
+  }
+
+  const at = file.path.lastIndexOf("/artifacts/")
+
+  if (at < 0) return null
+
+  const seg = trimmed(file.path.slice(0, at)).split("/").at(-1)
+
+  return seg || null
+}
+
+export const documentOwner = (
+  groups: readonly ProjectGroup[],
+  currentGroup: ProjectGroup | null,
+  file: PanelFile,
+  environmentId: string | null,
+): { readonly group: ProjectGroup; readonly member: ProjectMember | null } | null => {
+  const ordered = currentGroup ? [currentGroup, ...groups.filter((g) => g.key !== currentGroup.key)] : [...groups]
+  const onEnv = (member: ProjectMember): boolean => environmentId === null || member.environmentId === environmentId
+  const projectId = fileProjectId(file)
+
+  if (projectId !== null) {
+    for (const group of ordered) {
+      const member = group.members.find((each) => onEnv(each) && each.project.project.projectId === projectId)
+
+      if (member) return { group, member }
+    }
+  }
+
+  let best: { readonly len: number; readonly group: ProjectGroup; readonly member: ProjectMember } | null = null
+
+  for (const group of ordered) {
+    for (const member of group.members.filter(onEnv)) {
+      const dirs = [
+        member.project.project.directory,
+        ...group.sessions
+          .filter(
+            (s) =>
+              s.session.environmentId === member.environmentId &&
+              s.session.projectId === member.project.project.projectId,
+          )
+          .map((s) => s.session.directory),
+      ]
+
+      const dir = holding(dirs, file.path)
+
+      if (dir !== undefined && (best === null || dir.length > best.len)) {
+        best = { len: dir.length, group, member }
+      }
+    }
+  }
+
+  if (best !== null) return { group: best.group, member: best.member }
+
+  return currentGroup ? { group: currentGroup, member: null } : null
+}
+
+export const documentAgent = (
+  group: ProjectGroup,
+  issues: readonly VibestIssue[],
+  file: PanelFile,
+  environmentId: string | null,
+): VibestSession | null => {
+  const rel = artifactTail(file)
+
+  if (rel !== null) {
+    const live = issues
+      .filter((issue) => issue.artifacts.some((ref) => artifactRelPath(ref) === rel))
+      .flatMap((issue) => issue.sessions)
+      .flatMap((ref) => {
+        const found = group.sessions.find((session) => sameSession(session.session, ref))
+
+        return found ? [found] : []
+      })
+      .sort((a, b) => b.session.activeAt - a.session.activeAt)
+
+    if (live[0]) return live[0]
+  }
+
+  if (!file.project) {
+    const onMachine = group.sessions.filter(
+      (session) => environmentId === null || session.session.environmentId === environmentId,
+    )
+
+    const folder = holding(
+      onMachine.map((session) => session.session.directory),
+      file.path,
+    )
+
+    if (folder !== undefined) {
+      const inFolder = onMachine.filter((session) => session.session.directory === folder)
+
+      if (inFolder.length === 1) return inFolder[0]!
+
+      const main = mainSession(inFolder)
+
+      if (main !== null) return main
+
+      if (inFolder[0]) return inFolder[0]
+    }
+  }
+
+  return defaultAgent(group)
+}
+
+export interface CommentAgentLabel {
+  readonly name: string
+  readonly machine: string | null
+}
+
+export const commentAgentName = (
+  sessions: readonly VibestSession[],
+  state: VibestState,
+  session: VibestSession,
+): CommentAgentLabel => {
+  const titleOf = (each: VibestSession): string => each.session.title || each.session.sessionId
+  const own = titleOf(session)
+  const same = sessions.filter((other) => titleOf(other) === own).length
+
+  const machine = same > 1 ? (environmentPlace(state, session.session.environmentId).label ?? "This computer") : null
+
+  return { name: own, machine }
+}
+
+export interface CommentAgentOption {
+  readonly key: string
+  readonly name: string
+  readonly harness: string
+  readonly hint: string | null
+  readonly chosen: boolean
+}
+
+export const commentAgentOptions = (
+  sessions: readonly VibestSession[],
+  state: VibestState,
+  chosenKey: string | null,
+  openKey: string | null,
+  now: number,
+): readonly CommentAgentOption[] =>
+  sessions.map((session) => {
+    const key = sessionKey(session.session)
+    const { name, machine } = commentAgentName(sessions, state, session)
+
+    const hint =
+      machine === null
+        ? null
+        : (() => {
+            const age = relativeTime(session.session.activeAt, now)
+            const active = age === "now" ? "Active now" : `Active ${age} ago`
+
+            return `${machine} · ${active}${openKey === key ? " · Open" : ""}`
+          })()
+
+    return {
+      key,
+      name,
+      harness: session.session.harness,
+      hint,
+      chosen: chosenKey === key,
+    }
+  })
