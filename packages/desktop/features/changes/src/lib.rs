@@ -66,7 +66,12 @@ pub fn register(app: &mut Builder) {
 /// Lets the page follow the store and what is written. The diff and the editor on screen follow the page.
 fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &mut Store) -> T) -> T {
     let mut page = std::mem::take(&mut app[&CHANGES].page);
-    CommentBox::flush_in(app, &STORE, |app| &app[&CHANGES].comments);
+    CommentBox::flush_in(
+        app,
+        &STORE,
+        |app| &app[&CHANGES].comments,
+        |app| &mut app[&CHANGES].comments,
+    );
     let said = change(&mut page, &mut app[&STORE]);
     if let Some(open) = page.picture().filter(|open| open.version() != app[&CHANGES].picture.0) {
         let version = open.version();
@@ -81,7 +86,13 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &mut Store)
     app[&CHANGES].data_version += 1;
     let data_version = app[&CHANGES].data_version;
     let key = page.review_key().to_string();
-    CommentBox::load_in(app, &STORE, &key, |app| &mut app[&CHANGES].comments);
+    CommentBox::load_in(
+        app,
+        &STORE,
+        &key,
+        |app| &app[&CHANGES].comments,
+        |app| &mut app[&CHANGES].comments,
+    );
     app[&CHANGES].diff.annotate(annotations);
     app[&CHANGES].page = page;
     CommentBox::sync_agent_in(
@@ -116,7 +127,13 @@ fn decode(app: &mut App) -> bool {
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let key = app[&CHANGES].page.review_key().to_string();
-    let outcome = CommentBox::poll_in(app, &STORE, &key, |app| &mut app[&CHANGES].comments);
+    let outcome = CommentBox::poll_in(
+        app,
+        &STORE,
+        &key,
+        |app| &app[&CHANGES].comments,
+        |app| &mut app[&CHANGES].comments,
+    );
     let page_news = app[&CHANGES].page.has_news(&app[&STORE]);
     let news = if outcome.structure_changed || page_news {
         with_page(app, |page, store| page.poll(store))

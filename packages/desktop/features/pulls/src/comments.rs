@@ -87,7 +87,13 @@ fn sync_agent(app: &mut App, id: PageId) {
 /// Flushes outgoing field owner if switching, loads the current PR review, and rebuilds diff annotations.
 pub fn sync(app: &mut App, id: PageId) {
     let key = app[&PULLS][id].page.review_key().unwrap_or_default();
-    CommentBox::poll_in(app, &STORE, &key, move |app| &mut app[&PULLS][id].comments);
+    CommentBox::poll_in(
+        app,
+        &STORE,
+        &key,
+        move |app| &app[&PULLS][id].comments,
+        move |app| &mut app[&PULLS][id].comments,
+    );
     sync_places(app, id);
     sync_agent(app, id);
 }
@@ -95,7 +101,13 @@ pub fn sync(app: &mut App, id: PageId) {
 /// Polls shared field ownership and syncs diff places only on structure changes (never on every typed letter).
 pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     let key = app[&PULLS][id].page.review_key().unwrap_or_default();
-    let outcome = CommentBox::poll_in(app, &STORE, &key, move |app| &mut app[&PULLS][id].comments);
+    let outcome = CommentBox::poll_in(
+        app,
+        &STORE,
+        &key,
+        move |app| &app[&PULLS][id].comments,
+        move |app| &mut app[&PULLS][id].comments,
+    );
     if outcome.structure_changed {
         sync_places(app, id);
     }
@@ -104,7 +116,12 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 }
 
 fn write_on(app: &mut App, id: PageId, range: LineRange, tx: &mut Tx) {
-    CommentBox::flush_in(app, &STORE, move |app| &app[&PULLS][id].comments);
+    CommentBox::flush_in(
+        app,
+        &STORE,
+        move |app| &app[&PULLS][id].comments,
+        move |app| &mut app[&PULLS][id].comments,
+    );
     let Some(key) = app[&PULLS][id].page.review_key() else {
         return;
     };
@@ -145,7 +162,12 @@ fn ensure_changes(app: &mut App, id: PageId) {
 }
 
 fn edit(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
-    CommentBox::flush_in(app, &STORE, move |app| &app[&PULLS][id].comments);
+    CommentBox::flush_in(
+        app,
+        &STORE,
+        move |app| &app[&PULLS][id].comments,
+        move |app| &mut app[&PULLS][id].comments,
+    );
     ensure_changes(app, id);
     if let Some(key) = app[&PULLS][id].page.review_key() {
         app[&STORE].edit_comment(&key, number);

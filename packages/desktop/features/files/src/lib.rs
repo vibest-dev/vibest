@@ -153,7 +153,12 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         changed |= decode(app, id);
         if app[&PAGE].shown(id).is_none() {
-            CommentBox::flush_in(app, &STORE, move |app| &app[&PAGE][id].comments);
+            CommentBox::flush_in(
+                app,
+                &STORE,
+                move |app| &app[&PAGE][id].comments,
+                move |app| &mut app[&PAGE][id].comments,
+            );
             continue;
         }
         if let Some(file) = app[&PAGE][id].page.file().cloned()
