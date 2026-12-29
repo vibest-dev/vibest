@@ -96,19 +96,32 @@ const asking = Effect.fnUntraced(function* (harness: "grok" | "agy", count: numb
 
   const typed = Effect.map(sent, (all) => all.flatMap(({ text }) => text ?? []))
 
-  const reply = user["experimental.session.form.reply"]({
-    params,
-    payload: {
-      answer: { q0: "Large", ...(count > 1 && { q1: ["Cheese", "Peppers"] }) },
-    },
-  })
+  const replyWith = (answer: Record<string, string | ReadonlyArray<string>>) =>
+    user["experimental.session.form.reply"]({ params, payload: { answer } })
+
+  const reply = replyWith({ q0: "Large", ...(count > 1 && { q1: ["Cheese", "Peppers"] }) })
 
   const agent = (yield* asSession(api, id))["server.session"]
   const unauthorized = agent["experimental.session.form.reply"]({ params, payload: { answer: { q0: "Small" } } })
   const cancel = user["experimental.session.form.cancel"]({ params, query: {} })
   const closed = until(listed, (forms) => forms.length === 0)
 
-  return { id, hook, show, keys, presses, typed, listed, reply, unauthorized, cancel, closed, sessions, sessionStore }
+  return {
+    id,
+    hook,
+    show,
+    keys,
+    presses,
+    typed,
+    listed,
+    reply,
+    replyWith,
+    unauthorized,
+    cancel,
+    closed,
+    sessions,
+    sessionStore,
+  }
 })
 
 for (const harness of ["grok", "agy"] as const) {
@@ -153,6 +166,30 @@ for (const harness of ["grok", "agy"] as const) {
       options,
     )
   }
+
+  test(
+    `S96 ${harness}: typed words outside the choices are accepted and delivered`,
+    Effect.gen(function* () {
+      const q = yield* asking(harness, 1)
+      const answering = yield* Effect.forkChild(q.replyWith({ q0: "On the receipt too." }))
+      yield* untilVirtual(q.presses, (n) => n === 1)
+
+      if (harness === "agy") yield* q.hook("PostToolUse")
+      yield* q.show("idle", "⎿  Interrupted · What should Antigravity CLI do instead?")
+
+      if (harness === "grok")
+        yield* (yield* Integration.Service).executionEnd(
+          { id: q.id, harness },
+          JSON.stringify({ hook_event_name: "StopCancelled", cancelledBy: "user" }),
+        )
+      yield* untilVirtual(q.sessionStore.latestReply(q.id), (last) => last?.outcome === "interrupted")
+      yield* Fiber.join(answering)
+      yield* q.closed
+      yield* q.sessions.check(q.id)
+      assert.deepStrictEqual(yield* untilVirtual(q.typed, (all) => all.length > 0), ["On the receipt too."])
+    }),
+    options,
+  )
 
   test(
     `S96 ${harness}: answering in the terminal ends only that call and the client cannot answer again`,
