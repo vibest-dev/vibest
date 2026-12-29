@@ -21,7 +21,7 @@ import { besideLayout, isNarrowList, LIBRARY_SIDE, listBounds, WIDE_LIST_ROWS } 
 import { chevron, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import { DocViewer } from "../../shared/doc-viewer.ts"
+import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
 import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { iconButton } from "../../shared/icon-button.ts"
@@ -75,13 +75,17 @@ export class Library {
     this.list = new RowList(handle, (entry) => entry.path)
   }
 
+  init(cx: AsyncContext, onFocus: (focused: boolean) => void): void {
+    this.viewer.init(cx, onFocus)
+  }
+
   close(): void {
     this.viewer.close()
     this.list.close()
   }
 
   get focused(): boolean {
-    return this.list.focused || this.viewer.editorFocused
+    return this.list.focused || this.viewer.focused
   }
 
   follow(
@@ -366,11 +370,12 @@ export class Library {
       readonly onFocus: (focused: boolean) => void
       readonly openFile: (file: PanelFile, keep: boolean) => void
       readonly onPress: (event: MouseButtonEvent, cx: Context) => boolean
+      readonly comments: DocCommentContext
     },
   ): Element {
     if (!member) return noProject(t)
 
-    const { openDoc, listShown, width, onFocus, openFile, onPress } = options
+    const { openDoc, listShown, width, onFocus, openFile, onPress, comments } = options
 
     if (openDoc !== null) {
       if (isNarrowList(width)) {
@@ -386,6 +391,7 @@ export class Library {
           },
           onFocus,
           onPress,
+          comments,
         )
       }
 
@@ -402,6 +408,7 @@ export class Library {
         },
         onFocus,
         onPress,
+        comments,
       )
 
       const withSize = listBounds(width, this.listWidth).size >= WIDE_LIST_ROWS

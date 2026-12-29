@@ -1,4 +1,4 @@
-import { type Comment, commentPlace, commentsMessage, type FileDiff } from "@vibest/state/comments"
+import { type Comment, commentPath, commentPlace, commentsMessage, type FileDiff } from "@vibest/state/comments"
 
 export const sendRefusal = async (
   branch: string,
@@ -7,7 +7,7 @@ export const sendRefusal = async (
   read: (path: string) => Promise<readonly FileDiff[]>,
   send: (message: string) => Promise<void>,
 ): Promise<string | null> => {
-  const paths = [...new Set(comments.map(({ file }) => file.path))]
+  const paths = [...new Set(comments.map(commentPath))]
   const found = await Promise.all(paths.map(async (path) => [path, await read(path)] as const)).catch((): null => null)
 
   if (found === null) return "Couldn't read the changes, so nothing was sent"
@@ -16,11 +16,11 @@ export const sendRefusal = async (
 
   const placed = comments.map((comment) => ({
     comment,
-    line: commentPlace(comment, diffs.get(comment.file.path)!)?.line ?? null,
+    place: commentPlace(comment, diffs.get(commentPath(comment))!),
   }))
 
   try {
-    await send(commentsMessage(branch, folder, placed))
+    await send(commentsMessage({ kind: "branch", branch, folder }, placed))
 
     return null
   } catch {

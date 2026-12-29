@@ -8,9 +8,10 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { backButton, listToggleButton, type PageEdge } from "../../shared/beside.ts"
 import { actionPill, iconPlace } from "../../shared/card.ts"
 import { fileLine } from "../../shared/changed-file.ts"
+import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
-import { diffView } from "../../shared/diff-view.ts"
+import { type DiffLines, diffView } from "../../shared/diff-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -57,6 +58,8 @@ export interface PullUi {
   readonly startAgent: () => void
   readonly section: PullSection
   readonly patch: PullPatch
+  readonly lines?: DiffLines
+  readonly comments: CommentsUi | null
   readonly width: number
   readonly edge: PageEdge | null
   readonly resize: (width: number, cx: Context) => void
@@ -324,7 +327,7 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
 
 const sectionPart = (t: Theme, ui: PullUi, detail: PullDetail): Element =>
   ui.section === "changes" && ui.patch.diff !== null
-    ? diffView(t, `pull-diff-${ui.url}`, ui.patch.diff)
+    ? diffView(t, `pull-diff-${ui.url}`, ui.patch.diff, ui.lines)
     : v_flex()
         .id("pull-section-body")
         .flex_1()
@@ -473,4 +476,15 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     )
     .child(sections(t, ui, detail))
     .child(sectionPart(t, ui, detail))
+    .when(ui.comments !== null && hasComments(ui.comments), (el) =>
+      el.child(
+        div()
+          .flex_none()
+          .w_full()
+          .pt(INLINE_GAP_TIGHT)
+          .border_t(1)
+          .border_color(t.border)
+          .child(commentsView(t, ui.comments!)),
+      ),
+    )
 }

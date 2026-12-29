@@ -172,7 +172,10 @@ describe("what is next for a pull request", () => {
         words: `Fix the failing checks (test, lint) of ${URL}`,
       },
     })
-    expect(pullSteps(answer({ isCrossRepository: true }), red).next).toMatchObject({ errand: { branch: null } })
+    const fork = pullSteps(answer({ isCrossRepository: true }), red)
+
+    expect(fork.isCrossRepository).toBe(true)
+    expect(fork.next).toMatchObject({ errand: { branch: null } })
     expect(pullSteps(answer({ mergeable: "CONFLICTING" }), red).next).toMatchObject({
       errand: { label: "Resolve the conflicts", words: `Resolve the conflicts with main of ${URL}` },
     })
@@ -192,7 +195,7 @@ describe("what is next for a pull request", () => {
     expect(pullSteps(answer(), detail("draft")).next).toMatchObject({
       act: { label: "Ready for review", question: null },
     })
-    expect(pullSteps(answer(), detail("merged"))).toEqual({ next: null, follow: null })
+    expect(pullSteps(answer(), detail("merged"))).toEqual({ next: null, follow: null, isCrossRepository: false })
   })
 
   it("has the conflicts and the failing checks of a draft repaired before it is ready", () => {

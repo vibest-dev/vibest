@@ -114,6 +114,9 @@ export default class Agents extends View {
     this.handle = cx.focus_handle()
     this.tab = "overview"
     this.library = new Library(cx.focus_handle())
+    this.library.init(cx, (focused) =>
+      setPanelFocus("agents", focused || this.handle.is_focused() || this.library.focused),
+    )
     this.work = new WorkContextState(readWorkContext)
     this.issues = new IssueState(cx)
     this.overviewAttention = new OverviewAttention(cx, this.feed)
