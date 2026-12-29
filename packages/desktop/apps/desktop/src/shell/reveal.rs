@@ -20,12 +20,23 @@ const GRACE: f64 = 0.3;
 /// How wide the strip at the window's left edge is where the pointer or a dragged row brings the sidebar out.
 const EDGE_REACH: f32 = 20.;
 
-#[derive(Default)]
 struct Strip {
     /// Where the left-edge strip starts below the traffic lights.
     top: Cell<f32>,
+    /// The window's zoom, which scales `WindowPointerEvent::pos`.
+    zoom: Cell<f32>,
     /// A wheel turned inside the strip since `follow` last ran.
     wheeled: Cell<bool>,
+}
+
+impl Default for Strip {
+    fn default() -> Self {
+        Self {
+            top: Cell::new(0.),
+            zoom: Cell::new(1.),
+            wheeled: Cell::new(false),
+        }
+    }
 }
 
 pub struct Reveal {
@@ -108,7 +119,8 @@ pub fn hear_wheel(window: rune::App<App>, app: &App) -> rune::App<App> {
     window.on_window_pointer(move |event: &WindowPointerEvent| {
         if event.kind() == WindowPointerKind::Scroll {
             let [x, y] = event.pos();
-            if in_strip(x, y, strip.top.get()) {
+            let zoom = strip.zoom.get();
+            if in_strip(x / zoom, y / zoom, strip.top.get()) {
                 strip.wheeled.set(true);
             }
         }
@@ -116,8 +128,10 @@ pub fn hear_wheel(window: rune::App<App>, app: &App) -> rune::App<App> {
 }
 
 /// Watches the pointer over the window without taking clicks, wheels or hover from what lies inside.
-pub fn watch(app: &App, shell: El, top: f32) -> El {
-    app[&REVEAL].strip.top.set(top);
+pub fn watch(app: &App, shell: El, top: f32, zoom: f32) -> El {
+    let strip = &app[&REVEAL].strip;
+    strip.top.set(top);
+    strip.zoom.set(zoom);
     let inside = move |event: PointerEvent| in_strip(event.window_x, event.window_y, top);
     shell
         .on_pointer_move_local(move |app: &mut App, event: PointerEvent, tx: &mut Tx| {
