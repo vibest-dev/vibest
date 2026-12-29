@@ -25,7 +25,7 @@ use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
 use vibest_client::panel_pages::Pages;
-use vibest_client::pulls_page::{Patch, PullsPage, Section};
+use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::changes::{Selection, Target};
@@ -367,27 +367,27 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     let mut pulls = PullsPage::default();
     until(&woken, || {
         // GitHub says that it is merged, which its tab shows.
-        let update = pulls.poll(&store, Some(store.panel().focused().active()));
+        let update = pulls.poll(&store, Some(store.panel().focused().active()), PullsWatch::Live);
         update.states.values().any(|state| *state == PullState::Merged)
     })
     .await;
     pulls.show_section(&store, Section::Changes);
     until(&woken, || {
-        pulls.poll(&store, Some(store.panel().focused().active()));
+        pulls.poll(&store, Some(store.panel().focused().active()), PullsWatch::Live);
         matches!(&pulls.page().unwrap().patch, Patch::Failed(why) if why == "Server Error (HTTP 502)")
     })
     .await;
     *refusal.lock().unwrap() = "gh: Sorry, the diff exceeded the maximum number of files (300). (HTTP 406)";
     pulls.refresh(&store);
     until(&woken, || {
-        pulls.poll(&store, Some(store.panel().focused().active()));
+        pulls.poll(&store, Some(store.panel().focused().active()), PullsWatch::Live);
         matches!(pulls.page().unwrap().patch, Patch::Missing)
     })
     .await;
     *refusal.lock().unwrap() = "";
     pulls.refresh(&store);
     until(&woken, || {
-        pulls.poll(&store, Some(store.panel().focused().active()));
+        pulls.poll(&store, Some(store.panel().focused().active()), PullsWatch::Live);
         matches!(pulls.page().unwrap().patch, Patch::Read(_))
     })
     .await;

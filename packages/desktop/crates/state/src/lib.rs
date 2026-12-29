@@ -54,6 +54,7 @@ pub mod project_card;
 pub mod project_page;
 pub mod project_tabs;
 pub mod pulls;
+pub mod review;
 pub mod right_clicks;
 pub mod runs;
 pub mod session_archive;

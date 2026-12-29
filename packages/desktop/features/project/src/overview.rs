@@ -4,35 +4,34 @@
 //! The panel's Overview: where the open conversation works, what waits for the person in this project, and the way to its
 //! agents and issues.
 
-use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
+use rune::{Cx, El, Icon, Tx, col, icon, row, text};
 use rune_kit::KitCx as _;
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
-use vibest_state::focus::{FocusItem, working_among};
+use vibest_state::focus::working_among;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::model::{HERE, is_disconnected};
-use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
+use vibest_state::panel_data::{LOADING, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::changed::line_counts;
-use vibest_ui::parts::{card, pane_text, raised, section_label};
+use vibest_ui::icons;
+use vibest_ui::parts::{pane_text, raised};
 use vibest_ui::style::{
-    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS,
+    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
-use vibest_ui::{icons, motion};
 
-use crate::{scrolls, unread_tone, waiting};
+use crate::{ready, scrolls, unread_tone, waiting};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    let has_news = app[&CHECKOUT].has_news(&app[&STORE]);
-    if has_news {
+    let checkout_news = app[&CHECKOUT].has_news(&app[&STORE]);
+    if checkout_news {
         let owner = app[&STORE].group().map(|group| group.key.clone());
         if vibest_ui::reading::is_scrolled(app, owner, "overview") {
             tx.keep_on_screen("overview-needs-you");
@@ -41,7 +40,8 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         checkout.poll(&app[&STORE]);
         app[&CHECKOUT] = checkout;
     }
-    has_news
+    let ready_news = ready::poll(app, tx);
+    checkout_news || ready_news
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -54,7 +54,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let environment_id = data.member.place.environment_id.as_str();
     let disconnected = is_disconnected(&store.snapshot().state, environment_id);
     let focus = &data.focus;
-    let to_review: Vec<El> = focus.to_review.iter().map(|item| review_card(item, &p)).collect();
     let problem = data.problem.as_ref();
     let page = col()
         .label("Overview")
@@ -68,12 +67,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .color(unread_tone(app, environment_id, &p));
             problem.wrap().w_full().key("overview-problem")
         }))
-        .children(focus_section(
-            "overview-to-review",
-            "Ready to review",
-            p.done,
-            to_review,
-        ))
+        .children(ready::section(app, &k, &p))
         .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p))
         .children(waiting(app, cx));
     scrolls(app, "overview", page.scroll_anchor(), &k)
@@ -170,53 +164,6 @@ fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette)
         .child(glyph)
         .child(text(value).font(TEXT_SM).color(p.foreground).grow(1.0).truncate())
         .children(details)
-}
-
-/// An issue that is ready to review: opens its agent or Issues.
-fn review_card(item: &FocusItem, p: &Palette) -> El {
-    let title = text(item.title.as_str())
-        .font(TEXT_SM_MEDIUM)
-        .color(p.foreground)
-        .wrap()
-        .w_full();
-    let detail = (!item.detail.is_empty()).then(|| {
-        text(item.detail.as_str())
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .truncate()
-    });
-    let card = card(p)
-        .key(format!("focus-{}", item.id))
-        .w_full()
-        .gap(SPACING_1)
-        .transition(motion::fade())
-        .child(title)
-        .children(detail);
-    let Some(target) = focus_card_target(item) else {
-        return card;
-    };
-    let session = match target {
-        FocusTarget::Session(session) => Some(session.clone()),
-        FocusTarget::Issues => None,
-    };
-    card.hover(p.accent)
-        .focusable(true)
-        .on_press(move |app: &mut App| match &session {
-            Some(session) => app[&STORE].open_session(session.environment_id(), session.id()),
-            None => app[&STORE].show_tab(PanelTab::Issues),
-        })
-}
-
-/// The cards under a heading, which goes with the last one.
-fn focus_section(name: &str, title: &str, tone: Color, cards: Vec<El>) -> Option<El> {
-    (!cards.is_empty()).then(|| {
-        col()
-            .key(name)
-            .w_full()
-            .gap(SPACING_1)
-            .child(section_label(title, tone))
-            .children(cards)
-    })
 }
 
 fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
