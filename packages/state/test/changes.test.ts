@@ -350,7 +350,8 @@ describe("target", () => {
     })
 
     const [group] = projectGroups({
-      ...emptyState(LOCAL),
+      ...emptyState(""),
+      localEnvironmentId: LOCAL,
       environments: [
         { ...environmentOf(MINI, "Mini", "connected"), here: [{ runtime: "hc", visible: true, as: "mini" }] },
       ],

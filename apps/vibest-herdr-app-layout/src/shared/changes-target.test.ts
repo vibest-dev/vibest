@@ -10,7 +10,8 @@ const LOCAL = "00000000-0000-4000-8000-000000000001"
 const MINI = "00000000-0000-4000-8000-000000000002"
 
 const makeState = (remoteStatus: "connected" | "unreachable" = "connected"): VibestState => ({
-  ...emptyState(LOCAL),
+  ...emptyState(""),
+  localEnvironmentId: LOCAL,
   environments: [
     {
       name: "Mini",
@@ -55,6 +56,8 @@ describe("changes target routing", () => {
     const requested = new Map<string, ChangesTarget>()
 
     expect(activeProjectMember(group, null)?.environmentId).toBe(LOCAL)
+    expect(localMember.machine).toBeNull()
+    expect(remoteMember.machine).toBe("mini")
 
     applyChangesSignal(requested, group!.key, {
       projectKey: group!.key,
@@ -64,11 +67,14 @@ describe("changes target routing", () => {
     })
 
     const remotePlace = resolveChangesPlace(state, group!, requested, localFallback)
+    expect(remotePlace).not.toBeNull()
     expect(remotePlace?.on).toBe("mini")
+    expect(remotePlace?.environmentId).toBe(MINI)
     expect(remotePlace?.wanted).toBe("/remote/wt-1")
 
     applyChangesSignal(requested, group!.key, null)
     const stillRemote = resolveChangesPlace(state, group!, requested, localFallback)
+    expect(stillRemote).not.toBeNull()
     expect(stillRemote?.on).toBe("mini")
     expect(stillRemote?.wanted).toBe("/remote/wt-1")
 
@@ -78,7 +84,9 @@ describe("changes target routing", () => {
 
     applyChangesSignal(requested, group!.key, "clear")
     const backLocal = resolveChangesPlace(state, group!, requested, localFallback)
+    expect(backLocal).not.toBeNull()
     expect(backLocal?.on).toBeNull()
+    expect(backLocal?.environmentId).toBe(LOCAL)
     expect(backLocal?.wanted).toBe("/local/vibest")
   })
 })
