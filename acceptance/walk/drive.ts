@@ -144,8 +144,15 @@ const go = async (theme: string) => {
     await step("scroll up", async () => { await act("wheel", ...inPage(200, 300), 6, 45); await Bun.sleep(300); return await marks() })
     await step("number", async () => { await press(await find((n) => /-mark-1$/.test(n.key ?? ""), "number 1")); await byKey("page-comment-card") })
     await step("closed", async () => { await act("key", KEY.escape) })
+    await step("agents", async () => { await press(await byKey("comments-agent")); await find((n) => n.key?.startsWith("agent-") === true, "an agent in the menu", 5); await picture("menu"); await act("key", KEY.escape); await Bun.sleep(400) })
+    await step("folders", async () => {
+      const all = await fs.readdir(path.join(work, "vibest"))
+      const own = all.filter((name) => name.startsWith("desktop"))
+      if (own.join() !== "desktop-prototype") throw new Error(own.join())
+      return own
+    })
     const stood = await y()
-    await step("sent", async () => { await press(await byKey("page-send")); await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
+    await step("sent", async () => { await press(await byKey("comments-send")); await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
     await step("answered", async () => { await find((n) => /Answered/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "an answered mark", 60); await Bun.sleep(3000); return await marks() })
     await step("kept scroll", async () => { const [now, said] = [await y(), await read()]; if (now !== stood || now === "0" || !/10 people/.test(said)) throw new Error(`${stood} ${now} ${said}`); return now })
     film.kill("SIGINT")
@@ -174,7 +181,7 @@ const go = async (theme: string) => {
       await live()
     })
     await step("comment in attention", async () => {
-      await button(); await act("click", ...inPage(80, 110)); await words("Say what they pay for."); await press(await byKey("page-send"))
+      await button(); await act("click", ...inPage(80, 110)); await words("Say what they pay for."); await press(await byKey("comments-send"))
       await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10)
     })
     await dump("tree-in-attention")
