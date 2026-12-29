@@ -20,7 +20,7 @@ import { readableLine } from "../../shared/controls.ts"
 import { runFix } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, harnessRowIcon, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { describedMenuRow, menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
 import { noAgentCenterNotice, noAgentNotice } from "../../shared/no-agent-notice.ts"
@@ -428,14 +428,8 @@ export default class Start extends View {
   }
 
   sendButton(t: Theme, enabled: boolean): Element {
-    return actionPill(
-      t,
-      "start-send",
-      "Send",
-      svg("mods/vibest-start/arrow-up.svg").size(SEND_ICON),
-      true,
-      !enabled,
-      (cx) => this.send(cx),
+    return actionPill(t, "start-send", "Send", svg(icon("arrow-up")).size(SEND_ICON), true, !enabled, (cx) =>
+      this.send(cx),
     )
       .w(ROW_HEIGHT)
       .px(0)
@@ -554,7 +548,9 @@ export default class Start extends View {
     const where = place === null ? "" : machine === null ? shortPath(place.directory, home()) : place.directory
 
     const toolbar = h_flex()
-      .gap(INLINE_GAP_TIGHT)
+      .ml(-CONTROL_INSET_X)
+      .flex_wrap()
+      .gap(INLINE_GAP)
       .items_center()
       .when(harnesses.length > 0, (el) =>
         el.child(this.harnessPicker(t, harnesses, chosen, place?.environmentId === this.feed.state.localEnvironmentId)),

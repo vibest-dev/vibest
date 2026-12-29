@@ -41,16 +41,19 @@ A bundled `Vibest.app` carries the matching Vibest CLI release (`vibest-darwin-a
 with `install.sh --from` (no click, no network, no changes to `~/.zshrc` or other shell files), starts `vibestd`, and
 opens the home page; agents and terminals opened inside the app find `vibest` on their `PATH`. When Vibest is already
 installed and as new as the app or newer, it is left untouched (and if `vibestd` is stopped, the window offers to start
-it). When Vibest on this Mac is older than the app (either refused by protocol or a lower version while connected over a
-matching protocol), an `install.sh` installation shows “Vibest on this Mac is older than the app.” with an “Update”
-button that installs from the bundle, stops `vibestd` without interrupting running agents, and starts the new `vibestd`
-(while the protocol fits, this banner sits over a working app and blocks nothing); an npm, pnpm or bun installation
-keeps “Vibest on this Mac is too old” with `vibest upgrade` to copy and installs no second copy. When the app is older
-than `vibestd`, the banner shows “This app is too old” and tells you to update the app. When no coding agent is
-installed on this Mac, the home page and start page show “No coding agent found on this Mac” with clickable links to
-install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is installed. When the
-connection drops, what was read stays, and the window catches up by itself: it asks again at once, then every three
-seconds.
+it). When Vibest on this Mac is older than the app, one dialog over the window says “Vibest on this Mac is older than
+the app.”, and its button “Update” brings Vibest to the version of the app the way it was installed: an `install.sh`
+installation gets the release in the bundle, an npm, pnpm or bun installation, and any installation when the app carries
+no bundle, is updated with `vibest upgrade`. No second copy is installed, and an older version never replaces a newer
+one. Running agents go on, `vibestd` is stopped and started, the button reads “Updating…”, and the dialog goes away once
+the app is connected to the new `vibestd`. While the two versions still understand each other, “Later” puts the dialog
+away until the app starts the next time; when `vibestd` refuses the app, the dialog stays until the update is done. When
+an update fails, the dialog says why in one sentence, offers “Update” again and shows `vibest upgrade` to copy. When the
+app is older than `vibestd`, a banner over the page shows “This app is too old” and tells you to update the app. When no
+coding agent is installed on this Mac, the home page and start page show “No coding agent found on this Mac” with
+clickable links to install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is
+installed. When the connection drops, what was read stays, and the window catches up by itself: it asks again at once,
+then every three seconds.
 
 ## Sidebar
 

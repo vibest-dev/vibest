@@ -23,6 +23,10 @@ import { CACHE } from "../../shared/view-state-slots.ts"
 import { type KnownAgent, menuHarnessRows, menuHeight, spaceAgentRows, spaceMenuHeight } from "./menu-data.ts"
 
 const AGENT_CACHE = CACHE.newMenuAgents
+const MENU_ICON_SLOT = 20
+
+const menuIconSlot = (glyph: Element): Element =>
+  h_flex().w(MENU_ICON_SLOT).flex_none().items_center().justify_center().child(glyph)
 
 interface NewMenuProps {
   readonly mode?: "project" | "space"
@@ -431,7 +435,7 @@ export default class VibestNewMenu extends View {
         this.row(
           t,
           "new-menu-space",
-          div().w(16).flex_none().text_center().text_color(t.foreground).child("+"),
+          menuIconSlot(svg(icon("plus")).size(16).flex_none().text_color(t.foreground)),
           "New space",
           () => this.startNewSpace(),
         ),
@@ -442,10 +446,12 @@ export default class VibestNewMenu extends View {
             this.row(
               t,
               "new-menu-worktree-new",
-              svg("mods/workspace-chrome/branch.svg")
-                .size(16)
-                .flex_none()
-                .text_color(hasSpace ? t.foreground : t.dim),
+              menuIconSlot(
+                svg(icon("git-branch"))
+                  .size(16)
+                  .flex_none()
+                  .text_color(hasSpace ? t.foreground : t.dim),
+              ),
               "New worktree…",
               () => this.openWorktreeDialog("new", spaceId),
               "",
@@ -456,10 +462,12 @@ export default class VibestNewMenu extends View {
             this.row(
               t,
               "new-menu-worktree-open",
-              svg("mods/workspace-chrome/branch.svg")
-                .size(16)
-                .flex_none()
-                .text_color(hasSpace ? t.foreground : t.dim),
+              menuIconSlot(
+                svg(icon("git-branch"))
+                  .size(16)
+                  .flex_none()
+                  .text_color(hasSpace ? t.foreground : t.dim),
+              ),
               "Open worktree…",
               () => this.openWorktreeDialog("open", spaceId),
               "",
@@ -566,7 +574,7 @@ export default class VibestNewMenu extends View {
             this.row(
               t,
               "new-menu-task",
-              svg(icon("square-pen")).size(16).flex_none().text_color(t.foreground),
+              menuIconSlot(svg(icon("square-pen")).size(16).flex_none().text_color(t.foreground)),
               "Start with a task…",
               () => this.startWithTask(),
             ),

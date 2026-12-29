@@ -131,6 +131,16 @@ const agentCard = (
       h_flex()
         .gap(INLINE_GAP)
         .items_center()
+        .child(agentIcon(s.session.harness))
+        .child(
+          (s.address ? oneLine(s.session.title).id(`${id}-title`) : readableLine(`${id}-title`, s.session.title, name))
+            .flex_initial()
+            .min_w(0)
+            .text_size(BODY)
+            .font_medium()
+            .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted)
+            .tooltip(s.session.title),
+        )
         .when(item.under > 0, (el) =>
           el.child(
             iconButton(
@@ -141,16 +151,6 @@ const agentCard = (
               (cx) => ui.toggleGroup(sessionKey(s.session), cx),
             ),
           ),
-        )
-        .child(agentIcon(s.session.harness))
-        .child(
-          (s.address ? oneLine(s.session.title).id(`${id}-title`) : readableLine(`${id}-title`, s.session.title, name))
-            .flex_initial()
-            .min_w(0)
-            .text_size(BODY)
-            .font_medium()
-            .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted)
-            .tooltip(s.session.title),
         )
         .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned").flex_none()))
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "").flex_none()))

@@ -23,7 +23,7 @@ import { iconButton } from "../../shared/icon-button.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import type { AutomationStep } from "../../shared/vibest-source.ts"
 import { part } from "./part.ts"
 
@@ -50,7 +50,7 @@ const autoActions = (t: Theme, view: AutomationView, creator: Creator | null, di
     : { label: "Pause", step: "pause" }
 
   return h_flex()
-    .gap(INLINE_GAP_TIGHT)
+    .gap(INLINE_GAP)
     .when(automation.status !== "done", (el) =>
       el.child(
         actionPill(
@@ -141,9 +141,9 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             .when(action.codeFile !== undefined, (el) => el.child(note(action.codeFile!)))
             .child(block(`automation-code-${id}`, action.code, "js"))
             .when(action.codeArgs !== undefined, (el) =>
-              el
-                .child(note("Arguments"))
-                .child(block(`automation-args-${id}`, JSON.stringify(action.codeArgs, null, 2), "json")),
+              el.child(
+                part(t, "Arguments", block(`automation-args-${id}`, JSON.stringify(action.codeArgs, null, 2), "json")),
+              ),
             ),
         )
 
