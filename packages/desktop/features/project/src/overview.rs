@@ -19,7 +19,8 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::changed::line_counts;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{
-    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -174,7 +175,7 @@ fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette)
 /// An issue that is ready to review: opens its agent or Issues.
 fn review_card(item: &FocusItem, p: &Palette) -> El {
     let title = text(item.title.as_str())
-        .font(TEXT_SM)
+        .font(TEXT_SM_MEDIUM)
         .color(p.foreground)
         .wrap()
         .w_full();
