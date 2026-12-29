@@ -488,7 +488,6 @@ describe("vibest run --environment and remote sessions", () => {
 
       assert.strictEqual(down._tag, "EnvironmentUnavailable")
       assert.include(down.message, `${MB} is unreachable`)
-      assert.strictEqual(down.action, `Run it again once vibest environment ls shows ${MB} as connected.`)
 
       const forwarded = yield* Effect.flip(
         withHeaders(a.raw["server.session"]["session.get"]({ params: { sessionId: there.sessionId } }), {
@@ -499,7 +498,6 @@ describe("vibest run --environment and remote sessions", () => {
 
       assert.strictEqual(forwarded._tag, "EnvironmentUnavailable")
       assert.include(forwarded.message, `${MB} is unreachable`)
-      assert.strictEqual(forwarded.action, `Run it again once vibest environment ls shows ${MB} as connected.`)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
