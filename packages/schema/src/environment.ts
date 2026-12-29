@@ -317,12 +317,11 @@ export const HelloInput = Schema.Struct({
 }).annotate({ identifier: "EnvironmentHelloInput" })
 
 export class NoProject extends GuidedError<NoProject>()("NoProject", { message: Schema.String }, 422, () => ({
-  action:
-    "Name the project or repositories the message asks for (`vibest run --project <id>` or `--with`), then run again; no session was started.",
+  action: "",
 })) {}
 
 export class NoCommit extends GuidedError<NoCommit>()("NoCommit", { message: Schema.String }, 422, () => ({
-  action: "Commit in the repository the message names, then run again; no session was started.",
+  action: "",
 })) {}
 
 export const PROMPT_MAX = 1024 * 1024

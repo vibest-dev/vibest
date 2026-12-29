@@ -1,12 +1,24 @@
 import { assert, describe, it } from "@effect/vitest"
-import { MB, twoMachines } from "@vibest/cli/fakes/machines-fakes"
+import { COMMIT, MB, REPOSITORY, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Inbound } from "@vibest/core/environment/inbound"
+import { databaseWithBusAndSql } from "@vibest/core/fakes/db"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Identity } from "@vibest/core/identity"
+import { RepositoryUrl } from "@vibest/core/project/repository-url"
+import { ProjectStore } from "@vibest/core/project/store"
+import { RemoteStore } from "@vibest/core/remote/store"
+import { type RunInput, Session as CoreSession } from "@vibest/core/session"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import type { Environment } from "@vibest/schema/environment"
+import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { Effect } from "effect"
+import { Session } from "@vibest/schema/session"
+import { Effect, Layer } from "effect"
 
 describe("unreachable environment error texts", () => {
   it.effect("uses the environment name, or its id when unnamed, across run and forwarded reads", () =>
@@ -101,6 +113,82 @@ describe("unreachable environment error texts", () => {
         `${blank.b.id} is unreachable: ssh: connect to host b-host port 22: Connection refused`,
       )
       assert.strictEqual(blankGet.action, `Run it again once vibest environment ls shows ${blank.b.id} as connected.`)
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("missing repository and missing commit Next lines fill in paths and names, also when unnamed", () =>
+    Effect.gen(function* () {
+      const url = "https://github.com/sam/shop"
+
+      const check = (selfName: string, callsMe?: string) =>
+        Effect.gen(function* () {
+          const selfId = Environment.Id.make(newUuid())
+          const callerId = Environment.Id.make(newUuid())
+
+          const sessions = Layer.mock(CoreSession.Service, {
+            run: (input: RunInput) =>
+              Effect.succeed({
+                sessionId: Session.Id.make(input.id ?? newSessionId()),
+                harness: "pi" as const,
+                provider: undefined,
+                model: undefined,
+                runtime: input.runtime ?? "herdr",
+                decisions: {},
+                trace: [],
+              }),
+          })
+
+          const context = yield* Layer.build(
+            Inbound.layer.pipe(
+              Layer.provideMerge(sessions),
+              Layer.provideMerge(Layer.succeed(Identity.Service, { id: selfId, name: selfName })),
+              Layer.provideMerge(FakeGit.layers),
+              Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
+            ),
+          )
+
+          const inbound = yield* Effect.provideContext(Inbound.Service, context)
+          const git = yield* Effect.provideContext(FakeGit, context)
+          const projects = yield* Effect.provideContext(ProjectStore.Service, context)
+          const remoteStore = yield* Effect.provideContext(RemoteStore.Service, context)
+
+          if (callsMe !== undefined) yield* remoteStore.noteRemote({ id: callerId, name: "caller", callsMe })
+
+          const run = (repository: string, commit: string) =>
+            inbound
+              .run(callerId, "aproj", undefined, {
+                agent: "general",
+                title: "x",
+                start: { repository, commit },
+                prompt: "x",
+                requestId: newUuid(),
+              })
+              .pipe(Effect.provideService(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) }))
+
+          const expectedName = callsMe || selfName || selfId
+          const noRepo = yield* Effect.flip(run(url, COMMIT))
+          assert.strictEqual(noRepo._tag, "NoProject")
+          assert.strictEqual(noRepo.message, `${expectedName} has no checkout of ${url}`)
+          assert.strictEqual(
+            noRepo.action,
+            `Run vibest project clone ${url} --environment ${expectedName}, then run it again; no session was started.`,
+          )
+
+          const checkout = `${yield* tempDirectory("vibest-shop-")}/my shop`
+          yield* git.repository(checkout, { ...REPOSITORY, origin: url })
+          yield* projects.createProject(checkout, [{ path: checkout, url }])
+
+          const noCommit = yield* Effect.flip(run(url, "3f2a91c"))
+          assert.strictEqual(noCommit._tag, "NoCommit")
+          assert.strictEqual(noCommit.message, `${expectedName}'s checkout ${checkout} does not have 3f2a91c`)
+          assert.strictEqual(
+            noCommit.action,
+            `Push it, run git -C '${checkout}' fetch on ${expectedName}, then run it again; no session was started.`,
+          )
+        })
+
+      yield* check("host-b", "work")
+      yield* check("")
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

@@ -7,6 +7,7 @@ import {
   PromptTooLarge,
 } from "@vibest/schema/environment"
 import { EnvironmentEvent } from "@vibest/schema/environment-event"
+import { shellQuote } from "@vibest/schema/layout"
 import { NoRuntime, Session as SessionSchema, SessionNotFound } from "@vibest/schema/session"
 import type { RemoteRunInput, SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -116,15 +117,17 @@ const make = Effect.gen(function* () {
     const bytes = new TextEncoder().encode(input.prompt).length
 
     if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
+    const called = yield* remoteStore.calledByRemote(remote)
+    const who = (called ?? "").trim() || self.name.trim() || self.id
     const wanted = wantedOf(input.start)
 
-    if (wanted.length === 0) return yield* new NoProject({ message: `${self.name} got no repository to run in` })
+    if (wanted.length === 0) return yield* new NoProject({ message: `${who} got no repository to run in` })
     const folders = wanted.flatMap((w) => (w.folder === undefined ? [] : [w.folder]))
 
     const clashing = folders.some((f, i) => folders.findIndex((g) => sameWorktreeBucket(f, g)) !== i)
 
     if (!folders.every(safeRepositoryDirectory) || clashing)
-      return yield* new NoProject({ message: `${self.name} refuses the folder names ${folders.join(", ")}` })
+      return yield* new NoProject({ message: `${who} refuses the folder names ${folders.join(", ")}` })
 
     const rows: ReadonlyArray<Checkout> = yield* Effect.forEach(
       yield* remoteStore.projectCheckouts,
@@ -152,12 +155,14 @@ const make = Effect.gen(function* () {
     const lacking = wanted.filter((w) => !rows.some(holds(w)))
 
     if (lacking.length > 0)
-      return yield* new NoProject({
-        message:
-          input.start.repositories === undefined
-            ? `${self.name} has no checkout of ${repositoriesNamed(lacking)}: clone it there and run vibest project add in it`
-            : `${self.name} has no checkout of ${repositoriesNamed(lacking)}: clone ${lacking.length === 1 ? "it" : "them"} there beside the project's other repositories and run vibest project add in that folder`,
-      })
+      return yield* input.start.repositories === undefined
+        ? new NoProject({
+            message: `${who} has no checkout of ${repositoriesNamed(lacking)}`,
+            action: `Run vibest project clone ${shellQuote(lacking[0]!.repository)} --environment ${shellQuote(who)}, then run it again; no session was started.`,
+          })
+        : new NoProject({
+            message: `${who} has no checkout of ${repositoriesNamed(lacking)} beside the project's other repositories`,
+          })
 
     const pairedIn = (own: ReadonlyArray<Checkout>) => {
       const left = new Set(own)
@@ -211,8 +216,8 @@ const make = Effect.gen(function* () {
       return yield* new NoProject({
         message:
           scope.length === 0
-            ? `${self.name} has no project ${asked}; its projects: ${shown(projects)}`
-            : `${asked} names several projects of ${self.name}: ${shown(scope)}`,
+            ? `${who} has no project ${asked}; its projects: ${shown(projects)}`
+            : `${asked} names several projects of ${who}: ${shown(scope)}`,
       })
     const legacy = input.start.repositories === undefined ? wanted[0] : undefined
 
@@ -225,7 +230,8 @@ const make = Effect.gen(function* () {
 
     if (legacy !== undefined && candidates.length > 1)
       return yield* new NoProject({
-        message: `${self.name} has several projects for ${legacy.repository}: ${shown(candidates)}; pass --project <id> to choose one`,
+        message: `${who} has several projects for ${legacy.repository}: ${shown(candidates)}`,
+        action: "Pass --project <id>, then run it again; no session was started.",
       })
     const found = holding(candidates)
 
@@ -233,15 +239,16 @@ const make = Effect.gen(function* () {
       return yield* new NoProject({
         message:
           asked !== undefined
-            ? `${self.name}'s project ${shown(scope)} does not hold exactly ${repositoriesNamed(wanted)}`
+            ? `${who}'s project ${shown(scope)} does not hold exactly ${repositoriesNamed(wanted)}`
             : legacy !== undefined && candidates.length === 1
-              ? `${self.name} has no project whose repositories are exactly ${repositoriesNamed(wanted)}: its project ${shown(candidates)} holds other repositories too`
-              : `${self.name} has no project whose repositories are exactly ${repositoriesNamed(wanted)}: add one there with vibest project add`,
+              ? `${who} has no project whose repositories are exactly ${repositoriesNamed(wanted)}: its project ${shown(candidates)} holds other repositories too`
+              : `${who} has no project whose repositories are exactly ${repositoriesNamed(wanted)}: add one there with vibest project add`,
       })
 
     if (found.length > 1)
       return yield* new NoProject({
-        message: `${self.name} has several projects for ${repositoriesNamed(wanted)}: ${shown(found)}; pass --project <id> to choose one`,
+        message: `${who} has several projects for ${repositoriesNamed(wanted)}: ${shown(found)}`,
+        action: "Pass --project <id>, then run it again; no session was started.",
       })
     const target = found[0]!
 
@@ -251,7 +258,13 @@ const make = Effect.gen(function* () {
 
     if (missing.length > 0)
       return yield* new NoCommit({
-        message: `${missing.map(({ wanted, row }) => `${self.name}'s checkout ${row.path} does not have ${wanted.commit}`).join("; ")}: push ${missing.length === 1 ? "it" : "them"} and fetch ${missing.length === 1 ? "it" : "them"} there`,
+        message: missing
+          .map(({ wanted, row }) => `${who}'s checkout ${row.path} does not have ${wanted.commit}`)
+          .join("; "),
+        action:
+          missing.length === 1
+            ? `Push it, run git -C ${shellQuote(missing[0]!.row.path)} fetch on ${shellQuote(who)}, then run it again; no session was started.`
+            : `Push them, run ${missing.map(({ row }) => `git -C ${shellQuote(row.path)} fetch`).join(" and ")} on ${shellQuote(who)}, then run it again; no session was started.`,
       })
 
     const ran = yield* sessions
@@ -277,7 +290,7 @@ const make = Effect.gen(function* () {
         files: input.files,
       })
       .pipe(
-        Effect.catchTag("NoRuntime", (e) => new NoRuntime({ message: `${self.name}: ${e.message}` })),
+        Effect.catchTag("NoRuntime", (e) => new NoRuntime({ message: `${who}: ${e.message}` })),
         Effect.catchTag("LinkRefused", Effect.die),
         Effect.catchTag("AmbiguousSession", Effect.die),
         Effect.catchTags({ IssueNotFound: Effect.die, AmbiguousIssue: Effect.die }),

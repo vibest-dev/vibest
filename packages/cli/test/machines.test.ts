@@ -646,7 +646,8 @@ describe("another environment's vibestd runs agents here", () => {
           ),
         )
 
-        assert.include(noCommit.message, `does not have fedcba9: push it and fetch it there`)
+        assert.include(noCommit.message, `does not have fedcba9`)
+        assert.include("action" in noCommit ? noCommit.action : "", `Push it, run git -C ${b.directory} fetch on `)
 
         const noProject = yield* Effect.flip(
           call(
@@ -662,7 +663,8 @@ describe("another environment's vibestd runs agents here", () => {
           ),
         )
 
-        assert.include(noProject.message, "vibest project add")
+        assert.include(noProject.message, "has no checkout of other")
+        assert.include("action" in noProject ? noProject.action : "", "Run vibest project clone other --environment ")
         const runsBefore = b.runs.length
 
         const big = yield* Effect.flip(
