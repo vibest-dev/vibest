@@ -272,18 +272,25 @@ export class DocViewer {
     })
   }
 
+  private ensureEditor(file: PanelFile, onFocus: ((focused: boolean) => void) | null): void {
+    const { loaded } = this.page
+
+    if (loaded.state === null && loaded.rawText !== null && onFocus !== null) {
+      loaded.state = this.attachEditor(
+        editorState(file.path, loaded.rawText, {
+          softWrap: this.softWrap,
+          languageOverride: isMarkdown(file.path) ? "markdown" : undefined,
+        }),
+        onFocus,
+      )
+    }
+  }
+
   toggleMarkdown(file: PanelFile, cx: Context, onFocus: (focused: boolean) => void): void {
     this.mdSource = !this.mdSource
     updatePanel({ mdSource: this.mdSource })
 
-    const { loaded } = this.page
-
-    if (this.mdSource && loaded.state === null && loaded.rawText !== null) {
-      loaded.state = this.attachEditor(
-        editorState(file.path, loaded.rawText, { softWrap: this.softWrap, languageOverride: "markdown" }),
-        onFocus,
-      )
-    }
+    if (this.mdSource) this.ensureEditor(file, onFocus)
 
     cx.notify()
   }
@@ -302,18 +309,7 @@ export class DocViewer {
       updatePanel({ mdSource: true })
     }
 
-    const { loaded } = this.page
-
-    if (loaded.state === null && loaded.rawText !== null && this.onFocus !== null) {
-      loaded.state = this.attachEditor(
-        editorState(file.path, loaded.rawText, {
-          softWrap: this.softWrap,
-          languageOverride: isMarkdown(file.path) ? "markdown" : undefined,
-        }),
-        this.onFocus,
-      )
-    }
-
+    this.ensureEditor(file, this.onFocus)
     cx.notify()
   }
 
@@ -325,6 +321,8 @@ export class DocViewer {
   }
 
   private revealComment(file: PanelFile, comment: Comment, cx: Context): void {
+    const switchedToSource = isMarkdown(file.path) && comment.anchor.kind === "text-lines" && !this.mdSource
+
     this.ensureModeFor(file, comment, cx)
 
     if (comment.anchor.kind !== "text-lines") return
@@ -339,7 +337,20 @@ export class DocViewer {
 
     const offsets = textLineOffsetsForRange(state.value(), place)
 
-    if (offsets !== null) this.selectEditorRange(offsets, true)
+    if (offsets === null) return
+
+    this.selectEditorRange(offsets, !switchedToSource)
+
+    if (switchedToSource) {
+      cx.spawn(async (task) => {
+        await task.sleep(0)
+
+        if (this.page.loaded.state === state) {
+          state.focus()
+          task.notify()
+        }
+      })
+    }
   }
 
   private captureEditorSelection(file: PanelFile, rawText: string, state: EditorState): boolean {
