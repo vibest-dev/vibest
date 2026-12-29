@@ -99,7 +99,11 @@
     ],
     "2.0": ["first(.elements[] | select((.text // \"\") | contains(\"Markdown Rendering Reference\")) | .rect[1]) < 0"],
     "2.8": [
-      "first(.elements[] | select((.text // \"\") | contains(\"flowchart LR\")) | .rect) as $m | $m[1] >= 0 and $m[1] + $m[3] <= .viewport[1]"
+      "all(.elements[]; ((.text // \"\") | contains(\"flowchart LR\")) | not)",
+      "any(.elements[]; (.text // \"\") == \"Markdown source\")",
+      "any(.elements[]; (.text // \"\") == \"Compact table\")",
+      "first(.elements[] | select((.text // \"\") == \"Markdown source\") | .rect) as $m | $m[1] >= 0 and $m[1] + $m[3] <= .viewport[1]",
+      "any(.elements[]; .key == \"math\" and .role == \"img\")"
     ],
     "4.0": [
       ".viewport[0] == 1440 and .viewport[1] == 960",
@@ -114,11 +118,16 @@
       "first(.elements[] | select((.text // \"\") | contains(\"Markdown Rendering Reference\")) | .rect[0]) as $x | $x >= 20 and $x <= 32"
     ],
     "5.6": [
-      "first(.elements[] | select((.text // \"\") | contains(\"flowchart LR\")) | .rect) as $m | $m[1] >= 0 and $m[1] + $m[3] <= .viewport[1]"
+      "all(.elements[]; ((.text // \"\") | contains(\"flowchart LR\")) | not)",
+      "any(.elements[]; (.text // \"\") == \"Markdown source\")",
+      "first(.elements[] | select((.text // \"\") == \"Markdown source\") | .rect) as $m | $m[1] >= 0 and $m[1] + $m[3] <= .viewport[1]",
+      "any(.elements[]; .key == \"math\" and .role == \"img\")"
     ]
   },
   "expect": [
     ".viewport[0] == 1440 and .viewport[1] == 960",
-    "first(.elements[] | select((.text // \"\") | contains(\"flowchart LR\")) | .rect) as $m | $m[1] >= 0 and $m[1] + $m[3] <= .viewport[1]"
+    "all(.elements[]; ((.text // \"\") | contains(\"flowchart LR\")) | not)",
+    "any(.elements[]; (.text // \"\") == \"Markdown source\")",
+    "any(.elements[]; .key == \"math\" and .role == \"img\")"
   ]
 }

@@ -70,6 +70,7 @@ pub const STORIES: &[Story] = &[
     ("apps", |app| show(app, app_icons)),
     ("text", |app| show(app, words)),
     ("markdown", |app| show(app, crate::markdown_story::show_page)),
+    ("markdown-long", |app| show(app, crate::markdown_story::show_long_page)),
     ("empty", |app| {
         show(app, |_, cx, _| {
             empty_state(

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use rune::el::ElFlags;
 use rune::memo::{cached, digest, layout_with};
-use rune::{El, KeyEvent, Tx, col, row};
+use rune::{El, KeyEvent, Tx, Waker, col, row};
 use rune_kit::markdown::{Block, Dialect, MissingImage, parse_cached_with};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
@@ -71,6 +71,17 @@ impl Wrapped {
 }
 
 pub(crate) static WRAPPED: Slot<Wrapped> = Slot::new();
+
+/// Background LaTeX math renderer wake state shared across all Markdown views.
+pub(crate) static MATH: Slot<rune_kit::math::Client> = Slot::new();
+
+pub(crate) fn start(app: &mut App, waker: Waker) {
+    app[&MATH].set_waker(waker);
+}
+
+pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+    app[&MATH].changed()
+}
 
 /// A text or drawn Markdown that can be selected. The keyboard stays where it is: a field that gets it back would take
 /// the selection away.
@@ -178,12 +189,14 @@ fn markdown_with(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> 
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
+        .windowed(true)
         .missing_image(MissingImage::AltText)
         .on_link_tx(open_url)
         .link_help(|url| (!url.is_empty()).then(|| url.to_owned()))
         .link_help_key(())
         .code_wrap_key(wrapped.as_deref())
-        .code_frame_key((copied.clone(), k.dark, name));
+        .code_frame_key((copied.clone(), k.dark, name))
+        .diagram_frame_key((copied.clone(), k.dark, name));
     let drawn = match wrapped {
         Some(indices) => drawn.code_wrap(move |index, _| indices.binary_search(&index).is_ok()),
         None => drawn,
@@ -213,6 +226,11 @@ fn markdown_with(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> 
         let key = format!("{code}-{}", block.index);
         let wrap = show_wrap.then(|| wrap_button(&doc, &key, block.index, block.wrapped, &kit));
         with_copy(card, &key, last.as_deref(), block.source, wrap, &kit)
+    });
+    let (diagram, last, kit) = (format!("{name}-diagram"), copied.clone(), k.clone());
+    let drawn = drawn.diagram_frame(move |card, block| {
+        let key = format!("{diagram}-{}", block.index);
+        with_copy(card, &key, last.as_deref(), block.source, None, &kit)
     });
     // Rune keeps settled words as they were drawn only without this frame.
     if !is_live && (!has_fence || !has_diff(words, dialect)) {
