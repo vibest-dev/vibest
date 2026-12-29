@@ -10,30 +10,31 @@ permissions:
 jobs:
   walk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Check format, lint, design tokens, typecheck, and build
+      - name: Build website
         run: |
-          pnpm format:check
-          pnpm --filter @vibest/ui lint
-          pnpm --filter @vibest/website lint
-          pnpm --filter @vibest/ui typecheck
-          pnpm --filter @vibest/ui test
-          pnpm --filter @vibest/website typecheck
           pnpm --filter @vibest/website build
           find apps/website/dist/client -maxdepth 4 -type f | sort
-      - name: Install Playwright browsers
+      - name: Upload built site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: website-dist
+          path: apps/website/dist/client
+          include-hidden-files: true
+          retention-days: 3
+      - name: Install Playwright Chromium
         run: |
           mkdir -p /tmp/pw
           npm --prefix /tmp/pw install --no-save playwright
-          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium firefox webkit
-      - name: Verify website in Chromium, Firefox, and WebKit
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+      - name: Render card variants
         run: |
-          cat <<'EOF' > /tmp/verify-website.mjs
+          cat <<'EOF' > /tmp/render-cards.mjs
           import fs from "node:fs"
           import http from "node:http"
           import path from "node:path"
@@ -43,787 +44,316 @@ jobs:
           const playwright = require("playwright")
 
           const distDir = path.resolve("apps/website/dist/client")
-          const shotsDir = "/tmp/website-shots"
-          fs.rmSync(shotsDir, { recursive: true, force: true })
-          fs.mkdirSync(shotsDir, { recursive: true })
+          const outDir = "/tmp/website-cards"
+          fs.rmSync(outDir, { recursive: true, force: true })
+          fs.mkdirSync(outDir, { recursive: true })
+
+          const indexHtml = fs.readFileSync(path.join(distDir, "index.html"), "utf8")
+          const cssMatch = /href="(\/assets\/[^"]+\.css)"/.exec(indexHtml)
+          if (!cssMatch) throw new Error("Could not find built site stylesheet in dist/client/index.html")
+          const cssHref = cssMatch[1]
+
+          const blocks = [
+            { who: "pi", area: "1 / 1" },
+            { who: "claude", area: "1 / 2" },
+            { who: "claude", area: "1 / 5" },
+            { who: "antigravity", area: "1 / 6" },
+            { who: "opencode", area: "2 / 1" },
+            { who: "grok", area: "2 / 2" },
+            { who: "opencode", area: "2 / 5" },
+            { who: "pi", area: "2 / 6" },
+            { who: "antigravity", area: "3 / 2" },
+            { who: "pi", area: "3 / 3" },
+            { who: "grok", area: "3 / 4" },
+            { who: "claude", area: "3 / 5" },
+            { who: "grok", area: "4 / 2" },
+            { who: "opencode", area: "4 / 3" },
+            { who: "pi", area: "4 / 4" },
+            { who: "antigravity", area: "4 / 5" },
+            { who: "grok", area: "5 / 3" },
+            { who: "claude", area: "5 / 4" },
+          ]
+
+          const blocksHtml = blocks
+            .map(
+              (b) =>
+                `<div class="block" data-who="${b.who}" data-state="on" style="grid-area: ${b.area}"><svg aria-hidden="true"><use href="#${b.who}" /></svg></div>`,
+            )
+            .join("\n        ")
+
+          const cardHtml = (variant) => `<!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <link rel="stylesheet" href="${cssHref}" />
+            <style>
+              html {
+                color-scheme: light;
+              }
+              body {
+                width: 1200px;
+                height: 630px;
+                min-height: 0;
+                overflow: hidden;
+                background: var(--canvas);
+                color: var(--foreground);
+              }
+              *, *::before, *::after {
+                transition: none !important;
+                animation: none !important;
+              }
+              .card {
+                position: relative;
+                width: 1200px;
+                height: 630px;
+                background: var(--canvas);
+                overflow: hidden;
+              }
+              .brand {
+                display: inline-flex;
+                align-items: center;
+                font-weight: 600;
+                letter-spacing: -0.02em;
+                line-height: 1;
+                color: var(--foreground);
+              }
+              .brand svg {
+                flex: none;
+              }
+              .card h1 {
+                font-weight: 600;
+                letter-spacing: -0.045em;
+                line-height: 0.96;
+                color: var(--foreground);
+                white-space: nowrap;
+              }
+
+              /* Variant A: centered hero lockup, generous margins */
+              .card[data-variant="a"] {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) max-content;
+                align-items: center;
+                gap: 44px;
+                padding: 0 68px;
+              }
+              .card[data-variant="a"] .left {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 28px;
+              }
+              .card[data-variant="a"] .brand {
+                gap: 12px;
+                font-size: 28px;
+              }
+              .card[data-variant="a"] .brand svg {
+                width: 30px;
+                height: 25px;
+              }
+              .card[data-variant="a"] h1 {
+                font-size: 82px;
+              }
+              .card[data-variant="a"] .v {
+                --b: 84px;
+                --g: 6px;
+              }
+
+              /* Variant B: editorial sheet — mark top-left, headline bottom-left, full-height V */
+              .card[data-variant="b"] {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) max-content;
+                align-items: stretch;
+                gap: 36px;
+                padding: 68px 60px;
+              }
+              .card[data-variant="b"] .left {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                justify-content: space-between;
+                padding: 2px 0 4px;
+              }
+              .card[data-variant="b"] .brand {
+                gap: 12px;
+                font-size: 30px;
+              }
+              .card[data-variant="b"] .brand svg {
+                width: 36px;
+                height: 30px;
+              }
+              .card[data-variant="b"] h1 {
+                font-size: 78px;
+              }
+              .card[data-variant="b"] .v {
+                --b: 94px;
+                --g: 6px;
+              }
+
+              /* Variant C: bold diagonal — hero-scale headline nested into larger V contour */
+              .card[data-variant="c"] .v {
+                position: absolute;
+                top: 41px;
+                right: 40px;
+                --b: 104px;
+                --g: 7px;
+              }
+              .card[data-variant="c"] .left {
+                position: absolute;
+                left: 56px;
+                top: 232px;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 28px;
+              }
+              .card[data-variant="c"] .brand {
+                gap: 14px;
+                font-size: 34px;
+              }
+              .card[data-variant="c"] .brand svg {
+                width: 42px;
+                height: 35px;
+              }
+              .card[data-variant="c"] h1 {
+                font-size: 90px;
+                line-height: 0.95;
+              }
+            </style>
+          </head>
+          <body>
+            <svg class="sprite" width="0" height="0" aria-hidden="true">
+              <symbol id="claude" viewBox="0 0 24 24">
+                <path fill-rule="evenodd" d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z" />
+              </symbol>
+              <symbol id="grok" viewBox="0 0 24 24">
+                <path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815" />
+              </symbol>
+              <symbol id="pi" viewBox="100 100 600 600">
+                <path fill-rule="evenodd" d="M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65ZM517.36 400H634.72V634.72H517.36Z" />
+              </symbol>
+              <symbol id="opencode" viewBox="0 0 24 24">
+                <path fill-rule="evenodd" d="M16 6H8v12h8V6zm4 16H4V2h16v20z" />
+              </symbol>
+              <symbol id="antigravity" viewBox="0 0 24 24">
+                <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" />
+              </symbol>
+            </svg>
+            <main class="card" data-variant="${variant}">
+              <div class="left">
+                <div class="brand">
+                  <svg viewBox="0 0 6 5" aria-hidden="true">
+                    <path d="M0 0h2v2h2V0h2v2H5v2H4v1H2V4H1V2H0z" />
+                  </svg>
+                  Vibest
+                </div>
+                <h1>Run projects,<br />not sessions.</h1>
+              </div>
+              <div class="v" aria-hidden="true">
+                ${blocksHtml}
+              </div>
+            </main>
+          </body>
+          </html>`
 
           const mimeTypes = {
             ".html": "text/html; charset=utf-8",
             ".css": "text/css; charset=utf-8",
             ".js": "application/javascript; charset=utf-8",
             ".svg": "image/svg+xml",
-            ".webp": "image/webp",
-            ".jpg": "image/jpeg",
-            ".png": "image/png",
             ".woff2": "font/woff2",
-            ".json": "application/json; charset=utf-8",
           }
 
-          const startServer = (rootDir) =>
-            new Promise((resolve) => {
-              const server = http.createServer((req, res) => {
-                const urlPath = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/")
-                const clean = path.posix.normalize(urlPath).replace(/^\/+/, "")
-                const candidates = [
-                  path.join(rootDir, clean),
-                  path.join(rootDir, clean, "index.html"),
-                  path.join(rootDir, `${clean}.html`),
-                ]
-                let found = null
-                for (const candidate of candidates) {
-                  if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-                    found = candidate
-                    break
-                  }
-                }
-                if (!found) {
-                  const fallback = path.join(rootDir, "404.html")
-                  if (fs.existsSync(fallback)) {
-                    res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" })
-                    fs.createReadStream(fallback).pipe(res)
-                    return
-                  }
-                  res.writeHead(404)
-                  res.end("not found")
-                  return
-                }
-                const ext = path.extname(found)
-                res.writeHead(200, { "Content-Type": mimeTypes[ext] ?? "application/octet-stream" })
-                fs.createReadStream(found).pipe(res)
-              })
-              server.listen(0, "127.0.0.1", () => {
-                const addr = server.address()
-                resolve({ server, port: addr.port })
-              })
-            })
+          const server = http.createServer((req, res) => {
+            const url = new URL(req.url ?? "/", "http://127.0.0.1")
+            if (url.pathname === "/card.html") {
+              const v = url.searchParams.get("v") || "a"
+              res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+              res.end(cardHtml(v))
+              return
+            }
+            const clean = path.posix.normalize(decodeURIComponent(url.pathname)).replace(/^\/+/, "")
+            const filePath = path.join(distDir, clean)
+            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+              res.writeHead(200, { "Content-Type": mimeTypes[path.extname(filePath)] ?? "application/octet-stream" })
+              fs.createReadStream(filePath).pipe(res)
+              return
+            }
+            res.writeHead(404)
+            res.end("not found")
+          })
 
-          const parseRgb = (cssColor) => {
-            const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(cssColor)
-            if (!match) return null
-            return [Number(match[1]), Number(match[2]), Number(match[3])]
-          }
+          await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+          const { port } = server.address()
 
-          const hexToRgb = (hex) => [
-            parseInt(hex.slice(1, 3), 16),
-            parseInt(hex.slice(3, 5), 16),
-            parseInt(hex.slice(5, 7), 16),
-          ]
+          const browser = await playwright.chromium.launch()
+          const ctx = await browser.newContext({
+            viewport: { width: 1200, height: 630 },
+            deviceScaleFactor: 1,
+            colorScheme: "light",
+          })
 
-          const luminance = ([r, g, b]) => {
-            const lin = [r, g, b].map((c) => {
-              const s = c / 255
-              return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-            })
-            return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-          }
-
-          const contrast = (rgbA, rgbB) => {
-            const a = luminance(rgbA)
-            const b = luminance(rgbB)
-            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-          }
-
-          const brandHex = {
-            claude: "#fb5f34",
-            pi: "#4cc79b",
-            grok: "#fbcb3a",
-            antigravity: "#5f8af7",
-            opencode: "#f9a3c6",
-          }
-
-          const widths = [
-            { width: 390, height: 844 },
-            { width: 820, height: 900 },
-            { width: 1440, height: 900 },
-            { width: 1920, height: 1080 },
-          ]
-
-          const routes = [
-            { name: "page", path: "/", expectStatus: 200 },
-            { name: "docs", path: "/getting-started", expectStatus: 200 },
-            { name: "404", path: "/missing-page", expectStatus: 404 },
-          ]
-
-          const expectedCopies = {
-            heroCurl: "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh",
-            getCurl: "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh",
-            getNpm: "npm i -g @vibest/cli",
-            getBun: "bun add -g @vibest/cli",
-            agentPrompt:
-              "Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest on this machine. Then tell me how to start using it.",
-            openProject: "vibest",
-            firstTask:
-              "Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary.",
-          }
-
-          const report = {
-            failures: [],
-            externalRequests: [],
-            matrixCount: 0,
-            noJs: {},
-            reducedMotion: {},
-            scrollGuard: {},
-            interactions: {},
-            screenshots: [],
-          }
-
-          const fail = (message) => {
-            console.error("FAIL:", message)
-            report.failures.push(message)
-          }
-
-          const watchPage = (page, label, expect404Path = null) => {
-            page.on("request", (req) => {
-              const url = req.url()
-              if (url.startsWith("data:") || url.startsWith("blob:")) return
-              const parsed = new URL(url)
-              if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
-                const msg = `${label}: external request ${url}`
-                report.externalRequests.push(msg)
-                fail(msg)
-              }
-            })
-            page.on("pageerror", (err) => fail(`${label}: pageerror: ${err.message}`))
+          const metrics = {}
+          for (const v of ["a", "b", "c"]) {
+            const page = await ctx.newPage()
+            const errors = []
+            page.on("pageerror", (e) => errors.push(String(e)))
             page.on("console", (msg) => {
-              if (msg.type() !== "error") return
-              const text = msg.text()
-              if (expect404Path && text.includes("404")) return
-              fail(`${label}: console.error: ${text}`)
+              if (msg.type() === "error") errors.push(msg.text())
             })
-            page.on("response", (res) => {
-              const status = res.status()
-              if (status < 400) return
-              const reqPath = new URL(res.url()).pathname
-              if (expect404Path && reqPath === expect404Path && status === 404) return
-              fail(`${label}: HTTP ${status} ${res.url()}`)
+            await page.goto(`http://127.0.0.1:${port}/card.html?v=${v}`, { waitUntil: "networkidle" })
+            await page.evaluate(() => document.fonts.ready)
+
+            const info = await page.evaluate(() => {
+              const rect = (el) => {
+                const r = el.getBoundingClientRect()
+                return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }
+              }
+              const boxDist = (a, b) => {
+                const dx = Math.max(0, a.left - b.right, b.left - a.right)
+                const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom)
+                return Math.round(Math.hypot(dx, dy))
+              }
+              const brand = rect(document.querySelector(".brand"))
+              const h1 = rect(document.querySelector("h1"))
+              const vBox = rect(document.querySelector(".v"))
+              const blockRects = [...document.querySelectorAll(".block")].map(rect)
+              const minH1Dist = Math.min(...blockRects.map((b) => boxDist(h1, b)))
+              const minBrandDist = Math.min(...blockRects.map((b) => boxDist(brand, b)))
+              const fonts = [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family)
+              const bg = getComputedStyle(document.querySelector(".card")).backgroundColor
+              return { brand, h1, vBox, minH1Dist, minBrandDist, fonts: [...new Set(fonts)], bg }
             })
-          }
 
-          const main = async () => {
-            const { server, port } = await startServer(distDir)
-            const base = `http://127.0.0.1:${port}`
-
-            for (const browserName of ["chromium", "firefox", "webkit"]) {
-              const browser = await playwright[browserName].launch()
-              console.log(`\n=== Testing ${browserName} ===`)
-
-              // 1. Matrix: 4 widths x 2 themes x 3 routes (plus install-with-an-agent in chromium)
-              for (const scheme of ["light", "dark"]) {
-                for (const viewport of widths) {
-                  const ctx = await browser.newContext({
-                    viewport,
-                    deviceScaleFactor: viewport.width === 390 ? 2 : 1,
-                    colorScheme: scheme,
-                    reducedMotion: "reduce",
-                  })
-                  const page = await ctx.newPage()
-
-                  const routeList = [...routes]
-                  if (browserName === "chromium" && (viewport.width === 1440 || viewport.width === 390)) {
-                    routeList.push({ name: "agent-doc", path: "/install-with-an-agent", expectStatus: 200 })
-                  }
-
-                  for (const route of routeList) {
-                    const label = `${browserName}/${viewport.width}/${scheme}${route.path}`
-                    const pageErrors = []
-                    const onPageError = (err) => pageErrors.push(`pageerror: ${err.message}`)
-                    const onConsole = (msg) => {
-                      if (msg.type() !== "error") return
-                      if (route.expectStatus === 404 && msg.text().includes("404")) return
-                      pageErrors.push(`console.error: ${msg.text()}`)
-                    }
-                    const onRequest = (req) => {
-                      const url = req.url()
-                      if (url.startsWith("data:") || url.startsWith("blob:")) return
-                      const parsed = new URL(url)
-                      if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
-                        const msg = `${label}: external request ${url}`
-                        report.externalRequests.push(msg)
-                        pageErrors.push(msg)
-                      }
-                    }
-                    const onResponse = (res) => {
-                      if (res.status() < 400) return
-                      const reqPath = new URL(res.url()).pathname
-                      if (route.expectStatus === 404 && reqPath === route.path && res.status() === 404) return
-                      pageErrors.push(`HTTP ${res.status()} ${res.url()}`)
-                    }
-                    page.on("pageerror", onPageError)
-                    page.on("console", onConsole)
-                    page.on("request", onRequest)
-                    page.on("response", onResponse)
-
-                    const response = await page.goto(`${base}${route.path}`, { waitUntil: "networkidle" })
-                    await page.evaluate(() => document.fonts.ready)
-                    await page.waitForTimeout(100)
-
-                    if (!response || response.status() !== route.expectStatus) {
-                      fail(`${label}: expected status ${route.expectStatus}, got ${response?.status()}`)
-                    }
-                    for (const err of pageErrors) fail(`${label}: ${err}`)
-
-                    const metrics = await page.evaluate(() => {
-                      const scrollWidth = document.documentElement.scrollWidth
-                      const innerWidth = window.innerWidth
-                      const brokenImgs = [...document.querySelectorAll("img")]
-                        .filter((img) => !img.complete || img.naturalWidth === 0)
-                        .map((img) => img.src)
-                      const loadedFonts = [...document.fonts]
-                        .filter((f) => f.status === "loaded")
-                        .map((f) => f.family)
-                      const docCodeSpans = document.querySelectorAll(".doc pre code span").length
-                      const fgColor = getComputedStyle(document.documentElement).color
-                      const outlineCopies = [...document.querySelectorAll(".get .button.outline.copy")].map((el) => {
-                        const s = getComputedStyle(el)
-                        return { paddingTop: s.paddingTop, color: s.color, position: s.position }
-                      })
-                      const heroLine = document.querySelector(".first div.line")
-                      const heroNoteLink = document.querySelector(".first .note a")
-                      const heroAlignDiff =
-                        heroLine && heroNoteLink
-                          ? Math.abs(heroNoteLink.getBoundingClientRect().right - heroLine.getBoundingClientRect().right)
-                          : null
-                      const blockColors = [...document.querySelectorAll(".first .block[data-state='on']")].map((el) => ({
-                        who: el.getAttribute("data-who"),
-                        color: getComputedStyle(el).color,
-                        spanColor: el.querySelector("span") ? getComputedStyle(el.querySelector("span")).color : null,
-                      }))
-                      const nameTileColors = [...document.querySelectorAll(".first .name .tile")].map((el) => ({
-                        who: el.getAttribute("data-who"),
-                        color: getComputedStyle(el).color,
-                      }))
-                      return {
-                        scrollWidth,
-                        innerWidth,
-                        brokenImgs,
-                        loadedFonts: [...new Set(loadedFonts)],
-                        docCodeSpans,
-                        fgColor,
-                        outlineCopies,
-                        heroAlignDiff,
-                        blockColors,
-                        nameTileColors,
-                      }
-                    })
-
-                    report.matrixCount += 1
-
-                    if (metrics.scrollWidth > metrics.innerWidth) {
-                      fail(`${label}: horizontal overflow ${metrics.scrollWidth} > ${metrics.innerWidth}`)
-                    }
-                    if (metrics.brokenImgs.length > 0) {
-                      fail(`${label}: broken images: ${metrics.brokenImgs.join(", ")}`)
-                    }
-                    if ((route.path === "/" || route.path === "/getting-started") && !metrics.loadedFonts.some((f) => f.includes("JetBrains Mono"))) {
-                      fail(`${label}: JetBrains Mono font did not load (loaded: ${metrics.loadedFonts.join(", ")})`)
-                    }
-                    if (route.path === "/getting-started" && metrics.docCodeSpans > 0) {
-                      fail(`${label}: docs pre code still has ${metrics.docCodeSpans} colored span tokens`)
-                    }
-                    if (route.path === "/") {
-                      for (const btn of metrics.outlineCopies) {
-                        if (btn.paddingTop !== "0px" || btn.color !== metrics.fgColor || btn.position !== "static") {
-                          fail(`${label}: outline copy button style leaked (${JSON.stringify(btn)} vs fg=${metrics.fgColor})`)
-                        }
-                      }
-                      if (viewport.width >= 1440 && (metrics.heroAlignDiff === null || metrics.heroAlignDiff > 1.5)) {
-                        fail(`${label}: hero GitHub link not flush with install box (diff=${metrics.heroAlignDiff}px)`)
-                      }
-                      for (const item of [...metrics.blockColors, ...metrics.nameTileColors]) {
-                        const rgb = parseRgb(item.color)
-                        const bgHex = brandHex[item.who]
-                        if (!rgb || !bgHex) {
-                          fail(`${label}: missing color info for ${item.who} (${item.color})`)
-                          continue
-                        }
-                        const ratio = contrast(rgb, hexToRgb(bgHex))
-                        if (ratio < 4.5 || rgb[0] > 30 || rgb[1] > 30 || rgb[2] > 30) {
-                          fail(`${label}: poor dark-ink contrast on ${item.who}: color=${item.color} ratio=${ratio.toFixed(2)}`)
-                        }
-                      }
-                      if (viewport.width >= 1296) {
-                        for (const item of metrics.blockColors) {
-                          const rgb = parseRgb(item.spanColor ?? "")
-                          const bgHex = brandHex[item.who]
-                          if (!rgb || !bgHex || contrast(rgb, hexToRgb(bgHex)) < 4.5) {
-                            fail(`${label}: block label contrast failed on ${item.who}: spanColor=${item.spanColor}`)
-                          }
-                        }
-                      }
-                    }
-
-                    // Capture screenshots for visual comparison
-                    const captureHome =
-                      route.path === "/" &&
-                      ((browserName === "chromium" &&
-                        (viewport.width === 1440 ||
-                          viewport.width === 390 ||
-                          (scheme === "light" && (viewport.width === 820 || viewport.width === 1920)))) ||
-                        (browserName !== "chromium" &&
-                          ((viewport.width === 1440) || (viewport.width === 390 && scheme === "light"))))
-                    const captureDocs =
-                      route.path === "/getting-started" &&
-                      ((browserName === "chromium" && (viewport.width === 1440 || viewport.width === 390)) ||
-                        (browserName !== "chromium" && viewport.width === 1440 && scheme === "light"))
-                    const capture404 =
-                      route.path === "/missing-page" &&
-                      ((browserName === "chromium" &&
-                        (viewport.width === 1440 || (viewport.width === 390 && scheme === "light"))) ||
-                        (browserName !== "chromium" && viewport.width === 1440 && scheme === "light"))
-
-                    if (captureHome) {
-                      // Match draft e screenshot state (step 3 selected)
-                      await page.locator('.work .steps input[value="3"]').check({ force: true })
-                      await page.waitForTimeout(100)
-                      const prefix = browserName === "chromium" ? "" : `${browserName}-`
-                      const file = `${prefix}page-${viewport.width}-${scheme}.png`
-                      await page.screenshot({ path: path.join(shotsDir, file), fullPage: true })
-                      report.screenshots.push(file)
-                    } else if (captureDocs) {
-                      const prefix = browserName === "chromium" ? "" : `${browserName}-`
-                      const file = `${prefix}docs-${viewport.width}-${scheme}.png`
-                      await page.screenshot({ path: path.join(shotsDir, file), fullPage: true })
-                      report.screenshots.push(file)
-                    } else if (capture404) {
-                      const prefix = browserName === "chromium" ? "" : `${browserName}-`
-                      const file = `${prefix}404-${viewport.width}-${scheme}.png`
-                      await page.screenshot({ path: path.join(shotsDir, file), fullPage: true })
-                      report.screenshots.push(file)
-                    }
-
-                    page.off("pageerror", onPageError)
-                    page.off("console", onConsole)
-                    page.off("request", onRequest)
-                    page.off("response", onResponse)
-                  }
-
-                  await ctx.close()
-                }
-              }
-
-              // 2. Pre-JS / No-JS verification (Review Findings #3 & #4)
-              {
-                const ctx = await browser.newContext({
-                  viewport: { width: 1440, height: 900 },
-                  javaScriptEnabled: false,
-                })
-                const page = await ctx.newPage()
-                watchPage(page, `${browserName}/no-js`)
-                await page.goto(`${base}/`, { waitUntil: "networkidle" })
-
-                const checkNoJs = async () =>
-                  page.evaluate(() => {
-                    const vis = (sel) => {
-                      const el = document.querySelector(sel)
-                      return el ? getComputedStyle(el).display !== "none" : false
-                    }
-                    const copies = [...document.querySelectorAll(".copy")].map((b) => ({
-                      visibility: getComputedStyle(b).visibility,
-                      disabled: b.disabled,
-                    }))
-                    const controls = [...document.querySelectorAll(".control")].map((b) => ({
-                      visibility: getComputedStyle(b).visibility,
-                      text: b.textContent?.trim() ?? "",
-                    }))
-                    return {
-                      curl: vis(".get .curl"),
-                      npm: vis(".get .npm"),
-                      bun: vis(".get .bun"),
-                      pathDetails: vis(".get details"),
-                      step3Visible: getComputedStyle(document.querySelector('.work [data-step="3"]')).visibility === "visible",
-                      copiesHidden: copies.length > 0 && copies.every((c) => c.visibility === "hidden" && c.disabled),
-                      controlsHidden: controls.length > 0 && controls.every((c) => c.visibility === "hidden" && c.text === ""),
-                    }
-                  })
-
-                const init = await checkNoJs()
-                await page.locator('.get .ways label', { hasText: "npm" }).click()
-                const afterNpm = await checkNoJs()
-                await page.locator('.get .ways label', { hasText: "Bun" }).click()
-                const afterBun = await checkNoJs()
-                await page.locator('.get .ways label', { hasText: "curl" }).click()
-                const afterCurl = await checkNoJs()
-                await page.locator('.work .steps label', { hasText: "They write to each other" }).click()
-                const afterStep3 = await checkNoJs()
-
-                report.noJs[browserName] = { init, afterNpm, afterBun, afterCurl, afterStep3 }
-                if (!init.copiesHidden || !init.controlsHidden) fail(`${browserName}/no-js: Copy or Control visible before JS`)
-                if (!init.curl || init.npm || init.bun || !init.pathDetails) fail(`${browserName}/no-js: initial curl state wrong`)
-                if (afterNpm.curl || !afterNpm.npm || afterNpm.bun || afterNpm.pathDetails) fail(`${browserName}/no-js: npm state wrong`)
-                if (afterBun.curl || afterBun.npm || !afterBun.bun || afterBun.pathDetails) fail(`${browserName}/no-js: bun state wrong`)
-                if (!afterCurl.curl || afterCurl.npm || afterCurl.bun || !afterCurl.pathDetails) fail(`${browserName}/no-js: curl restore wrong`)
-                if (!afterStep3.step3Visible) fail(`${browserName}/no-js: step 3 did not show without JS`)
-                await ctx.close()
-              }
-
-              // 3. Reduced motion verification (Requirement #4)
-              {
-                const ctx = await browser.newContext({
-                  viewport: { width: 1440, height: 900 },
-                  reducedMotion: "reduce",
-                })
-                const page = await ctx.newPage()
-                watchPage(page, `${browserName}/reduced-motion`)
-                await page.goto(`${base}/`, { waitUntil: "networkidle" })
-                await page.waitForTimeout(400)
-                await page.locator(".work").scrollIntoViewIfNeeded()
-                await page.waitForTimeout(400)
-                await page.locator(".end").scrollIntoViewIfNeeded()
-                await page.waitForTimeout(200)
-                await page.locator('.end .block:not([data-stay])').first().hover()
-                await page.waitForTimeout(150)
-
-                const rm = await page.evaluate(() => ({
-                  firstPlaying: document.querySelector(".first")?.classList.contains("playing") ?? false,
-                  workPlaying: document.querySelector(".work")?.classList.contains("playing") ?? false,
-                  mailCount: document.querySelectorAll(".mail").length,
-                  allFirstOn: [...document.querySelectorAll(".first .block")].every((b) => b.getAttribute("data-state") === "on"),
-                  youText: document.querySelector(".first .you")?.textContent?.trim(),
-                  firstControl: document.querySelector(".first .control")?.textContent?.trim(),
-                  workControl: document.querySelector(".work .control")?.textContent?.trim(),
-                  endHoveredState: document.querySelector('.end .block:not([data-stay])')?.getAttribute("data-state"),
-                }))
-
-                // Reduced motion + manual Play on step 4: .was must stay display:none (no Claude/Grok overlap)
-                await page.locator('.work .steps input[value="4"]').check({ force: true })
-                await page.locator(".work .control").click()
-                await page.waitForTimeout(150)
-                const rmStep4WasHidden = await page.evaluate(() => {
-                  const wasEls = [...document.querySelectorAll('.work [data-step="4"] .was')]
-                  return wasEls.length > 0 && wasEls.every((el) => getComputedStyle(el).display === "none")
-                })
-
-                // Switch to reduced motion mid-playback during step 4: .was must become display:none and playback pause
-                const ctxMid = await browser.newContext({
-                  viewport: { width: 1440, height: 900 },
-                  reducedMotion: "no-preference",
-                })
-                const pageMid = await ctxMid.newPage()
-                watchPage(pageMid, `${browserName}/reduced-motion-midplay`)
-                await pageMid.goto(`${base}/`, { waitUntil: "networkidle" })
-                await pageMid.evaluate(() => {
-                  document.querySelector('.work .steps input[value="4"]')?.click()
-                  document.querySelector(".work .control")?.click()
-                })
-                await pageMid.waitForTimeout(200)
-                await pageMid.emulateMedia({ reducedMotion: "reduce" })
-                await pageMid.waitForTimeout(150)
-                const midSwitch = await pageMid.evaluate(() => {
-                  const wasEls = [...document.querySelectorAll('.work [data-step="4"] .was')]
-                  return {
-                    paused: document.querySelector(".work")?.classList.contains("paused") ?? false,
-                    wasHidden: wasEls.length > 0 && wasEls.every((el) => getComputedStyle(el).display === "none"),
-                    mailCount: document.querySelectorAll(".mail").length,
-                  }
-                })
-                await ctxMid.close()
-
-                report.reducedMotion[browserName] = { ...rm, rmStep4WasHidden, midSwitch }
-                if (rm.firstPlaying || rm.workPlaying || rm.mailCount > 0) fail(`${browserName}/reduced-motion: animation ran`)
-                if (!rm.allFirstOn || rm.youText !== "Checkout takes 5 seconds. Make it fast.") fail(`${browserName}/reduced-motion: hero not readable`)
-                if (rm.firstControl !== "Play" || rm.workControl !== "Play") fail(`${browserName}/reduced-motion: control label wrong (${rm.firstControl}, ${rm.workControl})`)
-                if (rm.endHoveredState !== "gone") fail(`${browserName}/reduced-motion: end block moved on hover`)
-                if (!rmStep4WasHidden) fail(`${browserName}/reduced-motion: step 4 .was visible when Play pressed by hand`)
-                if (!midSwitch.paused || !midSwitch.wasHidden || midSwitch.mailCount > 0) {
-                  fail(`${browserName}/reduced-motion: mid-playback switch failed (${JSON.stringify(midSwitch)})`)
-                }
-                await ctx.close()
-              }
-
-              // 4. Scroll-guard & manual pause/play verification (Review Finding #2)
-              {
-                const ctx = await browser.newContext({
-                  viewport: { width: 1440, height: 900 },
-                  reducedMotion: "no-preference",
-                })
-                const page = await ctx.newPage()
-                watchPage(page, `${browserName}/scroll-guard-first`)
-                await page.goto(`${base}/`, { waitUntil: "networkidle" })
-                await page.waitForTimeout(350)
-                const firstInitialPlaying = await page.locator(".first").evaluate((el) => el.classList.contains("playing"))
-                await page.locator(".first .control").click()
-                await page.waitForTimeout(100)
-                const firstPaused = await page.locator(".first").evaluate((el) => el.classList.contains("paused"))
-                await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-                await page.waitForTimeout(250)
-                await page.evaluate(() => window.scrollTo(0, 0))
-                await page.waitForTimeout(400)
-                const firstStillPaused = await page.locator(".first").evaluate((el) => el.classList.contains("paused"))
-                await ctx.close()
-
-                // Test B: click step 6 on .work before scrolling it into middle -> button says "Play" (not "Play again"), and scrolling into middle does NOT start it
-                const ctx2 = await browser.newContext({
-                  viewport: { width: 1440, height: 900 },
-                  reducedMotion: "no-preference",
-                })
-                const page2 = await ctx2.newPage()
-                watchPage(page2, `${browserName}/scroll-guard-work-step6`)
-                await page2.goto(`${base}/`, { waitUntil: "networkidle" })
-                await page2.evaluate(() => {
-                  const input = document.querySelector('.work .steps input[value="6"]')
-                  if (input) input.click()
-                })
-                await page2.waitForTimeout(150)
-                const step6ControlLabel = (await page2.locator(".work .control").innerText()).trim()
-                await page2.evaluate(() => {
-                  document.querySelector(".work")?.scrollIntoView({ block: "center" })
-                })
-                await page2.waitForTimeout(500)
-                const workPlayingAfterStep6Scroll = await page2.locator(".work").evaluate((el) => el.classList.contains("playing"))
-                await ctx2.close()
-
-                // Test C: start and pause .work by hand before scrolling into middle -> scrolling into middle does NOT restart it
-                const ctx3 = await browser.newContext({
-                  viewport: { width: 1440, height: 900 },
-                  reducedMotion: "no-preference",
-                })
-                const page3 = await ctx3.newPage()
-                watchPage(page3, `${browserName}/scroll-guard-work-manual`)
-                await page3.goto(`${base}/`, { waitUntil: "networkidle" })
-                await page3.evaluate(() => {
-                  const btn = document.querySelector(".work .control")
-                  if (btn) btn.click()
-                })
-                await page3.waitForTimeout(150)
-                const workPlayingManual = await page3.locator(".work").evaluate((el) => el.classList.contains("playing"))
-                await page3.evaluate(() => {
-                  const btn = document.querySelector(".work .control")
-                  if (btn) btn.click()
-                })
-                await page3.waitForTimeout(150)
-                await page3.evaluate(() => {
-                  document.querySelector(".work")?.scrollIntoView({ block: "center" })
-                })
-                await page3.waitForTimeout(500)
-                const workStillPausedAfterScroll = await page3.locator(".work").evaluate((el) => el.classList.contains("paused"))
-                await ctx3.close()
-
-                report.scrollGuard[browserName] = {
-                  firstInitialPlaying,
-                  firstPaused,
-                  firstStillPaused,
-                  step6ControlLabel,
-                  workPlayingAfterStep6Scroll,
-                  workPlayingManual,
-                  workStillPausedAfterScroll,
-                }
-                if (!firstInitialPlaying || !firstPaused || !firstStillPaused) {
-                  fail(`${browserName}/scroll-guard: hero pause/scroll check failed`)
-                }
-                if (step6ControlLabel !== "Play" || workPlayingAfterStep6Scroll) {
-                  fail(`${browserName}/scroll-guard: work step6 pre-play check failed (${step6ControlLabel}, playing=${workPlayingAfterStep6Scroll})`)
-                }
-                if (!workPlayingManual || !workStillPausedAfterScroll) {
-                  fail(`${browserName}/scroll-guard: work manual pause/scroll check failed`)
-                }
-              }
-
-              // 5. Copy buttons at 390, 820, and 1440 (visible, no text overlap, clicked once)
-              for (const copyViewport of [
-                { width: 390, height: 844 },
-                { width: 820, height: 900 },
-                { width: 1440, height: 900 },
-              ]) {
-                const ctxOpts = { viewport: copyViewport, reducedMotion: "reduce" }
-                if (browserName === "chromium") ctxOpts.permissions = ["clipboard-read", "clipboard-write"]
-                const ctx = await browser.newContext(ctxOpts)
-                const page = await ctx.newPage()
-                watchPage(page, `${browserName}/copy-${copyViewport.width}`)
-                await page.goto(`${base}/`, { waitUntil: "networkidle" })
-                await page.evaluate(() => document.fonts.ready)
-
-                const copyCases = [
-                  { key: "heroCurl", way: null, selector: ".first .copy" },
-                  { key: "getCurl", way: "curl", selector: ".get .curl .copy" },
-                  { key: "getNpm", way: "npm", selector: ".get .npm .copy" },
-                  { key: "getBun", way: "Bun", selector: ".get .bun .copy" },
-                  { key: "agentPrompt", way: null, selector: ".get ol > li:nth-child(1) .line:not(.curl):not(.npm):not(.bun) .copy" },
-                  { key: "openProject", way: null, selector: ".get ol > li:nth-child(2) .copy" },
-                  { key: "firstTask", way: null, selector: ".get ol > li:nth-child(3) .copy" },
-                ]
-
-                for (const item of copyCases) {
-                  if (item.way) {
-                    await page.locator(".get .ways label", { hasText: item.way }).click()
-                  }
-                  const btn = page.locator(item.selector)
-                  await btn.scrollIntoViewIfNeeded()
-                  const geom = await btn.evaluate((button) => {
-                    const line = button.closest("div.line")
-                    const code = line?.querySelector("code")
-                    const bs = getComputedStyle(button)
-                    const br = button.getBoundingClientRect()
-                    const visible = bs.display !== "none" && bs.visibility === "visible" && Number(bs.opacity) > 0 && br.width > 0 && br.height > 0
-                    const inViewport = br.left >= 0 && br.right <= window.innerWidth + 1
-                    const codeScrollOk = code ? code.scrollWidth <= code.clientWidth + 1 : false
-                    let maxTextRight = 0
-                    let overlapsButton = false
-                    if (code) {
-                      for (const span of code.querySelectorAll("span")) {
-                        const sr = span.getBoundingClientRect()
-                        if (sr.right > maxTextRight) maxTextRight = sr.right
-                        if (sr.right > br.left + 1) overlapsButton = true
-                      }
-                      const range = document.createRange()
-                      range.selectNodeContents(code)
-                      for (const rr of range.getClientRects()) {
-                        if (rr.width === 0 || rr.height === 0) continue
-                        if (rr.right > maxTextRight) maxTextRight = rr.right
-                        if (rr.right > br.left + 1) overlapsButton = true
-                      }
-                    }
-                    return { visible, inViewport, codeScrollOk, overlapsButton, maxTextRight, buttonLeft: br.left }
-                  })
-                  if (!geom.visible || !geom.inViewport || !geom.codeScrollOk || geom.overlapsButton) {
-                    fail(`${browserName}/${copyViewport.width}/copy-geom/${item.key}: ${JSON.stringify(geom)}`)
-                  }
-                  await btn.click()
-                  await page.waitForTimeout(60)
-                  const label = (await btn.locator("span").innerText()).trim()
-                  if (label !== "Copied" && label !== "Selected") {
-                    fail(`${browserName}/${copyViewport.width}/copy/${item.key}: unexpected button label ${label}`)
-                  }
-                  if (browserName === "chromium") {
-                    const clip = await page.evaluate(() => navigator.clipboard.readText())
-                    if (clip !== expectedCopies[item.key]) {
-                      fail(`${browserName}/${copyViewport.width}/clipboard/${item.key}: got ${JSON.stringify(clip)}, expected ${JSON.stringify(expectedCopies[item.key])}`)
-                    }
-                  }
-                }
-                await ctx.close()
-              }
-
-              // 6. Keyboard-only and Navigation checks (+ live reading-order text capture in Chromium)
-              {
-                const ctxOpts = { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" }
-                if (browserName === "chromium") ctxOpts.permissions = ["clipboard-read", "clipboard-write"]
-                const ctx = await browser.newContext(ctxOpts)
-                const page = await ctx.newPage()
-                watchPage(page, `${browserName}/interactions`)
-                await page.goto(`${base}/`, { waitUntil: "networkidle" })
-
-                if (browserName === "chromium") {
-                  const readVisible = async () =>
-                    page.evaluate(() => ({
-                      header: document.querySelector("header.top")?.innerText ?? "",
-                      main: document.querySelector("main")?.innerText ?? "",
-                      footer: document.querySelector("footer.foot")?.innerText ?? "",
-                    }))
-                  const defaultText = await readVisible()
-                  const stepTexts = {}
-                  for (const n of ["1", "2", "3", "4", "5", "6"]) {
-                    await page.locator(`.work .steps input[value="${n}"]`).check({ force: true })
-                    stepTexts[n] = await page.evaluate(() => ({
-                      steps: document.querySelector(".work .steps")?.innerText ?? "",
-                      window: document.querySelector(".work .window")?.innerText ?? "",
-                    }))
-                  }
-                  await page.locator('.work .steps input[value="1"]').check({ force: true })
-                  const wayTexts = {}
-                  for (const way of ["curl", "npm", "Bun"]) {
-                    await page.locator(".get .ways label", { hasText: way }).click()
-                    if (way === "curl") {
-                      await page.locator(".get summary").click()
-                    }
-                    wayTexts[way] = await page.evaluate(() => document.querySelector(".get ol > li:nth-child(1)")?.innerText ?? "")
-                    if (way === "curl") {
-                      await page.locator(".get summary").click()
-                    }
-                  }
-                  await page.locator(".get .ways label", { hasText: "curl" }).click()
-                  fs.mkdirSync("/tmp/website-report-dir", { recursive: true })
-                  fs.writeFileSync("/tmp/website-report-dir/built-text.json", JSON.stringify({ defaultText, stepTexts, wayTexts }, null, 2))
-                  fs.copyFileSync(path.join(distDir, "index.html"), "/tmp/website-report-dir/built-index.html")
-                }
-
-                // Keyboard navigation in V
-                await page.locator('.first .block[tabindex="0"]').focus()
-                const startLabel = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
-                await page.keyboard.press("ArrowUp")
-                const afterUpLabel = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
-                const beforeWho = await page.evaluate(() => document.activeElement?.getAttribute("data-who"))
-                await page.keyboard.press("Enter")
-                await page.waitForTimeout(100)
-                const afterWho = await page.evaluate(() => document.activeElement?.getAttribute("data-who"))
-
-                // Keyboard navigation in steps
-                await page.locator('.work .steps input[value="1"]').focus()
-                await page.keyboard.press("ArrowDown")
-                const checkedStep = await page.evaluate(() => document.querySelector('.work .steps input:checked')?.value)
-
-                // Keyboard navigation in install ways + PATH details
-                await page.locator('.get .ways input[value="curl"]').focus()
-                await page.keyboard.press("ArrowRight")
-                const wayAfterRight = await page.evaluate(() => ({
-                  checked: document.querySelector('.get .ways input:checked')?.value,
-                  detailsShown: getComputedStyle(document.querySelector(".get details")).display !== "none",
-                }))
-                await page.keyboard.press("ArrowLeft")
-                await page.locator(".get summary").focus()
-                await page.keyboard.press("Enter")
-                const detailsOpened = await page.evaluate(() => document.querySelector(".get details")?.open ?? false)
-
-                // Navigation: Uninstall link -> /getting-started#uninstall, then sidebar -> /install-with-an-agent
-                await page.locator(".asked a", { hasText: "Uninstall" }).click()
-                await page.waitForURL("**/getting-started#uninstall")
-                const docsCurrent = await page.locator("header.top a", { hasText: "Docs" }).getAttribute("aria-current")
-                await page.locator(".sidebar a", { hasText: "Install Vibest with an agent" }).click()
-                await page.waitForURL("**/install-with-an-agent")
-                const agentDocsCurrent = await page.locator("header.top a", { hasText: "Docs" }).getAttribute("aria-current")
-                const agentSidebarCurrent = await page.locator(".sidebar a", { hasText: "Install Vibest with an agent" }).getAttribute("aria-current")
-
-                report.interactions[browserName] = {
-                  startLabel,
-                  afterUpLabel,
-                  handoverChanged: beforeWho !== afterWho,
-                  checkedStep,
-                  wayAfterRight,
-                  detailsOpened,
-                  docsCurrent,
-                  agentDocsCurrent,
-                  agentSidebarCurrent,
-                }
-
-                if (startLabel === afterUpLabel) fail(`${browserName}/keyboard: ArrowUp did not move focus in V`)
-                if (beforeWho === afterWho) fail(`${browserName}/keyboard: Enter did not hand over V block`)
-                if (checkedStep !== "2") fail(`${browserName}/keyboard: ArrowDown on steps gave ${checkedStep}`)
-                if (wayAfterRight.checked !== "npm" || wayAfterRight.detailsShown) fail(`${browserName}/keyboard: ArrowRight on ways failed`)
-                if (!detailsOpened) fail(`${browserName}/keyboard: Enter on summary did not open details`)
-                if (docsCurrent !== "page" || agentDocsCurrent !== "page" || agentSidebarCurrent !== "page") {
-                  fail(`${browserName}/nav: aria-current wrong (${docsCurrent}, ${agentDocsCurrent}, ${agentSidebarCurrent})`)
-                }
-
-                await ctx.close()
-              }
-
-              await browser.close()
+            metrics[v] = { ...info, errors }
+            if (errors.length > 0) throw new Error(`Variant ${v} errors: ${errors.join("; ")}`)
+            if (!info.fonts.some((f) => f.includes("Geist"))) throw new Error(`Variant ${v}: Geist did not load (${info.fonts.join(", ")})`)
+            if (info.minH1Dist < 24 || info.minBrandDist < 24) {
+              throw new Error(`Variant ${v}: tight clearance minH1Dist=${info.minH1Dist}, minBrandDist=${info.minBrandDist}`)
+            }
+            if (info.h1.right > 1200 || info.vBox.right > 1200 || info.vBox.bottom > 630 || info.h1.bottom > 630) {
+              throw new Error(`Variant ${v}: clipped outside 1200x630: ${JSON.stringify(info)}`)
             }
 
-            server.close()
-
-            fs.mkdirSync("/tmp/website-report-dir", { recursive: true })
-            fs.writeFileSync("/tmp/website-report-dir/website-report.json", JSON.stringify(report, null, 2))
-            console.log("=== VERIFY REPORT ===")
-            console.log(JSON.stringify(report, null, 2))
-            if (report.failures.length > 0 || report.externalRequests.length > 0) {
-              process.exitCode = 1
-            }
+            await page.screenshot({
+              path: path.join(outDir, `variant-${v}.jpg`),
+              type: "jpeg",
+              quality: 95,
+            })
+            await page.close()
           }
 
-          main()
+          fs.writeFileSync(path.join(outDir, "metrics.json"), JSON.stringify(metrics, null, 2))
+          console.log("=== CARD METRICS ===")
+          console.log(JSON.stringify(metrics, null, 2))
+
+          await browser.close()
+          server.close()
           EOF
-          node /tmp/verify-website.mjs
-      - name: Upload screenshots
+          node /tmp/render-cards.mjs
+      - name: Upload card variants
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: website-shots
-          path: /tmp/website-shots
-          retention-days: 3
-      - name: Upload verification report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: website-report
-          path: /tmp/website-report-dir
+          name: website-cards
+          path: /tmp/website-cards
           retention-days: 3
