@@ -37,6 +37,7 @@
     "[.elements[] | select(.key? // \"\" | startswith(\"session-row-\"))] | length == 3",
     "any(.elements[]; .key == \"split-row-1\" and .itemSelected)",
     "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")"
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")",
+    ". as $root | [0, 1] | all(. as $i | (\"terminal-panel-github.com/acme/vibest-\\($i)\") as $p | (\"panel-header-github.com%2Facme%2Fvibest-\\($i)\") as $h | first($root.elements[] | select(.key == $p) | .rect) as $pane | first($root.elements[] | select(((.key // \"\") | startswith(\"-\")) and (.path | contains($h))) | .rect) | (.[0] - $pane[0] - 11 | fabs) < 0.1 and (.[1] - $pane[1] - 11 | fabs) < 0.1)"
   ]
 }

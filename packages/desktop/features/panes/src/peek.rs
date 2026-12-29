@@ -14,10 +14,10 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, shown_status, status_label_of};
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, Row, row_of};
-use vibest_ui::parts::{icon_button, pill, status_word, tone};
+use vibest_ui::parts::{Bar, bar_lead, icon_button, pill, status_word, tone};
 use vibest_ui::prose::copy_selected;
 use vibest_ui::style::{
-    BAR_PAD, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_XL, SIZE_BAR, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM,
+    EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_XL, SIZE_BAR, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -169,7 +169,8 @@ fn question(app: &App, session: &Session, k: &Kit) -> Option<El> {
         .key("peek-question")
         .w_full()
         .h(QUESTION_HEIGHT)
-        .px(EDGE)
+        .pl(bar_lead(SIZE_TILE_SM))
+        .pr(EDGE)
         .gap(INLINE_GAP)
         .center_y()
         .child(words.grow(1.0).shrink().min_w(0.0))
@@ -302,14 +303,9 @@ fn bar(
     let title = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
     let shut = icon_button(&icons::X, "Close", false).on_press(close);
     let shut = shut.build(k).key("peek-close");
-    // As high as a pane's bar, which would move the window.
-    row()
-        .w_full()
-        .h(SIZE_BAR)
-        .pt(BAR_PAD)
-        .px(EDGE)
+    Bar::sheet()
+        .bare(SIZE_TILE_SM)
         .gap(INLINE_GAP)
-        .center_y()
         .child(apps::tile(runs, SIZE_TILE_SM, badge, k))
         .child(title.truncate().shrink().min_w(0.0))
         .children(status.and_then(|status| status_word(status, &p)))
