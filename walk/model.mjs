@@ -5,7 +5,7 @@ import http from "node:http"
 
 const LOG = process.env.MODEL_LOG ?? "/tmp/model.log"
 // Seconds until Cart reports, so that the ages on the cards differ.
-const CART = Number(process.env.CART_AFTER ?? 60)
+const CART = Number(process.env.CART_AFTER ?? 150)
 
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 
@@ -59,8 +59,8 @@ const SCRIPTS = [
     { say: "All six are at work. I'll tell you what they find." },
   ] },
   { on: "0.3 seconds instead of 3.", steps: [
-    { run: "vibest issue update 1 --status done" },
-    { say: "Cart is done: ten plants take 0.3 seconds now, not 3. I'll tell you when the others are." },
+    { run: "vibest issue update 1 --status done", wait: 3 },
+    { say: "Cart is done: ten plants take 0.3 seconds now, not 3. I'll tell you when the others are.", wait: 4 },
   ] },
   { on: "Make the plant photos smaller.", steps: [{ say: "40 photos, and half of them are done.", run: "ls" }, { hold: true }] },
   { on: "The stock is wrong after a refund.", steps: [{ say: "The refund never gives the plant back. I write the test first, then the fix.", run: "ls" }, { hold: true }] },
