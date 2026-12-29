@@ -21,7 +21,7 @@ import { button, readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { HubView, HubPage } from "../../shared/hub-data.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { findNode } from "../../shared/layout-tree.ts"
+import { findNode, panelMode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
@@ -565,7 +565,8 @@ export default class Hub extends View {
   }
 
   conversationBeside(groups: readonly ProjectGroup[], state: VibestState): SessionRef | null {
-    if (checking() || (projectPageKey() !== null && heldConversation() === null)) return null
+    if (checking() || panelMode(liveLayout()) === "panel" || (projectPageKey() !== null && heldConversation() === null))
+      return null
 
     return sessionInFront(groups, state.sessions, panes())?.session.session ?? null
   }
