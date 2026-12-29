@@ -26,7 +26,7 @@ const panelButton = (t: Theme, on: boolean): Element =>
   iconButton(
     t,
     "panel-right",
-    "panel-right",
+    on ? "panel-right-shown" : "panel-right",
     on ? "Hide panel" : "Show panel",
     () => run(on ? "layout.hide" : "layout.show", { id: RIGHT_PANEL }),
     {

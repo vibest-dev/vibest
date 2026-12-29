@@ -26,7 +26,7 @@ import {
 } from "herdr"
 
 import { button } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import {
   chooseKind,
   chosenKinds,
@@ -44,9 +44,13 @@ import {
   SIDEBAR_PAD,
   SIDEBAR_RADIUS,
   SIDEBAR_ROW,
+  sidebarHover,
   sidebarRow,
+  sidebarSelectedFill,
+  sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { isLight } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
@@ -468,7 +472,7 @@ export default class Spaces {
       const rebuilt = this.rebuilt(machine) || !!repair
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null
       const folded = this.folded.has(m)
-      const icon = svg(machineIcon(m)).size(INLINE_ICON).flex_none()
+      const glyph = svg(machineIcon(m)).size(INLINE_ICON).flex_none()
       const badge = div()
         .absolute()
         .right(-3)
@@ -528,13 +532,13 @@ export default class Spaces {
               .child("⚠"),
           ),
         )
-        .when(!collapsed, (el) => el.child(icon))
+        .when(!collapsed, (el) => el.child(glyph))
         .when(collapsed, (el) =>
           el.child(
             div()
               .relative()
               .flex_none()
-              .child(icon)
+              .child(glyph)
               .when(Boolean(m) && !connected, (el) => el.child(badge)),
           ),
         )
@@ -597,11 +601,11 @@ export default class Spaces {
                     showTabs()
                     run("space.new", { machine: m ?? "" })
                   })
-                  .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
+                  .child(svg(icon("plus")).size(CHROME_ICON)),
               ),
             )
             .child(
-              svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`)
+              svg(icon(folded ? "chevron-right" : "chevron-down"))
                 .size(INLINE_ICON)
                 .flex_none(),
             ),
@@ -671,11 +675,9 @@ export default class Spaces {
             .rounded(RADIUS)
             .justify_center()
             .tooltip(`New space on ${m ?? "this computer"}`)
-            .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
+            .child(svg(icon("plus")).size(CHROME_ICON)),
         )
-        .when(!collapsed, (el) =>
-          el.child(svg("mods/workspace-chrome/plus.svg").size(INLINE_ICON)).child("New space there"),
-        )
+        .when(!collapsed, (el) => el.child(svg(icon("plus")).size(INLINE_ICON)).child("New space there"))
       if (!collapsed && rebuilt) {
         before += 1
         return [head]
@@ -812,12 +814,20 @@ export default class Spaces {
           .gap(8)
           .items_center()
           .when(Boolean(tree), (el) =>
-            el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
+            el.pl(16).child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
           .when(!tree, (el) =>
             el.child(spaceTile(fill, HAS_LETTER.test(w.name) ? projectMark(w.name).text : chosenText(w.name))),
           )
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_size(BODY).text_color(t.foreground).child(w.name))
+          .child(
+            div()
+              .flex_initial()
+              .min_w(SIDE_MIN)
+              .truncate()
+              .text_size(BODY)
+              .text_color(on ? sidebarSelectedInk(t) : t.foreground)
+              .child(w.name),
+          )
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
       .map((row) =>
@@ -847,13 +857,13 @@ export default class Spaces {
         .items_center()
         .border(1)
         .border_color(w.active && inSpaces() ? t.border : CLEAR)
-        .when(w.active && inSpaces(), (el) => el.bg(t.selected).shadow_xs())
-        .when(!w.active || !inSpaces(), (el) => el.hover((s) => s.bg(t.hover)))
+        .when(w.active && inSpaces(), (el) => el.bg(sidebarSelectedFill(t)).when(isLight(t), (lit) => lit.shadow_sm()))
+        .when(!w.active || !inSpaces(), (el) => el.hover((s) => s.bg(sidebarHover(t))))
         .cursor_pointer()
         .on_click(() => selectSpace(w.id))
         .child(
           div()
-            .text_color(w.active && inSpaces() ? t.foreground : t.muted)
+            .text_color(w.active && inSpaces() ? sidebarSelectedInk(t) : t.muted)
             .child(String(i + 1)),
         )
         .child(div().absolute().right(4).text_color(tone(t, w.status)).child(glyph(w.status))),
@@ -899,7 +909,7 @@ export default class Spaces {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .cursor_pointer()
           .on_click(() => (showTabs(), run("space.new")))
-          .child(svg("mods/workspace-chrome/plus.svg").size(CHROME_ICON)),
+          .child(svg(icon("plus")).size(CHROME_ICON)),
       )
     return {
       header,
