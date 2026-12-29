@@ -108,10 +108,10 @@
     "any(.elements[]; .key == \"automation-aut_000000000003FixtureFixture\")",
     "any(.elements[]; .text == \"Active\")",
     "any(.elements[]; .text == \"Paused\")",
-    "any(.elements[]; .text == \"Done\")",
-    "all(.elements[]; .text != \"Finished\")",
+    "any(.elements[]; .text == \"Finished\")",
+    "all(.elements[]; .text != \"Done\")",
     "all(.elements[]; (.text // \"\") | contains(\"your agents set up\") | not)",
-    "all(.elements[]; .key != \"automation-fold-done\")",
+    "all(.elements[]; .key != \"automation-fold-finished\")",
     "all(.elements[]; .key != \"automation-detail\")"
   ]
 }

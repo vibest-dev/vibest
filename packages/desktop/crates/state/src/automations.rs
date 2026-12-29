@@ -80,7 +80,7 @@ pub fn status_text(status: AutomationStatus) -> &'static str {
     match status {
         AutomationStatus::Active => "Active",
         AutomationStatus::Paused => "Paused",
-        AutomationStatus::Done => "Done",
+        AutomationStatus::Done => "Finished",
     }
 }
 
@@ -161,7 +161,7 @@ pub fn automation_sections<'a>(
     [
         ("Active", None, active),
         ("Paused", Some(5), paused),
-        ("Done", Some(0), over),
+        ("Finished", Some(0), over),
     ]
     .into_iter()
     .filter(|(_, _, items)| !items.is_empty())
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn sections_and_last_run_use_consistent_plain_words() {
-        use super::{automation_sections, last_run_text};
+        use super::{automation_sections, last_run_text, status_text};
         use vibest_api::types::{AutomationOutcome, AutomationStatus};
 
         let mut pending = automation(json!({ "type": "user" }), None);
@@ -431,8 +431,9 @@ mod tests {
         assert_eq!(last_run_text(&pending, 1000), "now · failed");
 
         pending.status = AutomationStatus::Done;
+        assert_eq!(status_text(pending.status), "Finished");
         let sections = automation_sections([(HERE, &pending)], 1000);
         assert_eq!(sections.len(), 1);
-        assert_eq!(sections[0].title, "Done");
+        assert_eq!(sections[0].title, "Finished");
     }
 }
