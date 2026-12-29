@@ -20,12 +20,12 @@ import { type Context, div, type Element } from "gpui-kit"
 import { actionPill } from "../../shared/card.ts"
 import { controlName, environmentName } from "../../shared/control-name.ts"
 import { iconButton } from "../../shared/icon-button.ts"
+import { part } from "../../shared/part.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import type { AutomationStep } from "../../shared/vibest-source.ts"
-import { part } from "./part.ts"
 
 const CODE_MAX = 420
 

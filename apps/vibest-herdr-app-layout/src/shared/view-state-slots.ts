@@ -3,6 +3,7 @@ import type { MarkChoice } from "@vibest/state/project-mark"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "@vibest/state/project-tabs"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
+import type { SharedDrafts } from "./attention-drafts.ts"
 import type { HubCounts, HubData, HubView } from "./hub-data.ts"
 import type { VibestUpdateStatus } from "./vibest-update.ts"
 
@@ -56,6 +57,7 @@ const noKinds: MachineKinds = {}
 const noMarks: ProjectMarks = {}
 const noCounts: HubCounts = { attention: 0, automation: 0, projects: {} }
 const noAttention: HubData["attention"] = []
+const noDrafts: SharedDrafts = {}
 
 export const VIEW = {
   projectTabs: {
@@ -73,6 +75,7 @@ export const VIEW = {
     serialize: (value) => JSON.stringify(value),
   } satisfies Slot<HubCounts>,
   attention: jsonSlot("vibest.attention", noAttention),
+  attentionDrafts: jsonSlot("vibest.attention.drafts", noDrafts),
   hub: jsonSlot<Pick<HubView, "automations" | "revision"> | null>("vibest.hub", null),
   vibestdVersion: {
     key: "vibest.vibestd-version",

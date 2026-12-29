@@ -51,6 +51,7 @@ export const viewState = {
   machineIcons: kept(VIEW.machineIcons),
   hubCounts: kept(VIEW.hubCounts),
   attention: kept(VIEW.attention),
+  attentionDrafts: kept(VIEW.attentionDrafts),
   hub: kept(VIEW.hub),
   vibestdVersion: kept(VIEW.vibestdVersion),
   vibestUpdate: kept(VIEW.vibestUpdate),

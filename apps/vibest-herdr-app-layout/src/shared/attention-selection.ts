@@ -4,7 +4,7 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import { sameSession, sessionKey, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
 
-import type { HubItem } from "../../shared/session-ui.ts"
+import type { HubItem } from "./session-ui.ts"
 
 export const askKey = (item: HubItem | AgentQuestion | OpenRequest): string => {
   if ("attentionId" in item) return `${item.environmentId}:${item.attentionId}`

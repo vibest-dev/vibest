@@ -1,47 +1,42 @@
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
 import { ago, automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
-import { NO_PROJECT } from "@vibest/state/panel-data"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import {
   environmentPlace,
   isDisconnected,
-  sameSession,
   sessionKey,
   type SessionRef,
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
-import { checking, notify, panes, props, run, window } from "herdr"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, View } from "gpui-kit"
+import { checking, notify, run, window } from "herdr"
 
+import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
+import { askDetail } from "../../shared/ask-detail.ts"
+import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
+import { answerFor, askKey, AttentionSelection } from "../../shared/attention-selection.ts"
+import { surfaceOf } from "../../shared/attention-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import type { HubView, HubPage } from "../../shared/hub-data.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { findNode, panelMode } from "../../shared/layout-tree.ts"
+import type { HubPage, HubView } from "../../shared/hub-data.ts"
+import { iconButton } from "../../shared/icon-button.ts"
+import { Inputs } from "../../shared/inputs.ts"
+import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
-import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { panelOpen } from "../../shared/panel-tabs.ts"
-import { memberKeyOf, panelProject, projectPageKey } from "../../shared/project-selection.ts"
-import { heldConversation, sessionInFront } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { hubPage, takeHubItem } from "../../shared/session-ui.ts"
+import type { QuestionAnswer } from "../../shared/question-answer.ts"
+import { ShownBodies } from "../../shared/selectable-text.ts"
+import { hubPage } from "../../shared/session-ui.ts"
+import { type AskContext, type AskedIssue, type Asker, type AskIssue, asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import {
-  CARD_INSET_X,
-  CLEAR,
-  INLINE_GAP,
-  INLINE_GAP_TIGHT,
-  PANEL_INSET,
-  RADIUS,
-  SECTION_GAP,
-} from "../../shared/tokens.ts"
+import { CARD_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, SECTION_GAP } from "../../shared/tokens.ts"
 import {
   answerSession,
   attentionUi,
@@ -55,19 +50,9 @@ import {
   stepAutomation,
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { agentDetail, NOTIFICATION_SPACE } from "./agent-questions.ts"
-import { askDetail } from "./ask-detail.ts"
-import { mountUi, type ShownUi } from "./attention-card.ts"
-import { answerFor, askKey, AttentionSelection, chosenOf } from "./attention-selection.ts"
-import { surfaceOf } from "./attention-ui.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
-import { Inputs } from "./inputs.ts"
-import type { QuestionAnswer } from "./question-answer.ts"
-import { ShownBodies } from "./selectable-text.ts"
-import { type AskContext, type AskedIssue, type Asker, type AskIssue, asks } from "./shared-asks.ts"
 
-const PANEL_CHILD = "attention"
 const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
@@ -108,7 +93,6 @@ const hubData = (): HubView | null => {
 
 export default class Hub extends View {
   feed: SharedVibestState
-  panel: boolean
   on: boolean
   seen: string | null
   inputs: Inputs
@@ -122,21 +106,15 @@ export default class Hub extends View {
   hovered: string | null
   opened: Set<string>
   names: Map<string, string | null>
-  beside: SessionRef | null
-  project: string | null
-  wentBack: boolean
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
     this.busy = new Set()
     this.cx = cx
     this.card = cx.focus_handle()
-    this.panel = props()?.panel === true
     this.on = false
     this.seen = null
-    this.inputs = new Inputs(cx, (focused) => {
-      if (this.panel) setPanelFocus(PANEL_CHILD, focused)
-    })
+    this.inputs = new Inputs(cx, () => undefined)
     this.tiles = new ProjectTiles(cx)
     this.selection = new AttentionSelection()
     this.bodies = new ShownBodies()
@@ -144,9 +122,6 @@ export default class Hub extends View {
     this.hovered = null
     this.opened = new Set()
     this.names = new Map()
-    this.beside = null
-    this.project = null
-    this.wentBack = false
 
     if (checking()) return
 
@@ -160,13 +135,13 @@ export default class Hub extends View {
 
   close(): void {
     this.inputs.release()
+    this.card.release()
   }
 
   leave(): void {
     if (!this.on) return
 
     this.on = false
-    this.wentBack = false
     this.selection.leave()
     this.see(null)
     this.inputs.release()
@@ -184,8 +159,7 @@ export default class Hub extends View {
   }
 
   answered(key: string): void {
-    if (this.panel && this.selection.selected === key) this.selection.selected = null
-
+    asks.clearDraft(key)
     asks.redraw()
   }
 
@@ -230,7 +204,11 @@ export default class Hub extends View {
     const key = askKey(item)
     const known = asks.uis.get(key)
 
-    if (known) return known
+    if (known) {
+      asks.hydrateAsk(key, known)
+
+      return known
+    }
 
     const loading: ShownUi = { state: "loading" }
 
@@ -250,6 +228,7 @@ export default class Hub extends View {
       if (asks.uis.get(key) !== loading) return
 
       asks.uis.set(key, result)
+      asks.hydrateAsk(key, result)
       asks.redraw()
     }
 
@@ -371,7 +350,6 @@ export default class Hub extends View {
       })
       .on_click((_e, cx) => {
         this.selection.selected = key
-        this.wentBack = false
 
         if ("agent" in item) asks.questions.retry(item.agent.session)
         cx.notify()
@@ -469,6 +447,9 @@ export default class Hub extends View {
     const disconnected = isDisconnected(state, item.environmentId)
     const key = askKey(item)
     const { context: live, canAnswer, target } = answerFor(group, item, disconnected)
+    const shown = closed || disconnected ? asks.uis.get(key) : canAnswer ? this.uiOf(item) : null
+
+    if (shown) asks.hydrateAsk(key, shown)
 
     return askDetail(t, state, {
       group,
@@ -478,11 +459,12 @@ export default class Hub extends View {
       issue: this.issueOfItem(item, disconnected),
       context: live ?? (canAnswer ? this.linkedAsker(item) : null),
       target,
-      shown: closed || disconnected ? asks.uis.get(key) : canAnswer ? this.uiOf(item) : null,
+      shown,
       sending: asks.busy.has(key),
-      isBeside: Boolean(target?.session && this.isBeside(target.session.session)),
+      isBeside: false,
       bodies: this.bodies,
       inputs: this.inputs,
+      onDraftChange: () => asks.syncAskDraft(key),
       retry: (cx) => {
         asks.uis.delete(key)
         cx.notify()
@@ -491,28 +473,30 @@ export default class Hub extends View {
     })
   }
 
-  isBeside(ref: SessionRef): boolean {
-    return this.beside !== null && sameSession(this.beside, ref)
-  }
-
   detail(t: Theme, state: VibestState, group: ProjectGroup | null, item: Waiting, closed: boolean): Element {
-    const card =
-      "agent" in item
-        ? agentDetail(
-            t,
-            group,
-            item,
-            asks.questions.drafts.get(askKey(item)),
-            closed,
-            asks.questions.status(state, item.agent.session),
-            this.isBeside(item.agent.session),
-            this.bodies,
-            this.inputs,
-            (draft, payload, cx) => this.answer(draft, payload, cx),
-          )
-        : this.askDetail(t, state, group, item, closed)
+    const key = askKey(item)
 
-    return card.track_focus(this.card)
+    if ("agent" in item) {
+      const draft = asks.questions.drafts.get(key)
+
+      asks.hydrateAgent(key, draft)
+
+      return agentDetail(
+        t,
+        group,
+        item,
+        draft,
+        closed,
+        asks.questions.status(state, item.agent.session),
+        false,
+        this.bodies,
+        this.inputs,
+        (d, payload, cx) => this.answer(d, payload, cx),
+        () => asks.syncAgentDraft(key),
+      ).track_focus(this.card)
+    }
+
+    return this.askDetail(t, state, group, item, closed).track_focus(this.card)
   }
 
   attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
@@ -562,114 +546,6 @@ export default class Hub extends View {
             .child(this.detail(t, state, projectFinder(groups)(chosen), chosen, closed)),
         ),
     ]
-  }
-
-  conversationBeside(groups: readonly ProjectGroup[], state: VibestState): SessionRef | null {
-    if (checking() || panelMode(liveLayout()) === "panel" || (projectPageKey() !== null && heldConversation() === null))
-      return null
-
-    return sessionInFront(groups, state.sessions, panes())?.session.session ?? null
-  }
-
-  projectAttention(t: Theme): Element {
-    const page = v_flex().size_full().bg(t.background)
-
-    if (!checking() && !panelOpen(PANEL_CHILD)) {
-      this.leave()
-
-      return page
-    }
-
-    this.on = true
-
-    const state = this.feed.state
-    const data = hubData()
-    const { chosen: place, groups } = panelProject(state)
-    const requested = checking() ? null : takeHubItem()
-
-    if (requested || this.project !== (place?.group.key ?? null)) this.wentBack = false
-
-    if (requested) this.selection.selected = askKey(requested)
-
-    this.project = place?.group.key ?? null
-    this.beside = this.conversationBeside(groups, state)
-
-    if (place === null || data === null)
-      return page.child(this.quiet(t, place === null ? NO_PROJECT : "Loading…").px(PAGE_X))
-
-    if (!checking()) this.tiles.find([place.group])
-
-    const { group } = place
-    const members = new Set(group.members.map(memberKeyOf))
-
-    const here = ({ environmentId, projectId }: { readonly environmentId: string; readonly projectId: string }) =>
-      members.has(`${environmentId}:${projectId}`)
-
-    const open = asks.questions.rows(state, data, this.cx, here)
-    const unlisted = new Set(asks.unlisted(open).filter(here))
-    const items = [...unlisted, ...open.filter(here)]
-    const only = items.length === 1 && !this.wentBack ? items[0]! : null
-    const chosen = chosenOf(items, this.selection.selected) ?? only
-    const key = chosen && askKey(chosen)
-    const gone = (item: Waiting): boolean => unlisted.has(item) && asks.isClosed(state, item)
-
-    this.see(chosen && gone(chosen) ? key : null)
-    this.selection.selected = key
-
-    if (!chosen) {
-      this.inputs.release()
-
-      if (items.length === 0) return page.child(this.quiet(t, "Nothing needs you in this project.").px(PAGE_X))
-
-      return page.child(
-        v_flex()
-          .id("attention-list")
-          .size_full()
-          .overflow_y_scroll()
-          .p(PANEL_INSET)
-          .child(
-            v_flex()
-              .gap(2)
-              .pb(NOTIFICATION_SPACE)
-              .children(items.map((item) => this.listRow(t, state, item, false, gone(item)))),
-          ),
-      )
-    }
-
-    return page
-      .p(PANEL_INSET)
-      .gap(INLINE_GAP)
-      .child(
-        h_flex()
-          .flex_none()
-          .child(
-            button("attention-back", "Back to the list")
-              .flex_row()
-              .gap(INLINE_GAP_TIGHT)
-              .items_center()
-              .px(INLINE_GAP)
-              .py(INLINE_GAP_TIGHT)
-              .rounded(RADIUS)
-              .cursor_pointer()
-              .text_size(META)
-              .text_color(t.muted)
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .on_click((_e, cx) => {
-                this.selection.selected = null
-                this.wentBack = true
-                cx.notify()
-              })
-              .child(svg(icon("chevron-left")).size(INLINE_ICON))
-              .child("Back"),
-          ),
-      )
-      .child(
-        h_flex()
-          .flex_1()
-          .min_h(0)
-          .items_start()
-          .child(this.detail(t, state, group, chosen, gone(chosen))),
-      )
   }
 
   automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
@@ -775,9 +651,6 @@ export default class Hub extends View {
 
   render(): Element {
     const t = themeColors()
-
-    if (this.panel) return this.projectAttention(t)
-
     const page = hubPage()
 
     if (page === "attention") this.on = true

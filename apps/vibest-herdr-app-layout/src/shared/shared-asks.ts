@@ -1,10 +1,13 @@
 import type { Waiting } from "@vibest/state/asked"
 import { isDisconnected, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
 
-import { AgentQuestions } from "./agent-questions.ts"
-import { filledIn, type ShownUi } from "./attention-card.ts"
+import { AgentQuestions, applyAgentDraft, extractAgentDraft } from "./agent-questions.ts"
+import { applyAskDraft, extractAskDraft, filledIn, type ShownUi } from "./attention-card.ts"
+import { type SharedDraft, withDraft } from "./attention-drafts.ts"
 import { askKey } from "./attention-selection.ts"
 import { KeptDrafts } from "./kept-drafts.ts"
+import type { QuestionAnswer } from "./question-answer.ts"
+import { viewState } from "./view-state.ts"
 
 export type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
 
@@ -31,6 +34,7 @@ class SharedAsks {
   issue: AskedIssue | null = null
   asker: Asker | null = null
   private readonly drafts = new KeptDrafts((key) => this.filled(key))
+  private readonly synced = new Map<string, string>()
   private waiters: (() => void)[] = []
 
   changed(): Promise<void> {
@@ -45,8 +49,59 @@ class SharedAsks {
     for (const wake of waiters) wake()
   }
 
+  private saveDraft(key: string, next: SharedDraft | null): void {
+    const encoded = next === null ? "" : JSON.stringify(next)
+
+    if (this.synced.get(key) === encoded) return
+
+    this.synced.set(key, encoded)
+    viewState.attentionDrafts.setIfChanged(withDraft(viewState.attentionDrafts.get(), key, next))
+  }
+
+  syncAskDraft(key: string): void {
+    this.saveDraft(key, extractAskDraft(this.uis.get(key)))
+  }
+
+  syncAgentDraft(key: string): void {
+    this.saveDraft(key, extractAgentDraft(this.questions.drafts.get(key)))
+  }
+
+  hydrateAsk(key: string, shown: ShownUi | null | undefined): void {
+    if (!shown || shown.state !== "drawn") return
+
+    const saved = viewState.attentionDrafts.get()[key] ?? null
+    const askDraft = saved && saved.kind === "ask" ? saved : null
+    const encoded = askDraft ? JSON.stringify(askDraft) : ""
+
+    if (this.synced.get(key) === encoded) return
+
+    this.synced.set(key, encoded)
+    applyAskDraft(shown, askDraft)
+  }
+
+  hydrateAgent(key: string, draft: QuestionAnswer | undefined): void {
+    if (!draft) return
+
+    const saved = viewState.attentionDrafts.get()[key] ?? null
+    const agentDraft = saved && saved.kind === "agent" ? saved : null
+    const encoded = agentDraft ? JSON.stringify(agentDraft) : ""
+
+    if (this.synced.get(key) === encoded) return
+
+    this.synced.set(key, encoded)
+    applyAgentDraft(draft, agentDraft)
+  }
+
+  clearDraft(key: string): void {
+    this.saveDraft(key, null)
+  }
+
   filled(key: string): boolean {
-    return this.questions.drafts.get(key)?.filled || filledIn(this.uis.get(key))
+    return (
+      Boolean(this.questions.drafts.get(key)?.filled) ||
+      filledIn(this.uis.get(key)) ||
+      key in viewState.attentionDrafts.get()
+    )
   }
 
   sending(key: string): boolean {
@@ -79,6 +134,7 @@ class SharedAsks {
 
   forget(key: string): void {
     this.drafts.forget(key)
+    this.clearDraft(key)
   }
 }
 

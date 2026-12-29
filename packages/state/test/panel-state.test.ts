@@ -77,13 +77,12 @@ test("the next preview replaces only the preview; double-click keeps it", () => 
   expect(keepOnly(several, b)).toMatchObject({ active: b, open: ["overview"], preview: null, files: [b] })
 })
 
-test("Attention stands beside Overview whatever is open, and is not among the tabs that open and close", () => {
-  const panel = openItem(initial, "attention")
+test("a panel saved with the old Attention tab comes back with Overview", () => {
+  const saved = JSON.parse(
+    JSON.stringify({ ...initial, active: "attention", open: ["overview", "attention", "agents"] }),
+  )
 
-  expect(panel).toMatchObject({ active: "attention", open: initial.open })
-  expect(panelChild(panel.active)).toBe("attention")
-  expect(closeItem(panel, "attention")).toEqual(panel)
-  expect(keepOnly(panel, "attention")).toMatchObject({ active: "attention", open: ["overview"] })
+  expect(projectPanel({ a: saved }, "a")).toMatchObject({ active: "overview", open: ["overview", "agents"] })
 })
 
 test("opening files leaves Files in place and selecting it keeps the documents", () => {
