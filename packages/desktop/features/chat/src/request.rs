@@ -617,7 +617,6 @@ impl Drawn<'_> {
             _ => title,
         }
     }
-
     fn plan(&self, form: &SessionForm) -> Vec<El> {
         let mut lines = self.card.plan.iter().map(String::as_str);
         let title = lines.next().unwrap_or_default();
