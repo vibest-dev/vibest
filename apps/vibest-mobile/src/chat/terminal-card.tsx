@@ -72,7 +72,7 @@ export function TerminalCard({
         </Sideways>
       )}
       <Txt kind="small">
-        {isError ? "Couldn't read the terminal. " : ""}Answer it on the computer. The chat goes on here.
+        {isError ? "Couldn't read the terminal. " : ""}Answer it in the terminal. The chat goes on here.
       </Txt>
     </DockCard>
   )

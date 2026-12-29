@@ -26,6 +26,8 @@ var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path
 var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialId}", SSE: false, JSON: false}
 var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialId}/activate", SSE: false, JSON: false}
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false, JSON: true}
+var EndpointDeviceList = Endpoint{ID: "device.list", Method: "GET", Path: "/api/device", SSE: false, JSON: true}
+var EndpointDeviceRemove = Endpoint{ID: "device.remove", Method: "DELETE", Path: "/api/device/{deviceId}", SSE: false, JSON: true}
 var EndpointEnvironmentList = Endpoint{ID: "environment.list", Method: "GET", Path: "/api/environment", SSE: false, JSON: true}
 var EndpointEnvironmentAdd = Endpoint{ID: "environment.add", Method: "POST", Path: "/api/environment", SSE: false, JSON: true}
 var EndpointEnvironmentRevoke = Endpoint{ID: "environment.revoke", Method: "DELETE", Path: "/api/environment/guest/{environmentId}", SSE: false, JSON: true}
@@ -40,10 +42,6 @@ var EndpointExperimentalAttentionUi = Endpoint{ID: "experimental.attention.ui", 
 var EndpointExperimentalCodemodeDeclarations = Endpoint{ID: "experimental.codemode.declarations", Method: "GET", Path: "/api/experimental/codemode/declarations", SSE: false, JSON: true}
 var EndpointExperimentalCodemodeExecute = Endpoint{ID: "experimental.codemode.execute", Method: "POST", Path: "/api/experimental/codemode/execute", SSE: false, JSON: true}
 var EndpointExperimentalCommandList = Endpoint{ID: "experimental.command.list", Method: "GET", Path: "/api/experimental/command", SSE: false, JSON: true}
-var EndpointExperimentalDeviceList = Endpoint{ID: "experimental.device.list", Method: "GET", Path: "/api/experimental/device", SSE: false, JSON: true}
-var EndpointExperimentalDeviceAdd = Endpoint{ID: "experimental.device.add", Method: "POST", Path: "/api/experimental/device", SSE: false, JSON: true}
-var EndpointExperimentalDeviceSignIn = Endpoint{ID: "experimental.device.signIn", Method: "POST", Path: "/api/experimental/device/sign-in", SSE: false, JSON: true}
-var EndpointExperimentalDeviceRemove = Endpoint{ID: "experimental.device.remove", Method: "DELETE", Path: "/api/experimental/device/{deviceId}", SSE: false, JSON: false}
 var EndpointExperimentalEnvironmentLoad = Endpoint{ID: "experimental.environment.load", Method: "GET", Path: "/api/experimental/environment/load", SSE: false, JSON: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false, JSON: true}
 var EndpointExperimentalHarnessSetup = Endpoint{ID: "experimental.harness.setup", Method: "GET", Path: "/api/experimental/harness/{harness}/setup", SSE: false, JSON: true}
@@ -175,6 +173,8 @@ var AllEndpoints = []Endpoint{
 	EndpointCredentialRemove,
 	EndpointCredentialActivate,
 	EndpointDebugHeapDump,
+	EndpointDeviceList,
+	EndpointDeviceRemove,
 	EndpointEnvironmentList,
 	EndpointEnvironmentAdd,
 	EndpointEnvironmentRevoke,
@@ -189,10 +189,6 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalCodemodeDeclarations,
 	EndpointExperimentalCodemodeExecute,
 	EndpointExperimentalCommandList,
-	EndpointExperimentalDeviceList,
-	EndpointExperimentalDeviceAdd,
-	EndpointExperimentalDeviceSignIn,
-	EndpointExperimentalDeviceRemove,
 	EndpointExperimentalEnvironmentLoad,
 	EndpointExperimentalGenerateDecisions,
 	EndpointExperimentalHarnessSetup,
@@ -323,6 +319,8 @@ var RouteAutomationResume = Route[AutomationResumeResponse]{EndpointAutomationRe
 var RouteAutomationRunNow = Route[AutomationRunNowResponse]{EndpointAutomationRunNow}
 var RouteCredentialList = Route[CredentialListResponse]{EndpointCredentialList}
 var RouteDebugHeapDump = Route[DebugHeapDumpResponse]{EndpointDebugHeapDump}
+var RouteDeviceList = Route[DeviceListResponse]{EndpointDeviceList}
+var RouteDeviceRemove = Route[DeviceRemoveResponse]{EndpointDeviceRemove}
 var RouteEnvironmentList = Route[EnvironmentListResponse]{EndpointEnvironmentList}
 var RouteEnvironmentAdd = Route[EnvironmentAddResponse]{EndpointEnvironmentAdd}
 var RouteEnvironmentRevoke = Route[EnvironmentRevokeResponse]{EndpointEnvironmentRevoke}
@@ -335,9 +333,6 @@ var RouteExperimentalAttentionUi = Route[ExperimentalAttentionUiResponse]{Endpoi
 var RouteExperimentalCodemodeDeclarations = Route[ExperimentalCodemodeDeclarationsResponse]{EndpointExperimentalCodemodeDeclarations}
 var RouteExperimentalCodemodeExecute = Route[ExperimentalCodemodeExecuteResponse]{EndpointExperimentalCodemodeExecute}
 var RouteExperimentalCommandList = Route[ExperimentalCommandListResponse]{EndpointExperimentalCommandList}
-var RouteExperimentalDeviceList = Route[ExperimentalDeviceListResponse]{EndpointExperimentalDeviceList}
-var RouteExperimentalDeviceAdd = Route[ExperimentalDeviceAddResponse]{EndpointExperimentalDeviceAdd}
-var RouteExperimentalDeviceSignIn = Route[ExperimentalDeviceSignInResponse]{EndpointExperimentalDeviceSignIn}
 var RouteExperimentalEnvironmentLoad = Route[ExperimentalEnvironmentLoadResponse]{EndpointExperimentalEnvironmentLoad}
 var RouteExperimentalGenerateDecisions = Route[ExperimentalGenerateDecisionsResponse]{EndpointExperimentalGenerateDecisions}
 var RouteExperimentalHarnessSetup = Route[ExperimentalHarnessSetupResponse]{EndpointExperimentalHarnessSetup}
@@ -463,6 +458,10 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteCredentialList.Decode(data)
 	case "debug.heapDump":
 		return true, RouteDebugHeapDump.Decode(data)
+	case "device.list":
+		return true, RouteDeviceList.Decode(data)
+	case "device.remove":
+		return true, RouteDeviceRemove.Decode(data)
 	case "environment.list":
 		return true, RouteEnvironmentList.Decode(data)
 	case "environment.add":
@@ -487,12 +486,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalCodemodeExecute.Decode(data)
 	case "experimental.command.list":
 		return true, RouteExperimentalCommandList.Decode(data)
-	case "experimental.device.list":
-		return true, RouteExperimentalDeviceList.Decode(data)
-	case "experimental.device.add":
-		return true, RouteExperimentalDeviceAdd.Decode(data)
-	case "experimental.device.signIn":
-		return true, RouteExperimentalDeviceSignIn.Decode(data)
 	case "experimental.environment.load":
 		return true, RouteExperimentalEnvironmentLoad.Decode(data)
 	case "experimental.generate.decisions":
@@ -1915,42 +1908,25 @@ func (v DebugHeapDumpInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type DeviceAddInput struct {
-	HttpsPort *int64 `json:"httpsPort,omitzero"`
+type Device struct {
+	DeviceId  EnvironmentID `json:"deviceId"`
+	Name      string        `json:"name"`
+	Connected bool          `json:"connected"`
+	CreatedAt Float         `json:"createdAt"`
+	UsedAt    *Float        `json:"usedAt,omitzero"`
 }
 
-func (v DeviceAddInput) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type DeviceId = string
-
-type DeviceInfo struct {
-	DeviceId  DeviceId `json:"deviceId"`
-	Name      string   `json:"name"`
-	CreatedAt Float    `json:"createdAt"`
-	UsedAt    Float    `json:"usedAt"`
-}
-
-func (v DeviceInfo) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type DeviceInvite struct {
-	Url       string `json:"url"`
-	ExpiresAt Float  `json:"expiresAt"`
-}
-
-func (v DeviceInvite) MarshalJSON() ([]byte, error) {
+func (v Device) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
 type DeviceNotFoundEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  *string        `json:"message,omitzero"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	DeviceId string         `json:"deviceId"`
+	Tag      string          `json:"_tag"`
+	Message  string          `json:"message"`
+	Action   *string         `json:"action,omitzero"`
+	ActionBy *ErrorActionBy  `json:"actionBy,omitzero"`
+	DeviceId EnvironmentID   `json:"deviceId"`
+	Known    []EnvironmentID `json:"known"`
 }
 
 func (v DeviceNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -1958,31 +1934,20 @@ func (v DeviceNotFoundEncoded) MarshalJSON() ([]byte, error) {
 }
 
 type DevicePage struct {
-	Data   []DeviceInfo `json:"data"`
-	Cursor PageCursor   `json:"cursor"`
+	Data   []Device   `json:"data"`
+	Cursor PageCursor `json:"cursor"`
 }
 
 func (v DevicePage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type DeviceSignInInput struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+type DeviceRemoved struct {
+	DeviceId EnvironmentID `json:"deviceId"`
+	Name     string        `json:"name"`
 }
 
-func (v DeviceSignInInput) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type DeviceSignedIn struct {
-	DeviceId      DeviceId      `json:"deviceId"`
-	Token         string        `json:"token"`
-	EnvironmentID EnvironmentID `json:"environmentId"`
-	Name          string        `json:"name"`
-}
-
-func (v DeviceSignedIn) MarshalJSON() ([]byte, error) {
+func (v DeviceRemoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -2440,9 +2405,10 @@ func (v EnvironmentInviteTarget) MarshalJSON() ([]byte, error) {
 }
 
 type EnvironmentInvited struct {
-	Code      string `json:"code"`
-	Name      string `json:"name"`
-	ExpiresAt Float  `json:"expiresAt"`
+	Code      string  `json:"code"`
+	Name      string  `json:"name"`
+	ExpiresAt Float   `json:"expiresAt"`
+	Url       *string `json:"url,omitzero"`
 }
 
 func (v EnvironmentInvited) MarshalJSON() ([]byte, error) {
@@ -4686,17 +4652,6 @@ type InvalidCursorEncoded struct {
 }
 
 func (v InvalidCursorEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type InvalidDeviceCodeEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  *string        `json:"message,omitzero"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-}
-
-func (v InvalidDeviceCodeEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -8373,46 +8328,6 @@ func (v StoredEvent) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type TailscalePortTakenEncoded struct {
-	Tag       string         `json:"_tag"`
-	Message   *string        `json:"message,omitzero"`
-	Action    *string        `json:"action,omitzero"`
-	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
-	HttpsPort int64          `json:"httpsPort"`
-}
-
-func (v TailscalePortTakenEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type TailscaleUnavailableEncodedReason string
-
-const TailscaleUnavailableEncodedReasonNotInstalled TailscaleUnavailableEncodedReason = "not_installed"
-const TailscaleUnavailableEncodedReasonNotConnected TailscaleUnavailableEncodedReason = "not_connected"
-const TailscaleUnavailableEncodedReasonHttpsOff TailscaleUnavailableEncodedReason = "https_off"
-const TailscaleUnavailableEncodedReasonNotAllowed TailscaleUnavailableEncodedReason = "not_allowed"
-const TailscaleUnavailableEncodedReasonFailed TailscaleUnavailableEncodedReason = "failed"
-
-func (v TailscaleUnavailableEncodedReason) union() union {
-	return union{variants: []string{"not_installed", "not_connected", "https_off", "not_allowed", "failed"}}
-}
-
-func (v *TailscaleUnavailableEncodedReason) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type TailscaleUnavailableEncoded struct {
-	Tag      string                            `json:"_tag"`
-	Message  *string                           `json:"message,omitzero"`
-	Action   *string                           `json:"action,omitzero"`
-	ActionBy *ErrorActionBy                    `json:"actionBy,omitzero"`
-	Reason   TailscaleUnavailableEncodedReason `json:"reason"`
-}
-
-func (v TailscaleUnavailableEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
 type UnknownEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -8938,6 +8853,10 @@ type CredentialListResponse = CredentialPage
 type DebugHeapDumpRequest = DebugHeapDumpInput
 
 type DebugHeapDumpResponse = DebugHeapDump
+
+type DeviceListResponse = DevicePage
+
+type DeviceRemoveResponse = DeviceRemoved
 
 type EnvironmentListResponse = EnvironmentPage
 
@@ -11009,16 +10928,6 @@ func (v ExperimentalCommandListQuery) MarshalJSON() ([]byte, error) {
 }
 
 type ExperimentalCommandListResponse = SessionCommandPage
-
-type ExperimentalDeviceListResponse = DevicePage
-
-type ExperimentalDeviceAddRequest = DeviceAddInput
-
-type ExperimentalDeviceAddResponse = DeviceInvite
-
-type ExperimentalDeviceSignInRequest = DeviceSignInInput
-
-type ExperimentalDeviceSignInResponse = DeviceSignedIn
 
 type ExperimentalEnvironmentLoadResponseCpu struct {
 	Count       Float  `json:"count"`

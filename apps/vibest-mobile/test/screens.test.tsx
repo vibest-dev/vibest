@@ -606,6 +606,32 @@ describe("phone app", () => {
     expect(screen.getByText("notes")).toBeTruthy()
   })
 
+  it("says that the phone is signed out of an environment it still reaches through another one", async () => {
+    const app = open()
+    const settings = app.show(<SettingsScreen />)
+
+    expect(await button("Mac mini, Connected")).toBeTruthy()
+    expect(await button("Build server, Connected")).toBeTruthy()
+
+    const [mini, server] = app.fleet.members
+    const state = mini!.live.getSnapshot()
+    const other = app.fleet.getSnapshot().environments.find((each) => each.environmentId === DEMO_SERVER)!
+
+    act(() => {
+      mini!.live.set({ ...state, environments: [...state.environments, other] })
+      server!.live.signedOut()
+    })
+    expect(await button("Build server, Connected")).toBeTruthy()
+    expect(screen.getByText("Phone signed out, connected through another environment")).toBeTruthy()
+    settings.unmount()
+
+    app.show(<ComputerScreen environmentId={DEMO_SERVER} />)
+    expect(await screen.findByText(/^This phone is signed out of Build server/)).toBeTruthy()
+    expect(screen.getByText("Through another environment")).toBeTruthy()
+    await userEvent.setup().click(await button("Sign in again"))
+    expect(app.pushed).toEqual(["/connect"])
+  })
+
   it("counts on how long ago a computer that is away was last seen", async () => {
     const app = open()
 

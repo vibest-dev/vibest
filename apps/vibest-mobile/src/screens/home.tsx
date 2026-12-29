@@ -38,7 +38,7 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
           text={
             state.projects.length === 0
               ? ADD_PROJECT
-              : "Give an agent its first task. It works on your computer, and you follow it from here."
+              : "Give an agent its first task. It works there, and you follow it from here."
           }
           title={state.projects.length === 0 ? "No projects yet" : "No agents yet"}
         >

@@ -10,6 +10,7 @@ export const deviceStore: ComputerStore = {
   add: async (computer) => {
     held.set(computer.id, computer)
   },
+  signedOut: async () => undefined,
   remove: async (id) => {
     held.delete(id)
   },

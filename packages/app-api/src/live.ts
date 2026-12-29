@@ -72,6 +72,7 @@ export class LiveStore {
   initialized = false
   problem: Problem | null = null
   paused = false
+  again = false
   attempt = new AbortController()
   wake: () => void = nothing
   delay: number
@@ -118,6 +119,14 @@ export class LiveStore {
     this.wake()
   }
 
+  retry(): void {
+    if (this.paused || this.state.note === "") return
+
+    this.again = true
+    this.attempt.abort()
+    this.resume()
+  }
+
   async refresh(): Promise<void> {
     if (!this.initialized) return
 
@@ -151,6 +160,7 @@ export class LiveStore {
 
       const attempt = new AbortController()
 
+      this.again = false
       this.attempt = attempt
       this.order = new ListOrder()
       this.pending = null
@@ -162,7 +172,7 @@ export class LiveStore {
 
       if (this.abort.signal.aborted) return
 
-      if (this.paused) continue
+      if (this.paused || this.again) continue
 
       this.problem = this.pending === null && !this.initialized ? this.explain(failure) : null
       this.set({ ...this.state, note: RECONNECTING })

@@ -84,6 +84,34 @@ describe("the live connection", () => {
     vi.useRealTimers()
   })
 
+  it("starts anew at once when the network is back, and leaves a connection that works alone", async () => {
+    vi.useFakeTimers()
+    let tried = 0
+
+    const live = new LiveStore(
+      apiOf((each, signal) => {
+        tried += 1
+
+        if (tried === 1) return untilAborted(signal)
+        each(connected)
+
+        return untilAborted(signal)
+      }),
+      60_000,
+    )
+
+    void live.start()
+    await vi.advanceTimersByTimeAsync(1)
+    live.retry()
+    await vi.advanceTimersByTimeAsync(1)
+    expect([tried, live.getSnapshot().localEnvironmentId]).toEqual([2, ID])
+    live.retry()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(tried).toBe(2)
+    live.stop()
+    vi.useRealTimers()
+  })
+
   it("follows a session again after a lost connection, but not when the Vibest does not know the call", async () => {
     vi.useFakeTimers()
     let tried = 0

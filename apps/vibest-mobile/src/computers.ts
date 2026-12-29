@@ -1,3 +1,5 @@
+import { useLive } from "@vibest/app-api/context"
+import type { Way } from "@vibest/app-api/fleet"
 import type { Computer } from "@vibest/app-api/pairing"
 import { createContext, useContext } from "react"
 
@@ -12,6 +14,7 @@ export interface Computers {
   readonly leaveDemo: () => Promise<void>
   readonly lastAnswer: (environmentId: string) => number | null
   readonly hostName: (environmentId: string) => string
+  readonly way: (environmentId: string) => Way
 }
 
 export const ComputersContext = createContext<Computers | null>(null)
@@ -22,4 +25,10 @@ export const useComputers = (): Computers => {
   if (computers === null) throw new Error("useComputers outside the connection")
 
   return computers
+}
+
+export const useWay = (environmentId: string): Way => {
+  const { way } = useComputers()
+
+  return useLive(() => way(environmentId))
 }

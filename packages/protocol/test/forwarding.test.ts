@@ -6,6 +6,8 @@ describe("forwarding to another environment", () => {
   it("every endpoint is forwarded and admits a remote vibestd, except the vibestd process's own and the environment link's", () => {
     assert.deepStrictEqual(Object.fromEntries([...HERE].toSorted(([a], [b]) => a.localeCompare(b))), {
       "debug.heapDump": "process",
+      "device.list": "link",
+      "device.remove": "link",
       "environment.add": "link",
       "environment.connect": "link",
       "environment.invite": "link",
@@ -14,10 +16,6 @@ describe("forwarding to another environment", () => {
       "environment.upgrade": "link",
       "experimental.agent.restart": "process",
       "experimental.codemode.execute": "process",
-      "experimental.device.add": "process",
-      "experimental.device.list": "process",
-      "experimental.device.remove": "process",
-      "experimental.device.signIn": "process",
       "experimental.workflow.run": "process",
       "experimental.workflow.submit": "process",
       "hook.executionEnd": "process",

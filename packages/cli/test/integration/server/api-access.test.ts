@@ -250,16 +250,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["vcs.status", c["server.vcs"]["vcs.status"]({ query: {} })],
         ["vcs.diff", c["server.vcs"]["vcs.diff"]({ query: { mode: "branch" } })],
         ["web.open", c["server.web"]["web.open"]({ payload: { next: "/" } })],
-        ["experimental.device.add", c["server.device"]["experimental.device.add"]({ payload: {} })],
-        ["experimental.device.list", c["server.device"]["experimental.device.list"]({})],
-        [
-          "experimental.device.remove",
-          c["server.device"]["experimental.device.remove"]({ params: { deviceId: "dev_x" } }),
-        ],
-        [
-          "experimental.device.signIn",
-          c["server.device"]["experimental.device.signIn"]({ payload: { code: "x", name: "x" } }),
-        ],
         ["hook.ready", c["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: {} })],
         ["experimental.agent.outdated", c["server.agent"]["experimental.agent.outdated"]({ query: {} })],
         [
@@ -290,6 +280,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["environment.invite", c["server.environment"]["environment.invite"]()],
         ["environment.revoke", c["server.environment"]["environment.revoke"]({ params: { environmentId: remoteId } })],
+        ["device.list", c["server.device"]["device.list"]()],
+        ["device.remove", c["server.device"]["device.remove"]({ params: { deviceId: remoteId } })],
         ["experimental.environment.load", c["server.environment"]["experimental.environment.load"]({})],
         ["environment.list", c["server.environment"]["environment.list"]({})],
         [

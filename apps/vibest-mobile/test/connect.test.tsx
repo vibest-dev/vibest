@@ -4,6 +4,7 @@ import { newQueryClient } from "@vibest/app-api/context"
 import type { Computer } from "@vibest/app-api/pairing"
 import { useOpenAttention, useResolve } from "@vibest/app-api/project-data"
 import { attentionKey } from "@vibest/app-api/queries"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { emptyState } from "@vibest/state/watch-state"
 import { Alert } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -17,15 +18,21 @@ import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { readStored } from "../src/storage"
 import { ThemeProvider } from "../src/theme.ts"
 import { SCANNED } from "./camera.tsx"
+import { COMPUTER_THERE } from "./iroh.ts"
 
-const LINK = "https://mini.tail1.ts.net/auth/enter?code=c0de"
+const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/"] } as const
+
+const CODE = "0123456789abcdef0123456789abcdef"
+
+const LINK = DeviceLink.encode({ ...PEER, secret: CODE })
 
 const MINI: Computer = {
   id: "00000000-0000-4000-8000-000000000002",
   name: "mini",
-  url: "https://mini.tail1.ts.net",
-  token: "t0ken",
-  deviceId: "dev_000000000001TestTestTestTe",
+  url: "http://vibest",
+  token: "",
+  deviceId: "00000000-0000-4000-8000-000000000009",
+  peer: PEER,
 }
 
 const STUDIO: Computer = { ...MINI, id: "00000000-0000-4000-8000-000000000003", name: "studio" }
@@ -37,25 +44,19 @@ const memoryStore = (demoOnly = false) => {
     demoOnly,
     read: async () => [...saved],
     add: async (computer) => void saved.push(computer),
+    signedOut: async () => undefined,
     remove: async () => void saved.pop(),
   }
 
   return { saved, store }
 }
 
-const answering = (status: number) => {
-  const bodies: string[] = []
+const SIGNED_IN = `${JSON.stringify({ deviceId: MINI.deviceId, environmentId: MINI.id, name: MINI.name })}\n`
 
-  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
-    bodies.push(String(init.body))
+const answering = (answer: string) => {
+  Object.assign(COMPUTER_THERE, { asked: [], answer, offline: false })
 
-    return Response.json(
-      { deviceId: MINI.deviceId, token: MINI.token, environmentId: MINI.id, name: MINI.name },
-      { status },
-    )
-  })
-
-  return bodies
+  return COMPUTER_THERE
 }
 
 const open = (store: ComputerStore, link?: string) => {
@@ -78,7 +79,7 @@ afterEach(() => {
 describe("Connect", () => {
   it("signs in with the scanned code and saves the computer", async () => {
     const { saved, store } = memoryStore()
-    const bodies = answering(200)
+    const there = answering(SIGNED_IN)
     const connected = open(store)
     const user = userEvent.setup()
 
@@ -88,13 +89,19 @@ describe("Connect", () => {
 
     await vi.waitFor(() => expect(connected).toEqual([MINI]))
     expect(saved).toEqual([MINI])
-    expect(bodies).toEqual([JSON.stringify({ code: "c0de", name: "Test phone" })])
+    expect(there.asked).toEqual([
+      {
+        protocol: "vibest/redeem/1",
+        peer: PEER.publicKey,
+        text: `${JSON.stringify({ secret: CODE, name: "Test phone" })}\n`,
+      },
+    ])
   })
 
   it("says why a pasted link does not work and lets the person try again", async () => {
     const { saved, store } = memoryStore()
 
-    answering(410)
+    answering("")
     open(store)
     const user = userEvent.setup()
 
@@ -107,11 +114,11 @@ describe("Connect", () => {
 
   it("asks before it uses a link another app opened", async () => {
     const { store } = memoryStore()
-    const bodies = answering(200)
+    const there = answering(SIGNED_IN)
     const connected = open(store, LINK)
 
-    await screen.findByText("Connect to mini.tail1.ts.net?")
-    expect(bodies).toEqual([])
+    await screen.findByText("Connect to this environment?")
+    expect(there.asked).toEqual([])
     await userEvent.setup().click(screen.getByRole("button", { name: "Connect" }))
     await vi.waitFor(() => expect(connected).toEqual([MINI]))
   })
@@ -181,7 +188,7 @@ describe("the computers of this phone", () => {
     const client = newQueryClient()
     const seen = { state: emptyState(""), at: 1 }
 
-    answering(502)
+    answering("")
     saved.push(STUDIO, MINI)
 
     for (const { id } of saved) {
@@ -217,36 +224,33 @@ describe("the computers of this phone", () => {
 })
 
 it("the phone's key store keeps several computers, one of each", async () => {
-  const bodies = answering(200)
+  const there = answering("")
 
   await deviceStore.add(MINI)
   await deviceStore.add(STUDIO)
-  await deviceStore.add({ ...MINI, token: "newer" })
-  expect(await deviceStore.read()).toEqual([{ ...MINI, token: "newer" }, STUDIO])
+  await deviceStore.add({ ...MINI, name: "newer" })
+  expect(await deviceStore.read()).toEqual([{ ...MINI, name: "newer" }, STUDIO])
+  expect(there.asked).toEqual([])
 
+  await deviceStore.signedOut(STUDIO.id)
   await deviceStore.remove(MINI.id)
-  expect(await deviceStore.read()).toEqual([STUDIO])
-  expect(bodies).toHaveLength(2)
-})
-
-it("a sign-in that is replaced is given back only where it was made", async () => {
-  const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }))
-  vi.stubGlobal("fetch", fetch)
-  await deviceStore.add(MINI)
-  await deviceStore.add({ ...MINI, url: "https://other.tail2.ts.net", token: "newer" })
-  const [url, init] = fetch.mock.lastCall!
-  expect(url).toBe(`${MINI.url}/api/experimental/device/${MINI.deviceId}`)
-  expect(new Headers(init.headers).get("authorization")).toBe(`Bearer ${MINI.token}`)
+  await deviceStore.signedOut(MINI.id)
+  expect(await deviceStore.read()).toEqual([{ ...STUDIO, signedOut: true }])
+  await vi.waitFor(() => expect(there.asked[0]?.protocol).toBe("vibest/pipe/1"))
 })
 
 it("a computer that does not answer while it is removed still lists this phone, and the person hears it", async () => {
   const told = vi.spyOn(Alert, "alert")
-  answering(200)
+  answering("").offline = true
   await deviceStore.add(MINI)
-  answering(502)
   await deviceStore.remove(MINI.id)
-  await vi.waitFor(() =>
-    expect(told).toHaveBeenCalledWith("Removed from this phone only", expect.stringContaining("vibest device remove")),
+  await vi.waitFor(
+    () =>
+      expect(told).toHaveBeenCalledWith(
+        "Removed from this phone only",
+        expect.stringContaining("vibest device remove"),
+      ),
+    4000,
   )
   expect((await deviceStore.read()).map(({ id }) => id)).not.toContain(MINI.id)
 })

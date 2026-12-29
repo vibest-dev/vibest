@@ -5,41 +5,43 @@ import (
 	"testing"
 )
 
-func TestDeviceAddPrintsTheLinkOfTheAnswer(t *testing.T) {
-	link := "https://mini.tail1.ts.net/auth/enter?code=c"
-	for _, c := range []struct {
-		args []string
-		body string
-	}{{[]string{"device", "add"}, "{}"}, {[]string{"device", "add", "--https-port", "8443"}, `{"httpsPort":8443}`}} {
-		h := newHarness(t, false)
-		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{"url":"`+link+`","expiresAt":1}`))
-		out := h.run(t, c.args)
-		reqs := server.wait(t)
-		if out.Code != 0 || out.Stdout != link+"\n" || !strings.Contains(out.Stderr, "works once") || len(reqs) != 2 || reqs[1].Method != "POST" || reqs[1].Route != "/api/experimental/device" || reqs[1].Body != c.body {
-			t.Fatalf("%v: %+v %+v", c.args, out, reqs)
-		}
-	}
+const (
+	phoneID    = "00000000-0000-4000-8000-000000000005"
+	devicePage = `{"data":[{"deviceId":"` + otherEnvironmentID + `","name":"m1","connected":true,"createdAt":1},` +
+		`{"deviceId":"` + phoneID + `","name":"iPhone","connected":false,"createdAt":1,"usedAt":1}],"cursor":{}}`
+	alikePage = `{"data":[{"deviceId":"` + otherEnvironmentID + `","name":"iPhone","connected":true,"createdAt":1},` +
+		`{"deviceId":"` + phoneID + `","name":"iPhone","connected":false,"createdAt":1,"usedAt":1}],"cursor":{}}`
+)
+
+func TestDeviceLsPrintsThePage(t *testing.T) {
 	h := newHarness(t, false)
-	for _, port := range []string{"0", "65536", "https"} {
-		if out := h.run(t, []string{"device", "add", "--https-port", port}); out.Code != 2 {
-			t.Errorf("port %s: %+v", port, out)
-		}
+	out, req := h.mockOne(t, []string{"device", "ls"}, "200 OK", devicePage)
+	if out.Code != 0 || out.Stdout != devicePage+"\n" || req.Method != "GET" || req.Route != "/api/device" {
+		t.Fatalf("%+v %+v", out, req)
 	}
 }
 
-func TestQRTextDrawsSquareRowsOfOneWidth(t *testing.T) {
-	drawn, err := qrText("https://mini.tail1.ts.net/auth/enter?code=0123456789abcdef0123456789abcdef")
-	if err != nil {
-		t.Fatal(err)
+func TestDeviceRemoveTakesANameInAnyCaseOrAnID(t *testing.T) {
+	h := newHarness(t, false)
+	removed := `{"deviceId":"` + phoneID + `","name":"iPhone"}`
+	out, reqs := h.mockScript(t, []string{"device", "remove", "iphone"}, ok200(devicePage), ok200(removed))
+	if out.Code != 0 || out.Stdout != removed+"\n" || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/device/"+phoneID {
+		t.Errorf("by name: %+v %+v", out, reqs)
 	}
-	rows := strings.Split(strings.TrimSuffix(drawn, "\n"), "\n")
-	for _, row := range rows {
-		cells := strings.TrimSuffix(strings.TrimPrefix(row, "\x1b[38;5;16;48;5;231m"), "\x1b[0m")
-		if width := len([]rune(cells)); width < len(rows)*2-1 || width > len(rows)*2 {
-			t.Fatalf("a row is %d wide for %d rows", width, len(rows))
-		}
+	out, req := h.mockOne(t, []string{"device", "rm", phoneID}, "200 OK", removed)
+	if out.Code != 0 || req.Method != "DELETE" || req.Route != "/api/device/"+phoneID {
+		t.Errorf("by ID: %+v %+v", out, req)
 	}
-	if !strings.Contains(rows[1], "█▀▀▀▀▀█") {
-		t.Errorf("no finder pattern in %q", rows[1])
+}
+
+func TestDeviceRemoveSaysWhichNamesItCannotUse(t *testing.T) {
+	h := newHarness(t, false)
+	out, reqs := h.mockScript(t, []string{"device", "remove", "ipad"}, ok200(devicePage))
+	if out.Code != 1 || len(reqs) != 1 || !strings.Contains(out.Stderr, "unknown device \"ipad\"") {
+		t.Errorf("unknown: %+v %+v", out, reqs)
+	}
+	out, reqs = h.mockScript(t, []string{"device", "remove", "iPhone"}, ok200(alikePage))
+	if out.Code != 1 || len(reqs) != 1 || !strings.Contains(out.Stderr, "2 devices are named iPhone:\n  "+otherEnvironmentID+"\n  "+phoneID) {
+		t.Errorf("two of a name: %+v %+v", out, reqs)
 	}
 }

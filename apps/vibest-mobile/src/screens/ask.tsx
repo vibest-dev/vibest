@@ -115,7 +115,7 @@ export function AskScreen({
         >
           <EmptyState
             icon={ICONS.answered}
-            text={resolve.isSuccess ? undefined : "It was answered on another device, or the agent took it back."}
+            text={resolve.isSuccess ? undefined : "It was answered somewhere else, or the agent took it back."}
             title={resolve.isSuccess ? "Answer sent" : "Already answered"}
           >
             <Button kind="secondary" onPress={() => router.back()}>

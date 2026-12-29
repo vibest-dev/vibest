@@ -3,13 +3,14 @@ import { remoteLayer } from "@vibest/app-api/api"
 import { AppProvider, newQueryClient, type Notify } from "@vibest/app-api/context"
 import { DEMO_COMPUTERS, DEMO_URL, makeDemo } from "@vibest/app-api/demo"
 import { Fleet } from "@vibest/app-api/fleet"
-import type { Computer } from "@vibest/app-api/pairing"
+import { type Computer, httpTo } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
 
 import { useAppOpen } from "./app-open.ts"
 import { type Computers, ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
+import { phone } from "./iroh.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
 import { useToast } from "./toast.tsx"
 import { Loading, Screen } from "./ui.tsx"
@@ -17,7 +18,7 @@ import { HomeProvider } from "./use-home.ts"
 
 const isDemo = (computers: readonly Computer[]): boolean => computers.some((each) => each.url === DEMO_URL)
 
-const fleetOf = (computers: readonly Computer[], queryClient: QueryClient): Fleet => {
+const fleetOf = (computers: readonly Computer[], queryClient: QueryClient, store: ComputerStore): Fleet => {
   if (isDemo(computers)) {
     const demo = makeDemo()
 
@@ -25,13 +26,23 @@ const fleetOf = (computers: readonly Computer[], queryClient: QueryClient): Flee
   }
 
   return new Fleet(
-    computers.map((computer) => ({ computer, layer: (signedOut) => remoteLayer(computer, signedOut) })),
+    computers.map((computer) => ({
+      computer,
+      layer: ({ expired }) => {
+        const signedOut = () => {
+          expired()
+          void store.signedOut(computer.id)
+        }
+
+        return remoteLayer(computer, { expired: signedOut }, httpTo(computer, phone))
+      },
+    })),
     readLastSeen(queryClient),
   )
 }
 
-const openFleet = (computers: readonly Computer[], queryClient: QueryClient): Fleet => {
-  const fleet = fleetOf(computers, queryClient)
+const openFleet = (computers: readonly Computer[], queryClient: QueryClient, store: ComputerStore): Fleet => {
+  const fleet = fleetOf(computers, queryClient, store)
   const known = new Set<unknown>(fleet.getSnapshot().environments.map(({ environmentId }) => environmentId))
 
   queryClient.removeQueries({ predicate: ({ queryKey }) => !known.has(queryKey[1]) })
@@ -73,6 +84,8 @@ function Connected({
     return () => void fleet.stop()
   }, [fleet, save])
 
+  useEffect(() => phone.networkBack?.(() => fleet.retry()), [fleet])
+
   useEffect(() => {
     if (open) {
       fleet.resume()
@@ -111,6 +124,7 @@ function Connected({
       leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(refresh),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
       hostName: (environmentId) => fleet.hostName(environmentId),
+      way: (environmentId) => fleet.way(environmentId),
     }
   }, [computers, demo, fleet, onChanged, save, store])
 
@@ -130,7 +144,7 @@ export function Connection({ store, children }: { store: ComputerStore; children
   const refresh = useCallback(async () => {
     const computers = await store.read()
 
-    setOpened({ computers, fleet: openFleet(computers, queryClient) })
+    setOpened({ computers, fleet: openFleet(computers, queryClient, store) })
   }, [queryClient, store])
 
   useEffect(() => void refresh(), [refresh])

@@ -7,7 +7,7 @@ when it counts as working. How it is built and tried is in its [README](../../ap
 
 The list stays at the left and the opened page stands at its right when 640 points are left for the page, so from 941
 points wide, and 600 high: tablets sideways, a large iPad also upright. The four lists, Agents, Attention, Projects and
-Automation, are chosen under it; the projects there show their agents, and the computers stand above the agents. The row
+Automation, are chosen under it; the projects there show their agents, and the environments stand above the agents. The row
 of the open page is marked. Choosing another one replaces the page at the right; a page opened from a page lies over it,
 with a way back. While nothing is open, the right side says how many agents need the person and how many work. A button
 hides the list and brings it back.
@@ -21,15 +21,15 @@ list, the open page, its place and words that were not sent stay.
 
 ## Agents, the first page
 
-It shows the agents of all paired computers in this order: who needs the person, who works, what is finished and not
-opened yet, then earlier ones. An agent stands on one row with its last words, its project and its computer; its helpers
+It shows the agents of all its environments in this order: who needs the person, who works, what is finished and not
+opened yet, then earlier ones. An agent stands on one row with its last words, its project and its environment; its helpers
 are counted there and get a row of their own only while they need the person or hold words the person has not sent. Such
 words stand in the row after _Draft:_, here and in the project, unless the agent needs the person. An open request
 without an agent stands under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on
 every client. VoiceOver and TalkBack read a row out with its title, its state, its project and its last words.
 
-With more than one computer a line above the list names each with its state. A computer that is away has a section of its
-own with what was last seen there; the only computer is named once, above what was last seen. While the app is open, a
+With more than one environment a line above the list names each with its state. One that is away has a section of its
+own with what was last seen there; the only environment is named once, above what was last seen. While the app is open, a
 banner says when an agent begins to need the person and leads to it; the app sends no push messages.
 
 ## Attention
@@ -43,27 +43,28 @@ so. The conversation of the agent shows its open requests above the message fiel
 ## New agent
 
 A task, photos and files, the agent program, a role and the project. The photos and files go with the first task, and one
-alone is a task too. Only computers that are connected and programs that are installed there are offered; a single
+alone is a task too. Only environments that are connected and programs that are installed there are offered; a single
 program is named without a list. The program and the project of the last start are chosen at the next one. The
 conversation of the new agent opens.
 
 ## Projects, issues and automations
 
-A project that is on several computers is one row. Its page shows the agents, helpers under the agent that started them,
+A project that is in several environments is one row. Its page shows the agents, helpers under the agent that started them,
 and the issues by state. An issue shows its agents and files; its state can be changed. An automation shows when it runs,
 what it did last and what it sends; it can be paused, resumed and run now.
 
-## Computers and settings
+## Environments and settings
 
-The settings list each computer with its state: connected, connecting, signed out, other version or offline. The page of
-a computer says why it is away in one sentence and when it was last seen, and removes it from the phone. The look is the
-system's, light or dark; the size of the text is always the system's. _Show the demo_ puts three made-up computers in
-place of the paired ones until it is left. As long as it is shown, every list has the word _Demo_ at its top; a tap
+How a phone comes in and how it stays connected is in [M25](environments.md#m25-letting-in-an-environment-or-a-phone-with-a-code).
+The settings list each environment with its state: connected, connecting, signed out, other version or offline. The page of
+an environment says why it is away in one sentence and when it was last seen, and removes it from the phone. The look is the
+system's, light or dark; the size of the text is always the system's. _Show the demo_ puts three made-up environments in
+place of the real ones until it is left. As long as it is shown, every list has the word _Demo_ at its top; a tap
 leads to _Leave the demo_.
 
-What was last seen stays readable without a connection. It is marked as old, and what needs the computer is switched off
-until it answers. When the Vibest of a computer is too old for the chat, the page of its agents says _Chat needs a newer
-Vibest on studio._ and has no field. The phone asks again when that computer connects again, or on _Try again_.
+What was last seen stays readable without a connection. It is marked as old, and what needs the environment is switched off
+until it answers. When the Vibest of an environment is too old for the chat, the page of its agents says _Chat needs
+Vibest 0.0.9 or newer on studio._ and has no field. The phone asks again when that environment connects again, or on _Try again_.
 
 ## Conversation
 
@@ -107,4 +108,4 @@ helpers · 2 working · 1 needs you_, and _Run the tests · 2 of 5_. It opens th
 agent itself takes its place.
 
 The field stays above the keyboard. Everything has a label for VoiceOver and TalkBack, follows the text size of the phone
-and has a light and a dark look. The demo shows each of these states without a computer.
+and has a light and a dark look. The demo shows each of these states without an environment.

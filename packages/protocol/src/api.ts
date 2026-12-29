@@ -59,13 +59,13 @@ const groups = [
   AttentionGroup,
   UsageGroup,
   EnvironmentGroup,
+  DeviceGroup,
   RemoteGroup,
   EventGroup,
   DebugGroup,
   FsGroup,
   VcsGroup,
   WebGroup,
-  DeviceGroup,
 ] as const
 
 const api = HttpApi.make("server")

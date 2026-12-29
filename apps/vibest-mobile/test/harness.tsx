@@ -39,6 +39,7 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
     leaveDemo: nothing,
     lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
     hostName: (environmentId) => fleet.hostName(environmentId),
+    way: (environmentId) => fleet.way(environmentId),
   }
 
   fleet.events.on(invalidateFor(queryClient))
@@ -60,5 +61,5 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
     for (const { live } of fleet.members) live.attempt.abort()
   }
 
-  return { show, pushed, failures, api: fleet.api, push: demo.push, drop, done: () => fleet.stop() }
+  return { show, pushed, failures, fleet, api: fleet.api, push: demo.push, drop, done: () => fleet.stop() }
 }

@@ -1,75 +1,28 @@
-import {
-  Device,
-  DeviceNotFound,
-  InvalidDeviceCode,
-  TailscalePortTaken,
-  TailscaleUnavailable,
-} from "@vibest/schema/device"
-import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
+import { Device, DeviceNotFound } from "@vibest/schema/device"
+import { Id } from "@vibest/schema/environment-id"
+import { HttpApiEndpoint } from "effect/http-api"
 
 import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { Page } from "../page.ts"
 
-export const DEVICE_PATH = "/api/experimental/device"
-
-export const DEVICE_SIGN_IN_PATH = `${DEVICE_PATH}/sign-in` as const
+export const DEVICE_PATH = "/api/device"
 
 export const DeviceGroup = callerGroup(
   "device",
-  "Phones that are signed in to this vibestd: add, list, remove",
-  HttpApiEndpoint.post("experimental.device.add", "/api/experimental/device", {
-    payload: Device.AddInput,
-    success: Device.Invite,
-    error: [Forbidden, TailscaleUnavailable, TailscalePortTaken],
-  }).pipe(
-    described("Make the one-time link that signs in the Vibest phone app through Tailscale", "user", {
-      here: "process",
-      description:
-        "Has Tailscale serve this vibestd to the user's own Tailscale network (tailscale serve) when it does not yet, and makes a link that works once, within five minutes. An error says in plain words what is missing",
-    }),
-  ),
-  HttpApiEndpoint.get("experimental.device.list", "/api/experimental/device", {
+  "Computers, phones and tablets that an invite code let connect to this one: list, remove",
+  HttpApiEndpoint.get("device.list", DEVICE_PATH, {
     success: Page("DevicePage", Device.Info),
     error: [Forbidden],
   }).pipe(
-    described("List the phones that are signed in", "user", {
-      here: "process",
-      cli: {
-        command: "device ls",
-        output: "page",
-        about: "The phones that are signed in to this vibestd, the last used first",
-      },
+    described("List devices", "user", {
+      here: "link",
+      description: "A computer has the id of its environment. One that comes in over SSH is not listed.",
     }),
   ),
-  HttpApiEndpoint.delete("experimental.device.remove", "/api/experimental/device/:deviceId", {
-    params: { deviceId: Schema.String.annotate({ description: "Device id (dev_…)" }) },
-    success: HttpApiSchema.NoContent,
+  HttpApiEndpoint.delete("device.remove", `${DEVICE_PATH}/:deviceId`, {
+    params: { deviceId: Id },
+    success: Device.Removed,
     error: [Forbidden, DeviceNotFound],
-  }).pipe(
-    described("Sign a phone out at once", "user", {
-      here: "process",
-      cli: {
-        command: "device remove",
-        aliases: ["rm"],
-        output: "none",
-        about: "Sign a phone out at once",
-        args: ["deviceId"],
-        fields: { deviceId: { name: "id", help: "The id from vibest device ls (dev_…)" } },
-      },
-    }),
-  ),
-  HttpApiEndpoint.post("experimental.device.signIn", DEVICE_SIGN_IN_PATH, {
-    payload: Device.SignInInput,
-    success: Device.SignedIn,
-    error: [Forbidden, InvalidDeviceCode],
-  }).pipe(
-    described("Sign the phone app in with the code of a link", "user", {
-      here: "process",
-      raw: false,
-      description:
-        "The one operation the TCP listener takes without authorization: the code is the authorization. The answer's token is the device's bearer from then on",
-    }),
-  ),
+  }).pipe(described("Stop a device from connecting to this one, and close its connection", "user", { here: "link" })),
 )

@@ -33,7 +33,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Vibest takes photos you send to an agent, and scans the code of a computer.",
+          "cameraPermission": "Vibest takes photos you send to an agent, and scans the code that connects this phone.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -42,8 +42,21 @@
         "expo-image-picker",
         {
           "photosPermission": "Vibest reads the photos you pick to send them to an agent.",
-          "cameraPermission": "Vibest takes photos you send to an agent, and scans the code of a computer.",
+          "cameraPermission": "Vibest takes photos you send to an agent, and scans the code that connects this phone.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "17.5"
+          },
+          "android": {
+            "packagingOptions": {
+              "exclude": ["/darwin-aarch64/**", "/linux-aarch64/**", "/linux-x86-64/**", "/win32-x86-64/**"]
+            }
+          }
         }
       ]
     ]

@@ -2,29 +2,29 @@
 
 Expo app for iOS and Android, built with expo-router. Connection, live state, queries and the API client come from `@vibest/app-api`, the same package the web app uses. The screens are React Native and do not use `@vibest/ui`.
 
-It talks to the vibest HTTP API of one or several computers, each with a token of its own that expo-secure-store keeps on this phone only.
+It talks to the vibest HTTP API of one or several environments. Each knows the phone by its public key; expo-secure-store keeps the secret key on this phone only.
 
 ## Demo mode
 
-Tap **Try the demo** on the Connect page, or **Show the demo** in the settings. The app then runs against an in-memory vibest (`@vibest/app-api/demo`) with three computers, one of them asleep, and agents, requests, issues and automations in every state. **Leave the demo** in the settings brings your own computers back.
+Tap **Try the demo** on the Connect page, or **Show the demo** in the settings. The app then runs against an in-memory vibest (`@vibest/app-api/demo`) with three environments, one of them asleep, and agents, requests, issues and automations in every state. **Leave the demo** in the settings brings your own environments back.
 
 `vibest://demo?to=<path>` opens a page of the demo, for example `vibest://demo?to=/settings`.
 
-## Several computers
+## Several environments
 
-`Fleet` (`@vibest/app-api/fleet`) keeps one connection per computer and shows them as one state. A call goes to the computer it names; one that another computer already reaches is reached through that one while its own connection is down. What was last seen is written to the phone when the app goes to the background and shown, marked as old, until the computer answers.
+`Fleet` (`@vibest/app-api/fleet`) keeps one connection per environment and shows them as one state. A call goes to the environment it names; one that another environment already reaches is reached through that one while its own connection is down. What was last seen is written to the phone when the app goes to the background and shown, marked as old, until the environment answers.
 
 ## Pages
 
-| Page                             | File                                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------------- |
-| Agents (first page)              | `src/screens/home.tsx`, what goes where in `src/home.ts`                                 |
-| Attention, one request           | `src/screens/attention.tsx`, `src/screens/ask.tsx`, the form in `src/attention-form.tsx` |
-| Projects, one project, one issue | `src/screens/projects.tsx`, `project.tsx`, `issue.tsx`                                   |
-| Automation                       | `src/screens/automation.tsx`                                                             |
-| New agent                        | `src/screens/new-agent.tsx`                                                              |
-| Conversation                     | `src/screens/agent.tsx`, `src/chat/`                                                     |
-| Settings, one computer, Connect  | `src/screens/settings.tsx`, `computer.tsx`, `src/connect.tsx`                            |
+| Page                               | File                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| Agents (first page)                | `src/screens/home.tsx`, what goes where in `src/home.ts`                                 |
+| Attention, one request             | `src/screens/attention.tsx`, `src/screens/ask.tsx`, the form in `src/attention-form.tsx` |
+| Projects, one project, one issue   | `src/screens/projects.tsx`, `project.tsx`, `issue.tsx`                                   |
+| Automation                         | `src/screens/automation.tsx`                                                             |
+| New agent                          | `src/screens/new-agent.tsx`                                                              |
+| Conversation                       | `src/screens/agent.tsx`, `src/chat/`                                                     |
+| Settings, one environment, Connect | `src/screens/settings.tsx`, `computer.tsx`, `src/connect.tsx`                            |
 
 Colours, type, spacing and motion are in `src/theme.ts` and the palettes next to it, the parts pages are made of in `src/ui.tsx`. A page takes both from there.
 
@@ -42,17 +42,19 @@ React Native on Android leaves a plain `View` without a background out of the na
 pnpm --filter @vibest/mobile dev
 ```
 
-- **Expo Go** (no build): install Expo Go on the phone or simulator and scan the QR that `dev` prints, or press `i` / `a` for a simulator. v1 has no custom native module, so Expo Go runs the whole app.
-- **Simulator build without Expo Go**: see [CLOUD-CHECK.md](CLOUD-CHECK.md).
+- **Expo Go** cannot run it: the app has a native module of its own, `modules/vibest-iroh`.
+- **Simulator build**: see [CLOUD-CHECK.md](CLOUD-CHECK.md).
 - **Development build**: `pnpm --filter @vibest/mobile exec expo run:ios` (Xcode) or `expo run:android` (Android Studio) builds and installs it locally. No Expo, Apple or Google account and no EAS build is needed for a simulator.
 
 The phone and the computer must be on the same network for Metro.
 
-## Connect to a computer
+## Connect to an environment
 
-Run `vibest device add` on the computer and scan the code on the Connect screen, or paste its link. Computer and phone must both be in the same Tailscale network ([docs/features/device.md](../../docs/features/device.md)). `vibest://connect?link=<link, percent-encoded>` opens the app with a link.
+Run `vibest environment invite` in a terminal and scan the code on the Connect screen. Without a camera, paste the link: `url` in the answer of `vibest api environment.invite`. The phone then reaches that environment from anywhere ([M25](../../docs/features/environments.md#m25-letting-in-an-environment-or-a-phone-with-a-code)).
 
-For a trial in a simulator no Tailscale is needed: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest ls`):
+The connection is made by `modules/vibest-iroh`, a native module of this app around [iroh-ffi](https://github.com/n0-computer/iroh-ffi) 2.0.0: on Android its Maven package, on iOS the prebuilt library and Swift file of the same release, which the podspec downloads and checks. It needs iOS 17.5 or Android 7.
+
+A trial in a simulator needs no such connection: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest ls`):
 
 ```bash
 link=$(jq -r --arg id "$ENVIRONMENT_ID" '.http | "\(.url)/auth/enter?token=\($id).\(.token)"' "$VIBEST_HOME/vibestd.json")
