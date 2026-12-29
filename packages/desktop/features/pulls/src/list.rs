@@ -16,6 +16,7 @@ use vibest_state::model::relative_time;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
+use vibest_ui::beside::open_list_item;
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, counted_label, empty_state, icon_button, icon_place, list_row};
@@ -64,7 +65,7 @@ fn rows(list: &PullList, pulls: &ProjectPulls) -> Vec<Row> {
 }
 
 /// Shows a pull request inside PRs, or in a kept tab of its own on double-click.
-fn open(app: &mut App, id: PageId, pull: &PullRow, keep: bool, tx: &mut Tx) {
+fn open(app: &mut App, id: PageId, pull: &PullRow, tx: &mut Tx) {
     let page = &app[&PULLS][id].page;
     let file = PanelFile {
         path: pull.url.clone(),
@@ -75,24 +76,27 @@ fn open(app: &mut App, id: PageId, pull: &PullRow, keep: bool, tx: &mut Tx) {
         }),
         ..PanelFile::default()
     };
-    let item = PanelItem::File(file);
-    let section = match keep {
-        true => app[&PULLS]
-            .find(app[&PULLS].project(id), &item)
-            .and_then(|id| app[&PULLS][id].page.page())
-            .map(|page| page.section),
-        false => app[&PULLS][id]
-            .page
-            .pull()
-            .filter(|shown| shown.url == pull.url)
-            .and_then(|_| app[&PULLS][id].page.page())
-            .map(|page| page.section),
-    }
-    .unwrap_or_default();
-    app[&STORE].open_item(item, keep);
-    if tx.by_keys() {
-        tx.focus_when_shown_in(page::scope(&pull.url), page::section_key(section), true);
-    }
+    let url = pull.url.clone();
+    open_list_item(app, PanelTab::Prs, file, tx, move |app, file, keep, tx| {
+        let item = PanelItem::File(file);
+        let section = match keep {
+            true => app[&PULLS]
+                .find(app[&PULLS].project(id), &item)
+                .and_then(|id| app[&PULLS][id].page.page())
+                .map(|page| page.section),
+            false => app[&PULLS][id]
+                .page
+                .pull()
+                .filter(|shown| shown.url == url)
+                .and_then(|_| app[&PULLS][id].page.page())
+                .map(|page| page.section),
+        }
+        .unwrap_or_default();
+        app[&STORE].open_item(item, keep);
+        if tx.by_keys() {
+            tx.focus_when_shown_in(page::scope(&url), page::section_key(section), true);
+        }
+    });
 }
 
 /// `many` says that the project has more than one repository, whose names tell the rows apart.
@@ -284,10 +288,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, is_open: bool, wide_rows: bool
         .then(|| line_counts(pull.additions, pull.deletions, p))
         .into_iter()
         .flatten();
-    let opens = |keep: bool| {
-        let pull = pull.clone();
-        move |app: &mut App, tx: &mut Tx| open(app, id, &pull, keep, tx)
-    };
+    let pull_row = pull.clone();
     list_row(is_open, p)
         .h(LIST_ROW_TWO_LINES)
         .py(SPACING_1_5)
@@ -301,6 +302,5 @@ fn listed(id: PageId, pull: &PullRow, many: bool, is_open: bool, wide_rows: bool
         .child(words)
         .children(counts)
         .children(age)
-        .on_press(opens(false))
-        .on_double_press(opens(true))
+        .on_press(move |app: &mut App, tx: &mut Tx| open(app, id, &pull_row, tx))
 }

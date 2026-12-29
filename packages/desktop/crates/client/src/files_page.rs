@@ -140,6 +140,7 @@ impl FilesPage {
             }
             return;
         };
+        let is_first = self.folder.is_none();
         if root.cwd.is_some() {
             let new_folder = || Folder::new(store.exec().clone(), store.work().clone());
             self.folder.get_or_insert_with(new_folder).follow(root);
@@ -147,7 +148,7 @@ impl FilesPage {
             folder.rest();
         }
         self.preview.show(store, file.as_ref());
-        if self.preview.file().is_none() && file.is_some() {
+        if is_first && self.preview.file().is_none() {
             // Nothing is on screen that could stay.
             self.preview.turn();
         }

@@ -24,7 +24,8 @@ use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
-use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, narrow_list};
+use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, keeps_on_double, narrow_list};
+use vibest_ui::messages;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::unread_tone;
 use vibest_ui::prose::selectable;
@@ -107,13 +108,16 @@ fn shows_pulls(store: &Store, item: &PanelItem) -> bool {
     open_has || list_has
 }
 
-fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     for id in Pages::sync_for(app, &PULLS, PanelTab::Prs, shows_pulls) {
         let item = app[&PULLS].shown(id);
         if app[&PULLS][id].page.has_news(&app[&STORE], item) {
             let item = item.cloned();
             let update = with_page(app, id, |page, store| page.poll(store, item.as_ref()));
+            for (title, why) in update.refused {
+                messages::failed(app, &title, why, tx);
+            }
             let project = app[&PULLS].project(id);
             if update.regroup
                 && let Some(list) = app[&PULLS].find(project, &PanelItem::Tab(PanelTab::Prs))
@@ -139,25 +143,32 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let is_tab = *item == PanelItem::Tab(PanelTab::Prs);
     let room = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let shown = match (page.project(), page.pull()) {
-        (None, _) => room().padding(EDGE).child(note(
+        (None, _) => room().key("prs-empty").padding(EDGE).child(note(
             &no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()),
             p.muted_foreground,
         )),
         (Some((_, github)), None) => {
             room()
+                .key("prs-full")
                 .padding(EDGE)
                 .child(list::view(app, id, github.repositories.len() > 1, true, &k, &p))
         }
         (Some(_), Some(pull)) if !is_tab => room()
+            .key("prs-kept")
             .px(EDGE)
             .pb(EDGE)
             .child(page::view(app, cx, id, pull, None, &k, &p)),
         (Some((_, github)), Some(pull)) => {
             if narrow_list(cx, "prs") {
-                room()
-                    .px(EDGE)
-                    .pb(EDGE)
-                    .child(page::view(app, cx, id, pull, Some(PageEdge::Back), &k, &p))
+                room().key("prs-narrow").px(EDGE).pb(EDGE).child(page::view(
+                    app,
+                    cx,
+                    id,
+                    pull,
+                    Some(PageEdge::Back),
+                    &k,
+                    &p,
+                ))
             } else {
                 let list_shown = app[&STORE].panel().lists.list_shown(PanelTab::Prs);
                 let detail = room().px(EDGE).pb(EDGE).child(page::view(
@@ -184,8 +195,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             }
         }
     };
+    let page = room().key("prs").child(at_once(shown));
+    let page = match is_tab {
+        true => keeps_on_double(page, PanelTab::Prs, |app, file, _| {
+            app[&STORE].keep_list_item(PanelTab::Prs, file)
+        }),
+        false => page,
+    };
     // Another page of the panel is there at once.
-    at_once(room().key("prs").child(at_once(shown)))
+    at_once(page)
 }
 
 /// The colour of why GitHub gave no answer.

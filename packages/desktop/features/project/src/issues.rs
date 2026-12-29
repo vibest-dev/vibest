@@ -16,8 +16,9 @@ use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::start::issue_task;
-use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, narrow_list};
+use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, keeps_on_double, narrow_list};
 use vibest_ui::look::for_menu;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{
     chevron, counted_label, empty_state, icon_button, icon_place, list_row, pane_text, pill, status_icon,
 };
@@ -190,9 +191,17 @@ fn look(app: &mut App, change: impl FnOnce(&mut IssueSearch, &mut PanelState)) {
     app[&ISSUES].looked = looked;
 }
 
+/// How many columns the Issues list draws right now: 1 while an issue stands beside it.
+fn drawn_columns(app: &App) -> usize {
+    match app[&STORE].panel().lists.open(PanelTab::Issues).is_some() {
+        true => 1,
+        false => app[&ISSUES].looked.columns,
+    }
+}
+
 /// Brings the open column of a status in sight.
 fn bring(app: &mut App, status: IssueStatus) {
-    let at = results(app, app[&ISSUES].looked.columns).open_at(status);
+    let at = results(app, drawn_columns(app)).open_at(status);
     if let Some(at) = at {
         app[&ISSUES].looked.bring(at);
     }
@@ -200,8 +209,10 @@ fn bring(app: &mut App, status: IssueStatus) {
 
 /// Stands at a match, the next or the previous one with `back`, and scrolls to it.
 fn stand(app: &mut App, back: Option<bool>, tx: &mut Tx) {
+    let columns = drawn_columns(app);
     let looked = &app[&ISSUES].looked;
-    let results = results(app, looked.columns);
+    let is_board = looked.view(columns, app[&STORE].panel()) == IssuesView::Board;
+    let results = results(app, columns);
     let hit = back.map_or(looked.hit, |back| looked.beside(back, results.hits.len()));
     let Some(issue) = results.hits.get(hit) else {
         return;
@@ -209,7 +220,7 @@ fn stand(app: &mut App, back: Option<bool>, tx: &mut Tx) {
     let (card, column) = (key(issue.issue_id.as_str()), results.open_at(issue.status));
     let looked = &mut app[&ISSUES].looked;
     looked.hit = hit;
-    if let Some(at) = column {
+    if is_board && let Some(at) = column {
         looked.bring(at);
     }
     tx.scroll_into_view_in(PAGE, card);
@@ -260,41 +271,52 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let Some(data) = store.project() else {
         return pane_text(NO_PROJECT, p.muted_foreground);
     };
-    let outer = col()
-        .key(PAGE)
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .on_layout(|app: &mut App, [_, _, width, _]| {
-            let columns = fitting(width);
-            if app[&ISSUES].looked.columns != columns {
-                app[&ISSUES].looked.columns = columns;
-            }
-        });
+    let outer = keeps_on_double(
+        col()
+            .key(PAGE)
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .on_layout(|app: &mut App, [_, _, width, _]| {
+                let columns = fitting(width);
+                if app[&ISSUES].looked.columns != columns {
+                    app[&ISSUES].looked.columns = columns;
+                }
+            }),
+        PanelTab::Issues,
+        |app, file, _| app[&STORE].keep_list_item(PanelTab::Issues, file),
+    );
     let open = store
         .panel()
         .lists
         .open(PanelTab::Issues)
         .and_then(|file| file.issue.as_deref());
-    let Some(at) = open else {
-        return outer.child(list_body(app, cx, data, None, false, &k, &p));
+    let shown = match open {
+        None => list_body(app, cx, data, None, false, &k, &p).key("issues-full"),
+        Some(at) if narrow_list(cx, PAGE) => col()
+            .key("issues-narrow")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(issue_page::view(app, cx, at, Some(PageEdge::Back))),
+        Some(at) => {
+            let list_shown = store.panel().lists.list_shown(PanelTab::Issues);
+            let shown = issue_page::view(app, cx, at, Some(PageEdge::ListToggle(list_shown)));
+            let side = list_shown.then(|| list_body(app, cx, data, Some(at), true, &k, &p));
+            beside(
+                cx,
+                Side::Right,
+                shown,
+                side,
+                "issues-list-edge",
+                issues.list_width,
+                |app| &mut app[&ISSUES].list_width,
+            )
+        }
     };
-    if narrow_list(cx, PAGE) {
-        return outer.child(issue_page::view(app, cx, at, Some(PageEdge::Back)));
-    }
-    let list_shown = store.panel().lists.list_shown(PanelTab::Issues);
-    let shown = issue_page::view(app, cx, at, Some(PageEdge::ListToggle(list_shown)));
-    let side = list_shown.then(|| list_body(app, cx, data, Some(at), true, &k, &p));
-    outer.child(beside(
-        cx,
-        Side::Right,
-        shown,
-        side,
-        "issues-list-edge",
-        issues.list_width,
-        |app| &mut app[&ISSUES].list_width,
-    ))
+    outer.child(at_once(shown))
 }
 
 fn list_body(
@@ -341,7 +363,7 @@ fn list_body(
         cx.layout_size(PAGE).map_or(0, |[width, _]| fitting(width))
     };
     let results = results(app, columns);
-    let is_board = !is_side && issues.looked.view(columns, store.panel()) == IssuesView::Board;
+    let is_board = issues.looked.view(columns, store.panel()) == IssuesView::Board;
     let cards = Cards {
         app,
         environment_id: &data.member.place.environment_id,
@@ -349,7 +371,7 @@ fn list_body(
         current: results.hits.get(issues.looked.hit).copied(),
         open,
         is_board,
-        with_age: !is_side && (is_board || columns > 1),
+        with_age: is_board || columns > 1,
         k,
         p,
     };
@@ -390,7 +412,7 @@ fn list_body(
         .child(toolbar(
             issues,
             results.hits.len(),
-            (!is_side && columns > 1).then_some(is_board),
+            (columns > 1).then_some(is_board),
             beside,
             k,
             p,
@@ -492,7 +514,10 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
         .key(format!("issues-{}", group.key))
         .expanded(!group.folded)
         .focusable(true)
-        .on_press(move |app: &mut App| look(app, |looked, panel| looked.toggle(status, panel)));
+        .on_press(move |app: &mut App| {
+            let columns = drawn_columns(app);
+            look(app, |looked, panel| looked.toggle(columns, status, panel));
+        });
     match is_board {
         true => heading
             .radius(RADIUS_SM)
@@ -531,7 +556,8 @@ fn counter(group: &IssueGroup, p: &Palette) -> El {
         .child(text(group.count.to_string()).font(TEXT_XS).color(p.muted_foreground))
         .on_press(move |app: &mut App| {
             if folded {
-                look(app, |looked, panel| looked.toggle(status, panel));
+                let columns = drawn_columns(app);
+                look(app, |looked, panel| looked.toggle(columns, status, panel));
             }
             bring(app, status);
         })

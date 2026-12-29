@@ -393,7 +393,7 @@ impl PanelState {
         let was_selected = self.layout.places.get(&id).is_some_and(|place| place.selected == at);
         if let Some(tab_id) = self.layout.place_of(&list_tab).map(str::to_owned) {
             self.layout.take(&id, at);
-            if was_selected {
+            if was_selected && (was_focused || tab_id == id) {
                 if was_focused {
                     self.layout.tree.focus(&tab_id);
                 }
@@ -412,13 +412,17 @@ impl PanelState {
     }
 
     pub fn open_item(&mut self, item: PanelItem, keep: bool) {
-        if !keep
-            && let PanelItem::File(file) = &item
+        if let PanelItem::File(file) = &item
             && let Some(tab) = file.list_tab()
         {
-            self.lists.show(tab, file.clone());
-            self.open_item(PanelItem::Tab(tab), true);
-            return;
+            if !keep {
+                self.lists.show(tab, file.clone());
+                self.open_item(PanelItem::Tab(tab), true);
+                return;
+            }
+            if self.lists.open(tab).is_some_and(|open| open.same(file)) {
+                self.lists.back(tab);
+            }
         }
         if let Some(id) = self.layout.place_of(&item).map(str::to_owned) {
             self.layout.tree.focus(&id);

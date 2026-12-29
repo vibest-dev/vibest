@@ -231,6 +231,13 @@ fn issues_prs_and_library_open_inside_their_list_tab_and_go_back() {
     // Closing a list tab clears its open item.
     panel.close_item(&LIBRARY);
     assert_eq!(panel.lists.open(PanelTab::Library), None);
+
+    // Keeping the currently open list item moves it into its own tab and returns the list tab to its list.
+    panel.open_item(PanelItem::File(i1.clone()), false);
+    assert_eq!(panel.lists.open(PanelTab::Issues), Some(&i1));
+    panel.open_item(PanelItem::File(i1.clone()), true);
+    assert_eq!(panel.focused().active(), &PanelItem::File(i1));
+    assert_eq!(panel.lists.open(PanelTab::Issues), None);
 }
 
 #[test]
@@ -265,7 +272,7 @@ fn stored_preview_tabs_of_issues_prs_and_library_restore_inside_their_list_pages
     assert_eq!(closed_list.focused().active(), &PRS);
     assert_eq!(closed_list.lists.open(PanelTab::Prs), Some(&pull));
 
-    // Split layout where preview doc was alone in pane 1 while Library was in pane 0.
+    // Split layout where preview doc was alone in pane 1 while Library was in pane 0 (pane 1 focused).
     let split: PanelState = serde_json::from_value(json!({
         "tree": {
             "root": { "split": { "axis": "row", "parts": [
@@ -287,6 +294,54 @@ fn stored_preview_tabs_of_issues_prs_and_library_restore_inside_their_list_pages
     assert_eq!(split.focused().tabs, [OVERVIEW, LIBRARY]);
     assert_eq!(split.focused().active(), &LIBRARY);
     assert_eq!(split.lists.open(PanelTab::Library), Some(&doc));
+
+    // Split layout where pane 0 (Overview) has focus and preview doc lives unfocused in pane 1:
+    // Overview must keep focus and stay selected while the preview moves into Library.
+    let unfocused: PanelState = serde_json::from_value(json!({
+        "tree": {
+            "root": { "split": { "axis": "row", "parts": [
+                { "share": 0.5, "node": { "pane": "0" } },
+                { "share": 0.5, "node": { "pane": "1" } }
+            ] } },
+            "used": ["1", "0"],
+            "zoomed": false
+        },
+        "places": {
+            "0": { "tabs": ["overview", "library"], "selected": 0, "filesTreeOpen": true, "mdSource": false },
+            "1": { "tabs": [doc], "selected": 0, "filesTreeOpen": true, "mdSource": false }
+        },
+        "preview": doc
+    }))
+    .unwrap();
+    assert!(!unfocused.layout.tree.is_split());
+    assert_eq!(unfocused.preview, None);
+    assert_eq!(unfocused.focused().tabs, [OVERVIEW, LIBRARY]);
+    assert_eq!(unfocused.focused().active(), &OVERVIEW);
+    assert_eq!(unfocused.lists.open(PanelTab::Library), Some(&doc));
+
+    // Split layout where pane 0 (Overview) has focus and pane 1 has [Agents, preview doc] with doc selected:
+    // pane 0 keeps Overview focused and pane 1 falls back to Agents.
+    let unfocused_with_sibling: PanelState = serde_json::from_value(json!({
+        "tree": {
+            "root": { "split": { "axis": "row", "parts": [
+                { "share": 0.5, "node": { "pane": "0" } },
+                { "share": 0.5, "node": { "pane": "1" } }
+            ] } },
+            "used": ["1", "0"],
+            "zoomed": false
+        },
+        "places": {
+            "0": { "tabs": ["overview", "library"], "selected": 0, "filesTreeOpen": true, "mdSource": false },
+            "1": { "tabs": ["agents", doc], "selected": 1, "filesTreeOpen": true, "mdSource": false }
+        },
+        "preview": doc
+    }))
+    .unwrap();
+    assert!(unfocused_with_sibling.layout.tree.is_split());
+    assert_eq!(unfocused_with_sibling.layout.tree.focused(), "0");
+    assert_eq!(unfocused_with_sibling.focused().active(), &OVERVIEW);
+    assert_eq!(unfocused_with_sibling.layout.places["1"].active(), &AGENTS);
+    assert_eq!(unfocused_with_sibling.lists.open(PanelTab::Library), Some(&doc));
 
     // Kept (non-preview) tabs of an issue/PR/doc still survive restart so double-clicked tabs stay.
     let kept: PanelState = serde_json::from_value(json!({

@@ -12,7 +12,9 @@ use vibest_state::automations::ago;
 use vibest_state::focus::{is_closed_issue, issue_label, waits_for_you};
 use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
 use vibest_state::model::{Session, agent_label, millis, relative_time, shown_status, status_label_of};
-use vibest_state::panel_tabs::IssueRef;
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
+use vibest_ui::beside::open_list_item;
 use vibest_ui::changed::pull_icon;
 use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
 use vibest_ui::style::{
@@ -150,12 +152,19 @@ impl Cards<'_> {
         if edited.is_some() {
             return card;
         }
-        let (shown, kept) = (at.clone(), at);
         card.focusable(true)
             .a11y_selected(is_open)
             .focus_selected(is_open)
-            .on_press(move |app: &mut App| app[&STORE].show_issue(&shown))
-            .on_double_press(move |app: &mut App| app[&STORE].keep_issue(&kept))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let file = PanelFile {
+                    path: at.issue_id.clone(),
+                    issue: Some(at.clone().into()),
+                    ..PanelFile::default()
+                };
+                open_list_item(app, PanelTab::Issues, file, tx, |app, file, keep, _| {
+                    app[&STORE].open_item(PanelItem::File(file), keep);
+                });
+            })
     }
 
     fn status_button(&self, at: &IssueRef, status: IssueStatus) -> El {

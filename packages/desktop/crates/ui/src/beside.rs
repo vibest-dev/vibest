@@ -3,9 +3,10 @@
 //! A page with a list beside its content: no line stands between them, a drag on the edge makes the list wider or narrower,
 //! and a button can hide it.
 
-use rune::{Cx, Drag, El, Phase, Tx, col, row};
+use rune::{Cx, Drag, El, Phase, PointerButton, PointerEvent, Tx, col, row};
 use rune_kit::IconButton;
-use vibest_kernel::App;
+use vibest_kernel::{App, Slot};
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
 use crate::icons;
 use crate::parts::{divider, icon_button};
@@ -18,6 +19,74 @@ const SIDE_BY_SIDE: f32 = 400.0;
 const CONTENT_MIN: f32 = SIDE_BY_SIDE - LEAST - GAP;
 /// Below this width, Issues, PRs and Library let an opened item cover its list.
 const NARROW_LIST: f32 = 720.0;
+const DOUBLE_SLOP: f32 = 4.0;
+
+#[derive(Default)]
+pub(crate) struct RecentOpen(Option<Opened>);
+
+struct Opened {
+    tab: PanelTab,
+    file: PanelFile,
+    point: Option<[f32; 2]>,
+    at: f64,
+}
+
+pub(crate) static OPENED: Slot<RecentOpen> = Slot::new();
+
+/// Opens an item inside its list tab, or keeps it as a tab of its own when pressed again within the double-click
+/// interval.
+pub fn open_list_item(
+    app: &mut App,
+    tab: PanelTab,
+    file: PanelFile,
+    tx: &mut Tx,
+    open: impl FnOnce(&mut App, PanelFile, bool, &mut Tx),
+) {
+    let now = tx.clock();
+    let keep = app[&OPENED]
+        .0
+        .as_ref()
+        .is_some_and(|last| last.tab == tab && last.file.same(&file) && (now - last.at) <= tx.double_click_interval());
+    if keep {
+        app[&OPENED].0 = None;
+        open(app, file, true, tx);
+        return;
+    }
+    let point = tx.press_point().map(|pt| [pt.window_x, pt.window_y]);
+    app[&OPENED].0 = Some(Opened {
+        tab,
+        file: file.clone(),
+        point,
+        at: now,
+    });
+    open(app, file, false, tx);
+}
+
+/// Keeps the item just opened from a list when a second primary press lands in the same spot within the double-click
+/// interval, even after the first press covered or moved its row.
+pub fn keeps_on_double(page: El, tab: PanelTab, keep: impl Fn(&mut App, PanelFile, &mut Tx) -> bool + 'static) -> El {
+    page.on_any_press(
+        move |app: &mut App, button: PointerButton, pt: PointerEvent, tx: &mut Tx| {
+            if button != PointerButton::Primary || pt.x < 0.0 || pt.y < 0.0 || pt.x > pt.w || pt.y > pt.h {
+                return;
+            }
+            let now = tx.clock();
+            let matches = app[&OPENED].0.as_ref().is_some_and(|last| {
+                last.tab == tab
+                    && (now - last.at) <= tx.double_click_interval()
+                    && last.point.is_some_and(|[x, y]| {
+                        (pt.window_x - x).abs() <= DOUBLE_SLOP && (pt.window_y - y).abs() <= DOUBLE_SLOP
+                    })
+            });
+            if matches
+                && let Some(opened) = app[&OPENED].0.take()
+                && keep(app, opened.file, tx)
+            {
+                tx.cancel_pointer();
+            }
+        },
+    )
+}
 
 /// What stands at the edges of an item's own header bar inside a list page.
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -19,6 +19,7 @@ use vibest_client::fake::FakeVibestd;
 use vibest_client::pulls_page::PullsPage;
 use vibest_client::store::Page;
 use vibest_state::finish::{ChangesNext, PullNext};
+use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullState;
 
@@ -28,6 +29,7 @@ const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
 const ID: &str = "ses_2ab7c0315001Qm4RtY8uIoPaSd";
 const SHOP: &str = "/home/me/shop";
 const PULL: &str = "https://github.com/me/shop/pull/14";
+const OTHER_PULL: &str = "https://github.com/me/shop/pull/15";
 
 /// A project on GitHub whose agent works.
 fn vibestd() -> FakeVibestd {
@@ -247,4 +249,152 @@ async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_t
     })
     .await;
     assert_eq!(said(&pulls), Some((String::new(), vec![14])));
+}
+
+#[tokio::test]
+async fn an_action_finishes_after_selecting_another_pull_request_in_the_list() {
+    let (refusal, is_merged) = (
+        Arc::new(Mutex::new("gh: Base branch was modified")),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let (refuses, merged) = (refusal.clone(), is_merged.clone());
+    let exec = Exec::fake(move |command| {
+        if asks(
+            command,
+            "mergePullRequest(input: {pullRequestId: \"PR_14\", mergeMethod: SQUASH",
+        ) {
+            let why = *refuses.lock().unwrap();
+            merged.store(why.is_empty(), Ordering::Relaxed);
+            Output {
+                code: Some(i32::from(!why.is_empty())),
+                stderr: why.into(),
+                ..Output::default()
+            }
+        } else if asks(command, "pullRequest(number: 15)") && asks(command, "mergeStateStatus") {
+            replied(&json!({
+                "viewerPermission": "WRITE", "squashMergeAllowed": true, "mergeCommitAllowed": true,
+                "rebaseMergeAllowed": true, "pullRequest": { "id": "PR_15", "headRefOid": "bbb",
+                    "isCrossRepository": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": null },
+            }))
+        } else if asks(command, "mergeStateStatus") {
+            replied(&json!({
+                "viewerPermission": "WRITE", "squashMergeAllowed": true, "mergeCommitAllowed": true,
+                "rebaseMergeAllowed": true, "pullRequest": { "id": "PR_14", "headRefOid": "aaa",
+                    "isCrossRepository": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": null },
+            }))
+        } else if asks(command, "pullRequest(number: 15)") {
+            let none = json!({ "totalCount": 0, "nodes": [] });
+            replied(&json!({ "pullRequest": {
+                "number": 15, "title": "Another pull", "url": OTHER_PULL, "state": "OPEN", "isDraft": false, "body": "",
+                "author": null, "headRefName": "feat/other", "baseRefName": "main", "additions": 2, "deletions": 1,
+                "files": none, "commits": none, "tip": { "nodes": [] }, "reviews": none,
+            } }))
+        } else if asks(command, "pullRequest(number: 14)") {
+            let state = if merged.load(Ordering::Relaxed) {
+                "MERGED"
+            } else {
+                "OPEN"
+            };
+            let none = json!({ "totalCount": 0, "nodes": [] });
+            replied(&json!({ "pullRequest": {
+                "number": 14, "title": "Wait longer", "url": PULL, "state": state, "isDraft": false, "body": "",
+                "author": null, "headRefName": "fix/retry", "baseRefName": "main", "additions": 1, "deletions": 1,
+                "files": none, "commits": none, "tip": { "nodes": [] }, "reviews": none,
+            } }))
+        } else if asks(command, "pullRequests(") {
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else {
+            said("")
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd(), exec).await;
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
+    assert!(store.open_pull(PULL));
+    let mut pulls = PullsPage::default();
+    let prs = PanelItem::Tab(PanelTab::Prs);
+    until(&woken, || {
+        pulls.poll(&store, Some(&prs));
+        matches!(pulls.page().and_then(|page| page.next.as_ref()), Some(PullNext::Do(act)) if act.label == "Merge")
+    })
+    .await;
+    let Some(PullNext::Do(merge)) = pulls.page().and_then(|page| page.next.clone()) else {
+        panic!("it is not merged");
+    };
+
+    // Start Merge on #14, then immediately select #15 in the list beside it.
+    pulls.act(&store, merge.clone());
+    assert!(store.open_pull(OTHER_PULL));
+    let mut refused = vec![];
+    until(&woken, || {
+        let update = pulls.poll(&store, Some(&prs));
+        refused.extend(update.refused);
+        !refused.is_empty()
+    })
+    .await;
+    assert_eq!(
+        refused,
+        vec![("Couldn't merge #14".into(), "Base branch was modified".into())]
+    );
+    assert_eq!(pulls.pull().map(|pull| pull.url.as_str()), Some(OTHER_PULL));
+    assert_eq!(pulls.page().unwrap().refused, None);
+
+    // Returning to #14 still shows why the last action was refused, and a retry succeeds after switching away.
+    assert!(store.open_pull(PULL));
+    pulls.poll(&store, Some(&prs));
+    assert_eq!(
+        pulls.page().unwrap().refused.as_deref(),
+        Some("Base branch was modified")
+    );
+    *refusal.lock().unwrap() = "";
+    pulls.act(&store, merge);
+    assert!(store.open_pull(OTHER_PULL));
+    let mut saw_merged = false;
+    until(&woken, || {
+        let update = pulls.poll(&store, Some(&prs));
+        if update.regroup && update.states.get(PULL) == Some(&PullState::Merged) {
+            saw_merged = true;
+        }
+        saw_merged
+    })
+    .await;
+    assert_eq!(pulls.pull().map(|pull| pull.url.as_str()), Some(OTHER_PULL));
+}
+
+#[tokio::test]
+async fn a_hidden_open_pull_request_does_not_ask_github_while_the_list_loads_for_another_tab() {
+    let asked_detail = Arc::new(AtomicBool::new(false));
+    let detail_seen = asked_detail.clone();
+    let exec = Exec::fake(move |command| {
+        if asks(command, "pullRequest(number:") {
+            detail_seen.store(true, Ordering::Relaxed);
+            said("")
+        } else if asks(command, "states: OPEN") {
+            let pull = json!({ "number": 14, "title": "Wait longer", "url": PULL, "state": "OPEN", "isDraft": false,
+                "additions": 1, "deletions": 1, "updatedAt": "2026-02-03T12:00:00Z", "headRefName": "fix/retry",
+                "mergeable": "MERGEABLE", "reviewDecision": null, "commits": { "nodes": [] } });
+            replied(&json!({ "pullRequests": { "totalCount": 1, "nodes": [pull] } }))
+        } else if asks(command, "pullRequests(") {
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else {
+            said("")
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd(), exec).await;
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
+    assert!(store.open_pull(PULL));
+    // Switch away to Issues so PRs tab is hidden, while PR #14 stays remembered in lists.open(Prs).
+    store.show_tab(PanelTab::Issues);
+    assert!(!store.shows(PanelTab::Prs));
+    let mut pulls = PullsPage::default();
+    let prs = PanelItem::Tab(PanelTab::Prs);
+    until(&woken, || {
+        pulls.poll(&store, Some(&prs));
+        pulls.list().is_some_and(|list| list.list.at.is_some())
+    })
+    .await;
+    assert!(!asked_detail.load(Ordering::Relaxed));
 }

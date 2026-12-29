@@ -17,7 +17,7 @@ use vibest_state::library::{
 };
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
-use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, narrow_list};
+use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, keeps_on_double, narrow_list, open_list_item};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
@@ -97,38 +97,59 @@ pub fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
     changed
 }
 
-fn open(app: &mut App, path: &str, keep: bool) {
+fn open(app: &mut App, path: &str, tx: &mut Tx) {
     if let Some(file) = app[&LIBRARY].page.file(path) {
-        app[&STORE].open_item(PanelItem::File(file), keep);
+        open_list_item(app, PanelTab::Library, file, tx, |app, file, keep, _| {
+            app[&STORE].open_item(PanelItem::File(file), keep);
+        });
     }
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let outer = col().key(PAGE_KEY).w_full().grow(1.0).shrink().min_h(0.0);
+    let outer = keeps_on_double(
+        col().key(PAGE_KEY).w_full().grow(1.0).shrink().min_h(0.0),
+        PanelTab::Library,
+        |app, file, _| app[&STORE].keep_list_item(PanelTab::Library, file),
+    );
     let open_doc = app[&STORE].panel().lists.open(PanelTab::Library);
     let Some(doc) = open_doc else {
-        return outer.child(list_view(app, cx, false, None, &k, &p));
+        let full = col()
+            .key("library-full")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(list_view(app, cx, false, None, &k, &p));
+        return outer.child(at_once(full));
     };
     let Some(id) = app[&PAGE].id(&PanelItem::Tab(PanelTab::Library)) else {
         return outer;
     };
-    if narrow_list(cx, PAGE_KEY) {
-        return outer.child(crate::document_view(app, id, cx, Some(PageEdge::Back), &k, &p));
-    }
-    let list_shown = app[&STORE].panel().lists.list_shown(PanelTab::Library);
-    let shown = crate::document_view(app, id, cx, Some(PageEdge::ListToggle(list_shown)), &k, &p);
-    let side = list_shown.then(|| list_view(app, cx, true, Some(doc), &k, &p));
-    outer.child(beside(
-        cx,
-        Side::Right,
-        shown,
-        side,
-        "library-list-edge",
-        app[&LIBRARY].list_width,
-        |app| &mut app[&LIBRARY].list_width,
-    ))
+    let shown = if narrow_list(cx, PAGE_KEY) {
+        col()
+            .key("library-narrow")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(crate::document_view(app, id, cx, Some(PageEdge::Back), &k, &p))
+    } else {
+        let list_shown = app[&STORE].panel().lists.list_shown(PanelTab::Library);
+        let shown = crate::document_view(app, id, cx, Some(PageEdge::ListToggle(list_shown)), &k, &p);
+        let side = list_shown.then(|| list_view(app, cx, true, Some(doc), &k, &p));
+        beside(
+            cx,
+            Side::Right,
+            shown,
+            side,
+            "library-list-edge",
+            app[&LIBRARY].list_width,
+            |app| &mut app[&LIBRARY].list_width,
+        )
+    };
+    outer.child(at_once(shown))
 }
 
 fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>, k: &Kit, p: &Palette) -> El {
@@ -222,7 +243,7 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
         None => page.center().child(file_badge(name, k)),
     };
     let about = format!("{kind} · {}", modified_date(entry.modified));
-    let (shown, kept) = (entry.path.clone(), entry.path.clone());
+    let path = entry.path.clone();
     dragged(col(), library, &entry.path)
         .key(format!("recent-{}", entry.path))
         .label(name)
@@ -238,8 +259,7 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
         .child(page)
         .child(text(name).font(TEXT_SM).color(p.foreground).truncate().w_full())
         .child(text(about).font(TEXT_XS).color(p.muted_foreground).truncate().w_full())
-        .on_press(move |app: &mut App| open(app, &shown, false))
-        .on_double_press(move |app: &mut App| open(app, &kept, true))
+        .on_press(move |app: &mut App, tx: &mut Tx| open(app, &path, tx))
 }
 
 fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
@@ -297,27 +317,20 @@ fn listed(library: &Library, entry: &LibraryEntry, open_doc: Option<&PanelFile>,
         false => row.child(file_glyph(&entry.path, &p)),
     };
     let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
-    let row = row
-        .child(name.truncate().grow(1.0).shrink().min_w(0.0))
+    row.child(name.truncate().grow(1.0).shrink().min_w(0.0))
         .child(columns(
             with_size.then(|| words(size)),
             words(modified_date(entry.modified)),
         ))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if !is_folder {
-                return open(app, &path, false);
+                return open(app, &path, tx);
             }
             let folders = &mut app[&LIBRARY].open;
             if !folders.remove(&key) {
                 folders.insert(key.clone());
             }
-        });
-    if is_folder {
-        row
-    } else {
-        let kept = entry.path.clone();
-        row.on_double_press(move |app: &mut App| open(app, &kept, true))
-    }
+        })
 }
 
 /// A row or card that can be dragged as its file.

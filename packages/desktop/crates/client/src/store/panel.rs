@@ -163,6 +163,15 @@ impl Store {
         self.reveal_panel();
     }
 
+    /// Keeps an item that is open inside `tab` as a tab of its own. False when that item is no longer open there.
+    pub fn keep_list_item(&mut self, tab: PanelTab, file: PanelFile) -> bool {
+        if !self.panel().lists.open(tab).is_some_and(|open| open.same(&file)) {
+            return false;
+        }
+        self.open_item(PanelItem::File(file), true);
+        true
+    }
+
     /// Clicks a tab in the strip: selects it, or goes back to the whole list when that list tab is already on screen.
     pub fn click_panel_tab(&mut self, item: PanelItem) {
         let visible = self.panel_mode != PanelMode::Chat;
@@ -273,21 +282,12 @@ impl Store {
 
     /// Opens the page of an issue of the project on screen inside Issues.
     pub fn show_issue(&mut self, at: &IssueRef) {
-        self.open_issue(at, false);
-    }
-
-    /// Opens an issue in a kept tab of its own, as a double-click on a file does.
-    pub fn keep_issue(&mut self, at: &IssueRef) {
-        self.open_issue(at, true);
-    }
-
-    fn open_issue(&mut self, at: &IssueRef, keep: bool) {
         let page = PanelFile {
             path: at.issue_id.clone(),
             issue: Some(at.clone().into()),
             ..PanelFile::default()
         };
-        self.open_item(PanelItem::File(page), keep);
+        self.open_item(PanelItem::File(page), false);
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

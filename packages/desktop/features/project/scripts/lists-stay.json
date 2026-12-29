@@ -9,8 +9,13 @@
           "number": 14,
           "title": "Keep the retry wait in milliseconds",
           "status": "in_review",
-          "sessions": ["ses_2ab7c0315001Qm4RtY8uIoPaSd"],
-          "artifacts": ["plan.md"],
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
+            }
+          ],
+          "artifacts": ["artifacts/plan.md"],
           "createdAt": 1799990000000,
           "updatedAt": 1799999000000
         },
@@ -254,147 +259,258 @@
     {
       "t": 3.6,
       "type": "tap",
+      "key": "issue-iss_000000000001FixtureFixture",
+      "hold": 0.06
+    },
+    {
+      "t": 3.75,
+      "type": "tap",
+      "hold": 0.06
+    },
+    {
+      "t": 4.2,
+      "type": "tap",
+      "key": "tab-file-:iss_000000000001FixtureFixture-close",
+      "wait_s": 2
+    },
+    {
+      "t": 4.7,
+      "type": "tap",
       "key": "tab-prs",
       "wait_s": 2
     },
     {
-      "t": 4.1,
+      "t": 5.2,
       "type": "tap",
       "key": "pull-https://github.com/me/shop/pull/31",
       "wait_s": 2
     },
     {
-      "t": 4.6,
+      "t": 5.7,
       "type": "tap",
       "key": "pull-back"
     },
     {
-      "t": 5.1,
+      "t": 6.2,
       "type": "tap",
       "key": "pull-https://github.com/me/shop/pull/30",
       "wait_s": 2
     },
     {
-      "t": 5.6,
+      "t": 6.7,
       "type": "tap",
       "key": "pull-back"
     },
     {
-      "t": 6.1,
+      "t": 7.2,
+      "type": "tap",
+      "key": "pull-https://github.com/me/shop/pull/31",
+      "hold": 0.06,
+      "wait_s": 2
+    },
+    {
+      "t": 7.35,
+      "type": "tap",
+      "hold": 0.06
+    },
+    {
+      "t": 7.8,
+      "type": "tap",
+      "key": "tab-file-:https://github.com/me/shop/pull/31-close",
+      "wait_s": 2
+    },
+    {
+      "t": 8.3,
       "type": "tap",
       "key": "panel-add-button",
       "wait_s": 2
     },
     {
-      "t": 6.6,
+      "t": 8.8,
       "type": "tap",
       "key": "panel-add-item1",
       "wait_s": 2
     },
     {
-      "t": 7.1,
+      "t": 9.3,
       "type": "tap",
       "key": "library:artifacts",
       "wait_s": 2
     },
     {
-      "t": 7.6,
+      "t": 9.8,
       "type": "tap",
       "key": "library:artifacts/plan.md",
       "wait_s": 2
     },
     {
-      "t": 8.1,
+      "t": 10.3,
       "type": "tap",
       "key": "library-back"
     },
     {
-      "t": 8.6,
+      "t": 10.8,
       "type": "tap",
       "key": "library:notes.md",
       "wait_s": 2
     },
     {
-      "t": 9.1,
+      "t": 11.3,
       "type": "tap",
       "key": "library-back"
     },
     {
-      "t": 9.6,
+      "t": 11.8,
+      "type": "tap",
+      "key": "library:notes.md",
+      "hold": 0.06,
+      "wait_s": 2
+    },
+    {
+      "t": 11.95,
+      "type": "tap",
+      "hold": 0.06
+    },
+    {
+      "t": 12.4,
+      "type": "tap",
+      "key": "tab-file-:/home/project/notes.md-close",
+      "wait_s": 2
+    },
+    {
+      "t": 12.9,
       "type": "tap",
       "key": "panel-full"
     },
     {
-      "t": 10.1,
+      "t": 13.4,
       "type": "tap",
       "key": "tab-issues"
     },
     {
-      "t": 10.6,
+      "t": 13.9,
       "type": "tap",
       "key": "issue-iss_000000000001FixtureFixture"
     },
     {
-      "t": 11.1,
+      "t": 14.4,
+      "type": "tap",
+      "key": "issues-todo"
+    },
+    {
+      "t": 14.9,
       "type": "tap",
       "key": "issue-iss_000000000002FixtureFixture"
     },
     {
-      "t": 11.6,
+      "t": 15.4,
       "type": "tap",
       "key": "tab-issues"
     },
     {
-      "t": 12.1,
+      "t": 16.0,
+      "type": "tap",
+      "key": "issue-iss_000000000001FixtureFixture",
+      "hold": 0.06
+    },
+    {
+      "t": 16.15,
+      "type": "tap",
+      "hold": 0.06
+    },
+    {
+      "t": 16.6,
+      "type": "tap",
+      "key": "tab-file-:iss_000000000001FixtureFixture-close",
+      "wait_s": 2
+    },
+    {
+      "t": 17.1,
       "type": "tap",
       "key": "tab-prs"
     },
     {
-      "t": 12.6,
+      "t": 17.6,
       "type": "tap",
       "key": "pull-https://github.com/me/shop/pull/31",
       "wait_s": 2
     },
     {
-      "t": 13.1,
+      "t": 18.1,
       "type": "tap",
       "key": "pull-https://github.com/me/shop/pull/30",
       "wait_s": 2
     },
     {
-      "t": 13.6,
+      "t": 18.6,
       "type": "tap",
       "key": "tab-prs"
     },
     {
-      "t": 14.1,
+      "t": 19.1,
+      "type": "tap",
+      "key": "pull-https://github.com/me/shop/pull/31",
+      "hold": 0.06,
+      "wait_s": 2
+    },
+    {
+      "t": 19.25,
+      "type": "tap",
+      "hold": 0.06
+    },
+    {
+      "t": 19.7,
+      "type": "tap",
+      "key": "tab-file-:https://github.com/me/shop/pull/31-close",
+      "wait_s": 2
+    },
+    {
+      "t": 20.2,
       "type": "tap",
       "key": "tab-library"
     },
     {
-      "t": 14.6,
+      "t": 20.7,
       "type": "tap",
       "key": "library:artifacts/plan.md",
       "wait_s": 2
     },
     {
-      "t": 15.1,
+      "t": 21.2,
       "type": "tap",
       "key": "library:notes.md",
       "wait_s": 2
     },
     {
-      "t": 15.6,
+      "t": 21.7,
       "type": "tap",
       "key": "tab-library"
     },
     {
-      "t": 16.1,
+      "t": 22.2,
+      "type": "tap",
+      "key": "library:notes.md",
+      "hold": 0.06,
+      "wait_s": 2
+    },
+    {
+      "t": 22.35,
+      "type": "tap",
+      "hold": 0.06
+    },
+    {
+      "t": 22.8,
+      "type": "tap",
+      "key": "tab-file-:/home/project/notes.md-close",
+      "wait_s": 2
+    },
+    {
+      "t": 23.3,
       "type": "tap",
       "key": "panel-restore"
     },
     {
-      "t": 16.6,
+      "t": 23.8,
       "type": "tap",
       "key": "chat-ended-files-turn-4/end",
       "wait_s": 2
@@ -408,21 +524,26 @@
       "all(.elements[]; .key != \"issues-list\")",
       "all(.elements[]; ((.key // \"\") | startswith(\"tab-file-\")) | not)"
     ],
-    "4.4": [
+    "4.0": [
+      "any(.elements[]; .key == \"tab-file-:iss_000000000001FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .key == \"page-iss_000000000001FixtureFixture\")",
+      "all(.elements[]; .key != \"issue-back\")"
+    ],
+    "5.5": [
       "any(.elements[]; .key == \"tab-prs\" and .itemSelected)",
       "any(.elements[]; .key == \"pull-back\")",
       "any(.elements[]; (.text // \"\") | contains(\"Convert retry wait to milliseconds\"))",
       "all(.elements[]; .key != \"prs-list\")",
       "all(.elements[]; ((.key // \"\") | startswith(\"tab-file-\")) | not)"
     ],
-    "7.9": [
+    "10.1": [
       "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
       "any(.elements[]; .key == \"library-back\")",
       "any(.elements[]; (.text // \"\") | contains(\"Retry fix plan\"))",
       "all(.elements[]; .key != \"library\")",
       "all(.elements[]; ((.key // \"\") | startswith(\"tab-file-\")) | not)"
     ],
-    "10.9": [
+    "14.2": [
       "any(.elements[]; .key == \"page-iss_000000000001FixtureFixture\")",
       "any(.elements[]; .key == \"issues-list\")",
       "any(.elements[]; .key == \"issues-toggle-list\")",
@@ -431,16 +552,19 @@
       "all(.elements[]; .key != \"issues-board\" and .key != \"issue-back\")",
       "first(.elements[] | select(.key == \"page-iss_000000000001FixtureFixture\") | .rect) as $item | first(.elements[] | select(.key == \"issues-list\") | .rect) as $list | $item[0] + $item[2] <= $list[0]"
     ],
-    "11.4": [
+    "15.2": [
       "any(.elements[]; .key == \"page-iss_000000000002FixtureFixture\")",
       "any(.elements[]; .key == \"issue-iss_000000000002FixtureFixture\" and .itemSelected)",
-      "any(.elements[]; .key == \"issues-list\")"
+      "any(.elements[]; .key == \"issues-list\")",
+      "all(.elements[]; .key != \"issue-iss_000000000003FixtureFixture\")"
     ],
-    "11.9": [
+    "15.7": [
       "any(.elements[]; .key == \"issues-board\")",
+      "any(.elements[]; .key == \"issues-open-todo\")",
+      "any(.elements[]; .key == \"issue-iss_000000000003FixtureFixture\")",
       "all(.elements[]; .key != \"page-iss_000000000002FixtureFixture\")"
     ],
-    "12.9": [
+    "17.9": [
       "any(.elements[]; .key == \"pull-section-Description\")",
       "any(.elements[]; (.text // \"\") | contains(\"Convert retry wait to milliseconds\"))",
       "any(.elements[]; .key == \"prs-list\")",
@@ -449,12 +573,12 @@
       "any(.elements[]; .key == \"pull-https://github.com/me/shop/pull/31\" and .itemSelected)",
       "all(.elements[]; .key != \"pull-back\")"
     ],
-    "13.4": [
+    "18.4": [
       "any(.elements[]; (.text // \"\") | contains(\"Keep list open while reading items\"))",
       "any(.elements[]; .key == \"pull-https://github.com/me/shop/pull/30\" and .itemSelected)",
       "any(.elements[]; .key == \"prs-list\")"
     ],
-    "14.9": [
+    "21.0": [
       "any(.elements[]; (.text // \"\") | contains(\"Retry fix plan\"))",
       "any(.elements[]; .key == \"library\")",
       "any(.elements[]; .key == \"library-toggle-list\")",
@@ -462,12 +586,12 @@
       "any(.elements[]; .key == \"library:artifacts/plan.md\" and .itemSelected)",
       "all(.elements[]; .key != \"library-recent\" and .key != \"library-back\")"
     ],
-    "15.4": [
+    "21.5": [
       "any(.elements[]; (.text // \"\") | contains(\"Shop notes\"))",
       "any(.elements[]; .key == \"library:notes.md\" and .itemSelected)",
       "any(.elements[]; .key == \"library\")"
     ],
-    "16.9": [
+    "24.1": [
       "any(.elements[]; .key == \"tab-changes\" and .itemSelected)",
       "any(.elements[]; .key == \"changes-diff\")",
       "any(.elements[]; .key == \"changes-list\")",

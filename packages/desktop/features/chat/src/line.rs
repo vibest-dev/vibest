@@ -366,21 +366,26 @@ impl Drawing<'_> {
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
         let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground).wrap();
+        let store = &self.app[&STORE];
+        let files_session = (result.files > 0)
+            .then(|| {
+                store
+                    .session_at(self.pane)
+                    .filter(|session| store.has_changes_of(session))
+                    .cloned()
+            })
+            .flatten();
+        let has_files_link = files_session.is_some();
         let files = (result.files > 0).then(|| {
             let label = count(result.files, "file", "files");
             let counts = line_counts(result.added, result.removed, p);
-            let store = &self.app[&STORE];
-            let session = store
-                .session_at(self.pane)
-                .filter(|session| store.has_changes_of(session))
-                .cloned();
-            match session {
+            match files_session {
                 Some(session) => {
                     let words = text(label.as_str())
                         .font(TEXT_XS)
                         .color(p.muted_foreground)
                         .group_color(p.foreground);
-                    let link = row()
+                    row()
                         .key(format!("chat-ended-files-{key}"))
                         .label(label.as_str())
                         .help("Open changes")
@@ -393,11 +398,7 @@ impl Drawing<'_> {
                         .hover_fill(p.accent)
                         .focusable(true)
                         .children([words].into_iter().chain(counts))
-                        .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session));
-                    match took.is_none() {
-                        true => link.ml(-INLINE_GAP_TIGHT),
-                        false => link,
-                    }
+                        .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session))
                 }
                 None => side_by_side([say(label)].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT),
             }
@@ -424,10 +425,16 @@ impl Drawing<'_> {
             false => row().h(SPACING_3),
         };
         let line = line.w_full().gap(INLINE_GAP_TIGHT).center_y().children(copy);
+        let left = if took.is_none() && has_files_link {
+            CONTROL_INSET_X - INLINE_GAP_TIGHT
+        } else {
+            CONTROL_INSET_X
+        };
         // The next turn stands clear of this one.
         let line = col()
             .w_full()
-            .px(CONTROL_INSET_X)
+            .pl(left)
+            .pr(CONTROL_INSET_X)
             .pb(if has_words { INLINE_GAP } else { 0.0 })
             .child(line);
         match answer {
