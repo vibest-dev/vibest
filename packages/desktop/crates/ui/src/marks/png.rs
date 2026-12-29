@@ -40,7 +40,7 @@ fn export_view(state: &ExportState, _: &mut Cx<ExportState>) -> El {
         overlay = overlay.child(badge);
     }
     el().size(w, h)
-        .child(el().absolute(0.0, 0.0).size(w, h).pixels(state.bg.clone()))
+        .child(el().absolute(0.0, 0.0).size(w, h).pixels(&state.bg))
         .child(overlay)
 }
 
@@ -57,10 +57,11 @@ pub fn draw_into_viewport_png(
         return Err(format!("invalid viewport size: {size_points:?}"));
     }
     let info = probe_raster(png, ImageLimits::new()).map_err(|err| format!("probe PNG: {err}"))?;
-    if info.width == 0 || info.height == 0 {
+    let [src_w, src_h] = info.upright_size.unwrap_or(info.encoded_size);
+    if src_w == 0 || src_h == 0 {
         return Err("empty PNG".into());
     }
-    let scale = info.width as f32 / size_points[0];
+    let scale = src_w as f32 / size_points[0];
     draw_into_png(png, mark, Placement::viewport(size_points), scale, palette, dark)
 }
 
@@ -86,8 +87,8 @@ pub fn draw_into_png(
 
     let limits = ImageLimits::new();
     let info = probe_raster(png, limits).map_err(|err| format!("probe PNG: {err}"))?;
-    let (pw, ph, rgba) =
-        raster_rgba_contain(png, info.width, info.height, limits).map_err(|err| format!("decode PNG: {err}"))?;
+    let [src_w, src_h] = info.upright_size.unwrap_or(info.encoded_size);
+    let (pw, ph, rgba) = raster_rgba_contain(png, src_w, src_h, limits).map_err(|err| format!("decode PNG: {err}"))?;
     if pw == 0 || ph == 0 {
         return Err("empty PNG".into());
     }
@@ -133,19 +134,23 @@ pub fn draw_into_png(
 
 fn bgra_premul_to_rgba_straight(bgra: &[u8]) -> Vec<u8> {
     let mut out = vec![0u8; bgra.len()];
-    for (src, dst) in bgra.chunks_exact(4).zip(out.chunks_exact_mut(4)) {
-        let [b, g, r, a] = [src[0], src[1], src[2], src[3]];
-        match a {
-            0 => dst.copy_from_slice(&[0, 0, 0, 0]),
-            255 => dst.copy_from_slice(&[r, g, b, 255]),
+    for (&[b, g, r, a], dst) in bgra
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<4>().0.iter_mut())
+    {
+        *dst = match a {
+            0 => [0, 0, 0, 0],
+            255 => [r, g, b, 255],
             alpha => {
                 let unpremul = |c: u8| -> u8 {
                     let num = u32::from(c) * 255 + u32::from(alpha) / 2;
                     (num / u32::from(alpha)).min(255) as u8
                 };
-                dst.copy_from_slice(&[unpremul(r), unpremul(g), unpremul(b), alpha]);
+                [unpremul(r), unpremul(g), unpremul(b), alpha]
             }
-        }
+        };
     }
     out
 }

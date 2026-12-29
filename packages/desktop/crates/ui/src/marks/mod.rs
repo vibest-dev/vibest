@@ -14,7 +14,7 @@ mod tests;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{Cursor, Drag, El, Phase, PointerEvent, Tx, WheelEvent, el};
+use rune::{Cursor, Drag, El, Phase, PointerEvent, Transition, Tx, WheelEvent, el};
 use rune_kit::Kit;
 use vibest_kernel::{App, Slot};
 
@@ -430,7 +430,7 @@ pub fn clear_draft(app: &mut App, key: &str) {
 }
 
 type FinishFn = Arc<dyn Fn(&mut App, MarkShape, &mut Tx)>;
-type PressFn = Arc<dyn Fn(&mut App, usize, &mut Tx)>;
+pub(super) type PressFn = Arc<dyn Fn(&mut App, usize, &mut Tx)>;
 type EscapeFn = Arc<dyn Fn(&mut App, &mut Tx)>;
 type HoverFn = Arc<dyn Fn(&mut App, Option<[f32; 2]>, &mut Tx)>;
 type WheelFn = Arc<dyn Fn(&mut App, WheelEvent, &mut Tx) -> bool>;
@@ -526,12 +526,17 @@ impl<'a> Layer<'a> {
             .absolute(0.0, 0.0)
             .size(vw, vh)
             .clip_rounded(0.0)
-            .occludes(false);
+            .occludes(false)
+            .child_exit(Transition::none());
 
         if let Some(rect) = self.outline
             && let Some(outline_el) = paint_outline(rect, self.placement, &p, k.dark)
         {
-            root = root.child(outline_el.key(format!("{}-outline", self.key)));
+            root = root.child(
+                outline_el
+                    .key(format!("{}-outline", self.key))
+                    .transition(Transition::none()),
+            );
         }
 
         let visible: Vec<&Mark> = self
@@ -543,7 +548,11 @@ impl<'a> Layer<'a> {
         for mark in &visible {
             let (tone, _) = state_colors(mark.state, &p, k.dark);
             if let Some(shape_el) = paint_shape(&mark.shape, self.placement, tone, k.dark) {
-                root = root.child(shape_el.key(format!("{}-shape-{}", self.key, mark.number)));
+                root = root.child(
+                    shape_el
+                        .key(format!("{}-shape-{}", self.key, mark.number))
+                        .transition(Transition::none()),
+                );
             }
         }
 
@@ -551,7 +560,11 @@ impl<'a> Layer<'a> {
             && let Some(live) = draft(app, self.key)
             && let Some(draft_el) = paint_shape(&live, self.placement, p.link, k.dark)
         {
-            root = root.child(draft_el.key(format!("{}-draft", self.key)));
+            root = root.child(
+                draft_el
+                    .key(format!("{}-draft", self.key))
+                    .transition(Transition::none()),
+            );
         }
 
         if let Some(tool) = self.tool {
@@ -591,6 +604,7 @@ impl<'a> Layer<'a> {
             .absolute(0.0, 0.0)
             .size(vw, vh)
             .occludes(false)
+            .transition(Transition::none())
             .hit()
             .wheel_passes_below()
             .cursor(Cursor::Crosshair)

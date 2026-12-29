@@ -1,6 +1,6 @@
 //! Story for visually inspecting and scripting the marks layer in light and dark themes (`--scene marks-layer`).
 
-use rune::{Cx, El, ScrollPos, ScrollSpec, Tx, col, el, row, text};
+use rune::{Cx, El, ScrollPos, ScrollSpec, Transition, Tx, col, el, row, text};
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Slot};
 
@@ -216,6 +216,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
                 .fill(p.popover)
                 .border(BORDER_LINE, p.border)
                 .shadow(shadows[0].y, shadows[0].blur, shadows[0].color)
+                .transition(Transition::none())
                 .child(
                     text(format!("Comment #{} · {}", mark.number, state_word(mark.state)))
                         .font(TEXT_XS_MEDIUM)
