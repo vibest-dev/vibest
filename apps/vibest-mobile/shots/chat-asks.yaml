@@ -1,0 +1,93 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000022DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Run this command.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-permission
+- tapOn: "Yes"
+- extendedWaitUntil:
+    visible: "Make this edit.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-permission-edit
+- tapOn:
+    id: message
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-permission-typing
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000023DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Storage.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question
+- tapOn: "In an object store.*"
+- tapOn: Next
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-second
+- tapOn: "Small, for lists"
+- tapOn: Answer
+- extendedWaitUntil:
+    visible: ".* · In an object store, .*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-answered
+- tapOn: ".* · In an object store, .*"
+- tapOn: "Question"
+- extendedWaitUntil:
+    visible: "Which sizes .*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-opened
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000024DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Go on with this plan.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-plan
+- tapOn: Read plan
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-plan-whole
+- tapOn: Close
+- tapOn: "Yes, and ask before edits"
+- extendedWaitUntil:
+    visible: ".* · 4 steps"
+    timeout: 60000
+- tapOn: ".* · 4 steps"
+- tapOn: "Plan"
+- extendedWaitUntil:
+    visible: "Import the old orders"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-plan-opened
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000025DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Grok Build is waiting.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-terminal

@@ -2,11 +2,14 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"rsc.io/qr"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
@@ -144,10 +147,10 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:      "invite",
-				About:     "Print the command that connects another machine to this one, with no ssh between them",
-				LongAbout: "Makes an invite code and prints the vibest environment add command to run on the other machine, which can then run agents here. The code works once and within 10 minutes, and gives control of this machine: send it only to a machine you trust. Both machines need internet access. Only the user may run it",
+				About:     "Let a phone or another environment connect to this one",
+				LongAbout: "Prints a QR code for the Vibest app, and the command to run in another environment. It works once, within 10 minutes, and gives control of this one. Only the user may run it",
 				Run:       environmentInvite,
-				Prints:    "one line: the command to run on the other machine",
+				Prints:    "one line: the command to run in the other environment; in a terminal, the QR code before it",
 			},
 			{
 				Name:  "revoke",
@@ -227,10 +230,51 @@ func environmentInvite(m *Matches) int {
 		if err != nil {
 			return 1, err
 		}
+		how := "Run it in the other environment"
+		if invited.Url != nil && isTerminal(os.Stdout.Fd()) {
+			drawn, err := qrText(*invited.Url)
+			if err != nil {
+				return 1, err
+			}
+			WriteStdout(drawn)
+			how = "Scan the code with the Vibest app, or run the command in the other environment"
+		}
 		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteFlag + " " + invited.Code)
-		notice("Run it on the other machine. The code gives control of this machine; it works once, within 10 minutes")
+		notice(how + ". It works once, within 10 minutes, and gives control of this one")
 		return 0, nil
 	})
+}
+
+const (
+	qrMargin = 2
+	qrBlack  = 16
+	qrWhite  = 231
+)
+
+func qrText(text string) (string, error) {
+	code, err := qr.Encode(text, qr.L)
+	if err != nil {
+		return "", err
+	}
+	color := func(x, y int) int {
+		if code.Black(x, y) {
+			return qrBlack
+		}
+		return qrWhite
+	}
+	var out strings.Builder
+	for y := -qrMargin; y < code.Size+qrMargin; y += 2 {
+		for x := -qrMargin; x < code.Size+qrMargin; x++ {
+			top, bottom := color(x, y), color(x, y+1)
+			cell := "▄"
+			if top == bottom {
+				cell = " "
+			}
+			fmt.Fprintf(&out, "\x1b[38;5;%d;48;5;%dm%s", bottom, top, cell)
+		}
+		out.WriteString("\x1b[0m\n")
+	}
+	return out.String(), nil
 }
 
 func environmentRevoke(m *Matches) int {

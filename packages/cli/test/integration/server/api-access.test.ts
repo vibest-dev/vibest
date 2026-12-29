@@ -280,6 +280,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["environment.invite", c["server.environment"]["environment.invite"]()],
         ["environment.revoke", c["server.environment"]["environment.revoke"]({ params: { environmentId: remoteId } })],
+        ["device.list", c["server.device"]["device.list"]()],
+        ["device.remove", c["server.device"]["device.remove"]({ params: { deviceId: remoteId } })],
         ["experimental.environment.load", c["server.environment"]["experimental.environment.load"]({})],
         ["environment.list", c["server.environment"]["environment.list"]({})],
         [
