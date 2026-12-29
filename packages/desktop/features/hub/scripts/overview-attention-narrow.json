@@ -1,18 +1,29 @@
 {
-  "fixture": "crates/state/fixtures/chat.json",
+  "fixture": "../state/fixtures/focus.json",
   "answers": {
     "GET /api/attention 00000000-0000-4000-8000-000000000001": {
       "data": [
         {
           "attentionId": "att_000000000002FixtureFixture",
-          "projectId": "prj_2ab7c0000001ShopShopShopSh",
-          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
-          "issueId": null,
-          "summary": "Which branch?",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Which branch should we cut the release from?",
           "ui": {
             "type": "a2ui",
             "source": ""
           },
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "How long should somebody stay signed in?",
+          "ui": null,
           "createdAt": 1,
           "updatedAt": 1,
           "resolvedAt": null
@@ -136,24 +147,39 @@
   },
   "events": [
     {
-      "t": 0.6,
+      "t": 0.35,
       "type": "tap",
-      "key": "project-github.com/me/shop"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
     {
-      "t": 1.1,
-      "type": "tap",
-      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+      "t": 0.7,
+      "type": "drag",
+      "key": "panel-edge",
+      "dx": 160
     },
     {
-      "t": 1.6,
+      "t": 1.2,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "ask-att_000000000002FixtureFixture"
     }
   ],
+  "frames": {
+    "1.0": [
+      "any(.elements[]; .key == \"overview\" and (.rect[2] - 364 | fabs) < 2)",
+      "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview 3\")",
+      "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not))"
+    ],
+    "1.6": [
+      "any(.elements[]; .key == \"overview\" and (.rect[2] - 364 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
+      "all(.elements[]; .key != \"attention-back\" and .text != \"In progress\")"
+    ]
+  },
   "expect": [
-    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\")",
-    "any(.elements[]; .key == \"attention-back\")",
-    "all(.elements[]; .key // \"\" | startswith(\"ask-\") or startswith(\"attention-open-\") | not)"
+    "any(.elements[]; .key == \"overview\" and (.rect[2] - 364 | fabs) < 2)",
+    "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-yes\")",
+    "all(.elements[]; .key != \"attention-back\" and .text != \"In progress\")"
   ]
 }

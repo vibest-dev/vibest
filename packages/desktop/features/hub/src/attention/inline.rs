@@ -1,0 +1,195 @@
+//! What waits for the person inside a project's Overview: one card per open item or waiting agent, unfolded in place on
+//! click, using the same form and answer views as the page Attention.
+
+use rune::{Cx, El, Tx, col, el, row, text};
+use rune_kit::{Kit, KitCx as _};
+use vibest_client::model::issue_of;
+use vibest_client::store::{AskKey, STORE};
+use vibest_kernel::App;
+use vibest_state::focus::Waiting;
+use vibest_state::watch::{List, unread_lines_of};
+use vibest_ui::motion;
+use vibest_ui::parts::{chevron, raised, section_label};
+use vibest_ui::prose::readable;
+use vibest_ui::style::{
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, SPACING_1, SPACING_3,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+};
+use vibest_ui::theme::Palette;
+
+use super::choice::{Place, waiting_key};
+use super::item::{ItemParts, answer_key, issue_link, item_parts};
+use super::list::{resolve_button, row_facts, row_info};
+use super::{ATTENTION, agent};
+use crate::unread;
+
+/// The "N waiting for you" section of Overview; None when nothing waits and every machine answered.
+pub fn view(app: &App, cx: &Cx<App>) -> Option<El> {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let group = store.group()?;
+    let place = Place::Overview(group.key.clone());
+    let (listed, shown) = app[&ATTENTION].listed(&place, store, false);
+    let selected = shown.as_ref().map(waiting_key);
+    let state = &store.snapshot().state;
+    let is_of = |id: &str| group.members.iter().any(|member| member.place.environment_id == id);
+    let lines = unread_lines_of(state, &List::Attention, is_of);
+    if listed.is_empty() && lines.is_empty() {
+        return None;
+    }
+    let count = store.attention_in(&group.key);
+    let heading = (!listed.is_empty()).then(|| {
+        let title = match count {
+            0 => "Waiting for you".into(),
+            n => format!("{n} waiting for you"),
+        };
+        section_label(&title, p.blocked)
+    });
+    let errors = unread(lines, &p).into_iter().map(|line| line.px(LIST_ROW_PADDING));
+    let cards = listed.iter().map(|waiting| {
+        let is_open = selected.as_ref() == Some(&waiting_key(waiting));
+        card(app, cx, waiting, is_open, &k)
+    });
+    Some(
+        col()
+            .key("overview-needs-you")
+            .w_full()
+            .gap(SPACING_1)
+            .children(heading)
+            .children(errors)
+            .children(cards),
+    )
+}
+
+fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let info = row_info(app, waiting);
+    let key = info.key.clone();
+    let id = key.1.clone();
+    let tone = if info.is_away || info.is_closed {
+        p.muted_foreground
+    } else {
+        p.foreground
+    };
+    let issue = match waiting {
+        Waiting::Item(ask) => issue_of(store.snapshot(), ask.ask.info, ask.ask.environment_id)
+            .map(|issue| issue_link(ask, issue, TEXT_XS, &p)),
+        Waiting::Agent { .. } => None,
+    };
+    let (open, body) = match is_open {
+        false => (None, None),
+        true => {
+            let (open, contents) = match waiting {
+                Waiting::Item(ask) => {
+                    let is_kept = app[&ATTENTION].known.get(&key).is_some_and(|known| known.is_closed);
+                    let parts = item_parts(app, cx, ask, is_kept, true, k);
+                    (parts.open, inline_item_body(&id, parts))
+                }
+                Waiting::Agent { session, .. } => {
+                    let known = app[&ATTENTION].known.get(&key);
+                    let parts = agent::parts(app, cx, session, known, true, k);
+                    (parts.open, agent::inline_body(&id, parts))
+                }
+            };
+            let card_key = format!("overview-ask-{id}");
+            let head_key = format!("ask-{id}");
+            let scrolled = key.clone();
+            let body = col().w_full().child(el().w_full().h(BORDER_LINE).fill(p.border)).child(
+                col()
+                    .key(format!("attention-open-body-{id}"))
+                    .w_full()
+                    .px(CARD_PADDING)
+                    .py(SPACING_3)
+                    .gap(SPACING_3)
+                    .on_mount(move |app: &mut App, tx: &mut Tx| {
+                        if app[&ATTENTION].take_scroll(&scrolled) {
+                            scroll_to(tx, &card_key, &head_key);
+                        }
+                    })
+                    .child(contents),
+            );
+            (open, Some(body))
+        }
+    };
+    let title = match is_open {
+        true => text(info.full_summary.as_str())
+            .font(TEXT_SM_MEDIUM)
+            .color(tone)
+            .wrap()
+            .w_full(),
+        false => text(info.summary.as_str())
+            .font(TEXT_SM_MEDIUM)
+            .color(tone)
+            .max_lines(2)
+            .w_full(),
+    };
+    let extra = issue.into_iter().chain(open);
+    let controls = row()
+        .h(TEXT_SM.line_height)
+        .center_y()
+        .gap(INLINE_GAP_TIGHT)
+        .children(resolve_button(app, &info, is_open, k))
+        .child(chevron(is_open, &p));
+    let project = waiting.group().key.clone();
+    let toggle_key = key.clone();
+    let head_label = if info.summary.is_empty() {
+        "Attention".into()
+    } else {
+        info.summary.clone()
+    };
+    let head = col()
+        .key(format!("ask-{id}"))
+        .label(head_label)
+        .expanded(is_open)
+        .focusable(true)
+        .w_full()
+        .gap(SPACING_1)
+        .px(CARD_PADDING)
+        .py(CARD_PADDING)
+        .radius(CARD_ROUNDED)
+        .hover_group()
+        .hover_fill(p.accent)
+        .transition(motion::fade())
+        .child(
+            row()
+                .w_full()
+                .items_start()
+                .gap(INLINE_GAP)
+                .child(el().grow(1.0).shrink().min_w(0.0).child(title))
+                .child(controls),
+        )
+        .child(row_facts(app, &info, waiting.at(), true, extra, k))
+        .on_press(move |app: &mut App| {
+            app[&ATTENTION].toggle_overview(project.clone(), toggle_key.clone());
+        });
+    let recovery = match waiting {
+        Waiting::Agent { session, .. } => vibest_ui::recovery::recovery(session, store.at_reset(session), k)
+            .map(|rec| col().w_full().px(CARD_PADDING).pb(CARD_PADDING).child(rec)),
+        Waiting::Item(_) => None,
+    };
+    raised(col(), &p)
+        .key(format!("overview-ask-{id}"))
+        .w_full()
+        .child(head)
+        .children(recovery)
+        .children(body)
+}
+
+fn inline_item_body(id: &str, parts: ItemParts) -> El {
+    let words = (!parts.words.is_empty()).then(|| readable(col().w_full().gap(SPACING_3).children(parts.words)));
+    let answer = parts
+        .answer
+        .map(|answer| col().key(answer_key(id)).w_full().child(answer));
+    col().w_full().gap(SPACING_3).children(words).children(answer)
+}
+
+pub(super) fn scroll_to(tx: &mut Tx, card_key: &str, head_key: &str) {
+    tx.scroll_into_view_in("overview", card_key);
+    tx.scroll_into_view_in("overview", head_key);
+}
+
+pub(super) fn scroll_keys(ask: &AskKey) -> (String, String) {
+    (format!("overview-ask-{}", ask.1), format!("ask-{}", ask.1))
+}

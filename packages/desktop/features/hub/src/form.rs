@@ -25,7 +25,7 @@ use vibest_ui::parts::{pill, segmented};
 use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use crate::attention::{ATTENTION, Typed, floating, resolve, sending};
+use crate::attention::{ATTENTION, Typed, answer_bar, resolve, sending};
 use crate::{PART_GAP, prose};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
@@ -137,6 +137,7 @@ impl Filled {
 /// The form of the item that is shown: its text, and the answer that floats over the end of it. None where the summary
 /// stands alone. One of an item that is open no more says so, and sends nothing. So does one whose machine is away, for
 /// which `away` says why; what is written in it stays, and can be gone on with.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn view(
     app: &App,
     cx: &Cx<App>,
@@ -144,6 +145,7 @@ pub(crate) fn view(
     project_id: &str,
     is_kept: bool,
     away: Option<&str>,
+    inline: bool,
     k: &Kit,
 ) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
@@ -166,6 +168,7 @@ pub(crate) fn view(
                 is_sending,
                 is_closed: is_kept && !is_sending,
                 away,
+                inline,
                 k,
             };
             let (form, dock) = split(filled.drawn());
@@ -173,8 +176,11 @@ pub(crate) fn view(
             let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
             let dock = dock.map(|dock| ui.dock(&dock));
             let stopped = ui.why_stopped().map(|why| {
-                let words = ui.reason(why).w_full().padding(INPUT_PADDING);
-                floating(Some(words), vec![], false, None, k)
+                let words = match inline {
+                    true => ui.reason(why).w_full(),
+                    false => ui.reason(why).w_full().padding(INPUT_PADDING),
+                };
+                answer_bar(Some(words), vec![], false, None, inline, k)
             });
             Some((ui.node(&form), dock.or(stopped)))
         }
@@ -268,6 +274,8 @@ struct Ui<'a> {
     is_closed: bool,
     /// Why its machine takes no answer now. The buttons are gone until it does.
     away: Option<&'a str>,
+    /// Drawn flat inside an Overview card rather than floating over a scrolling page column.
+    inline: bool,
     k: &'a Kit,
 }
 
@@ -314,10 +322,15 @@ impl Ui<'_> {
                 .plain();
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
+        let size = if self.inline {
+            ControlSize::Small
+        } else {
+            ControlSize::Regular
+        };
         let buttons = buttons.iter().filter(|_| self.away.is_none());
-        let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
+        let buttons = buttons.map(|button| self.button(button, size));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
-        floating(field, buttons.collect(), is_wrong, typed, self.k)
+        answer_bar(field, buttons.collect(), is_wrong, typed, self.inline, self.k)
     }
 
     /// A button that answers. One whose condition is not met says so when it is pressed.
@@ -405,7 +418,7 @@ impl Ui<'_> {
                 .padding(SPACING_3)
                 .radius(CARD_ROUNDED)
                 .border(BORDER_LINE, p.border)
-                .fill(p.card)
+                .fill(if self.inline { p.background } else { p.card })
                 .child(self.node(child)),
             Drawn::Divider => el().w_full().h(BORDER_LINE).fill(p.border),
             Drawn::Text {

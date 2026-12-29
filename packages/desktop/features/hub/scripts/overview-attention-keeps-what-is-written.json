@@ -143,23 +143,6 @@
           }
         }
       ]
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
-      "data": [
-        {
-          "id": "req_1",
-          "action": "command",
-          "title": "Run the retry test",
-          "detail": "pnpm test retry",
-          "facts": [],
-          "always": null
-        }
-      ],
-      "cursor": {}
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
-      "data": [],
-      "cursor": {}
     }
   },
   "events": [
@@ -171,24 +154,32 @@
     {
       "t": 0.85,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "ask-att_000000000002FixtureFixture"
     },
     {
-      "t": 1.1,
+      "t": 1.35,
       "type": "tap",
-      "key": "panel-full"
+      "key": "att-att_000000000002FixtureFixture-change"
     },
     {
-      "t": 1.6,
+      "t": 1.85,
+      "type": "type",
+      "text": "Take beta."
+    },
+    {
+      "t": 2.85,
       "type": "tap",
-      "key": "ask-att_000000000003FixtureFixture"
+      "key": "attention"
+    },
+    {
+      "t": 3.35,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
-    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"attention-answer-open-att_000000000003FixtureFixture\")",
-    "all(.elements[]; .key != \"attention-back\")",
-    "first(.elements[] | select(.key == \"attention-list-column\") | .rect) as $list | first(.elements[] | select(.key == \"attention-detail-column\") | .rect) as $item | $list[2] == 320 and ($list[0] + 320 - $item[0] | fabs) < 1 and $item[2] >= 400"
+    "any(.elements[]; .key == \"page-Attention\")",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .text == \"Take beta.\")"
   ]
 }

@@ -7,7 +7,7 @@
           "attentionId": "att_000000000002FixtureFixture",
           "projectId": "prj_00000000000cFixtureFixture",
           "sessionId": "ses_00000000001fFixtureFixture",
-          "issueId": null,
+          "issueId": "iss_000000000004FixtureFixture",
           "summary": "Which branch?",
           "ui": {
             "type": "a2ui",
@@ -143,23 +143,6 @@
           }
         }
       ]
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
-      "data": [
-        {
-          "id": "req_1",
-          "action": "command",
-          "title": "Run the retry test",
-          "detail": "pnpm test retry",
-          "facts": [],
-          "always": null
-        }
-      ],
-      "cursor": {}
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
-      "data": [],
-      "cursor": {}
     }
   },
   "events": [
@@ -171,18 +154,25 @@
     {
       "t": 0.85,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "panel-full"
+    },
+    {
+      "t": 1.35,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 1.85,
+      "type": "tap",
+      "key": "attention-issue-att_000000000002FixtureFixture"
     }
   ],
-  "expect": [
-    "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention 3\")",
-    "any(.elements[]; .key == \"ask-ses_000000000020FixtureFixture\")",
-    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
-    "[.elements[] | select((.key // \"\") | startswith(\"ask-\"))] | length == 3 and all(.itemSelected | not)",
-    "any(.elements[]; .text == \"Stuck wants to run a command\")",
-    "all(.elements[]; .key != \"attention-back\")",
-    "all(.elements[]; .key != \"att-att_000000000002FixtureFixture-change\")",
-    "first(.elements[] | select(.key == \"attention-list-column\") | .rect[0]) as $left | [.elements[] | select(.text != null and (.path | contains(\"/attention-list-column/\"))) | .rect[0]] | min == $left + 16"
-  ]
+  "frames": {
+    "1.6": [
+      "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\" and .rect[2] >= 600)",
+      "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
+      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-list-column\")"
+    ]
+  },
+  "expect": ["any(.elements[]; .key == \"page-iss_000000000004FixtureFixture\")"]
 }

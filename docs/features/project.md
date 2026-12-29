@@ -116,13 +116,16 @@ Select a request to see who asked, what would run and what else approval allows.
 For a permission, **Yes** allows this call. **No** tells the agent what to do instead. Without words Claude stops its turn, but a Claude subagent goes on.
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
 if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
-is the only action when the program or server cannot show the request. An item in Overview opens that exact item in the project's own Attention tab.
+is the only action when the program or server cannot show the request. An item in Overview unfolds in place, with the
+same forms and answers as the page Attention.
 An Agents card shows only its agent's own status. It names as many of the agent's issues as fit, the open ones first and the
 newest first, with a "+3" for the rest, and always its computer when that is another.
 
-In herdr-app, a bell beside Overview shows how much waits in the open project, on all its machines. Its tab lists only those items
-and requests, with the same forms and answers. An unsent draft is there in both places. When its item closes elsewhere, the
-tab lists it as **Closed elsewhere** with your words until you have opened it and left.
+In herdr-app, Overview's icon shows how much waits in the open project, on all its machines, and Overview lists those
+items and requests under **N waiting for you** with the same forms and answers. Click a card to unfold it in place and
+click its head again to fold it; one item is open at a time, and answering leaves the rest folded. An unsent draft is
+there in both Overview and Attention. When its item closes elsewhere, Overview lists it as **Closed elsewhere** with your
+words until you have opened it and left.
 
 Select an item on the left to see who asked and answer its form on the right. The final answer field and buttons stay in view. A blocked
 button explains what is missing, and **Try again** reloads a form that failed to load. An answer resumes a stopped

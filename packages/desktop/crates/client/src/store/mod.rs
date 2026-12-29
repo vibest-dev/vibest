@@ -415,7 +415,6 @@ impl Store {
         read(&mut saved, "splits", &mut self.splits);
         read(&mut saved, "presenting", &mut self.presenting);
         self.panels = saved::by_project(&mut saved, "panels");
-        self.panels.values_mut().for_each(PanelState::add_attention);
         self.colors = saved::by_project(&mut saved, "projectColors");
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);

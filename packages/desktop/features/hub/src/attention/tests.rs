@@ -193,43 +193,43 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
 }
 
 #[tokio::test]
-async fn a_request_closed_after_the_way_back_to_the_list_stays_until_it_was_said() {
+async fn a_request_closed_after_folding_in_overview_stays_until_it_was_said() {
     let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
     let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
     let (before, after) = (focus(), focus());
     let (mut open, woken) = asking(&before, &json!([ask(first), ask(newer)])).await;
     let (mut closed, _woken) = asking(&after, &json!([ask(newer)])).await;
     let project = ProjectKey::repository("h/focus");
-    let tab = Place::Tab(project.clone());
+    let overview = Place::Overview(project.clone());
     for store in [&mut open, &mut closed] {
         store.open(Page::Project(project.clone()));
-        store.show_tab(PanelTab::Attention);
+        store.show_tab(PanelTab::Overview);
     }
     let mut shown = Attention::default();
-    shown.select(tab.clone(), key.clone());
+    shown.toggle_overview(project.clone(), key.clone());
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    shown.back();
+    shown.toggle_overview(project.clone(), key.clone());
     shown.follow(&closed);
     let both = vec![other.clone(), key.clone()];
-    assert_eq!(alone(&shown, &tab, &closed), (both, None));
+    assert_eq!(alone(&shown, &overview, &closed), (both, None));
 
     // Neither another one nor the page Attention lets go of words that nobody saw were not sent.
-    shown.select(tab.clone(), other.clone());
+    shown.toggle_overview(project.clone(), other.clone());
     shown.follow(&closed);
     closed.open(Page::Attention);
     shown.follow(&closed);
-    closed.open(Page::Project(project));
+    closed.open(Page::Project(project.clone()));
     shown.follow(&closed);
-    shown.select(tab.clone(), key.clone());
+    shown.toggle_overview(project.clone(), key.clone());
     shown.follow(&closed);
-    assert_eq!(alone(&shown, &tab, &closed).1, Some(key.clone()));
+    assert_eq!(alone(&shown, &overview, &closed).1, Some(key.clone()));
     assert_eq!(reply(&shown, &key), "Use main.");
 
     shown.told(&key);
-    shown.back();
+    shown.toggle_overview(project, key.clone());
     shown.follow(&closed);
-    assert_eq!(alone(&shown, &tab, &closed), (vec![other], None));
+    assert_eq!(alone(&shown, &overview, &closed), (vec![other], None));
     assert!(!shown.forms.contains_key(&key));
 }
 
@@ -256,7 +256,7 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
 }
 
 #[tokio::test]
-async fn the_tab_of_a_project_has_the_form_of_the_page_and_shows_the_single_request_left_after_an_answer() {
+async fn overview_shares_forms_with_the_page_switches_without_losing_drafts_and_leaves_the_rest_folded() {
     let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
     let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
     let vibestd = focus();
@@ -268,23 +268,29 @@ async fn the_tab_of_a_project_has_the_form_of_the_page_and_shows_the_single_requ
 
     let project = ProjectKey::repository("h/focus");
     store.open(Page::Project(project.clone()));
-    store.show_tab(PanelTab::Attention);
+    store.show_tab(PanelTab::Overview);
     shown.follow(&store);
-    let tab = Place::Tab(project);
-    assert!(shown.at.as_ref() == Some(&tab) && !shown.choices[&tab].is_open);
-    shown.select(tab.clone(), key.clone());
+    let overview = Place::Overview(project.clone());
+    assert!(shown.at.as_ref() == Some(&overview) && !shown.choices[&overview].is_open);
+
+    // Unfolding shows the draft written on the page; switching to another folds the first and keeps its draft.
+    shown.toggle_overview(project.clone(), key.clone());
     shown.follow(&store);
-    assert!(shown.choices[&tab].is_open);
+    assert_eq!(shown.current(), Some(&key));
+    assert_eq!(reply(&shown, &key), "Use main.");
+    shown.toggle_overview(project.clone(), other.clone());
+    shown.follow(&store);
+    assert_eq!(shown.current(), Some(&other));
+    shown.toggle_overview(project.clone(), key.clone());
+    shown.follow(&store);
+    assert_eq!(shown.current(), Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
 
-    // The way back holds only until a request is opened again.
-    shown.back();
-    shown.follow(&store);
-    shown.select(tab.clone(), key.clone());
-    shown.follow(&store);
+    // Answering removes the item and leaves the remaining item folded so nothing jumps.
     shown.forms.remove(&key);
     store.answered(key);
     shown.follow(&store);
-    assert_eq!(shown.current(), Some(&other));
-    assert!(shown.choices[&tab].is_open);
+    assert_eq!(shown.current(), None);
+    assert!(!shown.choices[&overview].is_open);
+    assert_eq!(alone(&shown, &overview, &store), (vec![other], None));
 }

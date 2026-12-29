@@ -7,7 +7,7 @@
           "attentionId": "att_000000000002FixtureFixture",
           "projectId": "prj_00000000000cFixtureFixture",
           "sessionId": "ses_00000000001fFixtureFixture",
-          "issueId": null,
+          "issueId": "iss_000000000004FixtureFixture",
           "summary": "Which branch?",
           "ui": {
             "type": "a2ui",
@@ -143,23 +143,6 @@
           }
         }
       ]
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
-      "data": [
-        {
-          "id": "req_1",
-          "action": "command",
-          "title": "Run the retry test",
-          "detail": "pnpm test retry",
-          "facts": [],
-          "always": null
-        }
-      ],
-      "cursor": {}
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
-      "data": [],
-      "cursor": {}
     }
   },
   "events": [
@@ -171,21 +154,56 @@
     {
       "t": 0.85,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "ask-att_000000000002FixtureFixture"
     },
     {
-      "t": 1.1,
+      "t": 1.35,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-change"
+    },
+    {
+      "t": 1.85,
+      "type": "type",
+      "text": "Take beta."
+    },
+    {
+      "t": 2.35,
+      "type": "tap",
+      "key": "ask-att_000000000003FixtureFixture"
+    },
+    {
+      "t": 2.85,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 3.35,
       "type": "tap",
       "key": "ask-att_000000000002FixtureFixture"
     }
   ],
+  "frames": {
+    "0.6": [
+      "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 3\")",
+      "any(.elements[]; .text == \"3 waiting for you\")",
+      "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not))"
+    ],
+    "2.6": [
+      "any(.elements[]; .key == \"attention-open-body-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"attention-open-body-att_000000000002FixtureFixture\")"
+    ],
+    "3.1": [
+      "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .text == \"Take beta.\")",
+      "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
+      "all(.elements[]; .text != \"In progress\" and .text != \"I-4 Issue 4\" and .key != \"attention-back\")",
+      "all(.elements[]; .key != \"attention-open-att_000000000002FixtureFixture\")"
+    ]
+  },
   "expect": [
-    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
-    "any(.elements[]; .key == \"attention-back\")",
-    "all(.elements[]; .key != \"attention-open-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-note\")",
-    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\")",
-    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"ask-att_000000000003FixtureFixture\")"
+    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
+    "all(.elements[]; ((.key // \"\") | startswith(\"attention-open-body-\") | not) and .key != \"attention-back\")"
   ]
 }
