@@ -15,16 +15,16 @@ Long address: https://github.com/vibest-dev/vibest/blob/main/packages/desktop/cr
 
 ## 2. Wide & Narrow Tables
 
-| 模块 | 中文能力 | 渲染位置 | 状态 | 延迟 (ms) | 上下文 | 滚动方式 | 实现说明 | 关联文件 | 入口与命令 |
-| --- | --- | --- | :---: | ---: | ---: | --- | --- | --- | --- |
-| 文档阅读 | 中文能力强 | Files 与 Library | ✅ | 12 | 200k | 触控板 / Shift+滚轮 | 宽表格在独立框内横向滚动，页面本身不移动 | `packages/desktop/crates/ui/src/prose.rs` | `prose::markdown(app, name, words, k)` |
-| 对话流 | 中文能力 | Conversation | ✅ | 18 | 200k | 触控板 / 滚动条拖动 | 移除对话里的重复配置，直接继承统一样式 | `packages/desktop/features/chat/src/line.rs` | `chat::line::markdown(app, pane, key, words, is_live, k)` |
-| 审阅页 | 完整支持 | Pull Requests | ⚠️ | 24 | 128k | 独立框内横向滚动 | 长路径、评审表格与工作流输出均可横向滚动 | `packages/desktop/features/pulls/src/page.rs` | `gh pr view --json body,reviews --jq '.body'` |
-| 提醒项 | 中文能力 | Attention | 🚀 | 9 | 64k | 纵向滚轮穿透页面 | 窄列保留四个汉字宽度，避免逐字折行 | `packages/desktop/features/hub/src/lib.rs` | `vibest attention open --issue 803 --ui panel.json` |
+| 模块 | 中文能力 | 渲染位置 | 状态 | 延迟 (ms) | 上下文 | 验证范围 | 负责区域 | 滚动方式 | 实现说明 | 关联文件 | 入口与命令 |
+| --- | --- | --- | :---: | ---: | ---: | --- | --- | --- | --- | --- | --- |
+| 文档阅读 | 中文能力强 | Files 与 Library | ✅ | 12 | 200k | Files / Library | Preview / Reading | 触控板 / Shift+滚轮 | 宽表格在独立框内横向滚动，页面本身不移动 | `crates/ui/src/prose.rs` | `prose::markdown(app, name, words, k)` |
+| 对话流 | 中文能力 | Conversation | ✅ | 18 | 200k | 流式与计划弹窗 | Virtual Rows / Modal | 触控板 / 滚动条拖动 | 移除对话里的重复配置，直接继承统一样式 | `features/chat/src/line.rs` | `chat::line::markdown(app, pane, key)` |
+| 审阅页 | 完整支持 | Pull Requests | ⚠️ | 24 | 128k | PR 与工作流 | Description / Review | 独立框内横向滚动 | 长路径、评审表格与工作流输出均可横向滚动 | `features/pulls/src/page.rs` | `gh pr view --json body,reviews` |
+| 提醒项 | 中文能力 | Attention | 🚀 | 9 | 64k | 表单与自动化 | Attention / Automation | 纵向滚轮穿透页面 | 窄列保留四个汉字宽度，避免逐字折行 | `features/hub/src/lib.rs` | `vibest attention open --issue 803` |
 
 | Option | Purpose | Default |
 | --- | --- | ---: |
-| `scroll_wide` | Horizontal scroll for wide tables and code | `true` |
+| `scroll_wide` | Horizontal scroll<br>for wide blocks | `true` |
 | `table_shrink` | Minimum column width before scrolling | `Optimal` |
 
 ### 3. Lists & Tasks
@@ -47,6 +47,9 @@ Long address: https://github.com/vibest-dev/vibest/blob/main/packages/desktop/cr
 > > Inner nested quote with *italic emphasis*, **中文重点**, and `markdown_look(k)`.
 > >
 > > > Third-level quote for nesting depth check.
+
+> [!NOTE]
+> GitHub alert callout rendered with its title and accent rule when alerts are enabled.
 
 ---
 
@@ -90,6 +93,8 @@ gh run download 1234567890 -R vibest-dev/vibest -n pictures -D /var/folders/scra
 ###### 6. Picture, HTML, Formula, Mermaid & Footnotes
 
 ![Wide table horizontal scroll diagram](docs/assets/markdown-table-diagram.png)
+
+<!-- HTML comment that should never show in rendered prose -->
 
 Inline HTML: press <kbd>Shift</kbd> + <kbd>Wheel</kbd>, replace <column> with **width**, and keep <span>raw span text</span>.
 

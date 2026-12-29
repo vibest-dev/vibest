@@ -33,6 +33,7 @@ pub fn markdown_look(k: &Kit) -> MarkdownStyle {
         .body_font(TEXT_SM_PROSE)
         .code_block_font(TEXT_SM_MONO)
         .inline_code_font(TEXT_SM_MONO.size / TEXT_SM_PROSE.size, TEXT_SM_MONO.weight)
+        .prose_width(SIZE_READ)
         .code_scroll_bar(bar)
         .table_shrink(TableShrink::Optimal)
         .table_scroll_bar(k.c.border_base, k.c.border_strong)
