@@ -81,6 +81,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
+            question_pane: vibest_feature_hub::question_pane,
+            step_evidence: vibest_feature_hub::step_evidence,
             show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
             show_last_reply: vibest_feature_chat::show_last_reply,
@@ -143,7 +145,15 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         view: vibest_feature_chat::asked_card,
         follow: vibest_feature_chat::follow_asked,
     };
-    vibest_feature_hub::join(&mut app, asking);
+    let viewers = vibest_feature_hub::Viewers {
+        sync_file: vibest_feature_files::sync_standalone,
+        view_file: vibest_feature_files::view_standalone,
+        sync_pull: vibest_feature_pulls::sync_standalone,
+        view_pull: vibest_feature_pulls::view_standalone,
+        sync_issue: vibest_feature_project::sync_issue_standalone,
+        view_issue: vibest_feature_project::view_issue_standalone,
+    };
+    vibest_feature_hub::join(&mut app, asking, vibest_feature_pulls::known, viewers);
     vibest_feature_sidebar::join(
         &mut app,
         vibest_feature_sidebar::Rows {

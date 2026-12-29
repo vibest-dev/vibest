@@ -406,7 +406,9 @@ pub fn too_many(room: f32, mut wide: f32, parts: impl IntoIterator<Item = f32>) 
 /// A button that lists tabs which do not show in the row; None when there are none.
 fn lists(says: String, name: &str, which: &str, count: usize, k: &Kit) -> Option<El> {
     let named = format!("{count} {} {which}", if count == 1 { "tab" } else { "tabs" });
-    let button = Button::new(says.clone()).label_with(move |_, ink| text(says).font(TEXT_XS).color(ink));
+    let button = Button::new(says.clone())
+        .control_size(ControlSize::Small)
+        .label_with(move |_, ink| text(says).font(TEXT_XS).color(ink));
     let button = button.variant(ButtonVariant::GhostMuted);
     let button = button.help(format!("Tabs {which}"));
     (count > 0).then(|| button.build(k).key(name).label(named))

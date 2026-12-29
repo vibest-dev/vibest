@@ -41,6 +41,7 @@ const NAMES_IN_A_THEME_FILE = new Map([
 
 const NOT_IN_A_THEME_FILE = [
   "pane_border",
+  "pressed",
   "ring",
   "control_border",
   "destructive",

@@ -10,6 +10,7 @@
   --raised: light-dark(#ffffff, #1d1d1d);
   --accent: light-dark(#0000000a, #ffffff0a);
   --selected: light-dark(#0000000f, #ffffff14);
+  --pressed: light-dark(#00000010, #ffffff0d);
   --border: light-dark(#00000014, #ffffff0f);
   --pane-border: light-dark(#00000018, #ffffff24);
   --input: light-dark(#0000001a, #ffffff14);
