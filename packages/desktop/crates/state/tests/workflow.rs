@@ -1,8 +1,7 @@
 use serde_json::json;
 use vibest_state::model::{AgentStatus, Session};
 use vibest_state::workflow::{
-    Piece, Row, Run, RunWords as _, Status, StepState, StepWords as _, counts, groups, pieces, plain_error, records,
-    sort, summary,
+    Row, Run, RunWords as _, Status, StepState, StepWords as _, counts, groups, plain_error, records, sort, summary,
 };
 
 fn run(id: &str, status: &str, created_at: u64) -> Run {
@@ -90,17 +89,4 @@ fn an_output_reads_as_names_and_values() {
         [[row(0, "bugs", "1"), row(1, "line", "571"), row(0, "pr", "1734")]]
     );
     assert_eq!(summary(&json!({ "pr": 1, "bugs": [] })), "bugs: none · pr: 1");
-}
-
-#[test]
-fn a_table_is_taken_out_of_the_words_around_it() {
-    let text = "Found one:\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nThat is all.";
-    assert_eq!(
-        pieces(text),
-        [
-            Piece::Words("Found one:\n".into()),
-            Piece::Table("| a | b |\n| --- | --- |\n| 1 | 2 |".into()),
-            Piece::Words("\nThat is all.".into()),
-        ]
-    );
 }

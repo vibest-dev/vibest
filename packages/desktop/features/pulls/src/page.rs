@@ -296,7 +296,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
     let (rows, more): (Vec<El>, Option<String>) = match page.section {
         Section::Description if detail.body.trim().is_empty() => empty("No description provided."),
         Section::Description => {
-            let words = markdown(format!("pull-body-{number}"), &detail.body);
+            let words = markdown(id.key(&format!("pull-body-{number}")), &detail.body);
             (vec![col().w_full().px(CONTROL_INSET_X).child(words)], None)
         }
         Section::Changes if matches!(page.patch, Patch::Unread | Patch::Reading(_)) => empty("Loading changes…"),
@@ -326,8 +326,8 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         Section::Reviews if detail.reviews.is_empty() => empty("No reviews yet."),
         Section::Reviews => {
             let reviews = detail.reviews.iter().enumerate().map(|(at, each)| {
-                let words =
-                    (!each.body.trim().is_empty()).then(|| markdown(format!("pull-review-{number}-{at}"), &each.body));
+                let words = (!each.body.trim().is_empty())
+                    .then(|| markdown(id.key(&format!("pull-review-{number}-{at}")), &each.body));
                 review(each, p).key(format!("pull-review-{at}")).children(words)
             });
             (

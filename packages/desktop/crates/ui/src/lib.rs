@@ -16,6 +16,7 @@ pub mod hover;
 pub mod icons;
 pub mod lines;
 pub mod look;
+mod markdown_story;
 pub mod messages;
 pub mod motion;
 mod palette;

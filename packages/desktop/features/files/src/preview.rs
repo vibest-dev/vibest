@@ -262,7 +262,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             ..
         } if !is_code(app, id) => {
             let path = files.page.file().map_or("", |file| file.path.as_str());
-            let words = markdown(app, &format!("file-{path}"), document, k)
+            let words = markdown(app, &id.key(&format!("file-{path}")), document, k)
                 .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow(app, id, link, tx));
             let page = col()
                 .w_full()
