@@ -1,5 +1,7 @@
 //! WKWebView in the empty view that Rune keeps in place.
 
+#![allow(unsafe_code, reason = "every call of WebKit is one")]
+
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -185,14 +187,14 @@ define_class!(
         /// The menu bar is asked before the page: it has the keys of our commands, and what Edit has.
         #[unsafe(method(performKeyEquivalent:))]
         fn key_equivalent(&self, event: &NSEvent) -> bool {
-            if event.modifierFlags().contains(NSEventModifierFlags::Command) {
+            let is_taken = if event.modifierFlags().contains(NSEventModifierFlags::Command) {
                 let menu = NSApplication::sharedApplication(self.mtm()).mainMenu();
-                if menu.is_some_and(|menu| menu.performKeyEquivalent(event)) {
-                    return true;
-                }
-            }
+                menu.is_some_and(|menu| menu.performKeyEquivalent(event))
+            } else {
+                false
+            };
             // SAFETY: the method that is overridden.
-            unsafe { msg_send![super(self), performKeyEquivalent: event] }
+            is_taken || unsafe { msg_send![super(self), performKeyEquivalent: event] }
         }
 
         #[unsafe(method(mouseDown:))]
