@@ -12,6 +12,7 @@ import {
   outputOf,
   recipientOf,
   runCounts,
+  sessionToOpen,
   targetText,
   triggerLabel,
   triggerWithZone,
@@ -200,6 +201,51 @@ describe("automation detail text", () => {
     expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"))).toEqual({ name: "ses_1", opens: null })
     expect(creatorOf(made, web(null), () => "Ended")).toEqual({ name: "Ended", opens: null })
     expect(creatorOf(automation({}), web("term_1"))).toBeNull()
+  })
+
+  it("opens the send target when set, falling back to the creator only when no other session receives it", () => {
+    const liveSession = (sessionId: string, address: string | null): VibestSession => ({
+      session: {
+        sessionId,
+        environmentId: "env_local",
+        projectId: "prj_1",
+        title: sessionId,
+      } as VibestSession["session"],
+      local: true,
+      parent: null,
+      address,
+      status: "idle",
+      branch: "",
+    })
+
+    const web: ProjectGroup = {
+      ...group("web", "Web", "env_local", "prj_1"),
+      sessions: [
+        liveSession("ses_creator", "term_creator"),
+        liveSession("ses_target", "term_target"),
+        liveSession("ses_ended", null),
+      ],
+    }
+
+    const bySession = { type: "session", environmentId: "env_local", sessionId: "ses_creator" } as const
+    const byUser = { type: "user" } as const
+    const toTarget = { type: "send", sessionId: "ses_target" } as const
+    const toEnded = { type: "send", sessionId: "ses_ended" } as const
+    const toRun = { type: "run", agent: "general" } as const
+
+    expect(sessionToOpen(automation({ actor: bySession, target: toTarget }), web)?.session?.session.sessionId).toBe(
+      "ses_target",
+    )
+    expect(sessionToOpen(automation({ actor: byUser, target: toTarget }), web)?.session?.session.sessionId).toBe(
+      "ses_target",
+    )
+    expect(sessionToOpen(automation({ actor: bySession, target: toEnded }), web)).toBeNull()
+    expect(sessionToOpen(automation({ actor: bySession }), web)?.session?.session.sessionId).toBe("ses_creator")
+    expect(sessionToOpen(automation({ actor: byUser, target: toRun }), web)).toBeNull()
+    expect(sessionToOpen(automation({ actor: bySession, target: toRun }), web)?.session?.session.sessionId).toBe(
+      "ses_creator",
+    )
+    expect(sessionToOpen(automation({ actor: bySession, target: toTarget }), null)).toBeNull()
   })
 
   it("fences code with a fence longer than any backticks inside it", () => {

@@ -19,7 +19,7 @@ import { checking, notify, panes } from "herdr"
 import { agentInlineBody } from "../../shared/agent-questions.ts"
 import { askInlineBody } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
-import { answerFor, askKey, showAttentionIssue } from "../../shared/attention-selection.ts"
+import { answerFor, askKey, asksForm, showAttentionIssue } from "../../shared/attention-selection.ts"
 import { surfaceOf } from "../../shared/attention-ui.ts"
 import { chevron, sectionLabel } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
@@ -462,17 +462,20 @@ export class OverviewAttention {
               .flex_none()
               .items_center()
               .gap(INLINE_GAP_TIGHT)
-              .when(resolve !== null && (isOpen || this.hovered === key) && !busy && !disconnected, (el) =>
-                el.child(
+              .when(resolve !== null && (isOpen || this.hovered === key) && !busy && !disconnected, (el) => {
+                const dismiss = asksForm(resolve!)
+                const verb = dismiss ? "Dismiss" : "Resolve"
+
+                return el.child(
                   iconButton(
                     t,
                     `attention-resolve-${resolve!.attentionId}`,
-                    "check",
-                    controlName("Resolve", item.summary),
+                    dismiss ? "x" : "check",
+                    controlName(verb, item.summary),
                     (cx) => this.send(group.key, resolve!, null, cx),
-                  ),
-                ),
-              )
+                  ).tooltip(verb),
+                )
+              })
               .child(chevron(isOpen).text_color(t.dim)),
           ),
       )

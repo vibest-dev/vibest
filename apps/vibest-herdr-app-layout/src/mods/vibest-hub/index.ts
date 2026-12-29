@@ -17,7 +17,7 @@ import { checking, notify, run, window } from "herdr"
 import { agentDetail, NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
 import { askDetail } from "../../shared/ask-detail.ts"
 import { mountUi, type ShownUi } from "../../shared/attention-card.ts"
-import { answerFor, askKey, AttentionSelection } from "../../shared/attention-selection.ts"
+import { answerFor, askKey, asksForm, AttentionSelection } from "../../shared/attention-selection.ts"
 import { surfaceOf } from "../../shared/attention-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
@@ -313,7 +313,7 @@ export default class Hub extends View {
     const facts = [
       ...(closed ? ["Closed elsewhere"] : []),
       ...(disconnected ? ["disconnected"] : []),
-      ...("agent" in item ? [item.agent.session.title] : item.ui ? ["Form"] : []),
+      ...("agent" in item ? [item.agent.session.title] : asksForm(item) ? ["Form"] : []),
       ago(item.updatedAt, Date.now()),
       ...(machine === null ? [] : [machine]),
     ]
@@ -356,17 +356,20 @@ export default class Hub extends View {
           )
           .child(div().truncate().text_size(META).text_color(t.muted).child(facts.join(" · "))),
       )
-      .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) =>
-        el.child(
+      .when(resolve && (on || this.hovered === key) && !busy && !disconnected, (el) => {
+        const dismiss = asksForm(resolve!)
+        const verb = dismiss ? "Dismiss" : "Resolve"
+
+        return el.child(
           iconButton(
             t,
             `attention-resolve-${resolve!.attentionId}`,
-            "check",
-            controlName("Resolve", item.summary),
+            dismiss ? "x" : "check",
+            controlName(verb, item.summary),
             (cx) => this.send(resolve!, null, cx),
-          ),
-        ),
-      )
+          ).tooltip(verb),
+        )
+      })
   }
 
   sectionList<T extends { readonly environmentId: string; readonly projectId: string }>(
