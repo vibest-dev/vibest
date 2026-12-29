@@ -1,0 +1,167 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "programs": [
+    {
+      "words": ["markdown-image", "/home/me/shop/docs/page.svg"],
+      "stdout": "/home/me/shop/docs/page.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 80\" width=\"120\" height=\"80\"><rect width=\"120\" height=\"80\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"60\" cy=\"40\" r=\"20\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["markdown-image", "/home/me/shop/docs/missing.png"],
+      "code": 3
+    },
+    {
+      "words": ["files", "/home/me/shop/docs/page.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 80\" width=\"120\" height=\"80\"><rect width=\"120\" height=\"80\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"60\" cy=\"40\" r=\"20\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["exists", "/home/me/shop", "--", "/home/me/shop/src/retry.rs", "/home/me/shop/src/missing.rs"],
+      "stdout": "1\n0\n"
+    },
+    {
+      "words": ["markdown-link", "/home/me/shop/src/retry.rs"],
+      "stdout": "1\u0000text\u0000/home/me/shop/src/retry.rs"
+    },
+    {
+      "words": ["files", "/home/me/shop/src/retry.rs"],
+      "stdout": "pub fn retry_delay() -> u64 {\n    500\n}\n"
+    },
+    {
+      "words": ["files", "/home/me/shop/"],
+      "stdout": "d\u0000docs\u0000d\u0000src\u0000"
+    },
+    {
+      "words": ["files", "/home/me/shop"],
+      "stdout": "d\u0000docs\u0000d\u0000src\u0000"
+    },
+    {
+      "words": ["files", "/home/me/shop/docs"],
+      "stdout": "f\u0000page.svg\u0000"
+    },
+    {
+      "words": ["files", "/home/me/shop/src"],
+      "stdout": "f\u0000retry.rs\u0000"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/home/me/shop\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "docs/page.svg\u0000src/retry.rs\u0000"
+    }
+  ],
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999960000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999900000,
+                "endedAt": 1799999960000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:5",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "| View | Preview |\n| --- | --- |\n| Page | ![Page](docs/page.svg) |\n\nMissing: ![Gone picture](docs/missing.png)\n\nUpdated `src/retry.rs` (not `src/missing.rs`).\n\n```markdown\n![Page](docs/page.svg)\n```"
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999900000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Show the updated page.",
+                "sender": {
+                  "type": "user"
+                }
+              }
+            ]
+          },
+          "parts": []
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 2.2,
+      "type": "tap",
+      "key": "chat-named-c41:5/0:table:docs/page.svg",
+      "wait_s": 2
+    },
+    {
+      "t": 3.6,
+      "focus_key": "src/retry.rs"
+    },
+    {
+      "t": 3.8,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "frames": {
+    "1.8": [
+      "any(.elements[]; .key == \"chat-named-c41:5/0:table:docs/page.svg\" and .role == \"button\" and (.rect[2] - 120 | fabs) < 2 and (.rect[3] - 80 | fabs) < 2)",
+      "any(.elements[]; (.text // \"\") | contains(\"Gone picture\"))",
+      "any(.elements[]; .role == \"link\" and .key == \"src/retry.rs\" and .help == \"src/retry.rs\")",
+      "all(.elements[]; .role != \"link\" or .key != \"src/missing.rs\")",
+      "any(.elements[]; (.text // \"\") | contains(\"![Page](docs/page.svg)\"))"
+    ],
+    "3.2": ["any(.elements[]; .key == \"file-image\")", "any(.elements[]; (.text // \"\") | contains(\"page.svg\"))"]
+  },
+  "expect": ["any(.elements[]; .key == \"file-code\")", "any(.elements[]; (.text // \"\") | contains(\"retry.rs\"))"]
+}

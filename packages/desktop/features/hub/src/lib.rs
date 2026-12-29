@@ -15,9 +15,11 @@ use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::markdown_files::Scope;
 use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
+use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
@@ -236,6 +238,26 @@ fn note(words: impl Into<String>, p: &Palette) -> El {
 
 fn prose(app: &App, name: &str, words: &str, k: &Kit) -> El {
     markdown(app, name, words, k).build(k)
+}
+
+fn prose_in(app: &App, name: &str, words: &str, scope: Scope, (text_width, pane_height): (f32, f32), k: &Kit) -> El {
+    let drawn = markdown(app, name, words, k);
+    markdown_files::attach(
+        app,
+        drawn,
+        name,
+        words,
+        scope,
+        Layout {
+            text_width: text_width.max(160.0),
+            pane_height: pane_height.max(160.0),
+            image_key: format!("hub-img-{name}"),
+            revision: format!("hub:{name}:{:x}", rune::memo::digest(&words).0),
+            is_live: false,
+        },
+        k,
+    )
+    .build(k)
 }
 
 /// Markdown that scrolls past this height.

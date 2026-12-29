@@ -4,6 +4,7 @@
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::{Kit, KitCx as _};
 use serde_json::Value;
+use vibest_client::prose_files::scope_workflow;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::model::{environment_down, is_disconnected, millis};
@@ -12,6 +13,7 @@ use vibest_state::workflow::{
     Row, Run, RunWords as _, Status, Step, StepState, StepWords as _, clock, groups, plain_error, records,
 };
 use vibest_ui::dialog;
+use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone};
 use vibest_ui::prose::{markdown, selectable};
 use vibest_ui::style::{
@@ -22,7 +24,6 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
 
 use crate::agents::can_open;
-use crate::issue_card::open_link;
 use crate::workflows::{UNFOLDED, Unfolded, WORKFLOWS, agent, counted, run_state, step_state, toggle};
 use crate::{scrolls, unread_tone};
 
@@ -34,6 +35,10 @@ const AGE: f32 = 52.0;
 struct Page<'a> {
     app: &'a App,
     at: &'a WorkflowRef,
+    /// How wide the page was drawn the last time.
+    room: f32,
+    /// Visible height of the workflow pane.
+    height: f32,
     /// Until when the times go.
     now: i64,
     k: &'a std::rc::Rc<Kit>,
@@ -43,6 +48,10 @@ struct Page<'a> {
 pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
+    let body_key = format!("workflow-body-{}", at.run_id);
+    let room_key = format!("workflow-room-{}", at.run_id);
+    let room = cx.layout_size(&body_key).map_or(SIZE_READ, |[width, _]| width);
+    let height = cx.layout_size(&room_key).map_or(640.0, |[_, height]| height);
     let workflows = &app[&WORKFLOWS];
     let Some(run) = workflows.run(at) else {
         // A machine that is gone is not read: it says so, rather than that it loads.
@@ -56,12 +65,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
     let page = Page {
         app,
         at,
+        room,
+        height,
         now: workflows.time_on(&at.environment_id),
         k: &k,
         p: &p,
     };
     let body = col()
-        .key(format!("workflow-body-{}", at.run_id))
+        .key(body_key)
         .w_full()
         .gap(SPACING_4)
         .pt(INLINE_GAP_TIGHT)
@@ -76,6 +87,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         &k,
     );
     col()
+        .key(room_key)
         .w_full()
         .grow(1.0)
         .shrink()
@@ -296,9 +308,23 @@ impl Page<'_> {
                 .w_full()
                 .max_w(SIZE_READ);
         }
-        markdown(self.app, key, words, self.k)
-            .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| open_link(app, url, tx))
-            .build(self.k)
+        let drawn = markdown(self.app, key, words, self.k);
+        markdown_files::attach(
+            self.app,
+            drawn,
+            key,
+            words,
+            scope_workflow(&self.app[&STORE], self.at),
+            Layout {
+                text_width: self.room.clamp(160.0, SIZE_READ),
+                pane_height: self.height,
+                image_key: format!("wf-img-{key}"),
+                revision: format!("wf:{}:{key}", self.at.run_id),
+                is_live: false,
+            },
+            self.k,
+        )
+        .build(self.k)
     }
 
     fn steps(&self, run: &Run) -> El {

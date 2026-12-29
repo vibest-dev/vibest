@@ -8,12 +8,13 @@ use std::rc::Rc;
 use rune::el::ElFlags;
 use rune::memo::{cached, digest, layout_with};
 use rune::{El, KeyEvent, Tx, col, row};
-use rune_kit::markdown::{Block, Dialect, parse_cached_with};
+use rune_kit::markdown::{Block, Dialect, MissingImage, parse_cached_with};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 
 use crate::feedback::{copies, last_copied};
 use crate::icons;
+use crate::messages;
 use crate::parts::icon_button;
 use crate::style::{
     BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, markdown_look, markdown_surface,
@@ -123,6 +124,18 @@ pub fn copy_selected(_: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     copies
 }
 
+/// Opens an external URL in the system browser, showing the usual error message if opening fails.
+pub fn open_url(app: &mut App, url: &str, tx: &mut Tx) {
+    let failed = tx.open_url_then(url, |app: &mut App, result, tx| {
+        if let Err(error) = result {
+            messages::failed(app, "Couldn't open the link", error.to_string(), tx);
+        }
+    });
+    if let Err(error) = failed {
+        messages::failed(app, "Couldn't open the link", error.to_string(), tx);
+    }
+}
+
 /// The Markdown dialect shared by documents and chat. `html_as_text` stays on everywhere so words inside HTML blocks
 /// such as `<div>…</div>` or `<p align="center">…</p>` (and `<column>` placeholders in chat) are never dropped;
 /// `hard_breaks` stays off so single newlines follow CommonMark.
@@ -165,8 +178,9 @@ fn markdown_with(app: &App, name: &str, words: &str, is_live: bool, k: &Kit) -> 
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
-        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .link_help(|url| Some(url.to_owned()))
+        .missing_image(MissingImage::AltText)
+        .on_link_tx(open_url)
+        .link_help(|url| (!url.is_empty()).then(|| url.to_owned()))
         .link_help_key(())
         .code_wrap_key(wrapped.as_deref())
         .code_frame_key((copied.clone(), k.dark, name));

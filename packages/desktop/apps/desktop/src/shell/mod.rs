@@ -13,6 +13,7 @@ mod view;
 use std::sync::Arc;
 
 use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx, WakeKey};
+use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
@@ -58,7 +59,8 @@ struct Frame {
 static FRAME: Slot<Frame> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    app.slot(&banner::STARTING)
+    app.slot(&PROSE_FILES)
+        .slot(&banner::STARTING)
         .slot(&reveal::REVEAL)
         .layer(Layer::Dialog, update::draw)
         .on_poll(tick)
@@ -88,6 +90,23 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     app.put(&vibest_ui::recovery::GO_ON, |app, session, wanted| {
         app[&STORE].go_on_at_reset(session, wanted);
     });
+    vibest_ui::markdown_files::join(
+        &mut app,
+        vibest_ui::markdown_files::Hooks {
+            image: |app, scope, revision, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, revision, src),
+            code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
+            open_picture: |app, scope, path| {
+                if let Some((file, project_key)) = app[&PROSE_FILES].picture_file(scope, path) {
+                    app[&STORE].open_file_link(file, project_key);
+                }
+            },
+            open_file_link: |app, scope, link| {
+                let scope = app[&PROSE_FILES].resolved_scope(scope);
+                app[&STORE].open_markdown_link(scope, link.to_owned());
+            },
+            open_pull: |app, url| app[&STORE].open_pull(url),
+        },
+    );
     app.put(&STORE, started.store);
     app.put(&FILES, started.files);
     app.put(
@@ -192,11 +211,12 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&STORE].poll();
         hear(app, tx);
     }
+    let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
     let is_new_minute = follow_minute(app, tx);
     keep(app);
     count_in_dock(app);
-    has_news || is_new || is_new_minute
+    has_news || is_new || is_new_minute || prose_news
 }
 
 /// Wakes the window at the next wall-clock minute and asks for one redraw when the minute changes.

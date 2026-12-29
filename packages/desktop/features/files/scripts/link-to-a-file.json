@@ -10,8 +10,7 @@
       "stdout": "d\u0000docs\u0000d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
     },
     {
-      "words": ["files", "docs/plan.md"],
-      "in": "/work",
+      "words": ["markdown-link", "/work/docs/plan.md"],
       "stdout": "1\u0000text\u0000/work/docs/plan.md"
     },
     {

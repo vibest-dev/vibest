@@ -9,6 +9,7 @@ use vibest_state::file_meta::markdown_document;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use crate::exec::{Command, Exec, Output};
+use crate::prose_files::next_revision;
 use crate::store::Store;
 use crate::work::{Job, Patience};
 
@@ -57,6 +58,10 @@ pub struct Preview {
     /// Whether that was read, and does not say that it is on its way.
     is_read: bool,
     version: u64,
+    /// Process-wide monotonic revision for embedded Markdown pictures; survives page recreation.
+    pictures: u64,
+    /// Renew `pictures` when the in-flight read finishes even if the file's text did not change.
+    reload_pictures: bool,
     /// The file that was opened last.
     wanted: Option<PanelFile>,
     next: Option<Next>,
@@ -81,6 +86,16 @@ impl Preview {
     /// Another one each time there is something else to show.
     pub fn version(&self) -> u64 {
         self.version
+    }
+
+    /// Monotonic revision for pictures named inside a shown Markdown document.
+    pub fn pictures_version(&self) -> u64 {
+        self.pictures
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_reading(&self) -> bool {
+        matches!(self.next, Some(Next::Reading(_)))
     }
 
     /// Whether another file is on its way to the screen.
@@ -120,7 +135,12 @@ impl Preview {
         };
         if let Some(content) = job.take() {
             self.next = match content {
-                content if !self.is_turning() && content == self.content => None,
+                content if !self.is_turning() && content == self.content => {
+                    if std::mem::take(&mut self.reload_pictures) {
+                        self.pictures = next_revision();
+                    }
+                    None
+                }
                 Content::Image(bytes) => Some(Next::Undecoded(bytes)),
                 content => Some(Next::Ready(content)),
             };
@@ -134,9 +154,11 @@ impl Preview {
         }
         self.wanted = file.cloned();
         if file.is_some() {
+            self.reload_pictures = true;
             self.patience = Patience::new(store.work());
             self.read(store);
         } else {
+            self.reload_pictures = false;
             self.next = Some(Next::Ready(Content::default()));
         }
     }
@@ -145,6 +167,14 @@ impl Preview {
     pub(crate) fn refresh(&mut self, store: &Store) {
         if self.next.is_none() {
             self.read(store);
+        }
+    }
+
+    /// Reads the file again and renews its Markdown picture cache key even when the Markdown text is unchanged.
+    pub(crate) fn refresh_pictures(&mut self, store: &Store) {
+        if self.wanted.is_some() {
+            self.reload_pictures = true;
+            self.refresh(store);
         }
     }
 
@@ -172,6 +202,10 @@ impl Preview {
             self.file.clone_from(&self.wanted);
             self.content = content;
             self.version += 1;
+            if self.is_read {
+                self.pictures = next_revision();
+                self.reload_pictures = false;
+            }
         }
     }
 
@@ -182,6 +216,7 @@ impl Preview {
             content: self.content.clone(),
             is_read: self.is_read,
             version: self.version,
+            pictures: self.pictures,
             ..Preview::default()
         }
     }
