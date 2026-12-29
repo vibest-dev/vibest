@@ -84,7 +84,6 @@ const preserved = (sql: SqlClient.SqlClient) =>
     sql`SELECT * FROM event_sequence ORDER BY aggregate_id`,
     sql`SELECT * FROM sqlite_sequence`,
     sql`SELECT * FROM automation`,
-    sql`SELECT * FROM remote`,
     sql`SELECT * FROM kv WHERE key <> 'environment_id'`,
     sql`SELECT * FROM migration WHERE ${sql.in("id", BASELINE_MIGRATIONS)} ORDER BY id`,
     sql`SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name`,
@@ -113,7 +112,7 @@ describe("environment migration", () => {
         const db = yield* SqlClient.SqlClient
         yield* open(L)
         assert.deepStrictEqual(yield* db`SELECT value FROM kv WHERE key = 'environment_id'`, [{ value: L }])
-        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 24)
+        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 25)
 
         return yield* schema(db)
       }).pipe(Effect.provide(Layer.fresh(memorySqlite)))
@@ -132,8 +131,10 @@ describe("environment migration", () => {
           VALUES (${root}, ${project}, 'main', 'F', '/', 5, 'pi', 'test')`
       yield* sql`INSERT INTO session_edge VALUES (${parent}, '', ${root})`
       yield* open(L)
-      assert.deepStrictEqual(yield* sql`SELECT * FROM environment`, [
-        { environmentId: P, name: "same", target: "ssh", connectedAt: 7, createdAt: 1, publicKey: null },
+      const empty = { publicKey: null, ssh: null, relay: null, admittedAt: null, callsMe: null }
+      assert.deepStrictEqual(yield* sql`SELECT * FROM environment ORDER BY environment_id`, [
+        { ...empty, environmentId: P, name: "same", ssh: "ssh" },
+        { ...empty, environmentId: Q, name: "same", callsMe: "elsewhere" },
       ])
       assert.deepStrictEqual(
         yield* sql`SELECT * FROM session_edge ORDER BY from_session_id, to_environment_id, to_session_id`,
@@ -299,7 +300,7 @@ describe("environment migration", () => {
     Effect.gen(function* () {
       const sql = yield* baseline
       yield* open(L)
-      yield* sql`INSERT INTO environment VALUES (${Q}, 'same','new',1,1,NULL)`
+      yield* sql`UPDATE environment SET ssh = 'new' WHERE environment_id = ${Q}`
 
       const enqueue = (id: number, source: string) => sql`INSERT INTO inbox (recipient_session_id,id,sender_type,
         sender_session_id,source_environment_id,request_id,transfer_id,text,status)
@@ -318,7 +319,11 @@ describe("environment migration", () => {
 
       for (const invalid of [P.toUpperCase(), P.replace("4bbb", "5bbb"), P.replace("9bbb", "7bbb"), "x".repeat(36)]) {
         assert.isTrue(
-          Exit.isFailure(yield* Effect.exit(sql`INSERT INTO environment VALUES (${invalid},'bad','bad',1,1,NULL)`)),
+          Exit.isFailure(
+            yield* Effect.exit(
+              sql`INSERT INTO environment (environment_id, name, ssh) VALUES (${invalid}, 'bad', 'bad')`,
+            ),
+          ),
         )
       }
     }).pipe(Effect.provide(memorySqlite)),

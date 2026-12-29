@@ -23,7 +23,6 @@ import {
   readGuests,
   outboxOf,
   queueForRemote,
-  remoteName,
   sessionActorOf,
 } from "./sql.ts"
 
@@ -46,9 +45,8 @@ export const make = Effect.gen(function* () {
   const environment = (id: Environment.Id) => Effect.map(readEnvironments(sql, id), (rows) => rows[0])
 
   const keyFits = ({ environmentId, publicKey }: KeyOf) =>
-    sql`SELECT 1 FROM (SELECT environment_id, public_key FROM guest
-      UNION ALL SELECT environment_id, public_key FROM environment WHERE public_key IS NOT NULL)
-      WHERE (environment_id = ${environmentId}) <> (public_key = ${publicKey}) LIMIT 1`.pipe(
+    sql`SELECT 1 FROM environment WHERE public_key IS NOT NULL
+      AND (environment_id = ${environmentId}) <> (public_key = ${publicKey}) LIMIT 1`.pipe(
       Effect.map((conflicts) => conflicts.length === 0),
     )
 
@@ -67,9 +65,7 @@ export const make = Effect.gen(function* () {
       }) =>
         tx(
           Effect.gen(function* () {
-            const taken = yield* sql`SELECT 1 FROM environment WHERE environment_id = ${row.environmentId}`
-
-            if (row.environmentId === local || taken.length > 0) return undefined
+            if (row.environmentId === local || (yield* environment(row.environmentId)) !== undefined) return undefined
 
             if (
               row.target.type === "iroh" &&
@@ -92,16 +88,6 @@ export const make = Effect.gen(function* () {
           yield* publish(EnvironmentEvent.Removed, { environmentId: id })
 
           return true
-        }),
-      ).pipe(Effect.orDie),
-    ),
-
-    environmentConnected: Effect.fn("RemoteStore.environmentConnected")((id: Environment.Id) =>
-      tx(
-        Effect.gen(function* () {
-          const row = yield* environment(id)
-
-          if (row !== undefined) yield* publish(EnvironmentEvent.Connected, { environmentId: id })
         }),
       ).pipe(Effect.orDie),
     ),
@@ -282,10 +268,10 @@ export const make = Effect.gen(function* () {
       (row: { readonly id: string; readonly name: string; readonly callsMe: string }) =>
         tx(
           Effect.gen(function* () {
-            const rows = yield* sql<{ name: string; callsMe: string }>`SELECT name, calls_me FROM remote
-            WHERE id = ${row.id}`
+            const unchanged = yield* sql`SELECT 1 FROM environment WHERE environment_id = ${row.id}
+              AND calls_me = ${row.callsMe} AND (name = ${row.name} OR coalesce(ssh, relay) IS NOT NULL)`
 
-            if (rows[0]?.name === row.name && rows[0].callsMe === row.callsMe) return
+            if (unchanged.length > 0) return
             yield* publish(EnvironmentEvent.RemoteSeen, {
               environmentId: Environment.Id.make(row.id),
               name: row.name,
@@ -299,17 +285,15 @@ export const make = Effect.gen(function* () {
       sessionActorOf(sql, sessionId, local).pipe(Effect.orDie),
     ),
 
-    nameForRemote: Effect.fn("RemoteStore.nameForRemote")((id: string) => remoteName(sql, id).pipe(Effect.orDie)),
-
     calledByRemote: Effect.fn("RemoteStore.calledByRemote")((id: string) =>
-      sql<{ callsMe: string }>`SELECT calls_me FROM remote WHERE id = ${id}`.pipe(
+      sql<{ callsMe: string | null }>`SELECT calls_me FROM environment WHERE environment_id = ${id}`.pipe(
         Effect.map((rows) => rows[0]?.callsMe || undefined),
         Effect.orDie,
       ),
     ),
 
     remoteKnown: Effect.fn("RemoteStore.remoteKnown")((id: string) =>
-      sql`SELECT 1 FROM remote WHERE id = ${id}`.pipe(
+      sql`SELECT 1 FROM environment WHERE environment_id = ${id} AND calls_me IS NOT NULL`.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),
