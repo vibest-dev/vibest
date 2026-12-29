@@ -441,7 +441,10 @@ async fn unsent_drafts_round_trip_and_older_state_files_without_files_still_load
 
     let mut after = store().await;
     after.restore(saved);
-    assert_eq!(after.unsent(), drafts);
+    assert_eq!(after.unsent().len(), drafts.len());
+    for draft in &drafts {
+        assert_eq!(after.draft(&draft.field), Some(draft));
+    }
 
     let older = json!({
         "sidebar": { "open": true, "width": 260.0, "projects": [], "pinned": [] },

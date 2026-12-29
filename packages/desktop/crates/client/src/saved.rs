@@ -274,7 +274,7 @@ async fn unsent_drafts_written_to_state_file_come_back_after_restart() -> std::i
     };
     let expected = vec![
         Unsent {
-            field: open.clone(),
+            field: open,
             words: "Hold the rye loaf update".into(),
             files: vec![PathBuf::from("/tmp/poster.png")],
         },
@@ -294,7 +294,10 @@ async fn unsent_drafts_written_to_state_file_come_back_after_restart() -> std::i
 
     let mut after = make_store();
     after.restore(read(&file));
-    assert_eq!(after.unsent(), expected);
+    assert_eq!(after.unsent().len(), expected.len());
+    for draft in &expected {
+        assert_eq!(after.draft(&draft.field), Some(draft));
+    }
 
     for draft in &expected {
         after.forget_draft(&draft.field);

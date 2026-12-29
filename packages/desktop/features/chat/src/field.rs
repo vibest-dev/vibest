@@ -318,8 +318,7 @@ fn flush_dirty(app: &mut App) {
         sync.pending = None;
         return;
     }
-    let dirty: Vec<Field> = std::mem::take(&mut app[&DRAFTS].dirty).into_iter().collect();
-    for field in dirty {
+    for field in std::mem::take(&mut app[&DRAFTS].dirty) {
         if matches!(field, Field::Answer { .. }) {
             continue;
         }
@@ -344,12 +343,13 @@ fn schedule_unsent(app: &mut App, now: f64, tx: &mut Tx) {
     if sync.pending.is_some() || sync.edit_version == version {
         return;
     }
-    let work = app[&STORE].work().clone();
     let sync = &mut app[&DRAFT_SYNC];
     sync.edit_version = version;
     if !has_dirty {
         return;
     }
+    let work = app[&STORE].work().clone();
+    let sync = &mut app[&DRAFT_SYNC];
     let due = match sync.last_flush {
         Some(last) => (now + SAVE_DELAY).max(last + SAVE_INTERVAL),
         None => now + SAVE_DELAY,

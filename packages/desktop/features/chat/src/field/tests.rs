@@ -248,18 +248,17 @@ fn archiving_a_project_or_session_or_adding_a_remote_stays_in_store_when_the_edi
         directory: "/work/shop".into(),
     };
     let repo = ProjectKey::repository("github.com/me/shop");
-    let start_folder = Field::Start {
-        project: folder.clone(),
-    };
+    let start_folder = Field::Start { project: folder };
     let start_repo = Field::Start { project: repo.clone() };
-    let row = RowId::session(ENV, SESSION_ID);
-    let msg = Field::Message { row: row.clone() };
+    let msg = Field::Message {
+        row: RowId::session(ENV, SESSION_ID),
+    };
 
     let mut state = empty_state("");
     with_inventory(&mut state, ENV, &[]);
     let project: vibest_api::types::ProjectInfo = serde_json::from_value(project_json(json!([]))).unwrap();
     let session: vibest_api::types::SessionInfo = serde_json::from_value(session_json(SESSION_ID)).unwrap();
-    projects_read(&mut state, ENV, std::slice::from_ref(&project));
+    projects_read(&mut state, ENV, std::slice::from_ref(&project), 0);
     sessions_read(&mut state, ENV, std::slice::from_ref(&session));
     earlier_read(&mut state, ENV, std::slice::from_ref(&session));
     read_ended(&mut state, ENV, List::Projects, Ok(()));
@@ -285,7 +284,7 @@ fn archiving_a_project_or_session_or_adding_a_remote_stays_in_store_when_the_edi
         { "path": "/work/shop", "identity": "github.com/me/shop" }
     ])))
     .unwrap();
-    projects_read(&mut state, ENV, &[with_remote]);
+    projects_read(&mut state, ENV, &[with_remote], 1);
     snapshots_tx
         .send(Arc::new(Snapshot {
             state: state.clone(),
@@ -303,13 +302,6 @@ fn archiving_a_project_or_session_or_adding_a_remote_stays_in_store_when_the_edi
             files: vec![PathBuf::from("/tmp/spec.md")],
         })
     );
-
-    // Edit again so the editor is dirty, archive the project, then flush on quit: the deleted draft stays gone.
-    write(&mut app, &start_repo, "Ship the fix now".into());
-    app[&STORE].project_archived(&repo);
-    keep_unsent(&mut app);
-    assert!(app[&STORE].draft(&start_repo).is_none());
-    assert!(!app[&DRAFTS].by_pane.contains_key(&start_repo));
 
     // Write a message draft (flushed + dirty), archive the session, then flush on quit: stays gone.
     write(&mut app, &msg, "Wait for CI".into());
@@ -334,5 +326,12 @@ fn archiving_a_project_or_session_or_adding_a_remote_stays_in_store_when_the_edi
     keep_unsent(&mut app);
     assert!(app[&STORE].draft(&msg).is_none());
     assert!(!app[&DRAFTS].by_pane.contains_key(&msg));
+
+    // Edit the task again so the editor is dirty, archive the project, then flush on quit: stays gone.
+    write(&mut app, &start_repo, "Ship the fix now".into());
+    app[&STORE].project_archived(&repo);
+    keep_unsent(&mut app);
+    assert!(app[&STORE].draft(&start_repo).is_none());
+    assert!(!app[&DRAFTS].by_pane.contains_key(&start_repo));
     assert!(app[&STORE].unsent().is_empty());
 }
