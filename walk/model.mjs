@@ -14,6 +14,7 @@ const AGENTS = [
   { title: "Cart", issue: 1, harness: "agy", prompt: "Take I-1: ask for all stock at once.", steps: [
     { run: "git switch -c fix/cart-stock" },
     { run: "npm test", wait: CART },
+    { run: "vibest issue update 1 --status done" },
     { report: "0.3 seconds instead of 3." },
     { say: "The cart asked for every plant by itself. Now it asks once: 0.3 seconds instead of 3." },
   ] },
@@ -55,13 +56,10 @@ const start = (a) =>
 
 const SCRIPTS = [
   { on: "Checkout takes 5 seconds. Make it fast.", steps: [
-    { say: "Six parts, so I start six agents, one for each.", runs: AGENTS.map(start) },
-    { say: "All six are at work. I'll tell you what they find." },
+    { runs: AGENTS.map(start) },
+    { say: "Six parts, six agents, one for each. I'll tell you what they find." },
   ] },
-  { on: "0.3 seconds instead of 3.", steps: [
-    { run: "vibest issue update 1 --status done", wait: 3 },
-    { say: "Cart is done: ten plants take 0.3 seconds now, not 3. I'll tell you when the others are.", wait: 4 },
-  ] },
+  { on: "0.3 seconds instead of 3.", steps: [{ say: "Cart is done: ten plants take 0.3 seconds now, not 3." }] },
   { on: "Make the plant photos smaller.", steps: [{ say: "40 photos, and half of them are done.", run: "ls" }, { hold: true }] },
   { on: "The stock is wrong after a refund.", steps: [{ say: "The refund never gives the plant back. I write the test first, then the fix.", run: "ls" }, { hold: true }] },
   { on: "Put the new prices in.", steps: [{ run: "ls" }, { say: "214 prices changed, all in cents." }] },

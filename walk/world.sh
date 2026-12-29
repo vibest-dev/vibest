@@ -119,7 +119,9 @@ opens shop claude 'Fast checkout' 'Checkout takes 5 seconds. Make it fast.' | te
 opens shop opencode 'Plant photos' 'Make the plant photos smaller.'
 # Cart reports after CART_AFTER seconds, and the other agents grow a little older than its message. The pictures must be
 # done five minutes after Delivery day has asked: then Vibest tells the conversation too, and one more turn stands in it.
-sleep $((${CART_AFTER:-75} + 60))
+sleep $((${CART_AFTER:-75} + 45))
+# Each project is pushed, as one with a remote mostly is. Only now, so that no agent's start asks a server that is not there.
+for p in shop api help; do git -C ~/Projects/$p update-ref refs/remotes/origin/main main; git -C ~/Projects/$p branch -q -u origin/main main; done
 vibest ls | tee "$OUT/ls.json" | jq -r '.data[] | [.title, .harness, .state, .needs, .execution.outcome, .execution.summary] | @tsv'
 for t in $(jq -r '.data[] | select(.environmentId == .to[0].environmentId or .parentSessionId == null) | .terminal.target.address' "$OUT/ls.json"); do hc read "$t" > "$OUT/screen-$t.txt"; done
 vibest api experimental.session.inbox.list --session-id "$(jq -r .sessionId "$OUT/lead.json")" > "$OUT/inbox.json" 2>&1
