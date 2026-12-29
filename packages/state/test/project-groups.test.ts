@@ -174,10 +174,12 @@ describe("otherEnvironments", () => {
 })
 
 describe("loudest", () => {
-  it("ranks blocked, working, idle", () => {
+  it("ranks blocked, error, working, done, idle", () => {
     expect(loudest(["idle", "working"])).toBe("working")
     expect(loudest(["working", "blocked"])).toBe("blocked")
-    expect(loudest(["working", "done"])).toBe("done")
+    expect(loudest(["working", "done"])).toBe("working")
+    expect(loudest(["idle", "done"])).toBe("done")
+    expect(loudest(["done", "error"])).toBe("error")
     expect(loudest([])).toBe("idle")
   })
 })
