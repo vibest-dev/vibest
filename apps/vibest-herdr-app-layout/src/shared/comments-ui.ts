@@ -298,7 +298,7 @@ export const diffLinesUi = (
   press: (index: number, cx: Context) => void,
 ): DiffLines => ({
   marked: marks.marked,
-  notes: new Map([...marks.notes].map(([row, items]) => [row, items.map((item) => commentCard(t, item, false, ui))])),
+  notesFor: (index) => (marks.notes.get(index) ?? []).map((item) => commentCard(t, item, false, ui)),
   press,
 })
 
