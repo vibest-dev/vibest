@@ -191,7 +191,7 @@ func TestCommandsSendTheUUIDOfANamedEnvironment(t *testing.T) {
 	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+otherEnvironmentID {
 		t.Errorf("revoke: %+v %+v", out, reqs)
 	}
-	revoked = `{"deviceId":"` + deviceID + `","name":"iPhone"}`
+	revoked = `{"environmentId":"` + localEnvironmentID + `","deviceId":"` + deviceID + `","name":"iPhone"}`
 	out, reqs = h.mockScript(t, []string{"environment", "revoke", "iphone"}, ok200(namedPage), ok200(revoked))
 	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+deviceID {
 		t.Errorf("revoke a device: %+v %+v", out, reqs)

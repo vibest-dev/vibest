@@ -57,7 +57,8 @@ export const EnvironmentGroup = callerGroup(
   }).pipe(
     described("Stop an environment or a device that came in by code from connecting to this one", "user", {
       here: "link",
-      description: "Takes the id of an environment under guests or of a device under devices",
+      description:
+        "Takes the id of an environment under guests or of a device under devices. For a device the answer has its deviceId, and in environmentId this environment.",
     }),
   ),
   HttpApiEndpoint.get("experimental.environment.load", "/api/experimental/environment/load", {

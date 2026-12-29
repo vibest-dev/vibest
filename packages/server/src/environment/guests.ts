@@ -259,7 +259,7 @@ const make = Effect.gen(function* () {
 
       return "environmentId" in guest
         ? { environmentId, name: guest.name }
-        : { deviceId: environmentId, name: guest.name }
+        : { environmentId: self.id, deviceId: environmentId, name: guest.name }
     }),
   }
 })

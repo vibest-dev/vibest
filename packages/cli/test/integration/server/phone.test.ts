@@ -109,6 +109,7 @@ describe("a phone", () => {
         assert.deepInclude(page.devices?.[0], { deviceId, name: "Phone", connected: true })
         assert.lengthOf(page.guests, 0)
         assert.deepStrictEqual(yield* user["environment.revoke"]({ params: { environmentId: deviceId } }), {
+          environmentId: page.environmentId,
           deviceId,
           name: "Phone",
         })

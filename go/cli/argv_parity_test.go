@@ -162,7 +162,7 @@ var parityRoutes = []route{
 	answers(api.RouteProjectArchive, api.ProjectArchived{ProjectId: "prj_1", ArchivedSessionIds: []string{}, KeptWorktrees: []api.ProjectArchivedKeptWorktreesItem{}, PausedAutomationIds: []string{}}),
 	answers(api.RouteEnvironmentAdd, api.EnvironmentAdded{Environment: api.EnvironmentInfo{Name: "mini", EnvironmentID: peerEnvironmentID, Status: api.EnvironmentInfoStatusConnected, Target: api.EnvironmentTarget{Ssh: &api.EnvironmentTargetSsh{Destination: "mini.local"}}}, Notes: []api.EnvironmentAddedNotesItem{}}),
 	answers(api.RouteEnvironmentInvite, api.EnvironmentInvited{Code: "vbi1_abc", Name: "mini", ExpiresAt: 2}),
-	answers(api.RouteEnvironmentRevoke, api.EnvironmentRevoked{EnvironmentID: new(peerEnvironmentID), Name: "mini"}),
+	answers(api.RouteEnvironmentRevoke, api.EnvironmentRevoked{EnvironmentID: peerEnvironmentID, Name: "mini"}),
 	answers(api.RouteEnvironmentRemove, api.EnvironmentRemoved{EnvironmentID: peerEnvironmentID, Name: "mini", Notes: []api.EnvironmentRemovedNotesItem{}}),
 	answers(api.RouteHookReady, api.HookReady{}),
 	answers(api.RouteSessionLaunch, api.EntryLaunched{SessionId: "ses_new", ProjectId: "prj_1", Runtime: "hc", Terminal: map[string]string{"address": "t1"}, Location: "hc t1"}),

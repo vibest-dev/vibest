@@ -2459,7 +2459,7 @@ func (v EnvironmentReport) MarshalJSON() ([]byte, error) {
 }
 
 type EnvironmentRevoked struct {
-	EnvironmentID *EnvironmentID `json:"environmentId,omitzero"`
+	EnvironmentID EnvironmentID  `json:"environmentId"`
 	DeviceId      *EnvironmentID `json:"deviceId,omitzero"`
 	Name          string         `json:"name"`
 }

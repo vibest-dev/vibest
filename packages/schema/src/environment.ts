@@ -321,7 +321,7 @@ export const Device = Schema.Struct({
 export type Device = typeof Device.Type
 
 export const Revoked = Schema.Struct({
-  environmentId: Schema.optionalKey(Id),
+  environmentId: Id,
   deviceId: Schema.optionalKey(Id),
   name: Schema.String,
 }).annotate({
