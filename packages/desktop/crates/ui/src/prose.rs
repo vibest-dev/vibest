@@ -416,9 +416,10 @@ mod tests {
             "  <p>Keep <span>span text</span>, H<sub>2</sub>O, x<sup>2</sup>, Option<Span>, Vec<P>, lone <span>, <column>, and Vec<T>.</p>\n",
             "  <picture>\n",
             "    <source media=\"(prefers-color-scheme: dark)\" srcset=\"dark.png\">\n",
-            "    <img src=\"shot.png\" alt=\"Build status\" width=\"320\" />\n",
+            "    <img src=\"shot.png\" alt=\"Build &amp; test status\" width=\"320\" />\n",
             "  </picture>\n",
             "</div>\n",
+            "<div>\n```python\ndef greet():\n    return \"hi\"\n```\n</div>\n",
             "```rust\n    indented_after_div();\n```\n\n",
             "<img src=\"https://vibest.sh/badge.png\" alt=\"External status\" />\n\n",
             "<p>First same line</p><p>Second same line</p>\n\n",
@@ -488,7 +489,11 @@ mod tests {
         );
         assert!(blocks.iter().any(|b| matches!(
             b,
-            Block::Image { alt, src, .. } if alt == "Build status" && src == "shot.png"
+            Block::Image { alt, src, .. } if alt == "Build & test status" && src == "shot.png"
+        )));
+        assert!(blocks.iter().any(|b| matches!(
+            b,
+            Block::Code(code) if code == "def greet():\n    return \"hi\""
         )));
         assert!(blocks.iter().any(|b| matches!(
             b,
@@ -554,6 +559,12 @@ mod tests {
         for hit in &status_hits {
             assert_eq!(hit.iter().map(|r| &doc[r.clone()]).collect::<String>(), "status");
         }
+        let decoded_alt_hits = rendered.find(doc, "Build & test status", Case::Sensitive);
+        assert_eq!(decoded_alt_hits.len(), 1);
+        assert_eq!(
+            decoded_alt_hits[0].iter().map(|r| &doc[r.clone()]).collect::<String>(),
+            "Build &amp; test status"
+        );
         assert!(rendered.find(doc, "multi-line hidden", Case::Sensitive).is_empty());
 
         // Two paragraphs split from one raw line (`<p>First same line</p><p>Second same line</p>`) anchor separately.
@@ -578,6 +589,12 @@ mod tests {
                 Some(NoteAnchor::Block(expected))
             );
         }
+        let alt_at = doc.find("Build &amp; test status").unwrap();
+        let alt_block = block_of("Build & test status");
+        assert_eq!(
+            note_anchor(&rendered, doc, &(alt_at..alt_at + "Build &amp; test status".len())),
+            Some(NoteAnchor::Block(alt_block))
+        );
 
         // `<details>` still builds as a collapsible summary button, and `index` keeps raw `<img>` alt ranges.
         let mut el = drawn.build(&kit);
@@ -586,12 +603,13 @@ mod tests {
             el.key_ref() == Some(target) || el.children.iter_mut().any(|c| has_key(c, target))
         }
         assert!(has_key(&mut el, "details-summary"));
-        for (src, alt) in [
-            ("shot.png", "Build status"),
-            ("https://vibest.sh/badge.png", "External status"),
+        for (src, raw_alt, decoded_alt) in [
+            ("shot.png", "Build &amp; test status", "Build & test status"),
+            ("https://vibest.sh/badge.png", "External status", "External status"),
         ] {
             let img = indexed.images.iter().find(|i| i.src == src).expect("indexed HTML img");
-            assert_eq!(&doc[img.alt_range.clone()], alt);
+            assert_eq!(&doc[img.alt_range.clone()], raw_alt);
+            assert_eq!(img.alt, decoded_alt);
         }
     }
 

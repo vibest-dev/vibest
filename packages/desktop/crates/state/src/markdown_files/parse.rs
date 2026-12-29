@@ -57,14 +57,13 @@ pub fn index(words: &str) -> DocumentIndex {
         *start = line_start(words, mapped);
     }
     for img in &mut out.images {
+        let had_alt = !img.alt.is_empty() && !img.alt_range.is_empty();
         img.range =
             map_point_start(&applied, img.range.start, raw_len)..map_point_end(&applied, img.range.end, raw_len);
         let a = map_point_start(&applied, img.alt_range.start, raw_len);
         let b = map_point_end(&applied, img.alt_range.end, raw_len);
-        img.alt_range = if !img.alt.is_empty() && words.get(a..b) == Some(img.alt.as_str()) {
+        img.alt_range = if had_alt && a > img.range.start && b < img.range.end && a < b {
             a..b
-        } else if words.get(img.range.start..img.range.start + 2) == Some("![") {
-            a.min(b)..b
         } else {
             img.range.start..img.range.start
         };

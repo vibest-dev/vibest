@@ -82,7 +82,7 @@ pub fn format_destination(dest: &str) -> String {
 /// Computes raw-byte edits hiding HTML comments, rewriting `<img src alt>`, `<a href>`, `<kbd>`, `<code>`, `<b>`,
 /// `<strong>`, `<i>`, `<em>`, normalizing `<br>`, and unwrapping matched lowercase pairs (`div`, `p`, `span`, `center`,
 /// `picture`, `source`, `sub`, `sup`).
-pub fn html_edits(src: &str) -> Vec<HtmlEdit> {
+pub(super) fn html_edits(src: &str) -> Vec<HtmlEdit> {
     if !src.contains('<') {
         return Vec::new();
     }
@@ -184,9 +184,6 @@ fn collect_pass_edits(src: &str) -> (Vec<HtmlEdit>, bool) {
             ) => stack.clear(),
             _ => {}
         }
-    }
-    if let Some(chunks) = html_chunks {
-        unwrapped |= process_html_block(src, &chunks, &mut open_blocks, &mut edits);
     }
     (edits, unwrapped)
 }
@@ -324,34 +321,19 @@ fn find_matching_close(block: &str, mut i: usize, wanted: &str) -> Option<Range<
     None
 }
 
-/// Strips 4+ leading spaces on non-blank lines strictly inside a matched wrapper pair (never outside it or inside
-/// multi-line tags) so unwrapped HTML lines do not become indented code blocks.
+/// Strips 4+ leading spaces on lines strictly inside a matched wrapper pair that begin with a recognised HTML tag,
+/// so nested wrapper markup does not become an indented code block while fenced code keeps its indentation.
 fn strip_inner_indent(block: &str, inner: Range<usize>, edits: &mut Vec<HtmlEdit>) {
-    let (mut in_tag, mut quote, mut offset) = (false, None::<u8>, inner.start);
+    let end = inner.end;
+    let mut offset = inner.start;
     for line in block[inner].split_inclusive('\n') {
-        if !in_tag {
-            let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
-            let cols: usize = line[..indent].bytes().map(|b| if b == b'\t' { 4 } else { 1 }).sum();
-            if cols >= 4 && !line[indent..].trim().is_empty() {
-                edits.push(HtmlEdit::delete(offset..offset + indent));
-            }
-        }
-        for (i, &c) in line.as_bytes().iter().enumerate() {
-            if in_tag {
-                match (quote, c) {
-                    (Some(q), x) if x == q => quote = None,
-                    (None, x @ (b'"' | b'\'')) => quote = Some(x),
-                    (None, b'>') => in_tag = false,
-                    _ => {}
-                }
-            } else if c == b'<'
-                && line
-                    .as_bytes()
-                    .get(i + 1)
-                    .is_some_and(|&n| n.is_ascii_alphabetic() || n == b'/' || n == b'!')
-            {
-                in_tag = true;
-            }
+        let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+        let cols: usize = line[..indent].bytes().map(|b| if b == b'\t' { 4 } else { 1 }).sum();
+        if cols >= 4
+            && let Some(rest) = block.get(offset + indent..end)
+            && parse_html_at(rest, true).is_some()
+        {
+            edits.push(HtmlEdit::delete(offset..offset + indent));
         }
         offset += line.len();
     }
@@ -373,11 +355,11 @@ fn emit_img_edits(src: &str, tag: Range<usize>, attrs: Range<usize>, edits: &mut
         .map(|(_, v)| v.trim().to_owned())
         .filter(|u| !u.is_empty());
     let alt = attr_span(src, attrs, "alt");
-    let plain = alt.as_ref().and_then(|(r, d)| {
+    let keep_raw = alt.as_ref().and_then(|(r, _)| {
         let raw = src.get(r.clone())?;
-        (!d.is_empty() && raw == d && !raw.contains(['\\', '[', ']', '\n', '\r'])).then_some(r)
+        (!raw.is_empty() && !raw.contains(['\\', '[', ']', '\n', '\r'])).then_some(r)
     });
-    match (url.as_deref(), plain) {
+    match (url.as_deref(), keep_raw) {
         (Some(u), Some(a)) => {
             edits.push(HtmlEdit::new(tag.start..a.start, "!["));
             edits.push(HtmlEdit::new(a.end..tag.end, format!("]({})", format_destination(u))));
@@ -490,20 +472,20 @@ fn normalize_edits(text: &str, edits: &[HtmlEdit]) -> Vec<HtmlEdit> {
     out
 }
 
+/// Applies already-normalized (sorted, non-overlapping, in-bounds) [`HtmlEdit`]s to `raw`.
 pub(super) fn apply_html_edits(raw: &str, edits: &[HtmlEdit]) -> (String, Vec<AppliedEdit>) {
-    let sorted = normalize_edits(raw, edits);
     let (mut out, mut applied, mut pos) = (
         String::with_capacity(raw.len()),
-        Vec::with_capacity(sorted.len()),
+        Vec::with_capacity(edits.len()),
         0usize,
     );
-    for edit in sorted {
+    for edit in edits {
         out.push_str(&raw[pos..edit.range.start]);
         let start = out.len();
         out.push_str(&edit.replacement);
         pos = edit.range.end;
         applied.push(AppliedEdit {
-            raw: edit.range,
+            raw: edit.range.clone(),
             out: start..out.len(),
         });
     }
@@ -687,5 +669,10 @@ mod tests {
         let inline = "A <!-- x\ny --> B <code>a `b` c</code> <b> pad </b>";
         let out = apply_html_edits(inline, &html_edits(inline)).0;
         assert_eq!(out, "A  B ``a `b` c``  **pad** ");
+
+        let fenced = "<div>\n```python\ndef greet():\n    return \"hi\"\n```\n    <p>Nested</p>\n</div>\n";
+        let out = apply_html_edits(fenced, &html_edits(fenced)).0;
+        assert!(out.contains("    return \"hi\""), "{out}");
+        assert!(out.contains("\nNested\n"), "{out}");
     }
 }

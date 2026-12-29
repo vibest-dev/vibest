@@ -417,8 +417,9 @@ fn attach_images(
     });
 
     if !edits.is_empty() {
+        let image_edits = edits.len();
         for html in html_edits {
-            if !edits
+            if !edits[..image_edits]
                 .iter()
                 .any(|img| html.range.start < img.range.end && img.range.start < html.range.end)
             {
