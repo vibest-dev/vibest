@@ -119,12 +119,12 @@ exit 3"#
 /// Builds a confined shell command passing `roots` before `--` and `candidates` after `--`.
 pub(crate) fn confined_command<'a>(
     on: Option<&str>,
-    script: &str,
-    name: &str,
-    roots: &[&str],
+    script: &'a str,
+    name: &'a str,
+    roots: &[&'a str],
     candidates: impl IntoIterator<Item = &'a str>,
 ) -> Command {
-    let argv: Vec<&str> = ["sh", "-c", script, name]
+    let argv: Vec<&'a str> = ["sh", "-c", script, name]
         .into_iter()
         .chain(roots.iter().copied())
         .chain(std::iter::once("--"))
