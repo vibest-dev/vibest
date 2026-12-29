@@ -1,0 +1,68 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/fs/read": "# Notes\n\n![Architecture](artifacts/arch.svg)\n\n| Item | Preview |\n| --- | --- |\n| Thumb | ![Thumb](artifacts/thumb.svg) |\n\nSee `src/main.rs` for the entry point.\n"
+  },
+  "programs": [
+    {
+      "words": ["files", "/home/project/artifacts/arch.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 90\" width=\"180\" height=\"90\"><rect width=\"180\" height=\"90\" rx=\"8\" fill=\"#4a7\"/><rect x=\"20\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/><rect x=\"110\" y=\"20\" width=\"50\" height=\"50\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/thumb.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 32\" width=\"48\" height=\"32\"><rect width=\"48\" height=\"32\" rx=\"6\" fill=\"#d74\"/><circle cx=\"24\" cy=\"16\" r=\"8\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["files", "/home/project"],
+      "stdout": "d\u0000artifacts\u0000f\u0000notes.md\u0000"
+    },
+    {
+      "words": ["files", "/home/project/artifacts"],
+      "stdout": "f\u0000arch.svg\u0000f\u0000thumb.svg\u0000"
+    },
+    {
+      "words": ["exists", "/home/project/src/main.rs", "/work/src/main.rs"],
+      "stdout": "0\n0\n1\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item0",
+      "wait_s": 2
+    },
+    {
+      "t": 2.2,
+      "type": "tap",
+      "key": "notes-img-prj_00000000000bFixtureFixture:artifacts/arch.svg",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "1.8": [
+      "any(.elements[]; .key == \"notes-img-prj_00000000000bFixtureFixture:artifacts/arch.svg\" and .role == \"button\" and (.rect[2] - 180 | fabs) < 2 and (.rect[3] - 90 | fabs) < 2)",
+      "any(.elements[]; .key == \"notes-img-prj_00000000000bFixtureFixture:table:artifacts/thumb.svg\" and .role == \"button\" and (.rect[2] - 48 | fabs) < 2 and (.rect[3] - 32 | fabs) < 2)",
+      "any(.elements[]; .role == \"link\" and .key == \"src/main.rs\" and .help == \"src/main.rs\")"
+    ]
+  },
+  "expect": ["any(.elements[]; .key == \"file-image\")", "any(.elements[]; (.text // \"\") | contains(\"arch.svg\"))"]
+}

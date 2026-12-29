@@ -4,10 +4,12 @@
 use rune::el::ElFlags;
 use rune::memo::{cached, digest};
 use rune::{El, KeyEvent, Tx, col, row};
+use rune_kit::markdown::MissingImage;
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::App;
 
 use crate::feedback::{copies, last_copied};
+use crate::messages;
 use crate::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP, markdown_look};
 
 /// The room that the button takes from the lines of a block of code, so that it lies over none of them.
@@ -65,6 +67,18 @@ pub fn copy_selected(_: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     copies
 }
 
+/// Opens an external URL in the system browser, showing the usual error message if opening fails.
+pub fn open_url(app: &mut App, url: &str, tx: &mut Tx) {
+    let failed = tx.open_url_then(url, |app: &mut App, result, tx| {
+        if let Err(error) = result {
+            messages::failed(app, "Couldn't open the link", error.to_string(), tx);
+        }
+    });
+    if let Err(error) = failed {
+        messages::failed(app, "Couldn't open the link", error.to_string(), tx);
+    }
+}
+
 /// Markdown as it stands everywhere. `name` is its key, and its blocks of code go by it.
 pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
     let copied = last_copied(app).filter(|copied| copied.starts_with(name));
@@ -72,7 +86,10 @@ pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
         .key(name)
         .style(markdown_look(k))
         .selectable(true)
-        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
+        .missing_image(MissingImage::AltText)
+        .link_help(|url| (!url.is_empty()).then(|| url.to_owned()))
+        .link_help_key(())
+        .on_link_tx(open_url)
         .code_frame_key((copied.clone(), k.dark));
     let (code, last, kit) = (format!("{name}-code"), copied.clone(), k.clone());
     let drawn = drawn.code_frame(move |card, block| {

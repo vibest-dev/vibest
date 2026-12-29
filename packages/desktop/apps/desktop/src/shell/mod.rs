@@ -13,6 +13,7 @@ mod view;
 use std::sync::Arc;
 
 use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx};
+use vibest_client::prose_files::{ImageLookup, PROSE_FILES};
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
@@ -53,7 +54,8 @@ struct Frame {
 static FRAME: Slot<Frame> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    app.slot(&banner::STARTING)
+    app.slot(&PROSE_FILES)
+        .slot(&banner::STARTING)
         .slot(&reveal::REVEAL)
         .layer(Layer::Dialog, update::draw)
         .on_poll(tick)
@@ -82,6 +84,29 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     app.put(&vibest_ui::recovery::GO_ON, |app, session, wanted| {
         app[&STORE].go_on_at_reset(session, wanted);
     });
+    vibest_ui::markdown_files::join(
+        &mut app,
+        vibest_ui::markdown_files::Hooks {
+            effective_scope: |app, scope| app[&PROSE_FILES].effective_scope(&app[&STORE], scope),
+            image: |app, scope, src| match app[&PROSE_FILES].lookup_image(&app[&STORE], scope, src) {
+                ImageLookup::Loading => vibest_ui::markdown_files::ImageFile::Loading,
+                ImageLookup::Missing => vibest_ui::markdown_files::ImageFile::Missing,
+                ImageLookup::Ready { id, path, bytes } => {
+                    vibest_ui::markdown_files::ImageFile::Ready { id, path, bytes }
+                }
+            },
+            code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
+            open_picture: |app, scope, path| {
+                let (file, project_key) = app[&PROSE_FILES].picture_file(scope, path);
+                app[&STORE].open_file_link(file, project_key);
+            },
+            open_file_link: |app, scope, link| {
+                let place = app[&PROSE_FILES].link_place(scope);
+                app[&STORE].open_link_in(place, link.to_owned());
+            },
+            open_pull: |app, url| app[&STORE].open_pull(url),
+        },
+    );
     app.put(&STORE, started.store);
     app.put(&FILES, started.files);
     app.put(
@@ -185,10 +210,11 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&STORE].poll();
         hear(app, tx);
     }
+    let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
     keep(app);
     count_in_dock(app);
-    has_news || is_new
+    has_news || is_new || prose_news
 }
 
 /// Does what the store has to tell.

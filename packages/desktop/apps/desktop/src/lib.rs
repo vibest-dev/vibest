@@ -15,6 +15,8 @@ use std::time::Duration;
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyboardDispatch, Titlebar, Tx, col};
 #[cfg(feature = "tooling")]
 use rune_kit::KitCx as _;
+#[cfg(feature = "tooling")]
+use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::{saved, start};
 use vibest_feature_alerts as alerts;
 use vibest_feature_finder as finder;
@@ -119,7 +121,7 @@ pub fn run() {
         .keep_running();
     #[cfg(feature = "tooling")]
     let window = window.settle_ready(Duration::from_secs(5), |app| {
-        terminal::panes::ready(app) && tile::ready(app)
+        terminal::panes::ready(app) && tile::ready(app) && app[&PROSE_FILES].ready()
     });
     #[cfg(target_os = "macos")]
     let window = window.on_window(|handle| {

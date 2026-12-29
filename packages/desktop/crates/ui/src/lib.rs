@@ -16,6 +16,7 @@ pub mod hover;
 pub mod icons;
 pub mod lines;
 pub mod look;
+pub mod markdown_files;
 pub mod messages;
 pub mod motion;
 mod palette;
@@ -49,6 +50,8 @@ pub fn register(app: &mut Builder) {
         .slot(&hover::CARD)
         .on_poll(hover::poll)
         .slot(&stories::SHOWN)
+        .slot(&markdown_files::HOOKS)
+        .slot(&markdown_files::DECODED)
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)
         .on_start(tile::start)

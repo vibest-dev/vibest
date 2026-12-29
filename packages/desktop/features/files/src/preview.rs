@@ -13,12 +13,14 @@ use rune_kit::code_editor::{
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
+use vibest_client::prose_files::scope_document;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
@@ -199,29 +201,6 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     true
 }
 
-/// A link in a document leads to a file, from the folder of the document, or to a page of the web.
-fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
-    if link.starts_with("mailto:") || (link.contains("://") && !link.starts_with("file:")) {
-        return drop(tx.open_url(link));
-    }
-    // A file opens at its lines, `#L5`, but not at a heading.
-    let is_line = |part: &str| part.starts_with('L') && part[1..].starts_with(|digit: char| digit.is_ascii_digit());
-    let link = match link.split_once('#') {
-        Some((path, part)) if !is_line(part) => path,
-        _ => link,
-    };
-    let Some(file) = app[&PAGE][id].page.file().filter(|_| !link.is_empty()) else {
-        return;
-    };
-    // An address writes a space as `%20`.
-    let link = match link.contains('%') && !link.starts_with("file:") {
-        true => format!("file:{link}"),
-        false => link.into(),
-    };
-    let folder = file.path.rsplit_once('/').map(|(folder, _)| folder.to_owned());
-    app[&STORE].open_link(file.on.clone(), folder, link);
-}
-
 /// What is around the file stays when another one takes its place: only the sheet is another.
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
@@ -258,8 +237,27 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             ..
         } if !is_code(app, id) => {
             let path = files.page.file().map_or("", |file| file.path.as_str());
-            let words = markdown(app, &format!("file-{path}"), document, k)
-                .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow(app, id, link, tx));
+            let md_key = format!("file-{path}");
+            let [room_w, room_h] = cx.layout_size(&id.key(ROOM)).unwrap_or([760.0, 640.0]);
+            let scope = files
+                .page
+                .file()
+                .map(|file| scope_document(&app[&STORE], file, files.page.folder().map(|folder| folder.root())))
+                .unwrap_or_default();
+            let words = markdown_files::attach(
+                app,
+                markdown(app, &md_key, document, k),
+                &md_key,
+                document,
+                scope,
+                Layout {
+                    text_width: (room_w - 2.0 * SPACING_4).max(160.0),
+                    pane_height: room_h,
+                    image_key: format!("file-img-{path}"),
+                    is_live: false,
+                },
+                k,
+            );
             let page = col()
                 .w_full()
                 .h_full()

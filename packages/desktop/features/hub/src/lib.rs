@@ -15,16 +15,18 @@ use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::markdown_files::Scope;
 use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
+use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_READ, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3,
+    SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -85,7 +87,7 @@ pub fn register(app: &mut Builder) {
 /// The page Attention or Automation under the window's first bar.
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
-        Page::Automation => automation::view(app, &cx.kit(), bar),
+        Page::Automation => automation::view(app, cx, &cx.kit(), bar),
         _ => attention::view(app, cx, bar),
     }
 }
@@ -235,6 +237,26 @@ fn note(words: impl Into<String>, p: &Palette) -> El {
 
 fn prose(app: &App, name: &str, words: &str, k: &Kit) -> El {
     markdown(app, name, words, k).build(k)
+}
+
+fn prose_in(app: &App, cx: &Cx<App>, name: &str, words: &str, scope: Scope, k: &Kit) -> El {
+    let (wide, high) = cx.window_size();
+    let drawn = markdown(app, name, words, k);
+    markdown_files::attach(
+        app,
+        drawn,
+        name,
+        words,
+        scope,
+        Layout {
+            text_width: SIZE_READ.min(wide * 0.6).max(240.0),
+            pane_height: high.max(320.0),
+            image_key: format!("hub-img-{name}"),
+            is_live: false,
+        },
+        k,
+    )
+    .build(k)
 }
 
 /// Markdown that scrolls past this height.

@@ -7,6 +7,7 @@ use rune_kit::{Button, ControlSize, Kit};
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
 use vibest_client::model::asker;
+use vibest_client::prose_files::scope_hub;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::attention::attention_target;
@@ -26,7 +27,7 @@ use vibest_ui::theme::Palette;
 
 use super::choice::key_of;
 use super::{ANSWER_FIELD, ATTENTION, TEXT_WIDTH, asks_form, is_away, why_away};
-use crate::{TILE, form, part, prose};
+use crate::{TILE, form, part, prose_in};
 
 pub(super) fn answer_key(id: &str) -> String {
     format!("attention-answer-{id}")
@@ -50,7 +51,8 @@ pub(super) fn item_parts(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, 
     let task = asker.and_then(|session| session.session.task.as_deref());
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| {
-        let task = prose(app, &format!("attention-task-{id}"), task, k);
+        let scope = scope_hub(store, on, info.project_id.as_str(), asker);
+        let task = prose_in(app, cx, &format!("attention-task-{id}"), task, scope, k);
         part("Working on", task, &p)
     });
     let form = is_kept || asks_form(info);

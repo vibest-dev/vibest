@@ -20,7 +20,7 @@ use vibest_ui::style::{
     SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::{icons, messages, motion};
+use vibest_ui::{icons, motion, prose};
 
 use crate::agents::can_open;
 use crate::issues::{ISSUES, Issues, MenuOf, Rename, TITLE, key, opens_statuses, save_title, start_agent};
@@ -276,9 +276,7 @@ pub(crate) fn open_link(app: &mut App, url: &str, tx: &mut Tx) {
     if app[&STORE].open_pull(url) {
         return;
     }
-    if let Err(error) = tx.open_url(url) {
-        messages::failed(app, "Couldn't open the link", error.to_string(), tx);
-    }
+    prose::open_url(app, url, tx);
 }
 
 /// How long ago an issue changed, within a sentence.

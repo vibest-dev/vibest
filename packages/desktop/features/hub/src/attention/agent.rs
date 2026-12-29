@@ -3,6 +3,7 @@
 
 use rune::{Cx, El, Tx, col, text};
 use rune_kit::{ControlSize, Kit};
+use vibest_client::prose_files::scope_hub;
 use vibest_client::store::{AskKey, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::asked::{Asked, asked};
@@ -15,7 +16,7 @@ use vibest_ui::theme::Palette;
 use super::item::{answer_bar, answer_key, asked_by, open_button, open_link};
 use super::{ATTENTION, Known, TEXT_GAP, column};
 use crate::form::{CLOSED, tells_closed};
-use crate::prose;
+use crate::prose_in;
 
 /// Has the cards of the agents that were shown follow what they ask, and keeps what was written for a question that was
 /// answered elsewhere.
@@ -72,7 +73,15 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
         Some(_) => Default::default(),
         None => (asked.facts, asked.why, asked.more),
     };
-    let more = more.map(|more| prose(app, &format!("attention-asked-{id}"), &more, k));
+    let more = more.map(|more| {
+        let scope = scope_hub(
+            &app[&STORE],
+            session.environment_id(),
+            session.session.project_id.as_str(),
+            Some(session),
+        );
+        prose_in(app, cx, &format!("attention-asked-{id}"), &more, scope, k)
+    });
     let why = why.map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate().w_full());
     // What would run, and right under it why and what else a yes allows.
     let facts = facts.into_iter();

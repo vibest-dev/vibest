@@ -87,7 +87,7 @@ fn lines_of(text: &str) -> Option<RangeInclusive<usize>> {
 }
 
 /// The path of an address: `%20` is a space.
-fn decoded(path: &str) -> String {
+pub fn decoded(path: &str) -> String {
     let mut bytes = Vec::with_capacity(path.len());
     let mut rest = path.as_bytes();
     while let Some((byte, after)) = rest.split_first() {

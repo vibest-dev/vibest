@@ -45,8 +45,7 @@ pub(super) struct Reading {
     pub(super) too_old: Option<Older>,
     /// The whole steps that were opened, by the `ref` of the step.
     parts: HashMap<String, Arc<SessionMessagePart>>,
-    /// The pictures that were read and that nobody has yet, by the `ref` of their part, or as `read_named_picture` was
-    /// told.
+    /// The pictures that were read and that nobody has yet, by the `ref` of their part.
     pub(super) files: HashMap<String, Arc<[u8]>>,
     /// What the agent is writing.
     pub(super) live: Live,

@@ -27,7 +27,7 @@ use vibest_ui::theme::Palette;
 
 use crate::cards::{Card, Question, Todo, text_of};
 use crate::conversation::head_key;
-use crate::line::{self, Drawing, Strip, framed, markdown, single_line};
+use crate::line::{self, Drawing, INSIDE, Strip, framed, markdown_in, single_line};
 use crate::turns::{Step, StepState};
 
 /// The most room a text and a diff take before they scroll.
@@ -201,7 +201,18 @@ impl Drawing<'_> {
                 };
                 let Some(plan) = plan else { return Some(nothing()) };
                 let key = format!("opened-{}", step.part);
-                selectable(markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k))
+                let drawn = markdown_in(
+                    self.app,
+                    self.pane,
+                    &key,
+                    &format!("chat-plan-{}", step.part),
+                    plan,
+                    p.foreground,
+                    ((self.width - INSIDE).max(160.0), self.height),
+                    false,
+                    self.k,
+                );
+                selectable(drawn.build(self.k))
             }
             Card::Todos(todos) if todos.is_empty() => nothing(),
             Card::Todos(todos) => {
