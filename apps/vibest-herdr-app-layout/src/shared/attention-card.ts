@@ -19,7 +19,7 @@ import {
 import { actionPill } from "./card.ts"
 import type { Inputs } from "./inputs.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
-import { BODY, META } from "./text-size.ts"
+import { BODY, BODY_LINE, META, META_LINE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "./tokens.ts"
 
@@ -100,10 +100,26 @@ export const drawnUi = (
   const disabled = ui.sending || ui.closed
   const at = (id: string): string => `att-${item.attentionId}-${id}`
 
-  const small = (id: string, text: string): Box =>
+  const quiet = (id: string, text: string): Box =>
     div()
-      .text_size(META)
+      .text_size(BODY)
       .text_color(t.muted)
+      .child(plain(at(id), text))
+
+  const label = (id: string, text: string): Box =>
+    div()
+      .text_size(BODY)
+      .font_medium()
+      .text_color(t.foreground)
+      .child(plain(at(id), text))
+
+  const fieldError = (id: string, text: string): Box =>
+    div()
+      .w_full()
+      .whitespace_normal()
+      .text_size(META)
+      .line_height(META_LINE)
+      .text_color(t.ansi1)
       .child(plain(at(id), text))
 
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))
@@ -142,7 +158,7 @@ export const drawnUi = (
 
       case "text":
         return d.caption
-          ? grown(small(d.id, d.text), d.grow)
+          ? grown(quiet(d.id, d.text), d.grow)
           : grown(div(), d.grow)
               .text_size(BODY)
               .text_color(t.foreground)
@@ -168,7 +184,7 @@ export const drawnUi = (
           )
           .when(missed, (it) =>
             it.child(
-              small(d.id + "-missed", d.blocked || "Complete the form first.")
+              quiet(d.id + "-missed", d.blocked || "Complete the form first.")
                 .text_color(t.blocked)
                 .flex_initial()
                 .min_w(0),
@@ -205,7 +221,7 @@ export const drawnUi = (
 
         return grown(v_flex(), d.grow)
           .gap(INLINE_GAP_TIGHT)
-          .when(d.label !== "", (it) => it.child(small(d.id + "-label", d.label)))
+          .when(d.label !== "", (it) => it.child(label(d.id + "-label", d.label)))
           .child(
             ui.closed
               ? frame
@@ -226,18 +242,18 @@ export const drawnUi = (
                     .items_center()
                     .when(input !== null, (el) => el.child(input!.h_full().disabled(disabled))),
           )
-          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
+          .when(d.error !== null && d.error !== "", (it) => it.child(fieldError(d.id + "-error", d.error!)))
       }
 
       case "check":
         return v_flex()
           .gap(INLINE_GAP_TIGHT)
           .child(
-            pressable(h_flex().id(at(d.id)).gap(UI_GAP).items_center(), disabled, (cx) => put(d.path, !d.on, cx))
-              .child(mark(t, false, d.on))
-              .child(div().text_size(BODY).child(d.label)),
+            pressable(h_flex().id(at(d.id)).gap(UI_GAP).items_start(), disabled, (cx) => put(d.path, !d.on, cx))
+              .child(mark(t, false, d.on).mt(2))
+              .child(div().flex_1().min_w(0).whitespace_normal().text_size(BODY).line_height(BODY_LINE).child(d.label)),
           )
-          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
+          .when(d.error !== null && d.error !== "", (it) => it.child(fieldError(d.id + "-error", d.error!)))
 
       case "choice": {
         const option = (each: Choice, i: number): Element =>
@@ -249,18 +265,20 @@ export const drawnUi = (
                 h_flex()
                   .id(at(`${d.id}-${i}`))
                   .gap(UI_GAP)
-                  .items_center(),
+                  .items_start(),
                 disabled,
                 (cx) => put(d.path, chosen(d, each.value), cx),
               )
-                .child(mark(t, !d.many, each.on))
-                .child(div().flex_1().min_w(0).text_size(BODY).child(each.label))
+                .child(mark(t, !d.many, each.on).mt(2))
+                .child(
+                  div().flex_1().min_w(0).whitespace_normal().text_size(BODY).line_height(BODY_LINE).child(each.label),
+                )
 
         return grown(v_flex(), d.grow)
           .gap(UI_GAP)
-          .when(d.label !== "", (it) => it.child(small(d.id + "-label", d.label)))
+          .when(d.label !== "", (it) => it.child(label(d.id + "-label", d.label)))
           .child((d.chips ? h_flex().flex_wrap() : v_flex()).gap(UI_GAP).children(d.options.map(option)))
-          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
+          .when(d.error !== null && d.error !== "", (it) => it.child(fieldError(d.id + "-error", d.error!)))
       }
     }
   }
