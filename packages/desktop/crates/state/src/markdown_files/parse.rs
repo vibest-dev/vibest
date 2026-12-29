@@ -259,10 +259,10 @@ pub fn closed_fences(words: &str) -> Vec<Range<usize>> {
             Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::FootnoteDefinition | TagEnd::Table) => {
                 container_depth = container_depth.saturating_sub(1);
             }
-            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) if container_depth == 0 => {
-                if is_closed_fence(&words[range.clone()]) {
-                    out.push(range);
-                }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_)))
+                if container_depth == 0 && is_closed_fence(&words[range.clone()]) =>
+            {
+                out.push(range);
             }
             _ => {}
         }
