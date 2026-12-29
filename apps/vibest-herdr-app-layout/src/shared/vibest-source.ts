@@ -22,8 +22,8 @@ import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr
 import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
 import { openRequests } from "./hub-data.ts"
-import { refusalFrom, streamFailureMessage, unknownTo, VibestdError } from "./refusal.ts"
-import { SseResponse } from "./sse.ts"
+import { refusalFrom, unknownTo, VibestdError } from "./refusal.ts"
+import { decodeCloneBlock, SseResponse } from "./sse.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
   auth,
@@ -212,21 +212,18 @@ export const cloneProject = async (
       const blocks = sse.blocks(bytes)
 
       for (const block of blocks) {
-        if (block.event === "failure") throw new Error(streamFailureMessage(block.body))
+        const parsed = decodeCloneBlock(block)
 
-        if (block.event !== "message") continue
+        if (parsed === null) continue
 
-        const step: { readonly progress?: string; readonly projectId?: string; readonly directory?: string } =
-          JSON.parse(block.body)
+        if (parsed.kind === "failure") throw new Error(parsed.message)
 
-        if (step.progress !== undefined) {
-          onProgress(step.progress)
+        if (parsed.kind === "progress") {
+          onProgress(parsed.line)
           continue
         }
 
-        if (step.projectId !== undefined) {
-          return { projectId: step.projectId, directory: step.directory ?? "" }
-        }
+        return { projectId: parsed.projectId, directory: parsed.directory }
       }
     }
   } finally {

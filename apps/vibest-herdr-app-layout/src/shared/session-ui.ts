@@ -4,6 +4,7 @@ import { fullName, mainSession, type ProjectGroup } from "@vibest/state/project-
 import {
   closeStartPage,
   type HeldConversation,
+  projectTargetOn,
   type SessionOrStart,
   type StartIssue,
   type StartPlace,
@@ -623,11 +624,12 @@ export const openSessionOrStart = (
 export const openProject = (group: ProjectGroup, cx: Context): void =>
   openProjectAt(group, lastActiveProjectTab(readProjectTabs(), group.key), cx)
 
-export const openProjectOn = (group: ProjectGroup, environmentId: string, cx: Context): void => {
-  const onHost = group.sessions.find((s) => s.session.environmentId === environmentId && s.address !== null) ?? null
-
-  openSessionOrStart(group, { session: onHost, environmentId, fresh: false }, cx)
-}
+export const openProjectOn = (group: ProjectGroup, environmentId: string, cx: Context): void =>
+  openSessionOrStart(
+    group,
+    projectTargetOn(group, lastActiveProjectTab(readProjectTabs(), group.key, environmentId), environmentId),
+    cx,
+  )
 
 export const closeStartTab = (groups: readonly ProjectGroup[], cx: Context): void => {
   closeStartPage(groups, startRequest(), {

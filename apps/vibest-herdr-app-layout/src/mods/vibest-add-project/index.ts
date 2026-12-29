@@ -179,13 +179,14 @@ export default class AddProject extends View {
     return chooserHosts(this.feed.state, this.isMac)
   }
 
-  private hostProjects(hostId: string): HostProjects {
+  private hostProjects(hostId: string, activeGroup?: ProjectGroup): HostProjects {
     const { state } = this.feed
 
     const onHost = state.projects.filter((p) => p.environmentId === hostId).sort((a, b) => b.changedAt - a.changedAt)
 
     const ordered = onHost.map((p) => normalizePath(p.project.directory))
-    const current = panelProject(state).chosen?.group.members.find((m) => m.environmentId === hostId)
+    const chosenGroup = activeGroup === undefined ? panelProject(state).chosen?.group : activeGroup
+    const current = chosenGroup?.members.find((m) => m.environmentId === hostId)
     const currentDir = current ? normalizePath(current.project.project.directory) : null
 
     if (currentDir !== null) {
@@ -204,21 +205,21 @@ export default class AddProject extends View {
     }
   }
 
-  private projectGroupAt(hostId: string, dir: string): ProjectGroup | null {
-    const norm = normalizePath(dir)
+  private groupsByDir(groups: readonly ProjectGroup[], hostId: string): Map<string, ProjectGroup> {
+    const byDir = new Map<string, ProjectGroup>()
 
-    return (
-      projectGroups(this.feed.state).find((group) =>
-        group.members.some(
-          (member) => member.environmentId === hostId && normalizePath(member.project.project.directory) === norm,
-        ),
-      ) ?? null
-    )
+    for (const group of groups) {
+      for (const member of group.members) {
+        if (member.environmentId === hostId) byDir.set(normalizePath(member.project.project.directory), group)
+      }
+    }
+
+    return byDir
   }
 
-  private currentList(): CurrentList {
+  private currentList(activeGroup?: ProjectGroup): CurrentList {
     const { hostId } = this.chooser
-    const hp = this.hostProjects(hostId)
+    const hp = this.hostProjects(hostId, activeGroup)
     const listed = this.chooser.list(this.field.value(), hp.dirs, hp.parents)
 
     return { hostId, hp, listed }
@@ -234,14 +235,14 @@ export default class AddProject extends View {
     return treeKey(target, userHome)
   }
 
-  private pickInitialHost(): void {
+  private pickInitialHost(activeEnv?: string): void {
     const { state } = this.feed
     const all = this.hosts()
-    const activeEnv = panelProject(state).chosen?.group.members[0]?.environmentId
+    const envId = activeEnv ?? panelProject(state).member?.environmentId
 
     const preferred =
-      activeEnv && isHostConnected(state, activeEnv)
-        ? all.find((h) => h.environmentId === activeEnv && h.offline === null)
+      envId && isHostConnected(state, envId)
+        ? all.find((h) => h.environmentId === envId && h.offline === null)
         : undefined
 
     const chosen = preferred ?? all.find((h) => h.isLocal && h.offline === null) ?? all.find((h) => h.offline === null)
@@ -721,7 +722,8 @@ export default class AddProject extends View {
     const url = this.field.value().trim()
 
     if (action.verb === "Open" && action.target.kind === "dir") {
-      const group = this.projectGroupAt(hostId, action.target.path)
+      const group =
+        this.groupsByDir(projectGroups(this.feed.state), hostId).get(normalizePath(action.target.path)) ?? null
 
       if (group !== null) {
         this.dismiss()
@@ -814,16 +816,16 @@ export default class AddProject extends View {
 
   render(_cx: Context): Element {
     const t = themeColors()
-
-    if (!checking() && this.chooser.hostId === "") this.pickInitialHost()
-
     const { state } = this.feed
-    const groups = projectGroups(state)
+    const { chosen, member, groups } = panelProject(state)
+
+    if (!checking() && this.chooser.hostId === "") this.pickInitialHost(member?.environmentId)
 
     if (!checking()) this.tiles.find(groups)
 
-    const { hostId, listed } = this.currentList()
+    const { hostId, listed } = this.currentList(chosen?.group)
     const cache = this.chooser.cache()
+    const byDir = this.groupsByDir(groups, hostId)
 
     const ui = {
       isMac: this.isMac,
@@ -848,7 +850,7 @@ export default class AddProject extends View {
       listHandle: this.listHandle,
       scroll: this.scroll,
       tiles: this.tiles,
-      projectGroupAt: (path: string) => this.projectGroupAt(hostId, path),
+      projectGroupAt: (path: string) => byDir.get(normalizePath(path)) ?? null,
       onSelectHost: (host: HostOption, cx: Context) => this.selectHost(host, cx),
       onLeaveUrl: (cx: Context) => this.leaveUrlMode(cx),
       onEnterUrl: (cx: Context) => this.enterUrlMode(cx),
