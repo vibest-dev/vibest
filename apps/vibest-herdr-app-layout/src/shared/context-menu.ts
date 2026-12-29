@@ -55,6 +55,7 @@ import {
   requestNewAgent,
   requestNewTerminal,
   showTabs,
+  startProjectTask,
 } from "./session-ui.ts"
 import { archiveSession, stopSession, VibestdError } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
@@ -386,9 +387,8 @@ export const processContextAction = (
       const group = groups.find((g) => g.key === action.projectKey)
 
       if (group) {
-        const environmentId = action.environmentId ?? group.members[0]!.environmentId
-
-        openSessionOrStart(group, { session: null, environmentId, fresh: true }, cx)
+        if (action.environmentId === null) startProjectTask(group, cx)
+        else openSessionOrStart(group, { session: null, environmentId: action.environmentId, fresh: true }, cx)
       }
 
       return
