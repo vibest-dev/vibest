@@ -212,6 +212,7 @@ jobs:
                 for (const viewport of widths) {
                   const ctx = await browser.newContext({
                     viewport,
+                    deviceScaleFactor: viewport.width === 390 ? 2 : 1,
                     colorScheme: scheme,
                     reducedMotion: "reduce",
                   })
@@ -270,8 +271,18 @@ jobs:
                       const loadedFonts = [...document.fonts]
                         .filter((f) => f.status === "loaded")
                         .map((f) => f.family)
-                      const shikiLine = document.querySelector(".doc pre.shiki span.line")
-                      const shikiStyle = shikiLine ? getComputedStyle(shikiLine) : null
+                      const docCodeSpans = document.querySelectorAll(".doc pre code span").length
+                      const fgColor = getComputedStyle(document.documentElement).color
+                      const outlineCopies = [...document.querySelectorAll(".get .button.outline.copy")].map((el) => {
+                        const s = getComputedStyle(el)
+                        return { paddingTop: s.paddingTop, color: s.color, position: s.position }
+                      })
+                      const heroLine = document.querySelector(".first div.line")
+                      const heroNoteLink = document.querySelector(".first .note a")
+                      const heroAlignDiff =
+                        heroLine && heroNoteLink
+                          ? Math.abs(heroNoteLink.getBoundingClientRect().right - heroLine.getBoundingClientRect().right)
+                          : null
                       const blockColors = [...document.querySelectorAll(".first .block[data-state='on']")].map((el) => ({
                         who: el.getAttribute("data-who"),
                         color: getComputedStyle(el).color,
@@ -286,8 +297,10 @@ jobs:
                         innerWidth,
                         brokenImgs,
                         loadedFonts: [...new Set(loadedFonts)],
-                        shikiDisplay: shikiStyle?.display ?? null,
-                        shikiMinHeight: shikiStyle?.minHeight ?? null,
+                        docCodeSpans,
+                        fgColor,
+                        outlineCopies,
+                        heroAlignDiff,
                         blockColors,
                         nameTileColors,
                       }
@@ -301,10 +314,18 @@ jobs:
                     if (metrics.brokenImgs.length > 0) {
                       fail(`${label}: broken images: ${metrics.brokenImgs.join(", ")}`)
                     }
-                    if (route.path === "/getting-started" && (metrics.shikiDisplay === "flex" || metrics.shikiMinHeight === "44px")) {
-                      fail(`${label}: shiki span.line leaked .line styles (${metrics.shikiDisplay}, ${metrics.shikiMinHeight})`)
+                    if (route.path === "/getting-started" && metrics.docCodeSpans > 0) {
+                      fail(`${label}: docs pre code still has ${metrics.docCodeSpans} colored span tokens`)
                     }
                     if (route.path === "/") {
+                      for (const btn of metrics.outlineCopies) {
+                        if (btn.paddingTop !== "0px" || btn.color !== metrics.fgColor || btn.position !== "static") {
+                          fail(`${label}: outline copy button style leaked (${JSON.stringify(btn)} vs fg=${metrics.fgColor})`)
+                        }
+                      }
+                      if (viewport.width >= 1440 && (metrics.heroAlignDiff === null || metrics.heroAlignDiff > 1.5)) {
+                        fail(`${label}: hero GitHub link not flush with install box (diff=${metrics.heroAlignDiff}px)`)
+                      }
                       for (const item of [...metrics.blockColors, ...metrics.nameTileColors]) {
                         const rgb = parseRgb(item.color)
                         const bgHex = brandHex[item.who]
