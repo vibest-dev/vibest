@@ -439,6 +439,7 @@ pub fn keeps_first(first: El, words: impl IntoIterator<Item = El>) -> El {
     row()
         .h(TEXT_SM.line_height)
         .flex_wrap()
+        .center_y()
         .clip_y()
         .shrink()
         .child(first.shrink())

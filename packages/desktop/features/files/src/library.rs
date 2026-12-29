@@ -21,7 +21,7 @@ use vibest_ui::motion::at_once;
 use vibest_ui::parts::{chevron, file_badge, file_glyph, icon_button, icon_place, list_row, unread_tone};
 use vibest_ui::style::{
     BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SPACING_3,
-    SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -86,7 +86,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .pl(LIST_ROW_PADDING)
         .center_y()
         .justify_between()
-        .child(text("Recent files").font(TEXT_SM_MEDIUM).color(p.foreground))
+        .child(text("Recent files").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(refresh.build(&k).key("library-refresh"));
     let message = library.page.message();
     let tone = match library.page.has_failed() {

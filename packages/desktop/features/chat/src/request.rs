@@ -449,9 +449,8 @@ fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// A choice and under it what it means. The kit writes that smaller, but it is a sentence to read.
 fn explained(choice: &str, about: &str, p: &Palette) -> El {
     let line = |words: &str, tone| text(words).font(TEXT_SM).color(tone).wrap();
-    col()
-        .child(line(choice, p.foreground))
-        .child(line(about, p.muted_foreground))
+    let about = (!about.is_empty()).then(|| line(about, p.muted_foreground));
+    col().child(line(choice, p.foreground)).children(about)
 }
 
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
