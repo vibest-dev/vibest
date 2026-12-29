@@ -113,40 +113,23 @@ impl Store {
         })
     }
 
-    /// A fingerprint of the Ready-to-review rows and waiting items while Overview shows and at least one shown row has
+    /// A fingerprint of the Ready-to-review rows while Overview shows and at least one shown row has
     /// a linked pull request on GitHub; None when no pull request is linked or Overview is hidden.
     pub fn review_pulls_key(&self) -> Option<u64> {
         if !self.shows(PanelTab::Overview) || !self.project_place().is_some_and(|place| !place.github.is_empty()) {
             return None;
         }
-        let group = self.group()?;
         let ready = self.ready_to_review();
-        let ask_pulls: Vec<(&str, &str)> = self
-            .open_asks()
-            .into_iter()
-            .filter(|ask| ask.group.key == group.key)
-            .flat_map(|ask| {
-                let from_issue = crate::model::issue_of(&self.snapshot, ask.ask.info, ask.ask.environment_id)
-                    .into_iter()
-                    .flat_map(|issue| issue.artifacts.iter().map(|artifact| artifact.as_str()))
-                    .filter(|artifact| github_pull(artifact).is_some())
-                    .map(move |artifact| (ask.ask.info.attention_id.as_str(), artifact));
-                let from_summary = github_pull(ask.ask.info.summary.as_str())
-                    .map(|_| (ask.ask.info.attention_id.as_str(), ask.ask.info.summary.as_str()));
-                from_issue.chain(from_summary)
-            })
-            .collect();
         let has_linked = ready
             .agents
             .iter()
             .any(|agent| agent.issues.iter().any(|issue| has_pull(issue)))
-            || ready.issues.iter().any(|issue| has_pull(issue))
-            || !ask_pulls.is_empty();
+            || ready.issues.iter().any(|issue| has_pull(issue));
         if !has_linked {
             return None;
         }
         let mut hasher = DefaultHasher::new();
-        group.key.hash(&mut hasher);
+        self.group()?.key.hash(&mut hasher);
         for agent in &ready.agents {
             agent.session.key().hash(&mut hasher);
             seen_stamp(agent.session).hash(&mut hasher);
@@ -167,11 +150,6 @@ impl Store {
                     artifact.as_str().hash(&mut hasher);
                 }
             }
-        }
-        1u8.hash(&mut hasher);
-        for (ask_id, artifact) in &ask_pulls {
-            ask_id.hash(&mut hasher);
-            artifact.hash(&mut hasher);
         }
         Some(hasher.finish())
     }
