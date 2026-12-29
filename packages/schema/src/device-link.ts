@@ -2,7 +2,7 @@ import { Option, Schema } from "effect"
 
 import { Id as EnvironmentId } from "./environment-id.ts"
 
-export * as PhoneLink from "./phone-link.ts"
+export * as DeviceLink from "./device-link.ts"
 
 export const ALPN = { pipe: "vibest/pipe/1", redeem: "vibest/redeem/1" } as const
 
@@ -44,6 +44,6 @@ export const RedeemInput = Schema.Struct({
 
 export type RedeemInput = typeof RedeemInput.Type
 
-export const Redeemed = Schema.Struct({ phoneId: EnvironmentId, environmentId: EnvironmentId, name: Schema.String })
+export const Redeemed = Schema.Struct({ deviceId: EnvironmentId, environmentId: EnvironmentId, name: Schema.String })
 
 export type Redeemed = typeof Redeemed.Type

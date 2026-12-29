@@ -47,7 +47,7 @@ const computer = (id: string, name: string): Computer => ({
   name,
   url: DEMO_URL,
   token: "demo",
-  phoneId: "demo",
+  deviceId: "demo",
 })
 
 export const DEMO_COMPUTERS: readonly Computer[] = [

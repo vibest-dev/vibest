@@ -126,7 +126,7 @@ describe("the event stream with remote environments", () => {
           data: [],
           name: "test-host",
           guests: [],
-          phones: [],
+          devices: [],
           cursor: {},
         })
 

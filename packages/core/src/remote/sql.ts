@@ -27,7 +27,7 @@ export type GuestRow = {
   readonly createdAt: number
 }
 
-export type PhoneRow = {
+export type DeviceRow = {
   readonly id: Environment.Id
   readonly publicKey: string
   readonly name: string
@@ -181,8 +181,7 @@ export const readEnvironments = (sql: SqlClient.SqlClient, id?: Environment.Id) 
   )
 
 export const readGuests = (sql: SqlClient.SqlClient) =>
-  sql<GuestRow>`SELECT id AS environment_id, public_key, name, created_at FROM guest
-    WHERE kind = 'environment' ORDER BY name, id`
+  sql<GuestRow>`SELECT environment_id, public_key, name, created_at FROM guest ORDER BY name, environment_id`
 
-export const readPhones = (sql: SqlClient.SqlClient) =>
-  sql<PhoneRow>`SELECT id, public_key, name, created_at, used_at FROM guest WHERE kind = 'phone' ORDER BY name, id`
+export const readDevices = (sql: SqlClient.SqlClient) =>
+  sql<DeviceRow>`SELECT id, public_key, name, created_at, used_at FROM device ORDER BY name, id`

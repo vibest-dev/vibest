@@ -5,9 +5,9 @@ import { InviteCode } from "@vibest/core/environment/invite-code"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { GENERATION } from "@vibest/protocol/protocol"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment, EnvironmentInviteFailed, GuestNotFound } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
-import { PhoneLink } from "@vibest/schema/phone-link"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Deferred, Duration, Effect, Layer, Schema, Scope, Semaphore, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -17,26 +17,26 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { VibestApiTools } from "../codemode/vibest-api-tools.ts"
 import { sameToken } from "../web-login.ts"
 import { Iroh } from "./iroh.ts"
-import { admitted, admittedPhone, servePipe } from "./serve-pipe.ts"
+import { admitted, admittedDevice, servePipe } from "./serve-pipe.ts"
 
 export * as Guests from "./guests.ts"
 
 export const INVITE_TTL = Duration.minutes(10)
-export const PHONE_IDLE = Duration.days(30)
+export const DEVICE_IDLE = Duration.days(30)
 const USED_EVERY = Duration.days(1)
 const SECRET_BYTES = 32
-const PHONE_SECRET_BYTES = 16
+const DEVICE_SECRET_BYTES = 16
 const HANDSHAKE_WAIT = Duration.seconds(10)
 const RELAY_WAIT = Duration.seconds(20)
 
 interface Invite {
   readonly environment: string
-  readonly phone: string
+  readonly device: string
   readonly expiresAt: number
 }
 
-const RedeemInput = Schema.Union([Iroh.RedeemInput, Schema.fromJsonString(PhoneLink.RedeemInput)])
-const Redeemed = Schema.Union([Iroh.Redeemed, Schema.fromJsonString(PhoneLink.Redeemed)])
+const RedeemInput = Schema.Union([Iroh.RedeemInput, Schema.fromJsonString(DeviceLink.RedeemInput)])
+const Redeemed = Schema.Union([Iroh.Redeemed, Schema.fromJsonString(DeviceLink.Redeemed)])
 
 const commandName = (name: string) => {
   const plain = name.replaceAll(/[^A-Za-z0-9._-]+/g, "-")
@@ -70,26 +70,26 @@ const make = Effect.gen(function* () {
     return removed
   })
 
-  const phones = Effect.gen(function* () {
-    const since = (yield* Clock.currentTimeMillis) - Duration.toMillis(PHONE_IDLE)
+  const devices = Effect.gen(function* () {
+    const since = (yield* Clock.currentTimeMillis) - Duration.toMillis(DEVICE_IDLE)
 
-    for (const phone of yield* remoteStore.phones) if (phone.usedAt <= since) yield* remove(phone.id)
+    for (const device of yield* remoteStore.devices) if (device.usedAt <= since) yield* remove(device.id)
 
-    return yield* remoteStore.phones
+    return yield* remoteStore.devices
   })
 
   const access = Effect.fnUntraced(function* (publicKey: string) {
     const guest = (yield* remoteStore.guests).find((row) => row.publicKey === publicKey)
 
     if (guest !== undefined) return { admit: admitted(guest.environmentId), http }
-    const phone = (yield* phones).find((row) => row.publicKey === publicKey)
+    const device = (yield* devices).find((row) => row.publicKey === publicKey)
 
-    if (phone === undefined) return undefined
+    if (device === undefined) return undefined
 
-    if ((yield* Clock.currentTimeMillis) - phone.usedAt >= Duration.toMillis(USED_EVERY))
-      yield* remoteStore.phoneUsed(phone.id)
+    if ((yield* Clock.currentTimeMillis) - device.usedAt >= Duration.toMillis(USED_EVERY))
+      yield* remoteStore.deviceUsed(device.id)
 
-    return { admit: admittedPhone, http: yield* Deferred.await(listener) }
+    return { admit: admittedDevice, http: yield* Deferred.await(listener) }
   })
 
   const pipe = (connection: Iroh.Connection) =>
@@ -112,20 +112,20 @@ const make = Effect.gen(function* () {
       yield* servePipe(socket, allowed.admit, allowed.http).pipe(Effect.raceFirst(connection.closed))
     })
 
-  const invited = (code: "environment" | "phone", secret: string) =>
+  const invited = (code: "environment" | "device", secret: string) =>
     Effect.map(Clock.currentTimeMillis, (now) =>
       [...invites].find((invite) => invite.expiresAt > now && sameToken(invite[code], secret)),
     )
 
   const accept = Effect.fnUntraced(function* (publicKey: string, input: typeof RedeemInput.Type) {
     if (!("environmentId" in input)) {
-      const invite = yield* invited("phone", input.secret)
+      const invite = yield* invited("device", input.secret)
 
       if (invite === undefined) return undefined
-      const phoneId = yield* remoteStore.addPhone({ publicKey, name: input.name })
+      const deviceId = yield* remoteStore.addDevice({ publicKey, name: input.name })
       invites.delete(invite)
 
-      return { phoneId, environmentId: self.id, name: self.name }
+      return { deviceId, environmentId: self.id, name: self.name }
     }
 
     const invite = yield* invited("environment", input.secret)
@@ -186,10 +186,10 @@ const make = Effect.gen(function* () {
   }).pipe(lock.withPermit)
 
   yield* Effect.gen(function* () {
-    if ((yield* remoteStore.guests).length + (yield* phones).length > 0) yield* listen
+    if ((yield* remoteStore.guests).length + (yield* devices).length > 0) yield* listen
   }).pipe(
     Effect.catch((error) =>
-      Effect.logWarning(`environments and phones added by code cannot connect: ${error.message}`),
+      Effect.logWarning(`environments and devices added by code cannot connect: ${error.message}`),
     ),
     Effect.forkScoped,
   )
@@ -202,16 +202,16 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    list: Effect.map(Effect.all([remoteStore.guests, phones]), ([guests, phones]) => ({
+    list: Effect.map(Effect.all([remoteStore.guests, devices]), ([guests, devices]) => ({
       guests: guests.map(({ environmentId, name, publicKey, createdAt }) => ({
         environmentId,
         name,
         connected: live.has(publicKey),
         createdAt,
       })),
-      phones: phones.map(({ id, publicKey, ...phone }) => ({
-        phoneId: id,
-        ...phone,
+      devices: devices.map(({ id, publicKey, ...device }) => ({
+        deviceId: id,
+        ...device,
         connected: live.has(publicKey),
       })),
     })),
@@ -220,7 +220,7 @@ const make = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       const expiresAt = now + Duration.toMillis(INVITE_TTL)
       const secret = Hex.encode(yield* random.randomBytes(SECRET_BYTES))
-      const phone = Hex.encode(yield* random.randomBytes(PHONE_SECRET_BYTES))
+      const device = Hex.encode(yield* random.randomBytes(DEVICE_SECRET_BYTES))
 
       return yield* Effect.gen(function* () {
         yield* listen
@@ -234,13 +234,13 @@ const make = Effect.gen(function* () {
         )
 
         for (const invite of invites) if (invite.expiresAt <= now) invites.delete(invite)
-        invites.add({ environment: secret, phone, expiresAt })
+        invites.add({ environment: secret, device, expiresAt })
 
         return {
           code: InviteCode.encode({ publicKey, environmentId: self.id, secret, relay }),
           name: commandName(self.name),
           expiresAt,
-          url: PhoneLink.encode({ publicKey, secret: phone, relays: [relay, ...(yield* iroh.relays)] }),
+          url: DeviceLink.encode({ publicKey, secret: device, relays: [relay, ...(yield* iroh.relays)] }),
         }
       }).pipe(
         Effect.scoped,
@@ -254,7 +254,7 @@ const make = Effect.gen(function* () {
       if (guest === undefined)
         return yield* GuestNotFound.of(environmentId, [
           ...(yield* remoteStore.guests).map((row) => row.environmentId),
-          ...(yield* remoteStore.phones).map((row) => row.id),
+          ...(yield* remoteStore.devices).map((row) => row.id),
         ])
 
       return { environmentId, name: guest.name }

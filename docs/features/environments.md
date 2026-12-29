@@ -36,8 +36,8 @@ address is refused, and so are an address and a code together.
   a phone end together: using one ends the other. A used, expired or wrong code is refused.
 - It pairs one direction: A reaches B. For the other direction, invite from A as well.
 - Only the user can invite or revoke. An agent's session, a CodeMode script and another environment are refused.
-- `vibest environment ls` on B lists A under `guests` and phones under `phones`, with the day a phone was last used.
-  `vibest environment revoke <environment>` there takes either, forgets it, closes its connection at once and refuses the
+- `vibest environment ls` on B lists A under `guests` and phones and tablets under `devices`, with the day each was
+  last used. `vibest environment revoke <environment>` there takes either, forgets it, closes its connection at once and refuses the
   next one; A then shows B as `unreachable` and stops trying. `vibest environment remove <environment>` on A forgets B only
   on A.
 - After either side restarts, A reconnects by itself and queued messages arrive as in M2.

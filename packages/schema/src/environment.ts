@@ -153,7 +153,7 @@ export class GuestNotFound extends GuidedError<GuestNotFound>()(
   "GuestNotFound",
   { environmentId: Id, known: Schema.Array(Id), message: Schema.String },
   404,
-  () => ({ action: "Use the ID of one that `vibest environment ls` lists under guests or phones.", actionBy: "user" }),
+  () => ({ action: "Use the ID of one that `vibest environment ls` lists under guests or devices.", actionBy: "user" }),
 ) {
   static of(environmentId: Id, known: ReadonlyArray<Id>) {
     return new GuestNotFound({
@@ -307,15 +307,18 @@ export const Guest = Schema.Struct({
 
 export type Guest = typeof Guest.Type
 
-export const Phone = Schema.Struct({
-  phoneId: Id,
+export const Device = Schema.Struct({
+  deviceId: Id,
   name: Schema.String,
   connected: Schema.Boolean,
   createdAt: Schema.Number,
   usedAt: Schema.Number.annotate({ description: "When it last connected, to the day; 30 days later its access ends" }),
-}).annotate({ identifier: "EnvironmentPhone", description: "A phone that may connect to this environment" })
+}).annotate({
+  identifier: "EnvironmentDevice",
+  description: "A device of the user, such as a phone, that may connect to this environment",
+})
 
-export type Phone = typeof Phone.Type
+export type Device = typeof Device.Type
 
 export const Revoked = Schema.Struct({
   environmentId: Id,

@@ -69,13 +69,13 @@ func connectedText(connected bool) string {
 	return "not connected"
 }
 
-func guestsAndPhones(page api.EnvironmentListResponse) []namedEnvironment {
+func guestsAndDevices(page api.EnvironmentListResponse) []namedEnvironment {
 	var allowed []namedEnvironment
 	for _, each := range page.Guests {
 		allowed = append(allowed, namedEnvironment{each.Name, each.EnvironmentID, "invite code", connectedText(each.Connected)})
 	}
-	for _, each := range page.Phones {
-		allowed = append(allowed, namedEnvironment{each.Name, each.PhoneId, "phone", connectedText(each.Connected)})
+	for _, each := range page.Devices {
+		allowed = append(allowed, namedEnvironment{each.Name, each.DeviceId, "device", connectedText(each.Connected)})
 	}
 	return allowed
 }
@@ -169,9 +169,9 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:  "revoke",
-				About: "Stop an environment or a phone that came in by a code from connecting to this one, and close its connection at once. vibest environment ls lists them under guests and phones. Only the user may run it",
+				About: "Stop an environment or a device that came in by a code from connecting to this one, and close its connection at once. vibest environment ls lists them under guests and devices. Only the user may run it",
 				Args: []*Arg{
-					environmentArg(guestsAndPhones),
+					environmentArg(guestsAndDevices),
 				},
 				Run:     environmentRevoke,
 				Returns: []string{"environment.revoke"},
@@ -198,7 +198,7 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:    "ls",
-				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and those that may connect to it: environments under guests, phones under phones. Use vibest api experimental.environment.load --environment-id <environment-id> to read one environment's load",
+				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and those that may connect to it: environments under guests, phones and tablets under devices. Use vibest api experimental.environment.load --environment-id <environment-id> to read one environment's load",
 				Run:     environmentLs,
 				Returns: []string{"environment.list"},
 			},

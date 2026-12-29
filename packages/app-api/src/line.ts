@@ -1,5 +1,5 @@
 import { pipeHttpClient } from "@vibest/client/pipe"
-import { PhoneLink } from "@vibest/schema/phone-link"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { Data, Deferred, Duration, Effect, Exit, FiberSet, Layer, Predicate, RcRef, Schema, type Scope } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import * as Socket from "effect/socket/Socket"
@@ -23,8 +23,8 @@ const ANSWER_WAIT = Duration.seconds(20)
 const ENDED = 1000
 
 const textEncoder = new TextEncoder()
-const writeInput = Schema.encodeEffect(Schema.fromJsonString(PhoneLink.RedeemInput))
-const readRedeemed = Schema.decodeUnknownEffect(Schema.fromJsonString(PhoneLink.Redeemed))
+const writeInput = Schema.encodeEffect(Schema.fromJsonString(DeviceLink.RedeemInput))
+const readRedeemed = Schema.decodeUnknownEffect(Schema.fromJsonString(DeviceLink.Redeemed))
 
 export const dialed = (open: () => Promise<Line>): Dial =>
   Effect.acquireRelease(
@@ -135,7 +135,7 @@ export const lineLayer = (
     }),
   )
 
-export const redeemOver = (dial: Dial, input: PhoneLink.RedeemInput) =>
+export const redeemOver = (dial: Dial, input: DeviceLink.RedeemInput) =>
   Effect.gen(function* () {
     const line = yield* dial
 

@@ -18,9 +18,9 @@ import { nearestAlive } from "../session/sql.ts"
 import {
   remoteTransfer,
   deliverableOutbox,
+  readDevices,
   readEnvironments,
   readGuests,
-  readPhones,
   outboxOf,
   queueForRemote,
   remoteName,
@@ -29,7 +29,7 @@ import {
 
 export * as RemoteStore from "./store.ts"
 
-export type { EnvironmentRow, GuestRow, OutboxRow, PhoneRow, RemoteScope, RemoteStart } from "./sql.ts"
+export type { DeviceRow, EnvironmentRow, GuestRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
 
 interface KeyOf {
   readonly environmentId: Environment.Id
@@ -46,7 +46,7 @@ export const make = Effect.gen(function* () {
   const environment = (id: Environment.Id) => Effect.map(readEnvironments(sql, id), (rows) => rows[0])
 
   const keyFits = ({ environmentId, publicKey }: KeyOf) =>
-    sql`SELECT 1 FROM (SELECT id AS environment_id, public_key FROM guest
+    sql`SELECT 1 FROM (SELECT environment_id, public_key FROM guest
       UNION ALL SELECT environment_id, public_key FROM environment WHERE public_key IS NOT NULL)
       WHERE (environment_id = ${environmentId}) <> (public_key = ${publicKey}) LIMIT 1`.pipe(
       Effect.map((conflicts) => conflicts.length === 0),
@@ -122,22 +122,22 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
-    phones: readPhones(sql).pipe(Effect.orDie),
+    devices: readDevices(sql).pipe(Effect.orDie),
 
-    addPhone: Effect.fn("RemoteStore.addPhone")((phone: { readonly publicKey: string; readonly name: string }) =>
+    addDevice: Effect.fn("RemoteStore.addDevice")((device: { readonly publicKey: string; readonly name: string }) =>
       tx(
         Effect.gen(function* () {
-          const known = (yield* readPhones(sql)).find((row) => row.publicKey === phone.publicKey)
-          const phoneId = known?.id ?? Environment.Id.make(yield* random.uuidV4())
-          yield* publish(EnvironmentEvent.PhoneAdded, { ...phone, phoneId })
+          const known = (yield* readDevices(sql)).find((row) => row.publicKey === device.publicKey)
+          const deviceId = known?.id ?? Environment.Id.make(yield* random.uuidV4())
+          yield* publish(EnvironmentEvent.DeviceAdded, { ...device, deviceId })
 
-          return phoneId
+          return deviceId
         }),
       ).pipe(Effect.orDie),
     ),
 
-    phoneUsed: Effect.fn("RemoteStore.phoneUsed")((phoneId: Environment.Id) =>
-      tx(publish(EnvironmentEvent.PhoneUsed, { phoneId })).pipe(Effect.asVoid, Effect.orDie),
+    deviceUsed: Effect.fn("RemoteStore.deviceUsed")((deviceId: Environment.Id) =>
+      tx(publish(EnvironmentEvent.DeviceUsed, { deviceId })).pipe(Effect.asVoid, Effect.orDie),
     ),
 
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>
@@ -151,11 +151,11 @@ export const make = Effect.gen(function* () {
             return guest
           }
 
-          const phone = (yield* readPhones(sql)).find((row) => row.id === id)
+          const device = (yield* readDevices(sql)).find((row) => row.id === id)
 
-          if (phone !== undefined) yield* publish(EnvironmentEvent.PhoneRemoved, { phoneId: id })
+          if (device !== undefined) yield* publish(EnvironmentEvent.DeviceRemoved, { deviceId: id })
 
-          return phone
+          return device
         }),
       ).pipe(Effect.orDie),
     ),

@@ -26,7 +26,7 @@ export const EnvironmentGroup = callerGroup(
     success: Page("EnvironmentPage", Environment.Info, {
       environmentId: Environment.Id,
       guests: Schema.Array(Environment.Guest),
-      phones: Schema.optionalKey(Schema.Array(Environment.Phone)),
+      devices: Schema.optionalKey(Schema.Array(Environment.Device)),
       name: Schema.optionalKey(Schema.String).annotateKey({ description: "This environment's own name" }),
     }),
     error: [Forbidden],
@@ -34,7 +34,7 @@ export const EnvironmentGroup = callerGroup(
     described("List environments", "open", {
       codemode: "offered",
       description:
-        "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, the environments that may connect to it by code; phones, the phones that may.",
+        "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, the environments that may connect to it by code; devices, the phones and tablets that may.",
     }),
   ),
   HttpApiEndpoint.post("environment.add", "/api/environment", {
@@ -55,10 +55,10 @@ export const EnvironmentGroup = callerGroup(
     success: Environment.Revoked,
     error: [Forbidden, GuestNotFound],
   }).pipe(
-    described("Stop an environment or a phone that came in by code from connecting to this one", "user", {
+    described("Stop an environment or a device that came in by code from connecting to this one", "user", {
       here: "link",
       description:
-        "Takes the id of an environment under guests or of a phone under phones. The answer has it in environmentId.",
+        "Takes the id of an environment under guests or of a device under devices. The answer has it in environmentId.",
     }),
   ),
   HttpApiEndpoint.get("experimental.environment.load", "/api/experimental/environment/load", {

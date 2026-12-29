@@ -1,5 +1,5 @@
 import { PIPE_MAGIC } from "@vibest/client/pipe-frame"
-import { PhoneLink } from "@vibest/schema/phone-link"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { describe, expect, it } from "vitest"
 
 import { problemOf } from "../src/connection-problem.ts"
@@ -10,21 +10,21 @@ const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/", "h
 
 const CODE = "0123456789abcdef0123456789abcdef"
 
-const LINK = PhoneLink.encode({ ...PEER, secret: CODE })
+const LINK = DeviceLink.encode({ ...PEER, secret: CODE })
 
 const COMPUTER: Computer = {
   id: "00000000-0000-4000-8000-000000000001",
   name: "mini",
   url: "http://vibest",
   token: "",
-  phoneId: "00000000-0000-4000-8000-000000000009",
+  deviceId: "00000000-0000-4000-8000-000000000009",
   peer: PEER,
 }
 
 const offline: Phone = { dial: () => dialed(() => Promise.reject(new Error("timed out"))) }
 
 const answering = (text: string, closed = "closed by peer (code 0)") => {
-  const asked: { protocol: string; peer: PhoneLink.Peer; text: string }[] = []
+  const asked: { protocol: string; peer: DeviceLink.Peer; text: string }[] = []
 
   const phone: Phone = {
     dial: (peer, protocol) =>
@@ -72,7 +72,7 @@ describe("pairing", () => {
       name: "127.0.0.1:4100",
       url: "http://127.0.0.1:4100",
       token: "t0ken",
-      phoneId: "",
+      deviceId: "",
     })
   })
 
@@ -93,8 +93,8 @@ describe("pairing", () => {
   })
 
   it("trades the code for a place on the computer's list", async () => {
-    const { id, phoneId, name } = COMPUTER
-    const { asked, phone } = answering(`${JSON.stringify({ environmentId: id, phoneId, name })}\n`)
+    const { id, deviceId, name } = COMPUTER
+    const { asked, phone } = answering(`${JSON.stringify({ environmentId: id, deviceId, name })}\n`)
 
     expect(await signIn(LINK, "Phone", phone)).toEqual(COMPUTER)
     expect(asked).toEqual([
@@ -131,7 +131,7 @@ describe("pairing", () => {
               return first && reads === 1 ? PIPE_MAGIC : lost()
             },
             write: async (bytes) => {
-              if (new TextDecoder().decode(bytes).includes(COMPUTER.phoneId)) removed.resolve()
+              if (new TextDecoder().decode(bytes).includes(COMPUTER.deviceId)) removed.resolve()
             },
             closed: async () => {
               await removed.promise

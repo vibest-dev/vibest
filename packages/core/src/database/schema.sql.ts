@@ -243,12 +243,17 @@ export const PROJECTION_SCHEMA = [
     created_at   INTEGER NOT NULL
   , public_key TEXT) STRICT`,
   `CREATE TABLE guest (
+    environment_id TEXT PRIMARY KEY,
+    public_key     TEXT NOT NULL UNIQUE,
+    name           TEXT NOT NULL,
+    created_at     INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE device (
     id         TEXT PRIMARY KEY,
-    kind       TEXT NOT NULL CHECK (kind IN ('environment', 'phone')),
     public_key TEXT NOT NULL UNIQUE,
     name       TEXT NOT NULL,
     created_at INTEGER NOT NULL,
-    used_at    INTEGER
+    used_at    INTEGER NOT NULL
   ) STRICT`,
   `CREATE TABLE remote (
     id           TEXT PRIMARY KEY CHECK (${uuid("id")}),
@@ -425,7 +430,8 @@ export const PROJECTION_TABLES = {
   execution: "session_id, id",
   inbox: "recipient_session_id, id",
   environment: "environment_id",
-  guest: "id",
+  guest: "environment_id",
+  device: "id",
   remote: "id",
   outbox: "id",
   issue: "id",

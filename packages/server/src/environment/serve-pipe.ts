@@ -87,7 +87,7 @@ export const admitted =
       : refusal
   }
 
-export const admittedPhone = (head: Head): Admitted => {
+export const admittedDevice = (head: Head): Admitted => {
   const headers = carried(head)
 
   return headers === undefined

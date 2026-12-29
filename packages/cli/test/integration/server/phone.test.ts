@@ -8,9 +8,9 @@ import { PIPE_BASE } from "@vibest/client/pipe"
 import { InviteCode } from "@vibest/core/environment/invite-code"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment } from "@vibest/schema/environment"
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { PhoneLink } from "@vibest/schema/phone-link"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Guests } from "@vibest/server/environment/guests"
 import { Iroh } from "@vibest/server/environment/iroh"
@@ -28,7 +28,7 @@ const phoneKey = (fill: number) => new Uint8Array(32).fill(fill)
 
 const phoneOn = (net: IrohNet, fill: number) =>
   Effect.map(net.bind({ secretKey: phoneKey(fill), relays: [] }), (endpoint) => ({
-    dial: (peer: PhoneLink.Peer, protocol: Iroh.Protocol) =>
+    dial: (peer: DeviceLink.Peer, protocol: Iroh.Protocol) =>
       Effect.gen(function* () {
         const connection = yield* endpoint.connect({ publicKey: peer.publicKey, relay: peer.relays[0]! }, protocol)
         const socket = yield* connection.socket
@@ -49,12 +49,12 @@ const phoneOn = (net: IrohNet, fill: number) =>
 
 type Phone = Effect.Success<ReturnType<typeof phoneOn>>
 
-const redeem = (phone: Phone, link: PhoneLink.Link, secret = link.secret) =>
+const redeem = (phone: Phone, link: DeviceLink.Link, secret = link.secret) =>
   redeemOver(phone.dial(link, "redeem"), { secret, name: "Phone" })
 
 const invite = (on: Stack) => on.cli(on.raw["server.environment"]["environment.invite"]())
 const listed = (on: Stack) => on.cli(on.raw["server.environment"]["environment.list"]({}))
-const linkFrom = (on: Stack) => Effect.map(invite(on), ({ url }) => PhoneLink.decode(url!)!)
+const linkFrom = (on: Stack) => Effect.map(invite(on), ({ url }) => DeviceLink.decode(url!)!)
 
 describe("a phone", () => {
   it.live("comes in once with the link, calls and listens with its key, and is out as soon as it is revoked", () => {
@@ -73,7 +73,7 @@ describe("a phone", () => {
         assert.lengthOf(net.bound, 0)
 
         const { url } = yield* user["environment.invite"]()
-        const link = PhoneLink.decode(url!)!
+        const link = DeviceLink.decode(url!)!
         assert.deepStrictEqual(link.relays, [RELAY])
         const phone = yield* phoneOn(net, 5)
         const other = yield* phoneOn(net, 6)
@@ -91,7 +91,7 @@ describe("a phone", () => {
           )
 
         assert.strictEqual((yield* Effect.flip(redeem(phone, link, "0".repeat(32))))._tag, "LineRefused")
-        const { phoneId } = yield* redeem(phone, link)
+        const { deviceId } = yield* redeem(phone, link)
         assert.strictEqual((yield* Effect.flip(redeem(other, link)))._tag, "LineRefused")
         const mine = yield* http(phone)
         assert.strictEqual((yield* call(yield* http(other), "/api/session")).status, 401)
@@ -106,9 +106,9 @@ describe("a phone", () => {
         const listening = yield* Effect.forkChild(Stream.runDrain(events.stream).pipe(Effect.exit))
 
         const page = yield* user["environment.list"]({})
-        assert.deepInclude(page.phones?.[0], { phoneId, name: "Phone", connected: true })
+        assert.deepInclude(page.devices?.[0], { deviceId, name: "Phone", connected: true })
         assert.lengthOf(page.guests, 0)
-        yield* user["environment.revoke"]({ params: { environmentId: phoneId } })
+        yield* user["environment.revoke"]({ params: { environmentId: deviceId } })
         yield* Fiber.join(listening)
         yield* until(
           call(mine, "/api/session").pipe(
@@ -145,16 +145,16 @@ describe("a phone", () => {
         )
 
       const first = yield* invite(b)
-      yield* redeem(phone, PhoneLink.decode(first.url!)!)
+      yield* redeem(phone, DeviceLink.decode(first.url!)!)
       assert.include((yield* Effect.flip(add(first.code))).message, "used, expired or wrong")
 
       const second = yield* invite(b)
-      const link = PhoneLink.decode(second.url!)!
+      const link = DeviceLink.decode(second.url!)!
       assert.notStrictEqual(link.secret, InviteCode.decode(second.code)!.secret)
       yield* add(second.code)
       assert.strictEqual((yield* Effect.flip(redeem(phone, link)))._tag, "LineRefused")
-      const { guests, phones } = yield* listed(b)
-      assert.deepStrictEqual([guests.length, phones?.length], [1, 1])
+      const { guests, devices } = yield* listed(b)
+      assert.deepStrictEqual([guests.length, devices?.length], [1, 1])
     }).pipe(Effect.provide(services)),
   )
 
@@ -179,14 +179,14 @@ describe("a phone", () => {
       const link = yield* linkFrom(b)
       const phone = yield* phoneOn(net, 5)
       yield* redeem(phone, link)
-      const { usedAt } = (yield* listed(b)).phones![0]!
+      const { usedAt } = (yield* listed(b)).devices![0]!
       yield* TestClock.adjust("20 days")
       const line = yield* phone.dial(link, "pipe")
-      yield* until(listed(b), ({ phones }) => phones![0]!.usedAt > usedAt)
+      yield* until(listed(b), ({ devices }) => devices![0]!.usedAt > usedAt)
       yield* TestClock.adjust("20 days")
-      assert.lengthOf((yield* listed(b)).phones!, 1)
-      yield* TestClock.adjust(Guests.PHONE_IDLE)
-      assert.lengthOf((yield* listed(b)).phones!, 0)
+      assert.lengthOf((yield* listed(b)).devices!, 1)
+      yield* TestClock.adjust(Guests.DEVICE_IDLE)
+      assert.lengthOf((yield* listed(b)).devices!, 0)
       assert.strictEqual(yield* Effect.promise(() => line.closed()), REFUSED)
     }).pipe(Effect.provide(services)),
   )

@@ -111,7 +111,7 @@ to `send`, `read`, `interrupt`, `stop`, `handoff` and `archive`. Without a targe
 `vibest api` mirrors the API, with `--environment-id` and UUIDs only; every other command takes `--environment` with a
 name or a UUID.
 
-`<environment>` is a name or a UUID from `vibest environment ls`: of a saved environment, or of a guest or a phone for
+`<environment>` is a name or a UUID from `vibest environment ls`: of a saved environment, or of a guest or a device for
 `vibest environment revoke`. A value in UUID form is only ever an ID. Any other value must equal a name, or be the only one that differs in upper and lower case; the CLI looks it
 up with `environment.list` and sends the UUID. When several environments have the name, the command asks which one in a
 terminal; otherwise it fails and lists them with their UUIDs. No match is `EnvironmentNotFound`. A printed command shows the name when one saved environment has it, else the UUID.

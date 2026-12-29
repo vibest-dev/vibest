@@ -1,7 +1,7 @@
 import { PIPE_BASE } from "@vibest/client/pipe"
 import { GUEST_PATH } from "@vibest/protocol/groups/environment"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { PhoneLink } from "@vibest/schema/phone-link"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Effect, Layer, ManagedRuntime, Predicate, Schedule } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
@@ -14,18 +14,18 @@ export interface Computer {
   readonly name: string
   readonly url: string
   readonly token: string
-  readonly phoneId: string
-  readonly peer?: PhoneLink.Peer | undefined
+  readonly deviceId: string
+  readonly peer?: DeviceLink.Peer | undefined
   readonly signedOut?: boolean | undefined
 }
 
 export interface Phone {
-  readonly dial: (peer: PhoneLink.Peer, protocol: string) => Dial
+  readonly dial: (peer: DeviceLink.Peer, protocol: string) => Dial
   readonly renewed?: Renewed
   readonly networkBack?: (listener: () => void) => () => void
 }
 
-export type Invite = PhoneLink.Link | { readonly computer: Computer }
+export type Invite = DeviceLink.Link | { readonly computer: Computer }
 
 const ENTER = "/auth/enter"
 const ANSWER_WAIT = "20 seconds"
@@ -40,7 +40,7 @@ const parsed = (text: string): URL | null => {
 }
 
 export const inviteOf = (text: string): Invite | null => {
-  const given = PhoneLink.decode(text)
+  const given = DeviceLink.decode(text)
 
   if (given !== undefined) return given
   const link = parsed(text)
@@ -50,7 +50,7 @@ export const inviteOf = (text: string): Invite | null => {
 
   if (id === "" || token === "") return null
 
-  return { computer: { id, name: link.host, url: `${link.protocol}//${link.host}`, token, phoneId: "" } }
+  return { computer: { id, name: link.host, url: `${link.protocol}//${link.host}`, token, deviceId: "" } }
 }
 
 export class SignInFailed extends Error {
@@ -64,7 +64,7 @@ const refusal = (type: Problem["type"], message: string) => new SignInFailed({ t
 export const httpTo = ({ peer, signedOut }: Computer, phone: Phone): Layer.Layer<HttpClient.HttpClient> =>
   peer === undefined
     ? FetchHttpClient.layer
-    : lineLayer(phone.dial(peer, PhoneLink.ALPN.pipe), phone.renewed, signedOut)
+    : lineLayer(phone.dial(peer, DeviceLink.ALPN.pipe), phone.renewed, signedOut)
 
 export const signOut = async (computer: Computer, phone: Phone): Promise<boolean> => {
   const runtime = ManagedRuntime.make(httpTo(computer, phone))
@@ -72,7 +72,7 @@ export const signOut = async (computer: Computer, phone: Phone): Promise<boolean
   try {
     return await runtime.runPromise(
       HttpClient.execute(
-        HttpClientRequest.delete(`${computer.url}${GUEST_PATH}/${computer.phoneId}`).pipe(
+        HttpClientRequest.delete(`${computer.url}${GUEST_PATH}/${computer.deviceId}`).pipe(
           HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
           HttpClientRequest.bearerToken(computer.token),
         ),
@@ -103,13 +103,13 @@ export const signIn = async (link: string, phoneName: string, phone: Phone): Pro
   const peer = { publicKey, relays }
 
   return bare.runPromise(
-    redeemOver(phone.dial(peer, PhoneLink.ALPN.redeem), { secret, name: phoneName.slice(0, 80) }).pipe(
-      Effect.map(({ environmentId, name, phoneId }) => ({
+    redeemOver(phone.dial(peer, DeviceLink.ALPN.redeem), { secret, name: phoneName.slice(0, 80) }).pipe(
+      Effect.map(({ environmentId, name, deviceId }) => ({
         id: environmentId,
         name,
         url: PIPE_BASE,
         token: "",
-        phoneId,
+        deviceId,
         peer,
       })),
       Effect.mapError((error) =>

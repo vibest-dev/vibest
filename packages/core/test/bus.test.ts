@@ -65,7 +65,7 @@ const story = Effect.gen(function* () {
       yield* emit(EnvironmentEvent.Connected, { environmentId: AWAY }, { at: 150 })
       yield* emit(EnvironmentEvent.GuestAdded, { environmentId: PEER, publicKey: "key", name: "mac" }, { at: 155 })
       yield* emit(EnvironmentEvent.GuestAdded, { environmentId: PEER, publicKey: "key", name: "mac2" }, { at: 156 })
-      yield* emit(EnvironmentEvent.PhoneAdded, { phoneId: AWAY, publicKey: "phone", name: "iPhone" }, { at: 157 })
+      yield* emit(EnvironmentEvent.DeviceAdded, { deviceId: AWAY, publicKey: "phone", name: "iPhone" }, { at: 157 })
       yield* emit(EnvironmentEvent.RemoteSeen, { environmentId: PEER, name: "mac" }, { at: 160 })
       yield* emit(EnvironmentEvent.RemoteSeen, { environmentId: PEER, name: "mac2" }, { at: 170 })
       yield* emit(
@@ -723,8 +723,8 @@ describe("projectors", () => {
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM environment WHERE public_key IS NULL"), [
         { name: "mc", target: "mc", environmentId: AWAY, publicKey: null, connectedAt: 950, createdAt: 900 },
       ])
-      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT name, created_at FROM guest WHERE used_at IS NULL"), [
-        { name: "mac2", createdAt: 155 },
+      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM guest"), [
+        { environmentId: PEER, publicKey: "key", name: "mac2", createdAt: 155 },
       ])
     }).pipe(Effect.provide(memory())),
   )

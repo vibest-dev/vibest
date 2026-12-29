@@ -26723,7 +26723,7 @@
             }
           }
         },
-        "description": "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, the environments that may connect to it by code; phones, the phones that may.",
+        "description": "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, the environments that may connect to it by code; devices, the phones and tablets that may.",
         "summary": "List environments",
         "x-vibest-access": "open",
         "x-vibest-header-sets": [
@@ -27277,8 +27277,8 @@
             }
           }
         },
-        "description": "Takes the id of an environment under guests or of a phone under phones. The answer has it in environmentId.",
-        "summary": "Stop an environment or a phone that came in by code from connecting to this one",
+        "description": "Takes the id of an environment under guests or of a device under devices. The answer has it in environmentId.",
+        "summary": "Stop an environment or a device that came in by code from connecting to this one",
         "x-vibest-access": "user",
         "x-vibest-here": "link"
       }
@@ -42873,10 +42873,10 @@
               "$ref": "#/components/schemas/EnvironmentGuest"
             }
           },
-          "phones": {
+          "devices": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/EnvironmentPhone"
+              "$ref": "#/components/schemas/EnvironmentDevice"
             }
           },
           "name": {
@@ -42896,10 +42896,10 @@
         ],
         "additionalProperties": false
       },
-      "EnvironmentPhone": {
+      "EnvironmentDevice": {
         "type": "object",
         "properties": {
-          "phoneId": {
+          "deviceId": {
             "$ref": "#/components/schemas/EnvironmentId"
           },
           "name": {
@@ -42940,14 +42940,14 @@
           }
         },
         "required": [
-          "phoneId",
+          "deviceId",
           "name",
           "connected",
           "createdAt",
           "usedAt"
         ],
         "additionalProperties": false,
-        "description": "A phone that may connect to this environment"
+        "description": "A device of the user, such as a phone, that may connect to this environment"
       },
       "EnvironmentGuest": {
         "type": "object",

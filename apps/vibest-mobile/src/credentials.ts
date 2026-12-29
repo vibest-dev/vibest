@@ -1,6 +1,6 @@
 import { type Computer, signOut } from "@vibest/app-api/pairing"
-import { PhoneLink } from "@vibest/schema/phone-link"
-import { Schema } from "effect"
+import { DeviceLink } from "@vibest/schema/device-link"
+import { Option, Schema } from "effect"
 import * as SecureStore from "expo-secure-store"
 import { Alert } from "react-native"
 
@@ -20,8 +20,8 @@ const Saved = Schema.fromJsonString(
     name: Schema.String,
     url: Schema.String,
     token: Schema.String,
-    phoneId: Schema.String,
-    peer: Schema.optionalKey(PhoneLink.Peer),
+    deviceId: Schema.String,
+    peer: Schema.optionalKey(DeviceLink.Peer),
     signedOut: Schema.optionalKey(Schema.Boolean),
   }),
 )
@@ -40,7 +40,7 @@ const ids = async (): Promise<readonly string[]> =>
 const saved = async (id: string): Promise<readonly Computer[]> => {
   const text = await SecureStore.getItemAsync(keyOf(id))
 
-  return text === null ? [] : [Schema.decodeUnknownSync(Saved)(text)]
+  return text === null ? [] : Option.toArray(Schema.decodeUnknownOption(Saved)(text))
 }
 
 const leave = async (computer: Computer) => {

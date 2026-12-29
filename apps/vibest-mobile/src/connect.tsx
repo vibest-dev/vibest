@@ -11,7 +11,7 @@ import { phone } from "./iroh.ts"
 import { radius, space, useTheme } from "./theme.ts"
 import { Button, Callout, Coded, Field, Screen, Section, Txt } from "./ui.tsx"
 
-const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", phoneId: "demo" }
+const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
 
 const phoneName = () => Constants.deviceName ?? (Platform.OS === "ios" ? "iPhone" : "Android phone")
 

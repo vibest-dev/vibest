@@ -4,7 +4,7 @@ import { newQueryClient } from "@vibest/app-api/context"
 import type { Computer } from "@vibest/app-api/pairing"
 import { useOpenAttention, useResolve } from "@vibest/app-api/project-data"
 import { attentionKey } from "@vibest/app-api/queries"
-import { PhoneLink } from "@vibest/schema/phone-link"
+import { DeviceLink } from "@vibest/schema/device-link"
 import { emptyState } from "@vibest/state/watch-state"
 import { Alert } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -24,14 +24,14 @@ const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/"] } 
 
 const CODE = "0123456789abcdef0123456789abcdef"
 
-const LINK = PhoneLink.encode({ ...PEER, secret: CODE })
+const LINK = DeviceLink.encode({ ...PEER, secret: CODE })
 
 const MINI: Computer = {
   id: "00000000-0000-4000-8000-000000000002",
   name: "mini",
   url: "http://vibest",
   token: "",
-  phoneId: "00000000-0000-4000-8000-000000000009",
+  deviceId: "00000000-0000-4000-8000-000000000009",
   peer: PEER,
 }
 
@@ -51,7 +51,7 @@ const memoryStore = (demoOnly = false) => {
   return { saved, store }
 }
 
-const SIGNED_IN = `${JSON.stringify({ phoneId: MINI.phoneId, environmentId: MINI.id, name: MINI.name })}\n`
+const SIGNED_IN = `${JSON.stringify({ deviceId: MINI.deviceId, environmentId: MINI.id, name: MINI.name })}\n`
 
 const answering = (answer: string) => {
   Object.assign(COMPUTER_THERE, { asked: [], answer, offline: false })

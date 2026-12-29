@@ -2209,6 +2209,18 @@ func (v *EnvironmentDestination) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
+type EnvironmentDevice struct {
+	DeviceId  EnvironmentID `json:"deviceId"`
+	Name      string        `json:"name"`
+	Connected bool          `json:"connected"`
+	CreatedAt Float         `json:"createdAt"`
+	UsedAt    Float         `json:"usedAt"`
+}
+
+func (v EnvironmentDevice) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type EnvironmentFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -2384,27 +2396,15 @@ func (v EnvironmentNotFoundEncoded) MarshalJSON() ([]byte, error) {
 }
 
 type EnvironmentPage struct {
-	Data          []EnvironmentInfo  `json:"data"`
-	Cursor        PageCursor         `json:"cursor"`
-	EnvironmentID EnvironmentID      `json:"environmentId"`
-	Guests        []EnvironmentGuest `json:"guests"`
-	Phones        []EnvironmentPhone `json:"phones,omitzero"`
-	Name          *string            `json:"name,omitzero"`
+	Data          []EnvironmentInfo   `json:"data"`
+	Cursor        PageCursor          `json:"cursor"`
+	EnvironmentID EnvironmentID       `json:"environmentId"`
+	Guests        []EnvironmentGuest  `json:"guests"`
+	Devices       []EnvironmentDevice `json:"devices,omitzero"`
+	Name          *string             `json:"name,omitzero"`
 }
 
 func (v EnvironmentPage) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EnvironmentPhone struct {
-	PhoneId   EnvironmentID `json:"phoneId"`
-	Name      string        `json:"name"`
-	Connected bool          `json:"connected"`
-	CreatedAt Float         `json:"createdAt"`
-	UsedAt    Float         `json:"usedAt"`
-}
-
-func (v EnvironmentPhone) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
