@@ -31,7 +31,7 @@ use vibest_ui::tile::picture_page;
 use crate::find::{self, Find};
 use crate::{PAGE, PageId, standalone};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
     Page(PageId),
     Slot(usize),
@@ -348,6 +348,7 @@ fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) ->
             let sheet_key = target.sheet_key(shown);
             let path = preview.file().map_or("", |file| file.path.as_str());
             let words = markdown(app, &format!("file-{sheet_key}-{path}"), document, k)
+                .on_link_key(target)
                 .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow_link(app, target, link, tx));
             let page = col()
                 .w_full()

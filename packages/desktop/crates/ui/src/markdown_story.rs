@@ -9,7 +9,7 @@ use crate::style::SPACING_6;
 
 const SAMPLE: &str = r#"# Markdown Rendering Reference — 渲染规范
 
-Regular prose with **English bold**, *English italic*, ***bold italic***, ~~strikethrough~~, inline code `prose::markdown`, links to [Vibest](https://github.com/vibest-dev/vibest) and [prose.rs](packages/desktop/crates/ui/src/prose.rs), emoji ✅ ⚠️ 🚀 🧪, and footnote refs[^1] with 中文段落里的**中文加粗**、*中文斜体*、***粗斜体***与~~删除线~~[^2]。
+Regular prose with **English bold**, *English italic*, ***bold italic***, ~~strikethrough~~, inline code `prose::markdown`, backtick address `https://vibest.sh/docs`, links to [Vibest](https://github.com/vibest-dev/vibest) and [prose.rs](packages/desktop/crates/ui/src/prose.rs), emoji ✅ ⚠️ 🚀 🧪, and footnote refs[^1] with 中文段落里的**中文加粗**、*中文斜体*、***粗斜体***与~~删除线~~[^2]。
 
 Long address: https://github.com/vibest-dev/vibest/blob/main/packages/desktop/crates/ui/src/prose.rs?tab=readme-ov-file&ref=markdown-wide-tables-horizontal-scroll-verification-long-query-segment#L1-L120
 
