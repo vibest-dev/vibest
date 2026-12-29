@@ -133,7 +133,7 @@ jobs:
 
               const wantHerdr = width >= 760
                 ? { name: `herdr-app-${scheme}`, w: 2400, h: 1500 }
-                : { name: `herdr-agents-${scheme}`, w: 880, h: 862 }
+                : { name: `herdr-agents-${scheme}`, w: 880, h: 910 }
               if (
                 !info.herdr.complete ||
                 info.herdr.naturalWidth !== wantHerdr.w ||
