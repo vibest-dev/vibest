@@ -16,7 +16,7 @@ const header = (t: Theme): Element => {
     .items_center()
     .bg(t.chrome)
     .child(
-      iconButton(t, "toggle-sidebar", "mods/vibest-sidebar-header/panel-left-close.svg", "Hide sidebar", () =>
+      iconButton(t, "toggle-sidebar", "panel-left-shown", "Hide sidebar", () =>
         run("layout.toggle", { id: "sidebar" }),
       ),
     )

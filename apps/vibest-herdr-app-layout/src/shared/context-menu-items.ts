@@ -215,7 +215,7 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
       kind: "action",
       id: "ses-handoff",
       label: "Hand off…",
-      icon: "mods/vibest-start/arrow-up.svg",
+      icon: "arrow-up",
       action: { kind: "handoff-session", session: { environmentId, sessionId } },
     })
     items.push({

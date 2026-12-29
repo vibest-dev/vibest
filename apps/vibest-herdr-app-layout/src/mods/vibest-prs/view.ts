@@ -4,12 +4,12 @@ import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { chevron } from "../../shared/card.ts"
+import { chevron, countedLabel, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -21,18 +21,20 @@ import {
   hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_PAD,
+  MENU_ROW_H,
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
 
 export const pullIcon = (t: Theme, state: PullState) =>
-  svg(PULL_ICONS[state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
+  svg(icon(PULL_ICONS[state])).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
 
 export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
   h_flex()
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
-    .text_size(BODY)
+    .text_size(META)
     .child(div().text_color(t.ansi2).child(`+${additions}`))
     .child(div().text_color(t.ansi1).child(`-${deletions}`))
 
@@ -60,7 +62,7 @@ export interface PullListUi {
 }
 
 const refreshButton = (t: Theme, refresh: (cx: Context) => void): Element =>
-  iconButton(t, "prs-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh", refresh).tooltip("Refresh")
+  iconButton(t, "prs-refresh", "refresh-cw", "Refresh", refresh).tooltip("Refresh")
 
 const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
   const done = pull.state === "merged" || pull.state === "closed"
@@ -95,7 +97,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
       ui.open(pull, event.click_count === 2)
       cx.notify()
     })
-    .child(div().w(CHROME_ICON).flex_none().child(pullIcon(t, pull.state)))
+    .child(iconPlace(pullIcon(t, pull.state)))
     .child(
       v_flex()
         .flex_1()
@@ -124,7 +126,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
       div()
         .flex_none()
         .min_w(36)
-        .text_size(BODY)
+        .text_size(META)
         .text_color(t.dim)
         .text_right()
         .child(relativeTime(pull.updatedAt, ui.now)),
@@ -140,19 +142,17 @@ const heading = (t: Theme, ui: PullListUi, group: PullGroup): Element =>
     .items_center()
     .rounded(RADIUS)
     .bg(t.hover)
-    .text_size(SECTION)
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()
     .on_click((_, cx) => ui.toggleGroup(group.state, cx))
-    .child(chevron(!group.folded).text_color(t.dim))
-    .child(pullIcon(t, group.state))
-    .child(div().font_semibold().text_color(t.foreground).child(PULL_LABELS[group.state]))
-    .child(readable("count", group.count).text_size(META).text_color(t.dim))
+    .child(iconPlace(chevron(!group.folded).text_color(t.dim)))
+    .child(iconPlace(pullIcon(t, group.state)))
+    .child(countedLabel(t, PULL_LABELS[group.state], group.count))
 
 const menuBox = (t: Theme) =>
   v_flex()
     .w(208)
-    .p(PANEL_INSET)
+    .p(MENU_PAD)
     .rounded(RADIUS)
     .border_1()
     .border_color(t.border)
@@ -164,7 +164,7 @@ const menuBox = (t: Theme) =>
 
 const menuItem = (t: Theme, el: Element) =>
   el
-    .h(32)
+    .h(MENU_ROW_H)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()
@@ -177,15 +177,17 @@ const choices = (
   ui: PullListUi,
   kind: "states" | "blockers" | "agents",
   options: readonly { value: string; label: string; mark?: Element }[],
-) =>
-  menuBox(t)
+) => {
+  const hasMarks = options.some((option) => Boolean(option.mark))
+
+  return menuBox(t)
     .id("prs-filter-" + kind)
     .role("menu")
     .child(
       menuItem(t, button("prs-filter-back", "Back to filters").role("menu_item"))
         .text_color(t.muted)
         .on_click((_, cx) => ui.setMenu("filter", cx))
-        .child(svg(icon("chevron-left")).size(INLINE_ICON))
+        .child(iconPlace(svg(icon("chevron-left")).size(INLINE_ICON)))
         .child("Filter"),
     )
     .when(!options.length, (el) =>
@@ -207,7 +209,7 @@ const choices = (
             cx.stop_propagation()
             ui.toggleFilter(kind, value, cx)
           })
-          .when(!!mark, (el) => el.child(mark!))
+          .when(hasMarks, (el) => el.child(iconPlace(mark ?? div())))
           .child(div().flex_1().min_w(0).truncate().child(label))
           .child(
             div()
@@ -219,6 +221,7 @@ const choices = (
           )
       }),
     )
+}
 
 const filterMenu = (t: Theme, ui: PullListUi): Element => {
   if (ui.menu === "status")
@@ -283,7 +286,7 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
       ui.setMenu(open ? "" : "filter", cx)
     })
     .child(
-      svg("mods/vibest-agents/filter.svg")
+      svg(icon("filter"))
         .size(CHROME_ICON)
         .text_color(filtered ? t.accent : t.muted),
     )
