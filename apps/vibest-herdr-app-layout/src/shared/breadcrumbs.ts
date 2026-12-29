@@ -1,17 +1,28 @@
 import { breadcrumbMenus, libraryRoots } from "@vibest/state/file-meta"
-import type { Entry } from "@vibest/state/file-tree"
+import { type Entry, folderEntries } from "@vibest/state/file-tree"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { h_flex, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
+import { exec } from "herdr"
 
-import { button } from "../../shared/controls.ts"
-import { fileGlyph } from "../../shared/file-badge.ts"
-import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { showPanelFile } from "../../shared/panel-tabs.ts"
-import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
-import { RADIUS, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
-import { directory } from "./tree.ts"
+import { button } from "./controls.ts"
+import { fileGlyph } from "./file-badge.ts"
+import { icon, INLINE_ICON } from "./icon-button.ts"
+import { showPanelFile } from "./panel-tabs.ts"
+import { BODY, META } from "./text-size.ts"
+import type { Theme } from "./theme-colors.ts"
+import { INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "./tokens.ts"
+
+const LIST =
+  'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"'
+
+export const listDirectory = async (path: string, on: string | null): Promise<Entry[]> => {
+  const r = await exec("sh", ["-c", LIST, "files", path], { on })
+
+  if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder")
+
+  return folderEntries(r.stdout)
+}
 
 interface Menu {
   readonly trigger: string
@@ -29,7 +40,7 @@ export class Breadcrumbs {
     cx.notify()
     cx.spawn(async (task) => {
       try {
-        const entries = await directory(path, file.on)
+        const entries = await listDirectory(path, file.on)
         menu.entries = entries
           .filter((e) => path !== file.project?.directory || libraryRoots.includes(e.name))
           .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
@@ -42,7 +53,7 @@ export class Breadcrumbs {
     })
   }
 
-  list(t: Theme, file: PanelFile, menu: Menu, root: string): Element {
+  list(t: Theme, file: PanelFile, menu: Menu, root: string, openFile: (next: PanelFile) => void): Element {
     const { path, trigger } = menu
 
     return v_flex()
@@ -89,7 +100,7 @@ export class Breadcrumbs {
             .on_click((_e, cx) => {
               if (entry.dir) return this.browse(file, trigger, full, cx)
               this.menu = null
-              showPanelFile({ ...file, path: full })
+              openFile({ ...file, path: full })
               cx.notify()
             })
             .child(entry.dir ? svg(icon("folder")).size(INLINE_ICON).text_color(t.muted) : fileGlyph(t, entry.name))
@@ -98,12 +109,18 @@ export class Breadcrumbs {
       )
   }
 
-  view(t: Theme, file: PanelFile, cwd: string | null): Element {
+  view(
+    t: Theme,
+    file: PanelFile,
+    cwd: string | null,
+    openFile: (next: PanelFile) => void = (next) => showPanelFile(next),
+  ): Element {
     const crumbs = breadcrumbMenus(file, cwd)
     const root = crumbs[0]?.directory ?? "/"
 
     return h_flex()
       .id("file-breadcrumbs")
+      .ml(-INLINE_GAP_TIGHT)
       .flex_1()
       .min_w(0)
       .items_center()
@@ -120,8 +137,9 @@ export class Breadcrumbs {
           }
 
           const trigger = button("crumb-" + index, label)
+            .h(ROW_HEIGHT)
             .px(INLINE_GAP_TIGHT)
-            .py(4)
+            .items_center()
             .min_w(0)
             .rounded(RADIUS)
             .cursor_pointer()
@@ -150,7 +168,7 @@ export class Breadcrumbs {
                 .open(menu !== null)
                 .on_open_change(change)
                 .trigger(trigger)
-                .content(menu ? this.list(t, file, menu, root) : div()),
+                .content(menu ? this.list(t, file, menu, root, openFile) : div()),
             )
         }),
       )

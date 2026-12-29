@@ -47,7 +47,8 @@ export interface InspectorUi {
   openListIssue(issue: { readonly issueId: string; readonly number: number }, keep: boolean): void
   openListDoc(file: PanelFile, keep: boolean): void
   onMouseDown(event: MouseButtonEvent, cx: Context): boolean
-  toggleIssuesView(cx: Context): void
+  toggleIssuesView(columns: number, cx: Context): void
+  readonly issueColumns: number
   readonly flipped: ReadonlySet<string>
   readonly handle: FocusHandle
   onKeyDown(e: KeyEvent, cx: Context): void

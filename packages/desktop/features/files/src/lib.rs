@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use rune::{Color, Cx, El, Tx, col, icon, row, text};
+use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
@@ -33,6 +34,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
 use vibest_ui::comments::CommentBox;
+use vibest_ui::comments::code::RoomKey;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
@@ -62,6 +64,9 @@ pub(crate) struct Files {
     data_version: u64,
     selection: Option<comments::SavedSelection>,
     suppressed_selection: Option<(String, Range<usize>)>,
+    hovered_line: Option<usize>,
+    line_selection: LineSelection<u32>,
+    room_heights: HashMap<RoomKey, f32>,
     tree_width: ListWidth,
     tree_alone: bool,
 }
@@ -85,6 +90,9 @@ impl Frame<Sheet> for Files {
         self.data_version += 1;
         self.selection = None;
         self.suppressed_selection = None;
+        self.hovered_line = None;
+        self.line_selection = LineSelection::default();
+        self.room_heights.clear();
     }
 }
 
@@ -101,7 +109,8 @@ pub fn register(app: &mut Builder) {
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu)
-        .layer(Layer::Menu, comments::agents);
+        .layer(Layer::Menu, comments::agents)
+        .layer(Layer::Menu, web::agents);
 }
 
 /// Lets the page follow the store. What is on screen follows the page.
@@ -110,7 +119,8 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     let said = change(&mut page, &app[&STORE]);
     let files = &mut app[&PAGE][id];
     let is_behind = files.preview.is_behind(&page);
-    if is_behind && files.preview.file.as_ref() != page.file() {
+    let file_changed = is_behind && files.preview.file.as_ref() != page.file();
+    if file_changed {
         files.tree_alone = false;
     }
     let arrived = match page.preview().content() {
@@ -123,6 +133,11 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     if is_behind {
         files.data_version += 1;
         files.selection = None;
+        files.line_selection = LineSelection::default();
+        if file_changed {
+            files.hovered_line = None;
+            files.room_heights.clear();
+        }
         comments::sync(app, id);
     }
     said
@@ -207,20 +222,23 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         } else {
             app[&PAGE].place(&app[&STORE], id).options.files_tree_open
         };
-    let page = if narrow && has_tree {
-        col()
-            .w_full()
-            .grow(1.)
-            .shrink()
-            .min_h(0.)
-            .child(tree::view(app, id, &k, &p))
+    let (page, has_diff_link) = if narrow && has_tree {
+        (
+            col()
+                .w_full()
+                .grow(1.)
+                .shrink()
+                .min_h(0.)
+                .child(tree::view(app, id, &k, &p)),
+            false,
+        )
     } else {
-        let shown = match is_open {
-            true => preview::view(app, id, cx, &k, &p),
+        let (shown, has_diff_link) = match is_open {
+            true => (preview::view(app, id, cx, &k, &p), false),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
-        beside(
+        let page = beside(
             cx,
             Side::Right,
             shown,
@@ -228,7 +246,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             "files-tree-edge",
             files.tree_width,
             move |app| &mut app[&PAGE][id].tree_width,
-        )
+        );
+        (page, has_diff_link)
     };
     // Another page of the panel is there at once.
     at_once(
@@ -238,7 +257,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .child(toolbar(app, id, has_tree, narrow, &k, &p))
+            .child(toolbar(app, id, has_tree, narrow, has_diff_link, &k, &p))
             .child(page),
     )
 }
@@ -343,7 +362,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
     (is_document || web::has_page(app, Target::Page(id))).then(|| segmented(modes, k))
 }
 
-fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {
+fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: bool, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     let root = files.page.folder().map(|folder| folder.root());
     let file = files.page.file();
@@ -367,7 +386,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
     };
     let actions = match file {
         Some(_) => Some(actions_button(id, files, k)),
-        None => app[&STORE].has_repositories().then(|| {
+        None => (app[&STORE].has_repositories() && !has_diff_link).then(|| {
             icon_button(&icons::GIT_COMPARE, "Show changes", false)
                 .on_press(|app: &mut App| app[&STORE].show_changes())
                 .build(k)

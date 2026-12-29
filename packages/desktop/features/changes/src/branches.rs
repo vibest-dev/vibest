@@ -86,7 +86,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let (project, key) = (target.place.project.clone(), option.key.clone());
         let item = MenuItem::new(option.title.as_deref().unwrap_or(&option.name))
             .key(format!("changes-branch-{}", option.key))
-            .selected(shown == Some(&option.key))
+            .checked(shown == Some(&option.key))
             .on_select(move |app: &mut App| app[&STORE].pick_branch(project.clone(), key.clone()));
         menu = menu.item(match option.title {
             Some(_) => item.description(option.name),

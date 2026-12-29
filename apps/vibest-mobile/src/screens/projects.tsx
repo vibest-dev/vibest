@@ -78,7 +78,7 @@ export function ProjectsScreen() {
   const beside = useListPlace() !== null
   const groups = useGroups()
   const refresh = useRefresh("lists", "attention")
-  const query = useSearch("Search projects")
+  const query = useSearch("Search projects", groups.length > 1)
   const wanted = query.toLowerCase()
 
   const shown = groups

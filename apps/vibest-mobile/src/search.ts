@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 
 import { useListPlace } from "./list-place.ts"
 
-export const useSearch = (placeholder: string): string => {
+export const useSearch = (placeholder: string, enabled = true): string => {
   const navigation = useNavigation()
   const place = useListPlace()
   const beside = place !== null
@@ -13,13 +13,17 @@ export const useSearch = (placeholder: string): string => {
     if (beside) return
 
     navigation.setOptions({
-      headerSearchBarOptions: {
-        placeholder,
-        hideWhenScrolling: true,
-        onChangeText: (event: { nativeEvent: { text: string } }) => setQuery(event.nativeEvent.text),
-      },
+      headerSearchBarOptions: enabled
+        ? {
+            placeholder,
+            hideWhenScrolling: true,
+            onChangeText: (event: { nativeEvent: { text: string } }) => setQuery(event.nativeEvent.text),
+          }
+        : undefined,
     })
-  }, [beside, navigation, placeholder])
+  }, [beside, enabled, navigation, placeholder])
+
+  if (!enabled) return ""
 
   return (place?.query ?? query).trim()
 }

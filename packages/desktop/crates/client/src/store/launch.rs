@@ -220,6 +220,16 @@ impl Store {
         self.open_start_in(project, &on, name, words, issue);
     }
 
+    pub fn shown_start_fields(&self) -> Vec<vibest_state::identity::Field> {
+        self.starts
+            .iter()
+            .filter(|start| start.open)
+            .map(|start| vibest_state::identity::Field::Start {
+                project: start.request.key.clone(),
+            })
+            .collect()
+    }
+
     /// Closes the start page: the last tab shows again. A project without one keeps its empty page, beside Overview.
     pub fn close_start(&mut self) {
         let Some(project) = self.start().and(self.group()).map(|group| group.key.clone()) else {

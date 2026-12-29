@@ -1,6 +1,8 @@
-//! Shared inline comments UI used by Changes, Pull Requests, and Markdown documents: the inline editor, comment cards,
-//! bottom bar with agent picker, diff annotation helpers, and Markdown document highlight/note placement.
+//! Shared inline comments UI used by Changes, Pull Requests, text files, and Markdown documents: the inline editor,
+//! comment cards, bottom bar with agent picker, diff annotation helpers, code-editor rooms, and Markdown highlight/note
+//! placement.
 
+pub mod code;
 pub mod host;
 pub mod markdown;
 
@@ -35,6 +37,7 @@ pub const BAR: &str = "comments-bar";
 const ROWS: (usize, usize) = (2, 12);
 const MAX_LIST: f32 = 240.0;
 const MAX_AGENT: f32 = 240.0;
+const MAX_CHANGED_QUOTE: f32 = 100.0;
 
 type EditWords = Rc<dyn Fn(&mut App) -> &mut TextEdit>;
 pub(super) type Action = Rc<dyn Fn(&mut App)>;
@@ -166,28 +169,38 @@ fn changed_quote(comment: &Comment, place: Option<&Place>, code_font: TextStyle,
     if place.is_some() {
         return None;
     }
-    match &comment.anchor {
-        Anchor::Lines(line) => Some(
-            col().w_full().children(
-                line.marked
-                    .lines()
-                    .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
+    let inner = match &comment.anchor {
+        Anchor::Lines(line) => col().w_full().children(
+            line.marked
+                .lines()
+                .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
+        ),
+        Anchor::TextLines(lines) => col().w_full().children(lines.marked.split('\n').map(|line| {
+            text(if line.is_empty() { " " } else { line })
+                .font(code_font)
+                .color(p.muted_foreground)
+                .truncate()
+        })),
+        Anchor::Passage(passage) => col()
+            .w_full()
+            .pl(INLINE_GAP)
+            .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
+            .child(
+                text(passage.quote.as_str())
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .wrap()
+                    .w_full(),
             ),
-        ),
-        Anchor::Passage(passage) => Some(
-            col()
-                .w_full()
-                .pl(INLINE_GAP)
-                .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
-                .child(
-                    text(passage.quote.as_str())
-                        .font(TEXT_XS)
-                        .color(p.muted_foreground)
-                        .wrap()
-                        .w_full(),
-                ),
-        ),
-    }
+    };
+    Some(
+        col()
+            .key("changed-quote")
+            .w_full()
+            .max_h(MAX_CHANGED_QUOTE)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .child(inner),
+    )
 }
 
 /// The inline comment editor card. When `copy_on_empty` is `Some`, Cmd+C copies those selected words while the new
@@ -357,17 +370,11 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
             .shrink()
             .min_w(0.0);
         let right = (unsent > 0).then(|| {
-            let send_fn = view.actions.send.clone();
-            let send = pill("Send", true)
-                .disabled(idle)
-                .on_press(move |app: &mut App| (send_fn)(app));
-            row()
-                .shrink()
-                .min_w(0.0)
-                .gap(INLINE_GAP)
-                .center_y()
-                .child(agent_button(view, k))
-                .child(send.build(k).key("comments-send"))
+            let CommentActions {
+                toggle_agents, send, ..
+            } = view.actions.clone();
+            let is_open = view.state.agents.is_open();
+            send_controls(view.agent.clone(), view.menu_key, is_open, idle, toggle_agents, send, k)
         });
         row()
             .w_full()
@@ -446,8 +453,36 @@ pub fn agent_options(
         .collect()
 }
 
-fn agent_button(view: &CommentBar<'_>, k: &Kit) -> El {
-    let (name, machine) = view.agent.clone().unwrap_or_else(|| ("Choose an agent".into(), None));
+/// The agent that gets the comments, with the menu of the others, and Send.
+pub fn send_controls(
+    agent: Option<(String, Option<String>)>,
+    menu_key: &str,
+    is_open: bool,
+    idle: bool,
+    toggle_agents: Rc<dyn Fn(&mut App)>,
+    send: Rc<dyn Fn(&mut App)>,
+    k: &Kit,
+) -> El {
+    let send = pill("Send", true)
+        .disabled(idle)
+        .on_press(move |app: &mut App| (send)(app));
+    row()
+        .shrink()
+        .min_w(0.0)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(agent_button(agent, menu_key, is_open, toggle_agents, k))
+        .child(send.build(k).key("comments-send"))
+}
+
+fn agent_button(
+    agent: Option<(String, Option<String>)>,
+    menu_key: &str,
+    is_open: bool,
+    toggle_agents: Action,
+    k: &Kit,
+) -> El {
+    let (name, machine) = agent.unwrap_or_else(|| ("Choose an agent".into(), None));
     let said = [Some(name.as_str()), machine.as_deref()];
     let said: Vec<&str> = said.into_iter().flatten().collect();
     let words = said.join(" · ");
@@ -461,10 +496,9 @@ fn agent_button(view: &CommentBar<'_>, k: &Kit) -> El {
         .shrink()
         .min_w(0.0)
         .max_w(MAX_AGENT);
-    let toggle_agents = view.actions.toggle_agents.clone();
-    Menu::new(view.menu_key)
+    Menu::new(menu_key)
         .trigger(button)
-        .open(view.state.agents.is_open())
+        .open(is_open)
         .on_toggle(move |app: &mut App| (toggle_agents)(app))
         .build_trigger(k)
         .shrink()
@@ -660,5 +694,55 @@ mod tests {
         assert!(find_key(&el, "comments").is_some());
         assert!(find_key(&el, "comments-agent").is_none());
         assert!(find_key(&el, "comments-send").is_none());
+    }
+
+    #[test]
+    fn long_changed_quote_is_capped_and_keeps_editor_buttons_in_view() {
+        fn view((comment, words): &(Comment, TextEdit), _: &mut Cx<(Comment, TextEdit)>) -> El {
+            let kit = Kit::neutral(false);
+            let actions = dummy_actions();
+            col()
+                .w_full()
+                .child(editor(comment, None, words, TEXT_SM, None, &actions, &kit))
+        }
+
+        let long_log = (1..=30).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+        let comment = Comment::on_text_lines("build.log".into(), 1..=30, &long_log).unwrap();
+        let mut rt = rune::Runtime::new(
+            (comment, TextEdit::new("")),
+            view,
+            (400.0, 360.0),
+            rune::Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+
+        let quote = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("changed-quote"))
+            .unwrap()
+            .rect;
+        let keep = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("comment-keep"))
+            .unwrap()
+            .rect;
+        let cancel = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("comment-cancel"))
+            .unwrap()
+            .rect;
+        assert!(
+            quote[3] <= MAX_CHANGED_QUOTE + 0.5,
+            "changed quote must stay bounded: {quote:?}"
+        );
+        assert!(
+            keep[1] + keep[3] < 360.0 && cancel[1] + cancel[3] < 360.0,
+            "Comment and Cancel must stay inside the viewport: keep={keep:?} cancel={cancel:?}"
+        );
     }
 }

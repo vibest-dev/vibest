@@ -64,7 +64,7 @@ export const triggerLabel = (trigger: typeof Automation.Trigger.Encoded): string
 export const STATUS_TEXT = new Map<HubAutomation["status"], string>([
   ["active", "Active"],
   ["paused", "Paused"],
-  ["done", "Done"],
+  ["done", "Finished"],
 ])
 
 export const ago = (at: number, now: number): string => {
@@ -130,6 +130,18 @@ export const automationNow = (automation: HubAutomation, now: number): string =>
     return automation.trigger.type === "event" ? "Waiting for the event" : `Next run ${nextRun(automation, now)}`
 
   return automation.lastRunAt === undefined ? "Never ran" : `Ran ${ago(automation.lastRunAt, now)}`
+}
+
+export const lastRunText = (automation: HubAutomation, now: number): string => {
+  if (automation.lastRunAt === undefined) return "Hasn't run yet"
+
+  const when = ago(automation.lastRunAt, now)
+
+  if (automation.lastOutcome === undefined || automation.lastOutcome === "fired") return `Ran ${when}`
+
+  if (automation.lastOutcome === "late") return `Ran ${when} · late`
+
+  return `${when} · ${automation.lastOutcome}`
 }
 
 const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`

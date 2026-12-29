@@ -21,9 +21,14 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { appTile } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
 import { BODY, BODY_LINE, META, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, pressedColor, type Theme } from "../../shared/theme-colors.ts"
 import {
+  BUTTON_HEIGHT,
+  BUTTON_SM_HEIGHT,
+  BUTTON_SM_PAD_X,
+  CARD_RADIUS,
   CONTROL_INSET_X,
+  DIALOG_PAD,
   HEADING_HEIGHT,
   hoverFill,
   INLINE_GAP,
@@ -33,13 +38,11 @@ import {
   ROW_HEIGHT,
 } from "../../shared/tokens.ts"
 
-const DIALOG_PAD = 16
 const TREE_INDENT = 16
 const CHEVRON_BOX = 16
 const ROW_PAD_X = 8
 const TILE_SIZE = 16
-const INPUT_HEIGHT = 36
-const BUTTON_HEIGHT = 32
+const INPUT_HEIGHT = BUTTON_HEIGHT
 const HOST_MAX_W = 240
 const GO_MAX_W = 300
 const NOTE_PAD_L = ROW_PAD_X + CHEVRON_BOX + INLINE_GAP_TIGHT
@@ -111,16 +114,16 @@ const header = (t: Theme, ui: AddProjectViewUi): Element => {
                 : button(`chooser-host-${host.environmentId}`, label)
                     .selected(selected)
                     .cursor_pointer()
-                    .when(selected, (el) => el.bg(hoverFill(t)))
+                    .when(selected, (el) => el.bg(pressedColor(t)))
                     .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
                     .on_click((_e, cx) => ui.onSelectHost(host, cx))
 
               return base
-                .h(ROW_HEIGHT)
-                .px(CONTROL_INSET_X)
+                .h(BUTTON_SM_HEIGHT)
+                .px(BUTTON_SM_PAD_X)
                 .gap(INLINE_GAP_TIGHT)
                 .items_center()
-                .rounded(RADIUS)
+                .rounded(CARD_RADIUS)
                 .max_w(HOST_MAX_W)
                 .child(svg(machineIcon(host.iconMachine)).size(INLINE_ICON).flex_none().text_color(tone))
                 .child(oneLine(host.label).flex_initial().min_w(0).text_size(BODY).font_medium().text_color(tone))
@@ -175,8 +178,8 @@ const inputLine = (t: Theme, ui: AddProjectViewUi): Element => {
             .accessibility_label("Repository, path or Git URL")
             .w_full()
             .h(INPUT_HEIGHT)
-            .px(CONTROL_INSET_X)
-            .rounded(RADIUS)
+            .px(12)
+            .rounded(CARD_RADIUS)
             .border(1)
             .border_color(t.input)
             .text_size(BODY)
@@ -206,7 +209,7 @@ const quietRow = (t: Theme, id: string, words: string, danger = false): Element 
     .whitespace_normal()
     .text_size(BODY)
     .line_height(BODY_LINE)
-    .text_color(danger ? t.ansi1 : t.muted)
+    .text_color(danger ? destructiveColor(t) : t.muted)
     .child(words)
 
 const dividerRow = (t: Theme, id: string): Element =>
@@ -304,14 +307,16 @@ const folderNoteRow = (t: Theme, ui: AddProjectViewUi, key: string, depth: numbe
     const lead = "Vibest may not read this folder."
 
     if (!ui.isLocalMac) {
-      return box.whitespace_normal().text_size(META).font_medium().text_color(t.ansi1).child(lead)
+      return box.whitespace_normal().text_size(META).font_medium().text_color(destructiveColor(t)).child(lead)
     }
 
     return box.child(
       v_flex()
         .w_full()
         .gap(2)
-        .child(div().w_full().whitespace_normal().text_size(META).font_medium().text_color(t.ansi1).child(lead))
+        .child(
+          div().w_full().whitespace_normal().text_size(META).font_medium().text_color(destructiveColor(t)).child(lead),
+        )
         .child(
           div()
             .w_full()
@@ -323,7 +328,7 @@ const folderNoteRow = (t: Theme, ui: AddProjectViewUi, key: string, depth: numbe
     )
   }
 
-  return box.whitespace_normal().text_size(META).text_color(t.ansi1).child(note.message)
+  return box.whitespace_normal().text_size(META).text_color(destructiveColor(t)).child(note.message)
 }
 
 export const buildBody = (t: Theme, ui: AddProjectViewUi): BuiltBody => {
@@ -462,7 +467,7 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
           div().w_full().truncate().text_size(META).text_color(t.foreground).child(displayPath(action!.path, ui.home)),
         ),
       )
-      .child(div().w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.cloneError))
+      .child(div().w_full().whitespace_normal().text_size(META).text_color(destructiveColor(t)).child(ui.cloneError))
   }
 
   if (action === null) {
@@ -478,13 +483,13 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
           .min_w(0)
           .truncate()
           .text_size(META)
-          .text_color(ui.say !== null ? t.ansi1 : t.muted)
+          .text_color(ui.say !== null ? destructiveColor(t) : t.muted)
           .child(ui.say ?? ""),
       )
   }
 
   const note = ui.say ?? action.note
-  const tone = action.refused || ui.say !== null ? t.ansi1 : t.muted
+  const tone = action.refused || ui.say !== null ? destructiveColor(t) : t.muted
 
   return h_flex()
     .flex_none()
@@ -558,7 +563,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
     .px(12)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .rounded(RADIUS)
+    .rounded(CARD_RADIUS)
     .max_w(GO_MAX_W)
     .when(go.solid, (el) => el.bg(t.solid).text_color(t.solid_foreground))
     .when(!go.solid, (el) => el.border(1).border_color(t.border).text_color(t.foreground))
@@ -586,7 +591,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
           .px(CONTROL_INSET_X)
           .gap(INLINE_GAP_TIGHT)
           .items_center()
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .text_size(BODY)
           .font_medium()
           .text_color(t.muted)
@@ -603,7 +608,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
         .h(BUTTON_HEIGHT)
         .px(12)
         .items_center()
-        .rounded(RADIUS)
+        .rounded(CARD_RADIUS)
         .text_size(BODY)
         .font_medium()
         .text_color(t.muted)
@@ -622,7 +627,6 @@ export const addProjectView = (t: Theme, ui: AddProjectViewUi, body: BuiltBody):
     .id("add-project-dialog")
     .size_full()
     .py(DIALOG_PAD)
-    .bg(t.popover)
     .text_color(t.foreground)
     .on_key_down((event, cx) => ui.onKeyDown(event, cx))
     .child(header(t, ui))

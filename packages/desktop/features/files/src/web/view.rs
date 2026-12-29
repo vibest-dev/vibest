@@ -1,11 +1,15 @@
 //! What stands over a live page: the marks of its comments, the card a comment is written in, and the bar that sends them.
 
+use std::rc::Rc;
+
 use rune::{Cx, El, Key, KeyEvent, Tx, WheelEvent, col, row, text};
-use rune_kit::{Kit, SegmentedControl, TextArea};
+use rune_kit::{Kit, MenuState, SegmentedControl, TextArea};
+use vibest_client::live::now;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, Store, doc_review_key};
 use vibest_kernel::App;
-use vibest_ui::comments::{ReviewStore as _, agent_name, plural};
+use vibest_state::model::Session;
+use vibest_ui::comments::{ReviewStore as _, agent_name, agent_options, agents_menu, plural, send_controls};
 use vibest_ui::marks::{self, Layer, Placement, Tool};
 use vibest_ui::parts::{card, pill, segmented};
 use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_POPOVER, TEXT_SM, TEXT_XS};
@@ -15,6 +19,7 @@ use super::{Live, Mark, Stage, WEB, Worn, agent, keep_writing, put, send, stop_w
 use crate::preview::Target;
 
 const LAYER: &str = "page-marks";
+const AGENTS: &str = "page-comments-agents";
 pub(super) const WORDS: &str = "page-comment-words";
 /// The room the page is in, whose size says what is seen of it.
 const ROOM: &str = "page-room";
@@ -225,32 +230,82 @@ fn bar(app: &App, id: Target, live: &Live, k: &Kit, p: &Palette) -> Option<El> {
                 }
             })
     });
-    let said = if open == 0 { String::new() } else { plural(open) };
-    let store = &app[&STORE];
-    let to = agent(app, id).map(|agent| agent_name(store.sessions(), store.watched(), agent).0);
-    let label = to.as_ref().map_or("Send".into(), |to| format!("Send to {to}"));
-    let send = pill(label, true)
-        .disabled(open == 0 || to.is_none())
-        .on_press(move |app: &mut App| send(app, id));
     let gone = gone.into_iter().map(|mark| {
         let words = format!("{} · this part has changed since · {}", mark.number, mark.words);
         text(words).font(TEXT_XS).color(p.muted_foreground).truncate()
     });
-    let foot = row()
-        .w_full()
-        .gap(INLINE_GAP)
-        .center_y()
-        .children(tools.map(|tools| segmented(tools, k)))
-        .child(text(said).font(TEXT_XS).color(p.muted_foreground).truncate().grow(1.0))
-        .child(send.build(k).key("page-send"));
+    let webs = &app[&WEB];
+    let is_sending = webs.sending.iter().any(|sending| sending.key == super::key(&live.file));
+    let foot = (open > 0).then(|| {
+        let store = &app[&STORE];
+        let to = agent(app, id).map(|agent| agent_name(sessions_beside(store, agent), store.watched(), agent));
+        let idle = to.is_none() || is_sending || webs.writing.is_some_and(|(at, _)| at == id);
+        let is_open = webs.agents.is_open() && webs.chooses == Some(id);
+        let toggle_agents = Rc::new(move |app: &mut App| {
+            let webs = &mut app[&WEB];
+            let is_open = webs.agents.is_open() && webs.chooses == Some(id);
+            webs.agents = MenuState::with_open(!is_open);
+            webs.chooses = Some(id);
+        });
+        let send = Rc::new(move |app: &mut App| send(app, id));
+        row()
+            .w_full()
+            .gap(INLINE_GAP)
+            .justify_between()
+            .center_y()
+            .child(text(plural(open)).font(TEXT_SM).color(p.muted_foreground).truncate())
+            .child(send_controls(
+                to,
+                &id.key(AGENTS),
+                is_open,
+                idle,
+                toggle_agents,
+                send,
+                k,
+            ))
+    });
     Some(
         col()
             .key("page-bar")
             .w_full()
-            .padding(EDGE)
+            .px(EDGE)
+            .py(INLINE_GAP_TIGHT)
             .gap(INLINE_GAP_TIGHT)
             .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
             .children(gone)
-            .child(foot),
+            .children(tools.map(|tools| row().child(segmented(tools, k))))
+            .children(foot),
     )
+}
+
+/// The sessions of the project this one is in: Attention shows no project of its own.
+fn sessions_beside<'a>(store: &'a Store, session: &Session) -> &'a [Session] {
+    let key = session.key();
+    let mut groups = store.groups().iter();
+    let group = groups.find(|group| group.sessions.iter().any(|session| session.key() == key));
+    group.map_or(&[][..], |group| group.sessions.as_slice())
+}
+
+/// The menu of the agents that can get the comments.
+pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let webs = &app[&WEB];
+    let Some((id, live)) = webs.chooses.and_then(|id| Some((id, webs.live.get(&id)?))) else {
+        return;
+    };
+    let Some(chosen) = agent(app, id).filter(|_| webs.agents.is_open()) else {
+        return;
+    };
+    let (store, review) = (&app[&STORE], doc_review_key(&live.file));
+    let (key, open) = (chosen.key(), store.session().map(Session::key));
+    let sessions = sessions_beside(store, chosen);
+    let options = agent_options(sessions, store.watched(), Some(&key), open.as_ref(), now());
+    agents_menu(
+        &id.key(AGENTS),
+        &webs.agents,
+        |app: &mut App| &mut app[&WEB].agents,
+        options,
+        move |app: &mut App, agent| app[&STORE].choose_comment_agent(&review, agent),
+        cx,
+        over,
+    );
 }

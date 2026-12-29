@@ -120,7 +120,7 @@ fn here_row(app: &App, id: &str, k: &Kit) -> Row {
     };
     let can_check = machines.fixing.is_none() && fix.is_none() && core.is_some_and(Result::is_ok);
     let check = can_check.then(|| {
-        pill("Check for updates", false)
+        pill("Check for herdr-core updates", false)
             .disabled(machines.checking.is_some())
             .on_press(check_core)
             .build(k)

@@ -155,16 +155,22 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>, k: &Kit, p: &Palette) -> El {
     let library = &app[&LIBRARY];
     let entries = library.page.entries();
+    let recent = if small { Vec::new() } else { recent_files(entries) };
     let title = (!small).then(|| {
         let refresh = icon_button(&icons::REFRESH_CW, "Refresh library", false)
-            .on_press(|app: &mut App| with_page(app, LibraryPage::refresh));
-        row()
-            .w_full()
-            .pl(LIST_ROW_PADDING)
-            .center_y()
-            .justify_between()
-            .child(text("Recent files").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-            .child(refresh.build(k).key("library-refresh"))
+            .on_press(|app: &mut App| with_page(app, LibraryPage::refresh))
+            .build(k)
+            .key("library-refresh");
+        match recent.is_empty() {
+            true => row().w_full().center_y().justify_end().child(refresh),
+            false => row()
+                .w_full()
+                .pl(LIST_ROW_PADDING)
+                .center_y()
+                .justify_between()
+                .child(text("Recent files").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
+                .child(refresh),
+        }
     });
     let message = library.page.message();
     let tone = match library.page.has_failed() {
@@ -176,20 +182,15 @@ fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>,
         let words = vibest_ui::prose::selectable(words).key("library-message");
         col().w_full().px(LIST_ROW_PADDING).child(words)
     });
-    let cards = (!small).then(|| {
-        let cards: Vec<El> = recent_files(entries)
-            .into_iter()
-            .map(|entry| card(&library.page, entry, k))
-            .collect();
-        (!cards.is_empty()).then(|| {
-            row()
-                .key("library-recent")
-                .w_full()
-                .gap(GAP)
-                .pb(INLINE_GAP)
-                .scroll_x()
-                .children(cards)
-        })
+    let cards = (!recent.is_empty()).then(|| {
+        let cards: Vec<El> = recent.into_iter().map(|entry| card(&library.page, entry, k)).collect();
+        row()
+            .key("library-recent")
+            .w_full()
+            .gap(GAP)
+            .pb(INLINE_GAP)
+            .scroll_x()
+            .children(cards)
     });
     let with_size = !small || drawn_width(cx, "library-list-edge", library.list_width) >= 380.0;
     let rows: Vec<El> = library_rows(entries, &library.open, library.sort)
@@ -220,7 +221,7 @@ fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>,
         .scroll(ScrollSpec { stick_bottom: false })
         .children(title)
         .children(message)
-        .children(cards.flatten())
+        .children(cards)
         .children(list);
     let project = app[&STORE].group().map(|group| group.key.clone());
     // Another page of the panel is there at once.

@@ -196,7 +196,8 @@
       "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
       "any(.elements[]; .text == \"Take beta.\")",
       "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
-      "any(.elements[]; .key == \"resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
+      "all(.elements[]; .key != \"resolve-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-pane-resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
       "any(.elements[]; .key == \"resolve-att_000000000003FixtureFixture\" and .label == \"Resolve\")",
       "all(.elements[]; .text != \"In progress\" and .text != \"I-4 Issue 4\" and .key != \"attention-back\")",
       "all(.elements[]; .key != \"attention-open-att_000000000002FixtureFixture\")"

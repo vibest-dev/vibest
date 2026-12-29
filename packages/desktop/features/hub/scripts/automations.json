@@ -109,6 +109,8 @@
     "any(.elements[]; .text == \"Active\")",
     "any(.elements[]; .text == \"Paused\")",
     "any(.elements[]; .text == \"Finished\")",
+    "all(.elements[] | select((.path // \"\") | contains(\"/automation-list/\")); .text != \"Done\")",
+    "all(.elements[]; (.text // \"\") | contains(\"your agents set up\") | not)",
     "all(.elements[]; .key != \"automation-fold-finished\")",
     "all(.elements[]; .key != \"automation-detail\")"
   ]

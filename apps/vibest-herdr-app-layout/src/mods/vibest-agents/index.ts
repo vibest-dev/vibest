@@ -1,6 +1,6 @@
 import { EARLIER_PAGE, endedAgentsUnder } from "@vibest/state/earlier"
 import { githubRepositories } from "@vibest/state/github-pull"
-import { isNarrowed } from "@vibest/state/issues"
+import { isNarrowed, issuesViewFor, wholeColumns } from "@vibest/state/issues"
 import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "@vibest/state/panel-data"
 import { issueFile, type PanelFile } from "@vibest/state/panel-file"
 import { isInspectorTab, listOpen, listShown, visibleDoc } from "@vibest/state/panel-state"
@@ -54,6 +54,7 @@ import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { PANEL_INSET, SECTION_GAP } from "../../shared/tokens.ts"
 import {
   launch,
   markSeen,
@@ -74,6 +75,7 @@ import { inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
 const WORK_MS = 10_000
+const ISSUE_COLUMN_MIN = 240
 
 export default class Agents extends View {
   now: number
@@ -320,7 +322,19 @@ export default class Agents extends View {
     const { statuses } = this.issues
     const narrowed = this.tab === "issues" && isNarrowed({ query, statuses })
     const flipped = narrowed ? this.issues.searchFolds : new Set(folds)
-    const issueFilter = { query, flipped, view: panel.issuesView, statuses }
+
+    const issueColumns =
+      openIssue !== null || this.width <= 0
+        ? 1
+        : wholeColumns(this.width - 2 * PANEL_INSET, ISSUE_COLUMN_MIN, SECTION_GAP)
+
+    const issueFilter = {
+      query,
+      flipped,
+      view: issuesViewFor(issueColumns, this.issues.hereView, panel.issuesView),
+      statuses,
+      more: this.issues.more,
+    }
 
     if (!checking() && this.openingEarlier !== null) {
       const resumed = sessions.find((s) => sameSession(s.session, this.openingEarlier!) && s.address !== null)
@@ -587,10 +601,15 @@ export default class Agents extends View {
       },
       openListDoc: (file, keep) => this.openListItem("library", file, keep),
       onMouseDown: (e, cx) => this.onMouseDown(e, cx),
-      toggleIssuesView: (cx) => {
-        updatePanel({ issuesView: panel.issuesView === "board" ? "list" : "board" })
+      toggleIssuesView: (columns, cx) => {
+        const next = issueFilter.view === "board" ? "list" : "board"
+
+        if (columns < 3) this.issues.hereView = next
+        else updatePanel({ issuesView: next })
+
         cx.notify()
       },
+      issueColumns,
       handle: this.handle,
       onKeyDown: (e, cx) => this.onKeyDown(e, cx),
       width: this.width,

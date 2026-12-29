@@ -286,7 +286,8 @@ describe("phone app", () => {
 
     app.show(<NewAgentScreen given={null} />)
     await userEvent.setup().type(await screen.findByLabelText("Task"), "Sort the notes")
-    expect(await button("Project: notes")).toBeTruthy()
+    expect(await screen.findByLabelText("Project: notes")).toBeTruthy()
+    expect(screen.queryByTestId("project")).toBeNull()
     await screen.findByText("MacBook Pro does not answer. It may be asleep or off.")
     expect(screen.queryByText("Connecting")).toBeNull()
     expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
@@ -511,7 +512,7 @@ describe("phone app", () => {
     app.show(<HomeScreen />)
     await screen.findByText("Approve the web UI spec?")
     expect((await button("Spec writer")).getAttribute("aria-valuetext")).toBe(
-      "Idle, vibest · Mac mini, Approve the web UI spec?",
+      "Needs you, vibest · Mac mini, Approve the web UI spec?",
     )
   })
 
@@ -610,6 +611,7 @@ describe("phone app", () => {
     const app = open()
     const settings = app.show(<SettingsScreen />)
 
+    expect(screen.queryByText("The size of the text follows the system.")).toBeNull()
     expect(await button("Mac mini, Connected")).toBeTruthy()
     expect(await button("Build server, Connected")).toBeTruthy()
 
@@ -710,6 +712,10 @@ describe("phone app", () => {
 
     expect(await screen.findByText("Ship 1.4, the session that created it")).toBeTruthy()
     expect(screen.getByText("Sends to")).toBeTruthy()
+    expect(screen.queryByText("Now")).toBeNull()
+    inOrder(["Pause", "Run now", "Open session"])
+    await user.click(await button("Open session"))
+    expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.release}`])
     await user.click(await button("Pause"))
     expect(await button("Resume")).toBeTruthy()
     detail.unmount()
@@ -736,8 +742,11 @@ describe("phone app", () => {
     }
 
     await show({ status: "done", lastOutput: `Sent prompt to ${DEMO.release}` })
+    expect(screen.getByText("Finished")).toBeTruthy()
+    expect(screen.queryByText("Done")).toBeNull()
     expect(screen.queryByText("Now")).toBeNull()
     expect(screen.queryByText("Last output")).toBeNull()
+    expect(await button("Open session")).toBeTruthy()
 
     const target = { type: "send", sessionId: DEMO.reviewer } as const
 
@@ -748,11 +757,167 @@ describe("phone app", () => {
     expect(screen.getByText(`Sent prompt to ${DEMO.release}`)).toBeTruthy()
 
     await show({ status: "active" })
+    expect(screen.queryByText("Now")).toBeNull()
     expect(screen.getByText(/^Next run /)).toBeTruthy()
     expect(screen.getByText("CI green on 431fcee")).toBeTruthy()
 
     await show({ status: "paused", lastOutcome: "failed", lastOutput: "The session was archived" })
+    expect(screen.queryByText("Now")).toBeNull()
     expect(screen.getByText("Last run failed")).toBeTruthy()
     expect(screen.getByText("The session was archived")).toBeTruthy()
+  })
+
+  it("says Search by name on Agents and hides Projects search when there is only one project", async () => {
+    const app = open()
+    const home = app.show(<HomeScreen />)
+
+    await screen.findByText("Needs you")
+    expect(search.placeholder).toBe("Search by name")
+    home.unmount()
+
+    const many = app.show(<ProjectsScreen />)
+
+    await button("vibest")
+    expect(search.placeholder).toBe("Search projects")
+    many.unmount()
+    cleanup()
+
+    open({}, DEMO_LAPTOP).show(<ProjectsScreen />)
+    await button("notes")
+    expect(search.placeholder).toBeUndefined()
+  })
+
+  it("shows a project's open question inside the project and labels done issues Done", async () => {
+    const [ask] = demoAsks(Date.now())
+
+    const loose = {
+      ...ask!,
+      attentionId: "att_shop_paper",
+      environmentId: DEMO_MACHINE,
+      projectId: DEMO.website,
+      sessionId: null,
+      summary: "Which paper for weekend flyers?",
+    }
+
+    const app = open({
+      attention: async (environmentId) => (environmentId === DEMO_MACHINE ? [loose] : []),
+    })
+
+    const user = userEvent.setup()
+
+    app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
+    await screen.findByText("Needs you")
+    await user.click(await button("Which paper for weekend flyers?"))
+    expect(app.pushed).toEqual([`/ask/${DEMO_MACHINE}/${DEMO.website}/att_shop_paper`])
+
+    await user.click(await button("Issues"))
+    expect(await screen.findByText("Done")).toBeTruthy()
+    expect(screen.queryByText("Closed")).toBeNull()
+    expect(screen.getByText("Install page")).toBeTruthy()
+  })
+
+  it("hides sole project, role and model pickers on New agent and titles the model sheet Model", async () => {
+    const app = open(
+      {
+        roles: async () => [{ agentId: "general", description: "General", plugin: "vibest" }],
+        models: async () => [
+          { modelId: "local", name: "Local", default: true, provider: "local" },
+          { modelId: "local-large", name: "Local Large", default: false, provider: "local" },
+        ],
+      },
+      DEMO_SERVER,
+    )
+
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_SERVER, projectId: DEMO.vibestOnServer }} />)
+    await screen.findByText("Local")
+    await screen.findByText("general")
+    expect(screen.getByTestId("role").getAttribute("role")).toBeNull()
+
+    const [server] = app.fleet.members
+    const state = server!.live.getSnapshot()
+
+    act(() => {
+      server!.live.set({
+        ...state,
+        projects: state.projects.filter(({ project }) => project.projectId === DEMO.vibestOnServer),
+      })
+    })
+    expect(await screen.findByLabelText("Project: vibest")).toBeTruthy()
+    expect(screen.queryByTestId("project")).toBeNull()
+
+    await user.click(await screen.findByTestId("model"))
+    expect(screen.getByRole("heading", { name: "Model" })).toBeTruthy()
+    expect(await button("Local Large")).toBeTruthy()
+    expect(screen.queryByText("local / Local")).toBeNull()
+    expect(screen.queryByTestId("sheet-scroll")).toBeNull()
+    cleanup()
+
+    open({
+      roles: async () => [{ agentId: "general", description: "General", plugin: "vibest" }],
+      models: async () => [{ modelId: "local", name: "Local", default: true, provider: "local" }],
+    }).show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await screen.findByText("Local")
+    expect(screen.getByTestId("model").getAttribute("role")).toBeNull()
+  })
+
+  it("keeps the project picker when an offline project has one online alternative, and scrolls tall sheets", async () => {
+    const app = open({
+      roles: async () =>
+        Array.from({ length: 8 }, (_, index) => ({
+          agentId: index === 0 ? "general" : `role-${index}`,
+          description: `Does task ${index} across multiple lines.`,
+          plugin: "vibest",
+        })),
+      models: async () => [{ modelId: "local", name: "Local", default: false, provider: "local" }],
+    })
+
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_LAPTOP, projectId: DEMO.notes }} />)
+    await waitFor(() =>
+      expect(
+        app.fleet.members.every(
+          (each) => each.computer.id === DEMO_LAPTOP || each.live.getSnapshot().projects.length > 0,
+        ),
+      ).toBe(true),
+    )
+
+    act(() => {
+      for (const member of app.fleet.members) {
+        if (member.computer.id === DEMO_MACHINE) {
+          const snapshot = member.live.getSnapshot()
+
+          member.live.set({ ...snapshot, projects: [] })
+        }
+
+        if (member.computer.id === DEMO_SERVER) {
+          const snapshot = member.live.getSnapshot()
+
+          member.live.set({
+            ...snapshot,
+            projects: snapshot.projects.filter(({ project }) => project.projectId === DEMO.vibestOnServer),
+          })
+        }
+      }
+    })
+
+    await user.type(await screen.findByLabelText("Task"), "Run the checks")
+    expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
+    await user.click(await button("Project: notes"))
+    await user.click(await button("vibest"))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start agent" }).getAttribute("aria-disabled")).not.toBe("true"),
+    )
+    expect(screen.queryByTestId("project")).toBeNull()
+
+    await waitFor(() => expect(screen.getByTestId("model").getAttribute("role")).toBe("button"))
+    await screen.findByText("general")
+    await waitFor(() => expect(screen.getByTestId("role").getAttribute("role")).toBe("button"))
+
+    await user.click(screen.getByTestId("role"))
+    expect(await button("role-7")).toBeTruthy()
+    expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
   })
 })

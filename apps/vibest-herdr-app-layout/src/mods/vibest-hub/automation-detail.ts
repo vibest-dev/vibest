@@ -3,6 +3,7 @@ import {
   creatorOf,
   fenced,
   type HubAutomation,
+  lastRunText,
   nextRun,
   outputOf,
   recipientOf,
@@ -18,14 +19,14 @@ import { environmentPlace, isDisconnected, type SessionRef, type VibestState } f
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
-import { actionPill } from "../../shared/card.ts"
+import { actionPill, pageCard } from "../../shared/card.ts"
 import { controlName, environmentName } from "../../shared/control-name.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { inlineIconButton } from "../../shared/icon-button.ts"
 import { part } from "../../shared/part.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import { INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
 import type { AutomationStep } from "../../shared/vibest-source.ts"
 
 const CODE_MAX = 420
@@ -127,10 +128,8 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
     automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,
   ].filter((part) => part !== null)
 
-  const lastRun =
-    automation.lastRunAt === undefined
-      ? "Hasn't run yet"
-      : `${ago(automation.lastRunAt, now)}${automation.lastOutcome ? ` · ${automation.lastOutcome}` : ""}`
+  const lastRun = lastRunText(automation, now)
+  const hasCounts = automation.runCount > 0 || automation.failures > 0
 
   const whatItDoes =
     action.type === "prompt"
@@ -149,8 +148,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             ),
         )
 
-  return raisedSurface(t, v_flex().flex_1().min_w(0))
-    .p(12)
+  return pageCard(t, v_flex().flex_1().min_w(0))
     .gap(SECTION_GAP * 2)
     .child(
       v_flex()
@@ -169,7 +167,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
                 .truncate()
                 .child(`${group?.label ?? "Unknown project"} · ${machine} · ${status}`),
             )
-            .child(iconButton(t, "automation-close", "x", "Close details", (cx) => view.close(cx))),
+            .child(inlineIconButton(t, "automation-close", "x", "Close details", (cx) => view.close(cx))),
         )
         .child(
           div()
@@ -190,7 +188,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
         v_flex()
           .gap(INLINE_GAP)
           .child(line(lastRun))
-          .child(note(runCounts(automation)))
+          .when(hasCounts, (el) => el.child(note(runCounts(automation))))
           .when(output !== null, (el) => el.child(block(`automation-output-${id}`, output!))),
       ),
     )

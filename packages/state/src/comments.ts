@@ -26,6 +26,16 @@ import {
   shortQuote,
   type TextRange,
 } from "./comments-passage.ts"
+import {
+  formatTextLineRange,
+  type TextLineRange,
+  type TextLinesAnchor,
+  textLineOffsetsForRange,
+  textLineRangeForOffsets,
+  textLinesAnchorOn,
+  type TextLinesPlace,
+  textLinesPlaceIn,
+} from "./comments-text-lines.ts"
 import { relativeFilePath } from "./file-meta.ts"
 import { githubPull } from "./github-pull.ts"
 import { artifactRelPath } from "./panel-data.ts"
@@ -46,6 +56,7 @@ export {
   CHANGED,
   CHANGED_PASSAGE,
   type FileDiff,
+  formatTextLineRange,
   type Line,
   type LineAnchor,
   lineLabel,
@@ -59,10 +70,15 @@ export {
   pullLineAt,
   shortQuote,
   splitFilePatches,
+  type TextLineRange,
+  type TextLinesAnchor,
+  textLineOffsetsForRange,
+  textLineRangeForOffsets,
+  type TextLinesPlace,
   type TextRange,
 }
 
-export type Anchor = LineAnchor | PassageAnchor
+export type Anchor = LineAnchor | TextLinesAnchor | PassageAnchor
 
 export interface Comment {
   readonly id: number
@@ -71,7 +87,7 @@ export interface Comment {
   readonly sent: string | null
 }
 
-export type Place = LinePlace | PassagePlace
+export type Place = LinePlace | TextLinesPlace | PassagePlace
 
 export interface Seen {
   readonly file: Selection
@@ -116,6 +132,12 @@ export const commentOnDiff = (path: string, lines: readonly string[], index: num
   return anchor === null ? null : { id: 0, anchor, text: "", sent: null }
 }
 
+export const commentOnTextLines = (file: string, range: TextLineRange, text: string): Comment | null => {
+  const anchor = textLinesAnchorOn(file, range, text)
+
+  return anchor === null ? null : { id: 0, anchor, text: "", sent: null }
+}
+
 export const commentOnPassage = (file: string, quote: string, range: TextRange, document: string): Comment | null => {
   const anchor = passageAnchorOn(file, quote, range, document)
 
@@ -131,11 +153,25 @@ export const commentPlaceInDiff = (comment: Comment, lines: readonly string[]): 
 export const commentPlaceInDocument = (comment: Comment, document: string): PassagePlace | null =>
   comment.anchor.kind === "passage" ? passagePlaceIn(comment.anchor, document) : null
 
+export const commentPlaceInText = (comment: Comment, text: string, document: string | null): Place | null => {
+  if (comment.anchor.kind === "text-lines") return textLinesPlaceIn(comment.anchor, text)
+
+  if (comment.anchor.kind === "passage") return document === null ? null : passagePlaceIn(comment.anchor, document)
+
+  return null
+}
+
 export const commentLocationLabel = (comment: Comment, place: Place | null, withFile: boolean): string => {
   if (comment.anchor.kind === "line") {
     const at = place?.kind === "line" ? lineLabel(place.line) : CHANGED
 
     return withFile ? `${comment.anchor.path}, ${at}` : at
+  }
+
+  if (comment.anchor.kind === "text-lines") {
+    const at = place?.kind === "text-lines" ? formatTextLineRange(place) : CHANGED_PASSAGE
+
+    return withFile ? `${comment.anchor.file}, ${at}` : at
   }
 
   const { file, quote } = comment.anchor
@@ -145,8 +181,13 @@ export const commentLocationLabel = (comment: Comment, place: Place | null, with
   return withFile ? `${file}, ${CHANGED_PASSAGE}` : CHANGED_PASSAGE
 }
 
-export const commentCopyText = (comment: Comment): string =>
-  comment.anchor.kind === "line" ? comment.anchor.marked.slice(1) : comment.anchor.quote
+export const commentCopyText = (comment: Comment): string => {
+  if (comment.anchor.kind === "line") return comment.anchor.marked.slice(1)
+
+  if (comment.anchor.kind === "text-lines") return comment.anchor.marked
+
+  return comment.anchor.quote
+}
 
 export const reviewed = (lists: readonly RepositoryBranches[], key: string): Reviewed => {
   for (const { path, label, worktrees, branches } of lists) {
@@ -205,6 +246,9 @@ const subjectHeader = (subject: Subject): string => {
   return `Please go through these comments on ${subject.path}.\n`
 }
 
+const quoteLines = (lines: readonly string[]): string =>
+  lines.map((line) => (line === "" ? ">" : `> ${line}`)).join("\n")
+
 export const commentsMessage = (
   subject: Subject,
   comments: readonly { readonly comment: Comment; readonly place: Place | null }[],
@@ -223,21 +267,31 @@ export const commentsMessage = (
         return `\n${path}, ${lines}:\n${fence}diff\n${marked}\n${fence}\n${comment.text}\n`
       }
 
+      if (comment.anchor.kind === "text-lines") {
+        const { file, marked } = comment.anchor
+        const quoted = quoteLines(marked.split("\n"))
+
+        const head =
+          place?.kind === "text-lines" ? `${file}, ${formatTextLineRange(place)}:` : `${file}, ${CHANGED_PASSAGE}:`
+
+        return `\n${head}\n${quoted}\n${comment.text}\n`
+      }
+
       const { file, quote } = comment.anchor
-
-      const quoted = quote
-        .split("\n")
-        .map((line) => (line === "" ? ">" : `> ${line}`))
-        .join("\n")
-
+      const quoted = quoteLines(quote.split("\n"))
       const head = place?.kind === "passage" ? `${file}:` : `${file}, ${CHANGED_PASSAGE}:`
 
       return `\n${head}\n${quoted}\n${comment.text}\n`
     }),
   ].join("")
 
-const sortPosition = (comment: Comment): number =>
-  comment.anchor.kind === "line" ? comment.anchor.line.number : comment.anchor.offset
+const sortPosition = (comment: Comment): number => {
+  if (comment.anchor.kind === "line") return comment.anchor.line.number
+
+  if (comment.anchor.kind === "text-lines") return comment.anchor.start
+
+  return comment.anchor.offset
+}
 
 const inOrder = (a: Comment, b: Comment): number => {
   const pathA = commentPath(a)

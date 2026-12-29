@@ -440,20 +440,33 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
       }
     }
 
-    for (const top of topsByProject.get(projectKey) ?? []) {
+    const tops = topsByProject.get(projectKey) ?? []
+    const order = new Map(tops.map((top, index) => [sessionTabKey(top), index]))
+
+    for (const [at, top] of tops.entries()) {
       const key = sessionTabKey(top)
 
       if (seen.has(key)) continue
 
       seen.add(key)
-      topEntries.push({
+
+      const entry: SessionTabEntry = {
         kind: "session",
         environmentId: top.environmentId,
         sessionId: top.sessionId,
         title: top.title,
         topLevel: true,
         running: true,
+      }
+
+      const before = topEntries.findIndex((tab) => {
+        const other = order.get(entryTabKey(tab))
+
+        return other !== undefined && other > at
       })
+
+      if (before === -1) topEntries.push(entry)
+      else topEntries.splice(before, 0, entry)
     }
 
     const entries = [...topEntries, ...extraEntries]

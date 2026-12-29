@@ -5,13 +5,19 @@ import { actionPill } from "../../shared/card.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CLEAR, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import {
+  BUTTON_HEIGHT,
+  CARD_INSET_X,
+  CLEAR,
+  DIALOG_PAD,
+  INLINE_GAP,
+  raisedSurface,
+  SECTION_GAP,
+} from "../../shared/tokens.ts"
 import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
 import { updateFailureText } from "../../shared/vibest-update.ts"
 
-const DIALOG_INSET = 20
 const DIALOG_GAP = 16
-const BUTTON_HEIGHT = 32
 const BUTTON_PAD_X = 14
 const SPINNER_MS = 900
 
@@ -67,9 +73,8 @@ export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element =>
     .id("vibest-update-dialog")
     .track_focus(handle)
     .w_full()
-    .p(DIALOG_INSET)
+    .p(DIALOG_PAD)
     .gap(DIALOG_GAP)
-    .bg(t.popover)
     .text_size(BODY)
     .text_color(t.foreground)
     .on_key_down((e, cx) => {

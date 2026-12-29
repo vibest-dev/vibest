@@ -519,3 +519,105 @@ async fn document_writer_is_looked_up_in_the_project_that_owns_the_file() {
     assert_eq!(shop_agent.id(), "ses_000000000008FixtureFixture");
     assert_eq!(shop_agent.session.title.as_str(), "Checkout page copy");
 }
+
+#[tokio::test]
+async fn text_file_comments_send_current_line_numbers_and_note_changed_lines() {
+    let mut focus = fixture("focus");
+    focus["issues"]["00000000-0000-4000-8000-000000000001"][0]["artifacts"] = json!(["artifacts/build.log"]);
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let initial = "\
+09:41:10  info   starting build
+09:41:10  info   reading pricing.json
+09:41:11  info   rendering /
+09:41:11  info   rendering /pricing
+09:41:12  error  /pricing: price of \"Team\" is missing
+09:41:12  error  1 page was left out
+09:41:12  info   done
+";
+    let file_body = Arc::new(Mutex::new(initial.to_string()));
+    let read_body = file_body.clone();
+    let exec = Exec::fake(move |command| {
+        let is_file = command.argv.last().is_some_and(|arg| arg.ends_with("build.log"));
+        let stdout = if is_file {
+            read_body.lock().unwrap().clone()
+        } else {
+            String::new()
+        };
+        Output {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
+    let file = PanelFile {
+        path: "/work/artifacts/build.log".into(),
+        ..PanelFile::default()
+    };
+    store.open_file(file.clone(), None);
+    let mut files = FilesPage::default();
+    let item = Some(store.panel().focused().active().clone());
+    until(&woken, || {
+        files.poll(&store, item.as_ref());
+        files.file().is_some()
+    })
+    .await;
+
+    let agent = files.agent(&store).unwrap().clone();
+    assert_eq!(agent.session.title.as_str(), "Helper A");
+    let send = format!("POST /api/session/{}/send", agent.id());
+    vibestd.data().answers.insert(
+        send.clone(),
+        json!({ "sessionId": agent.id(), "environmentId": agent.environment_id() }),
+    );
+    let key = doc_review_key(&file);
+    let mut first = Comment::on_text_lines("build.log".into(), 1..=1, initial).unwrap();
+    first.text = "Include the git revision here.".into();
+    store.write_comment(&key, first);
+    store.keep_writing_comment(&key);
+
+    let mut second = Comment::on_text_lines("build.log".into(), 5..=6, initial).unwrap();
+    second.text = "Why did this not stop the build?".into();
+    store.write_comment(&key, second);
+    store.keep_writing_comment(&key);
+
+    // Before Send, line 1 changes and a new line shifts lines 5-6 down to 6-7.
+    *file_body.lock().unwrap() = "\
+09:41:09  info   cache warm
+09:41:10  info   starting clean build
+09:41:10  info   reading pricing.json
+09:41:11  info   rendering /
+09:41:11  info   rendering /pricing
+09:41:12  error  /pricing: price of \"Team\" is missing
+09:41:12  error  1 page was left out
+09:41:12  info   done
+"
+    .into();
+
+    files.send_comments(&mut store);
+    until(&woken, || {
+        store.poll();
+        !store.is_sending_comments(&key)
+    })
+    .await;
+
+    let asked = vibestd.asked(&send);
+    assert_eq!(asked.len(), 1);
+    let text = asked[0].body.as_ref().unwrap()["text"].as_str().unwrap();
+    assert_eq!(
+        text,
+        "Please go through these comments on /work/artifacts/build.log.
+
+build.log, this passage has changed since:
+> 09:41:10  info   starting build
+Include the git revision here.
+
+build.log, lines 6-7:
+> 09:41:12  error  /pricing: price of \"Team\" is missing
+> 09:41:12  error  1 page was left out
+Why did this not stop the build?
+"
+    );
+    assert!(store.review(&key).unwrap().unsent().is_empty());
+}

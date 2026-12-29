@@ -215,8 +215,9 @@ The last three stand there; older ones and what agents and Vibest sent are one q
 waiting", which opens. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
 stops its answer for it. A menu in the field changes the model and the effort, and says when the harness keeps that for
 later sessions. The ring under it says how full the context is, from the first message on. What a harness does not say or
-cannot change is not there for it. Words that were not sent are there again after a restart, on the start page too, with
-the harness, the role and the model chosen there; files are not.
+cannot change is not there for it. Words that were not sent and attached files whose path still exists are there again
+after a restart, on the start page too, with the harness, the role and the model chosen there, and are forgotten when
+sent, emptied or archived; pasted pictures and files of a message taken back have no path on this disk and are not kept.
 
 An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
 into the message.
@@ -293,7 +294,11 @@ matching line, showing Markdown as source. When the file changes, the mark follo
 the page and disappears if the match is gone. On this Mac the file menu opens a file in its default app, reveals it in
 the Finder or opens it in an installed editor at the line in view. The last editor chosen in this window comes first. A
 drag puts a file into a terminal or the Finder. Library shows the files that agents and people keep in the project's
-folder of vibest, the newest five on top.
+folder of vibest, the newest five on top. Any text file — plain text, logs, JSON, CSV, code, or Markdown source — takes
+comments on one or more lines by pressing the plus beside a line number or dragging across line numbers, while formatted
+Markdown documents take comments on selected words. Comments collect in the bar at the bottom, stay while switching tabs,
+follow their lines or words as the file changes (or note when a passage has changed since), and go as one ordinary
+message to the session that wrote the file, the project's main agent, or another chosen session.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. Its branch opens a menu of the others, where there is one to choose. The files stand beside the change, as in

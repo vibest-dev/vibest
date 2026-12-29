@@ -8,12 +8,13 @@ use rune_kit::Kit;
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{
     CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, OptionKey, SCROLL_SPEED, ThemeName,
+    theme_label,
 };
 use vibest_kernel::App;
 use vibest_ui::look::{GEIST_MONO, MONO, SANS};
 
 use crate::Group;
-use crate::rows::{Row, choice, named, number, switch};
+use crate::rows::{Row, choice, labeled, named, number, switch};
 
 pub fn page(app: &App, _: &Kit) -> Vec<Group> {
     let appearance = vec![
@@ -28,20 +29,22 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
             |s| s.color_mode,
             |s, mode| s.color_mode = mode,
         ),
-        named(
+        labeled(
             app,
             "Light theme",
             |app| app[&FILES].themes(),
+            theme_label,
             |s| s.theme.light().into(),
             |s, light| {
                 let (light, dark) = (light.into(), s.theme.dark().into());
                 s.theme = ThemeName::ByMode { light, dark };
             },
         ),
-        named(
+        labeled(
             app,
             "Dark theme",
             |app| app[&FILES].themes(),
+            theme_label,
             |s| s.theme.dark().into(),
             |s, dark| {
                 let (light, dark) = (s.theme.light().into(), dark.into());

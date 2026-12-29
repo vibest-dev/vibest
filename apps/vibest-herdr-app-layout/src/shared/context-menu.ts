@@ -59,6 +59,7 @@ import {
   requestNewTerminal,
   startProjectTask,
 } from "./session-ui.ts"
+import { DIALOG_WIDTH } from "./tokens.ts"
 import { archiveSession, stopSession, VibestdError } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -365,7 +366,7 @@ const confirmArchiveWith = (pending: PendingArchive, props: { title: string; det
   openOverlay({
     mod: "confirm",
     kind: "dialog",
-    width: 420,
+    width: DIALOG_WIDTH,
     height: 240,
     props: { ...props, command: { name: "vibest-sidebar.confirm-session-archive" } },
   })
@@ -506,7 +507,7 @@ export const processContextAction = (
       openOverlay({
         mod: "confirm",
         kind: "dialog",
-        width: 420,
+        width: DIALOG_WIDTH,
         height: 185,
         props: {
           title: confirmTitle("Stop", title),

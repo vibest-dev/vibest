@@ -38,6 +38,11 @@ impl Work {
         }
     }
 
+    /// Starts a one-shot timer that wakes the window after `delay`.
+    pub fn after(&self, delay: Duration) -> Job<()> {
+        self.start(async move { tokio::time::sleep(delay).await })
+    }
+
     /// Starts work that yields items over time and wakes the window on each one. Dropped, it stops.
     pub fn stream<T, F>(&self, work: impl FnOnce(StreamSender<T>) -> F) -> StreamJob<T>
     where

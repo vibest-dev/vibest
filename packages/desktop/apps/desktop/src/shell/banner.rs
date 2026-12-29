@@ -13,16 +13,13 @@ use vibest_kernel::{App, Slot};
 use vibest_state::model::HERE_WITHIN;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
-use vibest_ui::parts::{beside_toggle, pill, working_mark_in};
+use vibest_ui::parts::{AlertTone, alert, beside_toggle, pill, working_mark_in};
 use vibest_ui::prose::readable;
 #[cfg(feature = "tooling")]
 use vibest_ui::stories::{self, Story};
 #[cfg(feature = "tooling")]
 use vibest_ui::style::SPACING_6;
-use vibest_ui::style::{
-    BORDER_LINE, EDGE, INLINE_GAP, PANEL_CARD_ROUNDED, SIZE_ICON, SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
-    TEXT_SM_MONO,
-};
+use vibest_ui::style::{EDGE, INLINE_GAP, SIZE_ICON, SPACING_0_5, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO};
 use vibest_ui::theme::Palette;
 
 use super::FRAME;
@@ -152,6 +149,7 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .grow(1.0)
         .shrink()
         .min_w(0.0)
+        .gap(SPACING_0_5)
         .child(text(title).font(TEXT_SM_MEDIUM).color(p.foreground).wrap().w_full())
         .children(words.map(|words| {
             text(words)
@@ -161,21 +159,20 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
                 .w_full()
         }))
         .children(command);
-    row()
-        .role("alert")
+    alert(row().role("alert"), AlertTone::Warning, k)
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .center_y()
+        .items_start()
         .gap(INLINE_GAP)
-        .px(SPACING_3)
-        .py(SPACING_1_5)
-        .radius(PANEL_CARD_ROUNDED)
-        .border(BORDER_LINE, k.c.warning.border)
-        .fill(p.background)
-        .child(icon(&icons::WARNING, SIZE_ICON).color(k.c.warning.icon))
+        .child(
+            row()
+                .h(TEXT_SM.line_height)
+                .center_y()
+                .child(icon(&icons::WARNING, SIZE_ICON).color(p.warning)),
+        )
         .child(readable(words))
-        .children(action)
+        .children(action.map(|action| action.self_center()))
 }
 
 fn start_vibest(app: &mut App, _: &mut Tx) {
