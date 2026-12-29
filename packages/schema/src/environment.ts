@@ -61,6 +61,12 @@ export const loginAction = (environment: string) =>
 export const upgradeAction = (environment: string) =>
   `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${environment}\` there).`
 
+export const connectedAction = (environment: string) =>
+  `Run it again once vibest environment ls shows ${environment} as connected.`
+
+export const inFlightAction = (environment: string) =>
+  `The call may already have reached ${environment}; check its effect there before retrying a write.`
+
 export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>()(
   "EnvironmentUnavailable",
   {
@@ -87,17 +93,10 @@ export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>(
       case "needs_upgrade":
         return { action: `Update ${e.environmentId} (\`vibest environment upgrade ${e.environmentId}\`).` }
       case "connecting":
-        return {
-          action: `Retry in a few seconds; ${e.environmentId} is connecting. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
-        }
       case "unreachable":
-        return {
-          action: `Retry once ${e.environmentId} is reachable. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
-        }
+        return { action: connectedAction(e.environmentId) }
       case "connected":
-        return {
-          action: `The call may already have reached ${e.environmentId}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
-        }
+        return { action: inFlightAction(e.environmentId) }
     }
   },
 ) {}

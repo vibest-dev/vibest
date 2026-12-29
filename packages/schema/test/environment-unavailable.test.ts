@@ -33,24 +33,37 @@ describe("EnvironmentUnavailable", () => {
     for (const action of adding("iroh")) assert.notMatch(action, /SSH/)
   })
 
-  it("no status promises a write was never sent or safe to repeat", () => {
-    for (const status of ["connecting", "unreachable", "connected"] as const) {
-      const error = unavailable(status, "lost the line to mb during the call; it may have happened there")
+  it("an in-flight failure warns before retrying a write; connecting and unreachable point to vibest environment ls", () => {
+    const connected = unavailable("connected", "lost the line to mb during the call; it may have happened there")
+    assert.equal(connected.status, "connected")
+    assert.notInclude(connected.action, "nothing was sent")
+    assert.strictEqual(
+      connected.action,
+      `The call may already have reached ${environmentId}; check its effect there before retrying a write.`,
+    )
+
+    for (const status of ["connecting", "unreachable"] as const) {
+      const error = unavailable(status, "mb is unreachable: the connection failed")
 
       assert.equal(error.status, status)
-      assert.notInclude(error.action, "nothing was sent")
-      assert.match(error.action, /before retrying a write/)
+      assert.strictEqual(error.action, `Run it again once vibest environment ls shows ${environmentId} as connected.`)
     }
   })
 
   it("login, upgrade and connectivity keep their own recovery step", () => {
-    const connecting = unavailable("connecting", "still connecting to mb; try again in a moment")
+    const connecting = unavailable("connecting", "still connecting to mb")
     const unreachable = unavailable("unreachable", "mb is unreachable: the connection failed")
     const login = unavailable("needs_login", "mb needs a login typed by a person")
     const upgrade = unavailable("needs_upgrade", "mb runs another vibest generation")
 
-    assert.include(connecting.action, `Retry in a few seconds; ${environmentId} is connecting`)
-    assert.include(unreachable.action, `Retry once ${environmentId} is reachable`)
+    assert.strictEqual(
+      connecting.action,
+      `Run it again once vibest environment ls shows ${environmentId} as connected.`,
+    )
+    assert.strictEqual(
+      unreachable.action,
+      `Run it again once vibest environment ls shows ${environmentId} as connected.`,
+    )
     assert.equal(login.actionBy, "user")
     assert.include(login.action, `vibest environment login ${environmentId}`)
     assert.include(upgrade.action, `vibest environment upgrade ${environmentId}`)

@@ -504,16 +504,12 @@ describe("environment add, ls and rm", () => {
         yield* loadArmed.await
         yield* TestClock.adjust("3 seconds")
         const message = String(yield* Fiber.join(load))
-        assert.include(
-          message,
-          `${b.id} did not answer in 3 s`,
-          "the load request waits 3 s, not the full dial timeout",
-        )
+        assert.include(message, `${MB} did not answer in 3 s`, "the load request waits 3 s, not the full dial timeout")
         yield* TestClock.adjust("26 seconds")
         assert.strictEqual((yield* a.list)[0]?.status, "connecting")
         assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
         yield* TestClock.adjust("1 second")
-        assert.include(String(yield* Fiber.join(late)), `still connecting to ${b.id}; try again in a moment`)
+        assert.include(String(yield* Fiber.join(late)), `still connecting to ${MB}`)
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 

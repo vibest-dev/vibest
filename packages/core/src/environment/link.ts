@@ -4,6 +4,7 @@ import {
   type EnvironmentNotFound,
   EnvironmentUnavailable,
   type EnvironmentUpgradeFailed,
+  inFlightAction,
   type NoCommit,
   type NoProject,
   type OutboxItem,
@@ -62,9 +63,14 @@ export class EnvironmentRejected extends Data.TaggedError("EnvironmentRejected")
   readonly defect: boolean
 }> {}
 
-export const unrejected = <E>(e: E | EnvironmentRejected): E | EnvironmentUnavailable =>
+export const unrejected = <E>(e: E | EnvironmentRejected, label?: string): E | EnvironmentUnavailable =>
   e instanceof EnvironmentRejected
-    ? new EnvironmentUnavailable({ environmentId: e.environmentId, status: "connected", message: e.message })
+    ? new EnvironmentUnavailable({
+        environmentId: e.environmentId,
+        status: "connected",
+        message: e.message,
+        ...(label !== undefined && { action: inFlightAction(label) }),
+      })
     : e
 
 export type Caller = {
