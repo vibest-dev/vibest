@@ -1,4 +1,5 @@
 import { activeProjectMember, projectGroups } from "@vibest/state/project-groups"
+import type { VibestState } from "@vibest/state/vibest-model"
 import { emptyState } from "@vibest/state/watch-state"
 import { placeIn } from "@vibest/state/worktrees"
 import { describe, expect, it } from "vitest"
@@ -8,7 +9,7 @@ import { applyChangesSignal, type ChangesTarget, resolveChangesPlace } from "./c
 const LOCAL = "00000000-0000-4000-8000-000000000001"
 const MINI = "00000000-0000-4000-8000-000000000002"
 
-const makeState = (remoteStatus: "connected" | "unreachable" = "connected") => ({
+const makeState = (remoteStatus: "connected" | "unreachable" = "connected"): VibestState => ({
   ...emptyState(LOCAL),
   environments: [
     {

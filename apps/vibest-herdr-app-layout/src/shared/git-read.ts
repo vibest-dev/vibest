@@ -101,7 +101,7 @@ export const readReviewWork = async (cwd: string, on: string | null): Promise<Re
 
   const status = parseStatus(statusRaw)
   const base = compareBase(refs)
-  const range = base === null ? null : await commitRange(cwd, on, base, "HEAD").catch(() => null)
+  const range = base === null ? null : await commitRange(cwd, on, base, "HEAD").catch((): CommitRange | null => null)
   const against = range ? range.range[0] : "HEAD"
 
   const files = await readChanged(cwd, on, [against], true).catch((): ChangedFile[] => [])
