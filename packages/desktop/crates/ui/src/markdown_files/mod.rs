@@ -128,6 +128,11 @@ impl DocumentSearch {
     }
 }
 
+struct SearchState {
+    signature: (u64, u64),
+    drawn_images: Vec<Range<usize>>,
+}
+
 #[derive(Clone)]
 struct TableSlot {
     id: u64,
@@ -210,8 +215,13 @@ fn attach_inner(
         });
 
     if let Some(search) = search {
-        let (signature, drawn_images) =
-            search_state.unwrap_or_else(|| (digest(&(digest(&words), words.len())), vec![]));
+        let SearchState {
+            signature,
+            drawn_images,
+        } = search_state.unwrap_or_else(|| SearchState {
+            signature: digest(&(digest(&words), words.len())),
+            drawn_images: Vec::new(),
+        });
         if search.signature != signature {
             *search = DocumentSearch {
                 signature,
@@ -319,7 +329,7 @@ fn attach_images(
     scope: &Scope,
     layout: &Layout,
     hooks: Option<Hooks>,
-) -> (Markdown, ((u64, u64), Vec<Range<usize>>)) {
+) -> (Markdown, SearchState) {
     let is_reachable = scope.machine != Machine::Unavailable;
     let effective = is_reachable
         .then(|| hooks.and_then(|hooks| (hooks.effective_scope)(app, scope)))
@@ -461,7 +471,13 @@ fn attach_images(
         });
     }
 
-    (drawn, (signature, drawn_images))
+    (
+        drawn,
+        SearchState {
+            signature,
+            drawn_images,
+        },
+    )
 }
 
 fn push_missing_edits(edits: &mut Vec<InputEdit>, img: &ImageRef) {
