@@ -337,7 +337,8 @@ fn list_body(
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .padding(EDGE)
+        .px(EDGE)
+        .pb(EDGE)
         .gap(SPACING_1);
     if data.issues.is_empty() {
         return match (problem, data.loading) {

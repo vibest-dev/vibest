@@ -144,7 +144,7 @@ spacing:
     icon: 16px # follows button.icon
     icon_sm: 14px # follows button-xs.icon
     icon_xs: 12px # ours
-    bar: 34px # ours
+    bar: 40px # ours
     toolbar: 36px # ours
     dot: 6px # ours
     tile_sm: 18px # ours
@@ -380,6 +380,7 @@ The steps of `spacing`, and nothing between them.
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
   Whatever starts a bar without a button box stands as far from the left as centring puts it from the top.
+- A bar at the top of a pane or sheet has `pane.gap` above and below its tabs and buttons, and the page beneath clips at the lower edge of the bar.
 - The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
 - Words in one row stand on its middle; a fact in `xs` beside a title of `base_semibold` stands on the title's base line, for there
   the middle is seen to be another.
