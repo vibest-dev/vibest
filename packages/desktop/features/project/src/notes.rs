@@ -53,10 +53,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let failed = has_failed.then(|| {
         let failed = text(LOAD_FAILED).font(TEXT_SM).color(tone);
-        col().px(SPACING_4).pt(SPACING_2).child(selectable(failed))
+        col().px(SPACING_4).child(selectable(failed))
     });
     let words = markdown(app, &format!("notes-{project_id}"), words, &k).build(&k);
-    let page = col().label("Notes").padding(SPACING_4).child(words);
+    let page = col()
+        .label("Notes")
+        .px(SPACING_4)
+        .pt(SPACING_2)
+        .pb(SPACING_4)
+        .child(words);
     col()
         .w_full()
         .grow(1.0)

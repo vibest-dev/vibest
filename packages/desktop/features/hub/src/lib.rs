@@ -23,7 +23,7 @@ use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_2, SPACING_3, SPACING_4,
     TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
@@ -106,7 +106,6 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
         .shrink()
         .min_h(0.0)
         .px(PAGE_X)
-        .pt(SPACING_0_5)
         .gap(PART_GAP)
         .child(
             text(description)
