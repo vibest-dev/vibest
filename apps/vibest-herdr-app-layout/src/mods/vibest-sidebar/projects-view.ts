@@ -23,6 +23,7 @@ import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
 import { openProject, openProjectNewMenu, showHub, statusText } from "../../shared/session-ui.ts"
 import {
@@ -62,7 +63,6 @@ const CARD_DELAY = 500
 const CARD_STAY = 300
 const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
-const SMALL_TILE = 14
 const PLACE_MAX = 88
 const LINK_ROW = 44
 const HARNESS_TILE = 16
@@ -80,6 +80,9 @@ const rowName = (row: SidebarRow): string => {
 
   return harnessTitle(sessionName(row, row.label), row.harness === null ? null : harnessVisual(row.harness, []))
 }
+
+const placed = (glyph: Element): Element =>
+  h_flex().size(SIDEBAR_TILE).flex_none().items_center().justify_center().child(glyph)
 
 export class ProjectsView {
   constructor(
@@ -160,10 +163,10 @@ export class ProjectsView {
       .when(pinnedFrom !== null, (el) =>
         el.child(
           h_flex()
-            .gap(6)
+            .gap(8)
             .py(2)
             .items_center()
-            .child(this.ui.tiles.tile(pinnedFrom!, null, t.popover, undefined, SMALL_TILE))
+            .child(this.ui.tiles.tile(pinnedFrom!, null, t.popover, undefined, SIDEBAR_TILE))
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.projectLabel)),
         ),
       )
@@ -264,7 +267,7 @@ export class ProjectsView {
             .gap(8)
             .items_center()
             .text_size(META)
-            .child(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.dim))
+            .child(placed(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.dim)))
             .child(div().flex_none().text_color(t.foreground).child(place.machine))
             .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
         ),
@@ -275,7 +278,7 @@ export class ProjectsView {
             .gap(8)
             .items_center()
             .text_size(META)
-            .child(this.tile(agent!))
+            .child(placed(this.tile(agent!)))
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent!.title))
             .children(this.program(agent!).map((name) => div().flex_none().text_color(t.dim).child(name))),
         ),
@@ -391,7 +394,7 @@ export class ProjectsView {
     return this.withCard(
       id,
       this.filled(
-        line.when(framed, (el) => el.mx(0)),
+        line.when(framed, (el) => el.mx(0).pr(SIDEBAR_PAD - FRAME_END)),
         row,
       ),
       () => this.rowCard(row, pinnedFrom),
@@ -427,10 +430,12 @@ export class ProjectsView {
 
     return this.row(`hub-${page}`, label, on, () => showHub(page))
       .child(
-        svg(icon(page))
-          .size(CHROME_ICON)
-          .flex_none()
-          .text_color(on ? t.foreground : t.muted),
+        placed(
+          svg(icon(page))
+            .size(CHROME_ICON)
+            .flex_none()
+            .text_color(on ? t.foreground : t.muted),
+        ),
       )
       .child(this.title(label, true))
       .when(count > 0, (el) =>
@@ -462,7 +467,7 @@ export class ProjectsView {
           ? `${row.name} needs a login: run ${row.login}`
           : `${row.name} · ${row.why === "" ? row.note : row.why}`,
       )
-      .child(svg(machineIcon(row.environmentId)).size(INLINE_ICON).flex_none().text_color(t.dim))
+      .child(placed(svg(machineIcon(row.environmentId)).size(INLINE_ICON).flex_none().text_color(t.dim)))
       .child(
         v_flex()
           .flex_1()
@@ -512,7 +517,7 @@ export class ProjectsView {
 
   addRow(): Element {
     return this.row("project-add", "Add project", false, () => this.ui.addProject())
-      .child(svg(icon("plus")).size(CHROME_ICON).flex_none().text_color(this.t.muted))
+      .child(placed(svg(icon("plus")).size(CHROME_ICON).flex_none().text_color(t.muted)))
       .child(div().text_size(BODY).text_color(this.t.muted).child("Add project"))
   }
 
