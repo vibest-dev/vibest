@@ -311,8 +311,7 @@ mod tests {
         needs: Option<&str>,
         outcome: Option<&str>,
         summary: &str,
-        created: u64,
-        active: u64,
+        (created, active): (u64, u64),
     ) -> Session {
         let execution = outcome.map(|outcome| {
             json!({
@@ -399,10 +398,17 @@ mod tests {
             Some("look"),
             Some("completed"),
             "Discounts now come off before free delivery is counted. A cart of €27 pays again.…",
-            100,
-            900,
+            (100, 900),
         );
-        let search = session(2, "Colour search", None, Some("look"), Some("completed"), "", 200, 600);
+        let search = session(
+            2,
+            "Colour search",
+            None,
+            Some("look"),
+            Some("completed"),
+            "",
+            (200, 600),
+        );
         let failed = session(
             3,
             "Broken",
@@ -410,13 +416,12 @@ mod tests {
             Some("look"),
             Some("failed"),
             "tests failed",
-            300,
-            950,
+            (300, 950),
         );
-        let seen = session(4, "Seen", None, None, Some("completed"), "Done.", 400, 960);
-        let mut working = session(5, "Busy", None, Some("look"), Some("completed"), "Done.", 500, 970);
+        let seen = session(4, "Seen", None, None, Some("completed"), "Done.", (400, 960));
+        let mut working = session(5, "Busy", None, Some("look"), Some("completed"), "Done.", (500, 970));
         working.status = AgentStatus::Working;
-        let mut away = session(6, "Away", None, Some("look"), Some("completed"), "Done.", 600, 980);
+        let mut away = session(6, "Away", None, Some("look"), Some("completed"), "Done.", (600, 980));
         away.away = true;
 
         let issues = [
@@ -469,7 +474,15 @@ mod tests {
 
     #[test]
     fn rule_2_folds_helpers_under_their_starter_in_the_same_list() {
-        let checkout = session(1, "Checkout", None, Some("look"), Some("completed"), "Ready.", 100, 900);
+        let checkout = session(
+            1,
+            "Checkout",
+            None,
+            Some("look"),
+            Some("completed"),
+            "Ready.",
+            (100, 900),
+        );
         let totals = session(
             2,
             "Cart totals",
@@ -477,8 +490,7 @@ mod tests {
             Some("look"),
             Some("completed"),
             "Percent first.",
-            110,
-            700,
+            (110, 700),
         );
         let tests = session(
             3,
@@ -487,8 +499,7 @@ mod tests {
             Some("look"),
             Some("completed"),
             "Two tests pass.",
-            120,
-            800,
+            (120, 800),
         );
         let page = session(
             4,
@@ -497,10 +508,9 @@ mod tests {
             Some("look"),
             Some("completed"),
             "Looks right.",
-            130,
-            850,
+            (130, 850),
         );
-        let idle_parent = session(5, "Old lead", None, None, Some("completed"), "Earlier.", 50, 500);
+        let idle_parent = session(5, "Old lead", None, None, Some("completed"), "Earlier.", (50, 500));
         let standalone_helper = session(
             6,
             "Solo helper",
@@ -508,8 +518,7 @@ mod tests {
             Some("look"),
             Some("completed"),
             "Finished alone.",
-            140,
-            750,
+            (140, 750),
         );
 
         let all = [&checkout, &totals, &tests, &page, &idle_parent, &standalone_helper];
@@ -527,7 +536,15 @@ mod tests {
 
     #[test]
     fn rule_3_keeps_uncovered_in_review_issues_without_duplicating_covered_ones() {
-        let checkout = session(1, "Checkout", None, Some("look"), Some("completed"), "Done.", 100, 900);
+        let checkout = session(
+            1,
+            "Checkout",
+            None,
+            Some("look"),
+            Some("completed"),
+            "Done.",
+            (100, 900),
+        );
         let helper = session(
             2,
             "Helper",
@@ -535,10 +552,9 @@ mod tests {
             Some("look"),
             Some("completed"),
             "Subtask.",
-            110,
-            850,
+            (110, 850),
         );
-        let looked = session(3, "Earlier", None, None, Some("completed"), "Seen.", 90, 800);
+        let looked = session(3, "Earlier", None, None, Some("completed"), "Seen.", (90, 800));
         let issues = [
             issue(9, "Take discounts off", "in_review", 900, &[1], &[]),
             issue(10, "Helper issue", "in_review", 880, &[2], &[]),
