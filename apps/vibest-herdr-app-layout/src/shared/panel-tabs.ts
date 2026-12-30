@@ -2,10 +2,13 @@ import { githubPull } from "@vibest/state/github-pull"
 import { issueFile, type ListTab, type PanelFile } from "@vibest/state/panel-file"
 import {
   clickTab,
+  closeEvidence,
   closeItem,
   isInspectorTab,
+  isKeptTab,
   keepOnly,
   listBack,
+  openEvidence,
   openItem,
   type PanelItem,
   type PanelState,
@@ -13,6 +16,7 @@ import {
   projectPanel,
   replacePanel,
   selectItem,
+  showsItem,
   toggleList,
 } from "@vibest/state/panel-state"
 import type { PanelTab } from "@vibest/state/panel-tabs"
@@ -173,6 +177,20 @@ export const showPanelPull = (url: string, on: PanelFile["on"]): void => {
 
   if (ref) showPanelFile({ path: url, on, pull: { number: Number(ref.number), state: "open" } })
 }
+
+export const openEvidencePanelItem = (item: PanelItem, key?: string): void => {
+  if (isInspectorTab(item)) setShared(SIGNAL.panelShownAt, String(Date.now()))
+  setPanel(openEvidence(readPanel(key), item), key)
+
+  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
+}
+
+export const isKeptPanelItem = (item: PanelItem, key?: string): boolean => isKeptTab(readPanel(key), item)
+
+export const showsPanelItem = (item: PanelItem, key?: string): boolean => showsItem(readPanel(key), item)
+
+export const closeEvidencePanelItem = (item: PanelItem, key?: string): void =>
+  setPanel(closeEvidence(readPanel(key), item), key)
 
 export const closePanelItem = (item: PanelItem): void => setPanel(closeItem(readPanel(), item))
 export const closeOtherPanelItems = (item: PanelItem): void => setPanel(keepOnly(readPanel(), item))

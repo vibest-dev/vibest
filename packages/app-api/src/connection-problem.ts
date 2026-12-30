@@ -41,7 +41,7 @@ export const problemOf = (failure: Failure, { name }: Place): Problem => {
   if (status === 401)
     return {
       type: "signed_out",
-      message: `This phone is signed out of ${name}. Run \`vibest environment invite\` there and scan the code.`,
+      message: `This phone is signed out of ${name}. Scan a new code there.`,
     }
 
   if (status === 409)

@@ -546,7 +546,18 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
   return showsImage(root) ? null : root
 }
 
-type AnswerButton = Extract<Drawn, { kind: "button" }>
+export type AnswerButton = Extract<Drawn, { kind: "button" }>
+
+export interface AnswerDock {
+  readonly field: FieldNode | null
+  readonly buttons: readonly AnswerButton[]
+}
+
+export interface FormParts {
+  readonly words: readonly Drawn[]
+  readonly controls: readonly Drawn[]
+  readonly dock: AnswerDock | null
+}
 
 const buttonsOf = (node: Drawn): AnswerButton[] => {
   if (node.kind === "button") return [node]
@@ -555,61 +566,122 @@ const buttonsOf = (node: Drawn): AnswerButton[] => {
 
   const groups = node.children.map(buttonsOf)
 
-  return groups.every((group) => group.length > 0) ? groups.flat() : []
+  return groups.length > 0 && groups.every((group) => group.length > 0) ? groups.flat() : []
 }
 
-interface AnswerParts {
-  readonly body: Drawn
-  readonly dock: Drawn | null
+const containsControl = (node: Drawn): boolean => {
+  if (node.kind === "button" || node.kind === "field" || node.kind === "check" || node.kind === "choice") return true
+
+  if (node.kind === "card") return containsControl(node.child)
+
+  if (node.kind === "column" || node.kind === "row") return node.children.some(containsControl)
+
+  return false
 }
 
-export const splitAnswer = (tree: Drawn): AnswerParts => {
-  if (tree.kind === "card") {
-    const { body, dock } = splitAnswer(tree.child)
+interface TakenDock {
+  readonly kept: Drawn[]
+  readonly captions: Drawn[]
+  readonly dock: AnswerDock | null
+}
 
-    return { body: { ...tree, child: body }, dock }
-  }
-
-  if (tree.kind !== "column") return { body: tree, dock: null }
-
-  const children = [...tree.children]
+const takeDock = (source: readonly Drawn[]): TakenDock => {
+  const kept = [...source]
   const captions: Drawn[] = []
   const buttons: AnswerButton[] = []
 
-  while (children.length) {
-    const last = children.at(-1)!
+  while (kept.length > 0) {
+    const last = kept.at(-1)!
 
     if (last.kind === "text" && last.caption) captions.unshift(last)
     else {
       const group = buttonsOf(last)
 
-      if (!group.length) break
+      if (group.length === 0) break
       buttons.unshift(...group)
     }
 
-    children.pop()
+    kept.pop()
   }
 
-  if (!buttons.length) return { body: tree, dock: null }
+  if (buttons.length === 0) return { kept: [...source], captions: [], dock: null }
 
-  const field = children.at(-1)
+  const maybeField = kept.at(-1)
+  const field = maybeField?.kind === "field" ? maybeField : null
 
-  if (field?.kind === "field") children.pop()
+  if (field !== null) kept.pop()
 
-  if (children.at(-1)?.kind === "divider") children.pop()
+  if (kept.at(-1)?.kind === "divider") kept.pop()
 
-  const row: Drawn = { kind: "row", grow: false, align: "center", justify: "end", children: buttons }
+  return { kept, captions, dock: { field, buttons } }
+}
 
-  return {
-    body: { ...tree, children: [...children, ...captions] },
-    dock: {
-      kind: "column",
-      grow: false,
-      align: null,
-      justify: null,
-      children: field?.kind === "field" ? [{ ...field, grow: false }, row] : [row],
-    },
+type StackNode = Extract<Drawn, { readonly kind: "column" | "row" }>
+
+interface UnwrappedColumn {
+  readonly card: boolean
+  readonly root: StackNode | null
+}
+
+const unwrapColumn = (tree: Drawn): UnwrappedColumn => {
+  if (tree.kind === "card") {
+    const inner = unwrapColumn(tree.child)
+
+    return { card: true, root: inner.root }
   }
+
+  return tree.kind === "column" ? { card: false, root: tree } : { card: false, root: null }
+}
+
+export const formParts = (tree: Drawn): FormParts => {
+  const { card, root } = unwrapColumn(tree)
+
+  if (root === null) {
+    return containsControl(tree)
+      ? { words: [], controls: [tree], dock: null }
+      : { words: [tree], controls: [], dock: null }
+  }
+
+  const { kept, captions, dock } = takeDock(root.children)
+
+  if (!card) {
+    const firstControl = kept.findIndex(containsControl)
+
+    if (firstControl < 0) return { words: [...kept, ...captions], controls: [], dock }
+
+    return {
+      words: [...kept.slice(0, firstControl), ...captions],
+      controls: kept.slice(firstControl),
+      dock,
+    }
+  }
+
+  const rewrap = (node: Drawn): Drawn =>
+    node.kind === "card" ? { ...node, child: rewrap(node.child) } : { ...root, children: kept }
+
+  const wrapped = rewrap(tree)
+
+  return containsControl(wrapped)
+    ? { words: captions, controls: [wrapped], dock }
+    : { words: [wrapped, ...captions], controls: [], dock }
+}
+
+export const rawTextsOf = (node: Drawn | null): string[] => {
+  if (node === null) return []
+
+  if (node.kind === "text") return [node.text]
+
+  if (node.kind === "card") return rawTextsOf(node.child)
+
+  if (node.kind === "column" || node.kind === "row") return node.children.flatMap(rawTextsOf)
+
+  if (node.kind === "field") return [node.label, node.placeholder].filter((text) => text !== "")
+
+  if (node.kind === "check") return node.label === "" ? [] : [node.label]
+
+  if (node.kind === "choice") return [node.label, ...node.options.map((opt) => opt.label)].filter((text) => text !== "")
+
+  return []
 }
 
 export const hasForm = (state: "loading" | "summary" | "failed" | "drawn" | null, tree: Drawn | null): boolean =>

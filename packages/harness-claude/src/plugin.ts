@@ -3,10 +3,11 @@ import { messageOf } from "@vibest/schema/error"
 import { changedFacts, type Facts } from "@vibest/schema/harness-state"
 import { liveText } from "@vibest/schema/live-text"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
-import type { On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
+import type { On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
-import { type Asked, isDecision, judged, type SubagentCall } from "./asks.ts"
+import { answerable, type Asked, isDecision, judged, type SubagentCall, subagentCallOf } from "./asks.ts"
+import { type Queued, takeQueued, withDeliveryContext } from "./delivery.ts"
 import { errorFailure, refusalFailure } from "./failure.ts"
 import { errorOf, type Json, member, parse } from "./json.ts"
 import { type Host, nativeHost } from "./native-host.ts"
@@ -62,18 +63,17 @@ const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
     )
   })
 
-type Queued = { readonly text: string; readonly origin: string; readonly over: string; readonly taken?: Taken }
-
 const LAUNCH_TURN = "launch"
 
 export function register(on: On) {
   const queue: Array<Taken> = []
   const queued: Array<Queued> = []
   let running: string | undefined
+  let tracksSteps = false
   let entering = 0
   let asking = false
   let draining = false
-  let submitted: Taken | undefined
+  const submitted: Array<Taken> = []
   let failures = 0
   let mismatched = false
   let reports: Promise<void> = Promise.resolve()
@@ -345,7 +345,18 @@ export function register(on: On) {
 
   const forgetUnstarted = (host: Host, turnId: string) => {
     if (running !== undefined) return
-    queued.splice(0, queued.length, ...queued.filter((q) => q.over !== turnId))
+    const dropped = takeQueued(queued, (q) => q.over === turnId)
+
+    for (const q of dropped)
+      if (q.taken !== undefined)
+        void inOrder(() =>
+          report(host, hookRoute("claude", "prompt"), {
+            type: "accepted",
+            messageIds: q.taken!.messageIds,
+            refused: true,
+            draft: true,
+          }),
+        )
 
     if (queue.length > 0) host.redraw()
     void ask(host)
@@ -467,13 +478,14 @@ export function register(on: On) {
   }
 
   const reportTyped = (host: Host, text: string, origin: string) =>
-    inOrder(() => {
+    inOrder(async () => {
+      if (!(await identity(host).catch(() => undefined))) return
       launchOpen = false
 
       if (origin === "composer" && initialPending !== undefined) {
         initialPending = undefined
 
-        return Promise.resolve()
+        return
       }
 
       bound = undefined
@@ -483,20 +495,24 @@ export function register(on: On) {
     })
 
   const reportOwnTurn = (host: Host) =>
-    inOrder(() => {
-      if (begun !== undefined) return Promise.resolve()
+    inOrder(async () => {
+      if (begun !== undefined || !(await identity(host).catch(() => undefined))) return
       begun = "own"
 
       return report(host, hookRoute("claude", "prompt"), { type: "started" }, bind(host))
     })
 
-  const reportTaken = (host: Host, taken: Taken) => {
+  const reportTaken = (host: Host, taken: Taken, midTurn = false) => {
     launchOpen = false
     initialPending = undefined
 
-    return inOrder(() => {
-      bound = undefined
-      begun = "prompted"
+    return inOrder(async () => {
+      if (!(await identity(host).catch(() => undefined))) return
+
+      if (!midTurn) {
+        bound = undefined
+        begun = "prompted"
+      }
 
       return report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: taken.messageIds }, bind(host))
     })
@@ -528,8 +544,18 @@ export function register(on: On) {
   const follow = () => {
     try {
       on("turn.step", async function* ($, event, next) {
-        if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
         const host = nativeHost($)
+
+        if (event.agentId === undefined) {
+          effort = Predicate.isString(event.effort) ? event.effort : null
+
+          if (running !== undefined)
+            for (const q of takeQueued(
+              queued,
+              (item) => item.over === running && item.taken !== undefined && steers.has(item.taken),
+            ))
+              void reportTaken(host, q.taken!, true)
+        }
 
         const written =
           event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
@@ -546,6 +572,7 @@ export function register(on: On) {
 
         return await stream.result
       })
+      tracksSteps = true
       on("session.measure", ($, e, next) => {
         if (e.changed.includes("context")) void reportState(nativeHost($))
 
@@ -588,34 +615,6 @@ export function register(on: On) {
         return next(e)
       })
     } catch {}
-  }
-
-  const subagentCallOf = (request: Asked & { readonly agent_id?: string }) => {
-    const input = JSON.stringify(request.tool_input)
-
-    return [...subagentCalls].find(([id, { agentId }]) => {
-      const call = asked.get(id)
-
-      return (
-        agentId === request.agent_id &&
-        call?.tool_name === request.tool_name &&
-        JSON.stringify(call.tool_input) === input
-      )
-    })?.[1]
-  }
-
-  const answerable = async <T>(agentId: string, toolUseId: string, run: () => Promise<T>) => {
-    let answer = (_decision: PermissionRequestDecision) => {}
-    const answered = new Promise<PermissionRequestDecision>((resolve) => (answer = resolve))
-    const call: SubagentCall = { agentId, answer }
-    subagentCalls.set(toolUseId, call)
-    const inTerminal = run()
-    const decision = await Promise.race([answered, inTerminal.then(() => undefined)])
-
-    if (decision === undefined) return inTerminal
-    call.decision = decision
-
-    return run()
   }
 
   on("session.start", async ($, e, next) => {
@@ -694,14 +693,9 @@ export function register(on: On) {
       void ask(host)
     }
 
-    const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
+    const started = takeQueued(queued, (q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
 
-    if (started.length > 0) {
-      queued.splice(0, queued.length, ...queued.filter((q) => !started.includes(q)))
-      initialPending = undefined
-    }
-
-    if (!(await identity(host).catch(() => undefined))) return next(e)
+    if (started.length > 0) initialPending = undefined
 
     for (const q of started)
       void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
@@ -722,13 +716,17 @@ export function register(on: On) {
       const host = nativeHost($)
       draining = true
       queue.shift()
-      submitted = batch
+
+      if (!steer) submitted.length = 0
+      submitted.push(batch)
       await host.submit(formatDelivery(batch.detail), steer ? false : undefined).then(
         async (r) => {
           draining = false
 
           if (r.drop !== undefined) {
-            submitted = undefined
+            const at = submitted.indexOf(batch)
+
+            if (at !== -1) submitted.splice(at, 1)
             woke = true
             const draft = await holdsDraft(host)
             void report(host, hookRoute("claude", "prompt"), {
@@ -745,7 +743,9 @@ export function register(on: On) {
         },
         () => {
           draining = false
-          submitted = undefined
+          const at = submitted.indexOf(batch)
+
+          if (at !== -1) submitted.splice(at, 1)
           queue.unshift(batch)
           host.redraw()
         },
@@ -766,37 +766,38 @@ export function register(on: On) {
       const host = nativeHost($)
       const written = writtenError
       writtenError = undefined
-      const who = await identity(host).catch(() => undefined)
       running = undefined
       live?.clear()
 
       if (interruptFor === bound) interruptFor = undefined
+      submitted.splice(0, submitted.length, ...submitted.filter((item) => steers.has(item)))
       queued.splice(0, queued.length, ...queued.filter((q) => q.over === event.turnId))
 
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
 
-      if (who) {
-        void inOrder(async () => {
-          const executionId = bound
-          const own = begun === "own"
-          bound = undefined
-          begun = undefined
-          initialPending = undefined
-          launchOpen = false
-          const rateLimits = await host.rateLimits().catch(() => undefined)
+      void inOrder(async () => {
+        if (!(await identity(host).catch(() => undefined))) return
+        const executionId = bound
+        const own = begun === "own"
+        bound = undefined
+        begun = undefined
+        initialPending = undefined
+        launchOpen = false
+        const rateLimits = await host.rateLimits().catch(() => undefined)
 
-          return report(host, hookRoute("claude", "execution-end"), {
-            type: "execution.end",
-            reply: event.answer,
-            ...(event.reason === "aborted" && { interrupted: true }),
-            ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
-            ...(event.reason === "error" && { failure: errorFailure(written, rateLimits) }),
-            ...(executionId !== undefined && { executionId }),
-            ...(own && { own }),
-            ...(rateLimits !== undefined && { rateLimits }),
-          })
+        return report(host, hookRoute("claude", "execution-end"), {
+          type: "execution.end",
+          reply: event.answer,
+          ...(event.reason === "aborted" && { interrupted: true }),
+          ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
+          ...(event.reason === "error" && { failure: errorFailure(written, rateLimits) }),
+          ...(executionId !== undefined && { executionId }),
+          ...(own && { own }),
+          ...(rateLimits !== undefined && { rateLimits }),
         })
+      })
 
+      if (await identity(host).catch(() => undefined)) {
         if (queue.length > 0) host.redraw()
         void ask(host)
         void reportState(host)
@@ -811,7 +812,8 @@ export function register(on: On) {
       const host = nativeHost($)
 
       const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-      const taken = own ? submitted : undefined
+      const at = own ? submitted.findIndex((item) => formatDelivery(item.detail) === event.text) : -1
+      const taken = !own || submitted.length === 0 ? undefined : submitted.splice(at === -1 ? 0 : at, 1)[0]
 
       if (own && taken === undefined) {
         if (event.command !== undefined) commandBegan()
@@ -820,14 +822,12 @@ export function register(on: On) {
       }
 
       if (taken !== undefined) {
-        submitted = undefined
+        const steer = steers.has(taken)
+        const entered = withDeliveryContext(event, taken, steer)
+        const over = event.turnId ?? running
 
-        const entered = event.text.includes(taken.content.trim())
-          ? event
-          : { ...event, context: [...(event.context ?? []), taken.content] }
-
-        if (event.turnId !== undefined && !steers.has(taken)) {
-          const waiting = { text: event.text, origin: event.origin.kind, over: event.turnId, taken }
+        if (over !== undefined && (!steer || tracksSteps)) {
+          const waiting = { text: event.text, origin: event.origin.kind, over, taken }
           queued.push(waiting)
           const result = await next(entered)
 
@@ -912,7 +912,7 @@ export function register(on: On) {
   })
 
   on("classic.PermissionRequest", async ($, event, next) => {
-    const call = subagentCallOf(event)
+    const call = subagentCallOf(asked, subagentCalls, event)
 
     if (call === undefined) return next(event)
 
@@ -962,7 +962,8 @@ export function register(on: On) {
           if (Predicate.isString(deny)) return { deny }
           const run = () => next(event)
 
-          const ran = event.agentId === undefined ? run() : answerable(event.agentId, event.tool_use_id, run)
+          const ran =
+            event.agentId === undefined ? run() : answerable(subagentCalls, event.agentId, event.tool_use_id, run)
 
           return ran.finally(() => {
             subagentCalls.delete(event.tool_use_id)

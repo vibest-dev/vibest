@@ -47,7 +47,7 @@
           "id": "sidebar-footer",
           "type": "block",
           "size": {
-            "px": 40
+            "px": 41
           },
           "content": {
             "mod": "vibest-sidebar-footer"

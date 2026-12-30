@@ -95,8 +95,7 @@ const THERE = { name: "The environment" }
 export const signIn = async (link: string, phoneName: string, phone: Phone): Promise<Computer> => {
   const invite = inviteOf(link)
 
-  if (invite === null)
-    throw refusal("other", "This is not a code of Vibest. Run `vibest environment invite` and scan what it shows.")
+  if (invite === null) throw refusal("other", "This is not a code of Vibest.")
 
   if ("computer" in invite) return invite.computer
   const { secret, publicKey, relays } = invite
@@ -114,7 +113,7 @@ export const signIn = async (link: string, phoneName: string, phone: Phone): Pro
       })),
       Effect.mapError((error) =>
         Predicate.isTagged(error, "LineRefused")
-          ? refusal("code", "This code was used or is too old. Run `vibest environment invite` for a new one.")
+          ? refusal("code", "This code was used or is too old. Make a new one on your computer.")
           : new SignInFailed(problemOf(error, THERE)),
       ),
     ),

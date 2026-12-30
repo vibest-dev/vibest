@@ -34,6 +34,7 @@ export interface InspectorUi {
   readonly overviewAttention: InlineAttention
   readonly overviewScroll: ScrollHandle
   readonly overviewVisible: boolean
+  readonly panelKey: string
   readonly ready: ReadyUi
   readonly now: number
   readonly issueFilter: IssueFilter

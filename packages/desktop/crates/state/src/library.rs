@@ -124,6 +124,23 @@ fn local_date(millis: i64, form: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Whole local calendar days from `at_ms` to `now_ms`.
+pub fn local_days_since(at_ms: i64, now_ms: i64) -> Option<i32> {
+    days_since_in(at_ms, now_ms, &TimeZone::system())
+}
+
+fn days_since_in(at_ms: i64, now_ms: i64, zone: &TimeZone) -> Option<i32> {
+    let at = Timestamp::from_millisecond(at_ms)
+        .ok()?
+        .to_zoned_datetime(zone.clone())
+        .date();
+    let now = Timestamp::from_millisecond(now_ms)
+        .ok()?
+        .to_zoned_datetime(zone.clone())
+        .date();
+    Some((now - at).get_days())
+}
+
 pub fn file_size(bytes: u64) -> String {
     const UNIT: f64 = 1024.;
     let kilobytes = bytes as f64 / UNIT;
@@ -155,5 +172,17 @@ mod tests {
         let read: Vec<_> = entries.iter().map(|entry| (entry.path.as_str(), entry.dir)).collect();
         assert_eq!(read, [("artifacts", true), ("artifacts/plan.md", false)]);
         assert_eq!((entries[1].size, entries[1].modified), (7, 12_000));
+    }
+
+    #[test]
+    fn counts_calendar_days_in_a_timezone() {
+        let utc = TimeZone::UTC;
+        let noon = "2026-12-30T12:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
+        let morning = "2026-12-30T01:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
+        let late_yesterday = "2026-12-29T23:59:00Z".parse::<Timestamp>().unwrap().as_millisecond();
+        let four_days = "2026-12-26T18:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
+        assert_eq!(days_since_in(morning, noon, &utc), Some(0));
+        assert_eq!(days_since_in(late_yesterday, noon, &utc), Some(1));
+        assert_eq!(days_since_in(four_days, noon, &utc), Some(4));
     }
 }

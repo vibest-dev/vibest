@@ -109,6 +109,7 @@ export class DocViewer {
   private editorPressed = false
   private lastEditorRange: TextRange | null = null
   private pendingSelection: PendingSelection | null = null
+  private actionActive = true
   page: DocPage = NO_PAGE
   late = false
   mdSource = false
@@ -236,6 +237,7 @@ export class DocViewer {
   }
 
   follow(file: PanelFile | null, cx: Context, options: FollowDocOptions): void {
+    this.actionActive = options.actionActive
     this.mdSource = readPanel().mdSource
 
     if (!checking() && options.actionActive) {
@@ -774,9 +776,9 @@ export class DocViewer {
             fullPath: shown.path,
             relPath: rel,
             on: shown.on,
-            isMarkdown: isMd,
+            isMarkdown: this.actionActive && isMd,
             mdSource: this.mdSource,
-            hasEditor,
+            hasEditor: this.actionActive && hasEditor,
             softWrap: this.softWrap,
             git: false,
           }),

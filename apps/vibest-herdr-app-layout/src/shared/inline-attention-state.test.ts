@@ -2,7 +2,7 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 import { describe, expect, it } from "vitest"
 
 import { askKey } from "./attention-selection.ts"
-import { HeadingPressTracker, InlineAttentionState } from "./inline-attention-state.ts"
+import { InlineAttentionState } from "./inline-attention-state.ts"
 import { KeptDrafts } from "./kept-drafts.ts"
 
 const ask = (attentionId: string): VibestAttention => ({
@@ -150,35 +150,9 @@ describe("InlineAttentionState", () => {
     expect(state.takeScrollIndex(3, cards, () => true)).toBeNull()
     expect(state.takeScrollIndex(3, cards, () => false)).toBe(4)
     expect(state.takeScrollIndex(3, cards, () => false)).toBeNull()
-  })
-})
 
-describe("HeadingPressTracker", () => {
-  it("folds on a plain click or keyboard activation and keeps open after a drag or text selection", () => {
-    const tracker = new HeadingPressTracker()
-
-    tracker.start("k1", 100, 40, 1)
-    tracker.release("k1", 101, 40, 1)
-    expect(tracker.takeFold("k1", 1)).toBe(true)
-
-    tracker.start("k1", 100, 40, 1)
-    tracker.move("k1", 125, 40)
-    tracker.release("k1", 130, 40, 1)
-    expect(tracker.takeFold("k1", 1)).toBe(false)
-
-    tracker.start("k1", 100, 40, 1)
-    tracker.selected("k1")
-    tracker.release("k1", 102, 40, 1)
-    expect(tracker.takeFold("k1", 1)).toBe(false)
-
-    tracker.start("k1", 100, 40, 2)
-    tracker.release("k1", 100, 40, 2)
-    expect(tracker.takeFold("k1", 2)).toBe(false)
-
-    expect(tracker.takeFold("k1", 0)).toBe(true)
-
-    tracker.start("k1", 100, 40, 1)
-    tracker.release("k1", 100, 40, 1)
-    expect(tracker.takeFold("k1", 1)).toBe(true)
+    state.reveal("proj")
+    expect(state.takeScrollIndex(3, cards, () => false)).toBe(4)
+    expect(state.takeScrollIndex(3, cards, () => false)).toBeNull()
   })
 })

@@ -238,6 +238,7 @@ impl FakeVibestd {
         let none = page(&json!([]));
         let mut answers: HashMap<String, Value> = HashMap::from([
             ("GET /api/server/ping".into(), json!({ "version": "fixture" })),
+            ("GET /api/device".into(), none.clone()),
             ("GET /api/issue".into(), none.clone()),
             ("GET /api/attention".into(), none.clone()),
             ("GET /api/automation".into(), none.clone()),

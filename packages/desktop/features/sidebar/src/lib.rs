@@ -32,8 +32,8 @@ use vibest_ui::look::for_menu;
 use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected, sidebar_selected_ink};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_ICON_SM_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
-    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_3, SPACING_4, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM,
+    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -253,12 +253,13 @@ fn heading(note: &str, k: &Kit) -> El {
 fn footer(k: &Kit) -> El {
     let settings = icon_button(&icons::SETTINGS, "Settings", false)
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
-    // Equal room to the left and bottom edges of the sidebar.
+    // The glyph stands under those of the rows; the bottom keeps the same room to the edge.
+    let edge = PANE_GAP + PAD - (BUTTON_ICON_SM_SIZE - SIZE_TILE_SM) / 2.0;
     row()
         .w_full()
-        .px(SPACING_3)
+        .px(edge)
         .pt(ROW_GAP)
-        .pb(SPACING_3)
+        .pb(edge)
         .gap(INLINE_GAP)
         .center_y()
         .child(settings.build(k).key("settings"))

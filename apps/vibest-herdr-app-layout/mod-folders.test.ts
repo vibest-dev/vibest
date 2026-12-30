@@ -46,6 +46,7 @@ it("frames the terminal and right panel like the space card, with a draggable ga
 
   expect(layout).toMatchObject({ divider: PANE_SPLIT.divider, gap: 0, padding: [0, 4] })
   expect(findNode(layout, "sidebar")).toMatchObject({ size: { px: 260 }, padding: [0, 2] })
+  expect(findNode(layout, "sidebar-footer")).toMatchObject({ size: { px: 41 } })
 
   for (const view of ["project-view", "space-view", "first-view", "hub-view"])
     expect(findNode(layout, view)).toHaveProperty("padding", [6, 2])

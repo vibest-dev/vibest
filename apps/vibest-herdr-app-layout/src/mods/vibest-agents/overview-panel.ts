@@ -208,7 +208,15 @@ export const overviewBody = (
   if (working > 0 || openIssues > 0) addSection(elsewhere(t, working, openIssues))
 
   const base = children.length
-  const rendered = ui.overviewAttention.renderOverview(t, state, ui.groups, group, now, ui.overviewVisible)
+
+  const rendered = ui.overviewAttention.renderOverview(t, state, ui.groups, group, now, ui.overviewVisible, {
+    panelKey: ui.panelKey || undefined,
+    width: ui.width,
+    folder: bundle?.info ?? null,
+    folderMemberKey: bundle?.memberKey ?? null,
+    issues,
+    pulls: ui.ready.knownPulls,
+  })
 
   rendered.elements.forEach((el, index) => {
     if (index === 0) addSection(el)

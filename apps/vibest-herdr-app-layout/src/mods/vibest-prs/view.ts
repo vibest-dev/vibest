@@ -9,9 +9,9 @@ import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuBox, menuItem } from "../../shared/menu.ts"
-import { PULL_ICONS } from "../../shared/panel-icons.ts"
+import { lineCounts, pullIcon } from "../../shared/pull-chrome.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { destructiveColor, pressedColor, pullToneColor, type Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, pressedColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
   CARD_ROW_HEIGHT,
@@ -25,17 +25,6 @@ import {
   RADIUS,
   CARD_RADIUS,
 } from "../../shared/tokens.ts"
-
-export const pullIcon = (t: Theme, state: PullState, size = INLINE_ICON) =>
-  svg(icon(PULL_ICONS[state])).size(size).flex_none().text_color(pullToneColor(t, state))
-
-export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
-  h_flex()
-    .flex_none()
-    .gap(INLINE_GAP)
-    .text_size(META)
-    .child(div().text_color(t.done).child(`+${additions}`))
-    .child(div().text_color(destructiveColor(t)).child(`−${deletions}`))
 
 export type FilterMenu = "" | "filter" | "status" | "blockers" | "agent"
 

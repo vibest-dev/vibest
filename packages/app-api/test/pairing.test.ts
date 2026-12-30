@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { problemOf } from "../src/connection-problem.ts"
 import { dialed, type Line } from "../src/line.ts"
-import { type Computer, inviteOf, type Phone, signIn, signOut } from "../src/pairing.ts"
+import { type Computer, inviteOf, type Phone, signIn, type SignInFailed, signOut } from "../src/pairing.ts"
 
 const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/", "https://own.example/"] } as const
 
@@ -54,10 +54,10 @@ const answering = (text: string, closed = "closed by peer (code 0)") => {
   return { asked, phone }
 }
 
-const problem = (phone: Phone) =>
-  signIn(LINK, "Phone", phone).then(
-    () => "signed in",
-    (error: { readonly problem: { readonly type: string } }) => error.problem.type,
+const problem = (phone: Phone, link = LINK) =>
+  signIn(link, "Phone", phone).then(
+    () => null,
+    (error: SignInFailed) => error.problem,
   )
 
 describe("pairing", () => {
@@ -148,11 +148,21 @@ describe("pairing", () => {
   })
 
   it("says what is wrong", async () => {
-    expect(await problem(answering("", "closed by peer: the code is not valid (code 403)").phone)).toBe("code")
-    expect(await problem(offline)).toBe("asleep")
+    expect(await problem(offline, "hello")).toEqual({
+      type: "other",
+      message: "This is not a code of Vibest.",
+    })
+    expect(await problem(answering("", "closed by peer: the code is not valid (code 403)").phone)).toEqual({
+      type: "code",
+      message: "This code was used or is too old. Make a new one on your computer.",
+    })
+    expect((await problem(offline))?.type).toBe("asleep")
     const place = { name: "mini" }
 
-    expect(problemOf({ status: 401 }, place).type).toBe("signed_out")
+    expect(problemOf({ status: 401 }, place)).toEqual({
+      type: "signed_out",
+      message: "This phone is signed out of mini. Scan a new code there.",
+    })
     expect(problemOf({ status: 409 }, place).type).toBe("version")
     expect(problemOf({ status: 502 }, place).type).toBe("stopped")
     expect(problemOf(new Error("The Internet connection appears to be offline."), place).type).toBe("offline")
