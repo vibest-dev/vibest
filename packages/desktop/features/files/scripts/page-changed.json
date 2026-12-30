@@ -28,17 +28,16 @@
     },
     {
       "words": ["page", "/work/site/", "style.css"],
+      "once": true,
       "stdout": "body { margin: 0; }\n"
     },
     {
-      "words": ["page-sums", "/work/site/"],
-      "once": true,
-      "stdout": "101 92 index.html\n202 20 style.css\n"
+      "words": ["page", "/work/site/", "style.css"],
+      "stdout": "body { margin: 8px; }\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "101 92 index.html\n303 24 style.css\n",
-      "afterMs": 200
+      "stdout": "2939057060 92 index.html\n1307429250 22 style.css\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],
@@ -88,13 +87,14 @@
       "type": "wheel",
       "key": "page-standin",
       "dx": 0,
-      "dy": -140
+      "dy": -140,
+      "wait_s": 5
     },
     {
-      "t": 4.2,
-      "type": "move",
-      "key": "page-standin",
-      "wait_s": 2
+      "t": 3.0,
+      "type": "wait",
+      "key": "page-reloaded-1",
+      "wait_s": 5
     }
   ],
   "expect": [

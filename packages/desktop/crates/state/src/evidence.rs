@@ -214,6 +214,31 @@ fn scan_markdown_targets(
     }
 }
 
+fn is_token_border(ch: char) -> bool {
+    ch.is_whitespace()
+        || matches!(
+            ch,
+            '（' | '）'
+                | '【'
+                | '】'
+                | '《'
+                | '》'
+                | '「'
+                | '」'
+                | '“'
+                | '”'
+                | '‘'
+                | '’'
+                | '，'
+                | '。'
+                | '；'
+                | '：'
+                | '！'
+                | '？'
+                | '、'
+        )
+}
+
 fn scan_tokens(
     source: &str,
     add_pull: &mut impl FnMut(&str, &str, u64, Option<IssueRef>),
@@ -221,7 +246,7 @@ fn scan_tokens(
     issue: Option<&IssueRef>,
     known_pulls: &[PullRow],
 ) {
-    for raw in source.split_whitespace() {
+    for raw in source.split(is_token_border) {
         let token = raw.trim_matches(|ch: char| {
             matches!(
                 ch,
@@ -337,5 +362,55 @@ mod tests {
             &[],
         );
         assert!(found.is_empty());
+    }
+
+    #[test]
+    fn finds_paths_and_pulls_between_full_width_marks_and_keeps_chinese_in_paths() {
+        let pulls = [
+            pull(41, "Show real delivery prices"),
+            pull(42, "Read carrier price list"),
+        ];
+        let text = "要看的文件：artifacts/try/page.html。样品的代码在（artifacts/plan.md）、【artifacts/设计/plan.md】、《artifacts/图/预览.png》和「artifacts/notes.txt」里；还有“https://github.com/me/shop/pull/41”，‘#42’！https://github.com/me/shop/pull/43？";
+        let found = extract_evidence(HERE, [text], &[], &pulls);
+        assert_eq!(
+            found.iter().map(|item| &item.kind).collect::<Vec<_>>(),
+            vec![
+                &EvidenceKind::Pull {
+                    url: "https://github.com/me/shop/pull/41".into(),
+                    repository: "me/shop".into(),
+                    number: 41,
+                },
+                &EvidenceKind::Pull {
+                    url: "https://github.com/me/shop/pull/42".into(),
+                    repository: "me/shop".into(),
+                    number: 42,
+                },
+                &EvidenceKind::Pull {
+                    url: "https://github.com/me/shop/pull/43".into(),
+                    repository: "me/shop".into(),
+                    number: 43,
+                },
+                &EvidenceKind::Document {
+                    path: "try/page.html".into(),
+                    artifact: true,
+                },
+                &EvidenceKind::Document {
+                    path: "plan.md".into(),
+                    artifact: true,
+                },
+                &EvidenceKind::Document {
+                    path: "设计/plan.md".into(),
+                    artifact: true,
+                },
+                &EvidenceKind::Document {
+                    path: "notes.txt".into(),
+                    artifact: true,
+                },
+                &EvidenceKind::Picture {
+                    path: "图/预览.png".into(),
+                    artifact: true,
+                },
+            ]
+        );
     }
 }

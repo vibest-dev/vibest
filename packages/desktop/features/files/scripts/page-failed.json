@@ -33,7 +33,7 @@
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "101 10 huge.html\n202 20 broken.html\n"
+      "stdout": "101 8388608 huge.html\n2073426087 124 broken.html\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],
@@ -79,6 +79,12 @@
       "wait_s": 2
     },
     {
+      "t": 2.7,
+      "type": "wait",
+      "key": "page-problem",
+      "wait_s": 5
+    },
+    {
       "t": 3.5,
       "type": "tap",
       "key": "files-md-Source",
@@ -95,6 +101,12 @@
       "type": "tap",
       "key": "site/broken.html",
       "wait_s": 2
+    },
+    {
+      "t": 5.0,
+      "type": "wait",
+      "key": "page-problem",
+      "wait_s": 5
     }
   ],
   "frames": {

@@ -83,6 +83,13 @@ impl Store {
         &self.reviews.by_key
     }
 
+    /// Number of unsent comments saved on `file`.
+    pub fn unsent_comments_on(&self, file: &PanelFile) -> usize {
+        self.review(&doc_review_key(file)).map_or(0, |review| {
+            review.comments.iter().filter(|comment| comment.is_unsent()).count()
+        })
+    }
+
     /// Another number each time the editor opens, switches, or closes a comment.
     pub fn review_turn(&self) -> u64 {
         self.reviews.turn

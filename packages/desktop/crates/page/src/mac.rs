@@ -5,7 +5,6 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
@@ -45,8 +44,6 @@ const RULES: &str = r#"[
 ]"#;
 /// No rule holds for WebRTC, which would reach the network past both.
 const NO_CALLS: &str = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) delete window[name];";
-/// A link counts as pressed by the person this long after they used the page.
-const PRESSED: Duration = Duration::from_secs(1);
 
 type Task = Retained<ProtocolObject<dyn WKURLSchemeTask>>;
 
@@ -56,12 +53,12 @@ struct Shared {
     /// The files the page waits for.
     tasks: RefCell<HashMap<u64, Task>>,
     next: Cell<u64>,
-    /// When the person last pressed a key or a button in the page.
-    used: Cell<Option<Instant>>,
     /// The one address the page may have.
     showing: RefCell<String>,
     /// The rules are in place. Nothing loads before.
     is_ready: Cell<bool>,
+    /// The page has been dropped; late async WebKit callbacks do nothing.
+    is_gone: Cell<bool>,
 }
 
 impl Shared {
@@ -70,7 +67,7 @@ impl Shared {
         (self.wake)();
     }
 
-    /// Whether the page may go there. A link that the person pressed goes to the app instead.
+    /// Whether the page may go there. Every other navigation is cancelled; real link clicks come from our script.
     fn may_go(&self, action: &WKNavigationAction) -> bool {
         // SAFETY: plain getters of a live object, on the main thread.
         let (target, kind, request) = unsafe { (action.targetFrame(), action.navigationType(), action.request()) };
@@ -83,14 +80,7 @@ impl Shared {
                 .iter()
                 .any(|start| url.starts_with(start));
         }
-        if is_page && without_place(&url) == *self.showing.borrow() && kind != WKNavigationType::FormSubmitted {
-            return true;
-        }
-        let is_pressed = self.used.get().is_some_and(|used| used.elapsed() < PRESSED);
-        if kind == WKNavigationType::LinkActivated && is_pressed {
-            self.tell(Event::Link(url));
-        }
-        false
+        is_page && without_place(&url) == *self.showing.borrow() && kind != WKNavigationType::FormSubmitted
     }
 }
 
@@ -196,27 +186,6 @@ define_class!(
             is_taken || unsafe { msg_send![super(self), performKeyEquivalent: event] }
         }
 
-        #[unsafe(method(mouseDown:))]
-        fn mouse_down(&self, event: &NSEvent) {
-            self.ivars().used.set(Some(Instant::now()));
-            // SAFETY: the method that is overridden.
-            let _: () = unsafe { msg_send![super(self), mouseDown: event] };
-        }
-
-        #[unsafe(method(mouseUp:))]
-        fn mouse_up(&self, event: &NSEvent) {
-            self.ivars().used.set(Some(Instant::now()));
-            // SAFETY: the method that is overridden.
-            let _: () = unsafe { msg_send![super(self), mouseUp: event] };
-        }
-
-        #[unsafe(method(keyDown:))]
-        fn key_down(&self, event: &NSEvent) {
-            self.ivars().used.set(Some(Instant::now()));
-            // SAFETY: the method that is overridden.
-            let _: () = unsafe { msg_send![super(self), keyDown: event] };
-        }
-
         /// The page has nowhere else to go, so its menu does not offer it.
         #[unsafe(method(willOpenMenu:withEvent:))]
         fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {
@@ -261,9 +230,9 @@ impl Page {
             wake,
             tasks: RefCell::default(),
             next: Cell::new(0),
-            used: Cell::new(None),
             showing: RefCell::default(),
             is_ready: Cell::new(false),
+            is_gone: Cell::new(false),
         });
         let delegate = Delegate::alloc(mtm).set_ivars(shared.clone());
         // SAFETY: the initializer of NSObject.
@@ -293,6 +262,9 @@ impl Page {
     fn set_rules(&self, mtm: MainThreadMarker) {
         let (view, shared) = (self.view.clone(), self.shared.clone());
         let done = RcBlock::new(move |rules: *mut WKContentRuleList, _: *mut NSError| {
+            if shared.is_gone.get() {
+                return;
+            }
             // SAFETY: WebKit gives a live list or none.
             let Some(rules) = (unsafe { rules.as_ref() }) else {
                 return shared.tell(Event::Failed("The rules for the page could not be set.".into()));
@@ -411,6 +383,7 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        self.shared.is_gone.set(true);
         // SAFETY: undoes what `new` did, on the main thread, where a page always lives.
         unsafe {
             self.view.setNavigationDelegate(None);

@@ -1,12 +1,12 @@
-//! Developer-tools stand-in for non-macOS builds: asks for the page's files, reports loaded or failed, and tracks scroll
-//! position so play scripts exercise the full live-page wiring without WebKit.
+//! Developer-tools stand-in for non-macOS builds: asks for the page's files, emits the same load/404 events as WebKit
+//! on macOS, exposes clickable links from the fixture HTML, and tracks scroll position.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use rune::{NativeView, Waker};
 
-use crate::Event;
+use crate::{Event, address};
 
 /// Snapshot rendered by the plain stand-in box on Linux in developer-tools builds.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -14,6 +14,7 @@ pub struct StandIn {
     pub path: String,
     pub title: Option<String>,
     pub files: Vec<String>,
+    pub links: Vec<(String, String)>,
     pub loaded: bool,
     pub reloads: u32,
     pub scroll: [f32; 2],
@@ -27,6 +28,7 @@ struct State {
     pending: BTreeMap<u64, Pending>,
     title: Option<String>,
     files: Vec<String>,
+    links: Vec<(String, String)>,
     loaded: bool,
     failed: bool,
     reloads: u32,
@@ -66,6 +68,7 @@ impl Page {
                 pending: BTreeMap::new(),
                 title: None,
                 files: vec![],
+                links: vec![],
                 loaded: false,
                 failed: false,
                 reloads: 0,
@@ -80,6 +83,7 @@ impl Page {
         state.pending.clear();
         state.title = None;
         state.files.clear();
+        state.links.clear();
         state.loaded = false;
         state.failed = false;
         state.reloads = 0;
@@ -95,6 +99,7 @@ impl Page {
         }
         state.pending.clear();
         state.files.clear();
+        state.links.clear();
         state.loaded = false;
         state.failed = false;
         state.reloads += 1;
@@ -122,15 +127,15 @@ impl Page {
                     }
                     state.title = title_of(&html);
                     let base = state.showing.clone();
+                    state.links = links_of(&base, &html);
                     for asset in local_assets(&base, &html) {
                         state.ask(asset, false);
                     }
                 }
             }
             None if req.is_entry => {
+                // Mirror WebKit on macOS: an empty 404 response still finishes navigation and emits `Event::Loaded`.
                 state.pending.clear();
-                state.failed = true;
-                return;
             }
             None => {}
         }
@@ -156,13 +161,21 @@ impl Page {
 
     pub fn wear(&self, _: bool, _: f32) {}
 
-    /// Updates scroll position from a wheel event on the stand-in box and reports it like the real scroll script.
+    /// Updates scroll position from a wheel event on the stand-in box and reports it like the real script.
     pub fn scroll_by(&self, dx: f32, dy: f32) {
         let mut state = self.state.borrow_mut();
         let x = (state.scroll[0] + dx).max(0.0).round();
         let y = (state.scroll[1] + dy).max(0.0).round();
         state.scroll = [x, y];
-        state.tell(Event::Said(format!("[{x},{y}]")));
+        state.tell(Event::Said(format!(r#"{{"t":"scroll","at":[{x},{y}]}}"#)));
+    }
+
+    /// Emits a trusted link click message matching the real isolated-world click handler.
+    pub fn click_link(&self, href: &str) {
+        let escaped = href.replace('\\', "\\\\").replace('"', "\\\"");
+        self.state
+            .borrow_mut()
+            .tell(Event::Said(format!(r#"{{"t":"link","href":"{escaped}"}}"#)));
     }
 
     /// Snapshot of what the stand-in has loaded and kept, for drawing the plain box.
@@ -172,6 +185,7 @@ impl Page {
             path: state.showing.clone(),
             title: state.title.clone(),
             files: state.files.clone(),
+            links: state.links.clone(),
             loaded: state.loaded,
             reloads: state.reloads,
             scroll: state.scroll,
@@ -214,6 +228,44 @@ fn test_fail(html: &str) -> Option<String> {
     let tag = &html[tag_start..=tag_end];
     let reason = attr_value(tag, "content").unwrap_or("The page stopped working. Open it again.");
     Some(reason.to_owned())
+}
+
+/// Extracts `<a href="...">label</a>` links resolved against `vibest-page://page/<entry>`.
+fn links_of(entry: &str, html: &str) -> Vec<(String, String)> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut offset = 0;
+    while let Some(found) = lower[offset..].find("<a") {
+        let start = offset + found;
+        let next = html.as_bytes().get(start + 2).copied().unwrap_or(b' ');
+        if !next.is_ascii_whitespace() {
+            offset = start + 2;
+            continue;
+        }
+        let Some(gt) = html[start..].find('>') else { break };
+        let tag = &html[start + 1..start + gt];
+        let body_start = start + gt + 1;
+        let Some(close) = lower[body_start..].find("</a>") else {
+            break;
+        };
+        let label = html[body_start..body_start + close].trim();
+        offset = body_start + close + 4;
+        let Some(raw) = attr_value(tag, "href") else { continue };
+        let raw = raw.trim();
+        if raw.is_empty() || raw.starts_with('#') {
+            continue;
+        }
+        let href = if raw.starts_with("http://") || raw.starts_with("https://") || raw.starts_with("mailto:") {
+            raw.to_owned()
+        } else if let Some(rel) = resolve_relative(entry, raw) {
+            address(&rel)
+        } else {
+            continue;
+        };
+        let label = if label.is_empty() { raw } else { label };
+        out.push((label.to_owned(), href));
+    }
+    out
 }
 
 /// Finds local subresource paths referenced by `<link href>`, `<script src>`, and `<img src>`.
@@ -314,9 +366,8 @@ mod tests {
         let slot = NativeView::new();
         let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
         page.open("pricing/index.html");
-        let asked = page.take_events();
         assert_eq!(
-            asked,
+            page.take_events(),
             [Event::Asked {
                 id: 0,
                 path: "pricing/index.html".into(),
@@ -326,12 +377,11 @@ mod tests {
             0,
             Some((
                 "pricing/index.html",
-                br#"<html><head><title>Pricing</title><link rel="stylesheet" href="../shared.css"><script src="app.js"></script><img src="https://example.com/x.png"></head></html>"#,
+                br#"<html><head><title>Pricing</title><link rel="stylesheet" href="../shared.css"><script src="app.js"></script><img src="https://example.com/x.png"></head><body><a href="details.html">Details</a></body></html>"#,
             )),
         );
-        let asked = page.take_events();
         assert_eq!(
-            asked,
+            page.take_events(),
             [
                 Event::Asked {
                     id: 1,
@@ -348,14 +398,27 @@ mod tests {
         page.answer(2, Some(("pricing/app.js", b"")));
         assert_eq!(page.take_events(), [Event::Loaded]);
         assert_eq!(page.stand_in().title.as_deref(), Some("Pricing"));
+        assert_eq!(
+            page.stand_in().links,
+            [("Details".into(), "vibest-page://page/pricing/details.html".into())]
+        );
         assert!(page.stand_in().loaded);
 
         page.scroll_by(0.0, 140.0);
-        assert_eq!(page.take_events(), [Event::Said("[0,140]".into())]);
-        page.reload();
-        let reloaded = page.take_events();
         assert_eq!(
-            reloaded,
+            page.take_events(),
+            [Event::Said(r#"{"t":"scroll","at":[0,140]}"#.into())]
+        );
+        page.click_link("vibest-page://page/pricing/details.html");
+        assert_eq!(
+            page.take_events(),
+            [Event::Said(
+                r#"{"t":"link","href":"vibest-page://page/pricing/details.html"}"#.into()
+            )]
+        );
+        page.reload();
+        assert_eq!(
+            page.take_events(),
             [Event::Asked {
                 id: 3,
                 path: "pricing/index.html".into(),
@@ -369,6 +432,22 @@ mod tests {
         assert_eq!(snap.title.as_deref(), Some("Updated"));
         assert_eq!(snap.reloads, 1);
         assert_eq!(snap.scroll, [0.0, 140.0]);
+    }
+
+    #[test]
+    fn stand_in_emits_loaded_on_entry_404_matching_macos_webkit() {
+        let slot = NativeView::new();
+        let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
+        page.open("huge.html");
+        assert_eq!(
+            page.take_events(),
+            [Event::Asked {
+                id: 0,
+                path: "huge.html".into(),
+            }]
+        );
+        page.answer(0, None);
+        assert_eq!(page.take_events(), [Event::Loaded]);
     }
 
     #[test]

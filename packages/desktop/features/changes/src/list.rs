@@ -12,6 +12,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
+use vibest_ui::comments::count_badge;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, file_words, icon_place, list_line, list_row, ringed};
@@ -179,14 +180,8 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, store: &S
         }
     };
     let count = page.comments_on(store, selection);
-    let comments = (count > 0).then(|| {
-        row()
-            .key(format!("comments-{:?}-{}", selection.group, selection.path))
-            .center_y()
-            .gap(INLINE_GAP_TIGHT)
-            .child(icon(&icons::SQUARE_PEN, SIZE_ICON_SM).color(p.muted_foreground))
-            .child(text(count.to_string()).font(TEXT_XS).color(p.muted_foreground))
-    });
+    let comments =
+        count_badge(count, p).map(|badge| badge.key(format!("comments-{:?}-{}", selection.group, selection.path)));
     let seen = page.is_seen(store, selection).then(|| {
         let seen = icon(&icons::CHECK, SIZE_ICON_SM).color(p.muted_foreground);
         seen.key(format!("seen-{:?}-{}", selection.group, selection.path))

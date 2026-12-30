@@ -27,7 +27,7 @@
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "101 164 index.html\n202 34 style.css\n"
+      "stdout": "4253434782 164 index.html\n149481106 34 style.css\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],

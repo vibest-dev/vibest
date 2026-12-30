@@ -53,7 +53,7 @@
     },
     {
       "words": ["page-sums", "/home/project/artifacts/"],
-      "stdout": "101 155 pricing/index.html\n202 25 shared.css\n"
+      "stdout": "1855111479 157 pricing/index.html\n892535012 25 shared.css\n"
     }
   ],
   "events": [

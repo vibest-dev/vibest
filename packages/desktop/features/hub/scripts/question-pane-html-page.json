@@ -101,19 +101,31 @@
   "programs": [
     {
       "words": ["files", "/home/project/artifacts/demo/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Interactive pricing</title>\n  <script src=\"app.js\"></script>\n</head>\n<body><h1>Interactive pricing</h1></body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Interactive pricing</title>\n  <script src=\"app.js\"></script>\n</head>\n<body><h1>Interactive pricing</h1><a href=\"details.html\">Details</a></body>\n</html>\n"
     },
     {
       "words": ["page", "/home/project/artifacts/", "demo/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Interactive pricing</title>\n  <script src=\"app.js\"></script>\n</head>\n<body><h1>Interactive pricing</h1></body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Interactive pricing</title>\n  <script src=\"app.js\"></script>\n</head>\n<body><h1>Interactive pricing</h1><a href=\"details.html\">Details</a></body>\n</html>\n"
     },
     {
       "words": ["page", "/home/project/artifacts/", "demo/app.js"],
       "stdout": "console.log('ready');\n"
     },
     {
+      "words": ["page-resolve", "/home/project/artifacts/", "demo/details.html"],
+      "stdout": "demo/details.html\n"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/demo/details.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing details</title>\n</head>\n<body><h1>Pricing details</h1></body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/home/project/artifacts/", "demo/details.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing details</title>\n</head>\n<body><h1>Pricing details</h1></body>\n</html>\n"
+    },
+    {
       "words": ["page-sums", "/home/project/artifacts/"],
-      "stdout": "101 160 demo/index.html\n202 22 demo/app.js\n"
+      "stdout": "1746547643 192 demo/index.html\n1738024152 22 demo/app.js\n3762681584 117 demo/details.html\n"
     }
   ],
   "events": [
@@ -153,6 +165,18 @@
       "type": "tap",
       "key": "hub-file-md-0-Preview",
       "wait_s": 2
+    },
+    {
+      "t": 3.2,
+      "type": "tap",
+      "key": "page-link-0",
+      "wait_s": 5
+    },
+    {
+      "t": 3.6,
+      "type": "wait",
+      "key": "page-path-demo/details.html",
+      "wait_s": 5
     }
   ],
   "frames": {
@@ -171,8 +195,11 @@
     ]
   },
   "expect": [
+    "any(.elements[]; .key == \"hub-file-0\")",
+    "any(.elements[]; (.text // \"\") == \"details.html\")",
     "any(.elements[]; .key == \"file-page\")",
     "any(.elements[]; .key == \"page-standin\")",
+    "any(.elements[]; (.text // \"\") == \"Pricing details\")",
     "any(.elements[]; (.text // \"\") == \"Loaded\")",
     "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
   ]
