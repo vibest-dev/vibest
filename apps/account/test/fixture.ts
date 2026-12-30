@@ -47,25 +47,19 @@ const PKCS8_ED25519_PREFIX = Uint8Array.of(
   0x20,
 )
 
+export interface FixtureDevice {
+  readonly name: string
+  readonly linkPrivateKey: string
+  readonly linkKey: string
+  readonly phoneId: string
+  readonly sealKey: string
+  readonly nonce: string
+  readonly commit: string
+}
+
 export interface YourDevicesFixture {
-  readonly newDevice: {
-    readonly name: string
-    readonly linkPrivateKey: string
-    readonly linkKey: string
-    readonly phoneId: string
-    readonly sealKey: string
-    readonly nonce: string
-    readonly commit: string
-  }
-  readonly existingDevice: {
-    readonly name: string
-    readonly linkPrivateKey: string
-    readonly linkKey: string
-    readonly phoneId: string
-    readonly sealKey: string
-    readonly nonce: string
-    readonly commit: string
-  }
+  readonly newDevice: FixtureDevice
+  readonly existingDevice: FixtureDevice
   readonly pairing: {
     readonly pairId: string
     readonly codeHash: string
@@ -74,6 +68,7 @@ export interface YourDevicesFixture {
   }
   readonly baseLetter: { readonly mode: number; readonly sealed: string }
   readonly authLetter: { readonly mode: number; readonly sealed: string }
+  readonly ring: { readonly sealed: string }
   readonly signedRequest: {
     readonly method: string
     readonly path: string
@@ -136,7 +131,7 @@ export interface TestKeys {
   readonly clientSecretKey: Awaited<ReturnType<typeof generateClientSecretKey>>
 }
 
-const concat = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
+export const concatBytes = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
   let offset = 0
 
@@ -157,15 +152,10 @@ const toPem = (pkcs8: ArrayBuffer): string => {
   return `-----BEGIN PRIVATE KEY-----\n${lines.join("\n")}\n-----END PRIVATE KEY-----`
 }
 
-export const importFixturePhone = async (device: {
-  readonly linkPrivateKey: string
-  readonly linkKey: string
-  readonly phoneId: string
-  readonly sealKey: string
-}): Promise<TestPhone> => {
+export const importFixturePhone = async (device: FixtureDevice): Promise<TestPhone> => {
   const signingPrivateKey = await crypto.subtle.importKey(
     "pkcs8",
-    concat(PKCS8_ED25519_PREFIX, decodeHex(device.linkPrivateKey)),
+    concatBytes(PKCS8_ED25519_PREFIX, decodeHex(device.linkPrivateKey)),
     { name: "Ed25519" },
     false,
     ["sign"],

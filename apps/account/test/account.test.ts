@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { decodeBase64, decodeHex, encodeHex, encoder, sha256Hex } from "../src/crypto.ts"
 import { signUnsubscribeToken } from "../src/index.ts"
 import {
+  concatBytes,
   createHarness,
   createLocalD1,
   DEFAULT_NOW_MS,
@@ -20,18 +21,6 @@ import {
   type TestKeys,
   VALID_RING,
 } from "./fixture.ts"
-
-const concatBytes = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
-  let offset = 0
-
-  for (const part of parts) {
-    out.set(part, offset)
-    offset += part.byteLength
-  }
-
-  return out
-}
 
 describe("account service", () => {
   let mf: Miniflare
@@ -113,6 +102,8 @@ describe("account service", () => {
     expect(decodeBase64(fixture.baseLetter.sealed).byteLength).toBe(4096)
     expect(decodeBase64(fixture.authLetter.sealed)[0]).toBe(0x02)
     expect(decodeBase64(fixture.authLetter.sealed).byteLength).toBe(4096)
+    expect(decodeBase64(fixture.ring.sealed).byteLength).toBe(2096)
+    expect(fixture.ring.sealed.length).toBe(2796)
     expect(await sha256Hex(encoder.encode(fixture.signedRequest.body))).toBe(fixture.signedRequest.bodySha256)
 
     harness.setNowMs(fixture.signedRequest.timestamp * 1000)
@@ -134,7 +125,7 @@ describe("account service", () => {
     )
 
     expect(fixtureSend.status).toBe(201)
-    expect(harness.relayCalls).toHaveLength(0)
+    expect(harness.relayCalls).toEqual([{ token: PUSH_TOKEN_A, sealed: fixture.ring.sealed }])
 
     const existingInbox = (await (await harness.signedRequest(existingPhone, "GET", "/phones")).json()) as {
       readonly letters: ReadonlyArray<{ readonly id: number; readonly sealed: string }>
@@ -547,6 +538,13 @@ describe("account service", () => {
       .first<{ readonly email: string | null; readonly news_on: string | null }>()
 
     expect(person).toEqual({ email: null, news_on: null })
+
+    harness.advanceDays(7)
+
+    const day17 = await harness.signedRequest(phone, "PATCH", "/phone", "{}")
+
+    expect(day17.status).toBe(200)
+    expect(await day17.json()).toEqual({ seenOn: "2027-02-20", canRing: false })
   })
 
   it("removes a phone with its letters and deletes an account only when Apple's subject matches", async () => {

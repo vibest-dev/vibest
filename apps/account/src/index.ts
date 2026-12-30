@@ -8,6 +8,7 @@ import {
   isBoolean,
   isString,
   LETTER_SEALED_PATTERN,
+  type ParsedAuth,
   parseAuthHeader,
   PUSH_TOKEN_PATTERN,
   randomPersonId,
@@ -44,8 +45,15 @@ export interface AccountOptions {
 
 interface PersonRow {
   readonly id: string
-  readonly apple_id: string
   readonly email: string | null
+}
+
+interface PhoneListRow {
+  readonly id: string
+  readonly link_key: string
+  readonly seal_key: string
+  readonly can_ring: number
+  readonly seen_on: string
 }
 
 interface PhoneRow {
@@ -170,11 +178,17 @@ export const createAccount = (options: AccountOptions = {}) => {
     request: Request,
     path: string,
     body: Uint8Array<ArrayBuffer>,
-    auth: ReturnType<typeof parseAuthHeader>,
+    auth: ParsedAuth,
     linkKeyHex: string,
   ) =>
-    auth !== null &&
-    verifyPhoneSignature({ auth, linkKeyHex, method: request.method, path, body, nowSeconds: Math.floor(now() / 1000) })
+    verifyPhoneSignature({
+      auth,
+      linkKeyHex,
+      method: request.method,
+      path,
+      body,
+      nowSeconds: Math.floor(now() / 1000),
+    })
 
   const readAuth = async (
     request: Request,
@@ -238,7 +252,7 @@ export const createAccount = (options: AccountOptions = {}) => {
 
     const today = isoDateUtc(now())
 
-    const existingPerson = await env.DB.prepare("SELECT id, apple_id, email FROM person WHERE apple_id = ?")
+    const existingPerson = await env.DB.prepare("SELECT id, email FROM person WHERE apple_id = ?")
       .bind(claims.sub)
       .first<PersonRow>()
 
@@ -300,10 +314,10 @@ export const createAccount = (options: AccountOptions = {}) => {
     if (auth instanceof Response) return auth
 
     const phonesRes = await env.DB.prepare(
-      "SELECT id, person_id, link_key, seal_key, push_token, seen_on FROM phone WHERE person_id = ? ORDER BY id",
+      "SELECT id, link_key, seal_key, push_token IS NOT NULL AS can_ring, seen_on FROM phone WHERE person_id = ? ORDER BY id",
     )
       .bind(auth.caller.person_id)
-      .all<PhoneRow>()
+      .all<PhoneListRow>()
 
     const lettersRes = await env.DB.prepare("DELETE FROM letter WHERE phone_id = ? RETURNING id, sealed")
       .bind(auth.caller.id)
@@ -313,7 +327,7 @@ export const createAccount = (options: AccountOptions = {}) => {
       id: row.id,
       linkKey: row.link_key,
       sealKey: row.seal_key,
-      canRing: row.push_token !== null,
+      canRing: row.can_ring === 1,
       seenOn: row.seen_on,
     }))
 
