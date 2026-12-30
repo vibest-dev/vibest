@@ -852,7 +852,6 @@ export default class AddProject extends View {
 
     const { hostId, listed } = this.currentList(chosen?.group)
     const hosts = this.hosts()
-    const cache = this.chooser.cache()
     const byDir = this.groupsByDir(groups, hostId)
 
     this.hostMenu.sync(hosts)
@@ -866,7 +865,6 @@ export default class AddProject extends View {
       hostButtonHandle: this.hostMenu.buttonHandle,
       hostMenuHandle: this.hostMenu.menuHandle,
       hostMenuScroll: this.hostMenu.scroll,
-      there: this.chooser.there(),
       isLocalMac: this.chooser.isLocalMac(),
       home: this.chooser.home(),
       forceUrl: this.chooser.forceUrl,
@@ -876,7 +874,6 @@ export default class AddProject extends View {
       listed,
       mark: this.chooser.mark,
       say: this.chooser.say,
-      suggestions: cache?.suggestions ?? null,
       browseUnsupportedNote: this.chooser.browseUnsupportedNote(),
       homeError: this.homeError,
       cloning: this.cloning,

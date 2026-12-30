@@ -460,9 +460,10 @@ impl ChooserState {
         match self.kind(text) {
             InputKind::Pick => {
                 !projects.is_empty()
-                    && !matches!(
+                    && matches!(
                         self.cache().map(|c| &c.suggestions),
-                        Some(SuggestionsState::Unsupported)
+                        Some(SuggestionsState::Loaded(dirs))
+                            if dirs.iter().any(|d| !projects.contains(&normalize_path(d)))
                     )
             }
             InputKind::Url => true,

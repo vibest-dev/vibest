@@ -28,12 +28,15 @@ export interface AwayComputer {
   readonly asks: readonly OpenAsk[]
 }
 
+export type NeedsYouItem =
+  | { readonly kind: "ask"; readonly item: OpenAsk }
+  | { readonly kind: "agent"; readonly line: AgentLine }
+
 export interface Home {
   readonly all: readonly AgentLine[]
   readonly asks: readonly OpenAsk[]
-  readonly needsYou: readonly AgentLine[]
+  readonly needsYou: readonly NeedsYouItem[]
   readonly waiting: readonly AgentLine[]
-  readonly loose: readonly OpenAsk[]
   readonly working: readonly AgentLine[]
   readonly finished: readonly AgentLine[]
   readonly earlier: readonly AgentLine[]
@@ -93,8 +96,15 @@ export const homeOf = (
   unsent: ReadonlySet<string>,
 ): Home => {
   const listed = new Map(state.sessions.map((each) => [sessionKey(each.session), each]))
-  const asks = new Map(open.map(({ ask }) => [askKey(ask), ask]))
   const newest = [...open].sort((a, b) => b.ask.updatedAt - a.ask.updatedAt)
+  const asks = new Map<string, VibestAttention>()
+
+  for (const { ask } of newest) {
+    const key = askKey(ask)
+
+    if (!asks.has(key)) asks.set(key, ask)
+  }
+
   const replies = new Map(state.replies.map((each) => [sessionKey(each), each.reply.reply]))
   const away = state.environments.filter(isAway)
   const awayIds = new Set(away.map(({ environmentId }) => environmentId))
@@ -140,15 +150,32 @@ export const homeOf = (
   const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
     shown.filter((line) => !asking(line) && inboxOf(line) === inbox)
 
-  const needsYou = here.filter((line) => inboxOf(line) === "needs-you" || asking(line))
+  const waiting = here.filter((line) => inboxOf(line) === "needs-you" && !asking(line))
   const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
+  const hereByKey = new Map(here.map((line) => [sessionKey(line.session.session), line]))
+  const seenSessions = new Set<string>()
+  const needsYou: NeedsYouItem[] = []
+
+  for (const item of live) {
+    const key = askKey(item.ask)
+    const line = hereByKey.get(key)
+
+    if (line !== undefined) {
+      if (seenSessions.has(key)) continue
+      seenSessions.add(key)
+      needsYou.push({ kind: "agent", line })
+    } else {
+      needsYou.push({ kind: "ask", item })
+    }
+  }
+
+  for (const line of waiting) needsYou.push({ kind: "agent", line })
 
   return {
     all: [...lines].sort(recent),
     asks: live,
     needsYou,
-    waiting: needsYou.filter((line) => !asking(line)),
-    loose: live.filter(({ ask }) => !listed.has(askKey(ask))),
+    waiting,
     working: quiet("working"),
     finished: quiet("done"),
     earlier: [...quiet("idle")].sort(unsentFirst),

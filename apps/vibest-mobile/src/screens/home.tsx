@@ -27,7 +27,7 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
   const rows = (lines: readonly AgentLine[], old = false) =>
     lines.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old={old} />)
 
-  const asked = home.needsYou.length + home.loose.length > 0
+  const asked = home.needsYou.length > 0
   const empty = state.note === "" && !loading && !asked && state.sessions.length === 0
 
   return (
@@ -51,10 +51,13 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
       ) : null}
       {asked ? (
         <Section inset={MARK_ROW_INSET} title="Needs you">
-          {home.loose.map((item) => (
-            <AskRow item={item} key={item.ask.attentionId} now={now} />
-          ))}
-          {rows(home.needsYou)}
+          {home.needsYou.map((entry) =>
+            entry.kind === "ask" ? (
+              <AskRow item={entry.item} key={entry.item.ask.attentionId} now={now} />
+            ) : (
+              <AgentRow key={entry.line.session.session.sessionId} line={entry.line} now={now} />
+            ),
+          )}
         </Section>
       ) : null}
       {home.working.length === 0 ? null : (

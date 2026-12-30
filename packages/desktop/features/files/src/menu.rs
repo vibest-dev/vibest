@@ -83,22 +83,24 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
         _ => (false, false),
     };
     let is_document = is_markdown || is_page;
-    if is_document {
-        let (label, key, glyph) = match (is_source, is_page) {
-            (true, true) => ("Preview page", "files-preview-page", &icons::EYE),
-            (true, false) => ("Preview Markdown", "files-preview-md", &icons::EYE),
-            (false, _) => ("View source", "files-view-source", &icons::FILE_TEXT),
+    let mut has_top = false;
+    if is_page {
+        let (label, key, glyph) = match is_source {
+            true => ("Preview page", "files-preview-page", &icons::EYE),
+            false => ("View source", "files-view-source", &icons::FILE_TEXT),
         };
         let item = MenuItem::new(label).key(key).icon(glyph);
         menu = menu.item(item.on_select(move |app: &mut App| {
             app[&PAGE][id].preview.md_source = !is_source;
         }));
+        has_top = true;
     }
     if is_page && files.page.folder().is_some() {
         let item = MenuItem::new("Search files")
             .key("files-menu-search")
             .icon(&icons::SEARCH);
         menu = menu.item(item.on_select_tx(move |app: &mut App, tx| crate::tree::search(app, id, tx)));
+        has_top = true;
     }
     if is_text && (is_source || !is_document) {
         let label = match files.preview.wraps() {
@@ -107,9 +109,9 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
         };
         let item = MenuItem::new(label).key("files-wrap").icon(&icons::LAYERS);
         menu = menu.item(item.on_select(move |app: &mut App| app[&PAGE][id].preview.toggle_wrap()));
+        has_top = true;
     }
-    // A text has an item above.
-    match is_text {
+    match has_top {
         true => menu.separator(),
         false => menu,
     }

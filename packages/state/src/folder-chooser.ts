@@ -659,7 +659,15 @@ export class ChooserState {
   showsNear(text: string, projects: ReadonlySet<string>): boolean {
     const kind = this.kind(text)
 
-    if (kind === "pick") return projects.size > 0 && this.cache()?.suggestions.kind !== "unsupported"
+    if (kind === "pick") {
+      const suggestions = this.cache()?.suggestions
+
+      return (
+        projects.size > 0 &&
+        suggestions?.kind === "loaded" &&
+        suggestions.dirs.some((d) => !projects.has(normalizePath(d)))
+      )
+    }
 
     return kind === "url"
   }

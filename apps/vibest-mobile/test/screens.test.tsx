@@ -154,6 +154,8 @@ describe("phone app", () => {
 
     const ask = app.show(<AskScreen attentionId={DEMO.ask} environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
 
+    expect(await screen.findByText("Open session")).toBeTruthy()
+    expect(screen.queryByText("Open chat")).toBeNull()
     await user.click(await button("Open I-2 Web UI spec"))
     expect(app.pushed.at(-1)).toBe(`/issue/${DEMO_MACHINE}/${DEMO.vibest}/iss_${"2".padStart(12, "0")}DemoDemoDemoDe`)
     await user.click(await button("Ask for changes"))
@@ -829,6 +831,78 @@ describe("phone app", () => {
     await user.click(screen.getByTestId("role"))
     expect(await button("role-7")).toBeTruthy()
     expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
+    cleanup()
+
+    const four = open({
+      roles: async () =>
+        ["coordinator", "general", "explorer", "planner"].map((agentId) => ({
+          agentId,
+          description: `Does the ${agentId} work.`,
+          plugin: "vibest",
+        })),
+    })
+
+    four.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await screen.findByText("general")
+    await waitFor(() => expect(screen.getByTestId("role").getAttribute("role")).toBe("button"))
+    await user.click(screen.getByTestId("role"))
+    expect(await button("planner")).toBeTruthy()
+    expect(screen.queryByTestId("sheet-scroll")).toBeNull()
+  })
+
+  it("orders open questions newest first on both Agents and Attention", async () => {
+    const now = Date.now()
+    const [base] = demoAsks(now)
+
+    const newerAgentAsk = {
+      ...base!,
+      attentionId: "att_newer_agent",
+      environmentId: DEMO_MACHINE,
+      projectId: DEMO.vibest,
+      sessionId: DEMO.specWriter,
+      summary: "Which brake pads for Saturday?",
+      updatedAt: now - 10_000,
+    }
+
+    const olderLooseAsk = {
+      ...base!,
+      attentionId: "att_older_loose",
+      environmentId: DEMO_MACHINE,
+      projectId: DEMO.website,
+      sessionId: null,
+      summary: "Check spare chain links",
+      updatedAt: now - 60_000,
+    }
+
+    const newestLooseAsk = {
+      ...base!,
+      attentionId: "att_newest_loose",
+      environmentId: DEMO_MACHINE,
+      projectId: DEMO.website,
+      sessionId: null,
+      summary: "Order new cables?",
+      updatedAt: now - 1_000,
+    }
+
+    const app = open(
+      {
+        attention: async (environmentId) =>
+          environmentId === DEMO_MACHINE ? [olderLooseAsk, newerAgentAsk, newestLooseAsk] : [],
+      },
+      DEMO_MACHINE,
+    )
+
+    const home = app.show(<HomeScreen />)
+
+    await screen.findByText("Order new cables?")
+    await screen.findByText("Which brake pads for Saturday?")
+    await screen.findByText("Check spare chain links")
+    inOrder(["Order new cables?", "Which brake pads for Saturday?", "Check spare chain links"])
+    home.unmount()
+
+    app.show(<AttentionScreen />)
+    await screen.findByText("Order new cables?")
+    inOrder(["Order new cables?", "Which brake pads for Saturday?", "Check spare chain links"])
   })
 
   it("dismisses an open keyboard before showing a sheet", async () => {
