@@ -43,7 +43,7 @@ use crate::{PAGE, PageId, standalone};
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
     Page(PageId),
-    Slot(usize),
+    Slot,
 }
 
 impl Target {
@@ -51,30 +51,28 @@ impl Target {
     pub(crate) fn key(self, name: &str) -> String {
         match self {
             Self::Page(id) => id.key(name),
-            Self::Slot(slot) => format!("{name}-s{slot}"),
+            Self::Slot => format!("{name}-s0"),
         }
     }
 
     fn room_key(self) -> String {
         match self {
             Self::Page(id) => id.key(ROOM),
-            Self::Slot(slot) => format!("hub-file-room-{slot}"),
+            Self::Slot => "hub-file-room".into(),
         }
     }
 
     pub(crate) fn exists(self, app: &App) -> bool {
         match self {
             Self::Page(id) => app[&PAGE].contains(id),
-            Self::Slot(slot) => app[&standalone::SLOTS]
-                .get(slot)
-                .is_some_and(standalone::Standalone::is_open),
+            Self::Slot => app[&standalone::SLOT].is_open(),
         }
     }
 
     pub(crate) fn preview(self, app: &App) -> &Preview {
         match self {
             Self::Page(id) => app[&PAGE][id].page.preview(),
-            Self::Slot(slot) => &app[&standalone::SLOTS][slot].preview,
+            Self::Slot => &app[&standalone::SLOT].preview,
         }
     }
 
@@ -94,70 +92,70 @@ impl Target {
     pub(crate) fn comments(self, app: &App) -> &CommentBox {
         match self {
             Self::Page(id) => &app[&PAGE][id].comments,
-            Self::Slot(slot) => &app[&standalone::SLOTS][slot].comments,
+            Self::Slot => &app[&standalone::SLOT].comments,
         }
     }
 
     pub(crate) fn comments_mut(self, app: &mut App) -> &mut CommentBox {
         match self {
             Self::Page(id) => &mut app[&PAGE][id].comments,
-            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].comments,
+            Self::Slot => &mut app[&standalone::SLOT].comments,
         }
     }
 
     pub(crate) fn places(self, app: &App) -> &HashMap<u64, Place> {
         match self {
             Self::Page(id) => &app[&PAGE][id].places,
-            Self::Slot(slot) => &app[&standalone::SLOTS][slot].places,
+            Self::Slot => &app[&standalone::SLOT].places,
         }
     }
 
     pub(crate) fn places_mut(self, app: &mut App) -> &mut HashMap<u64, Place> {
         match self {
             Self::Page(id) => &mut app[&PAGE][id].places,
-            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].places,
+            Self::Slot => &mut app[&standalone::SLOT].places,
         }
     }
 
     pub(crate) fn data_version(self, app: &App) -> u64 {
         match self {
             Self::Page(id) => app[&PAGE][id].data_version,
-            Self::Slot(slot) => app[&standalone::SLOTS][slot].data_version,
+            Self::Slot => app[&standalone::SLOT].data_version,
         }
     }
 
     fn shown(self, app: &App) -> &Shown {
         match self {
             Self::Page(id) => &app[&PAGE][id].preview,
-            Self::Slot(slot) => &app[&standalone::SLOTS][slot].shown,
+            Self::Slot => &app[&standalone::SLOT].shown,
         }
     }
 
     fn shown_mut(self, app: &mut App) -> &mut Shown {
         match self {
             Self::Page(id) => &mut app[&PAGE][id].preview,
-            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].shown,
+            Self::Slot => &mut app[&standalone::SLOT].shown,
         }
     }
 
     pub(crate) fn md_source(self, app: &App) -> bool {
         match self {
             Self::Page(id) => app[&PAGE][id].preview.md_source,
-            Self::Slot(slot) => app[&standalone::SLOTS][slot].md_source,
+            Self::Slot => app[&standalone::SLOT].shown.md_source,
         }
     }
 
     pub(crate) fn set_md_source(self, app: &mut App, is_source: bool) {
         match self {
             Self::Page(id) => app[&PAGE][id].preview.md_source = is_source,
-            Self::Slot(slot) => app[&standalone::SLOTS][slot].md_source = is_source,
+            Self::Slot => app[&standalone::SLOT].shown.md_source = is_source,
         }
     }
 
     fn sheet_key(self, shown: &Shown) -> String {
         match self {
             Self::Page(_) => shown.sheet(),
-            Self::Slot(slot) => format!("{}-s{slot}", shown.sheet()),
+            Self::Slot => format!("{}-s0", shown.sheet()),
         }
     }
 
@@ -207,11 +205,6 @@ impl Shown {
             (file.on.as_deref().unwrap_or_default(), file.path.as_str())
         });
         format!("file-sheet-{on}{}", path.replace('/', "-"))
-    }
-
-    /// The code scrolls inside what has the scroll bar.
-    fn code_scroll(&self) -> String {
-        format!("{}/{CODE}/scroll-scroll-area/scroll", self.sheet())
     }
 
     /// The drawn Markdown document scrolls inside what has the scroll bar.
@@ -381,12 +374,17 @@ pub(crate) fn is_code(app: &App, id: PageId) -> bool {
 
 /// Goes to the line that waits for the text, once that was drawn. Whether one waits.
 pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
-    let Some(line) = app[&PAGE][id].preview.place.filter(|_| is_code(app, id)) else {
+    poll_target(app, Target::Page(id), tx)
+}
+
+/// Goes to the line that waits for `target`'s code view, once that was drawn. Whether one waits.
+pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
+    let Some(line) = target.shown(app).place.filter(|_| target.is_code(app)) else {
         return false;
     };
     let mut unfolded = false;
-    for fold in app[&PAGE][id]
-        .preview
+    for fold in target
+        .shown_mut(app)
         .folds
         .iter_mut()
         .filter(|fold| fold.collapsed && fold.contains_body_line(line))
@@ -397,8 +395,11 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     if unfolded {
         return true;
     }
-    let rooms = comments::visible_rooms(app, id);
-    let shown = &mut app[&PAGE][id].preview;
+    let rooms = match target {
+        Target::Page(id) => comments::visible_rooms(app, id),
+        Target::Slot => vec![],
+    };
+    let shown = target.shown_mut(app);
     let Some(snap) = shown.layout.snapshot() else {
         return true;
     };
@@ -407,7 +408,7 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     }
     let x = shown.layout.scroll_offset()[0];
     let y = scroll_y_for_line(&snap, line, ABOVE, &rooms);
-    tx.scroll_to_instant(shown.code_scroll(), x, y);
+    tx.scroll_to_instant(target.code_scroll(shown), x, y);
     shown.layout.set_scroll_offset([x, y]);
     shown.code.set_caret(shown.lines.line_start(line));
     shown.place = None;
@@ -416,7 +417,7 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 
 /// What is around the file stays when another one takes its place: only the sheet is another.
 pub fn view(app: &App, id: PageId, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    view_target(app, Target::Page(id), round_bottom_right, cx, k, p)
+    view_target(app, Target::Page(id), round_bottom_right, cx, 0.0, k, p)
 }
 
 pub(crate) fn view_target(
@@ -424,15 +425,22 @@ pub(crate) fn view_target(
     target: Target,
     round_bottom_right: bool,
     cx: &mut Cx<App>,
+    bottom_inset: f32,
     k: &Kit,
     p: &Palette,
 ) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
-    let sheet = part()
-        .key(target.sheet_key(shown))
-        .child(at_once(content(app, target, round_bottom_right, cx, k, p)));
+    let sheet = part().key(target.sheet_key(shown)).child(at_once(content(
+        app,
+        target,
+        round_bottom_right,
+        cx,
+        bottom_inset,
+        k,
+        p,
+    )));
     let sheet = until_turned(at_once(sheet), preview.is_late());
     let bar = match target {
         Target::Page(id) if shown.find.is_open && is_text(app, id) => {
@@ -449,14 +457,22 @@ pub(crate) fn view_target(
         .child(part().key(target.room_key()).child(sheet))
 }
 
-fn content(app: &App, target: Target, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+fn content(
+    app: &App,
+    target: Target,
+    round_bottom_right: bool,
+    cx: &mut Cx<App>,
+    bottom_inset: f32,
+    k: &Kit,
+    p: &Palette,
+) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let message = |words: &str, tone| {
         let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().key("file-message").w_full().padding(EDGE).child(words)
     };
-    if let Some(page) = crate::web::view(app, target, round_bottom_right, cx, k, p) {
+    if let Some(page) = crate::web::view(app, target, round_bottom_right, bottom_inset, cx, k, p) {
         return page;
     }
     match preview.content() {
@@ -465,7 +481,17 @@ fn content(app: &App, target: Target, round_bottom_right: bool, cx: &mut Cx<App>
             let on = preview.file().and_then(|file| file.on.as_deref());
             message(why, unread_tone(app[&STORE].is_away(on), p))
         }
-        Content::Image(_) => image(shown, p),
+        Content::Image(_) => {
+            let img = image(shown, p);
+            match bottom_inset > 0.0 {
+                true => col()
+                    .w_full()
+                    .h_full()
+                    .child(img.grow(1.0).shrink().min_h(0.0))
+                    .child(el().h(bottom_inset)),
+                false => img,
+            }
+        }
         Content::Text {
             document: Some(document),
             ..
@@ -517,7 +543,7 @@ fn content(app: &App, target: Target, round_bottom_right: bool, cx: &mut Cx<App>
                     );
                     (doc_el, files.preview.document_scroll())
                 }
-                Target::Slot(_) => {
+                Target::Slot => {
                     let sheet_key = target.sheet_key(shown);
                     let md_key = format!("md-{sheet_key}");
                     let drawn = markdown(app, &md_key, document, k);
@@ -532,15 +558,16 @@ fn content(app: &App, target: Target, round_bottom_right: bool, cx: &mut Cx<App>
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(doc_el);
+                .child(doc_el)
+                .children((bottom_inset > 0.0).then(|| el().h(bottom_inset)));
             k.scroll_bar(vibest_ui::reading::remember(page, "files", &scroll))
                 .key("file-document")
         }
-        Content::Text { .. } => code(app, target, cx, k, p),
+        Content::Text { .. } => code(app, target, bottom_inset, cx, k, p),
     }
 }
 
-fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+fn code(app: &App, target: Target, bottom_inset: f32, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = target.shown(app);
     shown.find.sync_code(shown.version, &shown.code.text);
     let settings = app[&FILES].settings();
@@ -593,6 +620,9 @@ fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
                 p.background.alpha(0.0),
                 matches!(target, Target::Page(_)),
             );
+            if bottom_inset > 0.0 {
+                pad_scroll_bottom(&mut built, bottom_inset);
+            }
             built.on_mount(move |_: &mut App, tx| {
                 let [x, y] = layout.scroll_offset();
                 if x != 0. || y != 0. {
@@ -711,6 +741,19 @@ fn narrow_gutter(part: &mut El, gutter: f32, clear: Color, drag_lines: bool) {
             for child in &mut part.children {
                 narrow_gutter(child, gutter, clear, drag_lines);
             }
+        }
+    }
+}
+
+fn pad_scroll_bottom(part: &mut El, inset: f32) {
+    if part.key_ref() == Some("scroll") {
+        part.children.push(el().key("code-bottom-inset").w_full().h(inset));
+        return;
+    }
+    for child in &mut part.children {
+        if matches!(child.key_ref(), Some("scroll-scroll-area" | "scroll")) {
+            pad_scroll_bottom(child, inset);
+            return;
         }
     }
 }

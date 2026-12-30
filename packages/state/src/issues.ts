@@ -198,11 +198,7 @@ export const issueParts = (issue: VibestIssue, links: IssueLinks): IssueParts =>
   return { agents, ended, files, pulls: linkedPulls, links: externalLinks }
 }
 
-export const artifactHeading = (text: string): string =>
-  /^ {0,3}#{1,6}[ \t]+(.+)$/m
-    .exec(text)?.[1]
-    ?.replace(/[ \t]+#+[ \t]*$/, "")
-    .trim() ?? ""
+export const artifactHeading = Text.markdownHeading
 
 const plainText = (value: string): IssueText => ({ value, matches: [] })
 

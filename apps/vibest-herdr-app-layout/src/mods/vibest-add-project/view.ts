@@ -7,7 +7,6 @@ import {
   type HostOption,
   type InputKind,
   repoNameFromUrl,
-  type SuggestionsState,
 } from "@vibest/state/folder-chooser"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { chosenMark } from "@vibest/state/project-mark"
@@ -72,7 +71,6 @@ export interface AddProjectViewUi {
   readonly hostButtonHandle: FocusHandle
   readonly hostMenuHandle: FocusHandle
   readonly hostMenuScroll: ScrollHandle
-  readonly there: string
   readonly isLocalMac: boolean
   readonly home: string | null
   readonly forceUrl: boolean
@@ -82,7 +80,6 @@ export interface AddProjectViewUi {
   readonly listed: ChooserList
   readonly mark: string | null
   readonly say: string | null
-  readonly suggestions: SuggestionsState | null
   readonly browseUnsupportedNote: string | null
   readonly homeError: string | null
   readonly cloning: CloningState | null
@@ -474,14 +471,7 @@ export const buildBody = (t: Theme, ui: AddProjectViewUi): BuiltBody => {
         for (const row of listed.near) push(chooserRow(t, ui, row), row.key)
       }
     } else {
-      const loading = ui.suggestions === null || ui.suggestions.kind === "loading"
-
-      const cap =
-        listed.near.length > 0 || loading
-          ? "Repositories next to your projects, last used first"
-          : `No other repository next to your projects on ${ui.there}.`
-
-      push(captionRow(t, "chooser-near-cap", cap))
+      push(captionRow(t, "chooser-near-cap", "Repositories next to your projects, last used first"))
 
       for (const row of listed.near) push(chooserRow(t, ui, row), row.key)
     }

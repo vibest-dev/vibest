@@ -16,9 +16,11 @@ use serde_json::{Value, json};
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
-use vibest_client::store::{Page, PullOpen};
+use vibest_client::store::Page;
 use vibest_state::finish::PullNext;
 use vibest_state::identity::ProjectKey;
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::PullState;
 
 use playing::{store_running, until};
@@ -224,11 +226,22 @@ async fn remote_pull_opened_from_overview_reads_diffs_and_acts_on_its_own_comput
     store.open(Page::Project(project));
     assert_eq!(store.project_place().unwrap().place.environment_id, LOCAL);
 
-    let opened = store.open_pull_for(REMOTE, REMOTE_PROJ, PULL, false, false, None);
-    assert!(
-        matches!(opened, PullOpen::Opened { was_kept: false, .. }),
-        "expected PullOpen::Opened, got {opened:?}"
-    );
+    let github = store
+        .github_for(store.group().unwrap(), REMOTE, REMOTE_PROJ)
+        .unwrap()
+        .unwrap();
+    let file = PanelFile {
+        path: PULL.into(),
+        on: github.on,
+        pull: Some(Box::new(FilePull {
+            number: 14,
+            state: PullState::Open,
+            environment_id: Some(REMOTE.into()),
+            project_id: Some(REMOTE_PROJ.into()),
+        })),
+        ..PanelFile::default()
+    };
+    store.open_item(PanelItem::File(file), false);
 
     let mut pulls = PullsPage::default();
     let item = store.panel().focused().active().clone();

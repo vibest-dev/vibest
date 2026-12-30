@@ -79,8 +79,8 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"mac-mini is disconnected. Answer when it is back.\")",
-    "all(.elements[]; .key != \"resolve-att_000000000023FixtureFixture\")",
-    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\")",
-    "all(.elements[]; .key != \"attention-answer-open-att_000000000023FixtureFixture\" and .key != \"attention-open-att_000000000023FixtureFixture\")"
+    "all(.elements[]; .key != \"attention-dismiss\")",
+    "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
+    "all(.elements[]; .key != \"attention-open-session\" and .key != \"attention-open-att_000000000023FixtureFixture\")"
   ]
 }

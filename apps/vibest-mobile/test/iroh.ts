@@ -14,6 +14,9 @@ export const COMPUTER_THERE = {
 
 const listeners = new Map<string, Set<() => void>>()
 
+export const hasNetworkListener = (event: "networkBack" | "networkLost"): boolean =>
+  (listeners.get(event)?.size ?? 0) > 0
+
 export const emitNetwork = (event: "networkBack" | "networkLost"): void => {
   for (const listener of listeners.get(event) ?? []) listener()
 }

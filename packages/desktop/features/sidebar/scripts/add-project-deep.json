@@ -114,6 +114,11 @@
     }
   ],
   "frames": {
+    "0.5": [
+      "any(.elements[]; .key == \"folder-chooser-input\")",
+      "all(.elements[]; .key != \"chooser-near\")",
+      "all(.elements[]; ((.text // \"\") | contains(\"No other repository\") | not))"
+    ],
     "1.5": [
       "any(.elements[]; .key == \"chooser-row-d:/work/clients/northwind/2026/mobile/apps/port-reader\" and .itemSelected)",
       "any(.elements[]; .key == \"folder-chooser-go\" and ((.label // \"\") | contains(\"Add port-reader\")))"

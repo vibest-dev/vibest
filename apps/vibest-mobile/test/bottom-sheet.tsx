@@ -13,10 +13,12 @@ export default function BottomSheet({
   children,
   index,
   onClose,
+  snapPoints,
 }: {
   children: ReactNode
   index: number
   onClose?: () => void
+  snapPoints?: readonly string[]
 }) {
   const closed = index < 0
   const close = useRef(onClose)
@@ -25,5 +27,7 @@ export default function BottomSheet({
     if (closed) close.current?.()
   }, [closed])
 
-  return closed ? null : <View>{children}</View>
+  return closed ? null : (
+    <View testID={snapPoints === undefined ? "sheet" : `sheet-${snapPoints.join(",")}`}>{children}</View>
+  )
 }

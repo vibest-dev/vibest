@@ -164,15 +164,21 @@
     {
       "t": 1.85,
       "type": "tap",
-      "key": "attention-issue-att_000000000002FixtureFixture"
+      "key": "attention-issue-link"
     }
   ],
   "frames": {
     "1.6": [
+      "any(.elements[]; .key == \"overview-attention-view\")",
+      "any(.elements[]; .key == \"attention-back\")",
+      "any(.elements[]; .key == \"attention-sidebar-list\")",
       "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\" and .rect[2] >= 600)",
-      "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
-      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-list-column\" and .key != \"question-pane\")"
+      "any(.elements[]; .key == \"attention-issue-link\" and .label == \"I-4\")"
     ]
   },
-  "expect": ["any(.elements[]; .key == \"page-iss_000000000004FixtureFixture\")"]
+  "expect": [
+    "any(.elements[]; .key == \"page-iss_000000000004FixtureFixture\")",
+    "any(.elements[]; .key == \"attention-card\")",
+    "any(.elements[]; .key == \"attention-close-thing\")"
+  ]
 }

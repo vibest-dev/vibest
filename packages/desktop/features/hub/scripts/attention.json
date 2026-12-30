@@ -13,17 +13,15 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
-    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\" and .label == \"Resolve\")",
+    "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-dismiss\" and .label == \"Dismiss\")",
     "any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")",
-    "any(.elements[]; .key == \"resolve-att_000000000020FixtureFixture\" and .label == \"Resolve\")",
     "any(.elements[]; .key == \"ask-att_000000000022FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000023FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000024FixtureFixture\")",
     "all(.elements[]; .key != \"ask-att_000000000021FixtureFixture\")",
     "all(.elements[]; (.text // \"\") | contains(\"Decisions, reviews and blockers\") | not)",
-    "any(.elements[]; .text == \"No agent asked this, so there is no one to answer. Resolve it when it is done.\")",
-    "any(.elements[]; .key == \"question-body-att_00000000001fFixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\")"
+    "any(.elements[]; .text == \"No agent asked this, so there is no one to answer. Dismiss it when it is done.\")",
+    "any(.elements[]; .key == \"question-body-att_00000000001fFixtureFixture\")"
   ]
 }

@@ -192,10 +192,10 @@ export const openFileToolbarContextMenu = (input: Omit<FileToolbarContextInput, 
   openContextMenu(fileToolbarContextItems({ ...input, isMac }), input.relPath ?? input.fullPath)
 }
 
-export const consumeFilesAction = (): "files-toggle-md" | "files-toggle-wrap" | null => {
+export const consumeFilesAction = (): "files-toggle-wrap" | null => {
   const raw = shared(FILES_ACTION_KEY)
 
-  if (raw !== "files-toggle-md" && raw !== "files-toggle-wrap") return null
+  if (raw !== "files-toggle-wrap") return null
 
   setShared(FILES_ACTION_KEY, null)
 
@@ -304,7 +304,6 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
       return
 
-    case "files-toggle-md":
     case "files-toggle-wrap":
       setShared(FILES_ACTION_KEY, action.kind)
 

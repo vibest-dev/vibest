@@ -267,7 +267,7 @@ describe("ChooserState", () => {
     })
   })
 
-  it("hides the near-projects section when a host has no projects yet", () => {
+  it("hides the near-projects section when there is nothing to suggest", () => {
     const chooser = new ChooserState(true)
     const empty = new Set<string>()
     const one = new Set(["/Users/sam/code/shop"])
@@ -280,10 +280,19 @@ describe("ChooserState", () => {
       empty,
       "",
     )
-    chooser.onSuggestions(LOCAL, { kind: "loaded", dirs: [] })
 
+    expect(chooser.list("", one, []).showsNear).toBe(false)
+
+    chooser.onSuggestions(LOCAL, { kind: "loaded", dirs: [] })
     expect(chooser.list("", empty, []).showsNear).toBe(false)
+    expect(chooser.list("", one, []).showsNear).toBe(false)
     expect(chooser.list("https://github.com/org/repo.git", empty, []).showsNear).toBe(true)
+
+    chooser.onSuggestions(LOCAL, { kind: "loaded", dirs: ["/Users/sam/code/shop"] })
+    expect(chooser.list("", one, []).showsNear).toBe(false)
+
+    chooser.onSuggestions(LOCAL, { kind: "loaded", dirs: ["/Users/sam/code/kiln"] })
+    expect(chooser.list("", empty, []).showsNear).toBe(false)
     expect(chooser.list("", one, []).showsNear).toBe(true)
   })
 })

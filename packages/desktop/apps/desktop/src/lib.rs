@@ -126,6 +126,7 @@ pub fn run() {
         terminal::panes::ready(app)
             && tile::ready(app)
             && app[&PROSE_FILES].ready()
+            && hub::ready(app)
             && vibest_feature_chat::ready(app)
             && shell::ready(app)
     });

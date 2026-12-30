@@ -12,12 +12,13 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "ask-att_00000000001fFixtureFixture"
+      "key": "attention-list-toggle"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"attention-list\")",
-    "any(.elements[]; .key == \"question-body-att_00000000001fFixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\")"
+    "any(.elements[]; .key == \"attention-list-toggle\")",
+    "any(.elements[]; .key == \"attention-flyout\")",
+    "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"question-body-att_00000000001fFixtureFixture\")"
   ]
 }

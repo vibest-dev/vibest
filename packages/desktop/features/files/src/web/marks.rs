@@ -81,7 +81,7 @@ pub(super) struct PageMarks {
 pub(super) fn layer_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-marks".into(),
-        Target::Slot(slot) => format!("hub-page-marks-{slot}"),
+        Target::Slot => "hub-page-marks-0".into(),
     }
 }
 

@@ -26,11 +26,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let target = app[&PULLS]
         .visible()
         .map(Target::Page)
-        .chain(
-            (0..2)
-                .filter(|&s| app[&standalone::SLOTS][s].pull.is_some())
-                .map(Target::Slot),
-        )
+        .chain(app[&standalone::SLOT].pull.is_some().then_some(Target::Slot))
         .find(|target| target.key(&changes_key) == anchor);
     let Some(target) = target else {
         return;

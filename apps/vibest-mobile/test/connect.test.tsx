@@ -24,7 +24,7 @@ import { ThemeProvider } from "../src/theme.ts"
 import { SCANNED } from "./camera.tsx"
 import { pushed } from "./expo-router.tsx"
 import { mount } from "./harness.tsx"
-import { COMPUTER_THERE, emitNetwork } from "./iroh.ts"
+import { COMPUTER_THERE, emitNetwork, hasNetworkListener } from "./iroh.ts"
 
 const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/"] } as const
 
@@ -290,6 +290,7 @@ describe("the computers of this phone", () => {
     )
 
     await screen.findByTestId("fab")
+    await vi.waitFor(() => expect(hasNetworkListener("networkLost")).toBe(true))
     act(() => emitNetwork("networkLost"))
     expect(await screen.findByText("This phone has no internet connection.")).toBeTruthy()
     expect(screen.getByTestId("fab").getAttribute("aria-disabled")).toBe("true")

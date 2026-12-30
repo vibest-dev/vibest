@@ -75,6 +75,7 @@
                 "id": "note",
                 "component": "TextField",
                 "label": "What to change",
+                "variant": "longText",
                 "value": {
                   "@path": "/note"
                 },
