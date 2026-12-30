@@ -190,6 +190,11 @@ ver = vcmd(["--version"])
 (OUT / "01-version.txt").write_text(ver.stdout + ver.stderr)
 log(f"Using vibest: {ver.stdout.strip()}")
 
+# 4b. Start herdr-core (hc) daemon so vibest can open Pi terminals
+hc_start = subprocess.run(["hc", "server", "start"], cwd=SHOP, env=env, capture_output=True, text=True, timeout=30)
+log(f"hc server start -> exit={hc_start.returncode} {hc_start.stdout.strip()} {hc_start.stderr.strip()}")
+assert hc_start.returncode == 0, f"hc server start failed: {hc_start.stdout}\n{hc_start.stderr}"
+
 # 5. Register projects and start Dispatch lead + Counter helper (with 1 open Attention question)
 vcmd(["project", "add"], cwd=SHOP)
 vcmd(["project", "add"], cwd=NOTICE)
