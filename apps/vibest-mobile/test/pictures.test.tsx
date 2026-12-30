@@ -1,13 +1,13 @@
 import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
-import type { Row } from "@vibest/app-api/rows"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { readDraftFiles, writeDraftFiles } from "../src/chat/drafts.ts"
-import { fitSize, withoutRepeatedPictures } from "../src/chat/picture.tsx"
+import { fitSize } from "../src/chat/picture.tsx"
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { mount } from "./harness.tsx"
+import { written } from "./picked.ts"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -32,7 +32,7 @@ describe("photos in chat and drafts", () => {
     const user = userEvent.setup()
     const bytes = new Uint8Array([1, 2, 3])
 
-    writeDraftFiles(DEMO.chats.empty, [
+    await writeDraftFiles(DEMO.chats.empty, [
       { name: "photo.jpg", mediaType: "image/jpeg", url: "file:///photo.jpg", content: bytes },
       { name: "gone.jpg", mediaType: "image/jpeg", url: "file:///gone.jpg", content: bytes },
     ])
@@ -51,86 +51,60 @@ describe("photos in chat and drafts", () => {
     expect(await readDraftFiles(DEMO.chats.empty)).toEqual([])
   })
 
-  it("drops a photo the person just sent from the agent's read strip below the bubble, keeping other photos and later turns", () => {
-    const picture = (name: string) => ({
-      place: { messageId: "m1", part: name },
-      mediaType: "image/png",
-      name,
-      url: null,
-    })
+  it("keeps a draft-owned copy for bytes returned without a url after Edit or Stop, and deletes it when removed or sent", async () => {
+    const user = userEvent.setup()
+    const bytes = new Uint8Array([9, 8, 7, 6])
 
-    const rows: readonly Row[] = [
-      {
-        key: "u1",
-        inside: false,
-        line: {
-          type: "item",
-          latest: false,
-          item: {
-            type: "message",
-            id: "u1",
-            from: { type: "person" },
-            text: "Check this sign",
-            sentAt: 1,
-            taken: true,
+    const app = mount({
+      takeBack: async (request) => {
+        const taken = await app.api.takeBack(request)
+
+        if (taken === null) return null
+
+        return {
+          ...taken,
+          payload: {
+            ...taken.payload,
+            files: [{ name: "taken-back.png", mediaType: "image/png", size: bytes.byteLength, content: bytes }],
           },
-        },
+        }
       },
-      {
-        key: "u1/files",
-        inside: false,
-        line: {
-          type: "item",
-          latest: false,
-          item: { type: "files", id: "u1/files", mine: true, sent: true, files: [picture("chalkboard.png")] },
-        },
-      },
-      { key: "t1/worked", inside: false, line: { type: "worked", went: "1s", steps: "2 steps", answers: "" } },
-      {
-        key: "t1/worked/pictures",
-        inside: false,
-        line: { type: "pictures", folds: ["t1/worked"], files: [picture("chalkboard.png")] },
-      },
-      {
-        key: "t1/other/pictures",
-        inside: false,
-        line: { type: "pictures", folds: ["t1/other"], files: [picture("chalkboard.png"), picture("menu.png")] },
-      },
-      {
-        key: "u2",
-        inside: false,
-        line: {
-          type: "item",
-          latest: false,
-          item: { type: "message", id: "u2", from: { type: "person" }, text: "Check it again", sentAt: 2, taken: true },
-        },
-      },
-      {
-        key: "t2/worked/pictures",
-        inside: false,
-        line: { type: "pictures", folds: ["t2/worked"], files: [picture("chalkboard.png")] },
-      },
-    ]
+    })
 
-    const filtered = withoutRepeatedPictures(rows)
+    mounted.push(app)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
 
-    expect(filtered.map(({ key }) => key)).toEqual([
-      "u1",
-      "u1/files",
-      "t1/worked",
-      "t1/other/pictures",
-      "u2",
-      "t2/worked/pictures",
+    await user.click(await screen.findByRole("button", { name: "Edit the waiting message" }))
+    await screen.findByRole("button", { name: "Remove taken-back.png" })
+
+    const restored = await readDraftFiles(DEMO.chats.retry)
+
+    expect(restored).toHaveLength(1)
+    expect(restored[0]?.url).toContain("draft-copy-")
+    expect(Array.from(restored[0]!.content)).toEqual([9, 8, 7, 6])
+
+    const copyUrl = restored[0]!.url!
+
+    expect(written.has(copyUrl)).toBe(true)
+
+    await user.click(screen.getByRole("button", { name: "Remove taken-back.png" }))
+    await waitFor(() => expect(written.has(copyUrl)).toBe(false))
+    expect(await readDraftFiles(DEMO.chats.retry)).toEqual([])
+
+    await writeDraftFiles(DEMO.chats.empty, [
+      { name: "sent-after-edit.png", mediaType: "image/png", url: null, content: bytes },
     ])
-    expect(filtered[3]?.line).toEqual({
-      type: "pictures",
-      folds: ["t1/other"],
-      files: [picture("menu.png")],
-    })
-    expect(filtered[5]?.line).toEqual({
-      type: "pictures",
-      folds: ["t2/worked"],
-      files: [picture("chalkboard.png")],
-    })
+
+    const again = await readDraftFiles(DEMO.chats.empty)
+    const secondCopy = again[0]!.url!
+
+    expect(written.has(secondCopy)).toBe(true)
+    cleanup()
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.empty} />)
+
+    await screen.findByRole("button", { name: "Remove sent-after-edit.png" })
+    await user.click(await screen.findByRole("button", { name: "Send" }))
+    await waitFor(() => expect(written.has(secondCopy)).toBe(false))
+    expect(await readDraftFiles(DEMO.chats.empty)).toEqual([])
   })
 })

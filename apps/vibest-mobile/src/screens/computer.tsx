@@ -1,17 +1,18 @@
 import { problemOf } from "@vibest/app-api/connection-problem"
-import { useLive } from "@vibest/app-api/context"
 import { useGroups } from "@vibest/app-api/project-data"
 import { useRouter } from "expo-router"
 import { Alert, StyleSheet, View } from "react-native"
 
 import { computerIcon, computerLook, seenAgo } from "../computer-state.ts"
 import { useComputers, useWay } from "../computers.ts"
+import { useEndedSessions } from "../ended.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { useNow } from "../now.ts"
 import { CONNECT, projectHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
 import { Button, Coded, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, Txt } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
 import { ADD_PROJECT } from "./projects.tsx"
 
 const nextOf = (noProjects: boolean, noAgents: boolean) => {
@@ -26,8 +27,16 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   const now = useNow()
   const groups = useGroups()
   const { demo, list, remove, lastAnswer } = useComputers()
-  const environment = useLive((state) => state.environments.find((each) => each.environmentId === environmentId))
-  const idle = useLive((state) => state.sessions.every(({ session }) => session.environmentId !== environmentId))
+  const { state, open } = useHome()
+  const environment = state.environments.find((each) => each.environmentId === environmentId)
+  const ended = useEndedSessions([environmentId], state)
+
+  const hasAgent =
+    state.sessions.some(({ session }) => session.environmentId === environmentId) ||
+    open.some(({ ask }) => ask.environmentId === environmentId) ||
+    ended.sessions.some((session) => session.state !== "archived")
+
+  const idle = !hasAgent && !ended.loading && !ended.missing
   const paired = list.find((each) => each.id === environmentId)
   const way = useWay(environmentId)
 

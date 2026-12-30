@@ -1,10 +1,11 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react"
-import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import { DEMO, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks } from "@vibest/app-api/demo-data"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { AttentionScreen } from "../src/screens/attention.tsx"
+import { ComputerScreen } from "../src/screens/computer.tsx"
 import { HomeScreen } from "../src/screens/home.tsx"
 import { mount } from "./harness.tsx"
 
@@ -47,7 +48,27 @@ describe("stopped and restarting agents", () => {
     expect(await screen.findByText("Rename the flags")).toBeTruthy()
   })
 
-  it("keeps the model line in an open chat when the agent stops or restarts without a live model", async () => {
+  it("does not say there are no agents on a computer whose stopped agents have open questions", async () => {
+    const app = mount(undefined, DEMO_SERVER)
+
+    mounted.push(app)
+    app.show(<ComputerScreen environmentId={DEMO_SERVER} />)
+    await screen.findByText("Build server")
+
+    act(() => {
+      for (const { sessionId, projectId } of [
+        { sessionId: DEMO.bench, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.flaky, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.backups, projectId: DEMO.infra },
+      ])
+        app.push(DEMO_SERVER, { type: "session.removed", data: { sessionId, projectId } })
+    })
+
+    await waitFor(() => expect(app.fleet.getSnapshot().sessions).toEqual([]))
+    expect(screen.queryByText("No agents here yet. Open a project to start one.")).toBeNull()
+  })
+
+  it("keeps the model line as a plain label while stopped or restarting, and makes it selectable again once the agent reports its model", async () => {
     let restarted = false
     let readRestarted = false
 
@@ -85,6 +106,17 @@ describe("stopped and restarting agents", () => {
     })
 
     await waitFor(() => expect(readRestarted).toBe(true))
-    expect(screen.getByRole("button", { name: "GLM 5.4 · high" })).toBeTruthy()
+    expect(screen.getByText("GLM 5.4 · high")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "GLM 5.4 · high" })).toBeNull()
+    expect(screen.queryByTestId("settings")).toBeNull()
+
+    restarted = false
+
+    act(() => {
+      if (live !== undefined) app.push(DEMO_MACHINE, { type: "session.updated", data: { session: live } })
+      app.push(DEMO_MACHINE, { type: "server.connected", data: { stream: "demo" } })
+    })
+
+    expect(await screen.findByRole("button", { name: "GLM 5.4 · high" })).toBeTruthy()
   })
 })

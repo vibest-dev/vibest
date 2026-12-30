@@ -153,10 +153,15 @@ const UNDER_THE_FAB = 96
 function Fab({ icon, label, onPress, disabled }: FabProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const colors = disabled ? { back: theme.fill, text: theme.mutedForeground } : { back: theme.tint, text: theme.onTint }
+  const text = disabled ? theme.mutedForeground : theme.onTint
 
   return (
-    <View style={[styles.fab, { backgroundColor: colors.back, bottom: insets.bottom + space.lg }]}>
+    <View
+      style={[
+        styles.fab,
+        { backgroundColor: disabled ? theme.background : theme.tint, bottom: insets.bottom + space.lg },
+      ]}
+    >
       <Pressable
         accessibilityLabel={label}
         accessibilityRole="button"
@@ -167,11 +172,11 @@ function Fab({ icon, label, onPress, disabled }: FabProps) {
           tap()
           onPress()
         }}
-        style={styles.fabInner}
+        style={[styles.fabInner, disabled ? { backgroundColor: theme.fill } : null]}
         testID="fab"
       >
-        <Icon color={colors.text} name={icon} size={24} />
-        <Txt color={colors.text} kind="label">
+        <Icon color={text} name={icon} size={24} />
+        <Txt color={text} kind="label">
           {label}
         </Txt>
       </Pressable>
