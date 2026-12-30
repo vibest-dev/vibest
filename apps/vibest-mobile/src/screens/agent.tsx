@@ -146,7 +146,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const rawChat = useChat(chatSession, conversation, DRAFTS)
 
   const chat =
-    keptModel === null && current.state === "running"
+    keptModel === null && current.state !== "stopped"
       ? rawChat
       : {
           ...rawChat,
