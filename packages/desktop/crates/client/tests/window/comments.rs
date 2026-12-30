@@ -215,6 +215,7 @@ async fn markdown_document_comments_route_to_the_writer_and_quote_the_words() {
         )
     );
     assert!(store.review(&key).unwrap().unsent().is_empty());
+    assert_eq!(store.unsent_comments_on(&file), 0);
 }
 
 #[tokio::test]
@@ -572,15 +573,18 @@ async fn text_file_comments_send_current_line_numbers_and_note_changed_lines() {
         json!({ "sessionId": agent.id(), "environmentId": agent.environment_id() }),
     );
     let key = doc_review_key(&file);
+    assert_eq!(store.unsent_comments_on(&file), 0);
     let mut first = Comment::on_text_lines("build.log".into(), 1..=1, initial).unwrap();
     first.text = "Include the git revision here.".into();
     store.write_comment(&key, first);
     store.keep_writing_comment(&key);
+    assert_eq!(store.unsent_comments_on(&file), 1);
 
     let mut second = Comment::on_text_lines("build.log".into(), 5..=6, initial).unwrap();
     second.text = "Why did this not stop the build?".into();
     store.write_comment(&key, second);
     store.keep_writing_comment(&key);
+    assert_eq!(store.unsent_comments_on(&file), 2);
 
     // Before Send, line 1 changes and a new line shifts lines 5-6 down to 6-7.
     *file_body.lock().unwrap() = "\
@@ -620,4 +624,5 @@ Why did this not stop the build?
 "
     );
     assert!(store.review(&key).unwrap().unsent().is_empty());
+    assert_eq!(store.unsent_comments_on(&file), 0);
 }
