@@ -5,9 +5,8 @@ const APNS_TOPIC = "dev.vibest.mobile"
 const APNS_TTL_SECONDS = 86_400
 const JWT_WINDOW_SECONDS = 45 * 60
 const MAX_BODY_BYTES = 4096
-const SEALED_LENGTH = 2796
 const TOKEN_PATTERN = /^(?:[0-9a-fA-F]{2}){32,128}$/
-const SEALED_PATTERN = /^(?:[A-Za-z0-9+/]{2794,2796}|[A-Za-z0-9_-]{2794,2796})={0,2}$/
+const SEALED_PATTERN = /^[A-Za-z0-9+/]{2795}=$/
 const encoder = new TextEncoder()
 
 export interface Env {
@@ -100,22 +99,11 @@ const parsePushRequest = (raw: string): { readonly token: string; readonly seale
       !isString(token) ||
       !isString(sealed) ||
       !TOKEN_PATTERN.test(token) ||
-      sealed.length !== SEALED_LENGTH ||
       !SEALED_PATTERN.test(sealed)
     )
       return null
 
     return { token: token.toLowerCase(), sealed }
-  } catch {
-    return null
-  }
-}
-
-const parseApnsReason = (raw: string): string | null => {
-  try {
-    const value = JSON.parse(raw)
-
-    return Object.prototype.toString.call(value) === "[object Object]" && isString(value.reason) ? value.reason : null
   } catch {
     return null
   }
@@ -150,7 +138,7 @@ export const createRelay = (options: RelayOptions = {}) => {
   let cachedToken: { readonly key: string; readonly jwt: string } | undefined
 
   const getApnsJwt = async (env: Env, issuedAt: number): Promise<string> => {
-    const cacheKey = `${issuedAt}:${env.APNS_KEY_ID}:${env.APNS_TEAM_ID}:${env.APNS_KEY}`
+    const cacheKey = `${issuedAt}:${env.APNS_TEAM_ID}:${env.APNS_KEY_ID}`
 
     if (cachedToken?.key === cacheKey) return cachedToken.jwt
     const jwt = await signApnsJwt(env, issuedAt)
@@ -184,12 +172,11 @@ export const createRelay = (options: RelayOptions = {}) => {
 
       const nowSeconds = Math.floor(now() / 1000)
       const issuedAt = Math.floor(nowSeconds / JWT_WINDOW_SECONDS) * JWT_WINDOW_SECONDS
-      let apnsResponse: Response
 
       try {
         const jwt = await getApnsJwt(env, issuedAt)
 
-        apnsResponse = await fetcher(`${APNS_ORIGIN}/3/device/${payload.token}`, {
+        const apnsResponse = await fetcher(`${APNS_ORIGIN}/3/device/${payload.token}`, {
           method: "POST",
           headers: {
             authorization: `bearer ${jwt}`,
@@ -208,20 +195,20 @@ export const createRelay = (options: RelayOptions = {}) => {
             sealed: payload.sealed,
           }),
         })
+
+        if (apnsResponse.status === 400)
+          return JSON.parse(await apnsResponse.text())?.reason === "BadDeviceToken"
+            ? reply(410, "gone")
+            : reply(503, "retry")
+
+        await apnsResponse.body?.cancel()
+
+        if (apnsResponse.status === 200) return reply(204)
+
+        return apnsResponse.status === 410 ? reply(410, "gone") : reply(503, "retry")
       } catch {
         return reply(503, "retry")
       }
-
-      if (apnsResponse.status === 400)
-        return parseApnsReason(await apnsResponse.text()) === "BadDeviceToken"
-          ? reply(410, "gone")
-          : reply(503, "retry")
-
-      await apnsResponse.body?.cancel()
-
-      if (apnsResponse.status === 200) return reply(204)
-
-      return apnsResponse.status === 410 ? reply(410, "gone") : reply(503, "retry")
     },
   }
 }

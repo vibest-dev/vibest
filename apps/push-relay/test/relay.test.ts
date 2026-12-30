@@ -8,10 +8,24 @@ const KEY_ID = "ABC123DEFG"
 const TEAM_ID = "TEAM123456"
 const WINDOW_SECONDS = 45 * 60
 const DAY_SECONDS = 86_400
+const DEFAULT_NOW_SECONDS = 1_767_000_123
 
 interface CapturedCall {
   readonly url: string
   readonly init: ApnsFetchInit
+}
+
+interface RequestOptions {
+  readonly path?: string
+  readonly method?: string
+  readonly ip?: string
+  readonly headers?: Record<string, string>
+}
+
+interface FixtureOptions {
+  readonly key?: { readonly pem: string; readonly publicKey: CryptoKey }
+  readonly nowSeconds?: number
+  readonly respond?: (url: string, init: ApnsFetchInit) => Promise<Response>
 }
 
 const makeRateLimit = (maxPerWindow: number, now: () => number): RateLimit => {
@@ -99,15 +113,7 @@ const verifyApnsJwt = async (
   }
 }
 
-const makeRequest = (
-  body: string | ReadableStream<Uint8Array>,
-  options: {
-    readonly path?: string
-    readonly method?: string
-    readonly ip?: string
-    readonly headers?: Record<string, string>
-  } = {},
-): Request => {
+const makeRequest = (body: string | ReadableStream<Uint8Array>, options: RequestOptions = {}): Request => {
   const headers = {
     "content-type": "application/json",
     "CF-Connecting-IP": options.ip ?? "203.0.113.10",
@@ -129,28 +135,35 @@ const makeEnv = (pem: string, now: () => number): Env => ({
   CLIENT_LIMIT: makeRateLimit(60, now),
 })
 
+const validBody = (token = VALID_TOKEN, sealed = VALID_SEALED): string => JSON.stringify({ token, sealed })
+
 const tokenForIndex = (index: number): string => index.toString(16).padStart(64, "0")
+
+const makeFixture = async (options: FixtureOptions = {}) => {
+  const { pem, publicKey } = options.key ?? (await generateTestApnsKey())
+  const nowSeconds = options.nowSeconds ?? DEFAULT_NOW_SECONDS
+  const now = () => nowSeconds * 1000
+  const calls: CapturedCall[] = []
+
+  const fetch = async (url: string, init: ApnsFetchInit) => {
+    calls.push({ url, init })
+
+    return options.respond === undefined ? new Response(null, { status: 200 }) : options.respond(url, init)
+  }
+
+  const env = makeEnv(pem, now)
+  const relay = createRelay({ now, fetch })
+
+  const send = (body: string | ReadableStream<Uint8Array> = validBody(), requestOptions?: RequestOptions) =>
+    relay.fetch(makeRequest(body, requestOptions), env)
+
+  return { pem, publicKey, nowSeconds, now, env, calls, relay, send }
+}
 
 describe("push relay", () => {
   it("delivers a valid sealed notification to Apple with fixed alert, topic, 24h expiry, and valid ES256 signature", async () => {
-    const { pem, publicKey } = await generateTestApnsKey()
-    const nowSeconds = 1_767_000_123
-    const now = () => nowSeconds * 1000
-    const calls: CapturedCall[] = []
-
-    const relay = createRelay({
-      now,
-      fetch: async (url, init) => {
-        calls.push({ url, init })
-
-        return new Response(null, { status: 200 })
-      },
-    })
-
-    const response = await relay.fetch(
-      makeRequest(JSON.stringify({ token: VALID_TOKEN.toUpperCase(), sealed: VALID_SEALED })),
-      makeEnv(pem, now),
-    )
+    const { publicKey, nowSeconds, calls, send } = await makeFixture()
+    const response = await send(validBody(VALID_TOKEN.toUpperCase()))
 
     expect(response.status).toBe(204)
     expect(calls).toHaveLength(1)
@@ -164,9 +177,7 @@ describe("push relay", () => {
     expect(call.init.headers["apns-expiration"]).toBe(String(nowSeconds + DAY_SECONDS))
     expect(call.init.headers["apns-priority"]).toBe("10")
 
-    const apnsBody = JSON.parse(call.init.body)
-
-    expect(apnsBody).toEqual({
+    expect(JSON.parse(call.init.body)).toEqual({
       aps: {
         alert: { title: "Vibest", body: "An agent needs you" },
         sound: "default",
@@ -185,79 +196,67 @@ describe("push relay", () => {
     })
   })
 
-  it("answers 410 gone for Apple 410 Unregistered and Apple 400 BadDeviceToken", async () => {
-    const { pem } = await generateTestApnsKey()
-    const now = () => 1_767_000_000_000
-    const env = makeEnv(pem, now)
-
-    const relay410 = createRelay({
-      now,
-      fetch: async () =>
+  it.each<{
+    readonly name: string
+    readonly respond: () => Promise<Response>
+    readonly status: number
+    readonly error: string
+  }>([
+    {
+      name: "Apple 410 Unregistered",
+      respond: async () =>
         new Response(JSON.stringify({ reason: "Unregistered", timestamp: 1_767_000_000_000 }), { status: 410 }),
-    })
-
-    const unregistered = await relay410.fetch(
-      makeRequest(JSON.stringify({ token: VALID_TOKEN, sealed: VALID_SEALED })),
-      env,
-    )
-
-    expect(unregistered.status).toBe(410)
-    expect(await unregistered.json()).toEqual({ error: "gone" })
-
-    const relayBadToken = createRelay({
-      now,
-      fetch: async () => new Response(JSON.stringify({ reason: "BadDeviceToken" }), { status: 400 }),
-    })
-
-    const badToken = await relayBadToken.fetch(
-      makeRequest(JSON.stringify({ token: VALID_TOKEN, sealed: VALID_SEALED })),
-      env,
-    )
-
-    expect(badToken.status).toBe(410)
-    expect(await badToken.json()).toEqual({ error: "gone" })
-  })
-
-  it("answers 503 retry for transient Apple failures and network errors", async () => {
-    const { pem } = await generateTestApnsKey()
-    const now = () => 1_767_000_000_000
-    const env = makeEnv(pem, now)
-
-    const responses: ReadonlyArray<() => Promise<Response>> = [
-      async () => new Response(JSON.stringify({ reason: "ServiceUnavailable" }), { status: 503 }),
-      async () => new Response(JSON.stringify({ reason: "InternalServerError" }), { status: 500 }),
-      async () => new Response(JSON.stringify({ reason: "TooManyRequests" }), { status: 429 }),
-      async () => new Response(JSON.stringify({ reason: "BadTopic" }), { status: 400 }),
-      async () => {
+      status: 410,
+      error: "gone",
+    },
+    {
+      name: "Apple 400 BadDeviceToken",
+      respond: async () => new Response(JSON.stringify({ reason: "BadDeviceToken" }), { status: 400 }),
+      status: 410,
+      error: "gone",
+    },
+    {
+      name: "Apple 503 ServiceUnavailable",
+      respond: async () => new Response(JSON.stringify({ reason: "ServiceUnavailable" }), { status: 503 }),
+      status: 503,
+      error: "retry",
+    },
+    {
+      name: "Apple 500 InternalServerError",
+      respond: async () => new Response(JSON.stringify({ reason: "InternalServerError" }), { status: 500 }),
+      status: 503,
+      error: "retry",
+    },
+    {
+      name: "Apple 429 TooManyRequests",
+      respond: async () => new Response(JSON.stringify({ reason: "TooManyRequests" }), { status: 429 }),
+      status: 503,
+      error: "retry",
+    },
+    {
+      name: "Apple 400 non-BadDeviceToken",
+      respond: async () => new Response(JSON.stringify({ reason: "BadTopic" }), { status: 400 }),
+      status: 503,
+      error: "retry",
+    },
+    {
+      name: "Apple network error",
+      respond: async () => {
         throw new Error("connection reset")
       },
-    ]
+      status: 503,
+      error: "retry",
+    },
+  ])("maps $name to $status $error", async ({ respond, status, error }) => {
+    const { send } = await makeFixture({ respond })
+    const reply = await send()
 
-    for (const responder of responses) {
-      const relay = createRelay({ now, fetch: responder })
-
-      const reply = await relay.fetch(makeRequest(JSON.stringify({ token: VALID_TOKEN, sealed: VALID_SEALED })), env)
-
-      expect(reply.status).toBe(503)
-      expect(await reply.json()).toEqual({ error: "retry" })
-    }
+    expect(reply.status).toBe(status)
+    expect(await reply.json()).toEqual({ error })
   })
 
   it("rejects unknown, malformed, or wrong-size bodies and unknown routes without calling Apple", async () => {
-    const { pem } = await generateTestApnsKey()
-    const now = () => 1_767_000_000_000
-    const calls: CapturedCall[] = []
-
-    const relay = createRelay({
-      now,
-      fetch: async (url, init) => {
-        calls.push({ url, init })
-
-        return new Response(null, { status: 200 })
-      },
-    })
-
-    const env = makeEnv(pem, now)
+    const { calls, env, relay, send } = await makeFixture()
 
     const badBodies = [
       "not json",
@@ -267,24 +266,24 @@ describe("push relay", () => {
       JSON.stringify({ token: VALID_TOKEN }),
       JSON.stringify({ sealed: VALID_SEALED }),
       JSON.stringify({ token: VALID_TOKEN, sealed: VALID_SEALED, alert: "custom text" }),
-      JSON.stringify({ token: "not-hex-token", sealed: VALID_SEALED }),
-      JSON.stringify({ token: "deadbeef", sealed: VALID_SEALED }),
-      JSON.stringify({ token: VALID_TOKEN, sealed: "A".repeat(2795) }),
-      JSON.stringify({ token: VALID_TOKEN, sealed: "A".repeat(2797) }),
-      JSON.stringify({ token: VALID_TOKEN, sealed: `${"!".repeat(2795)}=` }),
+      validBody("not-hex-token"),
+      validBody("deadbeef"),
+      validBody(VALID_TOKEN, "A".repeat(2795)),
+      validBody(VALID_TOKEN, "A".repeat(2796)),
+      validBody(VALID_TOKEN, "A".repeat(2797)),
+      validBody(VALID_TOKEN, `${"A".repeat(2794)}==`),
+      validBody(VALID_TOKEN, `${"-".repeat(2795)}=`),
+      validBody(VALID_TOKEN, `${"!".repeat(2795)}=`),
     ]
 
     for (const body of badBodies) {
-      const reply = await relay.fetch(makeRequest(body), env)
+      const reply = await send(body)
 
       expect(reply.status).toBe(400)
       expect(await reply.json()).toEqual({ error: "bad_request" })
     }
 
-    const wrongPath = await relay.fetch(
-      makeRequest(JSON.stringify({ token: VALID_TOKEN, sealed: VALID_SEALED }), { path: "/other" }),
-      env,
-    )
+    const wrongPath = await send(validBody(), { path: "/other" })
 
     expect(wrongPath.status).toBe(404)
 
@@ -299,26 +298,9 @@ describe("push relay", () => {
   })
 
   it("rejects bodies larger than 4,096 bytes both with content-length and when streamed", async () => {
-    const { pem } = await generateTestApnsKey()
-    const now = () => 1_767_000_000_000
-    const calls: CapturedCall[] = []
-
-    const relay = createRelay({
-      now,
-      fetch: async (url, init) => {
-        calls.push({ url, init })
-
-        return new Response(null, { status: 200 })
-      },
-    })
-
-    const env = makeEnv(pem, now)
-    const oversized = JSON.stringify({ token: VALID_TOKEN, sealed: "A".repeat(4500) })
-
-    const withHeader = await relay.fetch(
-      makeRequest(oversized, { headers: { "content-length": String(oversized.length) } }),
-      env,
-    )
+    const { calls, send } = await makeFixture()
+    const oversized = validBody(VALID_TOKEN, "A".repeat(4500))
+    const withHeader = await send(oversized, { headers: { "content-length": String(oversized.length) } })
 
     expect(withHeader.status).toBe(413)
     expect(await withHeader.json()).toEqual({ error: "payload_too_large" })
@@ -332,7 +314,7 @@ describe("push relay", () => {
       },
     })
 
-    const streamed = await relay.fetch(makeRequest(stream), env)
+    const streamed = await send(stream)
 
     expect(streamed.status).toBe(413)
     expect(await streamed.json()).toEqual({ error: "payload_too_large" })
@@ -340,110 +322,65 @@ describe("push relay", () => {
   })
 
   it("enforces 10 requests per minute per phone and 60 per minute per sender IP", async () => {
-    const { pem } = await generateTestApnsKey()
-    const now = () => 1_767_000_000_000
-    const calls: CapturedCall[] = []
-
-    const relay = createRelay({
-      now,
-      fetch: async (url, init) => {
-        calls.push({ url, init })
-
-        return new Response(null, { status: 200 })
-      },
-    })
-
-    const phoneEnv = makeEnv(pem, now)
+    const phone = await makeFixture()
 
     for (let i = 0; i < 10; i += 1) {
       const token = i % 2 === 0 ? VALID_TOKEN : VALID_TOKEN.toUpperCase()
-
-      const reply = await relay.fetch(
-        makeRequest(JSON.stringify({ token, sealed: VALID_SEALED }), { ip: `203.0.113.${i + 1}` }),
-        phoneEnv,
-      )
+      const reply = await phone.send(validBody(token), { ip: `203.0.113.${i + 1}` })
 
       expect(reply.status).toBe(204)
     }
 
-    const eleventhForSamePhone = await relay.fetch(
-      makeRequest(JSON.stringify({ token: VALID_TOKEN, sealed: VALID_SEALED }), { ip: "203.0.113.99" }),
-      phoneEnv,
-    )
+    const eleventhForSamePhone = await phone.send(validBody(), { ip: "203.0.113.99" })
 
     expect(eleventhForSamePhone.status).toBe(429)
     expect(eleventhForSamePhone.headers.get("retry-after")).toBe("60")
-    expect(calls).toHaveLength(10)
+    expect(phone.calls).toHaveLength(10)
 
-    const otherPhone = await relay.fetch(
-      makeRequest(JSON.stringify({ token: tokenForIndex(999), sealed: VALID_SEALED }), { ip: "203.0.113.99" }),
-      phoneEnv,
-    )
+    const otherPhone = await phone.send(validBody(tokenForIndex(999)), { ip: "203.0.113.99" })
 
     expect(otherPhone.status).toBe(204)
-    expect(calls).toHaveLength(11)
+    expect(phone.calls).toHaveLength(11)
 
-    const senderEnv = makeEnv(pem, now)
-    const senderCallsBefore = calls.length
+    const sender = await makeFixture()
 
     for (let i = 0; i < 60; i += 1) {
-      const reply = await relay.fetch(
-        makeRequest(JSON.stringify({ token: tokenForIndex(i + 1), sealed: VALID_SEALED }), { ip: "198.51.100.7" }),
-        senderEnv,
-      )
+      const reply = await sender.send(validBody(tokenForIndex(i + 1)), { ip: "198.51.100.7" })
 
       expect(reply.status).toBe(204)
     }
 
-    const sixtyFirstForSameSender = await relay.fetch(
-      makeRequest(JSON.stringify({ token: tokenForIndex(61), sealed: VALID_SEALED }), { ip: "198.51.100.7" }),
-      senderEnv,
-    )
+    const sixtyFirstForSameSender = await sender.send(validBody(tokenForIndex(61)), { ip: "198.51.100.7" })
 
     expect(sixtyFirstForSameSender.status).toBe(429)
-    expect(calls).toHaveLength(senderCallsBefore + 60)
+    expect(sender.calls).toHaveLength(60)
 
-    const otherSender = await relay.fetch(
-      makeRequest(JSON.stringify({ token: tokenForIndex(61), sealed: VALID_SEALED }), { ip: "198.51.100.8" }),
-      senderEnv,
-    )
+    const otherSender = await sender.send(validBody(tokenForIndex(61)), { ip: "198.51.100.8" })
 
     expect(otherSender.status).toBe(204)
-    expect(calls).toHaveLength(senderCallsBefore + 61)
+    expect(sender.calls).toHaveLength(61)
   })
 
   it("signs the exact same APNs token from two separate relay instances within 45 minutes and rotates on the next window", async () => {
-    const { pem, publicKey } = await generateTestApnsKey()
-    const bucket = Math.floor(1_767_000_000 / WINDOW_SECONDS) * WINDOW_SECONDS
-    const placeATime = () => (bucket + 12) * 1000
-    const placeBTime = () => (bucket + WINDOW_SECONDS - 10) * 1000
-    const nextWindowTime = () => (bucket + WINDOW_SECONDS) * 1000
-    const authHeaders: Array<string | undefined> = []
+    const key = await generateTestApnsKey()
+    const bucket = Math.floor(DEFAULT_NOW_SECONDS / WINDOW_SECONDS) * WINDOW_SECONDS
+    const placeA = await makeFixture({ key, nowSeconds: bucket + 12 })
+    const placeB = await makeFixture({ key, nowSeconds: bucket + WINDOW_SECONDS - 10 })
+    const nextWindow = await makeFixture({ key, nowSeconds: bucket + WINDOW_SECONDS })
 
-    const captureFetch = async (_url: string, init: ApnsFetchInit) => {
-      authHeaders.push(init.headers.authorization)
+    expect((await placeA.send()).status).toBe(204)
+    expect((await placeB.send()).status).toBe(204)
+    expect((await nextWindow.send()).status).toBe(204)
 
-      return new Response(null, { status: 200 })
-    }
+    const tokenA = placeA.calls[0]?.init.headers.authorization
+    const tokenB = placeB.calls[0]?.init.headers.authorization
+    const tokenNext = nextWindow.calls[0]?.init.headers.authorization
 
-    const placeA = createRelay({ now: placeATime, fetch: captureFetch })
-    const placeB = createRelay({ now: placeBTime, fetch: captureFetch })
-    const placeC = createRelay({ now: nextWindowTime, fetch: captureFetch })
+    expect(tokenA).toBe(tokenB)
+    expect(tokenNext).not.toBe(tokenA)
 
-    const body = JSON.stringify({ token: VALID_TOKEN, sealed: VALID_SEALED })
-    const replyA = await placeA.fetch(makeRequest(body), makeEnv(pem, placeATime))
-    const replyB = await placeB.fetch(makeRequest(body), makeEnv(pem, placeBTime))
-    const replyC = await placeC.fetch(makeRequest(body), makeEnv(pem, nextWindowTime))
-
-    expect(replyA.status).toBe(204)
-    expect(replyB.status).toBe(204)
-    expect(replyC.status).toBe(204)
-    expect(authHeaders).toHaveLength(3)
-    expect(authHeaders[0]).toBe(authHeaders[1])
-    expect(authHeaders[2]).not.toBe(authHeaders[0])
-
-    const first = await verifyApnsJwt(authHeaders[0], publicKey)
-    const rotated = await verifyApnsJwt(authHeaders[2], publicKey)
+    const first = await verifyApnsJwt(tokenA, key.publicKey)
+    const rotated = await verifyApnsJwt(tokenNext, key.publicKey)
 
     expect(first.payload.iat).toBe(bucket)
     expect(rotated.payload.iat).toBe(bucket + WINDOW_SECONDS)
