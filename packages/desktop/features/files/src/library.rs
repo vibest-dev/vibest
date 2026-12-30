@@ -18,6 +18,7 @@ use vibest_state::library::{
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, keeps_on_double, narrow_list, open_list_item};
+use vibest_ui::comments::count_badge;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
@@ -149,7 +150,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             |app| &mut app[&LIBRARY].list_width,
         )
     };
-    at_once(outer.child(at_once(shown)))
+    at_once(
+        outer
+            .child(at_once(shown))
+            .children(crate::comments::bar(app, id, &k, &p)),
+    )
 }
 
 fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>, k: &Kit, p: &Palette) -> El {
@@ -193,9 +198,10 @@ fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>,
             .children(cards)
     });
     let with_size = !small || drawn_width(cx, "library-list-edge", library.list_width) >= 380.0;
+    let store = &app[&STORE];
     let rows: Vec<El> = library_rows(entries, &library.open, library.sort)
         .into_iter()
-        .map(|entry| listed(library, entry, open_doc, with_size, k))
+        .map(|entry| listed(library, store, entry, open_doc, with_size, k))
         .collect();
     let list = (!rows.is_empty()).then(|| {
         let head = row()
@@ -291,7 +297,14 @@ fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
         })
 }
 
-fn listed(library: &Library, entry: &LibraryEntry, open_doc: Option<&PanelFile>, with_size: bool, k: &Kit) -> El {
+fn listed(
+    library: &Library,
+    store: &Store,
+    entry: &LibraryEntry,
+    open_doc: Option<&PanelFile>,
+    with_size: bool,
+    k: &Kit,
+) -> El {
     let p = k.ext::<Palette>();
     let key = folder_key(&entry.path);
     let depth = entry.path.matches('/').count() as f32;
@@ -318,8 +331,14 @@ fn listed(library: &Library, entry: &LibraryEntry, open_doc: Option<&PanelFile>,
         // As in the files: its kind stands where a folder has its chevron.
         false => row.child(file_glyph(&entry.path, &p)),
     };
+    let comments = (!is_folder && !store.reviews().is_empty())
+        .then(|| library.page.file(&entry.path))
+        .flatten()
+        .and_then(|file| count_badge(store.unsent_comments_on(&file), &p))
+        .map(|badge| badge.key(format!("file-comments-{}", entry.path)));
     let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
     row.child(name.truncate().grow(1.0).shrink().min_w(0.0))
+        .children(comments)
         .child(columns(
             with_size.then(|| words(size)),
             words(modified_date(entry.modified)),

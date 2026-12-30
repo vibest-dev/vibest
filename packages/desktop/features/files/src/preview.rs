@@ -354,14 +354,11 @@ pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, 
         .key(target.sheet_key(shown))
         .child(at_once(content(app, target, cx, k, p)));
     let sheet = until_turned(at_once(sheet), preview.is_late());
-    let (bar, comment_bar) = match target {
-        Target::Page(id) => {
-            let find = &shown.find;
-            let bar = (find.is_open && is_text(app, id)).then(|| find::view(id, find, is_code(app, id), k, p));
-            let is_live = crate::web::is_shown(app, target);
-            (bar, (!is_live).then(|| comments::bar(app, id, k, p)).flatten())
+    let bar = match target {
+        Target::Page(id) if shown.find.is_open && is_text(app, id) => {
+            Some(find::view(id, &shown.find, is_code(app, id), k, p))
         }
-        Target::Slot(_) => (None, None),
+        _ => None,
     };
     col()
         .w_full()
@@ -370,7 +367,6 @@ pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, 
         .min_h(0.0)
         .children(bar)
         .child(part().key(target.room_key()).child(sheet))
-        .children(comment_bar)
 }
 
 fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {

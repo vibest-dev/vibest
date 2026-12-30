@@ -302,7 +302,7 @@ the Finder or opens it in an installed editor at the line in view. The last edit
 drag puts a file into a terminal or the Finder. Library shows the files that agents and people keep in the project's
 folder of vibest, the newest five on top. Any text file — plain text, logs, JSON, CSV, code, or Markdown source — takes
 comments on one or more lines by pressing the plus beside a line number or dragging across line numbers, while formatted
-Markdown documents take comments on selected words. Comments collect in the bar at the bottom, stay while switching tabs,
+Markdown documents take comments on selected words. Comments collect in the bar across the bottom of the panel, show their unsent count on the file's row in the tree, stay while switching tabs,
 follow their lines or words as the file changes (or note when a passage has changed since), and go as one ordinary
 message to the session that wrote the file, the project's main agent, or another chosen session.
 

@@ -132,9 +132,12 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
         _ => None,
     };
     files.preview.follow(&page, arrived.and_then(|arrived| arrived.image));
-    files.tree.follow(&page);
     files.page = page;
+    let mut tree = std::mem::take(&mut app[&PAGE][id].tree);
+    tree.follow(&app[&PAGE][id].page, &app[&STORE]);
+    app[&PAGE][id].tree = tree;
     if is_behind {
+        let files = &mut app[&PAGE][id];
         files.data_version += 1;
         files.selection = None;
         files.line_selection = LineSelection::default();
@@ -196,6 +199,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         changed |= preview::poll(app, id, tx);
         changed |= comments::poll(app, id, tx);
+        changed |= tree::sync_reviews(app, id);
     }
     changed |= standalone::poll(app);
     let targets: Vec<Target> = ids
@@ -266,7 +270,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .shrink()
             .min_h(0.0)
             .child(toolbar(app, id, has_tree, narrow, has_diff_link, &k, &p))
-            .child(page),
+            .child(page)
+            .children(comments::bar(app, id, &k, &p)),
     )
 }
 
@@ -319,6 +324,7 @@ pub(crate) fn document_view(
         .children(markdown_mode(app, id, k))
         .children(files.page.file().map(|_| actions_button(id, files, k)))
         .children(toggle);
+    let comment_bar = edge.is_none().then(|| comments::bar(app, id, k, p)).flatten();
     at_once(
         col()
             .key(id.key("files"))
@@ -327,7 +333,8 @@ pub(crate) fn document_view(
             .shrink()
             .min_h(0.0)
             .child(bar)
-            .child(preview::view(app, id, cx, k, p)),
+            .child(preview::view(app, id, cx, k, p))
+            .children(comment_bar),
     )
 }
 

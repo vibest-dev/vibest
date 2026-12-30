@@ -102,13 +102,8 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
         let item = MenuItem::new(label).key("files-wrap").icon(&icons::LAYERS);
         menu = menu.item(item.on_select(move |app: &mut App| app[&PAGE][id].preview.toggle_wrap()));
     }
-    let has_repositories = app[&STORE].has_repositories();
-    if has_repositories {
-        let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
-        menu = menu.item(changes.on_select(move |app: &mut App| app[&STORE].show_changes()));
-    }
     // A text has an item above.
-    match has_repositories || is_text {
+    match is_text {
         true => menu.separator(),
         false => menu,
     }
