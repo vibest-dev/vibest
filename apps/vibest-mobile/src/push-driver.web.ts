@@ -16,5 +16,6 @@ export const pushDriver: PushDriver = {
   onResponse: () => nothing,
   getPresented: async () => [],
   dismiss: async () => undefined,
+  openSettings: async () => undefined,
   suppressForeground: nothing,
 }

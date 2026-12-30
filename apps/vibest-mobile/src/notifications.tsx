@@ -106,6 +106,7 @@ export interface NotificationsState {
   readonly needsUpgrade: (environmentId: string) => boolean
   readonly turnOn: () => Promise<void>
   readonly turnOff: () => Promise<void>
+  readonly openSettings: () => Promise<void>
   readonly dismissCard: () => void
 }
 
@@ -359,6 +360,8 @@ export function NotificationsProvider({
     }
   }, [driver])
 
+  const openSettings = useCallback(() => driver.openSettings(), [driver])
+
   const needsUpgrade = useCallback((environmentId: string) => unsupported.has(environmentId), [unsupported])
 
   const value = useMemo<NotificationsState>(
@@ -373,9 +376,23 @@ export function NotificationsProvider({
       needsUpgrade,
       turnOn,
       turnOff,
+      openSettings,
       dismissCard,
     }),
-    [active, busy, dismissCard, driver, enabled, needsUpgrade, offered, permission, prompted, turnOff, turnOn],
+    [
+      active,
+      busy,
+      dismissCard,
+      driver,
+      enabled,
+      needsUpgrade,
+      offered,
+      openSettings,
+      permission,
+      prompted,
+      turnOff,
+      turnOn,
+    ],
   )
 
   return <NotificationsContext value={value}>{children}</NotificationsContext>

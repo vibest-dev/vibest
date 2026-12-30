@@ -4,7 +4,7 @@ import type { PushRegistrationRequest, PushRemovalRequest } from "@vibest/app-ap
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { DEMO_DEVICE } from "@vibest/app-api/demo-data"
 import { EndpointNotFound } from "@vibest/schema/error"
-import { AppState, type AppStateStatus, Linking } from "react-native"
+import { AppState, type AppStateStatus } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { NOTIFICATIONS_OFFERED, NotificationOpener, pushHrefOf } from "../src/notifications.tsx"
@@ -43,6 +43,7 @@ const makeDriver = (
       getToken: 0,
       unregister: 0,
       clearLastResponse: 0,
+      openSettings: 0,
       suppressForeground: 0,
     },
     dismissed: new Array<string>(),
@@ -92,6 +93,9 @@ const makeDriver = (
     dismiss: async (identifier) => {
       state.dismissed.push(identifier)
       state.presented = state.presented.filter((each) => each.identifier !== identifier)
+    },
+    openSettings: async () => {
+      state.calls.openSettings += 1
     },
     suppressForeground: () => {
       state.calls.suppressForeground += 1
@@ -151,6 +155,7 @@ describe("phone notifications", () => {
       getToken: 0,
       unregister: 0,
       clearLastResponse: 0,
+      openSettings: 0,
       suppressForeground: 0,
     })
     expect(registered).toEqual([])
@@ -265,7 +270,6 @@ describe("phone notifications", () => {
 
   it("explains iOS refusal in Settings, opens iPhone Settings, and updates when permission is later granted", async () => {
     const user = userEvent.setup()
-    const opened = vi.spyOn(Linking, "openSettings").mockResolvedValue()
     const fake = makeDriver({ permission: "undetermined", requestResult: "denied" })
     const appStateListeners = new Set<(next: AppStateStatus) => void>()
     let appState: AppStateStatus = "active"
@@ -285,10 +289,10 @@ describe("phone notifications", () => {
 
     await screen.findByText("Off in iPhone Settings")
     await user.click(await screen.findByTestId("open-notification-settings"))
-    expect(opened).toHaveBeenCalledTimes(1)
+    expect(fake.state.calls.openSettings).toBe(1)
 
     await user.click(screen.getByLabelText("Ring when an agent needs you"))
-    expect(opened).toHaveBeenCalledTimes(2)
+    expect(fake.state.calls.openSettings).toBe(2)
 
     fake.state.permission = "granted"
     act(() => {
