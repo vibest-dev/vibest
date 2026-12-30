@@ -1,16 +1,14 @@
 //! The frame's single wall clock and the earliest time when any shown age changes its text.
 //!
-//! Views read [`now`] instead of calling the system clock directly so debug `Tx::live_only` checks
-//! never see a different timestamp, and record each shown age's next change so the window rests
-//! between changes and while hidden.
+//! [`draw`] and [`in_frame`] run view code inside [`vibest_state::clock::scope`] so every call to
+//! `vibest_client::live::now()` reads the frame's committed timestamp and every age formatter notes
+//! its next text change in one place.
 
 use std::cell::Cell;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::{El, Tx, WakeKey, el};
 use vibest_kernel::{App, Slot};
-use vibest_state::automations::ago_with_next;
-use vibest_state::model::{relative_time_next, relative_time_with_next};
 
 /// Replaceable wall-clock wake for the next shown age change.
 pub const WAKE: WakeKey = WakeKey::new(0x7669_6265_6167_6573);
@@ -46,11 +44,6 @@ pub fn set_now(app: &mut App, now_ms: i64) {
     }
 }
 
-/// Clears the collected next-change deadline before building a frame's view.
-pub fn begin_draw(app: &App) {
-    app[&CLOCK].next_change.set(None);
-}
-
 /// Records the Unix timestamp in milliseconds when a shown age will next change its text.
 pub fn note_change(app: &App, at_ms: Option<i64>) {
     let Some(at_ms) = at_ms else {
@@ -62,26 +55,6 @@ pub fn note_change(app: &App, at_ms: Option<i64>) {
         None => at_ms,
     };
     clock.next_change.set(Some(next));
-}
-
-/// Formats `at` as a short relative age (`now`, `5m`, `2h`, `3d`) against the frame clock and
-/// records when its text changes next.
-pub fn relative_time(app: &App, at: Option<i64>) -> String {
-    let (text, next) = relative_time_with_next(at, now(app));
-    note_change(app, next);
-    text
-}
-
-/// Records when `relative_time(app, at)` will next change its text without allocating the string.
-pub fn note_relative_time(app: &App, at: Option<i64>) {
-    note_change(app, relative_time_next(at, now(app)));
-}
-
-/// Formats `at` as `now` or `5m ago` against the frame clock and records when its text changes next.
-pub fn ago(app: &App, at: i64) -> String {
-    let (text, next) = ago_with_next(at, now(app));
-    note_change(app, next);
-    text
 }
 
 /// Whether a shown age's text is due to change at `now_ms`.
@@ -116,13 +89,22 @@ pub fn sync_wake(app: &App, is_visible: bool, tx: &mut Tx) {
     clock.armed.set(due);
 }
 
-/// Runs `build` for one frame and attaches a hidden zero-size anchor whose mount hook arms or
-/// cancels [`WAKE`] in the same frame.
+/// Runs `build` inside the frame clock scope (for deferred builders like `virtual_rows`) and merges
+/// any noted next-change timestamp.
+pub fn in_frame<R>(app: &App, build: impl FnOnce() -> R) -> R {
+    let (result, next) = vibest_state::clock::scope(now(app), build);
+    note_change(app, next);
+    result
+}
+
+/// Runs `build` for one frame inside the frame clock scope and attaches a hidden zero-size anchor
+/// whose mount hook arms or cancels [`WAKE`] in the same frame.
 pub fn draw(app: &App, is_visible: bool, build: impl FnOnce() -> El) -> El {
-    begin_draw(app);
-    let root = build();
     let clock = &app[&CLOCK];
-    let due = is_visible.then(|| clock.next_change.get()).flatten();
+    clock.next_change.set(None);
+    let (root, next) = vibest_state::clock::scope(now(app), build);
+    clock.next_change.set(next);
+    let due = is_visible.then_some(next).flatten();
     let epoch = clock.epoch.get();
     let key = match due {
         Some(at) => format!("clock-wake:{epoch}:{at}"),

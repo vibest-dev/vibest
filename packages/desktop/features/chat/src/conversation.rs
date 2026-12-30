@@ -20,7 +20,6 @@ use vibest_state::chat::{Chat, Doing};
 use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::clock;
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::{empty_state, faded};
 use vibest_ui::style::{
@@ -29,12 +28,12 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
-use vibest_ui::{icons, messages};
+use vibest_ui::{clock, icons, messages};
 
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, turn_rows, visible_message_times, worked_key, writes_epoch};
+use crate::rows::{Line, NOW, Row, note_visible_times, turn_rows, worked_key, writes_epoch};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
@@ -138,7 +137,6 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&STORE].visible() && app[&STORE].shown_chats().any(goes_on) {
         if app[&CHATS].tick <= now {
             app[&CHATS].tick = now + 1.0;
-            clock::set_now(app, tx.unix_ms());
             is_new = true;
         }
         tx.wake_at_key(WAKE, app[&CHATS].tick);
@@ -497,7 +495,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
                 .is_away
                 .then(|| along_the_end(room, to_end(pane, page.has_new, &k)));
             let above = (height - room + SIDE / 2.0).max(0.0);
-            let lines = el().size(width, above).child(lines(app, pane, page, column, above, &k));
+            let lines = el().size(width, above).child(lines(pane, page, column, above, &k));
             el().size(width, height).child(lines).children(to_end)
         }
         (None, None) if app[&STORE].chat(pane).is_none() => opening(column, &p),
@@ -516,10 +514,8 @@ pub fn list_key(pane: &RowId) -> String {
 }
 
 /// The lines of the conversation, of which only those in sight are built.
-fn lines(app: &App, pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Kit>) -> El {
-    for at in visible_message_times(&page.rows, &page.sight, AHEAD) {
-        clock::note_relative_time(app, Some(at));
-    }
+fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Kit>) -> El {
+    note_visible_times(&page.rows, &page.sight, AHEAD, vibest_client::live::now());
     let [keys, draws, sees, fits, near_top, away] = std::array::from_fn(|_| pane.to_owned());
     let kit = k.clone();
     let lines = col()
@@ -536,27 +532,29 @@ fn lines(app: &App, pane: &RowId, page: &Page, column: f32, height: f32, k: &std
                 row.map_or("", |row| &row.key).into()
             },
             move |app: &App, at| {
-                let page = app[&CHATS].pages.get(&draws);
-                let Some((page, line)) = page.and_then(|page| Some((page, page.rows.get(at)?))) else {
-                    return el();
-                };
-                let drawing = Drawing {
-                    app,
-                    pane: &draws,
-                    page,
-                    width: column,
-                    height,
-                    k: &kit,
-                    p: &kit.ext::<Palette>(),
-                };
-                row()
-                    .w_full()
-                    .justify_center()
-                    // A list places its lines at once: beside something that slides they travel with the page.
-                    .hold_landing_width()
-                    .fold_glide(Spring::new(SLOW, 0.0))
-                    .fold_feather(FEATHER)
-                    .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
+                clock::in_frame(app, || {
+                    let page = app[&CHATS].pages.get(&draws);
+                    let Some((page, line)) = page.and_then(|page| Some((page, page.rows.get(at)?))) else {
+                        return el();
+                    };
+                    let drawing = Drawing {
+                        app,
+                        pane: &draws,
+                        page,
+                        width: column,
+                        height,
+                        k: &kit,
+                        p: &kit.ext::<Palette>(),
+                    };
+                    row()
+                        .w_full()
+                        .justify_center()
+                        // A list places its lines at once: beside something that slides they travel with the page.
+                        .hold_landing_width()
+                        .fold_glide(Spring::new(SLOW, 0.0))
+                        .fold_feather(FEATHER)
+                        .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
+                })
             },
         )
         .virtual_rows_version(page.version)

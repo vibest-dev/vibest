@@ -4,16 +4,16 @@
 use rune::{Cx, El, Tx, col, icon, row, spacer, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::IssueStatus;
+use vibest_client::live::now;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::focus::issue_label;
 use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
 use vibest_state::library::full_date;
-use vibest_state::model::{Session, agent_label, failure, millis, shown_status};
+use vibest_state::model::{Session, agent_label, failure, millis, relative_time, shown_status};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::pull_color;
-use vibest_ui::clock;
 use vibest_ui::parts::{chevron, file_glyph, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_READ,
@@ -88,7 +88,7 @@ fn view_with(
             .w_full(),
     };
     let made = full_date(millis(&issue.created_at) as i64);
-    let when = format!("Changed {} · Made on {made}", changed(app, issue));
+    let when = format!("Changed {} · Made on {made}", changed(issue));
     let head = col()
         .w_full()
         .px(CONTROL_INSET_X)
@@ -96,12 +96,12 @@ fn view_with(
         .child(title)
         .child(text(when).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
     let parts = issue_parts(issue, &links(app));
-    let mut agents: Vec<El> = parts.agents.iter().map(|s| agent(app, store, s, &k, &p)).collect();
+    let mut agents: Vec<El> = parts.agents.iter().map(|s| agent(store, s, &k, &p)).collect();
     if !parts.ended.is_empty() {
         let is_open = issues.ended.contains(&at.issue_id);
         agents.push(ended_fold(&at.issue_id, parts.ended.len(), is_open, &p));
         if is_open {
-            agents.extend(parts.ended.iter().map(|agent| ended(app, agent, &k, &p)));
+            agents.extend(parts.ended.iter().map(|agent| ended(agent, &k, &p)));
         }
     }
     let files = parts.files.iter().map(|each| file(at, each, &p)).collect();
@@ -295,9 +295,9 @@ fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Co
 }
 
 /// The status and the age at the end of an agent's line.
-fn state(app: &App, word: Option<El>, at: Option<i64>, p: &Palette) -> El {
+fn state(word: Option<El>, at: Option<i64>, p: &Palette) -> El {
     let age = at.map(|at| {
-        let age = text(clock::relative_time(app, Some(at)))
+        let age = text(relative_time(Some(at), now()))
             .font(TEXT_XS)
             .color(p.muted_foreground);
         row().min_w(AGE_WIDTH).justify_end().child(age)
@@ -310,7 +310,7 @@ fn state(app: &App, word: Option<El>, at: Option<i64>, p: &Palette) -> El {
         .children(age)
 }
 
-fn agent(app: &App, store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
+fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
     let word = status_word(shown_status(s), p);
     let word = word.unwrap_or_else(|| text(agent_label(s)).font(TEXT_XS).color(p.muted_foreground));
     let sign = apps::tile(apps::row_of(&s.session.harness), SIZE_TILE_SM, None, k);
@@ -323,7 +323,7 @@ fn agent(app: &App, store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
         p.foreground,
         p,
     )
-    .child(state(app, Some(word), Some(s.active_at() as i64), p));
+    .child(state(Some(word), Some(s.active_at() as i64), p));
     match can_open(store, s) {
         true => opens(line, s.environment_id(), s.id(), p),
         false => line,
@@ -360,7 +360,7 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
         })
 }
 
-fn ended(app: &App, agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
+fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
     let title = if agent.title.is_empty() { "Session" } else { agent.title };
     let sign = apps::tile(apps::row_of(agent.harness), SIZE_TILE_SM, None, k);
     let word = agent
@@ -374,7 +374,7 @@ fn ended(app: &App, agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
         p.muted_foreground,
         p,
     )
-    .child(state(app, word, agent.active_at, p));
+    .child(state(word, agent.active_at, p));
     match agent.is_listed {
         true => opens(line, agent.environment_id, agent.session_id, p),
         false if agent.is_archived => line.help("This session is archived."),

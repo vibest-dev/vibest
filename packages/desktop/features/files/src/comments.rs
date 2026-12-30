@@ -8,6 +8,7 @@ use rune::{Cx, El, Key, KeyEvent, SelectionChange, TextStyle, Tx};
 use rune_kit::Kit;
 use rune_kit::code_editor::{CodeEditor, GutterEvent, GutterPhase};
 use rune_kit::line_selection::{LineEvent, LineSelection};
+use vibest_client::live::now;
 use vibest_client::panel_pages::PageId;
 use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
@@ -17,7 +18,6 @@ use vibest_state::comments::{Comment, Place};
 use vibest_state::model::Session;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::code_font;
-use vibest_ui::clock;
 use vibest_ui::comments::code::{
     RoomKey, code_fills, code_rooms, comment_range_for, is_writing_placed, lines_of_edit_selection, plus_button,
     plus_lines, selected_line_range, visible_room_spans,
@@ -588,7 +588,7 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             &menu_key,
             &files.comments.agents,
             chosen,
-            clock::now(app),
+            now(),
             move |app: &mut App| &mut app[&PAGE][id].comments.agents,
             move |app: &App| app[&PAGE][id].page.review_key(),
             move |app: &mut App| sync_agent(app, id),

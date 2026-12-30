@@ -89,7 +89,7 @@ pub fn run() {
         families: fonts::FAMILIES,
         scenes: scenes(),
         setup: Some(App::start),
-        poll: Some(App::poll),
+        poll: Some(shell::poll),
         on_key: Some(shell::on_key),
         ..AppSpec::without_init("Vibest", saved::FIRST, view)
     };

@@ -505,28 +505,25 @@ fn age_at(at: i64, now: i64) -> (Age, Option<i64>) {
     }
 }
 
-/// The age of `at` at `now` and the next Unix timestamp in milliseconds when that text changes.
-pub fn relative_time_with_next(at: Option<i64>, now: i64) -> (String, Option<i64>) {
+/// Notes when `relative_time(at, now)` changes its text next for the active frame clock.
+pub fn note_relative_time(at: Option<i64>, now: i64) {
+    if let Some(at) = at {
+        crate::clock::note_change(age_at(at, now).1);
+    }
+}
+
+pub fn relative_time(at: Option<i64>, now: i64) -> String {
     let Some(at) = at else {
-        return (String::new(), None);
+        return String::new();
     };
     let (age, next) = age_at(at, now);
-    let words = match age {
+    crate::clock::note_change(next);
+    match age {
         Age::Now => "now".into(),
         Age::Minutes(minutes) => format!("{minutes}m"),
         Age::Hours(hours) => format!("{hours}h"),
         Age::Days(days) => format!("{days}d"),
-    };
-    (words, next)
-}
-
-/// The next Unix timestamp in milliseconds when `relative_time(at, now)` changes its text.
-pub fn relative_time_next(at: Option<i64>, now: i64) -> Option<i64> {
-    age_at(at?, now).1
-}
-
-pub fn relative_time(at: Option<i64>, now: i64) -> String {
-    relative_time_with_next(at, now).0
+    }
 }
 
 /// JavaScript's `localeCompare` for the names and ids it orders here: case-insensitive first, lowercase before
@@ -559,7 +556,7 @@ mod tests {
 
     #[test]
     fn relative_time_next_change_matches_each_text_boundary() {
-        assert_eq!(relative_time_with_next(None, 0), (String::new(), None));
+        assert_eq!(crate::clock::scope(0, || relative_time(None, 0)), (String::new(), None));
         for &(now, expected_text, expected_next) in &[
             (0, "now", MINUTE_MS),
             (59_000, "now", MINUTE_MS),
@@ -570,15 +567,18 @@ mod tests {
             (23 * HOUR_MS, "23h", DAY_MS),
             (DAY_MS, "1d", 2 * DAY_MS),
         ] {
-            let (words, next) = relative_time_with_next(Some(0), now);
+            let (words, next) = crate::clock::scope(now, || relative_time(Some(0), now));
             assert_eq!(words, expected_text, "at now={now}");
             assert_eq!(next, Some(expected_next), "at now={now}");
-            assert_eq!(relative_time_next(Some(0), now), Some(expected_next));
+            assert_eq!(
+                crate::clock::scope(now, || note_relative_time(Some(0), now)).1,
+                Some(expected_next)
+            );
             assert_eq!(relative_time(Some(0), expected_next - 1), expected_text);
             assert_ne!(relative_time(Some(0), expected_next), expected_text);
         }
         // Clock skew where `at` is ahead of `now` still waits until `at + 1m`.
-        let (words, next) = relative_time_with_next(Some(100_000), 90_000);
+        let (words, next) = crate::clock::scope(90_000, || relative_time(Some(100_000), 90_000));
         assert_eq!((words.as_str(), next), ("now", Some(100_000 + MINUTE_MS)));
         assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS - 1), "now");
         assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS), "1m");

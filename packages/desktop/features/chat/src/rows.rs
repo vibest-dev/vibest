@@ -66,21 +66,18 @@ pub fn worked_key(turn: &str) -> String {
     format!("{turn}/worked")
 }
 
-/// Timestamps of messages in `sight` (or the trailing `fallback` rows before layout).
-pub fn visible_message_times(
-    rows: &[Row],
-    sight: &std::ops::Range<usize>,
-    fallback: usize,
-) -> impl Iterator<Item = i64> + '_ {
+/// Notes when the message ages in `sight` (or the trailing `fallback` rows before layout) change next.
+pub fn note_visible_times(rows: &[Row], sight: &std::ops::Range<usize>, fallback: usize, now_ms: i64) {
     let slice = if sight.is_empty() {
         &rows[rows.len().saturating_sub(fallback)..]
     } else {
         &rows[sight.start.min(rows.len())..sight.end.min(rows.len())]
     };
-    slice.iter().filter_map(|row| match &row.line {
-        Line::Item(Item::Message(message)) => message.sent_at,
-        _ => None,
-    })
+    for row in slice {
+        if let Line::Item(Item::Message(message)) = &row.line {
+            vibest_state::model::note_relative_time(message.sent_at, now_ms);
+        }
+    }
 }
 
 /// Keeps a live writing's stream epoch across append-only updates and allocates a fresh one on any rewrite or new row.

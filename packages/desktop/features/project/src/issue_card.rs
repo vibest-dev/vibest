@@ -5,16 +5,17 @@
 use rune::{El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, rich, row, spacer, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
 use vibest_api::types::{IssueInfo, IssueStatus};
+use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::automations::ago;
 use vibest_state::focus::{is_closed_issue, issue_label, waits_for_you};
 use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
-use vibest_state::model::{Session, agent_label, millis, shown_status, status_label_of};
+use vibest_state::model::{Session, agent_label, millis, relative_time, shown_status, status_label_of};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
 use vibest_ui::beside::open_list_item;
 use vibest_ui::changed::pull_icon;
-use vibest_ui::clock;
 use vibest_ui::parts::{pill, raised, status_icon, status_mark_tone, tone, working_mark};
 use vibest_ui::style::{
     BUTTON_SM_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING, RADIUS_SM,
@@ -69,12 +70,12 @@ impl Cards<'_> {
                 .max_lines(TITLE_LINES)
                 .w_full(),
         };
-        let age = clock::relative_time(self.app, Some(millis(&issue.updated_at) as i64));
+        let age = relative_time(Some(millis(&issue.updated_at) as i64), now());
         let about = format!(
             "I-{} · {} · changed {}",
             issue.number,
             issue.title.as_str(),
-            changed(self.app, issue)
+            changed(issue)
         );
         let number = highlighted(&row_of.number, is_current, p)
             .font(TEXT_XS)
@@ -299,8 +300,8 @@ pub(crate) fn open_link(app: &mut App, url: &str, tx: &mut Tx) {
 }
 
 /// How long ago an issue changed, within a sentence.
-pub(crate) fn changed(app: &App, issue: &IssueInfo) -> String {
-    match clock::ago(app, millis(&issue.updated_at) as i64) {
+pub(crate) fn changed(issue: &IssueInfo) -> String {
+    match ago(millis(&issue.updated_at) as i64, now()) {
         words if words == "now" => "just now".into(),
         words => words,
     }

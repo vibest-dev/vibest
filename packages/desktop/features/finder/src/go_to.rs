@@ -5,17 +5,17 @@
 //! person is, and lists the sessions that need them first.
 
 use rune::{El, Tx, icon, row, text};
+use vibest_client::live::now;
 use vibest_client::model::label_of;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::focus::rank_of;
 use vibest_state::groups::{ProjectGroup, earlier_agents};
 use vibest_state::identity::RowId;
-use vibest_state::model::{HERE, Session, shown_status, status_label_of};
+use vibest_state::model::{HERE, Session, relative_time, shown_status, status_label_of};
 use vibest_state::project_tabs::TabEntry;
 use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
-use vibest_ui::clock;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_mark_tone, status_word};
 use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
@@ -35,7 +35,7 @@ pub fn choices(app: &App) -> Choices {
             group
                 .sessions
                 .iter()
-                .map(|of| (rank_of(shown_status(of)), session(app, store, group, of))),
+                .map(|of| (rank_of(shown_status(of)), session(store, group, of))),
         );
         for tab in store.all_tabs(&group.key) {
             terminals.extend(terminal(store, group, tab));
@@ -57,7 +57,7 @@ pub fn choices(app: &App) -> Choices {
     });
     let earlier = earlier_agents(store.groups())
         .into_iter()
-        .map(|(group, of)| session(app, store, group, of));
+        .map(|(group, of)| session(store, group, of));
     let sections = vec![
         ("Projects".into(), projects),
         ("Sessions".into(), sessions.into_iter().map(|(_, row)| row).collect()),
@@ -101,7 +101,7 @@ fn project(store: &Store, group: &ProjectGroup) -> Choice {
     }
 }
 
-fn session(app: &App, store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
+fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
     let (at, on) = (of.environment_id().to_string(), of.id().to_string());
     let tab = of.key();
     let harness = row_of(&of.session.harness);
@@ -111,7 +111,7 @@ fn session(app: &App, store: &Store, group: &ProjectGroup, of: &Session) -> Choi
     .here(is_here(store, group, Some(&tab)));
     if !of.is_live() {
         let machine = label_of(group, of.environment_id()).unwrap_or(HERE);
-        let since = clock::relative_time(app, Some(of.active_at() as i64));
+        let since = relative_time(Some(of.active_at() as i64), now());
         let about = format!("{} · {machine} · {since}", group.label);
         return choice
             .words(&about)

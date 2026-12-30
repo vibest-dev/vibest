@@ -4,17 +4,17 @@
 
 use rune::{Color, Cx, El, Key, KeyEvent, Mods, PointerPress, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, KitCx as _};
+use vibest_client::live::now;
 use vibest_client::model::{AskSection, ask_sections, asker, issue_of};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::evidence::{Evidence, EvidenceKind, extract_evidence};
 use vibest_state::focus::{OpenAsk, Waiting};
-use vibest_state::model::Session;
+use vibest_state::model::{Session, relative_time};
 use vibest_state::panel_tabs::IssueRef;
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, unread_lines_of};
 use vibest_ui::changed::pull_icon;
-use vibest_ui::clock;
 use vibest_ui::parts::{file_glyph, raised, ringed, section_label};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
@@ -170,7 +170,7 @@ fn wait_row(app: &App, cx: &Cx<App>, place: &Place, waiting: &Waiting, is_open: 
     let key = info.key.clone();
     let id = key.1.clone();
     let is_page = *place == Place::Page;
-    let age = clock::relative_time(app, Some(waiting.at() as i64));
+    let age = relative_time(Some(waiting.at() as i64), now());
 
     let unfolded = is_open.then(|| {
         let resolve_btn = resolve_button(app, &info, true, k);
@@ -288,7 +288,7 @@ fn wait_row(app: &App, cx: &Cx<App>, place: &Place, waiting: &Waiting, is_open: 
 
     let recovery = match waiting {
         Waiting::Agent { session, .. } if !is_page => {
-            vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session, clock::now(app)), k).map(|rec| {
+            vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session), k).map(|rec| {
                 col()
                     .w_full()
                     .px(LIST_ROW_PADDING)

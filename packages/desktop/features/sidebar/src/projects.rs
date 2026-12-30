@@ -8,10 +8,12 @@ use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, Menu, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::ProjectArchiveInput;
 use vibest_api::{Error, Target};
+use vibest_client::live::now;
 use vibest_client::store::sidebar::{Row, project_key};
 use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Command};
+use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::identity::ProjectKey;
@@ -20,7 +22,6 @@ use vibest_state::model::{HERE, project_status};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
-use vibest_ui::clock;
 use vibest_ui::dialog::confirm;
 use vibest_ui::look::for_tooltip;
 use vibest_ui::parts::{machine_icon, pill, status_word};
@@ -449,9 +450,7 @@ fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let home = store.cores().home().unwrap_or_default();
     let card = project_card::project_card(group, &home.to_string_lossy());
-    let active = card
-        .last_active
-        .map(|at| format!("Active {}", clock::ago(app, at as i64)));
+    let active = card.last_active.map(|at| format!("Active {}", ago(at as i64, now())));
     let places = group.members.iter().zip(card.places).map(|(member, place)| {
         let kind = store.machine_kind(&member.place.environment_id);
         row()

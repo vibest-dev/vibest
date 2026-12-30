@@ -10,20 +10,20 @@ use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
 use vibest_api::types::{AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTrigger};
 use vibest_api::{Error, Target};
+use vibest_client::live::now;
 use vibest_client::prose_files::scope_hub;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
-    AutomationSection, PlacedAutomation, automation_now_with_next, automation_sections_with_next, creator_of, ends,
-    fenced, has_failed, last_run_text_with_next, next_run_with_next, output_of, recipient_of, run_counts,
-    session_to_open, status_text, target_text, trigger_label, trigger_with_zone,
+    AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
+    has_failed, last_run_text, next_run, output_of, recipient_of, run_counts, session_to_open, status_text,
+    target_text, trigger_label, trigger_with_zone,
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::beside::ListWidth;
-use vibest_ui::clock;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
     INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, TEXT_BASE_SEMIBOLD, TEXT_SM,
@@ -134,7 +134,7 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
-    let now = clock::now(app);
+    let now = now();
     let automations = app[&STORE].snapshot().automations.iter();
     let all: Vec<PlacedAutomation> = automations
         .flat_map(|(environment_id, list)| list.iter().map(move |info| (environment_id.as_str(), info)))
@@ -154,12 +154,8 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
             &k.ext::<Palette>(),
         ),
         false => {
-            let (sections, next) = automation_sections_with_next(all.iter().copied(), now);
-            clock::note_change(app, next);
-            let list = sections
-                .into_iter()
-                .map(|section| section_of(app, section, now, k))
-                .collect();
+            let sections = automation_sections(all.iter().copied(), now).into_iter();
+            let list = sections.map(|section| section_of(app, section, now, k)).collect();
             let detail = chosen.map(|item| detail(app, cx, *item, now, k));
             list_and_detail(
                 cx,
@@ -229,16 +225,8 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let (words, tone) = match is_away {
         true => ("Disconnected".into(), p.muted_foreground),
-        false => {
-            let (words, next) = automation_now_with_next(info, now);
-            clock::note_change(app, next);
-            let tone = if has_failed(info, now) {
-                p.destructive_foreground
-            } else {
-                p.muted_foreground
-            };
-            (words, tone)
-        }
+        false if has_failed(info, now) => (automation_now(info, now), p.destructive_foreground),
+        false => (automation_now(info, now), p.muted_foreground),
     };
     let how = text(words).font(TEXT_XS).color(tone);
     let name = text(info.name.to_string()).font(TEXT_SM);
@@ -300,11 +288,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
             AutomationTrigger::Cron(trigger) => Some(format!("Cron {}", trigger.cron)),
             _ => None,
         },
-        (is_active && !is_away).then(|| {
-            let (words, next_at) = next_run_with_next(info, now);
-            clock::note_change(app, next_at);
-            format!("{next} {words}")
-        }),
+        (is_active && !is_away).then(|| format!("{next} {}", next_run(info, now))),
         ends(info).map(|at| format!("Ends {at}")),
     ];
     let when = when.into_iter().flatten().map(|words| line(words, &p).wrap().w_full());
@@ -340,12 +324,10 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         }
     };
     let counts = (info.run_count > 0 || info.failures > 0).then(|| note(run_counts(info), &p).wrap().w_full());
-    let (last_words, last_next) = last_run_text_with_next(info, now);
-    clock::note_change(app, last_next);
     let last = col()
         .w_full()
         .gap(INLINE_GAP)
-        .child(line(last_words, &p).wrap().w_full())
+        .child(line(last_run_text(info, now), &p).wrap().w_full())
         .children(counts)
         .children(output_of(info).map(|output| block("output", output, "")));
     let status = if is_away {
@@ -376,7 +358,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         let words = format!("{} · can't be opened", creator.name);
         part("Created by", line(words, &p).wrap().w_full(), &p)
     });
-    let created = clock::ago(app, millis(&info.created_at) as i64);
+    let created = ago(millis(&info.created_at) as i64, now);
     sheet(&p)
         .child(head)
         .child(part("When", col().w_full().gap(ROW_GAP).children(when), &p))

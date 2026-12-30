@@ -240,6 +240,15 @@ pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     step_panel_evidence(app, event, tx)
 }
 
+/// Polls every part of the app, then updates the frame clock if anything redrew or a shown age came due.
+pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let changed = app.poll(now, tx);
+    let store_changed = app[&FRAME].store != app.version(&STORE);
+    let is_new_age = follow_clock(app, tx, changed || store_changed);
+    keep(app);
+    changed || is_new_age
+}
+
 /// Takes what came from other threads and from the person's files, and has the window follow it.
 fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&FILES].has_news() {
@@ -255,12 +264,9 @@ fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
     let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
-    let store_changed = app[&FRAME].store != app.version(&STORE);
-    let is_new_age = follow_clock(app, tx, has_news || is_new || prose_news || store_changed);
     vibest_feature_chat::follow_unsent(app, now, tx);
-    keep(app);
     count_in_dock(app);
-    has_news || is_new || is_new_age || prose_news
+    has_news || is_new || prose_news
 }
 
 #[cfg(feature = "tooling")]
@@ -370,9 +376,10 @@ mod tests {
     use vibest_client::cores::Cores;
     use vibest_client::exec::Exec;
     use vibest_client::fake::FakeVibestd;
-    use vibest_client::live::Snapshot;
+    use vibest_client::live::{Snapshot, now as live_now};
     use vibest_client::settings::files::Files;
     use vibest_client::work::Work;
+    use vibest_state::model::relative_time;
 
     use super::*;
 
@@ -385,7 +392,7 @@ mod tests {
         clock::draw(app, app[&STORE].visible(), || {
             app[&DRAWS].set(app[&DRAWS].get() + 1);
             let words = match app[&SHOWN_AT].get() {
-                Some(at) => clock::relative_time(app, Some(at)),
+                Some(at) => relative_time(Some(at), live_now()),
                 None => String::new(),
             };
             *app[&SHOWN_TEXT].borrow_mut() = words.clone();
@@ -446,7 +453,7 @@ mod tests {
         let start_ms = (start_secs * 1_000) as i64;
         let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
         let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
-        rt.poll = Some(tick);
+        rt.poll = Some(poll);
         rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         // At 0s: "now", wakes in 60s.
@@ -529,7 +536,7 @@ mod tests {
         let start_secs: u64 = 1_768_435_200;
         let (app, _tokio, _snapshots) = quiet_app(None);
         let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
-        rt.poll = Some(tick);
+        rt.poll = Some(poll);
         rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         rt.frame(0.0);
@@ -547,7 +554,7 @@ mod tests {
         let start_ms = (start_secs * 1_000) as i64;
         let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
         let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
-        rt.poll = Some(tick);
+        rt.poll = Some(poll);
         rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         rt.frame(0.0);
@@ -591,7 +598,7 @@ mod tests {
         let start_ms = (start_secs * 1_000) as i64;
         let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
         let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
-        rt.poll = Some(tick);
+        rt.poll = Some(poll);
         rt.check_live_only(true);
         rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 

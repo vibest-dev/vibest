@@ -8,9 +8,11 @@ use std::rc::Rc;
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, row, text};
 use rune_kit::{IconButton, Kit, TextInput};
 use vibest_client::files_page::no_folder;
+use vibest_client::live::now;
 use vibest_client::pulls_page::{ProjectPulls, PullsPage};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::model::{note_relative_time, relative_time};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
@@ -132,7 +134,7 @@ pub fn view(app: &App, id: PageId, many: bool, wide_rows: bool, k: &Rc<Kit>, p: 
                 .color(p.muted_foreground);
             col().w_full().grow(1.0).px(CONTROL_INSET_X).child(none.key("prs-none"))
         }
-        false => scrolled(app, id, rows, many, open, wide_rows, k),
+        false => scrolled(id, rows, many, open, wide_rows, k),
     };
     col()
         .w_full()
@@ -181,19 +183,12 @@ fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit) -> El {
         )
 }
 
-fn scrolled(
-    app: &App,
-    id: PageId,
-    rows: Vec<Row>,
-    many: bool,
-    open: Option<String>,
-    wide_rows: bool,
-    k: &Rc<Kit>,
-) -> El {
+fn scrolled(id: PageId, rows: Vec<Row>, many: bool, open: Option<String>, wide_rows: bool, k: &Rc<Kit>) -> El {
     if wide_rows {
+        let now_ms = now();
         for row in &rows {
             if let Row::Pull(pull) = row {
-                clock::note_relative_time(app, Some(pull.updated_at));
+                note_relative_time(Some(pull.updated_at), now_ms);
             }
         }
     }
@@ -212,15 +207,9 @@ fn scrolled(
             LIST_ROW_TWO_LINES,
             move |_: &App, at| keys[at].key().into(),
             move |app: &App, at| {
-                draw(
-                    app,
-                    id,
-                    &rows[at],
-                    many,
-                    open.as_deref(),
-                    wide_rows,
-                    &k.ext::<Palette>(),
-                )
+                clock::in_frame(app, || {
+                    draw(id, &rows[at], many, open.as_deref(), wide_rows, &k.ext::<Palette>())
+                })
             },
         )
         .virtual_row_heights(move |_: &App, at| match &heights[at] {
@@ -237,10 +226,10 @@ fn scrolled(
     bars.scroll_bar(vibest_ui::reading::remember(list, id.key("prs").as_str(), "prs-list"))
 }
 
-fn draw(app: &App, id: PageId, drawn: &Row, many: bool, open: Option<&str>, wide_rows: bool, p: &Palette) -> El {
+fn draw(id: PageId, drawn: &Row, many: bool, open: Option<&str>, wide_rows: bool, p: &Palette) -> El {
     match drawn {
         Row::Group { state, count, folded } => heading(id, *state, count, *folded, p),
-        Row::Pull(pull) => listed(app, id, pull, many, open == Some(pull.url.as_str()), wide_rows, p),
+        Row::Pull(pull) => listed(id, pull, many, open == Some(pull.url.as_str()), wide_rows, p),
     }
 }
 
@@ -256,7 +245,7 @@ fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette)
         .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
 
-fn listed(app: &App, id: PageId, pull: &PullRow, many: bool, is_open: bool, wide_rows: bool, p: &Palette) -> El {
+fn listed(id: PageId, pull: &PullRow, many: bool, is_open: bool, wide_rows: bool, p: &Palette) -> El {
     let is_over = matches!(pull.state, PullState::Merged | PullState::Closed);
     // In a narrow row the repository and the agent give way first, then the last state. The number keeps its room.
     let number = text(format!("#{}", pull.number))
@@ -300,7 +289,7 @@ fn listed(app: &App, id: PageId, pull: &PullRow, many: bool, is_open: bool, wide
         .children(last);
     let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(facts);
     let age = wide_rows.then(|| {
-        let age = text(clock::relative_time(app, Some(pull.updated_at)))
+        let age = text(relative_time(Some(pull.updated_at), now()))
             .font(TEXT_XS)
             .color(p.muted_foreground);
         row().min_w(AGE).justify_end().child(age)

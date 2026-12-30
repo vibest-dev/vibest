@@ -8,17 +8,18 @@ use std::rc::Rc;
 use rune::text::advance;
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
 use rune_kit::Kit;
+use vibest_client::live::now;
 use vibest_client::prose_files::{scope_hub, scope_project};
 use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::model::relative_time;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
 use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon_sized};
-use vibest_ui::clock;
 use vibest_ui::feedback::copy_bar_button;
 use vibest_ui::icons;
 use vibest_ui::markdown_files::{self, Layout};
@@ -406,7 +407,7 @@ fn part(
         }
         Section::Commits if detail.commits.is_empty() => empty("No commits."),
         Section::Commits => (
-            detail.commits.iter().map(|each| commit(app, each, p)).collect(),
+            detail.commits.iter().map(|each| commit(each, p)).collect(),
             shown_of(detail.commits.len(), detail.commit_count, "commits"),
         ),
         Section::Checks if detail.checks.is_empty() => empty("No checks."),
@@ -424,7 +425,7 @@ fn part(
             let reviews = detail.reviews.iter().enumerate().map(|(at, each)| {
                 let words = (!each.body.trim().is_empty())
                     .then(|| markdown(target.key(&format!("pull-review-{number}-{at}")), &each.body));
-                review(app, each, p).key(format!("pull-review-{at}")).children(words)
+                review(each, p).key(format!("pull-review-{at}")).children(words)
             });
             (
                 reviews.collect(),
@@ -476,7 +477,7 @@ pub fn file(list: &str, file: &PullFile, p: &Palette) -> El {
         .children(line_counts(file.additions, file.deletions, p))
 }
 
-fn commit(app: &App, commit: &PullCommit, p: &Palette) -> El {
+fn commit(commit: &PullCommit, p: &Palette) -> El {
     let small = |words: &str, tone| text(words).font(TEXT_XS).color(tone);
     let author = commit.author.as_deref();
     list_line()
@@ -489,7 +490,7 @@ fn commit(app: &App, commit: &PullCommit, p: &Palette) -> El {
             row()
                 .min_w(AGE)
                 .justify_end()
-                .child(small(&clock::relative_time(app, Some(commit.at)), p.muted_foreground)),
+                .child(small(&relative_time(Some(commit.at), now()), p.muted_foreground)),
         )
 }
 
@@ -505,7 +506,7 @@ fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
         .child(main_words(&check.name, p))
 }
 
-fn review(app: &App, review: &PullReview, p: &Palette) -> El {
+fn review(review: &PullReview, p: &Palette) -> El {
     let author = review.author.as_deref().unwrap_or("ghost");
     let head = row()
         .w_full()
@@ -514,7 +515,7 @@ fn review(app: &App, review: &PullReview, p: &Palette) -> El {
         .child(text(author).font(TEXT_SM_MEDIUM).color(p.foreground))
         .child(text(review.state.as_str()).font(TEXT_XS).color(p.muted_foreground))
         .child(
-            text(clock::relative_time(app, review.at))
+            text(relative_time(review.at, now()))
                 .font(TEXT_XS)
                 .color(p.muted_foreground),
         );

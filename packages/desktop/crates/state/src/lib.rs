@@ -19,6 +19,7 @@ pub mod automations;
 pub mod branch;
 pub mod changes;
 pub mod chat;
+pub mod clock;
 pub mod commands;
 pub mod comments;
 pub mod composer;

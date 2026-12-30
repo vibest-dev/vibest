@@ -10,17 +10,10 @@ use vibest_api::types::{
 use crate::attention::attention_target;
 use crate::cron_text::{capitalized, cron_text};
 use crate::groups::ProjectGroup;
-use crate::model::{Session, local_time, millis, relative_time_with_next};
+use crate::model::{Session, local_time, millis, relative_time};
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
-
-fn earlier(a: Option<i64>, b: Option<i64>) -> Option<i64> {
-    match (a, b) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    }
-}
 
 fn at(value: Option<&impl Serialize>) -> Option<i64> {
     value.map(|value| millis(value) as i64)
@@ -94,14 +87,11 @@ pub fn status_text(status: AutomationStatus) -> &'static str {
     }
 }
 
-pub fn ago_with_next(at: i64, now: i64) -> (String, Option<i64>) {
-    let (text, next) = relative_time_with_next(Some(at), now);
-    let words = if text == "now" { text } else { format!("{text} ago") };
-    (words, next)
-}
-
 pub fn ago(at: i64, now: i64) -> String {
-    ago_with_next(at, now).0
+    match relative_time(Some(at), now) {
+        text if text == "now" => text,
+        text => format!("{text} ago"),
+    }
 }
 
 /// When it is due: a failed run is tried again before the next one.
@@ -109,12 +99,13 @@ fn due(automation: &AutomationInfo) -> Option<i64> {
     at(automation.retry_at.as_ref()).or_else(|| at(automation.next_due_at.as_ref()))
 }
 
-/// What lies ahead: hours with their minutes, days with their hours, and when that text changes next.
-fn time_left_with_next(at: i64, now: i64) -> (String, Option<i64>) {
+/// What lies ahead: hours with their minutes, days with their hours.
+fn time_left(at: i64, now: i64) -> String {
     let remaining = at.saturating_sub(now);
     let minutes = remaining / MINUTE_MS;
     if minutes < 1 {
-        return ("<1m".into(), Some(at));
+        crate::clock::note_change(Some(at));
+        return "<1m".into();
     }
     let hours = minutes / 60;
     let (parts, next) = match hours {
@@ -133,23 +124,17 @@ fn time_left_with_next(at: i64, now: i64) -> (String, Option<i64>) {
                 .and_then(|edge| edge.checked_add(1)),
         ),
     };
+    crate::clock::note_change(next);
     let parts: Vec<_> = parts.into_iter().filter(|part| !part.starts_with('0')).collect();
-    (parts.join(" "), next)
-}
-
-pub fn next_run_with_next(automation: &AutomationInfo, now: i64) -> (String, Option<i64>) {
-    match due(automation).filter(|_| automation.status == AutomationStatus::Active) {
-        None => ("—".into(), None),
-        Some(at) if at <= now => ("now".into(), None),
-        Some(at) => {
-            let (left, next) = time_left_with_next(at, now);
-            (format!("in {left}"), next)
-        }
-    }
+    parts.join(" ")
 }
 
 pub fn next_run(automation: &AutomationInfo, now: i64) -> String {
-    next_run_with_next(automation, now).0
+    match due(automation).filter(|_| automation.status == AutomationStatus::Active) {
+        None => "—".into(),
+        Some(at) if at <= now => "now".into(),
+        Some(at) => format!("in {}", time_left(at, now)),
+    }
 }
 
 /// The time after which it no longer runs.
@@ -163,19 +148,18 @@ fn is_over(automation: &AutomationInfo, now: i64) -> bool {
     match automation.status {
         AutomationStatus::Active => false,
         AutomationStatus::Paused => {
-            matches!(automation.trigger, AutomationTrigger::At(_))
-                && at(automation.next_due_at.as_ref()).unwrap_or(0) <= now
+            if !matches!(automation.trigger, AutomationTrigger::At(_)) {
+                return false;
+            }
+            let due = at(automation.next_due_at.as_ref()).unwrap_or(0);
+            if due > now {
+                crate::clock::note_change(Some(due));
+                false
+            } else {
+                true
+            }
         }
         AutomationStatus::Done => true,
-    }
-}
-
-/// When a paused one-time automation's due time passes and moves it to Finished.
-fn over_at(automation: &AutomationInfo, now: i64) -> Option<i64> {
-    if automation.status == AutomationStatus::Paused && matches!(automation.trigger, AutomationTrigger::At(_)) {
-        at(automation.next_due_at.as_ref()).filter(|due| *due > now)
-    } else {
-        None
     }
 }
 
@@ -190,15 +174,11 @@ pub struct AutomationSection<'a> {
     pub items: Vec<PlacedAutomation<'a>>,
 }
 
-pub fn automation_sections_with_next<'a>(
+pub fn automation_sections<'a>(
     automations: impl IntoIterator<Item = PlacedAutomation<'a>>,
     now: i64,
-) -> (Vec<AutomationSection<'a>>, Option<i64>) {
-    let mut next = None;
-    let (mut over, open): (Vec<_>, Vec<_>) = automations
-        .into_iter()
-        .inspect(|(_, each)| next = earlier(next, over_at(each, now)))
-        .partition(|(_, each)| is_over(each, now));
+) -> Vec<AutomationSection<'a>> {
+    let (mut over, open): (Vec<_>, Vec<_>) = automations.into_iter().partition(|(_, each)| is_over(each, now));
     let (mut active, mut paused): (Vec<_>, Vec<_>) = open
         .into_iter()
         .partition(|(_, each)| each.status == AutomationStatus::Active);
@@ -206,7 +186,7 @@ pub fn automation_sections_with_next<'a>(
     active.sort_by_key(|(_, each)| due(each).unwrap_or(i64::MAX));
     paused.sort_by_key(|(_, each)| std::cmp::Reverse(updated(each)));
     over.sort_by_key(|(_, each)| std::cmp::Reverse(at(each.last_run_at.as_ref()).unwrap_or_else(|| updated(each))));
-    let sections = [
+    [
         ("Active", None, active),
         ("Paused", Some(5), paused),
         ("Finished", Some(0), over),
@@ -214,15 +194,7 @@ pub fn automation_sections_with_next<'a>(
     .into_iter()
     .filter(|(_, _, items)| !items.is_empty())
     .map(|(title, shown, items)| AutomationSection { title, shown, items })
-    .collect();
-    (sections, next)
-}
-
-pub fn automation_sections<'a>(
-    automations: impl IntoIterator<Item = PlacedAutomation<'a>>,
-    now: i64,
-) -> Vec<AutomationSection<'a>> {
-    automation_sections_with_next(automations, now).0
+    .collect()
 }
 
 /// A failure matters until the automation is over.
@@ -230,51 +202,35 @@ pub fn has_failed(automation: &AutomationInfo, now: i64) -> bool {
     automation.last_outcome == Some(AutomationOutcome::Failed) && !is_over(automation, now)
 }
 
-pub fn automation_now_with_next(automation: &AutomationInfo, now: i64) -> (String, Option<i64>) {
-    let expiry = over_at(automation, now);
+pub fn automation_now(automation: &AutomationInfo, now: i64) -> String {
     if has_failed(automation, now) {
-        return ("Last run failed".into(), expiry);
+        return "Last run failed".into();
     }
     if automation.status == AutomationStatus::Active {
         return match automation.trigger {
-            AutomationTrigger::Event(_) => ("Waiting for the event".into(), None),
-            _ => {
-                let (words, next) = next_run_with_next(automation, now);
-                (format!("Next run {words}"), next)
-            }
+            AutomationTrigger::Event(_) => "Waiting for the event".into(),
+            _ => format!("Next run {}", next_run(automation, now)),
         };
     }
     match at(automation.last_run_at.as_ref()) {
-        None => ("Never ran".into(), expiry),
-        Some(at) => {
-            let (words, next) = ago_with_next(at, now);
-            (format!("Ran {words}"), earlier(next, expiry))
-        }
+        None => "Never ran".into(),
+        Some(at) => format!("Ran {}", ago(at, now)),
     }
 }
 
-pub fn automation_now(automation: &AutomationInfo, now: i64) -> String {
-    automation_now_with_next(automation, now).0
-}
-
-pub fn last_run_text_with_next(automation: &AutomationInfo, now: i64) -> (String, Option<i64>) {
+pub fn last_run_text(automation: &AutomationInfo, now: i64) -> String {
     let Some(at) = at(automation.last_run_at.as_ref()) else {
-        return ("Hasn't run yet".into(), None);
+        return "Hasn't run yet".into();
     };
-    let (when, next) = ago_with_next(at, now);
-    let words = match automation.last_outcome {
+    let when = ago(at, now);
+    match automation.last_outcome {
         None | Some(AutomationOutcome::Fired) => format!("Ran {when}"),
         Some(AutomationOutcome::Late) => format!("Ran {when} · late"),
         Some(AutomationOutcome::Skipped) => format!("{when} · skipped"),
         Some(AutomationOutcome::Disabled) => format!("{when} · disabled"),
         Some(AutomationOutcome::Failed) => format!("{when} · failed"),
         Some(AutomationOutcome::Expired) => format!("{when} · expired"),
-    };
-    (words, next)
-}
-
-pub fn last_run_text(automation: &AutomationInfo, now: i64) -> String {
-    last_run_text_with_next(automation, now).0
+    }
 }
 
 pub fn run_counts(automation: &AutomationInfo) -> String {
@@ -510,20 +466,23 @@ mod tests {
     }
 
     #[test]
-    fn next_run_with_next_matches_countdown_transitions() {
-        use super::{HOUR_MS, next_run, next_run_with_next};
+    fn next_run_notes_each_countdown_transition() {
+        use super::{HOUR_MS, next_run};
 
         let due_at = 25 * HOUR_MS;
         let mut item = automation(json!({ "type": "user" }), None);
         item.next_due_at = Some(serde_json::from_value(json!(due_at)).unwrap());
 
         for &now in &[0, 1, HOUR_MS + 1, due_at - 90_000, due_at - 30_000] {
-            let (words, next) = next_run_with_next(&item, now);
+            let (words, next) = crate::clock::scope(now, || next_run(&item, now));
             let next = next.expect("active future run has a next change");
             assert!(next > now, "next={next} must follow now={now}");
             assert_eq!(next_run(&item, next - 1), words, "unchanged just before {next}");
             assert_ne!(next_run(&item, next), words, "changes at {next}");
         }
-        assert_eq!(next_run_with_next(&item, due_at), ("now".into(), None));
+        assert_eq!(
+            crate::clock::scope(due_at, || next_run(&item, due_at)),
+            ("now".into(), None)
+        );
     }
 }

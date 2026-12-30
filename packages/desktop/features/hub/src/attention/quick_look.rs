@@ -3,17 +3,17 @@
 
 use rune::{Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, Placement};
+use vibest_client::live::now;
 use vibest_client::model::issue_of;
 use vibest_client::preview::Content;
 use vibest_client::store::{Page, PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::evidence::{Evidence, EvidenceKind};
 use vibest_state::focus::Waiting;
-use vibest_state::model::millis;
+use vibest_state::model::{millis, relative_time};
 use vibest_state::pulls::PullRow;
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::{line_counts, pull_color, pull_icon};
-use vibest_ui::clock;
 use vibest_ui::parts::{file_glyph, icon_place, list_line, status_icon, unread_tone};
 use vibest_ui::prose::markdown;
 use vibest_ui::style::{
@@ -93,7 +93,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 
     let body = match &target {
         Hovered::Evidence { waiting, evidence } => evidence_body(app, waiting, evidence, max_h, &k, &p),
-        Hovered::Issue { waiting, issue } => issue_body(app, waiting, issue, max_h, &k, &p),
+        Hovered::Issue { waiting, issue } => issue_body(waiting, issue, max_h, &k, &p),
     };
 
     let mut card = HoverCard::new("question-quick-look")
@@ -378,21 +378,14 @@ fn pic_card(
     col().w_full().child(head).child(body)
 }
 
-fn issue_body(
-    app: &App,
-    waiting: &Waiting,
-    issue: &vibest_api::types::IssueInfo,
-    max_h: f32,
-    k: &Kit,
-    p: &Palette,
-) -> El {
+fn issue_body(waiting: &Waiting, issue: &vibest_api::types::IssueInfo, max_h: f32, k: &Kit, p: &Palette) -> El {
     let head = head_row(
         status_icon(issue.status, SIZE_ICON_SM, p),
         issue.title.as_str(),
         &format!("I-{}", issue.number),
         p,
     );
-    let changed = clock::relative_time(app, Some(millis(&issue.updated_at) as i64));
+    let changed = relative_time(Some(millis(&issue.updated_at) as i64), now());
     let sub = row()
         .w_full()
         .px(CONTROL_INSET_X)
@@ -433,7 +426,7 @@ fn issue_body(
                         .grow(1.0),
                 )
                 .child(
-                    text(clock::relative_time(app, Some(s.active_at() as i64)))
+                    text(relative_time(Some(s.active_at() as i64), now()))
                         .font(TEXT_XS)
                         .color(p.muted_foreground),
                 )

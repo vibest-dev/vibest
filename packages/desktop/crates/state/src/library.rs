@@ -124,17 +124,12 @@ fn local_date(millis: i64, form: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Whole local calendar days from `at_ms` to `now_ms`, and the next local midnight in Unix milliseconds.
-pub fn local_days_since_with_next(at_ms: i64, now_ms: i64) -> Option<(i32, Option<i64>)> {
+/// Whole local calendar days from `at_ms` to `now_ms`.
+pub fn local_days_since(at_ms: i64, now_ms: i64) -> Option<i32> {
     days_since_in(at_ms, now_ms, &TimeZone::system())
 }
 
-/// Whole local calendar days from `at_ms` to `now_ms`.
-pub fn local_days_since(at_ms: i64, now_ms: i64) -> Option<i32> {
-    local_days_since_with_next(at_ms, now_ms).map(|(days, _)| days)
-}
-
-fn days_since_in(at_ms: i64, now_ms: i64, zone: &TimeZone) -> Option<(i32, Option<i64>)> {
+fn days_since_in(at_ms: i64, now_ms: i64, zone: &TimeZone) -> Option<i32> {
     let at = Timestamp::from_millisecond(at_ms)
         .ok()?
         .to_zoned_datetime(zone.clone())
@@ -147,7 +142,8 @@ fn days_since_in(at_ms: i64, now_ms: i64, zone: &TimeZone) -> Option<(i32, Optio
         .and_then(|next| next.start_of_day())
         .ok()
         .map(|start| start.timestamp().as_millisecond());
-    Some(((now.date() - at).get_days(), next))
+    crate::clock::note_change(next);
+    Some((now.date() - at).get_days())
 }
 
 pub fn file_size(bytes: u64) -> String {
@@ -191,10 +187,19 @@ mod tests {
         let morning = "2026-12-30T01:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
         let late_yesterday = "2026-12-29T23:59:00Z".parse::<Timestamp>().unwrap().as_millisecond();
         let four_days = "2026-12-26T18:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
-        assert_eq!(days_since_in(morning, noon, &utc), Some((0, Some(next_day))));
-        assert_eq!(days_since_in(late_yesterday, noon, &utc), Some((1, Some(next_day))));
-        assert_eq!(days_since_in(four_days, noon, &utc), Some((4, Some(next_day))));
-        assert_eq!(days_since_in(morning, next_day - 1, &utc).map(|(d, _)| d), Some(0));
-        assert_eq!(days_since_in(morning, next_day, &utc).map(|(d, _)| d), Some(1));
+        assert_eq!(
+            crate::clock::scope(noon, || days_since_in(morning, noon, &utc)),
+            (Some(0), Some(next_day))
+        );
+        assert_eq!(
+            crate::clock::scope(noon, || days_since_in(late_yesterday, noon, &utc)),
+            (Some(1), Some(next_day))
+        );
+        assert_eq!(
+            crate::clock::scope(noon, || days_since_in(four_days, noon, &utc)),
+            (Some(4), Some(next_day))
+        );
+        assert_eq!(days_since_in(morning, next_day - 1, &utc), Some(0));
+        assert_eq!(days_since_in(morning, next_day, &utc), Some(1));
     }
 }

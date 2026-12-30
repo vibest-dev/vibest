@@ -7,18 +7,18 @@ use std::collections::HashSet;
 use rune::{El, Tx, col, row, text};
 use rune_kit::Kit;
 use vibest_api::types::IssueInfo;
+use vibest_client::live::now;
 use vibest_client::review_work::ReviewWork;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::ChangeTotals;
 use vibest_state::identity::RowId;
 use vibest_state::issues::{IssuePull, issue_pulls};
-use vibest_state::model::Session;
+use vibest_state::model::{Session, relative_time};
 use vibest_state::panel_tabs::{IssueRef, PanelTab, file_name};
 use vibest_state::pulls::PullRow;
 use vibest_state::review::{ReadyAgent, ReadyChild, ReadyToReview, ReviewDocument, agent_pull};
 use vibest_ui::changed::line_counts;
-use vibest_ui::clock;
 use vibest_ui::parts::{chevron, file_glyph, inline_icon_button, ringed, section_label, status_icon};
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, BUTTON_XS_HEIGHT, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_SM, SIZE_ICON,
@@ -167,7 +167,7 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
         None,
         k,
     ));
-    let age = clock::relative_time(app, Some(s.active_at() as i64));
+    let age = relative_time(Some(s.active_at() as i64), now());
     let head = row()
         .w_full()
         .h(TEXT_SM.line_height)
