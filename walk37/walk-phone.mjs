@@ -9,6 +9,7 @@ const APK = process.env.APK
 const PICS = path.join(OUT, "pics")
 const APP = "dev.vibest.mobile"
 const SHOP = path.join(process.env.HOME, "shop")
+const VIBEST = path.join(process.cwd(), "packages/cli/dist/vibest")
 const sleep = timers.setTimeout
 fs.mkdirSync(PICS, { recursive: true })
 
@@ -115,24 +116,24 @@ const tapNode = async (node, label = "") => {
   return t0
 }
 
-const waitFor = async (pred, timeoutMs = 35_000, label = "condition") => {
+const waitFor = async (pred, timeoutMs = 35_000, label = "condition", intervalMs = 600) => {
   const start = performance.now()
   while (performance.now() - start < timeoutMs) {
     const nodes = await dumpUI()
     const hit = findNode(nodes, pred)
     if (hit) return { hit, nodes, ms: Math.round(performance.now() - start) }
-    await sleep(250)
+    await sleep(intervalMs)
   }
   say(`TIMEOUT waiting for ${label} after ${timeoutMs}ms`)
   return { hit: null, nodes: await dumpUI(), ms: Math.round(performance.now() - start) }
 }
 
-const waitAll = async (preds, timeoutMs = 35_000, label = "all") => {
+const waitAll = async (preds, timeoutMs = 35_000, label = "all", intervalMs = 800) => {
   const start = performance.now()
   while (performance.now() - start < timeoutMs) {
     const nodes = await dumpUI()
     if (preds.every((p) => findNode(nodes, p))) return { ok: true, nodes, ms: Math.round(performance.now() - start) }
-    await sleep(250)
+    await sleep(intervalMs)
   }
   say(`TIMEOUT waiting for ${label} after ${timeoutMs}ms`)
   return { ok: false, nodes: await dumpUI(), ms: Math.round(performance.now() - start) }
@@ -200,7 +201,7 @@ const sampleAppMem = async (label) => {
 const seedHeavyState = async () => {
   const lead = fs.readFileSync("/tmp/shop-lead", "utf8").trim()
   const getResult = async (id) => {
-    const r = await sh("vibest", ["result", id], { cwd: SHOP })
+    const r = await sh(VIBEST, ["result", id], { cwd: SHOP })
     if (!r.ok) return null
     try { return JSON.parse(r.stdout) } catch { return null }
   }
@@ -213,9 +214,10 @@ const seedHeavyState = async () => {
   let batchErrors = 0
   say(`Seeding 530 batches on ${lead} (start exec ${prevExec})...`)
   for (let n = 1; n <= 530; n++) {
-    const sent = await sh("vibest", ["send", lead, "--", `Batch ${n} packed`], { cwd: SHOP })
+    const sent = await sh(VIBEST, ["send", lead, "--", `Batch ${n} packed`], { cwd: SHOP })
     if (!sent.ok) {
       batchErrors++
+      say(`Batch ${n} send failed: ${sent.out.slice(0, 200)}`)
       if (batchErrors > 5) break
       await sleep(300)
       continue
@@ -234,16 +236,20 @@ const seedHeavyState = async () => {
     }
     if (!done) {
       batchErrors++
+      say(`Batch ${n} timed out waiting for exec > ${prevExec}`)
       if (batchErrors > 3) break
     } else {
       lastBatch = n
+      if (n % 100 === 0) say(`  seeded ${n}/530 batches (${((performance.now() - tB0) / 1000).toFixed(1)}s)`)
     }
   }
   const batchSec = Number(((performance.now() - tB0) / 1000).toFixed(1))
   say(`Seeded ${lastBatch} batches in ${batchSec}s (exec ${prevExec}, errors ${batchErrors})`)
 
   // Seed stopped manifests up to 100 sessions total (3 at a time)
-  const lsInit = JSON.parse((await sh("vibest", ["ls", "--stopped", "--limit", "100"], { cwd: SHOP })).stdout)
+  const lsRes = await sh(VIBEST, ["ls", "--stopped", "--limit", "100"], { cwd: SHOP })
+  if (!lsRes.ok) throw new Error(`vibest ls failed: ${lsRes.out}`)
+  const lsInit = JSON.parse(lsRes.stdout)
   const existing = (lsInit.data ?? []).length
   const targetExtra = Math.max(0, 100 - existing)
   let createdStopped = 0
@@ -254,7 +260,7 @@ const seedHeavyState = async () => {
     await Promise.all(
       chunk.map(async (k) => {
         const l = await sh(
-          "vibest",
+          VIBEST,
           ["api", "session.launch", "--harness", "pi", "--runtime", "hc", "--title", `Manifest ${k}`, "--prompt", `Manifest ${k}`],
           { cwd: SHOP },
         )
@@ -268,7 +274,7 @@ const seedHeavyState = async () => {
           if (res?.reply?.outcome === "completed") break
           await sleep(100)
         }
-        const st = await sh("vibest", ["stop", sid], { cwd: SHOP })
+        const st = await sh(VIBEST, ["stop", sid], { cwd: SHOP })
         if (st.ok) createdStopped++
       }),
     )
@@ -280,21 +286,22 @@ const seedHeavyState = async () => {
   const ptyPy = `
 import json, subprocess, time
 lead = ${JSON.stringify(lead)}
+vibest = ${JSON.stringify(VIBEST)}
 def run_timed(cmd):
     t0 = time.monotonic_ns()
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
     return p.stdout, (time.monotonic_ns() - t0) / 1e6
-out, ms100 = run_timed(["vibest", "ls", "--stopped", "--limit", "100"])
+out, ms100 = run_timed([vibest, "ls", "--stopped", "--limit", "100"])
 d100 = json.loads(out)["data"]
 st100 = {}
 for s in d100: st100[s["state"]] = st100.get(s["state"], 0) + 1
-out, ms50 = run_timed(["vibest", "ls", "--stopped"])
+out, ms50 = run_timed([vibest, "ls", "--stopped"])
 d50 = json.loads(out)["data"]
-out, msRes = run_timed(["vibest", "result", lead])
+out, msRes = run_timed([vibest, "result", lead])
 rep = json.loads(out).get("reply")
 cursor, page_ms, ids, roles = None, [], set(), {}
 for _ in range(50):
-    cmd = ["vibest", "api", "experimental.session.message.list", "--session-id", lead]
+    cmd = [vibest, "api", "experimental.session.message.list", "--session-id", lead]
     if cursor: cmd += ["--cursor", cursor]
     out, ms = run_timed(cmd)
     page_ms.append(round(ms, 1))
