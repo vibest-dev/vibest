@@ -9,13 +9,14 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use rune::{Cx, El, TextEdit, Tx};
+use rune_kit::MenuState;
 use vibest_api::{DirectoryPage, Error};
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::folder_chooser::{
     Action, ActionTarget, ActionVerb, ChooserList, ChooserState, HostOption, InputKind, hosts as state_hosts,
-    is_host_connected, normalize_path, parent_dir, project_parents, tree_key,
+    is_host_connected, normalize_path, parent_dir, project_parents, sort_hosts, tree_key,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Project;
@@ -33,12 +34,14 @@ pub(crate) const DIALOG: &str = "add-project-dialog";
 pub(crate) const FIELD: &str = "folder-chooser-input";
 pub(crate) const LIST: &str = "folder-chooser-list";
 pub(crate) const HOSTS: &str = "folder-chooser-hosts";
+pub(crate) const HOST_MENU_KEY: &str = "folder-chooser-host-menu";
 pub(crate) const GO: &str = "folder-chooser-go";
 pub(crate) const CANCEL: &str = "folder-chooser-cancel";
 pub(crate) const CLONE_URL: &str = "folder-chooser-clone-url";
 pub(crate) const BACK: &str = "folder-chooser-back";
 
 pub(crate) static CHOOSER: Slot<Option<Chooser>> = Slot::new();
+pub(crate) static HOST_MENU: Slot<MenuState> = Slot::new();
 
 pub(crate) fn row_el_key(row_key: &str) -> String {
     format!("chooser-row-{row_key}")
@@ -92,11 +95,16 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     view::draw(app, cx, over);
 }
 
+pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    view::draw_menu(app, cx, over);
+}
+
 pub fn open(app: &mut App, tx: &mut Tx) {
     if app[&CHOOSER].is_some() {
         tx.focus(FIELD, false);
         return;
     }
+    app[&HOST_MENU].close();
     let hosts = current_hosts(app, None);
     let preferred = app[&STORE]
         .project()
@@ -117,12 +125,15 @@ pub fn open(app: &mut App, tx: &mut Tx) {
 }
 
 pub fn close(app: &mut App) {
+    app[&HOST_MENU].close();
     app[&CHOOSER] = None;
 }
 
 pub(crate) fn current_hosts(app: &App, story: Option<&StoryData>) -> Vec<HostOption> {
     if let Some(story) = story {
-        return story.hosts.clone();
+        let mut hosts = story.hosts.clone();
+        sort_hosts(&mut hosts);
+        return hosts;
     }
     let store = &app[&STORE];
     state_hosts(&store.snapshot().state, |id| store.machine_kind(id))
@@ -233,7 +244,7 @@ fn begin_host(app: &mut App, host: &HostOption) {
     }
 }
 
-pub(crate) fn select_host(app: &mut App, host: HostOption, tx: &mut Tx) {
+pub(crate) fn select_host(app: &mut App, host: HostOption, _tx: &mut Tx) {
     if host.offline.is_some() {
         return;
     }
@@ -244,11 +255,11 @@ pub(crate) fn select_host(app: &mut App, host: HostOption, tx: &mut Tx) {
         return;
     }
     begin_host(app, &host);
-    tx.focus(host_el_key(&host.environment_id), tx.by_keys());
 }
 
 fn finish_added(app: &mut App, host_id: String, project_id: String) {
     app[&SIDEBAR].added = Some((host_id, project_id));
+    app[&HOST_MENU].close();
     app[&CHOOSER] = None;
     projects::open_added(app);
 }

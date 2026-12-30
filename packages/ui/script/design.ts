@@ -40,6 +40,7 @@ const NAMES_IN_A_THEME_FILE = new Map([
 ])
 
 const NOT_IN_A_THEME_FILE = [
+  "muted",
   "pane_border",
   "pressed",
   "ring",

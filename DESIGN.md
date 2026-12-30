@@ -14,6 +14,7 @@ colors:
     card: "#ffffff" # follows
     popover: "#ffffff" # follows
     raised: "#ffffff" # ours
+    muted: "#0000000a" # follows
     accent: "#0000000a" # follows
     selected: "#0000000f" # differs from accent: what is chosen must not look like what is under the pointer
     pressed: "#00000010" # ours
@@ -73,6 +74,7 @@ colors:
     card: "#191919" # follows
     popover: "#1d1d1d" # follows
     raised: "#1d1d1d" # ours
+    muted: "#ffffff0a" # follows
     accent: "#ffffff0a" # follows
     selected: "#ffffff14" # differs from accent: what is chosen must not look like what is under the pointer
     pressed: "#ffffff0d" # ours
@@ -182,6 +184,7 @@ shadows:
 opacity:
   disabled: 0.64 # follows button.disabled
   scrim: 0.32 # follows dialog-backdrop.scrim
+  dialog_footer: 0.72 # follows dialog-footer.fill
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
   alert_border: 0.32 # follows alert.border
@@ -277,6 +280,10 @@ components:
     rounded: "{rounded.2xl}" # follows
     padding: "{spacing.6}" # follows
     title: "{typography.base_semibold}" # differs: ours keep title size 16
+  dialog-footer:
+    paddingX: "{spacing.6}" # follows
+    paddingY: "{spacing.4}" # follows
+    gap: "{spacing.2}" # follows
   command-popup:
     width: 576px # follows
     rounded: "{rounded.2xl}" # follows
@@ -366,6 +373,7 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 | `card`                          | a card, an outlined button                                                             |
 | `raised`                        | the field that sends a message                                                         |
 | `popover`                       | what floats: menu, dialog, message, tooltip. Always opaque                             |
+| `muted`                         | muted surface fill, such as a dialog footer (at `opacity.dialog_footer`)               |
 | `accent`                        | a row, tab or button under the pointer; the track of a segmented control               |
 | `selected`                      | what is chosen, and nothing else                                                       |
 | `pressed`                       | an active filter icon or pressed toggle chip (coss ui `input` at 64%)                  |
@@ -392,7 +400,7 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 
 A person's theme file for the desktop client has names of its own, which stay: `chrome` is `sidebar`, `surface` is `card`,
 `hover` is `accent`, `muted` is `muted_foreground`, `accent` is `link`, `solid` is `primary`. They are translated where the file
-is loaded. `pane_border`, `pressed`, `ring`, `control_border`, `destructive`, `destructive_foreground`, `warning` and `success` are not in it: they are Vibest's under every
+is loaded. `muted`, `pane_border`, `pressed`, `ring`, `control_border`, `destructive`, `destructive_foreground`, `warning` and `success` are not in it: they are Vibest's under every
 theme. A theme whose `selected` equals its `background` is read as if it did not name `selected`.
 
 ## Typography
@@ -519,8 +527,7 @@ the 50 % that Rune's kit fixes.
 - **Menu.** The words of all rows begin on one line: where one row has an icon, the others keep its place. The line between
   two groups is as wide as the words of a row may be. Checks at the right because the left has icons, the ending action last in
   `destructive_foreground`. What explains a row, a heading and a key are `muted_foreground`. coss ui has the check at the left.
-- **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
-  the buttons scrolls.
+- **Dialog.** One builder. A title, one sentence in `muted_foreground`, and a footer from edge to edge with a `border` line above, a `muted` ground at `opacity.dialog_footer`, padding `24`/`16`, lower corners rounded with the dialog, and buttons at the right. In a low window what stands above the footer scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-icon` (`32`, radius `lg`) inside.
