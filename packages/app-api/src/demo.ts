@@ -212,10 +212,19 @@ export const makeDemo = () => {
         return [200, page(demoProjects(environmentId))]
       case "GET session":
         return [200, { ...page(infosOn(environmentId)), environments: [] }]
-      case "GET session/:id":
-        return key === "status"
-          ? [200, Object.fromEntries(infosOn(environmentId).map(({ sessionId }) => [sessionId, statusOf(sessionId)]))]
-          : [200, { session: infoOf(key!), reply: null }]
+      case "GET session/:id": {
+        if (key === "status") {
+          return [
+            200,
+            Object.fromEntries(infosOn(environmentId).map(({ sessionId }) => [sessionId, statusOf(sessionId)])),
+          ]
+        }
+
+        const info = infoOf(key!)
+
+        return info === undefined ? [404, { message: "no such session" }] : [200, { session: info, reply: null }]
+      }
+
       case "POST session/:id":
         return launch(projectId, body)
       case "POST session/:id/mark-seen":
