@@ -284,8 +284,14 @@ and both start an agent. Notes shows the project's `notes.md`.
 ## Files, Library and Changes
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
-a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. Opening another file, here or in Changes, turns like a page: the one on screen stays, and pales when the next
+a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, HTML pages
+live or as their source, and pictures. On macOS an HTML page (`.html` or `.htm`) opens live wherever a file is shown —
+in Files, from a file name in a conversation, in Library, and as a document of an Attention item — with Preview and
+Source as the two views; you scroll, click and type in it. Its network stays closed (a link to the web opens in your
+browser only after a real press); a page inside the project's `artifacts/` folder may read that whole folder, any other
+page only the folder it stands in, and hidden files and links leading out are refused. When the page or a file beside it
+changes, the page reloads in place and keeps its scroll position; anything typed into fields on the page is lost on
+reload. Where there is no web view, Source is shown and Preview is not offered. Opening another file, here or in Changes, turns like a page: the one on screen stays, and pales when the next
 one takes long, until that one can be drawn. A file in a tab comes back as you left it, and is read again. One that is
 not kept closes when you go on in another folder, such as that of an agent with a worktree. Files follows the disk and
 finds files by name or by the words in them. Content search skips ignored files in a repository, groups matching lines

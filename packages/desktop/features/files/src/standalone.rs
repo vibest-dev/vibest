@@ -16,15 +16,23 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
-use crate::{MACHINE, preview};
+use crate::{MACHINE, preview, web};
 
 #[derive(Default)]
 pub(crate) struct Standalone {
+    /// The file Attention asked this slot to show, so periodic sync does not undo in-viewer link navigation.
+    synced: Option<PanelFile>,
     wanted: Option<PanelFile>,
     pub preview: Preview,
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
     pub md_source: bool,
+}
+
+impl Standalone {
+    pub(crate) fn is_open(&self) -> bool {
+        self.wanted.is_some()
+    }
 }
 
 pub(crate) static SLOTS: Slot<[Standalone; 2]> = Slot::new();
@@ -34,7 +42,7 @@ pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
     let Some(current) = app[&SLOTS].get(slot) else {
         return false;
     };
-    if current.wanted == file {
+    if current.synced == file {
         return false;
     }
     let Some(file) = file else {
@@ -42,6 +50,7 @@ pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
         return true;
     };
     let mut entry = Standalone {
+        synced: Some(file.clone()),
         wanted: Some(file.clone()),
         ..Standalone::default()
     };
@@ -50,6 +59,22 @@ pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
     entry.shown.follow_preview(&entry.preview, None);
     app[&SLOTS][slot] = entry;
     true
+}
+
+/// Navigates an open Attention standalone viewer to another confined file while keeping Attention's synced anchor.
+pub(crate) fn navigate(app: &mut App, slot: usize, file: PanelFile) {
+    let Some(synced) = app[&SLOTS].get(slot).and_then(|entry| entry.synced.clone()) else {
+        return;
+    };
+    let mut entry = Standalone {
+        synced: Some(synced),
+        wanted: Some(file.clone()),
+        ..Standalone::default()
+    };
+    entry.preview.show(&app[&STORE], Some(&file));
+    entry.preview.turn();
+    entry.shown.follow_preview(&entry.preview, None);
+    app[&SLOTS][slot] = entry;
 }
 
 pub(crate) fn poll(app: &mut App) -> bool {
@@ -136,7 +161,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
         .center_y()
         .child(file_glyph(path, &p))
         .child(text(file_name(path)).font(TEXT_SM).color(p.foreground).truncate());
-    let is_document = matches!(entry.preview.content(), Content::Text { document: Some(_), .. });
+    let target = preview::Target::Slot(slot);
+    let is_document =
+        matches!(entry.preview.content(), Content::Text { document: Some(_), .. }) || web::has_page(app, target);
     let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(entry.md_source)))
         .key(format!("hub-file-md-{slot}"))
         .segment_key(0, format!("hub-file-md-{slot}-Preview"))
@@ -162,7 +189,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
                 .max_w(MACHINE)
         }))
         .children(is_document.then(|| segmented(modes, &k)));
-    let body = preview::view_target(app, preview::Target::Slot(slot), cx, &k, &p);
+    let body = preview::view_target(app, target, cx, &k, &p);
     at_once(
         rune::col()
             .key(format!("hub-file-{slot}"))

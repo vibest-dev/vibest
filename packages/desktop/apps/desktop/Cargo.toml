@@ -46,7 +46,7 @@ vibest-ui.workspace = true
 default = ["tooling"]
 # Developer and test tools (--scene, --playground, --fixture, --script, --inspect-socket, --snap, --tree, --video,
 # --keys and stories). Left out of the published build (`scripts/bundle.sh --published`).
-tooling = ["rune/tooling", "rune/keys-overlay"]
+tooling = ["rune/tooling", "rune/keys-overlay", "vibest-feature-files/tooling"]
 
 [dependencies.rune]
 workspace = true

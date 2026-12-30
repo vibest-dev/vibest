@@ -52,6 +52,7 @@ vibest-api = { path = "crates/api" }
 vibest-state = { path = "crates/state" }
 vibest-client = { path = "crates/client" }
 vibest-kernel = { path = "crates/kernel" }
+vibest-page = { path = "crates/page" }
 vibest-terminal = { path = "crates/terminal" }
 vibest-ui = { path = "crates/ui" }
 vibest-feature-alerts = { path = "features/alerts" }

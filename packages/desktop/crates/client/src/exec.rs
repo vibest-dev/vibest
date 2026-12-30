@@ -121,7 +121,7 @@ impl Exec {
                     code: Some(program["code"].as_i64().map_or(0, |code| code as i32)),
                     stdout: text(program, "stdout").into_bytes(),
                     stderr: text(program, "stderr"),
-                    truncated: false,
+                    truncated: program["truncated"] == true,
                 },
                 None => Output {
                     stderr: format!("The fixture has no answer to this: {}", command.argv.join(" ")),
