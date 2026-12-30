@@ -3,10 +3,8 @@ import type { Evidence } from "@vibest/state/evidence"
 import { artifactFile } from "@vibest/state/panel-data"
 import type { PanelFile } from "@vibest/state/panel-file"
 import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
-import { cannotWatch, environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
+import { environmentDown, type VibestState } from "@vibest/state/vibest-model"
 import { placeForMember } from "@vibest/state/worktrees"
-
-import { environmentName } from "./control-name.ts"
 
 export type ResolvedEvidenceFile =
   | { readonly kind: "loading" }
@@ -24,24 +22,14 @@ export const memberWorktreePlace = (group: ProjectGroup, environmentId: string, 
   return member ? placeForMember(group, member) : null
 }
 
-const outOfCoreReason = (state: VibestState, member: ProjectMember): string | null => {
-  if (cannotWatch(state.note)) return state.note
+export const unavailableFolderReason = (state: VibestState, environmentId: string | undefined): string => {
+  const down = environmentId !== undefined ? environmentDown(state, environmentId) : null
 
-  if (isDisconnected(state, member.environmentId)) {
-    const place = environmentName(environmentPlace(state, member.environmentId))
+  if (down !== null) return down
 
-    return `${place} is disconnected.`
-  }
+  const invited = state.environments.find((each) => each.environmentId === environmentId && each.target.type === "iroh")
 
-  if (member.machine === undefined) {
-    const env = state.environments.find((each) => each.environmentId === member.environmentId)
-
-    return env?.target.type === "iroh"
-      ? `Files are read over SSH; ${env.name} has none.`
-      : "This project folder is not available on this computer."
-  }
-
-  return null
+  return invited ? `Files are read over SSH; ${invited.name} has none` : "Folder unavailable"
 }
 
 export const resolveEvidenceFile = (
@@ -57,9 +45,13 @@ export const resolveEvidenceFile = (
 
   if (!member) return { kind: "unavailable", why: "This project folder is not available." }
 
-  const away = outOfCoreReason(state, member)
+  const down = environmentDown(state, member.environmentId)
 
-  if (away !== null) return { kind: "unavailable", why: away }
+  if (down !== null) return { kind: "unavailable", why: down }
+
+  if (member.machine === undefined) {
+    return { kind: "unavailable", why: unavailableFolderReason(state, member.environmentId) }
+  }
 
   const on = member.machine ?? null
 
@@ -74,9 +66,8 @@ export const resolveEvidenceFile = (
   }
 
   const root = member.project.project.directory.replace(/\/+$/, "")
-  const full = path.startsWith("/") ? path : `${root}/${path}`
 
-  return { kind: "ready", file: { path: full, on } }
+  return { kind: "ready", file: { path: path.startsWith("/") ? path : `${root}/${path}`, on } }
 }
 
 export const evidencePullFile = (

@@ -633,42 +633,6 @@ const unwrapColumn = (tree: Drawn): UnwrappedColumn => {
   return tree.kind === "column" ? { card: false, root: tree } : { card: false, root: null }
 }
 
-const dockToDrawn = (dock: AnswerDock): Drawn => {
-  const row: Drawn = { kind: "row", grow: false, align: "center", justify: "end", children: dock.buttons }
-
-  return {
-    kind: "column",
-    grow: false,
-    align: null,
-    justify: null,
-    children: dock.field !== null ? [{ ...dock.field, grow: false }, row] : [row],
-  }
-}
-
-interface AnswerParts {
-  readonly body: Drawn
-  readonly dock: Drawn | null
-}
-
-export const splitAnswer = (tree: Drawn): AnswerParts => {
-  if (tree.kind === "card") {
-    const { body, dock } = splitAnswer(tree.child)
-
-    return { body: { ...tree, child: body }, dock }
-  }
-
-  if (tree.kind !== "column") return { body: tree, dock: null }
-
-  const { kept, captions, dock } = takeDock(tree.children)
-
-  if (dock === null) return { body: tree, dock: null }
-
-  return {
-    body: { ...tree, children: [...kept, ...captions] },
-    dock: dockToDrawn(dock),
-  }
-}
-
 export const formParts = (tree: Drawn): FormParts => {
   const { card, root } = unwrapColumn(tree)
 

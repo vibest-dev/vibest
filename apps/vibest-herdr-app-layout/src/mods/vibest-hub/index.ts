@@ -112,17 +112,6 @@ export default class Hub extends View {
             })
           )
         },
-        isIssueOpen: (ownerKey, issue) => {
-          const top = this.hubStack.at(-1)
-
-          return (
-            top !== undefined &&
-            top.ownerKey === ownerKey &&
-            top.target.kind === "issue" &&
-            top.target.issue.environmentId === issue.environmentId &&
-            top.target.issue.issueId === issue.issueId
-          )
-        },
         openEvidence: (ownerKey, group, environmentId, projectId, ev, clickCx) => {
           if (ev.kind.kind !== "pull" && ev.kind.artifact) {
             const folderKey = `${environmentId}:${projectId}`
@@ -137,18 +126,6 @@ export default class Hub extends View {
               ownerKey,
               groupKey: group?.key ?? null,
               target: { kind: "evidence", evidence: ev, environmentId, projectId },
-            },
-          ]
-          this.attentionFocus.focus()
-          clickCx.notify()
-        },
-        openIssue: (ownerKey, group, issue, projectId, clickCx) => {
-          this.inlineAttention.inputs.release()
-          this.hubStack = [
-            {
-              ownerKey,
-              groupKey: group?.key ?? null,
-              target: { kind: "issue", issue, projectId },
             },
           ]
           this.attentionFocus.focus()

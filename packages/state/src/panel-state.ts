@@ -277,30 +277,13 @@ export const showsItem = (state: PanelState, item: PanelItem): boolean => {
   return tab !== null && state.active === tab && sameFile(listOpen(state, tab), item)
 }
 
-export const returnToOverview = (state: PanelState, item: PanelItem): PanelState =>
-  showsItem(state, item) ? openItem(state, "overview") : state
-
 export const closeEvidence = (state: PanelState, item: PanelItem): PanelState => {
-  if (isPanelTab(item)) return state
+  if (isPanelTab(item) || !state.files.some((file) => sameFile(file, item))) return state
 
-  const inFiles = state.files.some((file) => sameFile(file, item))
+  const wasActive = !isPanelTab(state.active) && sameFile(state.active, item)
+  const afterClose = sameFile(item, state.preview) ? closeItem(state, item) : state
 
-  if (inFiles) {
-    const wasActive = !isPanelTab(state.active) && sameFile(state.active, item)
-    const afterClose = sameFile(item, state.preview) ? closeItem(state, item) : state
-
-    return wasActive ? openItem(afterClose, "overview") : afterClose
-  }
-
-  const tab = listTabOf(item)
-
-  if (tab !== null && sameFile(listOpen(state, tab), item)) {
-    const backed = listBack(state, tab)
-
-    return state.active === tab ? openItem(backed, "overview") : backed
-  }
-
-  return state
+  return wasActive ? openItem(afterClose, "overview") : afterClose
 }
 
 export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({

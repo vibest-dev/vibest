@@ -193,9 +193,11 @@ Herdr runtime limits to keep in mind when writing a mod:
   throw if called during `render()` (or inside a virtual-list renderer). Create persistent handles in `init()`, or
   create dynamic inputs from an async task (`Inputs` in `src/shared/inputs.ts`) and release them in `close()`.
 - **Keyboard and pointer behavior**: `Tab` and `Shift-Tab` arrive as focus actions rather than `on_key_down` keys.
-  Inside a clickable heading that holds a selectable `TextView`, a pointer drag that ends inside bounds still fires
-  `on_click`, and `mouse_down` bubbles to the window drag region unless the card tracks focus inside an outer
-  `on_mouse_down("left", stop_propagation)` and guards `on_click` against drags and active selections.
+  Inside a clickable heading that holds a selectable `TextView`, Herdr 0.1.21 fires `on_click` before the element's
+  `on_mouse_up`, reports `on_selection_change` only after painting, and counts keyboard activation as `click_count === 1`,
+  while a pointer drag that ends inside bounds still fires `on_click` and bubbles `mouse_down` to the window drag
+  region. Track the press origin in `on_mouse_down`, set a drag flag in `on_mouse_move`, consume both in `on_click`, and
+  track focus on the card inside an outer `on_mouse_down("left", stop_propagation)`.
 - **Tests**: Vitest has no runtime `herdr`, `gpui-kit` or `gpui-base` module, so keep tested logic free of runtime
   imports from those three and inject host callbacks at the mod boundary.
 

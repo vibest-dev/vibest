@@ -3,52 +3,61 @@ import type { Project } from "@vibest/schema/project"
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine } from "@vibest/state/attention"
 import type { Evidence } from "@vibest/state/evidence"
-import type { FileIssue } from "@vibest/state/panel-file"
 import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { PullRow } from "@vibest/state/pulls"
 import {
   environmentPlace,
   isDisconnected,
+  relativeTime,
   sameSession,
   sessionKey,
   type SessionRef,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { h_flex } from "gpui-base"
-import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent } from "gpui-kit"
+import { h_flex, v_flex } from "gpui-base"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, type KeyEvent, svg } from "gpui-kit"
 import { checking, notify, panes } from "herdr"
 
 import { agentInlineBody } from "./agent-questions.ts"
-import { askInlineBody } from "./ask-detail.ts"
+import { askFacts, askInlineBody, dismissOrResolveButton } from "./ask-detail.ts"
 import { mountUi, type ShownUi } from "./attention-card.ts"
 import { answerFor, askKey } from "./attention-selection.ts"
 import { sectionLabel } from "./card.ts"
 import { environmentName } from "./control-name.ts"
+import { button, oneLine as oneLineText } from "./controls.ts"
 import { evidenceSection, waitingEvidence } from "./evidence-chips.ts"
+import { harnessVisual } from "./harness-visual.ts"
 import type { HubView } from "./hub-data.ts"
-import { foldedAskRow, unfoldedAskCard } from "./inline-attention-row.ts"
-import { HeadingPressTracker, InlineAttentionState, type StepDirection } from "./inline-attention-state.ts"
+import { CHROME_ICON, icon } from "./icon-button.ts"
+import { InlineAttentionState, type StepDirection } from "./inline-attention-state.ts"
 import { Inputs } from "./inputs.ts"
 import type { LookupEntry } from "./keyed-lookup.ts"
 import { panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { OverviewEvidence } from "./overview-evidence.ts"
-import {
-  closeEvidencePanelItem,
-  isKeptPanelItem,
-  openEvidencePanelItem,
-  returnToOverviewPanelItem,
-  showsPanelItem,
-} from "./panel-tabs.ts"
+import { closeEvidencePanelItem, isKeptPanelItem, openEvidencePanelItem, showsPanelItem } from "./panel-tabs.ts"
 import { memberKeyOf, projectPageKey } from "./project-selection.ts"
 import { heldConversation, sessionInFront } from "./project-tabs-store.ts"
 import type { QuestionAnswer } from "./question-answer.ts"
-import { ShownBodies } from "./selectable-text.ts"
+import { plain, ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart, takeOverviewAttention } from "./session-ui.ts"
 import { type AskContext, asks } from "./shared-asks.ts"
+import { BODY, BODY_LINE, BODY_LINE_PX, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CARD_INSET_X, PANEL_INSET, SECTION_GAP } from "./tokens.ts"
+import {
+  CARD_INSET_X,
+  CARD_PART_GAP,
+  HEADING_HEIGHT,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
+  PANEL_INSET,
+  RADIUS,
+  raisedSurface,
+  SECTION_GAP,
+} from "./tokens.ts"
+import { toolTile } from "./tool-tile.ts"
 import {
   answerSession,
   attentionUi,
@@ -62,8 +71,13 @@ import {
 } from "./vibest-source.ts"
 import { hubData } from "./view-state.ts"
 
+const WAIT_ROW_H = 32
+const LEAD_TILE = 18
+const AGE_MIN = 28
+const SENDER_MAX_W = 140
 const READ_MAX = 760
 const PAGE_X = 16
+const HEADING_DRAG_SLOP = 3
 const PAGE_SCOPE = "attention"
 
 const STEP_KEYS = new Map<string, StepDirection>([
@@ -80,7 +94,6 @@ const waitingProjectId = (item: Waiting): string => ("agent" in item ? item.agen
 
 export interface EvidenceHandler {
   isEvidenceOpen(ownerKey: string, ev: Evidence): boolean
-  isIssueOpen(ownerKey: string, issue: FileIssue): boolean
   openEvidence(
     ownerKey: string,
     group: ProjectGroup | null,
@@ -89,7 +102,6 @@ export interface EvidenceHandler {
     ev: Evidence,
     cx: Context,
   ): void
-  openIssue(ownerKey: string, group: ProjectGroup | null, issue: FileIssue, projectId: string, cx: Context): void
   onOwnerClosed(ownerKey: string): void
 }
 
@@ -139,14 +151,14 @@ export class InlineAttention {
     isKept: isKeptPanelItem,
     shows: showsPanelItem,
     closeEvidence: closeEvidencePanelItem,
-    returnToOverview: returnToOverviewPanelItem,
     error: (title) => notify({ title, level: "error" }),
   })
   hovered: string | null = null
   inputFocused = false
   private readonly expanded = new Set<string>()
   private readonly cardFocus: FocusHandle
-  private readonly headingPress = new HeadingPressTracker()
+  private headingDown: { readonly x: number; readonly y: number } | null = null
+  private headingDragged = false
   private beside: SessionRef | null = null
   private on = false
   private lastScope: string | null = null
@@ -178,9 +190,21 @@ export class InlineAttention {
     return this.cardFocus.is_focused()
   }
 
+  private clearHeadingPress(): void {
+    this.headingDown = null
+    this.headingDragged = false
+  }
+
   close(): void {
     this.inputs.release()
     this.cardFocus.release()
+  }
+
+  private forget(key: string | null): void {
+    if (key === null) return
+
+    asks.forget(key)
+    this.expanded.delete(key)
   }
 
   leave(): void {
@@ -190,14 +214,8 @@ export class InlineAttention {
     this.lastScope = null
     this.lastOrder = []
     this.lastItems.clear()
-    this.headingPress.clear()
-    const forgotten = this.selection.leave()
-
-    if (forgotten) {
-      asks.forget(forgotten)
-      this.expanded.delete(forgotten)
-    }
-
+    this.clearHeadingPress()
+    this.forget(this.selection.leave())
     this.inputs.release()
     asks.questions.retry()
   }
@@ -243,16 +261,13 @@ export class InlineAttention {
       const prev = this.selection.openKey(scope)
       const { target, forgotten } = this.selection.step(scope, this.lastOrder, direction, this.options.isPage)
 
-      if (forgotten) {
-        asks.forget(forgotten)
-        this.expanded.delete(forgotten)
-      }
+      this.forget(forgotten)
 
       if (target === null) return false
 
       this.notifyIfOwnerChanged(prev, target)
       this.hovered = null
-      this.headingPress.clear()
+      this.clearHeadingPress()
       const item = this.lastItems.get(target)
 
       if (item && "agent" in item) asks.questions.retry(item.agent.session)
@@ -269,14 +284,8 @@ export class InlineAttention {
       if (prev === null) return false
 
       this.hovered = null
-      this.headingPress.clear()
-      const forgotten = this.selection.fold(scope)
-
-      if (forgotten) {
-        asks.forget(forgotten)
-        this.expanded.delete(forgotten)
-      }
-
+      this.clearHeadingPress()
+      this.forget(this.selection.fold(scope))
       this.notifyIfOwnerChanged(prev, null)
       this.inputs.release()
       cx.stop_propagation()
@@ -292,13 +301,8 @@ export class InlineAttention {
       if (current === null || !this.lastOrder.includes(current)) return false
 
       this.hovered = null
-      const forgotten = this.selection.toggle(scope, current)
-
-      if (forgotten) {
-        asks.forget(forgotten)
-        this.expanded.delete(forgotten)
-      }
-
+      this.clearHeadingPress()
+      this.forget(this.selection.toggle(scope, current))
       const next = this.selection.openKey(scope)
 
       this.notifyIfOwnerChanged(prev, next)
@@ -353,9 +357,7 @@ export class InlineAttention {
     return asks.folders.read(key, (finish) => {
       this.cx.spawn(
         async () => {
-          const found = await projectFolder(projectId, environmentId).catch((): null => null)
-
-          finish(found)
+          finish(await projectFolder(projectId, environmentId).catch((): null => null))
           asks.redraw()
         },
         { owner: null },
@@ -425,9 +427,7 @@ export class InlineAttention {
     const entry = asks.issues.read(key, (finish) => {
       this.cx.spawn(
         async () => {
-          const found = await issueOf(item.projectId, item.environmentId, item.issueId!).catch((): null => null)
-
-          finish(found)
+          finish(await issueOf(item.projectId, item.environmentId, item.issueId!).catch((): null => null))
           asks.redraw()
         },
         { owner: null },
@@ -451,9 +451,7 @@ export class InlineAttention {
     const entry = asks.askers.read(key, (finish) => {
       this.cx.spawn(
         async () => {
-          const session = await linkedSession(ref).catch((): null => null)
-
-          finish(session)
+          finish(await linkedSession(ref).catch((): null => null))
           asks.redraw()
         },
         { owner: null },
@@ -520,12 +518,6 @@ export class InlineAttention {
       : !this.options.isPage && this.overviewEvidence.isEvidenceOpen(ownerKey, ev)
   }
 
-  private isIssueOpen(ownerKey: string, issue: FileIssue): boolean {
-    return this.options.evidence
-      ? this.options.evidence.isIssueOpen(ownerKey, issue)
-      : !this.options.isPage && this.overviewEvidence.isIssueOpen(ownerKey, issue)
-  }
-
   private row(
     t: Theme,
     state: VibestState,
@@ -538,29 +530,45 @@ export class InlineAttention {
     ctx: RowRenderContext,
   ): Element {
     const key = askKey(item)
+    const id = "agent" in item ? `${sessionKey(item.agent.session)}-${item.requestId ?? "wait"}` : item.attentionId
     const disconnected = isDisconnected(state, item.environmentId)
     const machine = environmentName(environmentPlace(state, item.environmentId))
     const busy = asks.busy.has(key)
+    const tone = disconnected || closed ? t.muted : t.foreground
 
+    const resolve = closed || "agent" in item ? null : item
     const info = "agent" in item ? null : answerFor(group, item, disconnected)
     const liveAsker = "agent" in item ? item.agent.session : (info?.context ?? null)
     const asker = liveAsker ?? (!("agent" in item) && info?.canAnswer ? this.linkedAsker(item, disconnected) : null)
     const draft = "agent" in item ? asks.questions.drafts.get(key) : undefined
 
+    const request = draft?.request
+    const agentForm = request && "fields" in request ? request : null
+    const fullSummary = item.summary
+    const headSummary = oneLine(fullSummary)
+    const status = disconnected ? "disconnected" : closed ? "closed elsewhere" : null
+    const age = relativeTime(item.updatedAt, now)
+
     if (isOpen && this.hovered === key) this.hovered = null
+
+    const lead = h_flex()
+      .w(LEAD_TILE)
+      .h(BODY_LINE_PX)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .child(
+        asker !== null
+          ? toolTile(harnessVisual(asker.harness, []).icon, LEAD_TILE)
+          : svg(icon("attention")).size(CHROME_ICON).flex_none().text_color(t.blocked),
+      )
 
     const onToggle = (cx: Context): void => {
       const prev = this.selection.openKey(scope)
 
       this.hovered = null
-      this.headingPress.clear()
-      const forgotten = this.selection.toggle(scope, key)
-
-      if (forgotten) {
-        asks.forget(forgotten)
-        this.expanded.delete(forgotten)
-      }
-
+      this.clearHeadingPress()
+      this.forget(this.selection.toggle(scope, key))
       const next = this.selection.openKey(scope)
 
       this.notifyIfOwnerChanged(prev, next)
@@ -572,22 +580,41 @@ export class InlineAttention {
     }
 
     if (!isOpen) {
-      return foldedAskRow(t, {
-        item,
-        asker,
-        isPage: this.options.isPage,
-        disconnected,
-        closed,
-        busy,
-        hovered: this.hovered === key,
-        now,
-        onHover: (hovered, cx) => {
+      return button(`ask-${id}`, headSummary || "Attention")
+        .w_full()
+        .h(WAIT_ROW_H)
+        .px(CARD_INSET_X)
+        .gap(INLINE_GAP)
+        .items_center()
+        .rounded(RADIUS)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_hover((hovered, cx) => {
           this.hovered = hovered ? key : this.hovered === key ? null : this.hovered
           cx.notify()
-        },
-        onToggle,
-        onResolve: (target, cx) => this.send(scope, target, null, cx),
-      })
+        })
+        .on_click((_e, cx) => onToggle(cx))
+        .child(lead)
+        .child(oneLineText(headSummary).flex_1().min_w(0).text_size(BODY).text_color(tone))
+        .when(this.options.isPage && asker !== null && asker.title !== "", (el) =>
+          el.child(
+            div()
+              .flex_initial()
+              .min_w(0)
+              .max_w(SENDER_MAX_W)
+              .truncate()
+              .text_size(META)
+              .text_color(t.muted)
+              .child(asker!.title),
+          ),
+        )
+        .when(status !== null, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child(status!)))
+        .when(resolve !== null && this.hovered === key && !busy && !disconnected, (el) =>
+          el.child(dismissOrResolveButton(t, resolve!, (cx) => this.send(scope, resolve!, null, cx))),
+        )
+        .child(
+          h_flex().min_w(AGE_MIN).flex_none().justify_end().child(div().text_size(META).text_color(t.muted).child(age)),
+        )
     }
 
     const projectId = waitingProjectId(item)
@@ -597,26 +624,14 @@ export class InlineAttention {
     const shown =
       "agent" in item ? null : closed || disconnected ? asks.uis.get(key) : info!.canAnswer ? this.uiOf(item) : null
 
-    const linkedIssues =
-      "agent" in item
-        ? [
-            ...ctx.projectIssues,
-            ...this.feed.issues.filter((each) => each.environmentId === item.environmentId),
-          ].filter(
-            (each, index, list) =>
-              each.projectId === projectId &&
-              each.sessions.some((s) => sameSession(s, item.agent.session)) &&
-              list.findIndex((other) => other.issueId === each.issueId) === index,
-          )
-        : []
-
     const evidenceItems = waitingEvidence({
       item,
       shown,
       draft,
       asker,
       issue: issueKnown,
-      linkedIssues,
+      projectIssues: ctx.projectIssues,
+      feedIssues: this.feed.issues,
       pulls: ctx.pulls,
     })
 
@@ -645,9 +660,6 @@ export class InlineAttention {
       },
     )
 
-    const request = draft?.request
-    const agentForm = request && "fields" in request ? request : null
-
     const subagent =
       "agent" in item
         ? agentForm
@@ -657,7 +669,7 @@ export class InlineAttention {
             : null
         : null
 
-    const openSession = ((): ((cx: Context) => void) | null => {
+    const openAction = ((): ((cx: Context) => void) | null => {
       if (disconnected || group === null) return null
 
       if ("agent" in item) {
@@ -675,6 +687,21 @@ export class InlineAttention {
 
       return (cx) => openSessionOrStart(group, target, cx)
     })()
+
+    const facts = askFacts(t, {
+      id,
+      item,
+      group,
+      asker,
+      subagent,
+      machine,
+      issue: issueKnown,
+      resolve,
+      disconnected,
+      busy,
+      openAction,
+      onResolve: (target, cx) => this.send(scope, target, null, cx),
+    })
 
     const body =
       "agent" in item
@@ -718,39 +745,78 @@ export class InlineAttention {
             send: (message, cx) => this.send(scope, item, message, cx),
           })
 
-    const issueRef: FileIssue | null =
-      !("agent" in item) && issueKnown !== null
-        ? { issueId: issueKnown.issueId, number: issueKnown.number, environmentId: item.environmentId }
-        : null
-
-    return unfoldedAskCard(t, {
-      key,
-      item,
-      asker,
-      subagent,
-      machine,
-      issue: issueKnown,
-      issueActive: issueRef !== null && this.isIssueOpen(key, issueRef),
-      issueDisabled: group === null || disconnected,
-      disconnected,
-      closed,
-      busy,
-      now,
-      cardFocus: this.cardFocus,
-      headingPress: this.headingPress,
-      body,
-      openSession,
-      onToggle,
-      onOpenIssue: (ref, cx) => {
-        if (this.options.evidence) {
-          this.options.evidence.openIssue(key, group, ref, projectId, cx)
-        } else if (!this.options.isPage) {
-          this.overviewEvidence.toggleIssue(key, ctx.panelKey, ref)
-          cx.notify()
+    const head = button(`ask-${id}`, headSummary || "Attention")
+      .w_full()
+      .min_h(HEADING_HEIGHT)
+      .px(CARD_PART_GAP)
+      .py(CARD_PART_GAP)
+      .gap(INLINE_GAP)
+      .items_start()
+      .rounded(MENU_ITEM_RADIUS)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_mouse_down("left", (e) => {
+        this.headingDown = e.position
+        this.headingDragged = e.click_count > 1
+      })
+      .on_mouse_move((e) => {
+        if (
+          this.headingDown !== null &&
+          e.pressed_button === "left" &&
+          Math.hypot(e.position.x - this.headingDown.x, e.position.y - this.headingDown.y) > HEADING_DRAG_SLOP
+        ) {
+          this.headingDragged = true
         }
-      },
-      onResolve: (target, cx) => this.send(scope, target, null, cx),
-    })
+      })
+      .on_click((e, cx) => {
+        const dragged = this.headingDragged
+
+        this.clearHeadingPress()
+
+        if (!dragged && e.click_count <= 1) onToggle(cx)
+      })
+      .child(lead)
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .whitespace_normal()
+          .text_size(BODY)
+          .line_height(BODY_LINE)
+          .font_medium()
+          .text_color(tone)
+          .child(plain(`attention-summary-${id}`, fullSummary)),
+      )
+      .child(
+        h_flex()
+          .flex_none()
+          .h(BODY_LINE_PX)
+          .items_center()
+          .gap(INLINE_GAP_TIGHT)
+          .when(status !== null, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child(status!)))
+          .child(
+            h_flex()
+              .min_w(AGE_MIN)
+              .flex_none()
+              .justify_end()
+              .child(div().text_size(META).text_color(t.muted).child(age)),
+          ),
+      )
+
+    return div()
+      .flex_none()
+      .w_full()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(
+        raisedSurface(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full())
+          .track_focus(this.cardFocus)
+          .my(2)
+          .child(v_flex().w_full().p(CARD_PART_GAP).child(head))
+          .child(div().w_full().h(1).bg(t.border))
+          .child(
+            v_flex().id(`attention-open-body-${id}`).w_full().p(CARD_INSET_X).gap(INLINE_GAP).child(facts).child(body),
+          ),
+      )
   }
 
   private rememberVisible(scope: string, ordered: readonly Waiting[]): void {
@@ -799,11 +865,7 @@ export class InlineAttention {
     const prevOpen = this.selection.openKey(group.key)
     const { openKey, forgotten } = this.selection.syncVisible(group.key, items, gone)
 
-    if (forgotten) {
-      asks.forget(forgotten)
-      this.expanded.delete(forgotten)
-    }
-
+    this.forget(forgotten)
     this.notifyIfOwnerChanged(prevOpen, openKey)
 
     if (openKey === null) this.inputs.release()
@@ -866,11 +928,7 @@ export class InlineAttention {
     const prevOpen = this.selection.openKey(PAGE_SCOPE)
     const { openKey, forgotten } = this.selection.syncVisible(PAGE_SCOPE, ordered, gone)
 
-    if (forgotten) {
-      asks.forget(forgotten)
-      this.expanded.delete(forgotten)
-    }
-
+    this.forget(forgotten)
     this.notifyIfOwnerChanged(prevOpen, openKey)
 
     if (openKey === null) this.inputs.release()

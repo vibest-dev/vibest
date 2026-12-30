@@ -5,8 +5,6 @@ import { panes } from "herdr"
 import { pagePlace, panelProject } from "./project-selection.ts"
 import { focusedVibestSession } from "./project-tabs-store.ts"
 
-export { memberWorktreePlace } from "./evidence-resolve.ts"
-
 export const worktreePlace = (state: VibestState) => {
   const { chosen, groups } = panelProject(state)
 
