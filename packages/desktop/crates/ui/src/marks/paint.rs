@@ -162,6 +162,7 @@ pub(crate) fn paint_tag(
         .center_y()
         .radius(RADIUS_SM)
         .fill(p.link)
+        .child_exit(Transition::none())
         .transition(Transition::opacity())
         .transition_motion(glide(FAST), glide(FAST));
 

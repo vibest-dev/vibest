@@ -292,7 +292,18 @@ try {
       assert.equal(narrowed.about.path, "#para")
       assert.equal(narrowed.canNarrow, false)
 
-      await page.evalJs("document.getElementById('doc-link').click()")
+      const untrustedPrevented = await page.evalJs(`(() => {
+        const link = document.getElementById('doc-link');
+        let preventedByPageJs = null;
+        link.addEventListener('click', (event) => {
+          preventedByPageJs = event.defaultPrevented;
+          event.preventDefault();
+        }, { once: true });
+        link.click();
+        return preventedByPageJs;
+      })()`)
+
+      assert.equal(untrustedPrevented, false)
 
       const links = (await page.takeMessages()).filter((m) => m.t === "link")
 
