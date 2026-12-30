@@ -13,6 +13,7 @@ use std::cell::Cell;
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_ui::choose::{Choices, choose};
+use vibest_ui::clock;
 use vibest_ui::stories::Story;
 
 /// Whether the window was last drawn dark.
@@ -33,7 +34,10 @@ pub fn register(app: &mut Builder) {
         .command(Command::new(PALETTE, "Command palette", |app, _| {
             open(app, palette::choices)
         }))
-        .command(Command::new(GO_TO, "Go to…", |app, _| open(app, go_to::choices)));
+        .command(Command::new(GO_TO, "Go to…", |app, tx| {
+            clock::set_now(app, tx.unix_ms());
+            open(app, go_to::choices);
+        }));
 }
 
 /// Opens a list in place of the one that is open. The command that opened it closes it.

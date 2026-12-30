@@ -9,14 +9,13 @@ use vibest_state::identity::{Field, RowId};
 use rune::{Cursor, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::markdown::StreamSourceKey;
 use rune_kit::{Kit, Markdown};
-use vibest_client::live::now;
 use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::Doing;
-use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
+use vibest_ui::clock;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::parts::{AlertTone, alert, chat_bubble, chevron, pill, raised, ringed, working_mark};
@@ -96,7 +95,11 @@ impl Drawing<'_> {
             Line::Failed(id, why) => {
                 let recovery = self.app[&STORE].session_at(self.pane).and_then(|session| {
                     session.limit.filter(|limit| limit.execution_id == *id as u64)?;
-                    vibest_ui::recovery::recovery(session, self.app[&STORE].at_reset(session), self.k)
+                    vibest_ui::recovery::recovery(
+                        session,
+                        self.app[&STORE].at_reset(session, clock::now(self.app)),
+                        self.k,
+                    )
                 });
                 let why = text(why.as_str())
                     .font(TEXT_SM)
@@ -321,7 +324,7 @@ impl Drawing<'_> {
 
     /// When a message came: "2 minutes ago".
     fn time(&self, message: &Message) -> Option<El> {
-        let time = relative_time(Some(message.sent_at?), now());
+        let time = clock::relative_time(self.app, Some(message.sent_at?));
         Some(text(time).font(TEXT_XS).color(self.p.muted_foreground))
     }
 
@@ -527,7 +530,7 @@ impl Drawing<'_> {
         let p = self.p;
         let session = self.app[&STORE].session_at(self.pane);
         let agent = session.map_or("", |session| session.session.harness.as_str());
-        let words = does.words(harness_label(agent), now());
+        let words = does.words(harness_label(agent), clock::now(self.app));
         let (mark, tone) = match does {
             Doing::Works { .. } => (working_mark(p), p.muted_foreground),
             Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON).color(p.warning), p.blocked),

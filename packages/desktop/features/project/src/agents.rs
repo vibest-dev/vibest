@@ -7,7 +7,6 @@ use std::sync::Arc;
 use rune::{Color, Cx, El, PointerPress, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _};
 use vibest_api::types::IssueInfo;
-use vibest_client::live::now;
 use vibest_client::model::label_of;
 use vibest_client::settings::Helpers;
 use vibest_client::settings::files::FILES;
@@ -17,9 +16,10 @@ use vibest_state::agent_tree::{AgentFolds, AgentRow, Earlier, agent_tree, need_y
 use vibest_state::focus::first_branch;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
-use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label_of};
+use vibest_state::model::{AgentStatus, Session, failure, is_busy, shown_status, status_label_of};
 use vibest_state::panel_data::{agent_line, project_offline_environments};
 use vibest_state::panel_tabs::IssueRef;
+use vibest_ui::clock;
 use vibest_ui::parts::{
     badge, card, chevron, counted_label, empty_state, icon_place, pill, status_icon, tinted, tone, working_mark,
     written,
@@ -65,7 +65,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .pl(indent);
             place
                 .transition(motion::fade())
-                .child(agent_card(store, cx, row, group, &k, &p))
+                .child(agent_card(app, cx, row, group, &k, &p))
         }));
         if !data.earlier.is_empty() {
             list = list.child(earlier(app, cx, group, &data.earlier, &k, &p));
@@ -128,11 +128,12 @@ fn earlier(app: &App, cx: &Cx<App>, group: &ProjectGroup, ended: &[Arc<Session>]
         .w_full()
         .gap(SPACING_1)
         .child(heading)
-        .children(rows.iter().map(|r| agent_card(&app[&STORE], cx, r, group, k, p)))
+        .children(rows.iter().map(|r| agent_card(app, cx, r, group, k, p)))
         .children(more)
 }
 
-fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
+fn agent_card(app: &App, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
+    let store = &app[&STORE];
     let item = &row_of.card;
     let s = &item.session;
     let key = s.widget();
@@ -154,7 +155,7 @@ fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGro
     };
     let word = (!s.away).then(|| text(word).font(TEXT_XS).color(tone(status, p)));
     let pin = icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground);
-    let since = relative_time(Some(s.active_at() as i64), now());
+    let since = clock::relative_time(app, Some(s.active_at() as i64));
     let first = row()
         .w_full()
         .center_y()
@@ -177,7 +178,7 @@ fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGro
         .gap(SPACING_1)
         .child(first)
         .children(why.map(|why| why.key("agent-failure")))
-        .children(vibest_ui::recovery::recovery(s, store.at_reset(s), k))
+        .children(vibest_ui::recovery::recovery(s, store.at_reset(s, clock::now(app)), k))
         .children((!second.is_empty()).then(|| {
             let second = row().w_full().center_y().gap(INLINE_GAP).children(second);
             second.key("agent-about")

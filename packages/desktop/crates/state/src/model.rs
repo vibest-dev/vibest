@@ -465,15 +465,68 @@ pub enum ThemeColor {
     Muted,
 }
 
-pub fn relative_time(at: Option<i64>, now: i64) -> String {
-    let Some(at) = at else { return String::new() };
-    let minutes = (now - at).max(0) / 60_000;
+const MINUTE_MS: i64 = 60_000;
+const HOUR_MS: i64 = 60 * MINUTE_MS;
+const DAY_MS: i64 = 24 * HOUR_MS;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Age {
+    Now,
+    Minutes(i64),
+    Hours(i64),
+    Days(i64),
+}
+
+/// The age bucket of `at` at `now` and the next Unix timestamp in milliseconds when its text changes.
+fn age_at(at: i64, now: i64) -> (Age, Option<i64>) {
+    let minutes = now.saturating_sub(at).max(0) / MINUTE_MS;
     match minutes {
-        0 => "now".into(),
-        1..60 => format!("{minutes}m"),
-        _ if minutes / 60 < 24 => format!("{}h", minutes / 60),
-        _ => format!("{}d", minutes / 60 / 24),
+        0 => (Age::Now, at.checked_add(MINUTE_MS)),
+        1..60 => (
+            Age::Minutes(minutes),
+            (minutes + 1)
+                .checked_mul(MINUTE_MS)
+                .and_then(|step| at.checked_add(step)),
+        ),
+        _ if minutes / 60 < 24 => {
+            let hours = minutes / 60;
+            (
+                Age::Hours(hours),
+                (hours + 1).checked_mul(HOUR_MS).and_then(|step| at.checked_add(step)),
+            )
+        }
+        _ => {
+            let days = minutes / 60 / 24;
+            (
+                Age::Days(days),
+                (days + 1).checked_mul(DAY_MS).and_then(|step| at.checked_add(step)),
+            )
+        }
     }
+}
+
+/// The age of `at` at `now` and the next Unix timestamp in milliseconds when that text changes.
+pub fn relative_time_with_next(at: Option<i64>, now: i64) -> (String, Option<i64>) {
+    let Some(at) = at else {
+        return (String::new(), None);
+    };
+    let (age, next) = age_at(at, now);
+    let words = match age {
+        Age::Now => "now".into(),
+        Age::Minutes(minutes) => format!("{minutes}m"),
+        Age::Hours(hours) => format!("{hours}h"),
+        Age::Days(days) => format!("{days}d"),
+    };
+    (words, next)
+}
+
+/// The next Unix timestamp in milliseconds when `relative_time(at, now)` changes its text.
+pub fn relative_time_next(at: Option<i64>, now: i64) -> Option<i64> {
+    age_at(at?, now).1
+}
+
+pub fn relative_time(at: Option<i64>, now: i64) -> String {
+    relative_time_with_next(at, now).0
 }
 
 /// JavaScript's `localeCompare` for the names and ids it orders here: case-insensitive first, lowercase before
@@ -502,5 +555,32 @@ mod tests {
         assert_eq!(relative_time(Some(0), 59_999), "now");
         assert_eq!(relative_time(Some(0), 3 * 3_600_000), "3h");
         assert_eq!(relative_time(Some(0), 50 * 3_600_000), "2d");
+    }
+
+    #[test]
+    fn relative_time_next_change_matches_each_text_boundary() {
+        assert_eq!(relative_time_with_next(None, 0), (String::new(), None));
+        for &(now, expected_text, expected_next) in &[
+            (0, "now", MINUTE_MS),
+            (59_000, "now", MINUTE_MS),
+            (59_999, "now", MINUTE_MS),
+            (MINUTE_MS, "1m", 2 * MINUTE_MS),
+            (59 * MINUTE_MS, "59m", HOUR_MS),
+            (HOUR_MS, "1h", 2 * HOUR_MS),
+            (23 * HOUR_MS, "23h", DAY_MS),
+            (DAY_MS, "1d", 2 * DAY_MS),
+        ] {
+            let (words, next) = relative_time_with_next(Some(0), now);
+            assert_eq!(words, expected_text, "at now={now}");
+            assert_eq!(next, Some(expected_next), "at now={now}");
+            assert_eq!(relative_time_next(Some(0), now), Some(expected_next));
+            assert_eq!(relative_time(Some(0), expected_next - 1), expected_text);
+            assert_ne!(relative_time(Some(0), expected_next), expected_text);
+        }
+        // Clock skew where `at` is ahead of `now` still waits until `at + 1m`.
+        let (words, next) = relative_time_with_next(Some(100_000), 90_000);
+        assert_eq!((words.as_str(), next), ("now", Some(100_000 + MINUTE_MS)));
+        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS - 1), "now");
+        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS), "1m");
     }
 }

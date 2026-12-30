@@ -121,7 +121,7 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
     } else {
         (Some(open_key), None)
     };
-    let recovery = vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session), k);
+    let recovery = vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session, vibest_ui::clock::now(app)), k);
     // Messages keep off it, as off the answer of an item.
     let card = card.map(|card| col().key(answer_key(id)).w_full().shrink().min_h(0.0).child(card));
     let body = [recovery, lost, more, card].into_iter().flatten().collect();

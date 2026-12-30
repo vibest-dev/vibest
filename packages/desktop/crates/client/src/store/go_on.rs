@@ -5,16 +5,15 @@ use vibest_state::handoff::{AtReset, go_on_at_reset, planned};
 use vibest_state::model::Session;
 
 use super::Store;
-use crate::live::now;
 
 impl Store {
     /// Whether an agent goes on by itself after its usage limit; None when it cannot.
-    pub fn at_reset(&self, session: &Session) -> Option<AtReset> {
+    pub fn at_reset(&self, session: &Session, now_ms: i64) -> Option<AtReset> {
         let is_changing = self.going_on.contains_key(&session.key());
         AtReset::new(
             session,
             planned(session, self.automations_beside(session)),
-            now(),
+            now_ms,
             is_changing,
         )
     }

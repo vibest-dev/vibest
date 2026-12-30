@@ -6,7 +6,6 @@ use std::rc::Rc;
 use rune::{Cx, El, TextStyle, Tx};
 use rune_kit::Kit;
 use rune_kit::diff::{Annotation, DiffView, LineRange, LineRef};
-use vibest_client::live::now;
 use vibest_client::panel_pages::PageId;
 use vibest_client::pulls_page::{PullsPage, Section};
 use vibest_client::settings::files::FILES;
@@ -15,6 +14,7 @@ use vibest_kernel::App;
 use vibest_state::comments::{Comment, Lines};
 use vibest_state::model::Session;
 use vibest_ui::changed::code_font;
+use vibest_ui::clock;
 use vibest_ui::comments::{
     self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay, diff_annotation,
     diff_annotations, is_line_in_sight, line_of, line_ref,
@@ -296,7 +296,7 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             &menu_key,
             &pulls.comments.agents,
             chosen,
-            now(),
+            clock::now(app),
             move |app: &mut App| &mut app[&PULLS][id].comments.agents,
             move |app: &App| app[&PULLS][id].page.review_key(),
             move |app: &mut App| sync_agent(app, id),

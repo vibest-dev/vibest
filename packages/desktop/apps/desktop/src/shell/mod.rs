@@ -12,7 +12,7 @@ mod view;
 
 use std::sync::Arc;
 
-use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx, WakeKey};
+use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx};
 use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
@@ -22,6 +22,7 @@ use vibest_client::store::{Event, Page, STORE, Store};
 use vibest_feature_panes::{Chats, Terminals};
 use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_ui::clock;
 use vibest_ui::look::{self, Look};
 
 #[cfg(feature = "tooling")]
@@ -29,9 +30,6 @@ pub use banner::STORIES;
 #[cfg(feature = "tooling")]
 pub use update::STORIES as UPDATE_STORIES;
 pub use view::view;
-
-const MINUTE_WAKE: WakeKey = WakeKey::new(0x7669_6265_6d69_6e73);
-const MINUTE_MS: i64 = 60_000;
 
 /// What belongs to the window and is not drawn.
 struct Frame {
@@ -50,8 +48,6 @@ struct Frame {
     /// The versions of the store and of the person's files that the window last followed.
     store: u64,
     files: Option<u64>,
-    /// The wall-clock minute (`unix_ms / 60_000`) that the window last drew.
-    minute: Option<i64>,
     /// The number on the icon in the Dock.
     badge: usize,
 }
@@ -121,7 +117,6 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             has_moved: false,
             store: app.version(&STORE),
             files: None,
-            minute: None,
             badge: 0,
         },
     );
@@ -176,7 +171,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         .init(move || app)
         .transparent(true)
         .on_placement(place::moved)
-        .on_visibility(|app, is_visible, _| app[&STORE].set_visible(is_visible))
+        .on_visibility(on_visibility)
         // Closing the window hides the app; what runs in it goes on. Cmd-Q quits.
         .on_close_request(|_, tx| {
             tx.hide_app();
@@ -188,6 +183,19 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                 keeper.write(&app[&STORE], &app[&FRAME].place);
             }
         })
+}
+
+/// Stops age wakes while the window is hidden, and refreshes ages once when it becomes visible.
+fn on_visibility(app: &mut App, is_visible: bool, tx: &mut Tx) {
+    let was_visible = app[&STORE].visible();
+    app[&STORE].set_visible(is_visible);
+    if !is_visible {
+        clock::disarm(app, tx);
+        return;
+    }
+    if !was_visible {
+        clock::set_now(app, tx.unix_ms());
+    }
 }
 
 /// Hears that the window got or lost the keyboard.
@@ -247,11 +255,12 @@ fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
     let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
-    let is_new_minute = follow_minute(app, tx);
+    let store_changed = app[&FRAME].store != app.version(&STORE);
+    let is_new_age = follow_clock(app, tx, has_news || is_new || prose_news || store_changed);
     vibest_feature_chat::follow_unsent(app, now, tx);
     keep(app);
     count_in_dock(app);
-    has_news || is_new || is_new_minute || prose_news
+    has_news || is_new || is_new_age || prose_news
 }
 
 #[cfg(feature = "tooling")]
@@ -263,16 +272,28 @@ pub fn ready(app: &App) -> bool {
         .is_none_or(|keeper| keeper.is_settled() && frame.store == app.version(&STORE) && !frame.has_moved)
 }
 
-/// Wakes the window at the next wall-clock minute and asks for one redraw when the minute changes.
-fn follow_minute(app: &mut App, tx: &mut Tx) -> bool {
-    let current = tx.unix_ms().div_euclid(MINUTE_MS);
-    let seen = app[&FRAME].minute;
-    if seen == Some(current) {
+/// Advances the frame clock only when a shown age changes text (or another change already redraws),
+/// and keeps age wakes disarmed while the window is hidden.
+fn follow_clock(app: &mut App, tx: &mut Tx, redrawing: bool) -> bool {
+    if !app[&STORE].visible() {
+        clock::disarm(app, tx);
         return false;
     }
-    app[&FRAME].minute = Some(current);
-    tx.wake_at_unix_key(MINUTE_WAKE, (current + 1).saturating_mul(MINUTE_MS));
-    seen.is_some()
+    let now_ms = tx.unix_ms();
+    if clock::is_unset(app) {
+        clock::set_now(app, now_ms);
+        return false;
+    }
+    if clock::is_due(app, now_ms) {
+        clock::disarm(app, tx);
+        clock::set_now(app, now_ms);
+        return true;
+    }
+    if redrawing {
+        clock::set_now(app, now_ms);
+    }
+    clock::sync_wake(app, true, tx);
+    false
 }
 
 /// Does what the store has to tell.
@@ -340,10 +361,10 @@ fn keep(app: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::time::{Duration, UNIX_EPOCH};
 
-    use rune::{Cx, El, Env, Runtime, el};
+    use rune::{Cx, El, Env, Runtime, col, text};
     use serde_json::json;
     use tokio::sync::watch;
     use vibest_client::cores::Cores;
@@ -356,13 +377,29 @@ mod tests {
     use super::*;
 
     static DRAWS: Slot<Cell<usize>> = Slot::new();
+    static PRESSED: Slot<Cell<usize>> = Slot::new();
+    static SHOWN_AT: Slot<Cell<Option<i64>>> = Slot::new();
+    static SHOWN_TEXT: Slot<RefCell<String>> = Slot::new();
 
-    fn count_draws(app: &App, _: &mut Cx<App>) -> El {
-        app[&DRAWS].set(app[&DRAWS].get() + 1);
-        el()
+    fn age_view(app: &App, _: &mut Cx<App>) -> El {
+        clock::draw(app, app[&STORE].visible(), || {
+            app[&DRAWS].set(app[&DRAWS].get() + 1);
+            let words = match app[&SHOWN_AT].get() {
+                Some(at) => clock::relative_time(app, Some(at)),
+                None => String::new(),
+            };
+            *app[&SHOWN_TEXT].borrow_mut() = words.clone();
+            col()
+                .size(100.0, 40.0)
+                .on_press(|app: &mut App, tx: &mut Tx| {
+                    app[&PRESSED].set(app[&PRESSED].get() + 1);
+                    tx.live_only();
+                })
+                .child(text(words))
+        })
     }
 
-    fn quiet_app() -> (App, tokio::runtime::Runtime, watch::Sender<Arc<Snapshot>>) {
+    fn quiet_app(shown_at: Option<i64>) -> (App, tokio::runtime::Runtime, watch::Sender<Arc<Snapshot>>) {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -380,6 +417,9 @@ mod tests {
         );
         let mut app = App::new(&[vibest_ui::register, register, vibest_feature_chat::register]);
         app.put(&DRAWS, Cell::new(0));
+        app.put(&PRESSED, Cell::new(0));
+        app.put(&SHOWN_AT, Cell::new(shown_at));
+        app.put(&SHOWN_TEXT, RefCell::new(String::new()));
         app.put(&STORE, store);
         app.put(&FILES, files);
         app.put(
@@ -394,7 +434,6 @@ mod tests {
                 is_first: false,
                 store: app.version(&STORE),
                 files: None,
-                minute: None,
                 badge: 0,
             },
         );
@@ -402,38 +441,169 @@ mod tests {
     }
 
     #[test]
-    fn quiet_window_redraws_once_when_the_minute_changes() {
-        let (app, _tokio, _snapshots) = quiet_app();
-        let mut rt = Runtime::new(app, count_draws, (100., 40.), Env::default());
+    fn shown_age_redraws_only_at_text_boundaries_and_rests_in_between() {
+        let start_secs: u64 = 1_768_435_200;
+        let start_ms = (start_secs * 1_000) as i64;
+        let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
+        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
         rt.poll = Some(tick);
-        // 15 seconds into a minute: next minute boundary is 45 seconds ahead.
-        let start = UNIX_EPOCH + Duration::from_secs(1_768_435_215);
-        rt.set_wall_time(start);
+        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
+        // At 0s: "now", wakes in 60s.
         rt.frame(0.0);
         assert_eq!(rt.state[&DRAWS].get(), 1);
-        assert_eq!(rt.wake_deadline(), Some(45.0));
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "now");
+        assert_eq!(rt.wake_deadline(), Some(60.0));
 
-        // Quiet, same minute: no redraw, wake stays on the minute boundary.
-        rt.frame(20.0);
+        // At 59s: still "now", nothing drawn between changes.
+        rt.frame(59.0);
         assert_eq!(rt.state[&DRAWS].get(), 1);
-        assert_eq!(rt.wake_deadline(), Some(45.0));
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "now");
+        assert_eq!(rt.wake_deadline(), Some(60.0));
 
-        // Next minute: one redraw, wake moves to the minute after.
-        rt.frame(25.0);
+        // At 60s: one redraw -> "1m", next wake at 120s.
+        rt.frame(1.0);
         assert_eq!(rt.state[&DRAWS].get(), 2);
-        assert_eq!(rt.wake_deadline(), Some(105.0));
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "1m");
+        assert_eq!(rt.wake_deadline(), Some(120.0));
 
-        // Still the same minute: no second redraw.
-        rt.frame(10.0);
+        // Mid-minute: nothing drawn.
+        rt.frame(30.0);
         assert_eq!(rt.state[&DRAWS].get(), 2);
-        assert_eq!(rt.wake_deadline(), Some(105.0));
+        assert_eq!(rt.wake_deadline(), Some(120.0));
 
-        // Quiet across a 36-minute jump (e.g. sleep/wake): wakes immediately for one redraw.
-        rt.advance_wall_time(Duration::from_secs(36 * 60));
-        assert_eq!(rt.wake_deadline(), Some(55.0));
+        // Jump to 59m: redraws once -> "59m", wakes in 60s for "1h".
+        rt.advance_wall_time(Duration::from_secs(59 * 60 - 90));
         rt.frame(0.0);
         assert_eq!(rt.state[&DRAWS].get(), 3);
-        assert_eq!(rt.wake_deadline(), Some(105.0));
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "59m");
+        assert_eq!(rt.wake_deadline(), Some(150.0));
+
+        // At 59m 59s: still "59m", nothing drawn.
+        rt.frame(59.0);
+        assert_eq!(rt.state[&DRAWS].get(), 3);
+        assert_eq!(rt.wake_deadline(), Some(150.0));
+
+        // At 60m (1h): redraws once -> "1h", next wake is 1 hour ahead.
+        rt.frame(1.0);
+        assert_eq!(rt.state[&DRAWS].get(), 4);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "1h");
+        assert_eq!(rt.wake_deadline(), Some(150.0 + 3_600.0));
+
+        // Across 59 quiet minutes: nothing drawn.
+        rt.frame(59.0 * 60.0);
+        assert_eq!(rt.state[&DRAWS].get(), 4);
+        assert_eq!(rt.wake_deadline(), Some(150.0 + 3_600.0));
+
+        // At 2h: redraws once -> "2h", next wake is 1 hour ahead.
+        rt.frame(60.0);
+        assert_eq!(rt.state[&DRAWS].get(), 5);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "2h");
+        assert_eq!(rt.wake_deadline(), Some(3_750.0 + 3_600.0));
+
+        // Jump to 23h: redraws once -> "23h", wakes in 1 hour for "1d".
+        rt.advance_wall_time(Duration::from_secs(21 * 3_600));
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 6);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "23h");
+        assert_eq!(rt.wake_deadline(), Some(3_750.0 + 3_600.0));
+
+        // At 23h 59m 59s: still "23h", nothing drawn.
+        rt.frame(3_599.0);
+        assert_eq!(rt.state[&DRAWS].get(), 6);
+
+        // At 24h (1d): redraws once -> "1d", next wake is 24 hours ahead.
+        rt.frame(1.0);
+        assert_eq!(rt.state[&DRAWS].get(), 7);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "1d");
+        assert_eq!(rt.wake_deadline(), Some(7_350.0 + 86_400.0));
+
+        // Across 23 quiet hours: nothing drawn.
+        rt.frame(23.0 * 3_600.0);
+        assert_eq!(rt.state[&DRAWS].get(), 7);
+        assert_eq!(rt.wake_deadline(), Some(7_350.0 + 86_400.0));
+    }
+
+    #[test]
+    fn quiet_window_without_shown_ages_sets_no_wake() {
+        let start_secs: u64 = 1_768_435_200;
+        let (app, _tokio, _snapshots) = quiet_app(None);
+        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
+        rt.poll = Some(tick);
+        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert_eq!(rt.wake_deadline(), None);
+
+        rt.frame(3_600.0);
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert_eq!(rt.wake_deadline(), None);
+    }
+
+    #[test]
+    fn hidden_window_cancels_age_wakes_and_draws_once_when_visible_again() {
+        let start_secs: u64 = 1_768_435_200;
+        let start_ms = (start_secs * 1_000) as i64;
+        let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
+        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
+        rt.poll = Some(tick);
+        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "now");
+        assert_eq!(rt.wake_deadline(), Some(60.0));
+
+        // Hiding cancels the armed wake immediately.
+        rt.update(|app, tx| on_visibility(app, false, tx));
+        assert_eq!(rt.wake_deadline(), None);
+
+        // Even hours later while hidden, polling does not draw or re-arm wakes.
+        rt.advance_wall_time(Duration::from_secs(3 * 3_600));
+        rt.hidden_wake();
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert_eq!(rt.wake_deadline(), None);
+
+        // Becoming visible draws once with the updated age and arms the next hourly change.
+        rt.update(|app, tx| on_visibility(app, true, tx));
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 2);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "3h");
+        assert_eq!(rt.wake_deadline(), Some(3_600.0));
+
+        // Hiding and re-showing within the same hour still re-arms the same next-hour wake.
+        rt.frame(600.0);
+        assert_eq!(rt.state[&DRAWS].get(), 2);
+        rt.update(|app, tx| on_visibility(app, false, tx));
+        assert_eq!(rt.wake_deadline(), None);
+        rt.advance_wall_time(Duration::from_secs(600));
+        rt.update(|app, tx| on_visibility(app, true, tx));
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 3);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "3h");
+        assert_eq!(rt.wake_deadline(), Some(600.0 + 40.0 * 60.0));
+    }
+
+    #[test]
+    fn live_only_events_use_frame_clock_without_view_mismatch_warnings() {
+        let start_secs: u64 = 1_768_435_200;
+        let start_ms = (start_secs * 1_000) as i64;
+        let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
+        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
+        rt.poll = Some(tick);
+        rt.check_live_only(true);
+        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+
+        rt.frame(0.0);
+        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "now");
+        // Advance past Rune's 0.25s live-only check window and roll the wall clock over a minute
+        // before triggering a live-only handler: the view reads the committed frame clock.
+        rt.frame(0.5);
+        rt.advance_wall_time(Duration::from_secs(65));
+        rt.pointer_down(10.0, 10.0);
+        rt.pointer_up(10.0, 10.0);
+        assert_eq!(rt.state[&PRESSED].get(), 1);
+        assert!(rt.live_only_warnings().is_empty(), "{:?}", rt.live_only_warnings());
     }
 }

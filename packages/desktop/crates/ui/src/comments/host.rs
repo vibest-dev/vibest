@@ -534,7 +534,13 @@ pub fn agents_overlay<S: ReviewStore + 'static>(
         return;
     }
     let open = store.active_session_key();
-    let options = agent_options(sessions, store.watched(), chosen.as_ref(), open.as_ref(), now_ms);
+    let watched = store.watched();
+    for session in sessions {
+        if agent_name(sessions, watched, session).1.is_some() {
+            crate::clock::note_relative_time(app, Some(session.active_at() as i64));
+        }
+    }
+    let options = agent_options(sessions, watched, chosen.as_ref(), open.as_ref(), now_ms);
     let review_key = Rc::new(review_key);
     let after_choose = Rc::new(after_choose);
     agents_menu(

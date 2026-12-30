@@ -17,6 +17,7 @@ use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyboardDispatch, Titlebar, Tx, 
 use rune_kit::KitCx as _;
 #[cfg(feature = "tooling")]
 use vibest_client::prose_files::PROSE_FILES;
+use vibest_client::store::STORE;
 use vibest_client::{saved, start};
 use vibest_feature_alerts as alerts;
 use vibest_feature_finder as finder;
@@ -24,10 +25,10 @@ use vibest_feature_hub as hub;
 use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
-use vibest_ui::look;
 use vibest_ui::parts::LIGHTS_GAP;
 use vibest_ui::prose::copy_selected;
 use vibest_ui::style::{EDGE, PANE_GAP, SIZE_BAR};
+use vibest_ui::{clock, look};
 #[cfg(feature = "tooling")]
 use vibest_ui::{stories, tile};
 
@@ -166,37 +167,39 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         cx.set_titlebar(titlebar);
     }
     look::wear(app, cx, |cx| {
-        #[cfg(feature = "tooling")]
-        let (page, mut over) = {
-            let mut over = vec![];
-            let page = match stories::shown(app) {
-                Some(story) => {
-                    let page = cx.kit().c.bg_base;
-                    col().w_full().h_full().fill(page).child(story(app, cx, &mut over))
-                }
-                None => shell::view(app, cx),
+        clock::draw(app, app[&STORE].visible(), || {
+            #[cfg(feature = "tooling")]
+            let (page, mut over) = {
+                let mut over = vec![];
+                let page = match stories::shown(app) {
+                    Some(story) => {
+                        let page = cx.kit().c.bg_base;
+                        col().w_full().h_full().fill(page).child(story(app, cx, &mut over))
+                    }
+                    None => shell::view(app, cx),
+                };
+                (page, over)
             };
-            (page, over)
-        };
-        #[cfg(not(feature = "tooling"))]
-        let (page, mut over) = (shell::view(app, cx), vec![]);
-        over.extend(app.layers(cx));
-        look::even_menus(&mut over);
-        // The keyboard is in a field or list that is clicked or in the pane in front, never in a button or in what comes
-        // to stand where the last one was.
-        cx.keyboard_focus_only();
-        cx.no_focus_rescue();
-        // Enter presses the button that has the keyboard, as Space does.
-        cx.press_on_return();
-        app.listen(col().w_full().h_full())
-            .on_key_preview(copy_selected)
-            .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
-                if !is_within {
-                    vibest_feature_panes::focus(app, tx);
-                }
-            })
-            .child(page)
-            .children(over)
+            #[cfg(not(feature = "tooling"))]
+            let (page, mut over) = (shell::view(app, cx), vec![]);
+            over.extend(app.layers(cx));
+            look::even_menus(&mut over);
+            // The keyboard is in a field or list that is clicked or in the pane in front, never in a button or in what comes
+            // to stand where the last one was.
+            cx.keyboard_focus_only();
+            cx.no_focus_rescue();
+            // Enter presses the button that has the keyboard, as Space does.
+            cx.press_on_return();
+            app.listen(col().w_full().h_full())
+                .on_key_preview(copy_selected)
+                .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
+                    if !is_within {
+                        vibest_feature_panes::focus(app, tx);
+                    }
+                })
+                .child(page)
+                .children(over)
+        })
     })
 }
 

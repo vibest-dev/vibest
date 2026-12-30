@@ -9,13 +9,13 @@ use std::sync::Arc;
 use rune::{El, Icon, ScrollSpec, col, row, text};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use vibest_api::types::{SessionMessagePart as Part, SessionStepKind as Kind};
-use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::duration;
 use vibest_state::model::{shown_status, status_label_of};
 use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
+use vibest_ui::clock;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_mark_tone, status_word};
 use vibest_ui::prose::selectable;
@@ -164,7 +164,7 @@ impl Drawing<'_> {
             .chain(line_counts(step.lines.0, step.lines.1, p))
             .collect();
         let ended_at = match step.state {
-            StepState::Running => (!self.page.is_cut_off).then(now),
+            StepState::Running => (!self.page.is_cut_off).then(|| clock::now(self.app)),
             _ => step.ended_at,
         };
         let took = step.started_at.zip(ended_at).map(|(from, to)| to - from);

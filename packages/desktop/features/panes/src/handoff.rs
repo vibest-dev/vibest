@@ -5,7 +5,6 @@ use rune::{Cx, El, Tx, col, row, text};
 use rune_kit::{Button, ControlSize, Kit, KitCx as _};
 use vibest_api::types::{HarnessModelPage, SessionHandoffInput, UsagePage};
 use vibest_api::{Error, Target};
-use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -16,6 +15,7 @@ use vibest_state::identity::RowId;
 use vibest_state::model::Session;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
+use vibest_ui::clock;
 use vibest_ui::dialog::{Dialog, ask_first};
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::parts::faded;
@@ -101,6 +101,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     match app[&PICKER].take() {
         Some(Page::Checking(session, mut job)) => match job.take() {
             Some(Ok(usage)) => {
+                clock::set_now(app, tx.unix_ms());
                 app[&PICKER] = Some(Page::Programs(Picker {
                     session,
                     usage,
@@ -111,6 +112,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             None => {}
         },
         Some(Page::Models(mut picker, destination, mut job)) => {
+            clock::set_now(app, tx.unix_ms());
             let page = job.take().and_then(Result::ok).ok_or("Couldn't load models");
             picker.models.insert(destination.harness.clone(), page);
             models(app, picker, destination);
@@ -264,7 +266,7 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     if view.harnesses.is_empty() {
         return say("No harnesses found", over);
     }
-    let now = now();
+    let now = clock::now(app);
     let programs = view.harnesses.iter().map(|harness| {
         if let Some(Err(why)) = picker.models.get(&harness.id) {
             return program(&harness.id, Some(why), |_| {}, &k);

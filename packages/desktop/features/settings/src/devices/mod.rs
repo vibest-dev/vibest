@@ -4,12 +4,12 @@ use rune::{Align, Cx, El, LiveRegion, Tx, WakeKey, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::{Device, DevicePage, DeviceRemoved, EnvironmentInvited};
 use vibest_api::{Error, Older};
-use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
-use vibest_state::library::local_days_since;
+use vibest_state::library::local_days_since_with_next;
 use vibest_state::model::{HERE_WITHIN, millis};
+use vibest_ui::clock;
 use vibest_ui::dialog::{Dialog, confirm};
 use vibest_ui::icons;
 use vibest_ui::messages;
@@ -120,11 +120,11 @@ pub(crate) fn group(app: &App, k: &Kit) -> Option<Group> {
     if devices.unsupported {
         return None;
     }
-    let now_ms = now();
+    let now_ms = clock::now(app);
     let mut rows: Vec<Row> = devices
         .listed
         .iter()
-        .map(|device| device_row(devices, device, now_ms, k))
+        .map(|device| device_row(app, devices, device, now_ms, k))
         .collect();
     let connect = pill("Connect…", false).on_press(open).build(k).key("connect-phone");
     let add = Row::own("a-phone", "A phone or tablet", connect).about("Scan a code with the Vibest app on it.");
@@ -132,7 +132,7 @@ pub(crate) fn group(app: &App, k: &Kit) -> Option<Group> {
     Some(("Devices", rows))
 }
 
-fn device_row(devices: &Devices, device: &Device, now_ms: i64, k: &Kit) -> Row {
+fn device_row(app: &App, devices: &Devices, device: &Device, now_ms: i64, k: &Kit) -> Row {
     let id = device.device_id.to_string();
     let name = device.name.clone();
     let is_removing = devices.removing.iter().any(|each| each.id == id);
@@ -143,20 +143,25 @@ fn device_row(devices: &Devices, device: &Device, now_ms: i64, k: &Kit) -> Row {
         .build(k)
         .key(format!("remove-device-{id}"))
         .label(format!("Remove {name}"));
-    Row::own(format!("device-{id}"), &name, remove).about(device_status(device, now_ms))
+    Row::own(format!("device-{id}"), &name, remove).about(device_status(app, device, now_ms))
 }
 
-fn device_status(device: &Device, now_ms: i64) -> String {
+fn device_status(app: &App, device: &Device, now_ms: i64) -> String {
     if device.connected {
         return "Connected".into();
     }
     let Some(used_at) = device.used_at.as_ref().map(|at| millis(at) as i64) else {
         return "Not connected".into();
     };
-    match local_days_since(used_at, now_ms) {
-        Some(days) if days <= 0 => "Last used today".into(),
-        Some(1) => "Last used yesterday".into(),
-        Some(days) => format!("Last used {days} days ago"),
+    match local_days_since_with_next(used_at, now_ms) {
+        Some((days, next)) => {
+            clock::note_change(app, next);
+            match days {
+                days if days <= 0 => "Last used today".into(),
+                1 => "Last used yesterday".into(),
+                days => format!("Last used {days} days ago"),
+            }
+        }
         None => "Not connected".into(),
     }
 }
@@ -455,9 +460,11 @@ pub(crate) fn poll(app: &mut App, now_clock: f64, tx: &mut Tx) -> bool {
                         }
                     }
                     if let Some(name) = announced {
+                        clock::set_now(app, now_ms);
                         messages::done(app, format!("{name} is connected"), tx);
                         has_changed = true;
                     } else if list_changed {
+                        clock::set_now(app, now_ms);
                         has_changed = true;
                     }
                     let still_watching = should_watch(app);
