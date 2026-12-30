@@ -4,7 +4,7 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, ScrollHandle, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, View } from "gpui-kit"
-import { checking, notify, run, window } from "herdr"
+import { checking, notify, run, settings, window } from "herdr"
 
 import { NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
 import { emptyState } from "../../shared/card.ts"
@@ -18,6 +18,7 @@ import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { hubPage } from "../../shared/session-ui.ts"
+import { asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -26,6 +27,7 @@ import { type AutomationStep, linkedSession, SharedVibestState, stepAutomation }
 import { viewState } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection } from "./automation-list.ts"
+import { HubEvidenceViewer, type HubTarget, sameHubTarget } from "./hub-evidence.ts"
 
 const PAGE_X = 16
 const LIST_WIDTH = 320
@@ -62,10 +64,19 @@ const hubData = (): HubView | null => {
   return stored === null ? null : { ...stored, revision: stored.revision ?? 0, attention: viewState.attention.get() }
 }
 
+interface HubEvidenceEntry {
+  readonly ownerKey: string
+  readonly groupKey: string | null
+  readonly target: HubTarget
+}
+
 export default class Hub extends View {
   feed: SharedVibestState
   on: boolean
   inlineAttention: InlineAttention
+  evidence: HubEvidenceViewer
+  hubStack: HubEvidenceEntry[]
+  attentionWidth: number
   attentionScroll: ScrollHandle
   attentionFocus: FocusHandle
   busy: Set<string>
@@ -84,9 +95,78 @@ export default class Hub extends View {
     this.attentionFocus = cx.focus_handle()
     this.attentionScroll = ScrollHandle.new()
     this.on = false
+    this.evidence = new HubEvidenceViewer(cx)
+    this.evidence.init()
+    this.hubStack = []
+    this.attentionWidth = READ_MAX
     this.inlineAttention = new InlineAttention(cx, this.feed, {
       isPage: true,
       onRowFocus: () => this.attentionFocus.focus(),
+      evidence: {
+        isEvidenceOpen: (ownerKey, ev) => {
+          const top = this.hubStack.at(-1)
+
+          return (
+            top !== undefined &&
+            top.ownerKey === ownerKey &&
+            top.target.kind === "evidence" &&
+            sameHubTarget(top.target, {
+              kind: "evidence",
+              evidence: ev,
+              environmentId: top.target.environmentId,
+              projectId: top.target.projectId,
+            })
+          )
+        },
+        isIssueOpen: (ownerKey, issue) => {
+          const top = this.hubStack.at(-1)
+
+          return (
+            top !== undefined &&
+            top.ownerKey === ownerKey &&
+            top.target.kind === "issue" &&
+            top.target.issue.environmentId === issue.environmentId &&
+            top.target.issue.issueId === issue.issueId
+          )
+        },
+        openEvidence: (ownerKey, group, environmentId, projectId, ev, clickCx) => {
+          if (ev.kind.kind !== "pull" && ev.kind.artifact) {
+            const folderKey = `${environmentId}:${projectId}`
+            const existing = asks.folders.peek(folderKey)
+
+            if (existing !== undefined && !existing.loading && existing.value === null) asks.folders.forget(folderKey)
+          }
+
+          this.inlineAttention.inputs.release()
+          this.hubStack = [
+            {
+              ownerKey,
+              groupKey: group?.key ?? null,
+              target: { kind: "evidence", evidence: ev, environmentId, projectId },
+            },
+          ]
+          this.attentionFocus.focus()
+          clickCx.notify()
+        },
+        openIssue: (ownerKey, group, issue, projectId, clickCx) => {
+          this.inlineAttention.inputs.release()
+          this.hubStack = [
+            {
+              ownerKey,
+              groupKey: group?.key ?? null,
+              target: { kind: "issue", issue, projectId },
+            },
+          ]
+          this.attentionFocus.focus()
+          clickCx.notify()
+        },
+        onOwnerClosed: (ownerKey) => {
+          if (this.hubStack.some((entry) => entry.ownerKey === ownerKey)) {
+            this.hubStack = []
+            this.evidence.reset()
+          }
+        },
+      },
     })
     this.tiles = new ProjectTiles(cx)
     this.selectedAutomation = null
@@ -95,6 +175,7 @@ export default class Hub extends View {
   }
 
   close(): void {
+    this.evidence.close()
     this.inlineAttention.close()
     this.attentionScroll.release()
     this.attentionFocus.release()
@@ -119,7 +200,23 @@ export default class Hub extends View {
     if (!this.on) return
 
     this.on = false
+    this.hubStack = []
+    this.evidence.reset()
     this.inlineAttention.leave()
+  }
+
+  popEvidence(cx: Context): void {
+    if (this.hubStack.length === 0) return
+
+    this.hubStack = this.hubStack.slice(0, -1)
+
+    if (this.hubStack.length === 0) {
+      this.evidence.reset()
+      this.inlineAttention.revealOpen()
+    }
+
+    this.attentionFocus.focus()
+    cx.notify()
   }
 
   nameOf(group: ProjectGroup | null, ref: SessionRef): string | null {
@@ -162,7 +259,56 @@ export default class Hub extends View {
   }
 
   attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): readonly Element[] {
-    const rendered = this.inlineAttention.renderPage(t, data, state, groups, Date.now())
+    const active = this.hubStack.at(-1)
+
+    if (active !== undefined) {
+      const group = active.groupKey === null ? null : (groups.find((each) => each.key === active.groupKey) ?? null)
+
+      return [
+        v_flex()
+          .id("attention-evidence")
+          .w_full()
+          .flex_1()
+          .min_h(0)
+          .track_focus(this.attentionFocus)
+          .tab_index(0)
+          .on_key_down((e, cx) => {
+            if (
+              e.key !== "escape" ||
+              this.evidence.focused ||
+              e.modifiers.control ||
+              e.modifiers.alt ||
+              e.modifiers.shift ||
+              e.modifiers.platform
+            ) {
+              return
+            }
+
+            cx.stop_propagation()
+            this.popEvidence(cx)
+          })
+          .child(
+            this.evidence.render(
+              t,
+              state,
+              groups,
+              group,
+              this.feed.issues,
+              active.target,
+              (cx) => this.popEvidence(cx),
+              (next, cx) => {
+                this.hubStack = [
+                  ...this.hubStack,
+                  { ownerKey: active.ownerKey, groupKey: active.groupKey, target: next },
+                ]
+                cx?.notify()
+              },
+            ),
+          ),
+      ]
+    }
+
+    const rendered = this.inlineAttention.renderPage(t, data, state, groups, Date.now(), this.attentionWidth)
 
     if (rendered.empty) return [emptyState(t, "hub-quiet", "Nothing needs you right now.")]
 
@@ -174,6 +320,14 @@ export default class Hub extends View {
         .w_full()
         .flex_1()
         .min_h(0)
+        .on_size_change((size, cx) => {
+          const room = size.width / Number(settings().zoom ?? 1)
+
+          if (Math.abs(room - this.attentionWidth) < 1) return
+
+          this.attentionWidth = room
+          cx.notify()
+        })
         .track_focus(this.attentionFocus)
         .tab_index(0)
         .on_key_down((e, cx) => {

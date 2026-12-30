@@ -308,8 +308,13 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
   return { fieldsCol, dock: dock.child(actions), form }
 }
 
-export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
+export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: Element | null = null): Element => {
   const { fieldsCol, dock } = agentBodyParts(t, options)
 
-  return v_flex().w_full().gap(12).child(fieldsCol).child(dock)
+  return v_flex()
+    .w_full()
+    .gap(12)
+    .child(fieldsCol)
+    .when(evidence !== null, (el) => el.child(evidence!))
+    .child(dock)
 }

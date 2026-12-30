@@ -1,4 +1,6 @@
+import type { Project } from "@vibest/schema/project"
 import type { Waiting } from "@vibest/state/asked"
+import type { VibestIssue } from "@vibest/state/project-focus"
 import { isDisconnected, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
 
 import { AgentQuestions } from "./agent-questions.ts"
@@ -9,18 +11,15 @@ import { KeyedLookup } from "./keyed-lookup.ts"
 
 export type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
 
-export interface AskIssue {
-  readonly number: number
-  readonly title: string
-  readonly status: string
-}
+export type AskIssue = VibestIssue
 
 class SharedAsks {
   readonly uis = new Map<string, ShownUi>()
   readonly busy = new Set<string>()
   readonly questions = new AgentQuestions(() => this.redraw())
-  readonly issues = new KeyedLookup<AskIssue>()
+  readonly issues = new KeyedLookup<VibestIssue>()
   readonly askers = new KeyedLookup<AskContext>()
+  readonly folders = new KeyedLookup<Project.Folder>()
   private readonly drafts = new KeptDrafts((key) => this.filled(key))
   private waiters: (() => void)[] = []
 

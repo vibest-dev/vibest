@@ -10,6 +10,10 @@ export class KeyedLookup<T> {
     return this.entries.get(key)
   }
 
+  forget(key: string): void {
+    this.entries.delete(key)
+  }
+
   read(key: string, start: (finish: (value: T | null) => void) => void): LookupEntry<T> {
     const known = this.entries.get(key)
 

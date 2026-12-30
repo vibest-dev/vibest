@@ -150,5 +150,9 @@ describe("InlineAttentionState", () => {
     expect(state.takeScrollIndex(3, cards, () => true)).toBeNull()
     expect(state.takeScrollIndex(3, cards, () => false)).toBe(4)
     expect(state.takeScrollIndex(3, cards, () => false)).toBeNull()
+
+    state.reveal("proj")
+    expect(state.takeScrollIndex(3, cards, () => false)).toBe(4)
+    expect(state.takeScrollIndex(3, cards, () => false)).toBeNull()
   })
 })

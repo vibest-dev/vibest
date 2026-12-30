@@ -3,18 +3,23 @@ import { expect, test } from "vitest"
 import { issueFile, type PanelFile } from "../src/panel-file.ts"
 import {
   clickTab,
+  closeEvidence,
   closeItem,
+  isKeptTab,
   keepOnly,
   listBack,
   listOpen,
   listShown,
   normalizePanels,
+  openEvidence,
   openItem,
   panelChild,
   patchPanel,
   projectPanel,
   replacePanel,
+  returnToOverview,
   selectItem,
+  showsItem,
   toggleList,
   visibleFile,
   withPullStates,
@@ -237,4 +242,60 @@ test("selecting or closing a kept issue, PR, or library tab keeps its neighbour 
     expect(listOpen(closed, tab)).toEqual(listed)
     expect(closed.files).toEqual([first])
   }
+})
+
+test("evidence opens as a preview tab without touching list pages, replaces only its preview, and never closes kept tabs", () => {
+  const artifact: PanelFile = {
+    path: "/repo/artifacts/spec.md",
+    on: null,
+    project: { directory: "/repo", label: "Demo" },
+  }
+
+  const pull: PanelFile = {
+    path: "https://github.com/shop/web/pull/41",
+    on: null,
+    pull: { number: 41, state: "open", environmentId: "env_1", projectId: "prj_1" },
+  }
+
+  const issue = issueFile("env_1", { issueId: "iss_8", number: 8 })
+
+  const openedArtifact = openEvidence(initial, artifact)
+  expect(openedArtifact.active).toEqual(artifact)
+  expect(openedArtifact.preview).toEqual(artifact)
+  expect(openedArtifact.files).toEqual([artifact])
+  expect(listOpen(openedArtifact, "library")).toBeNull()
+  expect(showsItem(openedArtifact, artifact)).toBe(true)
+  expect(isKeptTab(openedArtifact, artifact)).toBe(false)
+
+  const replacedByPull = openEvidence(openedArtifact, pull)
+  expect(replacedByPull.active).toEqual(pull)
+  expect(replacedByPull.preview).toEqual(pull)
+  expect(replacedByPull.files).toEqual([pull])
+  expect(listOpen(replacedByPull, "prs")).toBeNull()
+
+  const closedPreview = closeEvidence(replacedByPull, pull)
+  expect(closedPreview.active).toBe("overview")
+  expect(closedPreview.files).toEqual([])
+  expect(closedPreview.preview).toBeNull()
+
+  const withKept = openItem(initial, artifact, true)
+  expect(isKeptTab(withKept, artifact)).toBe(true)
+
+  const focusedKept = openEvidence(openItem(withKept, "overview"), artifact)
+  expect(focusedKept.active).toEqual(artifact)
+  expect(isKeptTab(focusedKept, artifact)).toBe(true)
+  expect(listOpen(focusedKept, "library")).toBeNull()
+
+  const returned = returnToOverview(focusedKept, artifact)
+  expect(returned.active).toBe("overview")
+  expect(returned.files).toEqual([artifact])
+
+  const closedKept = closeEvidence(focusedKept, artifact)
+  expect(closedKept.active).toBe("overview")
+  expect(closedKept.files).toEqual([artifact])
+
+  const previewedIssue = openEvidence(initial, issue)
+  expect(previewedIssue.active).toEqual(issue)
+  expect(listOpen(previewedIssue, "issues")).toBeNull()
+  expect(closeEvidence(previewedIssue, issue)).toMatchObject({ active: "overview", files: [], preview: null })
 })

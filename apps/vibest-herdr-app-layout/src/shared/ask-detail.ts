@@ -6,10 +6,11 @@ import { cannotWatch, environmentPlace, isDisconnected, type VibestState } from 
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
-import { drawnUi, type ShownUi } from "./attention-card.ts"
+import { drawnFormParts, type ShownUi } from "./attention-card.ts"
 import { askKey, asksForm } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import { controlName, environmentName } from "./control-name.ts"
+import { button } from "./controls.ts"
 import { inlineIconButton } from "./icon-button.ts"
 import type { Inputs } from "./inputs.ts"
 import { part } from "./part.ts"
@@ -18,7 +19,7 @@ import { openSessionOrStart } from "./session-ui.ts"
 import type { AskContext } from "./shared-asks.ts"
 import { BODY } from "./text-size.ts"
 import { destructiveColor, type Theme } from "./theme-colors.ts"
-import { INLINE_GAP } from "./tokens.ts"
+import { INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT } from "./tokens.ts"
 
 export interface AskDetailView {
   readonly group: ProjectGroup | null
@@ -29,8 +30,12 @@ export interface AskDetailView {
   readonly shown: ShownUi | null | undefined
   readonly sending: boolean
   readonly isBeside: boolean
+  readonly widthPx: number
+  readonly expanded: boolean
+  readonly evidence: Element | null
   readonly bodies: ShownBodies
   readonly inputs: Inputs
+  toggleExpanded(cx: Context): void
   retry(cx: Context): void
   send(message: string, cx: Context): void
 }
@@ -74,14 +79,22 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
 
   const parts =
     shown?.state === "drawn" && tree
-      ? drawnUi(t, item, shown, tree, {
-          sending,
-          closed,
-          away: !closed && disconnected,
-          bodies: view.bodies,
-          inputs: view.inputs,
-          answer: (message, cx) => view.send(message, cx),
-        })
+      ? drawnFormParts(
+          t,
+          item,
+          shown,
+          tree,
+          {
+            sending,
+            closed,
+            away: !closed && disconnected,
+            bodies: view.bodies,
+            inputs: view.inputs,
+            answer: (message, cx) => view.send(message, cx),
+          },
+          view.widthPx,
+          view.expanded,
+        )
       : null
 
   const openSession =
@@ -135,11 +148,43 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
             )
             .when(openSession !== null, (el) => el.child(openSession!))
 
+  const words = parts ? parts.words : taskProse
+
+  const moreButton = parts?.wordsCut
+    ? button(`attention-more-${item.attentionId}`, view.expanded ? "Show less" : "Show more")
+        .flex_none()
+        .h(ROW_HEIGHT)
+        .px(0)
+        .items_center()
+        .text_size(BODY)
+        .font_medium()
+        .text_color(t.muted)
+        .hover((s) => s.text_color(t.foreground))
+        .cursor_pointer()
+        .on_click((_e, cx) => {
+          cx.stop_propagation()
+          view.toggleExpanded(cx)
+        })
+        .child(view.expanded ? "Show less" : "Show more")
+    : null
+
+  const controls =
+    parts && parts.controls.length > 0
+      ? v_flex()
+          .id(`question-controls-${item.attentionId}`)
+          .w_full()
+          .gap(INLINE_GAP)
+          .children([...parts.controls])
+      : null
+
   return v_flex()
     .w_full()
-    .gap(12)
-    .when(taskProse !== null, (el) => el.child(taskProse!))
-    .child(parts ? parts.body : fallback)
+    .gap(INLINE_GAP)
+    .when(words !== null, (el) => el.child(words!))
+    .when(moreButton !== null, (el) => el.child(h_flex().w_full().child(moreButton!)))
+    .when(controls !== null, (el) => el.child(controls!))
+    .when(view.evidence !== null, (el) => el.child(view.evidence!))
+    .when(parts === null, (el) => el.child(fallback))
     .when(closed, (el) =>
       el.child(
         div().flex_none().text_size(BODY).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),
@@ -148,5 +193,5 @@ export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView)
     .when(!closed && parts !== null && away !== null, (el) =>
       el.child(div().flex_none().text_size(BODY).text_color(t.blocked).child(away!)),
     )
-    .when(!!parts?.dock, (el) => el.child(v_flex().flex_none().child(parts.dock)))
+    .when(Boolean(parts?.dock), (el) => el.child(v_flex().flex_none().pt(INLINE_GAP_TIGHT).child(parts!.dock!)))
 }

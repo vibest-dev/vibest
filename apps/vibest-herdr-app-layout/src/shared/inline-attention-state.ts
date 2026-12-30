@@ -97,6 +97,12 @@ export class InlineAttentionState {
     this.scrollGoal = { kind: "section" }
   }
 
+  reveal(scope: string): void {
+    const key = this.openKey(scope)
+
+    if (key !== null) this.scrollGoal = { kind: "item", key, waitingForForm: false }
+  }
+
   answered(scope: string, key: string): void {
     if (this.openKey(scope) === key) this.openByScope.set(scope, null)
 

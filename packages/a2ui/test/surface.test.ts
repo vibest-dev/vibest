@@ -5,9 +5,11 @@ import {
   chosen,
   copyData,
   type Drawn,
+  formParts,
   hasForm,
   type Json,
   layout,
+  rawTextsOf,
   setAt,
   splitAnswer,
   surfaceOf,
@@ -354,5 +356,32 @@ root = Column([
 
       expect(layout(surface, copyData(surface.data))).toMatchObject({ text: '{"__proto__":{"k":1},"n":2}' })
     })
+  })
+
+  it("separates leading words, controls, and the pinned answer dock", () => {
+    const tree = drawn(`
+$/choice = ["a"]
+$/check = false
+$/note = ""
+root = Column([
+  Text("Read the plan in artifacts/plan.md"),
+  ChoicePicker(options=[{label: "Ship", value: "a"}, {label: "Hold", value: "b"}], value=$/choice),
+  CheckBox("Notify team", $/check),
+  Divider(),
+  TextField("Comment", $/note, placeholder="Optional"),
+  Row([
+    Button(Text("Confirm"), "primary", action=Event("reply", userMessage="Confirm")),
+    Button(Text("Later"), action=Event("reply", userMessage="Later"))
+  ]),
+  Text("Applies to this branch.", variant="caption")
+])`)
+
+    const parts = formParts(tree)
+
+    expect(parts.words.map((node) => node.kind)).toEqual(["text", "text"])
+    expect(parts.controls.map((node) => node.kind)).toEqual(["choice", "check"])
+    expect(parts.dock?.field?.label).toBe("Comment")
+    expect(parts.dock?.buttons.map((b) => b.label)).toEqual(["Confirm", "Later"])
+    expect(rawTextsOf(tree)).toContain("Read the plan in artifacts/plan.md")
   })
 })

@@ -56,6 +56,7 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
+import { type PullPatch, type PullSection, type PullStep, pullView } from "../../shared/pull-view.ts"
 import { ReviewController } from "../../shared/review-controller.ts"
 import { sendPullComments } from "../../shared/send-comments.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
@@ -63,8 +64,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { DIALOG_WIDTH } from "../../shared/tokens.ts"
 import { sendMessage, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { worktreePlace } from "../../shared/worktree-place.ts"
-import { type PullPatch, type PullSection, type PullStep, pullView } from "./pull-view.ts"
+import { memberWorktreePlace, worktreePlace } from "../../shared/worktree-place.ts"
 import { type FilterMenu, type PullListUi, pullListView } from "./view.ts"
 
 const folderUnavailable = (state: VibestState): string => {
@@ -478,10 +478,51 @@ export default class PullRequests extends View {
       .child(content)
   }
 
+  private pullTargetPlace(
+    fallback: Place | null,
+    file: PanelFile,
+  ): { readonly place: Place; readonly github: GitHubPlace } | null {
+    const envId = file.pull?.environmentId
+    const projId = file.pull?.projectId
+
+    if (envId !== undefined && projId !== undefined) {
+      const group = panelProject(this.feed.state).chosen?.group
+      const exact = group ? memberWorktreePlace(group, envId, projId) : null
+
+      if (exact && exact.github.length > 0) {
+        return {
+          place: exact,
+          github: { on: exact.on, cwd: exact.root, owners: exact.owners, repositories: exact.github },
+        }
+      }
+    }
+
+    if (!fallback?.github.length) return null
+
+    return {
+      place: fallback,
+      github: { on: fallback.on, cwd: fallback.root, owners: fallback.owners, repositories: fallback.github },
+    }
+  }
+
   render(): Element {
     const t = themeColors()
     const now = Date.now()
     const place = panelOpen(CHILD) ? worktreePlace(this.feed.state) : null
+    const panel = readPanel()
+    const keptDoc = visibleDoc(panel)
+
+    if (keptDoc?.pull) {
+      const target = this.pullTargetPlace(place, keptDoc)
+
+      if (target !== null) {
+        if (this.errands.someEnded(this.feed.state)) for (const page of this.pages.values()) page.feed.next = 0
+
+        const shown = this.renderPull(t, now, target.place, target.github, keptDoc, null)
+
+        if (shown !== null) return this.wrap(t, shown)
+      }
+    }
 
     if (!place?.github.length)
       return this.wrap(
@@ -498,14 +539,6 @@ export default class PullRequests extends View {
     if (this.errands.someEnded(this.feed.state)) for (const page of this.pages.values()) page.feed.next = 0
 
     const github: GitHubPlace = { on: place.on, cwd: place.root, owners: place.owners, repositories: place.github }
-    const panel = readPanel()
-    const keptDoc = visibleDoc(panel)
-
-    if (keptDoc?.pull) {
-      const shown = this.renderPull(t, now, place, github, keptDoc, null)
-
-      if (shown !== null) return this.wrap(t, shown)
-    }
 
     const project = this.projects.get(place.project) ?? new ProjectPulls()
 
@@ -545,8 +578,10 @@ export default class PullRequests extends View {
 
     if (!openPull?.pull) return this.wrap(t, makeList(null, false), true)
 
+    const openTarget = this.pullTargetPlace(place, openPull) ?? { place, github }
+
     if (isNarrowList(this.pageWidth)) {
-      const narrow = this.renderPull(t, now, place, github, openPull, {
+      const narrow = this.renderPull(t, now, openTarget.place, openTarget.github, openPull, {
         kind: "back",
         onBack: (cx) => {
           listBackPanel("prs")
@@ -559,7 +594,7 @@ export default class PullRequests extends View {
 
     const shownList = listShown(panel, "prs")
 
-    const detail = this.renderPull(t, now, place, github, openPull, {
+    const detail = this.renderPull(t, now, openTarget.place, openTarget.github, openPull, {
       kind: "toggle",
       shown: shownList,
       onToggle: (cx) => {

@@ -565,6 +565,7 @@ export default class Agents extends View {
       overviewAttention: this.overviewAttention,
       overviewScroll: this.overviewScroll,
       overviewVisible: overviewShown,
+      panelKey: nextKey,
       ready: {
         ready,
         knownPulls: this.reviewPulls.rows(nextKey),
