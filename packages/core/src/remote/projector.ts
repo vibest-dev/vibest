@@ -54,6 +54,15 @@ export const layer = Layer.effectDiscard(
       ({ data, created }) => sql`UPDATE device SET used_at=${created} WHERE id=${data.deviceId}`,
     )
     yield* bus.project(EnvironmentEvent.DeviceRemoved, ({ data }) => sql`DELETE FROM device WHERE id=${data.deviceId}`)
+    yield* bus.project(
+      EnvironmentEvent.DevicePushSet,
+      ({ data }) =>
+        sql`UPDATE device SET push_token = ${data.token}, push_public_key = ${data.publicKey} WHERE id = ${data.deviceId}`,
+    )
+    yield* bus.project(
+      EnvironmentEvent.DevicePushRemoved,
+      ({ data }) => sql`UPDATE device SET push_token = NULL, push_public_key = NULL WHERE id = ${data.deviceId}`,
+    )
 
     for (const definition of [EnvironmentEvent.Connected, EnvironmentEvent.HistoricalConnected])
       yield* bus.project(definition, () => Effect.void)

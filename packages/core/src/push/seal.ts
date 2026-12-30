@@ -18,7 +18,6 @@ export const PUSH_INFO = "vibest.push.v1"
 
 const SPACE = 0x20
 const encoder = new TextEncoder()
-const decoder = new TextDecoder()
 const INFO_BYTES = encoder.encode(PUSH_INFO)
 
 export const PushPayload = Schema.Struct({
@@ -32,8 +31,6 @@ export const PushPayload = Schema.Struct({
 })
 
 export type PushPayload = typeof PushPayload.Type
-
-const decodePayloadJson = Schema.decodeUnknownEffect(Schema.fromJsonString(PushPayload))
 
 export class PushSealFailed extends Schema.TaggedError<PushSealFailed>()("PushSealFailed", {
   message: Schema.String,
@@ -71,7 +68,7 @@ const fitString = (value: string, build: (candidate: string) => PushPayload): st
   return best
 }
 
-export const padPush = (payload: PushPayload): Effect.Effect<Uint8Array, PushSealFailed> =>
+const padPush = (payload: PushPayload): Effect.Effect<Uint8Array, PushSealFailed> =>
   Effect.suspend(() => {
     const direct = encodedBytes(payload)
 
@@ -107,12 +104,7 @@ const decodeBase64 = (text: string, expectedBytes: number, what: string): Effect
 }
 
 export interface Interface {
-  readonly sealPush: (
-    payload: PushPayload,
-    publicKey: string,
-    ephemeralIkm?: Uint8Array,
-  ) => Effect.Effect<string, PushSealFailed>
-  readonly openPush: (sealed: string, privateKey: string) => Effect.Effect<PushPayload, PushSealFailed>
+  readonly sealPush: (payload: PushPayload, publicKey: string) => Effect.Effect<string, PushSealFailed>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/PushSeal") {}
@@ -120,16 +112,12 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Push
 export const make = Effect.gen(function* () {
   const hpke = yield* Hpke.Service
 
-  const sealPush = Effect.fn("PushSeal.sealPush")(function* (
-    payload: PushPayload,
-    publicKey: string,
-    ephemeralIkm?: Uint8Array,
-  ) {
+  const sealPush = Effect.fn("PushSeal.sealPush")(function* (payload: PushPayload, publicKey: string) {
     const recipientPublicKey = yield* decodeBase64(publicKey, Hpke.ENC_BYTES, "push public key")
     const plaintext = yield* padPush(payload)
 
     const { enc, ciphertext } = yield* hpke
-      .sealBase({ recipientPublicKey, plaintext, info: INFO_BYTES, ephemeralIkm })
+      .seal(recipientPublicKey, plaintext, INFO_BYTES)
       .pipe(Effect.mapError((error) => failure(error.message)))
 
     const combined = new Uint8Array(PUSH_SEALED_BYTES)
@@ -139,28 +127,7 @@ export const make = Effect.gen(function* () {
     return Base64.encode(combined)
   })
 
-  const openPush = Effect.fn("PushSeal.openPush")(function* (sealed: string, privateKey: string) {
-    const recipientPrivateKey = yield* decodeBase64(privateKey, Hpke.KEY_BYTES, "push private key")
-    const combined = yield* decodeBase64(sealed, PUSH_SEALED_BYTES, "sealed push payload")
-
-    const plaintext = yield* hpke
-      .openBase({
-        recipientPrivateKey,
-        enc: combined.subarray(0, Hpke.ENC_BYTES),
-        ciphertext: combined.subarray(Hpke.ENC_BYTES),
-        info: INFO_BYTES,
-      })
-      .pipe(Effect.mapError((error) => failure(error.message)))
-
-    if (plaintext.length !== PUSH_PLAINTEXT_BYTES)
-      return yield* failure(`expected ${PUSH_PLAINTEXT_BYTES} plaintext bytes, got ${plaintext.length}`)
-
-    return yield* decodePayloadJson(decoder.decode(plaintext)).pipe(
-      Effect.mapError((error) => failure(`invalid push payload: ${error.message}`)),
-    )
-  })
-
-  return Service.of({ sealPush, openPush })
+  return Service.of({ sealPush })
 })
 
 export const layer = Layer.effect(Service, make)

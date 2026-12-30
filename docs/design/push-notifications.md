@@ -50,4 +50,10 @@ Total binary size is always **2,096 bytes**, encoded as standard Base64 with pad
 
 ### Shared fixture
 
-`packages/core/fixtures/push-sealed.json` holds one deterministic sealed example with its recipient and ephemeral keys, payload, `sealed` value, and `relayRequest` body. The iOS Notification Service Extension and `apps/push-relay` test against this file.
+`packages/core/fixtures/push-sealed.json` holds one deterministic sealed example with its recipient and ephemeral keys, payload, `sealed` value, and `relayRequest` body as a fixture for the iOS Notification Service Extension and `apps/push-relay`.
+
+## Device registration
+
+- Migration `20261230000000_device_push` appends nullable columns `push_token` and `push_public_key` to `device`. Both `NULL` means the phone does not receive push notifications.
+- Internal durable facts `device.push.set` (`{ deviceId, type: "apns", token, publicKey }`) and `device.push.removed` (`{ deviceId }`) update the columns; setting an unchanged pair writes no fact.
+- `PUT /api/device/{deviceId}/push` (`device.push.set`) and `DELETE /api/device/{deviceId}/push` (`device.push.remove`) admit the user only, stay local (`here: "link"`), fail with `Forbidden` or `DeviceNotFound`, and answer `{ deviceId, name }` without changing `Device`, the event stream, or `PROTOCOL` (75).

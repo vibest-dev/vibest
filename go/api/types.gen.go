@@ -28,6 +28,8 @@ var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "PO
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false, JSON: true}
 var EndpointDeviceList = Endpoint{ID: "device.list", Method: "GET", Path: "/api/device", SSE: false, JSON: true}
 var EndpointDeviceRemove = Endpoint{ID: "device.remove", Method: "DELETE", Path: "/api/device/{deviceId}", SSE: false, JSON: true}
+var EndpointDevicePushSet = Endpoint{ID: "device.push.set", Method: "PUT", Path: "/api/device/{deviceId}/push", SSE: false, JSON: true}
+var EndpointDevicePushRemove = Endpoint{ID: "device.push.remove", Method: "DELETE", Path: "/api/device/{deviceId}/push", SSE: false, JSON: true}
 var EndpointEnvironmentList = Endpoint{ID: "environment.list", Method: "GET", Path: "/api/environment", SSE: false, JSON: true}
 var EndpointEnvironmentAdd = Endpoint{ID: "environment.add", Method: "POST", Path: "/api/environment", SSE: false, JSON: true}
 var EndpointEnvironmentRevoke = Endpoint{ID: "environment.revoke", Method: "DELETE", Path: "/api/environment/guest/{environmentId}", SSE: false, JSON: true}
@@ -175,6 +177,8 @@ var AllEndpoints = []Endpoint{
 	EndpointDebugHeapDump,
 	EndpointDeviceList,
 	EndpointDeviceRemove,
+	EndpointDevicePushSet,
+	EndpointDevicePushRemove,
 	EndpointEnvironmentList,
 	EndpointEnvironmentAdd,
 	EndpointEnvironmentRevoke,
@@ -321,6 +325,8 @@ var RouteCredentialList = Route[CredentialListResponse]{EndpointCredentialList}
 var RouteDebugHeapDump = Route[DebugHeapDumpResponse]{EndpointDebugHeapDump}
 var RouteDeviceList = Route[DeviceListResponse]{EndpointDeviceList}
 var RouteDeviceRemove = Route[DeviceRemoveResponse]{EndpointDeviceRemove}
+var RouteDevicePushSet = Route[DevicePushSetResponse]{EndpointDevicePushSet}
+var RouteDevicePushRemove = Route[DevicePushRemoveResponse]{EndpointDevicePushRemove}
 var RouteEnvironmentList = Route[EnvironmentListResponse]{EndpointEnvironmentList}
 var RouteEnvironmentAdd = Route[EnvironmentAddResponse]{EndpointEnvironmentAdd}
 var RouteEnvironmentRevoke = Route[EnvironmentRevokeResponse]{EndpointEnvironmentRevoke}
@@ -462,6 +468,10 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteDeviceList.Decode(data)
 	case "device.remove":
 		return true, RouteDeviceRemove.Decode(data)
+	case "device.push.set":
+		return true, RouteDevicePushSet.Decode(data)
+	case "device.push.remove":
+		return true, RouteDevicePushRemove.Decode(data)
 	case "environment.list":
 		return true, RouteEnvironmentList.Decode(data)
 	case "environment.add":
@@ -1939,6 +1949,16 @@ type DevicePage struct {
 }
 
 func (v DevicePage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DevicePushInput struct {
+	Type      string `json:"type"`
+	Token     string `json:"token"`
+	PublicKey string `json:"publicKey"`
+}
+
+func (v DevicePushInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -8857,6 +8877,12 @@ type DebugHeapDumpResponse = DebugHeapDump
 type DeviceListResponse = DevicePage
 
 type DeviceRemoveResponse = DeviceRemoved
+
+type DevicePushSetRequest = DevicePushInput
+
+type DevicePushSetResponse = DeviceRemoved
+
+type DevicePushRemoveResponse = DeviceRemoved
 
 type EnvironmentListResponse = EnvironmentPage
 

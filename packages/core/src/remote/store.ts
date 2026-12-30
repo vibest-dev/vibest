@@ -51,6 +51,27 @@ export const make = Effect.gen(function* () {
       Effect.map((conflicts) => conflicts.length === 0),
     )
 
+  const changeDevicePush = (
+    deviceId: Environment.Id,
+    push: { readonly type: "apns"; readonly token: string; readonly publicKey: string } | null,
+  ) =>
+    tx(
+      Effect.gen(function* () {
+        const row = (yield* readDevices(sql)).find((device) => device.id === deviceId)
+
+        if (row === undefined) return undefined
+
+        if (push === null) {
+          if (row.pushToken !== null || row.pushPublicKey !== null)
+            yield* publish(EnvironmentEvent.DevicePushRemoved, { deviceId })
+        } else if (row.pushToken !== push.token || row.pushPublicKey !== push.publicKey) {
+          yield* publish(EnvironmentEvent.DevicePushSet, { deviceId, ...push })
+        }
+
+        return row
+      }),
+    ).pipe(Effect.orDie)
+
   return {
     environments: readEnvironments(sql).pipe(Effect.orDie),
 
@@ -137,6 +158,15 @@ export const make = Effect.gen(function* () {
           return row
         }),
       ).pipe(Effect.orDie),
+    ),
+
+    setDevicePush: Effect.fn("RemoteStore.setDevicePush")(
+      (deviceId: Environment.Id, push: { readonly type: "apns"; readonly token: string; readonly publicKey: string }) =>
+        changeDevicePush(deviceId, push),
+    ),
+
+    removeDevicePush: Effect.fn("RemoteStore.removeDevicePush")((deviceId: Environment.Id) =>
+      changeDevicePush(deviceId, null),
     ),
 
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>

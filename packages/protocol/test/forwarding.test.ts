@@ -7,6 +7,8 @@ describe("forwarding to another environment", () => {
     assert.deepStrictEqual(Object.fromEntries([...HERE].toSorted(([a], [b]) => a.localeCompare(b))), {
       "debug.heapDump": "process",
       "device.list": "link",
+      "device.push.remove": "link",
+      "device.push.set": "link",
       "device.remove": "link",
       "environment.add": "link",
       "environment.connect": "link",
