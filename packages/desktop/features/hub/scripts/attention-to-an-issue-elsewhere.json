@@ -48,12 +48,13 @@
     {
       "t": 1.1,
       "type": "tap",
-      "key": "attention-issue-att_000000000002FixtureFixture"
+      "key": "attention-issue-link"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"page-iss_000000000009FixtureFixture\")",
     "any(.elements[]; .key == \"issue-page-status\")",
+    "any(.elements[]; .key == \"attention-card\")",
     "any(.elements[]; .text == \"artifacts/plan.md\")",
     "all(.elements[]; .text != \"Loading issue…\")"
   ]

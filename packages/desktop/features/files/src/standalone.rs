@@ -1,27 +1,22 @@
-//! Standalone per-slot file previews for the page Attention (front and right split), reusing `preview`'s rendering
-//! body with independent Markdown source toggles and fresh disk reads whenever reopened.
+//! Standalone file preview for Attention: reuses `preview`'s rendering body (Markdown, code, pictures, live HTML
+//! pages) with fresh disk reads whenever reopened and bottom padding to clear the floating question card.
 
-use rune::{Cx, El, row, text};
-use rune_kit::{KitCx as _, SegmentedControl};
+use rune::{Cx, El, col};
+use rune_kit::KitCx as _;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
-use vibest_state::panel_tabs::{PanelFile, file_name};
-use vibest_ui::icons;
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{file_glyph, icon_button, segmented};
-use vibest_ui::style::{
-    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, SPACING_0_5, SPACING_4, TEXT_SM, TEXT_XS,
-};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
-use crate::{MACHINE, preview, web};
+use crate::preview;
 
 #[derive(Default)]
 pub(crate) struct Standalone {
     /// The file Attention asked this slot to show, so periodic sync does not undo in-viewer link navigation.
-    synced: Option<PanelFile>,
+    synced: Option<(PanelFile, Option<FileMark>)>,
     wanted: Option<PanelFile>,
     pub preview: Preview,
     pub shown: preview::Shown,
@@ -35,35 +30,38 @@ impl Standalone {
     }
 }
 
-pub(crate) static SLOTS: Slot<[Standalone; 2]> = Slot::new();
+pub(crate) static SLOT: Slot<Standalone> = Slot::new();
 
-/// Points standalone slot `slot` (0 = front, 1 = right) at `file`, or clears it on `None` so reopening reads fresh.
-pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
-    let Some(current) = app[&SLOTS].get(slot) else {
-        return false;
-    };
-    if current.synced == file {
+/// Points Attention's standalone file viewer at `file`, or clears it on `None` so reopening reads fresh.
+pub fn sync(app: &mut App, file: Option<(PanelFile, Option<FileMark>)>) -> bool {
+    if app[&SLOT].synced == file {
         return false;
     }
-    let Some(file) = file else {
-        app[&SLOTS][slot] = Standalone::default();
+    let Some((file, mark)) = file else {
+        app[&SLOT] = Standalone::default();
         return true;
     };
+    let as_source = mark.is_some()
+        && (vibest_client::preview::is_markdown(&file.path) || vibest_client::preview::is_html(&file.path));
     let mut entry = Standalone {
-        synced: Some(file.clone()),
+        synced: Some((file.clone(), mark.clone())),
         wanted: Some(file.clone()),
+        md_source: as_source,
         ..Standalone::default()
     };
     entry.preview.show(&app[&STORE], Some(&file));
     entry.preview.turn();
     entry.shown.follow_preview(&entry.preview, None);
-    app[&SLOTS][slot] = entry;
+    if let Some(mark) = mark {
+        entry.shown.mark(mark);
+    }
+    app[&SLOT] = entry;
     true
 }
 
-/// Navigates an open Attention standalone viewer to another confined file while keeping Attention's synced anchor.
-pub(crate) fn navigate(app: &mut App, slot: usize, file: PanelFile) {
-    let Some(synced) = app[&SLOTS].get(slot).and_then(|entry| entry.synced.clone()) else {
+/// Navigates Attention's open standalone viewer to another confined file while keeping Attention's synced anchor.
+pub(crate) fn navigate(app: &mut App, file: PanelFile) {
+    let Some(synced) = app[&SLOT].synced.clone() else {
         return;
     };
     let mut entry = Standalone {
@@ -74,56 +72,53 @@ pub(crate) fn navigate(app: &mut App, slot: usize, file: PanelFile) {
     entry.preview.show(&app[&STORE], Some(&file));
     entry.preview.turn();
     entry.shown.follow_preview(&entry.preview, None);
-    app[&SLOTS][slot] = entry;
+    app[&SLOT] = entry;
 }
 
 pub(crate) fn poll(app: &mut App) -> bool {
-    let mut changed = false;
-    for slot in 0..2 {
-        if app[&SLOTS][slot].wanted.is_none() {
-            continue;
-        }
-        if app[&SLOTS][slot].preview.has_news() {
-            let mut preview = std::mem::take(&mut app[&SLOTS][slot].preview);
-            preview.poll();
-            if preview.is_ready() {
-                preview.turn();
-            }
-            let entry = &mut app[&SLOTS][slot];
-            let is_behind = entry.shown.is_behind_preview(&preview);
-            let arrived = match preview.content() {
-                Content::Image(_) if is_behind => entry.arriving.take(),
-                _ => None,
-            };
-            entry
-                .shown
-                .follow_preview(&preview, arrived.and_then(|arrived| arrived.image));
-            entry.preview = preview;
-            changed = true;
-        }
-        changed |= decode(app, slot);
+    if app[&SLOT].wanted.is_none() {
+        return false;
     }
-    changed
+    let mut changed = false;
+    if app[&SLOT].preview.has_news() {
+        let mut preview = std::mem::take(&mut app[&SLOT].preview);
+        preview.poll();
+        if preview.is_ready() {
+            preview.turn();
+        }
+        let entry = &mut app[&SLOT];
+        let is_behind = entry.shown.is_behind_preview(&preview);
+        let arrived = match preview.content() {
+            Content::Image(_) if is_behind => entry.arriving.take(),
+            _ => None,
+        };
+        entry
+            .shown
+            .follow_preview(&preview, arrived.and_then(|arrived| arrived.image));
+        entry.preview = preview;
+        changed = true;
+    }
+    changed | decode(app)
 }
 
-fn decode(app: &mut App, slot: usize) -> bool {
-    let entry = &app[&SLOTS][slot];
+fn decode(app: &mut App) -> bool {
+    let entry = &app[&SLOT];
     let Some(bytes) = entry.preview.undecoded().cloned() else {
         return false;
     };
     let started = entry.arriving.clone().filter(|arriving| arriving.is_of(&bytes));
     let arriving = started.unwrap_or_else(|| {
         let arriving = Arriving::new(app, bytes);
-        app[&SLOTS][slot].arriving = Some(arriving.clone());
+        app[&SLOT].arriving = Some(arriving.clone());
         arriving
     });
     if arriving.is_ready() {
-        let mut preview = std::mem::take(&mut app[&SLOTS][slot].preview);
+        let mut preview = std::mem::take(&mut app[&SLOT].preview);
         preview.decoded();
         if preview.is_ready() {
             preview.turn();
         }
-        let entry = &mut app[&SLOTS][slot];
+        let entry = &mut app[&SLOT];
         let arrived = entry.arriving.take();
         entry
             .shown
@@ -133,71 +128,20 @@ fn decode(app: &mut App, slot: usize) -> bool {
     arriving.is_ready()
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: fn(&mut App)) -> El {
-    let Some(entry) = app[&SLOTS].get(slot) else {
-        return rune::col();
-    };
+pub fn view(app: &App, cx: &mut Cx<App>, bottom_inset: f32) -> El {
+    if app[&SLOT].wanted.is_none() {
+        return col();
+    }
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let file = entry.preview.file().or(entry.wanted.as_ref());
-    let path = file.map_or("", |file| file.path.as_str());
-    let machine = file.and_then(|file| file.on.as_deref());
-    let close = match is_right {
-        false => icon_button(&icons::CHEVRON_LEFT, "Back to list", false)
-            .on_press(on_close)
-            .build(&k)
-            .key("attention-ev-back"),
-        true => icon_button(&icons::X, "Close split", false)
-            .on_press(on_close)
-            .build(&k)
-            .key("attention-ev-close-right"),
-    };
-    let title = row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .pl(SPACING_0_5)
-        .gap(INLINE_GAP)
-        .center_y()
-        .child(file_glyph(path, &p))
-        .child(text(file_name(path)).font(TEXT_SM).color(p.foreground).truncate());
-    let target = preview::Target::Slot(slot);
-    let is_document =
-        matches!(entry.preview.content(), Content::Text { document: Some(_), .. }) || web::has_page(app, target);
-    let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(entry.md_source)))
-        .key(format!("hub-file-md-{slot}"))
-        .segment_key(0, format!("hub-file-md-{slot}-Preview"))
-        .segment_key(1, format!("hub-file-md-{slot}-Source"))
-        .label("View")
-        .fit()
-        .on_pick(move |app: &mut App, at, _| app[&SLOTS][slot].md_source = at == 1);
-    let toolbar = row()
-        .w_full()
-        .h(SIZE_TOOLBAR)
-        .pl(SPACING_4)
-        .pr(EDGE)
-        .gap(INLINE_GAP_TIGHT)
-        .center_y()
-        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
-        .child(close)
-        .child(title)
-        .children(machine.map(|machine| {
-            text(machine)
-                .font(TEXT_XS)
-                .color(p.muted_foreground)
-                .truncate()
-                .max_w(MACHINE)
-        }))
-        .children(is_document.then(|| segmented(modes, &k)));
-    let body = preview::view_target(app, target, cx, &k, &p);
+    let body = preview::view_target(app, preview::Target::Slot, cx, bottom_inset, &k, &p);
     at_once(
-        rune::col()
-            .key(format!("hub-file-{slot}"))
+        col()
+            .key("attention-file-view")
             .w_full()
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .child(toolbar)
             .child(body),
     )
 }

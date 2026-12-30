@@ -85,28 +85,28 @@ pub(crate) static PULLS: Slot<Pages<Pulls>> = Slot::new();
 #[derive(Clone, Copy)]
 pub(crate) enum Target {
     Page(PageId),
-    Slot(usize),
+    Slot,
 }
 
 impl Target {
     pub(crate) fn key(self, name: &str) -> String {
         match self {
             Self::Page(id) => id.key(name),
-            Self::Slot(slot) => format!("{name}-hub-{slot}"),
+            Self::Slot => format!("{name}-hub"),
         }
     }
 
     pub(crate) fn pulls(self, app: &App) -> &Pulls {
         match self {
             Self::Page(id) => &app[&PULLS][id],
-            Self::Slot(slot) => &app[&standalone::SLOTS][slot].pulls,
+            Self::Slot => &app[&standalone::SLOT].pulls,
         }
     }
 
     pub(crate) fn pulls_mut(self, app: &mut App) -> &mut Pulls {
         match self {
             Self::Page(id) => &mut app[&PULLS][id],
-            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].pulls,
+            Self::Slot => &mut app[&standalone::SLOT].pulls,
         }
     }
 
@@ -116,8 +116,8 @@ impl Target {
                 let env_id = app[&PULLS][id].page.pull_environment_id()?;
                 Some((app[&PULLS].project(id).clone(), env_id.to_owned()))
             }
-            Self::Slot(slot) => {
-                let entry = &app[&standalone::SLOTS][slot];
+            Self::Slot => {
+                let entry = &app[&standalone::SLOT];
                 entry.project.clone().zip(entry.environment_id.clone())
             }
         }
@@ -131,7 +131,7 @@ impl Target {
 
 pub fn register(app: &mut Builder) {
     app.slot(&PULLS)
-        .slot(&standalone::SLOTS)
+        .slot(&standalone::SLOT)
         .on_poll(poll)
         .layer(Layer::Menu, filter::menu)
         .layer(Layer::Menu, card::view)

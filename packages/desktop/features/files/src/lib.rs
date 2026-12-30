@@ -105,7 +105,7 @@ pub(crate) static PAGE: Slot<Pages<Files, Sheet>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
-        .slot(&standalone::SLOTS)
+        .slot(&standalone::SLOT)
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
@@ -205,11 +205,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let targets: Vec<Target> = ids
         .into_iter()
         .map(Target::Page)
-        .chain(
-            (0..2)
-                .filter(|&slot| app[&standalone::SLOTS][slot].is_open())
-                .map(Target::Slot),
-        )
+        .chain(app[&standalone::SLOT].is_open().then_some(Target::Slot))
         .collect();
     changed | web::poll(app, &targets, tx)
 }

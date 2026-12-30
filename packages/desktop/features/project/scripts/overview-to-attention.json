@@ -44,9 +44,10 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 3\")",
+    "any(.elements[]; .key == \"overview-attention-view\")",
+    "any(.elements[]; .key == \"attention-back\")",
     "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
     "any(.elements[]; .text == \"How long should somebody stay signed in?\")",
-    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\" and .key != \"question-body-att_000000000002FixtureFixture\" and .key != \"attention-back\" and .key != \"tab-attention\")"
+    "all(.elements[]; .key != \"tab-attention\")"
   ]
 }

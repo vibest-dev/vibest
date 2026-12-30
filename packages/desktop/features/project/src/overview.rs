@@ -18,6 +18,7 @@ use vibest_state::panel_data::{LOADING, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{pane_text, raised};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
@@ -25,7 +26,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-use crate::{ready, scrolls, unread_tone, waiting};
+use crate::{project_attention, ready, scrolls, unread_tone, waiting};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
@@ -45,6 +46,9 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    if let Some(attention) = project_attention(app, cx) {
+        return at_once(attention);
+    }
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
@@ -71,7 +75,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(ready::section(app, &k, &p))
         .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p))
         .children(waiting(app, cx));
-    scrolls(app, "overview", page.scroll_anchor(), &k)
+    at_once(scrolls(app, "overview", page.scroll_anchor(), &k))
 }
 
 /// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch

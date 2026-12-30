@@ -14,7 +14,7 @@ use vibest_client::store::{Page as StorePage, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_page::{Event, Page};
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
 pub(crate) use self::view::view;
 use crate::preview::Target;
@@ -203,7 +203,7 @@ fn is_drawn(app: &App, id: Target) -> bool {
     }
     match id {
         Target::Page(page_id) => app[&PAGE].visible().any(|visible| visible == page_id),
-        Target::Slot(_) => *app[&STORE].page() == StorePage::Attention,
+        Target::Slot => *app[&STORE].page() == StorePage::Attention || app[&STORE].shows(PanelTab::Overview),
     }
 }
 
@@ -300,7 +300,7 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     }
     let mut links = vec![];
     let mut resolved_links = vec![];
-    let mut reloaded_slot = None;
+    let mut reloaded_slot = false;
     {
         let webs = &mut app[&WEB];
         let Some(live) = webs.live.get_mut(&id) else {
@@ -354,8 +354,8 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
             } else {
                 live.page.open(&live.entry);
             }
-            if let Target::Slot(slot) = id {
-                reloaded_slot = Some(slot);
+            if id == Target::Slot {
+                reloaded_slot = true;
             }
         }
         let scroll = webs.scroll.entry(key(&live.file)).or_default();
@@ -387,10 +387,10 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
             }
         }
     }
-    if let Some(slot) = reloaded_slot {
-        let mut preview = std::mem::take(&mut app[&standalone::SLOTS][slot].preview);
+    if reloaded_slot {
+        let mut preview = std::mem::take(&mut app[&standalone::SLOT].preview);
         preview.refresh(&app[&STORE]);
-        app[&standalone::SLOTS][slot].preview = preview;
+        app[&standalone::SLOT].preview = preview;
     }
     for url in links {
         follow_link(app, id, &url, tx);
@@ -422,6 +422,6 @@ fn open_resolved_link(app: &mut App, id: Target, path: String) {
     let next = PanelFile { path, ..file };
     match id {
         Target::Page(_) => app[&STORE].open_item(PanelItem::File(next), false),
-        Target::Slot(slot) => standalone::navigate(app, slot, next),
+        Target::Slot => standalone::navigate(app, next),
     }
 }

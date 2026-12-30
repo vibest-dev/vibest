@@ -88,7 +88,7 @@
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 1\")",
     "all(.elements[]; .key != \"ask-ses_000000000020FixtureFixture\")",
-    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
+    "any(.elements[]; .key == \"overview-attention-view\")",
+    "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")"
   ]
 }

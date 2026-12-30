@@ -329,6 +329,7 @@
   "expect": [
     "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"ask-ses_000000000020FixtureFixture\")",
-    "all(.elements[]; (.key // \"\") | startswith(\"question-body-\") | not)"
+    "any(.elements[]; .key == \"ask-ses_000000000018FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"question-body-ses_000000000018FixtureFixture\")"
   ]
 }

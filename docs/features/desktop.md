@@ -244,22 +244,14 @@ preview to keep it. Several files or pull requests can be read at once.
 Overview shows the project's facts first — name, computer, folder, branch, changes, what is ready to review, and how many
 agents work and issues are open — and puts Attention below them as the last part of the page. When nothing waits, the page
 ends after the facts without an empty section. Overview's icon carries the count of what waits in this project on all its
-machines. Under **N waiting for you** stand every open item of the project and every agent that waits in its terminal, with
-the same forms and answers as the page [Attention](#attention-and-automation). A click on a row unfolds the question under
-its row inside the list, showing its words, **To look at**, form, field and buttons; another row takes its place so one
-question is unfolded at a time, and a second click on the row folds it. Overview scrolls as one page with no separate scroll
-area or height limit on the unfolded question; words before the first control are still cut after four whole lines with
-"Show more". After a question is answered or closed, the next waiting item does not unfold by itself. The program never
-splits a project's panel by itself. Under **To look at** stand pull requests, documents and pictures named in the question
-or held by its issue: a click opens one as an ordinary tab — in the other pane when the panel is already split, or beside
-Overview in the same pane when there is no split — a second click closes it (or brings Overview back), Left and Right step
-through them, the open name stays marked, resting the pointer shows a small preview that never covers the buttons, tabs
-opened for a question close with it, and right-clicking offers "Open to the right" from 800 points when you ask for a split.
-What you wrote and chose stays when the question is folded, when you switch tabs or projects, and between Overview and
-Attention. The same goes for an agent whose conversation stands beside Overview: answer it there, and what you wrote here is
-not lost. Opening the notice that somebody needs you, clicking Overview's waiting count, or opening an item from the peek of
-a session brings Overview up and unfolds the question there, scrolled into view. A panel saved with an open question comes
-back with that question unfolded, and one saved with the old Attention tab comes back with Overview.
+machines. Under **N waiting for you** stand every open item of the project and every agent that waits in its terminal. A
+click on a row opens the same [Attention](#attention-and-automation) view for this project in the Overview tab, with a back
+button to Overview (clicking the Overview tab or pressing Escape returns there too). The program never splits a project's
+panel by itself. What you wrote and chose stays when you open a link, fold the question, switch questions, tabs or projects,
+and between Overview and Attention. The same goes for an agent whose conversation stands beside Overview: answer it there,
+and what you wrote here is not lost. Opening the notice that somebody needs you, clicking Overview's waiting count, or
+opening an item from the peek of a session brings Overview up with that question open. A panel saved with an open question
+comes back with that question open, and one saved with the old Attention tab comes back with Overview.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
@@ -339,24 +331,39 @@ refuses, the page says what GitHub said.
 
 ## Attention and Automation
 
-Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first, in
-one centered column (at most 760 points wide) on one card that scrolls as one. Opening Attention leaves rows folded until a
-click, the arrow keys, or something that leads to a question unfolds it. A click on a row unfolds the question under its row
-in the list — drawn the same way as in Overview, with its words, **To look at**, form, field and buttons, and leading words
-cut after four whole lines with "Show more"; another row takes its place so one question is unfolded at a time, a second
-click folds it, the arrow keys move between rows, and after a question is answered or closed the next waiting item does not
-unfold by itself. Clicking a name under "To look at" opens it in place
-of the list with a back button (going back returns to the list with the question unfolded, at the same scroll position and
-with what you typed), Left and Right step through them, hover previews never cover the buttons, and right-clicking offers
-"Open to the right" from 800 points. An agent you started waits when it asks you something and when it failed, one that an
-agent started only while it asks. One that has an open item and asks a question too stands there with both. The number
-beside Attention in the sidebar stands on the icon in the Dock too. For an agent the unfolded question says what it asks
-and has a button that opens it, and it goes as soon as it is answered. For an item it is its issue, which a click opens,
-the session that asks, a cross or check to withdraw or resolve it without answering, and its form. A button that still
-lacks something says what when it is pressed. An answer sent there resolves the item, also when the session that asks has
-stopped. One that is closed elsewhere before you sent what you wrote says so on its row and inside the unfolded question.
-It stays with your words until you have seen that and go to another or leave the page. An item of a disconnected machine
-stays, with what you wrote in it, and takes no answer until the machine is back.
+Attention shows every open item of every project and every agent that waits for you in its terminal, grouped by project on
+the Attention page and without groups inside one project's Overview. From 860 points of view width, the list (300 wide)
+stands beside the open question; below 860 points the question takes the full width and the list sits behind an "N of M"
+button with previous and next arrows beside it (hovering or pressing the button floats the list over the question). Each
+question shows its summary as the title on the first line with **Dismiss** at the right, followed by the agent, its
+computer, its issue number (if any) and age, and then its text and form whole in the agent's own order (at most 648 wide,
+16 from the left). An item without a form shows its summary and the program's own answer box with **Open session** and
+**Send**. Requests for permission, plans and questions from a coding agent itself stand in the same list and view with the
+same controls as in chat.
+
+Markdown links inside a question's text appear as soft chips with an icon chosen from their target (page, picture,
+document, pull request, issue or web address). Pressing a file, pull request or issue link — or the issue number in the
+agent line — opens it in place across the area below the agent line, with its icon, name and a close button at the right of
+the agent line; files use the readers of the Files panel (Markdown, code, pictures, live HTML pages) searched in the
+project folder and then the session's worktree on the item's computer, and missing files say so in the same area. Web
+addresses open in the browser. While something is open, the question's text and form float over its foot as a card (at most
+640 wide, 16 from foot and sides, radius 16) folded to one line showing the agent's icon, the first words, **Draft** when
+something is written or chosen, and an arrow; pressing the bar or pressing Enter unfolds the card upwards (up to four
+fifths of the area), and pressing a link inside it folds it again. When a question links two or more in-place things,
+thumbnails (56 by 40) of all of them stand centred above the folded card — picture files showing themselves and other
+targets showing their icon — with a dark outline on the open one and its name on hover. Escape folds the card, then closes
+the open thing (and then returns to Overview in a project); Left and Right step between links, and Up and Down (or Option
+with Up and Down) step between questions when no field has the keyboard. Answering or dismissing moves on to the next
+question, and what was written or chosen stays across opening, folding, switching questions, tabs and places.
+
+An agent you started waits when it asks you something and when it failed, one that an agent started only while it asks. One
+that has an open item and asks a question too stands there with both. The number beside Attention in the sidebar stands on
+the icon in the Dock too. A button whose check is not yet met says why beside the buttons and moves focus to what is
+missing. An answer sent there resolves the item, also when the session that asks has stopped. One that is closed elsewhere
+before you sent what you wrote says so on its row and in the question, keeping your words until you have seen that and go
+to another or leave the page. An item of a disconnected machine stays, with what you wrote in it, and takes no answer until
+the machine is back.
+
 Automation lists every automation with its next run, and one can be paused, resumed, run at once or removed (after
 confirmation) once paused, finished or targeting an archived agent. A finished automation has no "Run now", and one
 targeting an archived agent hides "Resume" and "Run now". The chosen one names the session that it sends to, or says "an

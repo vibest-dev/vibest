@@ -1,39 +1,40 @@
-//! The part of Attention that is about an agent which waits in its terminal: what it asks, and the card to answer it
-//! with, shared by the page Attention and a project's Overview.
+//! The part of Attention that is about an agent waiting in its terminal: what it asks, and the card to answer it with,
+//! shared by the Attention page and a project's Overview.
 
-use rune::{Cx, El, Tx, col, text};
+use rune::{Cx, El, Tx, col, row, text};
 use rune_kit::Kit;
-use vibest_client::prose_files::scope_hub;
-use vibest_client::store::{AskKey, STORE, Store};
+use vibest_client::store::{AskKey, Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::style::{SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::parts::pill;
+use vibest_ui::style::{SPACING_2, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use super::item::{answer_bar, answer_key, open_button, pane_size};
-use super::{ATTENTION, Known};
+use super::ATTENTION;
+use super::links::attention_markdown;
+use super::state::{Known, Place};
 use crate::form::{CLOSED, tells_closed};
-use crate::prose_in;
 
-/// Has the cards of the agents that were shown follow what they ask, and keeps what was written for a question that was
-/// answered elsewhere.
+/// Keeps the cards of shown agents following what they ask, and preserves unsent text when answered elsewhere.
 pub(super) fn follow_cards(app: &mut App, tx: &mut Tx) {
     let Some(asking) = app[&ATTENTION].asking else { return };
-    let agents = app[&ATTENTION].known.iter().filter(|(_, known)| known.is_agent());
-    let agents: Vec<AskKey> = agents.map(|(key, _)| key.clone()).collect();
+    let agents: Vec<AskKey> = app[&ATTENTION]
+        .known
+        .iter()
+        .filter(|(_, known)| known.is_agent())
+        .map(|(key, _)| key.clone())
+        .collect();
     for key in agents {
         let lost = (asking.follow)(app, &RowId::session(&key.0, &key.1), tx);
-        let known = app[&ATTENTION].known.get_mut(&key).filter(|_| lost.is_some());
-        if let Some(known) = known {
+        if let Some(known) = app[&ATTENTION].known.get_mut(&key).filter(|_| lost.is_some()) {
             known.lost = lost;
         }
     }
 }
 
-/// What an agent asks in its terminal.
 pub(super) fn asked_by_agent(app: &App, session: &Session) -> Asked {
     asked_by_agent_in(&app[&STORE], session)
 }
@@ -42,62 +43,45 @@ pub(super) fn asked_by_agent_in(store: &Store, session: &Session) -> Asked {
     asked(session, store.asked(&session.key()))
 }
 
-pub(super) struct Parts {
-    pub line: String,
-    pub names_agent: bool,
-    pub open_in_facts: Option<String>,
-    pub body: Vec<El>,
-    pub answer: Option<El>,
+pub(super) fn can_open_session(store: &Store, session: &Session) -> bool {
+    *store.page() == Page::Attention || store.shown_key() != Some(session.key())
 }
 
-/// The shared content of a waiting agent for an unfolded question.
-pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Known>, k: &Kit) -> Parts {
+pub(super) fn open_session_button(store: &Store, session: &Session, key: String, k: &Kit) -> Option<El> {
+    if !can_open_session(store, session) {
+        return None;
+    }
+    let (on, sid) = (session.environment_id().to_owned(), session.id().to_owned());
+    Some(
+        pill("Open session", false)
+            .on_press(move |app: &mut App| app[&STORE].open_session(&on, &sid))
+            .build(k)
+            .key(key),
+    )
+}
+
+/// Renders the body of a waiting coding agent (permission, plan, or question) inside the Attention question flow.
+pub(super) fn body(app: &App, cx: &Cx<App>, place: &Place, session: &Session, known: Option<&Known>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let id = session.id();
+    let key = (session.environment_id().to_owned(), id.to_owned());
     let pane = session.key();
     let asked = asked_by_agent(app, session);
-    // The card says what would run or what is asked, and what a yes allows: each stands once.
-    let asking = app[&ATTENTION].asking;
-    let card = asking.and_then(|asking| (asking.view)(app, cx, &pane));
-    let is_question = app[&STORE]
-        .asked(&pane)
-        .is_some_and(|ask| !ask.questions().is_empty() && ask.plan().is_none());
+    let card = app[&ATTENTION].asking.and_then(|asking| (asking.view)(app, cx, &pane));
     let before = known.and_then(Known::asked);
-    let (line, names_agent) = match (before, asked.head) {
-        (Some(line), _) => (line.into(), false),
-        _ if card.is_some() && is_question => (format!("{} asks", session.session.title), true),
-        (_, Some(head)) => (head.into(), asked.names_agent),
-        (_, None) => (asked.line, asked.names_agent),
-    };
     let (facts, why, more) = match card {
         Some(_) => Default::default(),
         None => (asked.facts, asked.why, asked.more),
     };
-    let more = more.map(|more| {
-        let scope = scope_hub(
-            &app[&STORE],
-            session.environment_id(),
-            session.session.project_id.as_str(),
-            Some(session),
-        );
-        prose_in(
-            app,
-            &format!("attention-asked-{id}"),
-            &more,
-            scope,
-            pane_size(cx, id),
-            k,
-        )
-    });
+    let more = more.map(|more| attention_markdown(app, &format!("attention-asked-{id}"), &more, place, &key, k));
     let why = why.map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate().w_full());
-    // What would run, and right under it why and what else a yes allows.
-    let facts = facts.into_iter();
-    let facts = facts.map(|fact| text(fact).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
-    let more = [more, why].into_iter().flatten().chain(facts).collect::<Vec<_>>();
-    let more = (!more.is_empty()).then(|| col().w_full().gap(SPACING_3).children(more));
+    let facts = facts
+        .into_iter()
+        .map(|fact| text(fact).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
+    let details: Vec<El> = [more, why].into_iter().flatten().chain(facts).collect();
+    let details = (!details.is_empty()).then(|| col().w_full().gap(SPACING_3).children(details));
     let lost = known.and_then(|known| known.lost.as_deref()).map(|lost| {
-        let told = tells_closed(text(CLOSED), &(session.environment_id().into(), id.into()));
-        let told = told.font(TEXT_SM_MEDIUM);
+        let told = tells_closed(text(CLOSED), &key).font(TEXT_SM_MEDIUM);
         let lost = text(lost).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
         col()
             .w_full()
@@ -105,31 +89,49 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
             .child(told.color(p.foreground).wrap().w_full())
             .child(lost)
     });
-    let is_below = card.is_none() && before.is_none();
-    let open_key = format!("attention-answer-open-{id}");
-    let (open_in_facts, answer) = if is_below {
+    let fallback = (card.is_none() && before.is_none()).then(|| {
         let words = match focus::is_asking(session) {
             true => "Answer in the session.",
             false => "Go on in the session.",
         };
-        let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
-        let open = open_button(&app[&STORE], session).map(|open| open.build(k).key(open_key));
-        (
-            None,
-            Some(answer_bar(Some(words), open.into_iter().collect(), false, None, k)),
-        )
-    } else {
-        (Some(open_key), None)
-    };
+        let open = open_session_button(&app[&STORE], session, format!("attention-answer-open-{id}"), k);
+        row()
+            .w_full()
+            .flex_wrap()
+            .center_y()
+            .gap(SPACING_2)
+            .child(
+                text(words)
+                    .font(TEXT_SM)
+                    .color(p.muted_foreground)
+                    .wrap()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .children(open)
+    });
     let recovery = vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session), k);
-    // Messages keep off it, as off the answer of an item.
-    let card = card.map(|card| col().key(answer_key(id)).w_full().shrink().min_h(0.0).child(card));
-    let body = [recovery, lost, more, card].into_iter().flatten().collect();
-    Parts {
-        line,
-        names_agent,
-        open_in_facts,
-        body,
-        answer,
-    }
+    let card_open = card
+        .is_some()
+        .then(|| open_session_button(&app[&STORE], session, format!("attention-answer-open-{id}"), k))
+        .flatten()
+        .map(|btn| row().w_full().child(btn));
+    let card = card.map(|card| {
+        col()
+            .key(format!("attention-answer-{id}"))
+            .w_full()
+            .shrink()
+            .min_h(0.0)
+            .child(card)
+    });
+    col()
+        .w_full()
+        .gap(SPACING_4)
+        .children(recovery)
+        .children(lost)
+        .children(details)
+        .children(card)
+        .children(card_open)
+        .children(fallback)
 }

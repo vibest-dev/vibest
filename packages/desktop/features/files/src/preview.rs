@@ -39,7 +39,7 @@ use crate::{PAGE, PageId, standalone};
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
     Page(PageId),
-    Slot(usize),
+    Slot,
 }
 
 impl Target {
@@ -47,49 +47,49 @@ impl Target {
     pub(crate) fn key(self, name: &str) -> String {
         match self {
             Self::Page(id) => id.key(name),
-            Self::Slot(slot) => format!("{name}-s{slot}"),
+            Self::Slot => format!("{name}-s0"),
         }
     }
 
     fn room_key(self) -> String {
         match self {
             Self::Page(id) => id.key(ROOM),
-            Self::Slot(slot) => format!("hub-file-room-{slot}"),
+            Self::Slot => "hub-file-room".into(),
         }
     }
 
     pub(crate) fn preview(self, app: &App) -> &Preview {
         match self {
             Self::Page(id) => app[&PAGE][id].page.preview(),
-            Self::Slot(slot) => &app[&standalone::SLOTS][slot].preview,
+            Self::Slot => &app[&standalone::SLOT].preview,
         }
     }
 
     fn shown(self, app: &App) -> &Shown {
         match self {
             Self::Page(id) => &app[&PAGE][id].preview,
-            Self::Slot(slot) => &app[&standalone::SLOTS][slot].shown,
+            Self::Slot => &app[&standalone::SLOT].shown,
         }
     }
 
     fn shown_mut(self, app: &mut App) -> &mut Shown {
         match self {
             Self::Page(id) => &mut app[&PAGE][id].preview,
-            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].shown,
+            Self::Slot => &mut app[&standalone::SLOT].shown,
         }
     }
 
     pub(crate) fn md_source(self, app: &App) -> bool {
         match self {
             Self::Page(id) => app[&PAGE].place(&app[&STORE], id).options.md_source,
-            Self::Slot(slot) => app[&standalone::SLOTS][slot].md_source,
+            Self::Slot => app[&standalone::SLOT].md_source,
         }
     }
 
     fn sheet_key(self, shown: &Shown) -> String {
         match self {
             Self::Page(_) => shown.sheet(),
-            Self::Slot(slot) => format!("{}-s{slot}", shown.sheet()),
+            Self::Slot => format!("{}-s0", shown.sheet()),
         }
     }
 
@@ -343,16 +343,16 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 
 /// What is around the file stays when another one takes its place: only the sheet is another.
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    view_target(app, Target::Page(id), cx, k, p)
+    view_target(app, Target::Page(id), cx, 0.0, k, p)
 }
 
-pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, bottom_inset: f32, k: &Kit, p: &Palette) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let sheet = part()
         .key(target.sheet_key(shown))
-        .child(at_once(content(app, target, cx, k, p)));
+        .child(at_once(content(app, target, cx, bottom_inset, k, p)));
     let sheet = until_turned(at_once(sheet), preview.is_late());
     let bar = match target {
         Target::Page(id) if shown.find.is_open && is_text(app, id) => {
@@ -369,7 +369,7 @@ pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, 
         .child(part().key(target.room_key()).child(sheet))
 }
 
-fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+fn content(app: &App, target: Target, cx: &mut Cx<App>, bottom_inset: f32, k: &Kit, p: &Palette) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let message = |words: &str, tone| {
@@ -385,7 +385,17 @@ fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) ->
             let on = preview.file().and_then(|file| file.on.as_deref());
             message(why, unread_tone(app[&STORE].is_away(on), p))
         }
-        Content::Image(_) => image(shown, p),
+        Content::Image(_) => {
+            let img = image(shown, p);
+            match bottom_inset > 0.0 {
+                true => col()
+                    .w_full()
+                    .h_full()
+                    .child(img.grow(1.0).shrink().min_h(0.0))
+                    .child(el().h(bottom_inset)),
+                false => img,
+            }
+        }
         Content::Text {
             document: Some(document),
             ..
@@ -437,7 +447,7 @@ fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) ->
                     );
                     (doc_el, files.preview.document_scroll())
                 }
-                Target::Slot(_) => {
+                Target::Slot => {
                     let sheet_key = target.sheet_key(shown);
                     let md_key = format!("md-{sheet_key}");
                     let drawn = markdown(app, &md_key, document, k);
@@ -452,7 +462,8 @@ fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) ->
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(doc_el);
+                .child(doc_el)
+                .children((bottom_inset > 0.0).then(|| el().h(bottom_inset)));
             k.scroll_bar(vibest_ui::reading::remember(page, "files", &scroll))
                 .key("file-document")
         }

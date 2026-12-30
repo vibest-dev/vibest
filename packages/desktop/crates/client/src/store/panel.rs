@@ -24,22 +24,6 @@ pub const SIDEBAR_MAX: f32 = 400.;
 /// The conversation's part of the room it has with the panel, until the person drags it.
 pub const MAIN_SHARE: f32 = 0.5;
 
-/// Outcome of resolving a pull request URL for a specific environment and project.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PullFile {
-    Ready(PanelFile),
-    NoRemote,
-    Failed,
-}
-
-/// Outcome of opening a pull request in a project's panel for a specific environment and project.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PullOpen {
-    Opened { file: PanelFile, was_kept: bool },
-    NoRemote,
-    Failed,
-}
-
 /// A folder of a project on one of its machines. None on a machine whose files cannot be read.
 fn folder_in(group: &ProjectGroup, page: &StartPlace, folder: &str) -> Option<Place> {
     let place = place_in(group, None, None, Some(page))?.place;
@@ -247,24 +231,6 @@ impl Store {
         }
     }
 
-    /// Opens an item from a question as an ordinary tab without creating a split: in another visible pane when split,
-    /// otherwise beside Overview.
-    pub fn open_evidence(&mut self, item: PanelItem) {
-        if let Some(project) = self.group().map(|group| group.key.clone()) {
-            self.update_panel(&project, |panel| panel.open_evidence(item));
-            self.reveal_panel();
-        }
-    }
-
-    /// Opens an item in the panel's right-hand split pane, optionally replacing an earlier preview from the same
-    /// question in place.
-    pub fn open_item_right(&mut self, item: PanelItem, replacing: Option<&PanelItem>) {
-        if let Some(project) = self.group().map(|group| group.key.clone()) {
-            self.update_panel(&project, |panel| panel.open_item_right(item, replacing));
-            self.reveal_panel();
-        }
-    }
-
     /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
     /// page then.
     pub fn open_pull(&mut self, url: &str) -> bool {
@@ -286,60 +252,6 @@ impl Store {
         };
         self.open_item(PanelItem::File(file), false);
         true
-    }
-
-    /// Resolves a pull request URL to a `PanelFile` pinned to the exact `(environment_id, project_id)` member.
-    pub fn pull_file_for(&mut self, environment_id: &str, project_id: &str, url: &str) -> PullFile {
-        let Some(pull) = github_pull(url) else {
-            return PullFile::NoRemote;
-        };
-        let Some(group) = self.group() else {
-            return PullFile::NoRemote;
-        };
-        let github = match self.github_for(group, environment_id, project_id) {
-            Ok(Some(github)) => github,
-            Ok(None) => return PullFile::NoRemote,
-            Err(why) => {
-                self.fail(format!("Couldn't open {url}"), why);
-                return PullFile::Failed;
-            }
-        };
-        PullFile::Ready(PanelFile {
-            path: url.into(),
-            on: github.on,
-            pull: Some(Box::new(FilePull {
-                number: pull.number,
-                state: PullState::Open,
-                environment_id: Some(environment_id.to_owned()),
-                project_id: Some(project_id.to_owned()),
-            })),
-            ..PanelFile::default()
-        })
-    }
-
-    /// Opens a pull request for an exact project member in preview or kept mode, optionally into the right split pane.
-    pub fn open_pull_for(
-        &mut self,
-        environment_id: &str,
-        project_id: &str,
-        url: &str,
-        keep: bool,
-        right: bool,
-        replacing: Option<&PanelItem>,
-    ) -> PullOpen {
-        let file = match self.pull_file_for(environment_id, project_id, url) {
-            PullFile::Ready(file) => file,
-            PullFile::NoRemote => return PullOpen::NoRemote,
-            PullFile::Failed => return PullOpen::Failed,
-        };
-        let item = PanelItem::File(file.clone());
-        let was_kept = self.panel().is_kept_tab(&item);
-        if right {
-            self.open_item_right(item, replacing);
-        } else {
-            self.open_item(item, keep);
-        }
-        PullOpen::Opened { file, was_kept }
     }
 
     pub fn has_lines(&self, file: &PanelFile) -> bool {
