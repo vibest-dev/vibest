@@ -36,7 +36,7 @@ Ask the person one question that covers all of this, without what does not apply
 **Vibest**, with this command:
 
 ```sh
-curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
+curl -fsSL https://vibest.dev/install.sh | sh
 ```
 
 It downloads the newest stable release from GitHub, checks its checksum, and writes only to `~/.local/share/vibest` and `~/.local/bin/vibest`. The agents Vibest starts run shell commands without asking first, and without a sandbox.
