@@ -108,8 +108,8 @@ vibest handoff ses_7f3a --harness claude   # 同一个会话、同一个文件�
 ```
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/talk-dark.svg" />
-  <img src="docs/images/talk-light.svg" width="380" align="left" alt="运行 Claude Code 的 Cart 写道：“购物车现在会带上库存，不用再查。”运行 OpenCode 的 Checkout page 回复：“已去掉，少一次请求。”" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/talk-zh-dark.svg" />
+  <img src="docs/images/talk-zh-light.svg" width="380" align="left" alt="运行 Claude Code 的购物车写道：“购物车现在会带上库存，不用再查。”运行 OpenCode 的结账页回复：“已去掉，少一次请求。”" />
 </picture>
 
 **它们互相发消息。** 如果 Agent 正在忙，发给它的消息会等当前这一轮结束后再送达。
@@ -117,8 +117,8 @@ vibest handoff ses_7f3a --harness claude   # 同一个会话、同一个文件�
 <br clear="left" />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/handoff-dark.svg" />
-  <img src="docs/images/handoff-light.svg" width="380" align="left" alt="运行 Claude Code 的 Payment 用完额度后变暗。执行 vibest handoff ses_7f3a --harness pi 之后，Pi 接替了它，写道：“消息和改动都在我这里，我来写测试。”" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/handoff-zh-dark.svg" />
+  <img src="docs/images/handoff-zh-light.svg" width="380" align="left" alt="运行 Claude Code 的支付用完额度后变暗。执行 vibest handoff ses_7f3a --harness pi 之后，Pi 接替了它，写道：“消息和改动都在我这里，我来写测试。”" />
 </picture>
 
 **一个用完额度，另一个接着做。** 消息都在，工作目录也不变。
@@ -126,8 +126,8 @@ vibest handoff ses_7f3a --harness claude   # 同一个会话、同一个文件�
 <br clear="left" />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-dark.svg" />
-  <img src="docs/images/notes-light.svg" width="380" align="left" alt="所有 Agent 都已离开，“加依赖包之前先问我”这条规则还留在项目里。新来的 Agent 写道：“加依赖包之前我会先问你。”" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-zh-dark.svg" />
+  <img src="docs/images/notes-zh-light.svg" width="380" align="left" alt="所有 Agent 都已离开，“加依赖包之前先问我”这条规则还留在项目里。新来的 Agent 写道：“加依赖包之前我会先问你。”" />
 </picture>
 
 **下一个 Agent 照样知道。** 你的规则、笔记和 issue 都留在项目里。
