@@ -132,12 +132,20 @@ describe("Connect", () => {
 
   it("asks before it uses a link another app opened", async () => {
     const { store } = memoryStore()
+    const hold = Promise.withResolvers<void>()
+    const originalAdd = store.add
+    const slowStore: ComputerStore = { ...store, add: (computer) => hold.promise.then(() => originalAdd(computer)) }
     const there = answering(SIGNED_IN)
-    const connected = open(store, LINK)
+    const connected = open(slowStore, LINK)
 
     await screen.findByText("Connect to this environment?")
     expect(there.asked).toEqual([])
     await userEvent.setup().click(screen.getByRole("button", { name: "Connect" }))
+    await vi.waitFor(() => expect(screen.getByTestId("connect-go").getAttribute("aria-disabled")).toBe("true"))
+    expect(screen.getByRole("progressbar")).toBeTruthy()
+    expect(screen.getByText("Connect to this environment?")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Scan the code" })).toBeNull()
+    hold.resolve()
     await vi.waitFor(() => expect(connected).toEqual([MINI]))
   })
 

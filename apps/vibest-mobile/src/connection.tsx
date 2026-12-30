@@ -12,6 +12,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useAppOpen } from "./app-open.ts"
 import { type Computers, ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
+import { YourDevicesProvider } from "./devices/context.tsx"
 import { onNetworkLost, phone } from "./iroh.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
 import { NotificationsProvider } from "./notifications.tsx"
@@ -171,7 +172,9 @@ function Connected({
     <ComputersContext value={shared}>
       <AppProvider queryClient={queryClient} services={services}>
         <HomeProvider>
-          <NotificationsProvider>{children}</NotificationsProvider>
+          <NotificationsProvider>
+            <YourDevicesProvider saveComputer={(computer) => store.add(computer)}>{children}</YourDevicesProvider>
+          </NotificationsProvider>
         </HomeProvider>
       </AppProvider>
     </ComputersContext>
