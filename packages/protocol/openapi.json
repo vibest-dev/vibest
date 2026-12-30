@@ -28484,6 +28484,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "EnvironmentInviteFailed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentInviteFailedEncoded"
+                }
+              }
+            }
           }
         },
         "description": "Re-adding an existing public key updates its name and keeps the same device id.",
@@ -43447,6 +43457,31 @@
         "additionalProperties": false,
         "description": "Where and with which public key to send encrypted push notifications for this device"
       },
+      "EnvironmentInviteFailedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentInviteFailed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
       "DeviceAdded": {
         "type": "object",
         "properties": {
@@ -43473,10 +43508,10 @@
         "properties": {
           "publicKey": {
             "type": "string",
-            "minLength": 1,
+            "pattern": "^[0-9a-f]{64}$",
             "allOf": [
               {
-                "description": "The device's iroh public key"
+                "description": "The device's iroh public key (64 lowercase hex characters)"
               }
             ]
           },
@@ -43689,31 +43724,6 @@
         "required": [
           "environmentId",
           "name"
-        ],
-        "additionalProperties": false
-      },
-      "EnvironmentInviteFailedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EnvironmentInviteFailed"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          }
-        },
-        "required": [
-          "_tag",
-          "message"
         ],
         "additionalProperties": false
       },

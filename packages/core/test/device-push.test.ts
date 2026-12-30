@@ -48,7 +48,7 @@ describe("device push registration", () => {
       const remote = yield* RemoteStore.Service
       const sql = yield* SqlClient.SqlClient
 
-      const deviceId = yield* remote.addDevice({ publicKey: "iroh-pk", name: "Phone" })
+      const deviceId = (yield* remote.addDevice({ publicKey: "iroh-pk", name: "Phone" }))!
 
       const events = () =>
         sql<{ type: string }>`SELECT type FROM event WHERE aggregate_id = ${deviceId} ORDER BY seq`.pipe(

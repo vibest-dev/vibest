@@ -21,9 +21,11 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
+export const PUBLIC_KEY = /^[0-9a-f]{64}$/u
+
 export const AddInput = Schema.Struct({
-  publicKey: Schema.NonEmptyString.annotateKey({
-    description: "The device's iroh public key",
+  publicKey: Schema.String.check(Schema.isPattern(PUBLIC_KEY)).annotateKey({
+    description: "The device's iroh public key (64 lowercase hex characters)",
   }),
   name: Schema.NonEmptyString.check(Schema.isMaxLength(80)).annotateKey({
     description: "The device's name",

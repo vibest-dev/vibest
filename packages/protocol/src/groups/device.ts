@@ -1,4 +1,5 @@
 import { Device, DeviceNotFound } from "@vibest/schema/device"
+import { EnvironmentInviteFailed } from "@vibest/schema/environment"
 import { Id } from "@vibest/schema/environment-id"
 import { HttpApiEndpoint } from "effect/http-api"
 
@@ -23,7 +24,7 @@ export const DeviceGroup = callerGroup(
   HttpApiEndpoint.post("device.add", DEVICE_PATH, {
     payload: Device.AddInput,
     success: Device.Added,
-    error: [Forbidden],
+    error: [Forbidden, EnvironmentInviteFailed],
   }).pipe(
     described("Allow a device to connect to this environment", "user", {
       here: "link",
