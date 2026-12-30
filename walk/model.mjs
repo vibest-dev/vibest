@@ -31,7 +31,14 @@ const AGENTS = [
     prompt: "Take I-2: keep the payment session.",
     steps: [
       { run: "git switch -c fix/payment-session" },
-      { say: "It stays open now. Two tests are left to write.", run: "npm test" },
+      {
+        say: "It stays open now. Clearing the old payment cache next.",
+        agent: {
+          description: "Clean temp payment cache",
+          prompt: "Clean temp payment cache.",
+          subagent_type: "general-purpose",
+        },
+      },
       { hold: true },
     ],
   },
@@ -118,11 +125,16 @@ const SCRIPTS = [
     on: "Write the help page for returns.",
     steps: [{ say: "The first draft is there. I'm checking its links.", run: "ls" }, { hold: true }],
   },
+  {
+    on: "Clean temp payment cache.",
+    steps: [{ run: "rm -f tmp/payment-cache.json" }, { hold: true }],
+  },
   ...AGENTS.map((a) => ({ on: a.prompt, steps: a.steps })),
 ]
 
 const SHELL = /^(bash|shell|run_terminal.*|run_command|execute_command)$/i
 const ASK = /^AskUserQuestion$/
+const AGENT = /^(Agent|Task)$/
 
 const filled = (tool, command, cwd) => {
   const { properties = {}, required = [] } = tool.schema ?? {}
@@ -163,7 +175,7 @@ const next = ({ items, tools, all, first = false }) => {
   let done = items.slice(at).filter((i) => i.result).length
   // Six calls of one answer bring six results.
   const step = script.steps.find((s) => {
-    const calls = s.runs?.length ?? (s.run || s.ask || s.report ? 1 : 0)
+    const calls = s.runs?.length ?? (s.run || s.ask || s.agent || s.report ? 1 : 0)
     if (done >= calls && calls > 0) {
       done -= calls
       return false
@@ -176,11 +188,13 @@ const next = ({ items, tools, all, first = false }) => {
   const runs = step.runs ?? (step.run ? [step.run] : step.report ? [`${send} -- ${quote(step.report)}`] : [])
   const shell = tools.find((t) => SHELL.test(t.name))
   const asks = tools.find((t) => ASK.test(t.name))
+  const agentTool = tools.find((t) => AGENT.test(t.name))
   return {
     ...step,
     calls: [
       ...runs.map((command) => ({ name: shell?.name, input: filled(shell ?? {}, command, cwd) })),
       ...(step.ask ? [{ name: asks?.name, input: { questions: [step.ask] } }] : []),
+      ...(step.agent && agentTool ? [{ name: agentTool.name, input: step.agent }] : []),
     ],
   }
 }

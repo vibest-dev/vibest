@@ -150,17 +150,21 @@ on "prices.md" 660 175; sleep 2.5
 picture 07-file-open-dark
 key 53; sleep 1
 
-echo "== 7. Attention page: plain question without form (program's own Answer field)"
+echo "== 7. Attention page: plain question with link, linkless plain question, and subagent permission"
 look light
 on "Should we keep" 360 220; sleep 2
 picture 08-plain-own-field-light
+on "Confirm the v2" 360 440; sleep 1.5
+picture 08b-plain-no-link-light
+on "Run a command" 360 320; sleep 2
+picture 08c-subagent-permission-light
 
 echo "== 8. Attention page: 600 wide (list behind N of M + up/down, and flyout open)"
 on "Which branch" 360 120; sleep 1.5
 herdr-app do layout.hide --id sidebar > /dev/null; sleep 1
 W=600 H=775; place; sleep 1.5
 picture 09-narrow-600-light
-on "1 of 4" 148 24; sleep 1.5
+on "1 of " 148 24; sleep 1.5
 picture 10-narrow-600-flyout-light
 key 53; sleep 1
 
