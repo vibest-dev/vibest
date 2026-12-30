@@ -1,0 +1,108 @@
+name: Check I-834 Role sheet on Android
+on:
+  push:
+    branches: ["walk/i834-role-sheet"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    name: Phone app (Android I-834) · ses_d37d2f111ffeOJuuP4HfXwsRnb
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: bash walk-i834/app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: i834-android-apk
+          path: app/vibest.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  walk:
+    name: Android Role sheet check · ses_d37d2f111ffeOJuuP4HfXwsRnb
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg jq procps util-linux
+      - name: Build vibest CLI and server
+        run: |
+          git log -1 --format='%h %s'
+          pnpm exec turbo run build --filter=@vibest/cli
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: i834-android-apk
+          path: kit
+      - name: Set up project and phone invite
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          unset CI GITHUB_ACTIONS GITHUB_TOKEN
+          mkdir -p "$PWD/walk-out" "$HOME/shop"
+          git -C "$HOME/shop" init -q -b main
+          git -C "$HOME/shop" config user.name "Sam"
+          git -C "$HOME/shop" config user.email "sam@example.com"
+          printf '# Shop\n' > "$HOME/shop/README.md"
+          git -C "$HOME/shop" add README.md
+          git -C "$HOME/shop" commit -qm "Initial commit"
+          hc server start
+          (cd "$HOME/shop" && vibest project add)
+          (cd "$HOME/shop" && vibest agent ls) > "$PWD/walk-out/roles.txt" 2>&1
+          cat "$PWD/walk-out/roles.txt"
+          (cd "$HOME/shop" && vibest api environment.invite) | jq -r '.url' > "$PWD/walk-out/invite-secret.txt"
+          test -s "$PWD/walk-out/invite-secret.txt"
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk-i834/walk.mjs'
+      - if: always()
+        name: Scale screenshots and clean up
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          mkdir -p walk-out/sheets
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          rm -f walk-out/invite-secret.txt
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: i834-role-sheet
+          path: |
+            walk-out/pics/
+            walk-out/sheets/
+            walk-out/*.txt
+          if-no-files-found: ignore
+          retention-days: 3
