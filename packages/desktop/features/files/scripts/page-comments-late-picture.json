@@ -125,6 +125,7 @@
   "expect": [
     "any(.elements[]; .key == \"page-bar-sent\")",
     "any(.elements[]; (.text // \"\") | contains(\"Sent to \"))",
+    "all(.elements[]; .key != \"page-marks-mark-1\")",
     "all(.elements[]; .key != \"page-bar-send\")"
   ]
 }

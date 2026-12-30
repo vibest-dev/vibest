@@ -8,11 +8,13 @@ use rune::{El, LiveRegion, Tx, WakeKey};
 use rune_kit::{Kit, MenuState};
 use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
+use vibest_state::identity::RowId;
+use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, floating_bar};
 
 use super::WEB;
 use super::field::{field_agent_of, settle_writing, stop_marking};
-use super::marks::{display_number, is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
+use super::marks::{is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
 use super::page::Live;
 use crate::preview::Target;
 
@@ -24,15 +26,22 @@ struct SentNotice {
     until: f64,
 }
 
+struct QueuedSend {
+    file: PanelFile,
+    agent: RowId,
+    loaded: Option<(String, Option<String>)>,
+}
+
 /// Floating bar state shared across open live HTML targets.
 #[derive(Default)]
 pub(super) struct Bars {
     list_open: HashMap<Target, bool>,
     /// Review keys with an in-flight page comment send and the recipient's display name.
     sending_to: HashMap<String, String>,
+    /// Second send requested while a first message for the same review key is still in flight.
+    queued_send: HashMap<String, QueuedSend>,
     /// Review keys currently showing `"Sent to <agent>"` for 4 seconds.
     sent: HashMap<String, SentNotice>,
-    last_sent_turn: u64,
 }
 
 fn bar_key(id: Target) -> String {
@@ -59,14 +68,26 @@ pub(super) fn clear_sent(app: &mut App, review_key: &str) {
 }
 
 pub(super) fn note_sending(app: &mut App, review_key: String, agent_name: String) {
-    let sent_turn = app[&STORE].review_sent_turn();
     let bars = &mut app[&WEB].bars;
-    bars.last_sent_turn = sent_turn;
     bars.sent.remove(&review_key);
     bars.sending_to.insert(review_key, agent_name);
 }
 
-/// Advances in-flight send completions to `"Sent to <agent>"` (4 s) or error announcements, and expires old notices.
+pub(super) fn queue_send(
+    app: &mut App,
+    review_key: String,
+    file: PanelFile,
+    agent: RowId,
+    loaded: Option<(String, Option<String>)>,
+) {
+    app[&WEB]
+        .bars
+        .queued_send
+        .insert(review_key, QueuedSend { file, agent, loaded });
+}
+
+/// Advances in-flight send completions to `"Sent to <agent>"` (4 s), dispatches any queued second send, or announces
+/// failure, and expires old notices.
 pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let finished: Vec<(String, String)> = app[&WEB]
@@ -76,27 +97,49 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         .filter(|(key, _)| !app[&STORE].is_sending_comments(key))
         .map(|(key, name)| (key.clone(), name.clone()))
         .collect();
-    if !finished.is_empty() {
-        let sent_turn = app[&STORE].review_sent_turn();
-        let succeeded = sent_turn != app[&WEB].bars.last_sent_turn;
-        app[&WEB].bars.last_sent_turn = sent_turn;
-        for (key, agent_name) in finished {
-            app[&WEB].bars.sending_to.remove(&key);
-            if succeeded {
-                let until = now + SENT_FOR;
-                app[&WEB].bars.sent.insert(
-                    key,
-                    SentNotice {
-                        agent_name: agent_name.clone(),
-                        until,
-                    },
-                );
-                tx.announce(format!("Sent to {agent_name}"), LiveRegion::Polite);
-            } else {
-                tx.announce("Couldn't send the comments", LiveRegion::Assertive);
+    for (key, agent_name) in finished {
+        let succeeded = app[&STORE].review_send_succeeded(&key);
+        app[&WEB].bars.sending_to.remove(&key);
+        if succeeded {
+            let queued = app[&WEB].bars.queued_send.remove(&key);
+            if let Some(queued) = queued {
+                let can_follow = app[&STORE]
+                    .review(&key)
+                    .is_some_and(|review| review.writing.is_none() && !review.unsent().is_empty());
+                let follow_agent = can_follow
+                    .then(|| {
+                        let store = &app[&STORE];
+                        store
+                            .document_comment_agent(&key, &queued.file)
+                            .or_else(|| {
+                                store
+                                    .document_sessions(&queued.file)
+                                    .iter()
+                                    .find(|session| session.key() == queued.agent)
+                            })
+                            .cloned()
+                    })
+                    .flatten();
+                if let Some(agent) = follow_agent {
+                    super::sending::dispatch_send(app, key, queued.file, agent, queued.loaded);
+                    changed = true;
+                    continue;
+                }
             }
-            changed = true;
+            let until = now + SENT_FOR;
+            app[&WEB].bars.sent.insert(
+                key,
+                SentNotice {
+                    agent_name: agent_name.clone(),
+                    until,
+                },
+            );
+            tx.announce(format!("Sent to {agent_name}"), LiveRegion::Polite);
+        } else {
+            app[&WEB].bars.queued_send.remove(&key);
+            tx.announce("Couldn't send the comments", LiveRegion::Assertive);
         }
+        changed = true;
     }
     let before = app[&WEB].bars.sent.len();
     app[&WEB].bars.sent.retain(|_, notice| notice.until > now);
@@ -119,17 +162,18 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
             .comments
             .iter()
             .filter(|comment| comment.is_unsent())
-            .map(|comment| {
+            .filter_map(|comment| {
+                let number = review.message_number(comment)?;
                 let label = match comment.page() {
                     Some(page) => part_name(comment, is_gone(app, page.mark_id)),
                     None => comment.location_label(id.places(app).get(&comment.id), false),
                 };
-                ListItem {
+                Some(ListItem {
                     id: comment.id,
-                    number: display_number(review, comment),
+                    number,
                     text: comment.text.clone(),
                     part_name: label,
-                }
+                })
             })
             .collect()
     });

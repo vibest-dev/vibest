@@ -17,7 +17,7 @@ use vibest_ui::marks::{self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, Layer, Mark, P
 
 use super::WEB;
 use super::field::{escape_layer, field_key, focus_layer, remove_open, widen_open};
-use super::page::Live;
+use super::page::{Live, Worn};
 use super::protocol::MarkSnapshot;
 use crate::preview::Target;
 
@@ -27,11 +27,20 @@ fn next_mark_id() -> u64 {
     NEXT_MARK_ID.fetch_add(1, Ordering::Relaxed)
 }
 
+/// Bare page screenshot captured at mark or widen/narrow time, paired with the part's viewport rectangle and theme so
+/// outline and final sequential number are drawn when sending.
+#[derive(Clone, Debug)]
+pub(super) struct BarePicture {
+    pub(super) bytes: Arc<[u8]>,
+    pub(super) rect: [f32; 4],
+    pub(super) worn: Option<Worn>,
+}
+
 /// Snapshot lifecycle for one page comment mark.
 #[derive(Clone, Debug)]
 pub(super) enum PictureState {
     Pending,
-    Ready(Arc<[u8]>),
+    Ready(BarePicture),
     Failed,
 }
 
@@ -42,10 +51,10 @@ pub(super) struct PictureSnapshot {
     pub(super) picture: PictureState,
 }
 
-/// Metadata queued when `page.picture()` is requested, so `Event::Pictured` draws the part's outline and corner badge.
+/// Metadata queued when `page.picture()` is requested, so `Event::Pictured` stores the bare screenshot with the part's
+/// viewport rectangle at capture time (outline and final sequential number are drawn at send time).
 pub(super) struct PendingPicture {
     pub(super) mark_id: u64,
-    pub(super) number: usize,
     pub(super) rect: [f32; 4],
 }
 
@@ -179,20 +188,18 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
         ..
     } = snap;
     let key = doc_review_key(file);
-    let info = app[&STORE].review(&key).and_then(|review| {
+    let click_at = app[&STORE].review(&key).and_then(|review| {
         let comment = review
             .all()
             .find(|comment| comment.page().is_some_and(|page| page.mark_id == mark_id))?;
         let page = comment.page()?;
-        let click_at = if page.about.is_none() {
-            page.offset.array()
+        if page.about.is_none() {
+            Some(page.offset.array())
         } else {
-            [rect[0] + page.offset.x, rect[1] + page.offset.y]
-        };
-        let number = display_number(review, comment);
-        Some((click_at, number))
+            Some([rect[0] + page.offset.x, rect[1] + page.offset.y])
+        }
     });
-    let Some((click_at, number)) = info else {
+    let Some(click_at) = click_at else {
         return;
     };
     let rel = PagePoint::new(click_at[0] - rect[0], click_at[1] - rect[1]);
@@ -225,7 +232,7 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
         );
     }
     if need_picture && let Some(live) = webs.live.get_mut(&id) {
-        live.pictured.push_back(PendingPicture { mark_id, number, rect });
+        live.pictured.push_back(PendingPicture { mark_id, rect });
         live.page.picture();
     }
 }
@@ -246,30 +253,21 @@ pub(super) fn on_missed(app: &mut App, id: Target, file: &PanelFile, mark_id: u6
     focus_layer(app, id, tx);
 }
 
-/// Handles `Event::Pictured`: composites the part's active outline and corner number badge onto the screenshot.
+/// Handles `Event::Pictured`: stores the bare screenshot alongside the part's viewport rectangle and active theme so
+/// outline and final sequential number are drawn when sending.
 pub(super) fn on_pictured(marks: &mut PageMarks, live: &mut Live, bytes: Option<Vec<u8>>) {
     let Some(pending) = live.pictured.pop_front() else {
         return;
     };
+    if live.pictured.iter().any(|later| later.mark_id == pending.mark_id) {
+        return;
+    }
     let state = match bytes {
-        Some(raw) => {
-            let worn = live.worn.borrow();
-            let mark = Mark {
-                number: pending.number,
-                rect: pending.rect,
-                name: String::new(),
-                text: String::new(),
-                is_open: false,
-                can_widen: false,
-            };
-            let drawn = worn
-                .as_ref()
-                .and_then(|worn| {
-                    marks::draw_into_viewport_png(&raw, worn.size, &mark, &worn.palette, worn.is_dark).ok()
-                })
-                .unwrap_or(raw);
-            PictureState::Ready(Arc::from(drawn))
-        }
+        Some(raw) => PictureState::Ready(BarePicture {
+            bytes: Arc::from(raw),
+            rect: pending.rect,
+            worn: live.worn.borrow().clone(),
+        }),
         None => PictureState::Failed,
     };
     if let Some(tx) = marks.pictures.get(&pending.mark_id) {
@@ -338,19 +336,6 @@ pub(super) fn gc_unused(app: &mut App) {
     marks.pictures.retain(|id, _| live_ids.contains(id));
 }
 
-fn next_comment_id(review: &Review) -> u64 {
-    review.comments.iter().map(|comment| comment.id).max().unwrap_or(0) + 1
-}
-
-pub(super) fn display_number(review: &Review, comment: &Comment) -> usize {
-    let number = if comment.id != 0 {
-        comment.id
-    } else {
-        next_comment_id(review)
-    };
-    usize::try_from(number).unwrap_or(usize::MAX)
-}
-
 pub(super) fn part_name(comment: &Comment, is_gone_part: bool) -> String {
     if is_gone_part {
         return GONE_PART.into();
@@ -368,10 +353,11 @@ pub(super) fn part_name(comment: &Comment, is_gone_part: bool) -> String {
 
 fn mark_for(app: &App, review: &Review, comment: &Comment, is_open: bool) -> Option<Mark> {
     let page = comment.page()?;
+    let number = review.message_number(comment)?;
     let rect = app[&WEB].marks.rects.get(&page.mark_id).copied().flatten()?.array();
     let can_widen = app[&WEB].marks.can_widen.get(&page.mark_id).copied().unwrap_or(false);
     Some(Mark {
-        number: display_number(review, comment),
+        number,
         rect,
         name: part_name(comment, false),
         text: comment.text.clone(),
@@ -497,7 +483,7 @@ fn press_badge(app: &mut App, id: Target, number: usize, tx: &mut Tx) {
         review
             .comments
             .iter()
-            .find(|comment| comment.page().is_some() && display_number(review, comment) == number)
+            .find(|comment| comment.page().is_some() && review.message_number(comment) == Some(number))
             .map(|comment| comment.id)
     });
     if let Some(comment_id) = comment_id {
@@ -529,8 +515,10 @@ pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], cx: &Cx<
                 let est_h = cx
                     .layout_size(&fk)
                     .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
-                if let Some(pos) = marks::field_place(None, None, placement, [field_width(viewport), est_h]) {
-                    gone_open = Some((display_number(review, comment), GONE_PART.to_owned(), pos));
+                if let Some(pos) = marks::field_place(None, None, placement, [field_width(viewport), est_h])
+                    && let Some(number) = review.message_number(comment)
+                {
+                    gone_open = Some((number, GONE_PART.to_owned(), pos));
                 }
             }
         }

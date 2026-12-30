@@ -213,6 +213,7 @@
     "any(.elements[]; .key == \"page-bar-sent\")",
     "any(.elements[]; (.text // \"\") == \"Sent to Helper A\")",
     "all(.elements[]; .key != \"page-marks-frame\")",
+    "all(.elements[]; .key != \"page-marks-mark-1\")",
     "all(.elements[]; .key != \"page-marks-mark-2\")",
     "all(.elements[]; .key != \"file-comments-site/index.html\")",
     "all(.elements[]; .key != \"page-bar-send\")",

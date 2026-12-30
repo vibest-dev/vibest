@@ -348,12 +348,52 @@ impl Review {
             .collect()
     }
 
-    /// Notes what went to an agent. A comment that was edited in the meantime stays unsent.
-    pub fn sent(&mut self, went: &[Comment]) {
-        for comment in &mut self.comments {
-            if let Some(went) = went.iter().find(|went| went.id == comment.id) {
-                comment.sent = Some(went.text.clone());
+    /// 1-based sequential number of `comment` in the next outgoing message (page comments in creation order, then
+    /// source-line comments; taking one away closes the gap). Returns `None` for already-sent comments.
+    pub fn message_number(&self, comment: &Comment) -> Option<usize> {
+        if comment.id == 0 {
+            if comment.page().is_some() {
+                let pages = self
+                    .comments
+                    .iter()
+                    .filter(|each| each.is_unsent() && each.page().is_some())
+                    .count();
+                return Some(pages + 1);
             }
+            return Some(self.comments.iter().filter(|each| each.is_unsent()).count() + 1);
+        }
+        self.comments
+            .iter()
+            .filter(|each| each.is_unsent())
+            .position(|each| each.id == comment.id)
+            .map(|index| index + 1)
+    }
+
+    /// Notes what went to an agent. Sent page comments leave the store unless edited in the meantime; other comments
+    /// record the sent text and stay unsent if edited in the meantime.
+    pub fn sent(&mut self, went: &[Comment]) {
+        let writing = self.writing.as_ref();
+        let mut drop_writing = false;
+        self.comments.retain_mut(|comment| {
+            let Some(sent_copy) = went.iter().find(|each| each.id == comment.id) else {
+                return true;
+            };
+            if comment.page().is_some() {
+                let changed_here = comment.text != sent_copy.text;
+                let changed_in_editor = writing.is_some_and(|w| w.id == comment.id && w.text.trim() != sent_copy.text);
+                if changed_here || changed_in_editor {
+                    return true;
+                }
+                if writing.is_some_and(|w| w.id == comment.id) {
+                    drop_writing = true;
+                }
+                return false;
+            }
+            comment.sent = Some(sent_copy.text.clone());
+            true
+        });
+        if drop_writing {
+            self.writing = None;
         }
     }
 

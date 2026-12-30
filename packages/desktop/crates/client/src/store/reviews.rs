@@ -1,7 +1,7 @@
 //! Comments written on changed lines, pull requests and Markdown documents, kept in state.json under `"reviews"` and
 //! sent to an agent as one ordinary message.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::json;
 use vibest_api::Target as At;
@@ -37,6 +37,7 @@ pub fn doc_review_key(file: &PanelFile) -> String {
 pub(super) struct Reviews {
     pub(super) by_key: BTreeMap<String, Review>,
     pub(super) sending: HashSet<String>,
+    pub(super) last_send_ok: HashMap<String, bool>,
     /// Incremented whenever the active editor target changes (`write`, `edit`, `keep`, `stop`, `restore`).
     pub(super) turn: u64,
     /// Incremented whenever review structure or recipient changes (not on individual typed letters).
@@ -116,6 +117,11 @@ impl Store {
 
     pub fn is_sending_comments(&self, key: &str) -> bool {
         self.reviews.sending.contains(key)
+    }
+
+    /// Whether the most recent send for `key` succeeded (`false` on failure or if none has completed yet).
+    pub fn review_send_succeeded(&self, key: &str) -> bool {
+        self.reviews.last_send_ok.get(key).copied().unwrap_or(false)
     }
 
     pub fn change_review(&mut self, key: &str, change: impl FnOnce(&mut Review)) {
@@ -394,10 +400,25 @@ impl Store {
             store.reviews.sending.remove(&done_key);
             match result {
                 Ok(went) => {
+                    let had_writing = store
+                        .review(&done_key)
+                        .and_then(|review| review.writing.as_ref())
+                        .map(|comment| comment.id);
                     store.change_review(&done_key, |review| review.sent(&went));
+                    let has_writing = store
+                        .review(&done_key)
+                        .and_then(|review| review.writing.as_ref())
+                        .map(|comment| comment.id);
+                    if had_writing != has_writing {
+                        store.reviews.turn += 1;
+                    }
+                    store.reviews.last_send_ok.insert(done_key, true);
                     store.reviews.sent_turn += 1;
                 }
-                Err(why) => store.fail("Couldn't send the comments", why),
+                Err(why) => {
+                    store.reviews.last_send_ok.insert(done_key, false);
+                    store.fail("Couldn't send the comments", why);
+                }
             }
             store.reviews.structure_turn += 1;
         })

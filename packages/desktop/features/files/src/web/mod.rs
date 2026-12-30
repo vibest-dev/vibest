@@ -68,10 +68,11 @@ pub(super) fn shown(app: &App, id: Target) -> Option<PanelFile> {
 /// Follows drawn HTML targets, pauses file reading/watching when off-screen, reconciles marks with `ReviewStore`, and
 /// handles page, file, and snapshot events.
 pub(crate) fn poll(app: &mut App, ids: &[Target], now: f64, tx: &mut Tx) -> bool {
-    let mut changed = page::poll(app, ids, tx);
+    let mut changed = bar::poll(app, now, tx);
+    changed |= page::poll(app, ids, tx);
     for id in ids.iter().copied() {
         changed |= marks::reconcile(app, id);
     }
     marks::gc_unused(app);
-    changed | bar::poll(app, now, tx)
+    changed
 }

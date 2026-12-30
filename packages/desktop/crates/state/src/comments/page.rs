@@ -659,4 +659,90 @@ Too wide.
         assert_eq!(review.comments.len(), 1);
         assert_eq!(review.comments[0].text, "Second note");
     }
+
+    #[test]
+    fn message_numbers_are_sequential_close_gaps_and_put_pages_before_source_lines() {
+        let mut review = Review::default();
+        let mut line = Comment::on_text_lines("index.html".into(), 4..=4, PAGE).unwrap();
+        line.text = "Source note".into();
+        review.writing = Some(line);
+        let source_id = review.keep_writing().unwrap();
+
+        for (mark_id, said) in [(1, "First"), (2, "Second"), (3, "Third")] {
+            review.writing = Some(page_comment(mark_id, PageElement::default(), said));
+            review.keep_writing().unwrap();
+        }
+        let ids: Vec<u64> = review.comments.iter().map(|c| c.id).collect();
+        let nums: Vec<Option<usize>> = review.comments.iter().map(|c| review.message_number(c)).collect();
+        assert_eq!(nums, [Some(1), Some(2), Some(3), Some(4)]);
+        assert_eq!(ids[3], source_id);
+
+        // Removing the first page comment closes the gap everywhere.
+        review.remove(ids[0]);
+        let nums: Vec<Option<usize>> = review.comments.iter().map(|c| review.message_number(c)).collect();
+        assert_eq!(nums, [Some(1), Some(2), Some(3)]);
+
+        // A brand-new page comment in the field takes the slot after existing page comments and before source lines.
+        let draft = Comment::on_page("index.html".into(), 4, [12.0, 12.0]);
+        assert_eq!(review.message_number(&draft), Some(3));
+        review.writing = Some(Comment {
+            text: "Fourth".into(),
+            ..draft
+        });
+        review.keep_writing().unwrap();
+        let texts: Vec<(&str, Option<usize>)> = review
+            .comments
+            .iter()
+            .map(|c| (c.text.as_str(), review.message_number(c)))
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                ("Second", Some(1)),
+                ("Third", Some(2)),
+                ("Fourth", Some(3)),
+                ("Source note", Some(4)),
+            ]
+        );
+    }
+
+    #[test]
+    fn sent_page_comments_leave_the_store_unless_edited_meanwhile() {
+        let mut review = Review::default();
+        let mut line = Comment::on_text_lines("index.html".into(), 4..=4, PAGE).unwrap();
+        line.text = "Source note".into();
+        review.writing = Some(line);
+        review.keep_writing().unwrap();
+
+        review.writing = Some(page_comment(1, PageElement::default(), "First page"));
+        let first_id = review.keep_writing().unwrap();
+        review.writing = Some(page_comment(2, PageElement::default(), "Second page"));
+        let second_id = review.keep_writing().unwrap();
+        review.writing = Some(page_comment(3, PageElement::default(), "Third page"));
+        let third_id = review.keep_writing().unwrap();
+
+        let went = review.unsent();
+
+        // While the first batch is in flight: edit #2 in place, open #3 in the editor and change it, and add #4.
+        review.comments.iter_mut().find(|c| c.id == second_id).unwrap().text = "Second page edited".into();
+        let mut editing_third = review.get(third_id).unwrap().clone();
+        editing_third.text = "Third page edited".into();
+        review.writing = Some(editing_third);
+        review.comments.push(Comment {
+            id: 99,
+            ..page_comment(4, PageElement::default(), "Added while sending")
+        });
+
+        review.sent(&went);
+
+        // #1 left the store; #2, #3 (edited meanwhile) and #4 (added meanwhile) stay unsent; source line keeps "Sent".
+        assert!(review.get(first_id).is_none());
+        assert!(review.get(second_id).is_some_and(Comment::is_unsent));
+        assert!(review.get(third_id).is_some_and(Comment::is_unsent));
+        assert!(review.writing.as_ref().is_some_and(|w| w.id == third_id));
+        assert!(review.get(99).is_some_and(Comment::is_unsent));
+        let source = review.comments.iter().find(|c| c.text_lines().is_some()).unwrap();
+        assert!(!source.is_unsent());
+        assert_eq!(review.message_number(source), None);
+    }
 }

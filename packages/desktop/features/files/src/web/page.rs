@@ -80,7 +80,7 @@ pub(super) struct Live {
 }
 
 /// How the page is drawn: its composited screenshots follow these too.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Worn {
     pub(super) palette: Palette,
     pub(super) is_dark: bool,
