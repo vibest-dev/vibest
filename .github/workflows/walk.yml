@@ -1,0 +1,62 @@
+# Comments on live HTML pages in the running desktop client on real macOS WKWebView. Never merged.
+name: Walk
+on:
+  push:
+    branches: ["walk/page-comments-2"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: macos-15
+    timeout-minutes: 200
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: ./.github/actions/setup
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+      - run: rustup toolchain install
+        working-directory: packages/desktop
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: &cached |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/rune-cli
+            packages/desktop/target
+          key: walk-page-comments-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml') }}
+          restore-keys: |
+            walk-page-comments-${{ runner.os }}-${{ runner.arch }}-
+            page-comments-${{ runner.arch }}-
+            desktop-app-${{ runner.os }}-
+      - run: bash walk-build.sh
+      - run: bash walk.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always() && steps.cache.outputs.cache-hit != 'true'
+        working-directory: packages/desktop
+        run: cargo clean --locked --workspace || true
+      - if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
