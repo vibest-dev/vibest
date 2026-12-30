@@ -203,15 +203,22 @@ try {
     await sleep(500);
     await shot(page, "05b-md-preview");
   }
-  // Try clicking <details> summary if visible
+  // Try clicking <details> summary if visible, and scroll down to see inline banner.png
   const detailsSummary = page.getByText(/January tea and print budget/i).first();
   if (await detailsSummary.isVisible().catch(() => false)) {
     await detailsSummary.click().catch(() => {});
     await sleep(400);
     await shot(page, "05c-md-details");
   }
+  // Scroll down inside the markdown viewer to check inline image banner.png and flyer.html link
+  const mdLink = page.getByText(/Open flyer/i).first();
+  if (await mdLink.count()) {
+    await mdLink.scrollIntoViewIfNeeded().catch(() => {});
+    await sleep(400);
+    await shot(page, "05d-md-bottom-image");
+  }
 
-  // 18b. Open docs/flyer.html via Ctrl+P
+  // 18b. Open docs/flyer.html via Ctrl+P (already rendered by default — don't click Open in browser)
   const tOpenHtml = performance.now();
   await page.keyboard.press("Control+p");
   await sleep(450);
@@ -220,10 +227,13 @@ try {
   await page.keyboard.press("Enter");
   await sleep(800);
   timings.t3_open_html_ms = Math.round(performance.now() - tOpenHtml);
-  await shot(page, "06-html-opened");
-  const toggledHtmlPreview = await clickBtn(page, /preview|rendered/i, 600);
-  if (toggledHtmlPreview) {
-    await shot(page, "06b-html-preview");
+  await shot(page, "06-html-rendered");
+  // Toggle source view </> and back
+  const srcToggle = page.getByRole("button", { name: /source|code/i }).first();
+  if (await srcToggle.isVisible().catch(() => false)) {
+    await srcToggle.click().catch(() => {});
+    await sleep(400);
+    await shot(page, "06b-html-source");
   }
 
   // 18c. Open docs/banner.png and docs/card.png via Ctrl+P
@@ -310,51 +320,26 @@ try {
   note("opened-settings", openedSettings);
   await shot(page, "12-settings-home");
 
-  // Search Settings page for Git actions toggle (scroll or find switch)
-  const gitToggleText = page.getByText(/git action|commit.*button|show git/i).first();
-  if (await gitToggleText.isVisible().catch(() => false)) {
-    await gitToggleText.scrollIntoViewIfNeeded();
-    await sleep(300);
-    await shot(page, "12b-settings-git-toggle");
-  }
-  // Check all tabs/links in Settings nav
-  const navItems = await page.evaluate(() => {
-    const out = [];
-    for (const el of document.querySelectorAll("a, button, [role=tab], [role=menuitem]")) {
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.x < 360) {
-        const txt = (el.textContent || "").trim().replace(/\s+/g, " ");
-        if (txt) out.push(txt.slice(0, 60));
-      }
-    }
-    return [...new Set(out)];
-  });
-  note("settings-nav", JSON.stringify(navItems));
-
-  // Toggle "Show Git" or "Git" switch if found in Settings (check General / Appearance / Git tabs)
-  for (const tabName of [/general/i, /appearance/i, /git/i, /workspace/i]) {
-    const tab = page.locator("a, button").filter({ hasText: tabName }).first();
-    if (await tab.isVisible().catch(() => false)) {
-      await tab.click().catch(() => {});
-      await sleep(400);
-      const bodyText = await page.locator("body").innerText().catch(() => "");
-      if (/git action|commit/i.test(bodyText)) {
-        await shot(page, `12c-settings-${tabName.source}`);
-        const switches = page.getByRole("switch");
-        const sc = await switches.count();
-        for (let i = 0; i < sc; i++) {
-          const sw = switches.nth(i);
-          const containerText = await sw.locator("xpath=ancestor::*[self::div or self::label][1]").innerText().catch(() => "");
-          const parentText = await sw.locator("xpath=ancestor::*[self::div][2]").innerText().catch(() => "");
-          if (/git|commit/i.test(containerText + " " + parentText)) {
-            const checked = await sw.getAttribute("aria-checked");
-            note("found-git-switch", checked, parentText.replace(/\s+/g, " ").slice(0, 80));
-            if (checked !== "true") {
-              await sw.click();
-              await sleep(400);
-              await shot(page, "12d-settings-git-enabled");
-            }
-          }
+  // Inspect Settings -> "Diffs & pull requests" and "Source control & issues" to find and enable Git actions!
+  for (const label of ["Diffs & pull requests", "Source control & issues"]) {
+    const navBtn = page.getByRole("button", { name: label, exact: true }).first();
+    if (await navBtn.isVisible().catch(() => false)) {
+      await navBtn.click();
+      await sleep(500);
+      const slug = label.toLowerCase().replace(/[^a-z]+/g, "-");
+      await shot(page, `12b-settings-${slug}`);
+      // Enable any switch mentioning git action / commit / toolbar / show git
+      const switches = page.getByRole("switch");
+      const sc = await switches.count();
+      for (let i = 0; i < sc; i++) {
+        const sw = switches.nth(i);
+        const name = (await sw.getAttribute("aria-label")) || (await sw.locator("xpath=ancestor::*[self::div][2]").innerText().catch(() => ""));
+        const checked = await sw.getAttribute("aria-checked");
+        note("settings-switch", slug, checked, name.replace(/\s+/g, " ").slice(0, 80));
+        if (/git.*action|commit|pull request|toolbar|header/i.test(name) && checked !== "true") {
+          await sw.click();
+          await sleep(400);
+          await shot(page, `12c-settings-${slug}-toggled`);
         }
       }
     }
@@ -364,7 +349,7 @@ try {
   // LINE 24: Let something repeat by itself (while inside Settings!)
   // =====================================================================
   note("section", "LINE 24: scheduled tasks");
-  const schedLink = page.locator("a, button").filter({ hasText: /scheduled|automation|cron/i }).first();
+  const schedLink = page.getByRole("button", { name: "Scheduled tasks", exact: true }).first();
   if (await schedLink.isVisible().catch(() => false)) {
     const tSched = performance.now();
     await schedLink.click();
@@ -372,122 +357,127 @@ try {
     timings.t3_scheduled_page_ms = Math.round(performance.now() - tSched);
     await shot(page, "13-scheduled-tasks-empty");
 
-    // Click New task / Add task / Create
-    const clickedNew = await clickBtn(page, /new task|new scheduled|create task|add task/i, 700);
+    const clickedNew = await clickBtn(page, /new task/i, 700);
     note("scheduled-new-clicked", clickedNew);
     await shot(page, "14-scheduled-new-form");
 
-    // Inspect inputs in the modal/form
-    const formFields = await page.evaluate(() => {
-      return [...document.querySelectorAll("input, textarea, select, [role=combobox]")]
-        .filter((el) => el.getBoundingClientRect().width > 0)
-        .map((el) => ({
-          tag: el.tagName,
-          type: el.getAttribute("type") || "",
-          name: el.getAttribute("name") || "",
-          placeholder: el.getAttribute("placeholder") || "",
-          aria: el.getAttribute("aria-label") || "",
-          val: el.value || (el.textContent || "").trim().slice(0, 40),
-        }));
-    });
-    note("scheduled-form-fields", JSON.stringify(formFields));
+    // Fill Name & Prompt properly
+    await page.getByRole("textbox", { name: "Name" }).fill("Monday stock check").catch(() => {});
+    await page.getByRole("textbox", { name: "Prompt" }).fill("Check reading-club stock against docs/january-pack.md").catch(() => {});
+    await sleep(300);
 
-    // Try filling Name, Prompt, and saving
-    const textInputs = page.locator('input[type="text"], input:not([type])');
-    const tiCount = await textInputs.count();
-    for (let i = 0; i < tiCount; i++) {
-      const inp = textInputs.nth(i);
-      if (!(await inp.isVisible().catch(() => false))) continue;
-      const ph = (await inp.getAttribute("placeholder")) || "";
-      const val = await inp.inputValue().catch(() => "");
-      if (/name|title/i.test(ph) || (i === 0 && !val)) {
-        await inp.fill("Monday stock check").catch(() => {});
-        break;
-      }
+    // Click "Choose model" to see if a model can be selected without a provider/account
+    const chooseModel = page.getByRole("button", { name: /Choose model/i }).first();
+    if (await chooseModel.isVisible().catch(() => false)) {
+      await chooseModel.click();
+      await sleep(500);
+      await shot(page, "14b-scheduled-choose-model");
+      await page.keyboard.press("Escape");
+      await sleep(250);
     }
-    const ta = page.locator("textarea").first();
-    if (await ta.isVisible().catch(() => false)) {
-      await ta.fill("Check reading-club stock against docs/january-pack.md").catch(() => {});
-    }
-    await sleep(400);
-    await shot(page, "15-scheduled-form-filled");
 
+    // Scroll down inside the New task dialog to capture Schedule (At a time/Once/Interval/Webhook) + Gate script
+    const gateBox = page.getByRole("textbox", { name: /Gate script/i }).first();
+    if (await gateBox.count()) {
+      await gateBox.scrollIntoViewIfNeeded().catch(() => {});
+      await gateBox.fill('test -f docs/january-pack.md').catch(() => {});
+      await sleep(350);
+      await shot(page, "15-scheduled-form-bottom");
+    }
+
+    // Try clicking Create task to confirm whether model/provider blocks saving
     const tSaveTask = performance.now();
-    const saved = await clickBtn(page, /^create$|^save$|^create task$|^add task$/i, 900);
+    await clickBtn(page, /^Create task$/i, 800);
     timings.t3_scheduled_save_ms = Math.round(performance.now() - tSaveTask);
-    note("scheduled-saved", saved);
     await shot(page, "16-scheduled-after-save");
-  } else {
-    note("scheduled-link-not-found");
+    await clickBtn(page, /^Cancel$/i, 400);
   }
 
-  // Return to workspace to test Git Commit & Push (Line 19)
-  const backBtn = page.getByRole("button", { name: /back|close|return/i }).first();
-  if (await backBtn.isVisible().catch(() => false)) {
-    await backBtn.click().catch(() => {});
-    await sleep(600);
-  } else {
-    await page.keyboard.press("Escape");
-    await sleep(400);
-  }
-  // If still in settings, click project / thread in sidebar or navigate back
-  if (page.url().includes("settings")) {
-    await page.goBack().catch(() => {});
-    await sleep(700);
-  }
+  // Close Settings cleanly
+  await clickBtn(page, /^Close$/i, 600);
   await shot(page, "17-back-in-workspace");
 
-  // Look for Git actions button or split menu in top toolbar
-  const gitButtons = await page.evaluate(() => {
+  // =====================================================================
+  // LINE 19: Open Thread Details panel (≡) & test Git Actions (Commit / Commit & push / PR)
+  // =====================================================================
+  const detailsBtn = page.getByRole("button", { name: /Toggle thread details panel/i }).first();
+  if (await detailsBtn.isVisible().catch(() => false)) {
+    const tDet = performance.now();
+    await detailsBtn.click();
+    await sleep(700);
+    timings.t3_thread_details_ms = Math.round(performance.now() - tDet);
+    await shot(page, "18-thread-details-open");
+  }
+
+  // Look for any Commit / Push / PR buttons now visible anywhere on screen
+  const allGitBtns = await page.evaluate(() => {
     return [...document.querySelectorAll("button")]
       .filter((b) => {
         const r = b.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && r.y < 100;
+        const t = `${b.textContent || ""} ${b.getAttribute("aria-label") || ""} ${b.getAttribute("title") || ""}`;
+        return r.width > 0 && r.height > 0 && /commit|push|pull request|git|stage|pr\b/i.test(t);
       })
       .map((b) => ({
         text: (b.textContent || "").trim().replace(/\s+/g, " ").slice(0, 50),
         aria: b.getAttribute("aria-label") || b.getAttribute("title") || "",
+        disabled: b.disabled || b.getAttribute("aria-disabled") === "true",
         x: Math.round(b.getBoundingClientRect().x),
         y: Math.round(b.getBoundingClientRect().y),
       }));
   });
-  note("top-bar-buttons", JSON.stringify(gitButtons));
+  note("git-buttons-visible", JSON.stringify(allGitBtns));
 
-  // Open Commit menu / click Commit button
-  const commitBtn = page.getByRole("button", { name: /commit|push|pr|git/i }).first();
+  // Click Commit / Commit & push if found
+  const commitBtn = page.getByRole("button", { name: /^Commit|^Push|^Create PR/i }).first();
   if (await commitBtn.isVisible().catch(() => false)) {
-    const commitLabel = (await commitBtn.innerText().catch(() => "")).trim();
-    note("git-action-btn-found", commitLabel);
-    // Check if there's a chevron dropdown right next to it
-    const chevron = page.getByRole("button", { name: /git actions|more git|commit options/i }).first();
-    if (await chevron.isVisible().catch(() => false)) {
-      await chevron.click();
-      await sleep(500);
-      await shot(page, "18-git-menu");
-      await page.keyboard.press("Escape");
-      await sleep(300);
+    const label = (await commitBtn.innerText().catch(() => "")).trim();
+    const disabled = await commitBtn.isDisabled().catch(() => false);
+    note("commit-btn-found", label, `disabled=${disabled}`);
+    // First look for a dropdown chevron right beside it (same y within 10px, x slightly right)
+    const cbBox = await commitBtn.boundingBox();
+    if (cbBox) {
+      const siblingMenu = await page.evaluate(({ x, y }) => {
+        for (const b of document.querySelectorAll("button")) {
+          const r = b.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0 && Math.abs(r.y - y) < 10 && r.x > x && r.x - x < 220) {
+            return { x: r.x + r.width / 2, y: r.y + r.height / 2, aria: b.getAttribute("aria-label") || "", text: (b.textContent || "").trim() };
+          }
+        }
+        return null;
+      }, cbBox);
+      if (siblingMenu) {
+        note("git-split-menu", JSON.stringify(siblingMenu));
+        await page.mouse.click(siblingMenu.x, siblingMenu.y);
+        await sleep(500);
+        await shot(page, "18b-git-actions-dropdown");
+        await page.keyboard.press("Escape");
+        await sleep(300);
+      }
     }
-    const tCommit = performance.now();
-    await commitBtn.click();
-    await sleep(1200);
-    timings.t3_commit_click_ms = Math.round(performance.now() - tCommit);
-    await shot(page, "19-commit-clicked");
 
-    // If a commit dialog / message box opened, fill commit message and confirm
-    const msgInput = page.locator("textarea, input[type='text']").filter({ hasText: /^$/ }).last();
-    if (await msgInput.isVisible().catch(() => false)) {
-      await msgInput.fill("Add January reading-club pack").catch(() => {});
-      await sleep(300);
-      await shot(page, "19b-commit-message");
-    }
-    const confirmCommit = page.getByRole("button", { name: /^commit$|^commit & push$|^push$/i }).last();
-    if (await confirmCommit.isVisible().catch(() => false)) {
-      await confirmCommit.click().catch(() => {});
-      await sleep(2500);
-      await shot(page, "20-after-commit");
+    if (!disabled) {
+      const tCommit = performance.now();
+      await commitBtn.click();
+      await sleep(1500);
+      timings.t3_commit_click_ms = Math.round(performance.now() - tCommit);
+      await shot(page, "19-commit-clicked");
+
+      // If a commit message dialog or confirmation popped up, capture & try confirming
+      const commitDialogInput = page.locator("dialog textarea, [role=dialog] textarea, [role=dialog] input[type=text]").first();
+      if (await commitDialogInput.isVisible().catch(() => false)) {
+        await commitDialogInput.fill("Add January reading-club pack").catch(() => {});
+        await sleep(300);
+        await shot(page, "19b-commit-dialog-filled");
+      }
+      const confirmBtn = page.locator("[role=dialog] button, dialog button").filter({ hasText: /^Commit|^Push/i }).last();
+      if (await confirmBtn.isVisible().catch(() => false)) {
+        await confirmBtn.click().catch(() => {});
+        await sleep(2500);
+        await shot(page, "20-after-commit");
+      }
     }
   } else {
-    note("git-action-btn-not-visible");
+    note("commit-btn-still-not-visible");
   }
 
   await gitSnap("after-t3-commit");
