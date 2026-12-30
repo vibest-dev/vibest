@@ -260,6 +260,8 @@ fn wait_row(app: &App, cx: &Cx<App>, place: &Place, waiting: &Waiting, is_open: 
         )
     };
 
+    // Keep `ask-{id}` at the same tree path whether folded or unfolded so toggling never drops keyboard focus.
+    let head_wrap = col().key(format!("overview-head-{id}")).w_full();
     if let Some(unfolded) = unfolded {
         let scrolled = key;
         let body = col()
@@ -279,7 +281,7 @@ fn wait_row(app: &App, cx: &Cx<App>, place: &Place, waiting: &Waiting, is_open: 
             .key(format!("overview-ask-{id}"))
             .w_full()
             .my(SPACING_0_5)
-            .child(col().w_full().padding(SPACING_1).child(head))
+            .child(head_wrap.padding(SPACING_1).child(head))
             .child(el().w_full().h(BORDER_LINE).fill(p.border))
             .child(body);
     }
@@ -300,7 +302,7 @@ fn wait_row(app: &App, cx: &Cx<App>, place: &Place, waiting: &Waiting, is_open: 
     col()
         .key(format!("overview-ask-{id}"))
         .w_full()
-        .child(head)
+        .child(head_wrap.child(head))
         .children(recovery)
 }
 

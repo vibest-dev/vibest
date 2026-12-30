@@ -51,8 +51,11 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"Plan\")",
-    "any(.elements[]; .text == \"Plan: Wait before a retry\")",
+    "any(.elements[]; .text == \"Wait before a retry\")",
     "any(.elements[]; .text == \"Also asks to allow Bash: run the tests\")",
+    "any(.elements[]; .text == \"Read plan\")",
+    "any(.elements[]; .text == \"Yes\")",
+    "any(.elements[]; .text == \"No\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
   ]
 }
