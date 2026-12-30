@@ -29,7 +29,11 @@ const applyEntitlements = (entitlements, bundleId) => {
 
   if (!groups.includes(shared)) groups.push(shared)
 
-  return { ...entitlements, "keychain-access-groups": groups }
+  return {
+    ...entitlements,
+    "com.apple.developer.applesignin": ["Default"],
+    "keychain-access-groups": groups,
+  }
 }
 
 const applyInfoPlist = (infoPlist, bundleId) => ({

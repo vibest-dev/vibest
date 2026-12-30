@@ -22,6 +22,82 @@ struct SealedFixture: Decodable {
   let relayRequest: RelayRequest
 }
 
+struct YourDevicesFixture: Decodable {
+  struct Device: Decodable {
+    let name: String
+    let linkPrivateKey: String
+    let linkKey: String
+    let phoneId: String
+    let sealPrivateKey: String
+    let sealKey: String
+    let nonce: String
+    let commit: String
+  }
+
+  struct Pairing: Decodable {
+    let pairId: String
+    let digits: String
+    let formatted: String
+  }
+
+  struct BasePayload: Decodable, Equatable {
+    let type: String
+    let pairId: String
+    let from: String
+    let commit: String
+  }
+
+  struct BaseLetter: Decodable {
+    let mode: UInt8
+    let payload: BasePayload
+    let sealed: String
+  }
+
+  struct ComputerEntry: Decodable, Equatable {
+    let environmentId: String
+    let deviceId: String
+    let senderDeviceId: String
+    let name: String
+    let publicKey: String
+    let relays: [String]
+  }
+
+  struct AuthPayload: Decodable, Equatable {
+    let type: String
+    let name: String
+    let computers: [ComputerEntry]
+  }
+
+  struct AuthLetter: Decodable {
+    let mode: UInt8
+    let payload: AuthPayload
+    let sealed: String
+  }
+
+  struct Ring: Decodable {
+    let sealedLength: Int
+    let payload: PushPayload
+    let sealed: String
+  }
+
+  struct SignedRequest: Decodable {
+    let method: String
+    let path: String
+    let timestamp: Int64
+    let body: String
+    let authorization: String
+  }
+
+  let letterBase64Length: Int
+  let newDevice: Device
+  let existingDevice: Device
+  let pairing: Pairing
+  let baseLetter: BaseLetter
+  let authLetter: AuthLetter
+  let ring: Ring
+  let signedRequest: SignedRequest
+}
+
 private func fail(_ message: String) -> Never {
   fputs("FAIL: \(message)\n", stderr)
   exit(1)
@@ -59,12 +135,194 @@ private func sealForTest(_ payload: [String: String], recipientPublicKey: Curve2
   return combined.base64EncodedString()
 }
 
+private func verifyYourDevicesFixture(path: String) throws {
+  let data = try Data(contentsOf: URL(fileURLWithPath: path))
+  let fixture = try JSONDecoder().decode(YourDevicesFixture.self, from: data)
+
+  let newLinkPriv = try DevicesCrypto.decodeHex(fixture.newDevice.linkPrivateKey, expectedBytes: 32)
+  let existingLinkPriv = try DevicesCrypto.decodeHex(fixture.existingDevice.linkPrivateKey, expectedBytes: 32)
+
+  let newId = try DevicesCrypto.identity(linkPrivateKey: newLinkPriv)
+  assertEqual(newId.linkKey, fixture.newDevice.linkKey, "newDevice linkKey")
+  assertEqual(newId.phoneId, fixture.newDevice.phoneId, "newDevice phoneId")
+  assertEqual(try DevicesCrypto.phoneId(linkKeyHex: fixture.newDevice.linkKey), fixture.newDevice.phoneId, "newDevice phoneId helper")
+
+  let existingId = try DevicesCrypto.identity(linkPrivateKey: existingLinkPriv)
+  assertEqual(existingId.linkKey, fixture.existingDevice.linkKey, "existingDevice linkKey")
+  assertEqual(existingId.phoneId, fixture.existingDevice.phoneId, "existingDevice phoneId")
+
+  let newSealPriv = try Curve25519.KeyAgreement.PrivateKey(
+    rawRepresentation: DevicesCrypto.decodeBase64(fixture.newDevice.sealPrivateKey, expectedBytes: 32)
+  )
+  let existingSealPriv = try Curve25519.KeyAgreement.PrivateKey(
+    rawRepresentation: DevicesCrypto.decodeBase64(fixture.existingDevice.sealPrivateKey, expectedBytes: 32)
+  )
+  assertEqual(newSealPriv.publicKey.rawRepresentation.base64EncodedString(), fixture.newDevice.sealKey, "newDevice sealKey")
+  assertEqual(existingSealPriv.publicKey.rawRepresentation.base64EncodedString(), fixture.existingDevice.sealKey, "existingDevice sealKey")
+
+  assertEqual(
+    try DevicesCrypto.pairCommit(
+      linkKeyHex: fixture.newDevice.linkKey,
+      sealKeyBase64: fixture.newDevice.sealKey,
+      nonceHex: fixture.newDevice.nonce
+    ),
+    fixture.newDevice.commit,
+    "newDevice commit"
+  )
+  assertEqual(
+    try DevicesCrypto.pairCommit(
+      linkKeyHex: fixture.existingDevice.linkKey,
+      sealKeyBase64: fixture.existingDevice.sealKey,
+      nonceHex: fixture.existingDevice.nonce
+    ),
+    fixture.existingDevice.commit,
+    "existingDevice commit"
+  )
+
+  let code = try DevicesCrypto.pairCode(
+    newLinkKeyHex: fixture.newDevice.linkKey,
+    newSealKeyBase64: fixture.newDevice.sealKey,
+    newNonceHex: fixture.newDevice.nonce,
+    existingLinkKeyHex: fixture.existingDevice.linkKey,
+    existingSealKeyBase64: fixture.existingDevice.sealKey,
+    existingNonceHex: fixture.existingDevice.nonce
+  )
+  assertEqual(code, fixture.pairing.formatted, "pairCode")
+
+  let auth = try DevicesCrypto.signRequest(
+    linkPrivateKey: newLinkPriv,
+    method: fixture.signedRequest.method,
+    path: fixture.signedRequest.path,
+    timestamp: fixture.signedRequest.timestamp,
+    body: Data(fixture.signedRequest.body.utf8)
+  )
+  assertEqual(auth, fixture.signedRequest.authorization, "signedRequest authorization")
+
+  assertEqual(fixture.baseLetter.sealed.count, fixture.letterBase64Length, "baseLetter length")
+  assertEqual(try DevicesCrypto.letterMode(sealed: fixture.baseLetter.sealed), DevicesCrypto.letterModeBase, "baseLetter mode")
+  let openedBaseJson = try DevicesCrypto.openBaseLetter(
+    sealed: fixture.baseLetter.sealed,
+    recipientPrivateKey: existingSealPriv
+  )
+  let openedBase = try JSONDecoder().decode(YourDevicesFixture.BasePayload.self, from: Data(openedBaseJson.utf8))
+  assertEqual(openedBase, fixture.baseLetter.payload, "opened baseLetter payload")
+
+  assertEqual(fixture.authLetter.sealed.count, fixture.letterBase64Length, "authLetter length")
+  assertEqual(try DevicesCrypto.letterMode(sealed: fixture.authLetter.sealed), DevicesCrypto.letterModeAuth, "authLetter mode")
+  let openedAuth = try DevicesCrypto.openAuthLetter(
+    sealed: fixture.authLetter.sealed,
+    recipientPrivateKey: newSealPriv,
+    trustedSenderSealKeys: [fixture.existingDevice.sealKey]
+  )
+  guard let openedAuth else {
+    fail("expected authLetter to open with trusted existingDevice sealKey")
+  }
+  assertEqual(openedAuth.senderSealKey, fixture.existingDevice.sealKey, "authLetter senderSealKey")
+  let openedAuthPayload = try JSONDecoder().decode(YourDevicesFixture.AuthPayload.self, from: Data(openedAuth.json.utf8))
+  assertEqual(openedAuthPayload, fixture.authLetter.payload, "opened authLetter payload")
+
+  let stranger = Curve25519.KeyAgreement.PrivateKey()
+  let strangerKey = stranger.publicKey.rawRepresentation.base64EncodedString()
+  assertEqual(
+    try DevicesCrypto.openAuthLetter(
+      sealed: fixture.authLetter.sealed,
+      recipientPrivateKey: newSealPriv,
+      trustedSenderSealKeys: []
+    ),
+    nil,
+    "authLetter ignored when no trusted keys"
+  )
+  assertEqual(
+    try DevicesCrypto.openAuthLetter(
+      sealed: fixture.authLetter.sealed,
+      recipientPrivateKey: newSealPriv,
+      trustedSenderSealKeys: [strangerKey]
+    ),
+    nil,
+    "authLetter ignored for stranger"
+  )
+
+  assertThrows("open base letter as auth") {
+    _ = try DevicesCrypto.openAuthLetter(
+      sealed: fixture.baseLetter.sealed,
+      recipientPrivateKey: existingSealPriv,
+      trustedSenderSealKeys: [fixture.newDevice.sealKey]
+    )
+  }
+  assertThrows("open auth letter as base") {
+    _ = try DevicesCrypto.openBaseLetter(
+      sealed: fixture.authLetter.sealed,
+      recipientPrivateKey: newSealPriv
+    )
+  }
+
+  assertEqual(fixture.ring.sealed.count, fixture.ring.sealedLength, "ring sealed length")
+  let openedRing = try PushSealing.open(sealed: fixture.ring.sealed, privateKey: existingSealPriv)
+  assertEqual(openedRing, fixture.ring.payload, "opened ring payload")
+
+  let ringContent = UNMutableNotificationContent()
+  ringContent.title = "Vibest"
+  ringContent.body = "An agent needs you"
+  ringContent.userInfo = ["sealed": fixture.ring.sealed]
+  PushSealing.apply(openedRing, to: ringContent)
+  assertEqual(ringContent.title, "Vibest", "ring content title")
+  assertEqual(ringContent.subtitle, "", "ring content subtitle")
+  assertEqual(ringContent.body, "A new device wants your computers", "ring content body")
+  assertEqual(ringContent.userInfo["sealed"] == nil, true, "ring sealed removed")
+  assertEqual(ringContent.userInfo["body"] as? [String: String], ["screen": "devices"], "ring userInfo body")
+
+  let roundTripBase = try DevicesCrypto.sealBaseLetter(
+    json: "{\"type\":\"pair.commit\",\"pairId\":\"aa\"}",
+    recipientSealKeyBase64: fixture.existingDevice.sealKey
+  )
+  assertEqual(roundTripBase.count, fixture.letterBase64Length, "roundTripBase length")
+  assertEqual(
+    try DevicesCrypto.openBaseLetter(sealed: roundTripBase, recipientPrivateKey: existingSealPriv),
+    "{\"type\":\"pair.commit\",\"pairId\":\"aa\"}",
+    "roundTripBase open"
+  )
+
+  let roundTripAuth = try DevicesCrypto.sealAuthLetter(
+    json: "{\"type\":\"computers\",\"name\":\"iPhone\",\"computers\":[]}",
+    recipientSealKeyBase64: fixture.newDevice.sealKey,
+    senderPrivateKey: existingSealPriv
+  )
+  assertEqual(roundTripAuth.count, fixture.letterBase64Length, "roundTripAuth length")
+  let roundTripAuthOpened = try DevicesCrypto.openAuthLetter(
+    sealed: roundTripAuth,
+    recipientPrivateKey: newSealPriv,
+    trustedSenderSealKeys: [strangerKey, fixture.existingDevice.sealKey]
+  )
+  assertEqual(
+    roundTripAuthOpened,
+    OpenedAuthLetter(
+      senderSealKey: fixture.existingDevice.sealKey,
+      json: "{\"type\":\"computers\",\"name\":\"iPhone\",\"computers\":[]}"
+    ),
+    "roundTripAuth open"
+  )
+
+  let roundTripRing = try DevicesCrypto.sealRing(
+    json: "{\"title\":\"Vibest\",\"body\":\"A new device wants your computers\",\"screen\":\"devices\"}",
+    recipientSealKeyBase64: fixture.existingDevice.sealKey
+  )
+  assertEqual(roundTripRing.count, fixture.ring.sealedLength, "roundTripRing length")
+  assertEqual(
+    try PushSealing.open(sealed: roundTripRing, privateKey: existingSealPriv),
+    fixture.ring.payload,
+    "roundTripRing open"
+  )
+}
+
 @main
 struct PushSealingTest {
   static func main() throws {
     let fixturePath = CommandLine.arguments.count > 1
       ? CommandLine.arguments[1]
       : "packages/core/fixtures/push-sealed.json"
+    let devicesFixturePath = CommandLine.arguments.count > 2
+      ? CommandLine.arguments[2]
+      : "packages/core/fixtures/your-devices.json"
 
     let fixtureData = try Data(contentsOf: URL(fileURLWithPath: fixturePath))
     let fixture = try JSONDecoder().decode(SealedFixture.self, from: fixtureData)
@@ -102,7 +360,7 @@ struct PushSealingTest {
     assertEqual(
       content.userInfo["body"] as? [String: String],
       [
-        "environmentId": fixture.payload.environmentId,
+        "environmentId": fixture.payload.environmentId!,
         "projectId": fixture.payload.projectId!,
         "attentionId": fixture.payload.attentionId!,
       ],
@@ -115,7 +373,7 @@ struct PushSealingTest {
         "title": "Spec writer",
         "subtitle": "vibest",
         "body": "May I run the migration?",
-        "environmentId": fixture.payload.environmentId,
+        "environmentId": fixture.payload.environmentId!,
         "projectId": fixture.payload.projectId!,
         "sessionId": "ses_1111111111110000000000000S",
       ],
@@ -129,7 +387,7 @@ struct PushSealingTest {
       [
         "title": "10 questions are waiting",
         "body": "Approve the spec?",
-        "environmentId": fixture.payload.environmentId,
+        "environmentId": fixture.payload.environmentId!,
       ],
       recipientPublicKey: generated.publicKey
     )
@@ -140,9 +398,20 @@ struct PushSealingTest {
     assertEqual(groupedContent.subtitle, "", "grouped subtitle empty")
     assertEqual(
       groupedContent.userInfo["body"] as? [String: String],
-      ["environmentId": fixture.payload.environmentId],
+      ["environmentId": fixture.payload.environmentId!],
       "grouped userInfo body"
     )
+
+    let invalidSealed = try sealForTest(
+      [
+        "title": "Vibest",
+        "body": "Missing route",
+      ],
+      recipientPublicKey: generated.publicKey
+    )
+    assertThrows("payload missing both environmentId and screen") {
+      _ = try PushSealing.open(sealed: invalidSealed, privateKey: generated)
+    }
 
     let wrongKey = Curve25519.KeyAgreement.PrivateKey()
     assertThrows("wrong key") {
@@ -183,6 +452,8 @@ struct PushSealingTest {
       _ = try PushKeychain.accessGroup(from: [PushKeychain.accessGroupInfoKey: "$(AppIdentifierPrefix)dev.vibest.mobile.push"])
     }
 
-    print("PASS: PushSealingTest verified fixture, userInfo body, round-trips, errors, and Info.plist keychain group")
+    try verifyYourDevicesFixture(path: devicesFixturePath)
+
+    print("PASS: PushSealingTest verified push-sealed.json, your-devices.json, ring, letters, digits, signatures, and keychain group")
   }
 }
