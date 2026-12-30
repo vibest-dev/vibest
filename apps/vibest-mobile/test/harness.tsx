@@ -8,6 +8,9 @@ import type { ReactNode } from "react"
 import { expect, vi } from "vitest"
 
 import { type Computers, ComputersContext } from "../src/computers.ts"
+import { YourDevicesProvider } from "../src/devices/context.tsx"
+import type { DevicesDriver } from "../src/devices/driver.ts"
+import type { DevicesPersistence } from "../src/devices/store.ts"
 import { NotificationsProvider } from "../src/notifications.tsx"
 import type { PushDriver } from "../src/push-driver.ts"
 import { ThemeProvider } from "../src/theme.ts"
@@ -23,11 +26,19 @@ export interface MountNotifications {
   readonly driver?: PushDriver
 }
 
+export interface MountYourDevices {
+  readonly offered?: boolean
+  readonly driver?: DevicesDriver
+  readonly persistence?: DevicesPersistence
+  readonly saveComputer?: (computer: (typeof DEMO_COMPUTERS)[number]) => Promise<void>
+}
+
 export const mount = (
   own: Partial<Api> = {},
   only?: string,
   lastSeen?: LastSeen,
   notifications?: MountNotifications,
+  yourDevices?: MountYourDevices,
 ) => {
   const demo = makeDemo()
   const links = demo.links.filter(({ computer }) => only === undefined || computer.id === only)
@@ -71,7 +82,14 @@ export const mount = (
           <AppProvider queryClient={queryClient} services={services}>
             <HomeProvider>
               <NotificationsProvider driver={notifications?.driver} offered={notifications?.offered}>
-                {screen}
+                <YourDevicesProvider
+                  driver={yourDevices?.driver}
+                  offered={yourDevices?.offered}
+                  persistence={yourDevices?.persistence}
+                  saveComputer={yourDevices?.saveComputer}
+                >
+                  {screen}
+                </YourDevicesProvider>
               </NotificationsProvider>
             </HomeProvider>
           </AppProvider>
@@ -88,8 +106,14 @@ export const mount = (
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-export const open = (own?: Partial<Api>, only?: string, lastSeen?: LastSeen, notifications?: MountNotifications) => {
-  const app = mount(own, only, lastSeen, notifications)
+export const open = (
+  own?: Partial<Api>,
+  only?: string,
+  lastSeen?: LastSeen,
+  notifications?: MountNotifications,
+  yourDevices?: MountYourDevices,
+) => {
+  const app = mount(own, only, lastSeen, notifications, yourDevices)
 
   mounted.push(app)
 

@@ -28,6 +28,7 @@ export const ICONS = {
   copy: { ios: "doc.on.doc", android: "content_copy", web: "content_copy" },
   demo: { ios: "play.rectangle", android: "slideshow", web: "slideshow" },
   details: { ios: "info.circle", android: "info", web: "info" },
+  devices: { ios: "ipad.and.iphone", android: "devices", web: "devices" },
   down: { ios: "arrow.down", android: "arrow_downward", web: "arrow_downward" },
   dropdown: { ios: "chevron.up.chevron.down", android: "arrow_drop_down", web: "arrow_drop_down" },
   edit: { ios: "pencil", android: "edit", web: "edit" },

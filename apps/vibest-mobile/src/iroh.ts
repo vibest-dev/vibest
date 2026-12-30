@@ -14,7 +14,7 @@ const SETTLED_MS = 5000
 
 const options: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
 
-const readKey = async (): Promise<Uint8Array> => {
+export const readLinkKey = async (): Promise<Uint8Array> => {
   const saved = await SecureStore.getItemAsync(KEY)
 
   if (saved !== null) return Result.getOrThrow(Base64.decode(saved))
@@ -32,7 +32,7 @@ class Lines {
 
   async dial(relays: readonly string[], publicKey: string, protocol: string) {
     const [home = "", ...own] = relays
-    this.key ??= readKey()
+    this.key ??= readLinkKey()
     const key = await this.key
     await this.shut
     const near = await SecureStore.getItemAsync(`${NEAR}${publicKey}`)

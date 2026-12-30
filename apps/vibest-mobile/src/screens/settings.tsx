@@ -6,11 +6,12 @@ import { Linking, StyleSheet, View } from "react-native"
 
 import { computerIcon, computerLook } from "../computer-state.ts"
 import { useComputers, useWay } from "../computers.ts"
+import { useOptionalYourDevices } from "../devices/context.tsx"
 import { ICONS } from "../icon.tsx"
 import { Logo, StatusDot } from "../marks.tsx"
 import { environmentNotificationNote, useNotifications } from "../notifications.tsx"
 import { changePreferences, type Preferences, showAppearance, usePreferences } from "../preferences.ts"
-import { computerHref, CONNECT } from "../routes.ts"
+import { computerHref, CONNECT, DEVICES } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
 import { Toggle } from "../toggle"
 import { ICON_ROW_INSET, ListRow, RowIcon, Screen, Section, Segment, Txt } from "../ui.tsx"
@@ -41,6 +42,37 @@ function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment
       title={name}
       trailing={<StatusDot tone={tone} />}
     />
+  )
+}
+
+function YourDevicesSection() {
+  const router = useRouter()
+  const { offered, snapshot } = useOptionalYourDevices()
+
+  if (!offered) return null
+
+  const { account, serverPhones, pairings } = snapshot
+  const waiting = pairings.some((each) => each.role === "existing")
+  const count = Math.max(serverPhones.length, account === null ? 0 : 1)
+
+  const detail = waiting
+    ? "New device"
+    : account === null
+      ? "Not signed in"
+      : `${count} ${count === 1 ? "device" : "devices"}`
+
+  return (
+    <Section inset={ICON_ROW_INSET}>
+      <ListRow
+        chevron
+        detail={detail}
+        label={`Your devices, ${detail}`}
+        leading={<RowIcon name={ICONS.devices} />}
+        onPress={() => router.push(DEVICES)}
+        testID="your-devices-row"
+        title="Your devices"
+      />
+    </Section>
   )
 }
 
@@ -123,6 +155,7 @@ export function SettingsScreen() {
           />
         )}
       </Section>
+      <YourDevicesSection />
       <NotificationsSection />
       <Section bare title="Appearance">
         <Segment
