@@ -311,12 +311,10 @@ pub struct ResolvedSession {
 
 impl ResolvedSession {
     pub fn label(&self) -> &str {
-        self.name.as_deref().unwrap_or_else(|| {
-            if self.is_archived {
-                ARCHIVED_AGENT
-            } else {
-                ANOTHER_AGENT
-            }
+        self.name.as_deref().unwrap_or(if self.is_archived {
+            ARCHIVED_AGENT
+        } else {
+            ANOTHER_AGENT
         })
     }
 }
