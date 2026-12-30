@@ -75,7 +75,7 @@ describe("phone automations", () => {
     expect(await screen.findByText("Ship 1.4, the session that created it")).toBeTruthy()
     expect(screen.getByText("Sends to")).toBeTruthy()
     expect(screen.queryByText("Now")).toBeNull()
-    inOrder(["Pause", "Run now", "Open session"])
+    inOrder(["Pause", "Run now", "Open session", "Remove"])
     await user.click(await button("Open session"))
     expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.release}`])
     await user.click(await button("Pause"))
@@ -255,6 +255,42 @@ describe("phone automations", () => {
     await waitFor(() => expect(failed).toBe(true))
     expect(screen.getByText("Active")).toBeTruthy()
     expect(await button("Pause")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
+    expect(await button("Run now")).toBeTruthy()
+    expect(await button("Remove")).toBeTruthy()
+    expect(screen.queryByText("Target archived")).toBeNull()
+  })
+
+  it("confirms and removes an active automation without pausing first", async () => {
+    const removed: string[] = []
+    const user = userEvent.setup()
+
+    const alert = vi
+      .spyOn(Alert, "alert")
+      .mockImplementation((_t, _m, buttons) => buttons?.find((each) => each.text === "Remove")?.onPress?.())
+
+    try {
+      await show(
+        { status: "active" },
+        {
+          removeAutomation: async ({ automationId }) => {
+            removed.push(automationId)
+          },
+        },
+      )
+
+      expect(await button("Pause")).toBeTruthy()
+      const backBefore = went.back
+
+      await user.click(await button("Remove"))
+      expect(alert).toHaveBeenCalledWith(
+        "Remove PR gate?",
+        "It leaves the list and cannot be restored.",
+        expect.any(Array),
+      )
+      await waitFor(() => expect(removed).toEqual([DEMO.gate]))
+      expect(went.back).toBe(backBefore + 1)
+    } finally {
+      alert.mockRestore()
+    }
   })
 })

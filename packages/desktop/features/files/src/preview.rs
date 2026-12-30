@@ -4,7 +4,6 @@
 //! The open file of the Files page: code, formatted Markdown or a picture, or why it cannot be shown.
 
 use std::cell::Ref;
-use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
@@ -17,14 +16,11 @@ use vibest_client::files_page::FilesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::prose_files::scope_document;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::comments::Place;
 use vibest_state::content_search::Matches;
-use vibest_state::model::Session;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
-use vibest_ui::comments::CommentBox;
 use vibest_ui::comments::code::{LineIndex, line_at_scroll_y, scroll_y_for_line};
 use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::markdown_files::{self, Layout};
@@ -38,142 +34,12 @@ use vibest_ui::tile::picture_page;
 
 use crate::comments;
 use crate::find::{self, Find};
-use crate::{PAGE, PageId, standalone};
+pub(crate) use crate::target::Target;
+use crate::{PAGE, PageId};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Target {
-    Page(PageId),
-    Slot,
-}
-
-impl Target {
-    /// The name of a part that each place of a file has.
-    pub(crate) fn key(self, name: &str) -> String {
-        match self {
-            Self::Page(id) => id.key(name),
-            Self::Slot => format!("{name}-s0"),
-        }
-    }
-
-    fn room_key(self) -> String {
-        match self {
-            Self::Page(id) => id.key(ROOM),
-            Self::Slot => "hub-file-room".into(),
-        }
-    }
-
-    pub(crate) fn exists(self, app: &App) -> bool {
-        match self {
-            Self::Page(id) => app[&PAGE].contains(id),
-            Self::Slot => app[&standalone::SLOT].is_open(),
-        }
-    }
-
-    pub(crate) fn preview(self, app: &App) -> &Preview {
-        match self {
-            Self::Page(id) => app[&PAGE][id].page.preview(),
-            Self::Slot => &app[&standalone::SLOT].preview,
-        }
-    }
-
-    pub(crate) fn file(self, app: &App) -> Option<&PanelFile> {
-        self.preview(app).file()
-    }
-
-    pub(crate) fn review_key(self, app: &App) -> Option<String> {
-        self.file(app).map(doc_review_key)
-    }
-
-    pub(crate) fn agent(self, app: &App) -> Option<&Session> {
-        let file = self.file(app)?;
-        app[&STORE].document_comment_agent(&doc_review_key(file), file)
-    }
-
-    pub(crate) fn comments(self, app: &App) -> &CommentBox {
-        match self {
-            Self::Page(id) => &app[&PAGE][id].comments,
-            Self::Slot => &app[&standalone::SLOT].comments,
-        }
-    }
-
-    pub(crate) fn comments_mut(self, app: &mut App) -> &mut CommentBox {
-        match self {
-            Self::Page(id) => &mut app[&PAGE][id].comments,
-            Self::Slot => &mut app[&standalone::SLOT].comments,
-        }
-    }
-
-    pub(crate) fn places(self, app: &App) -> &HashMap<u64, Place> {
-        match self {
-            Self::Page(id) => &app[&PAGE][id].places,
-            Self::Slot => &app[&standalone::SLOT].places,
-        }
-    }
-
-    pub(crate) fn places_mut(self, app: &mut App) -> &mut HashMap<u64, Place> {
-        match self {
-            Self::Page(id) => &mut app[&PAGE][id].places,
-            Self::Slot => &mut app[&standalone::SLOT].places,
-        }
-    }
-
-    pub(crate) fn data_version(self, app: &App) -> u64 {
-        match self {
-            Self::Page(id) => app[&PAGE][id].data_version,
-            Self::Slot => app[&standalone::SLOT].data_version,
-        }
-    }
-
-    fn shown(self, app: &App) -> &Shown {
-        match self {
-            Self::Page(id) => &app[&PAGE][id].preview,
-            Self::Slot => &app[&standalone::SLOT].shown,
-        }
-    }
-
-    fn shown_mut(self, app: &mut App) -> &mut Shown {
-        match self {
-            Self::Page(id) => &mut app[&PAGE][id].preview,
-            Self::Slot => &mut app[&standalone::SLOT].shown,
-        }
-    }
-
-    pub(crate) fn md_source(self, app: &App) -> bool {
-        match self {
-            Self::Page(id) => app[&PAGE][id].preview.md_source,
-            Self::Slot => app[&standalone::SLOT].shown.md_source,
-        }
-    }
-
-    pub(crate) fn set_md_source(self, app: &mut App, is_source: bool) {
-        match self {
-            Self::Page(id) => app[&PAGE][id].preview.md_source = is_source,
-            Self::Slot => app[&standalone::SLOT].shown.md_source = is_source,
-        }
-    }
-
-    fn sheet_key(self, shown: &Shown) -> String {
-        match self {
-            Self::Page(_) => shown.sheet(),
-            Self::Slot => format!("{}-s0", shown.sheet()),
-        }
-    }
-
-    fn code_scroll(self, shown: &Shown) -> String {
-        format!("{}/{CODE}/scroll-scroll-area/scroll", self.sheet_key(shown))
-    }
-
-    fn is_code(self, app: &App) -> bool {
-        match self.preview(app).content() {
-            Content::Text { document, .. } => document.is_none() || self.md_source(app),
-            _ => false,
-        }
-    }
-}
-
-const CODE: &str = "file-code";
+pub(crate) const CODE: &str = "file-code";
 /// Where every file of the page is drawn, whatever it holds.
-const ROOM: &str = "file-room";
+pub(crate) const ROOM: &str = "file-room";
 /// Key of the active search match highlight inside a drawn Markdown document.
 pub(crate) const ACTIVE_MATCH: &str = "file-find-active";
 /// How far from the top a line stands that the page goes to: the lines before it say where it is.
@@ -200,7 +66,7 @@ pub struct Shown {
 
 impl Shown {
     /// The name of the open file among the elements, for which it has no slash.
-    fn sheet(&self) -> String {
+    pub(crate) fn sheet(&self) -> String {
         let (on, path) = self.file.as_ref().map_or(("", ""), |file| {
             (file.on.as_deref().unwrap_or_default(), file.path.as_str())
         });

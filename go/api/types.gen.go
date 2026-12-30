@@ -27,6 +27,7 @@ var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE
 var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialId}/activate", SSE: false, JSON: false}
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false, JSON: true}
 var EndpointDeviceList = Endpoint{ID: "device.list", Method: "GET", Path: "/api/device", SSE: false, JSON: true}
+var EndpointDeviceAdd = Endpoint{ID: "device.add", Method: "POST", Path: "/api/device", SSE: false, JSON: true}
 var EndpointDeviceRemove = Endpoint{ID: "device.remove", Method: "DELETE", Path: "/api/device/{deviceId}", SSE: false, JSON: true}
 var EndpointDevicePushSet = Endpoint{ID: "device.push.set", Method: "PUT", Path: "/api/device/{deviceId}/push", SSE: false, JSON: true}
 var EndpointDevicePushRemove = Endpoint{ID: "device.push.remove", Method: "DELETE", Path: "/api/device/{deviceId}/push", SSE: false, JSON: true}
@@ -176,6 +177,7 @@ var AllEndpoints = []Endpoint{
 	EndpointCredentialActivate,
 	EndpointDebugHeapDump,
 	EndpointDeviceList,
+	EndpointDeviceAdd,
 	EndpointDeviceRemove,
 	EndpointDevicePushSet,
 	EndpointDevicePushRemove,
@@ -324,6 +326,7 @@ var RouteAutomationRunNow = Route[AutomationRunNowResponse]{EndpointAutomationRu
 var RouteCredentialList = Route[CredentialListResponse]{EndpointCredentialList}
 var RouteDebugHeapDump = Route[DebugHeapDumpResponse]{EndpointDebugHeapDump}
 var RouteDeviceList = Route[DeviceListResponse]{EndpointDeviceList}
+var RouteDeviceAdd = Route[DeviceAddResponse]{EndpointDeviceAdd}
 var RouteDeviceRemove = Route[DeviceRemoveResponse]{EndpointDeviceRemove}
 var RouteDevicePushSet = Route[DevicePushSetResponse]{EndpointDevicePushSet}
 var RouteDevicePushRemove = Route[DevicePushRemoveResponse]{EndpointDevicePushRemove}
@@ -466,6 +469,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteDebugHeapDump.Decode(data)
 	case "device.list":
 		return true, RouteDeviceList.Decode(data)
+	case "device.add":
+		return true, RouteDeviceAdd.Decode(data)
 	case "device.remove":
 		return true, RouteDeviceRemove.Decode(data)
 	case "device.push.set":
@@ -1927,6 +1932,25 @@ type Device struct {
 }
 
 func (v Device) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DeviceAddInput struct {
+	PublicKey string `json:"publicKey"`
+	Name      string `json:"name"`
+}
+
+func (v DeviceAddInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type DeviceAdded struct {
+	DeviceId      EnvironmentID `json:"deviceId"`
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	Name          string        `json:"name"`
+}
+
+func (v DeviceAdded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -8875,6 +8899,10 @@ type DebugHeapDumpRequest = DebugHeapDumpInput
 type DebugHeapDumpResponse = DebugHeapDump
 
 type DeviceListResponse = DevicePage
+
+type DeviceAddRequest = DeviceAddInput
+
+type DeviceAddResponse = DeviceAdded
 
 type DeviceRemoveResponse = DeviceRemoved
 

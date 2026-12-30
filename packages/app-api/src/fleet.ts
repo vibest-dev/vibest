@@ -233,6 +233,12 @@ export class Fleet implements Live {
     return host === undefined || answers(host) ? null : (this.answeredAt.get(host.computer.id) ?? null)
   }
 
+  listReads(environmentId: string): number {
+    const host = hostOf(this.seen(), environmentId)
+
+    return host === undefined ? 0 : (host.live.listReads.get(environmentId) ?? 0)
+  }
+
   way(environmentId: string): Way {
     return wayOf(this.seen(), environmentId)
   }

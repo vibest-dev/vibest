@@ -288,8 +288,6 @@ export default class Files extends View {
                   fullPath: file.path,
                   relPath: relativeFilePath(file, folder.where.cwd),
                   on: file.on,
-                  isMarkdown: isMd,
-                  mdSource: this.doc.mdSource,
                   hasEditor,
                   softWrap: this.doc.softWrap,
                   git,

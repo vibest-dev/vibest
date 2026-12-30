@@ -272,7 +272,8 @@
       "any(.elements[]; .key == \"file-page\")",
       "any(.elements[]; .key == \"page-standin\")",
       "any(.elements[]; .key == \"page-bottom-inset\" and .rect[3] >= 135)",
-      "all(.elements[]; .key != \"page-comment\" and .key != \"hub-page-comment-0\")"
+      "all(.elements[]; .key != \"page-comment\")",
+      "any(.elements[]; .key == \"hub-page-comment-0\")"
     ],
     "2.4": [
       "all(.elements[]; .key != \"attention-stage\")",

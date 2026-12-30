@@ -15,7 +15,7 @@ use vibest_kernel::App;
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, same_attention_link};
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::panel_tabs::{FilePull, IssueRef, PanelTab};
+use vibest_state::panel_tabs::{FilePull, IssueRef, PanelFile, PanelTab, file_name};
 use vibest_state::pulls::PullState;
 use vibest_state::watch::{List, reading};
 
@@ -97,6 +97,7 @@ impl Flyout {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum OpenTarget {
     Link(AttentionLink),
+    File(PanelFile),
     Issue(IssueRef),
 }
 
@@ -104,6 +105,7 @@ impl OpenTarget {
     pub fn matches_link(&self, link: &AttentionLink) -> bool {
         match self {
             Self::Link(open) => same_attention_link(open, link),
+            Self::File(_) => false,
             Self::Issue(at) => {
                 link.kind == AttentionLinkKind::Issue && (link.number == Some(at.number) || link.target == at.issue_id)
             }
@@ -113,7 +115,29 @@ impl OpenTarget {
     pub fn name(&self) -> String {
         match self {
             Self::Link(link) => link.name.clone(),
+            Self::File(file) => file_name(&file.path).to_owned(),
             Self::Issue(at) => format!("I-{}", at.number),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReturnLink {
+    /// Keyed ancestor (`attention-question`, a Markdown block key, etc.) used when no exact `block_path` is stored.
+    pub scope: String,
+    /// Element key or raw Markdown link href to focus.
+    pub key: String,
+    /// Exact canonical path of the Markdown text block pressed in the question body, so duplicate links return to the
+    /// pressed occurrence rather than the first match.
+    pub block_path: Option<String>,
+}
+
+impl ReturnLink {
+    pub fn key(scope: impl Into<String>, key: impl Into<String>) -> Self {
+        Self {
+            scope: scope.into(),
+            key: key.into(),
+            block_path: None,
         }
     }
 }
@@ -122,11 +146,13 @@ impl OpenTarget {
 pub(crate) struct OpenThing {
     pub target: OpenTarget,
     pub unfolded: bool,
+    /// Pressed link or issue chip that opened this view; `None` when switched from thumbnails or arrow keys.
+    pub return_to: Option<ReturnLink>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RevealLink {
-    pub key: String,
+    pub link: ReturnLink,
     pub ring: bool,
     pub mounted: bool,
 }
@@ -137,6 +163,7 @@ pub(crate) struct ScopeState {
     /// Inside a project: true when showing the Attention view, false when showing Overview's landing page.
     pub inside: bool,
     pub open: Option<OpenThing>,
+    pub comments_list_open: bool,
     /// Link to focus and reveal after an open thing closes and `reading::remember` restores scroll on mount.
     pub reveal_link: Option<RevealLink>,
     pub flyout: Flyout,
@@ -153,6 +180,7 @@ impl Default for ScopeState {
             selected: None,
             inside: false,
             open: None,
+            comments_list_open: false,
             reveal_link: None,
             flyout: Flyout::Closed,
             flyout_timer: TooltipState::new(REST, GRACE),
@@ -253,8 +281,11 @@ impl Known {
         self.is_agent() && !store.still_asked(&RowId::session(&key.0, &key.1)).is_empty()
     }
 
-    pub fn has_unsent(&self, form: Option<&Form>, draft: Option<&OwnDraft>) -> bool {
-        self.lost.is_some() || form.is_some_and(Form::is_filled_in) || draft.is_some_and(OwnDraft::is_filled)
+    pub fn has_unsent(&self, form: Option<&Form>, draft: Option<&OwnDraft>, has_comments: bool) -> bool {
+        self.lost.is_some()
+            || has_comments
+            || form.is_some_and(Form::is_filled_in)
+            || draft.is_some_and(OwnDraft::is_filled)
     }
 
     pub fn is_agent(&self) -> bool {
@@ -352,13 +383,46 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
     let Some(viewers) = app[&ATTENTION].viewers else {
         return false;
     };
+    let mut changed = false;
+    if let Some((nav_ask, nav_file)) = (viewers.take_navigated_file)(app) {
+        let known_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
+        if let Some(place) = app[&ATTENTION].active_place(&app[&STORE])
+            && app[&ATTENTION]
+                .scopes
+                .get(&place)
+                .is_some_and(|scope| scope.selected.as_ref() == Some(&nav_ask) && scope.open.is_some())
+        {
+            let target = match known_link {
+                Some(link) => {
+                    app[&ATTENTION].file_lookup = Some(FileLookup {
+                        key: (nav_ask.clone(), link.target.clone()),
+                        job: None,
+                        result: Some(FoundFile::Ready(nav_file, None)),
+                    });
+                    OpenTarget::Link(link)
+                }
+                None => {
+                    app[&ATTENTION].file_lookup = None;
+                    OpenTarget::File(nav_file)
+                }
+            };
+            if let Some(open) = app[&ATTENTION]
+                .scopes
+                .get_mut(&place)
+                .and_then(|scope| scope.open.as_mut())
+            {
+                open.target = target;
+            }
+            changed = true;
+        }
+    }
     let active = {
         let store = &app[&STORE];
         let Some(place) = Place::on_screen(store) else {
-            return clear_viewers(app, viewers);
+            return changed | clear_viewers(app, viewers);
         };
         if matches!(place, Place::Overview(_)) && !app[&ATTENTION].scopes.get(&place).is_some_and(|s| s.inside) {
-            return clear_viewers(app, viewers);
+            return changed | clear_viewers(app, viewers);
         }
         let (_, shown) = app[&ATTENTION].listed(&place, store);
         let open = app[&ATTENTION]
@@ -375,9 +439,8 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
     };
     let Some((ask, group_key, env_id, proj_id, file_scope, target)) = active else {
         app[&ATTENTION].file_lookup = None;
-        return clear_viewers(app, viewers);
+        return changed | clear_viewers(app, viewers);
     };
-    let mut changed = false;
     match target {
         OpenTarget::Issue(at) => {
             app[&ATTENTION].file_lookup = None;
@@ -385,11 +448,18 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             changed |= (viewers.sync_pull)(app, None);
             (viewers.sync_issue)(app, Some(&at));
         }
+        OpenTarget::File(file) => {
+            app[&ATTENTION].file_lookup = None;
+            changed |= (viewers.sync_pull)(app, None);
+            (viewers.sync_issue)(app, None);
+            super::comments::record_navigated_page(app, &ask, &file);
+            changed |= (viewers.sync_file)(app, Some((ask, file, None)));
+        }
         OpenTarget::Link(link) => match link.kind {
             AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
                 changed |= (viewers.sync_pull)(app, None);
                 (viewers.sync_issue)(app, None);
-                let lookup_key = (ask, link.target.clone());
+                let lookup_key = (ask.clone(), link.target.clone());
                 let needs_start = app[&ATTENTION]
                     .file_lookup
                     .as_ref()
@@ -408,7 +478,8 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
                     .and_then(|lookup| lookup.result.as_ref())
                     .cloned()
                 {
-                    changed |= (viewers.sync_file)(app, Some((file, mark)));
+                    super::comments::record_opened_page(app, &ask, &file, &link);
+                    changed |= (viewers.sync_file)(app, Some((ask, file, mark)));
                 } else {
                     changed |= (viewers.sync_file)(app, None);
                 }

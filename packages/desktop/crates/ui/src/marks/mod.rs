@@ -24,9 +24,11 @@ use crate::motion::{FAST, glide};
 use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2};
 use crate::theme::Palette;
 
-pub use self::bar::{BarActions, BarState, BarView, ListItem, comment_button, floating_bar, preview_button};
+pub use self::bar::{
+    BarActions, BarState, BarView, ListItem, comment_button, comment_button_compact, floating_bar, preview_button,
+};
 pub use self::field::{
-    FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, field, field_host, field_width,
+    FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldMode, FieldView, field, field_host, field_width,
 };
 pub use self::png::{draw_into_png, draw_into_viewport_png};
 

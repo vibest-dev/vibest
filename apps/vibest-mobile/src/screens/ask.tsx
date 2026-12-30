@@ -79,7 +79,7 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
           </Txt>
         </View>
         <Txt color={theme.mutedForeground} kind="label">
-          Open chat
+          Open session
         </Txt>
       </RowPress>
       {about}

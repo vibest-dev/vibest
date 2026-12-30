@@ -36,7 +36,14 @@ interface Open {
   over: Effect.Effect<unknown>
 }
 
+export interface OpenRequest {
+  readonly sessionId: Session.Id
+  readonly requestId: string
+  readonly request: Permission.Info | Form.Info
+}
+
 export interface Interface {
+  readonly open: Effect.Effect<ReadonlyArray<OpenRequest>>
   readonly report: (
     id: Session.Id,
     request: Harness.HarnessRequest,
@@ -236,6 +243,13 @@ export const layer = Layer.effect(
     )
 
     return Service.of({
+      open: Effect.sync(() =>
+        [...open.values()].map(({ sessionId, requestId, asks }): OpenRequest => ({
+          sessionId,
+          requestId,
+          request: asks.type === "permission" ? { id: requestId, ...asks.permission } : { id: requestId, ...asks.form },
+        })),
+      ),
       report: Effect.fn("SessionRequests.report")((id, { call, asks }, submit) =>
         asks == null
           ? Effect.as(settle(id, call, asks === null), undefined)
