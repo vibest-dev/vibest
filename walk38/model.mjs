@@ -12,8 +12,8 @@ root = Column([
   Text("The stoneware clay body fires cleanly at Cone 5 (1196 C) or Cone 6 (1222 C). Which firing cone should I load for the weekend batch?"),
   TextField("Your note", $/note, placeholder="e.g. hold 15 min at peak", variant="longText"),
   Row([
-    Button(Text("Cone 5 (1196 C)"), action=Event("reply", userMessage=formatString("Fire at Cone 5 (1196 C). Note: ${/note}"))),
-    Button(Text("Cone 6 (1222 C)"), "primary", action=Event("reply", userMessage=formatString("Fire at Cone 6 (1222 C). Note: ${/note}")))
+    Button(Text("Cone 5 (1196 C)"), action=Event("reply", userMessage=formatString("Fire at Cone 5 (1196 C). Note: \${/note}"))),
+    Button(Text("Cone 6 (1222 C)"), "primary", action=Event("reply", userMessage=formatString("Fire at Cone 6 (1222 C). Note: \${/note}")))
   ])
 ])
 </a2ui>`
@@ -25,8 +25,8 @@ root = Column([
   Text("Should we arrange the stoneware bowls across two long tables or a center island display?"),
   TextField("Layout note", $/note, placeholder="e.g. leave front aisle wide", variant="longText"),
   Row([
-    Button(Text("Island display"), action=Event("reply", userMessage=formatString("Use island display. Note: ${/note}"))),
-    Button(Text("Two long tables"), "primary", action=Event("reply", userMessage=formatString("Use two long tables. Note: ${/note}")))
+    Button(Text("Island display"), action=Event("reply", userMessage=formatString("Use island display. Note: \${/note}"))),
+    Button(Text("Two long tables"), "primary", action=Event("reply", userMessage=formatString("Use two long tables. Note: \${/note}")))
   ])
 ])
 </a2ui>`
