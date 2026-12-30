@@ -3,6 +3,7 @@ import type { Waiting } from "@vibest/state/asked"
 import { type Evidence, extractEvidence } from "@vibest/state/evidence"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import type { PullRow } from "@vibest/state/pulls"
+import { type IssueUpdate, sameSession } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
@@ -25,7 +26,8 @@ export interface WaitingEvidenceInput {
   readonly draft: QuestionAnswer | undefined
   readonly asker: AskContext | null
   readonly issue: VibestIssue | null
-  readonly linkedIssues: readonly VibestIssue[]
+  readonly projectIssues: readonly VibestIssue[]
+  readonly feedIssues: readonly IssueUpdate[]
   readonly pulls: readonly PullRow[]
 }
 
@@ -35,18 +37,30 @@ export const waitingEvidence = ({
   draft,
   asker,
   issue,
-  linkedIssues,
+  projectIssues,
+  feedIssues,
   pulls,
 }: WaitingEvidenceInput): Evidence[] => {
   if ("agent" in item) {
     const request = draft?.request
     const agentForm = request && "fields" in request ? request : null
+    const projectId = item.agent.session.projectId
+
+    const linkedIssues = [
+      ...projectIssues,
+      ...feedIssues.filter((each) => each.environmentId === item.environmentId),
+    ].filter(
+      (each, index, list) =>
+        each.projectId === projectId &&
+        each.sessions.some((s) => sameSession(s, item.agent.session)) &&
+        list.findIndex((other) => other.issueId === each.issueId) === index,
+    )
 
     const texts = [item.summary, item.more ?? "", agentForm?.description ?? "", item.agent.session.task ?? ""].filter(
       (value) => value !== "",
     )
 
-    return extractEvidence(item.environmentId, texts, linkedIssues, pulls)
+    return extractEvidence(texts, linkedIssues, pulls)
   }
 
   const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
@@ -58,7 +72,7 @@ export const waitingEvidence = ({
     ...(!withForm && asker?.task ? [asker.task] : []),
   ]
 
-  return extractEvidence(item.environmentId, texts, issue ? [issue] : [], pulls)
+  return extractEvidence(texts, issue ? [issue] : [], pulls)
 }
 
 const evidenceChip = (

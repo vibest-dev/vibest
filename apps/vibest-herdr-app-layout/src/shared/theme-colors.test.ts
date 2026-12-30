@@ -6,6 +6,7 @@ import {
   controlBorderColor,
   destructiveColor,
   destructiveFill,
+  dialogFooterBg,
   pressedColor,
   pullToneColor,
   successIconColor,
@@ -107,6 +108,8 @@ describe("theme colors", () => {
     expect(pressedColor(dark)).toBe("#ffffff0d")
     expect(controlBorderColor(light)).toBe("#8f8f8f")
     expect(controlBorderColor(dark)).toBe("#737373")
+    expect(dialogFooterBg(light)).toBe("#00000007")
+    expect(dialogFooterBg(dark)).toBe("#ffffff07")
     expect(alertColors(light, "default")).toEqual({ border: light.border, bg: "#00000000" })
     expect(alertColors(dark, "default")).toEqual({ border: dark.border, bg: "#ffffff06" })
     expect(alertColors(light, "warning")).toEqual({ border: "#fe9a0052", bg: "#fe9a000a" })

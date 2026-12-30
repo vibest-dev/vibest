@@ -17,7 +17,6 @@ import {
   patchPanel,
   projectPanel,
   replacePanel,
-  returnToOverview,
   selectItem,
   showsItem,
   toggleList,
@@ -257,8 +256,6 @@ test("evidence opens as a preview tab without touching list pages, replaces only
     pull: { number: 41, state: "open", environmentId: "env_1", projectId: "prj_1" },
   }
 
-  const issue = issueFile("env_1", { issueId: "iss_8", number: 8 })
-
   const openedArtifact = openEvidence(initial, artifact)
   expect(openedArtifact.active).toEqual(artifact)
   expect(openedArtifact.preview).toEqual(artifact)
@@ -286,16 +283,7 @@ test("evidence opens as a preview tab without touching list pages, replaces only
   expect(isKeptTab(focusedKept, artifact)).toBe(true)
   expect(listOpen(focusedKept, "library")).toBeNull()
 
-  const returned = returnToOverview(focusedKept, artifact)
-  expect(returned.active).toBe("overview")
-  expect(returned.files).toEqual([artifact])
-
   const closedKept = closeEvidence(focusedKept, artifact)
   expect(closedKept.active).toBe("overview")
   expect(closedKept.files).toEqual([artifact])
-
-  const previewedIssue = openEvidence(initial, issue)
-  expect(previewedIssue.active).toEqual(issue)
-  expect(listOpen(previewedIssue, "issues")).toBeNull()
-  expect(closeEvidence(previewedIssue, issue)).toMatchObject({ active: "overview", files: [], preview: null })
 })

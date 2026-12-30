@@ -471,9 +471,9 @@ impl Store {
                         Box::new(move |store: &mut Self, pane: &RowId| store.take_usage(pane, usage))
                     }
                     Ok(News::Commands(of)) if of == pane => Box::new(Self::read_commands),
-                    Ok(News::Connected(on)) if pane.environment_id() == on => Box::new(Self::read_all),
+                    Ok(News::Connected(on)) if pane.environment_id() == on => Box::new(Self::refresh_chat),
                     Ok(_) => continue,
-                    Err(RecvError::Lagged(_)) => Box::new(Self::read_all),
+                    Err(RecvError::Lagged(_)) => Box::new(Self::refresh_chat),
                     Err(RecvError::Closed) => return,
                 };
                 let pane = pane.clone();
@@ -490,9 +490,18 @@ impl Store {
         })
     }
 
-    fn read_all(&mut self, pane: &RowId) {
-        self.refresh_chat(pane);
-        self.read_runs(pane);
+    /// Marks a waiting message as already handed to the agent, and reads again when its conversation is on screen.
+    pub(super) fn mark_delivered(&mut self, pane: &RowId, message_id: i64) {
+        let Some(reading) = self.reading_mut(pane) else {
+            return;
+        };
+        if let Some(chat) = &mut reading.chat {
+            chat.mark_delivered(message_id);
+        }
+        if reading.hears.is_some() && reading.too_old.is_none() {
+            reading.is_taken = true;
+            self.read_chat(pane);
+        }
     }
 
     /// Reads what waits, and the messages that came or changed.

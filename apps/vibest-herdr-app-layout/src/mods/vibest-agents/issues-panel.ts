@@ -578,7 +578,6 @@ const newIssue = ({ issues: { projectId, environmentId } }: InspectorUi): void =
     mod: "vibest-new-issue",
     kind: "dialog",
     width: DIALOG_SMALL_WIDTH,
-    height: 164,
     props: { projectId, environmentId },
   })
 }

@@ -247,7 +247,6 @@ export const openHandoff = ({ environmentId, sessionId }: SessionRef): void => {
     mod: "vibest-handoff",
     kind: "dialog",
     width: DIALOG_WIDTH,
-    height: 420,
     props: { environmentId, sessionId },
   })
 }

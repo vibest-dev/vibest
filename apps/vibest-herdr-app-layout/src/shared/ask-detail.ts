@@ -1,23 +1,27 @@
 import { hasForm, layout } from "@vibest/a2ui/surface"
-import type { VibestAttention } from "@vibest/state/project-focus"
+import type { Waiting } from "@vibest/state/asked"
+import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { SessionOrStart } from "@vibest/state/project-page"
+import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { cannotWatch, environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
 import { drawnFormParts, type ShownUi } from "./attention-card.ts"
-import { askKey, asksForm } from "./attention-selection.ts"
+import { askKey, asksForm, showAttentionIssue } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import { controlName, environmentName } from "./control-name.ts"
-import { button } from "./controls.ts"
-import { inlineIconButton } from "./icon-button.ts"
+import { button, oneLine as oneLineText } from "./controls.ts"
+import { INLINE_HIT_BOX, inlineIconButton } from "./icon-button.ts"
 import type { Inputs } from "./inputs.ts"
+import { showPanelIssue } from "./panel-tabs.ts"
 import { part } from "./part.ts"
+import { readProjectTabs } from "./project-tabs-store.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
-import { openSessionOrStart } from "./session-ui.ts"
+import { openSessionOrStart, openTop, showProjectHome } from "./session-ui.ts"
 import type { AskContext } from "./shared-asks.ts"
-import { BODY } from "./text-size.ts"
+import { BODY, META } from "./text-size.ts"
 import { destructiveColor, type Theme } from "./theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT } from "./tokens.ts"
 
@@ -51,6 +55,109 @@ export const dismissOrResolveButton = (t: Theme, item: VibestAttention, onPress:
     controlName(verb, item.summary),
     onPress,
   ).tooltip(verb)
+}
+
+export interface AskFactsProps {
+  readonly id: string
+  readonly item: Waiting
+  readonly group: ProjectGroup | null
+  readonly asker: AskContext | null
+  readonly subagent: string | null
+  readonly machine: string
+  readonly issue: VibestIssue | null
+  readonly resolve: VibestAttention | null
+  readonly disconnected: boolean
+  readonly busy: boolean
+  readonly openAction: ((cx: Context) => void) | null
+  onResolve(item: VibestAttention, cx: Context): void
+}
+
+export const askFacts = (t: Theme, props: AskFactsProps): Element => {
+  const { id, item, group, asker, subagent, machine, issue, resolve, disconnected, busy, openAction } = props
+
+  const who = ((): Element | null => {
+    if (asker !== null && openAction !== null) {
+      const label = asker.title || "Open session"
+
+      return button(`attention-open-${id}`, label)
+        .min_w(0)
+        .max_w_full()
+        .text_size(META)
+        .font_medium()
+        .text_color(t.foreground)
+        .cursor_pointer()
+        .tooltip("Open session")
+        .on_click((_e, cx) => {
+          cx.stop_propagation()
+          openAction(cx)
+        })
+        .child(oneLineText(label))
+    }
+
+    if (asker !== null && asker.title !== "") {
+      return div().min_w(0).max_w_full().truncate().text_size(META).text_color(t.muted).child(asker.title)
+    }
+
+    if (openAction !== null) {
+      return button(`attention-open-${id}`, "Open session")
+        .text_size(META)
+        .text_color(t.muted)
+        .hover((el) => el.text_color(t.foreground))
+        .cursor_pointer()
+        .on_click((_e, cx) => {
+          cx.stop_propagation()
+          openAction(cx)
+        })
+        .child("Open session")
+    }
+
+    return null
+  })()
+
+  const issueLink =
+    !("agent" in item) && issue !== null
+      ? group === null || disconnected
+        ? div().text_size(META).text_color(t.muted).child(`I-${issue.number}`)
+        : button(`attention-issue-${item.attentionId}`, `I-${issue.number}`)
+            .text_size(META)
+            .text_color(t.muted)
+            .hover((el) => el.text_color(t.foreground))
+            .cursor_pointer()
+            .tooltip(`I-${issue.number} ${issue.title}`)
+            .on_click((_e, cx) => {
+              cx.stop_propagation()
+              showAttentionIssue(group, item, lastActiveProjectTab(readProjectTabs(), group.key), {
+                conversation: (shownGroup, top) => openTop(shownGroup, top, cx),
+                home: showProjectHome,
+                issue: showPanelIssue,
+              })
+            })
+            .child(`I-${issue.number}`)
+      : null
+
+  const resolveButton =
+    resolve !== null && !busy && !disconnected
+      ? dismissOrResolveButton(t, resolve, (cx) => props.onResolve(resolve, cx))
+      : null
+
+  return h_flex()
+    .w_full()
+    .items_start()
+    .gap(INLINE_GAP)
+    .child(
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .min_h(resolveButton !== null ? INLINE_HIT_BOX : 0)
+        .flex_wrap()
+        .items_center()
+        .gap(INLINE_GAP)
+        .when(who !== null, (el) => el.child(who!))
+        .when(Boolean(subagent), (el) => el.child(div().text_size(META).text_color(t.muted).child(subagent!)))
+        .child(div().text_size(META).text_color(t.muted).child(`on ${machine}`))
+        .when(issueLink !== null, (el) => el.child(issueLink!)),
+    )
+    .when(resolveButton !== null, (el) => el.child(resolveButton!))
 }
 
 export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView): Element => {

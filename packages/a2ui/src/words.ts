@@ -69,7 +69,14 @@ const wrapLineEnds = (text: string, cols: number): number[] => {
   let currentLen = 0
   let lastEnd = 0
 
-  const pushLongToken = (start: number, token: string): void => {
+  const place = (start: number, token: string, width: number): void => {
+    if (width <= limit) {
+      currentLen = width
+      lastEnd = start + token.length
+
+      return
+    }
+
     let offset = start
 
     for (const ch of token) {
@@ -89,33 +96,17 @@ const wrapLineEnds = (text: string, cols: number): number[] => {
   for (const match of trimmed.matchAll(/\S+/g)) {
     const token = match[0]
     const start = match.index
-    const end = start + token.length
     const width = visibleCols(token)
 
     if (currentLen === 0) {
-      if (width <= limit) {
-        currentLen = width
-        lastEnd = end
-      } else {
-        pushLongToken(start, token)
-      }
-
-      continue
-    }
-
-    if (currentLen + 1 + width <= limit) {
+      place(start, token, width)
+    } else if (currentLen + 1 + width <= limit) {
       currentLen += 1 + width
-      lastEnd = end
+      lastEnd = start + token.length
     } else {
       ends.push(lastEnd)
       currentLen = 0
-
-      if (width <= limit) {
-        currentLen = width
-        lastEnd = end
-      } else {
-        pushLongToken(start, token)
-      }
+      place(start, token, width)
     }
   }
 
@@ -124,12 +115,7 @@ const wrapLineEnds = (text: string, cols: number): number[] => {
   return ends
 }
 
-interface WrappedSlice {
-  readonly text: string
-  readonly lines: number
-}
-
-const sliceWrapped = (text: string, cols: number, maxLines: number): WrappedSlice => {
+const sliceWrapped = (text: string, cols: number, maxLines: number) => {
   const trimmed = text.trim()
   const ends = wrapLineEnds(trimmed, cols)
 
@@ -137,52 +123,50 @@ const sliceWrapped = (text: string, cols: number, maxLines: number): WrappedSlic
 
   if (ends.length <= maxLines) return { text: trimmed, lines: ends.length }
 
-  const cutAt = ends[maxLines - 1] ?? trimmed.length
-
-  return { text: trimmed.slice(0, cutAt).trimEnd(), lines: ends.length }
+  return { text: trimmed.slice(0, ends[maxLines - 1] ?? trimmed.length).trimEnd(), lines: ends.length }
 }
+
+const FENCE_RE = /^(`{3,}|~{3,})(.*)$/
+const RULE_RE = /^(?:---+|\*\*\*+|___+)$/
+const HEADING_RE = /^(#{1,6})\s+(.*)$/
+const BULLET_RE = /^([-*+]|\d+\.)\s+(.*)$/
+
+const isSpecialLine = (line: string): boolean =>
+  line === "" || FENCE_RE.test(line) || RULE_RE.test(line) || HEADING_RE.test(line) || BULLET_RE.test(line)
 
 const parseBlocks = (markdown: string): Block[] => {
   const rawLines = markdown.replace(/\r\n/g, "\n").split("\n")
   const blocks: Block[] = []
-  let i = 0
 
-  while (i < rawLines.length) {
-    const line = rawLines[i]!
-    const trimmed = line.trim()
+  for (let i = 0; i < rawLines.length;) {
+    const trimmed = rawLines[i]!.trim()
 
     if (trimmed === "") {
       i++
       continue
     }
 
-    const fence = /^(`{3,}|~{3,})(.*)$/.exec(trimmed)
+    const fence = FENCE_RE.exec(trimmed)
 
     if (fence) {
       const marker = fence[1]!
-      const lang = fence[2]!.trim()
-      const codeLines: string[] = []
+      const lines: string[] = []
 
-      i++
-
-      while (i < rawLines.length && !rawLines[i]!.trim().startsWith(marker)) {
-        codeLines.push(rawLines[i]!)
-        i++
-      }
+      for (i++; i < rawLines.length && !rawLines[i]!.trim().startsWith(marker); i++) lines.push(rawLines[i]!)
 
       if (i < rawLines.length) i++
 
-      blocks.push({ kind: "code", fence: `${marker}${lang}`, lines: codeLines })
+      blocks.push({ kind: "code", fence: `${marker}${fence[2]!.trim()}`, lines })
       continue
     }
 
-    if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+    if (RULE_RE.test(trimmed)) {
       blocks.push({ kind: "rule", raw: trimmed })
       i++
       continue
     }
 
-    const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
+    const heading = HEADING_RE.exec(trimmed)
 
     if (heading) {
       blocks.push({ kind: "heading", raw: heading[1]!, text: heading[2]!.trim() })
@@ -190,7 +174,7 @@ const parseBlocks = (markdown: string): Block[] => {
       continue
     }
 
-    const bullet = /^([-*+]|\d+\.)\s+(.*)$/.exec(trimmed)
+    const bullet = BULLET_RE.exec(trimmed)
 
     if (bullet) {
       blocks.push({ kind: "bullet", mark: bullet[1]!, text: bullet[2]!.trim() })
@@ -198,26 +182,9 @@ const parseBlocks = (markdown: string): Block[] => {
       continue
     }
 
-    const paraLines: string[] = [trimmed]
+    const paraLines = [trimmed]
 
-    i++
-
-    while (i < rawLines.length) {
-      const next = rawLines[i]!.trim()
-
-      if (
-        next === "" ||
-        /^(`{3,}|~{3,})/.test(next) ||
-        /^(#{1,6})\s+/.test(next) ||
-        /^([-*+]|\d+\.)\s+/.test(next) ||
-        /^(?:---+|\*\*\*+|___+)$/.test(next)
-      ) {
-        break
-      }
-
-      paraLines.push(next)
-      i++
-    }
+    for (i++; i < rawLines.length && !isSpecialLine(rawLines[i]!.trim()); i++) paraLines.push(rawLines[i]!.trim())
 
     blocks.push({ kind: "para", text: paraLines.join(" ") })
   }
@@ -247,11 +214,10 @@ const renderBlock = (block: Block): string => {
   }
 }
 
-const isBoldHeading = (block: Block): block is Extract<Block, { kind: "para" }> =>
-  block.kind === "para" && /^\*\*[^*\n]+\*\*$/.test(block.text.trim())
+const isBoldHeading = (text: string): boolean => /^\*\*[^*\n]+\*\*$/.test(text.trim())
 
-const isTrailingDanglingBlock = (block: Block): boolean =>
-  block.kind === "heading" || block.kind === "rule" || isBoldHeading(block)
+const isDangling = (block: Block): boolean =>
+  block.kind === "heading" || block.kind === "rule" || (block.kind === "para" && isBoldHeading(block.text))
 
 const cutMarkdown = (
   markdown: string,
@@ -264,10 +230,11 @@ const cutMarkdown = (
   if (blocks.length === 0) return null
 
   const kept: Block[] = []
+  const codeWidth = Math.max(MIN_COLS, codeCols)
+  const codeSpan = (line: string): number => Math.max(1, Math.ceil(Math.max(1, visibleCols(line)) / codeWidth))
 
   for (let at = 0; at < blocks.length; at++) {
     const block = blocks[at]!
-    const hasMore = at + 1 < blocks.length
 
     if (budget.left <= 0) {
       budget.cut = true
@@ -280,10 +247,10 @@ const cutMarkdown = (
       continue
     }
 
-    if (block.kind === "heading" || isBoldHeading(block)) {
+    if (block.kind === "heading" || (block.kind === "para" && isBoldHeading(block.text))) {
       const lineCount = Math.max(1, wrapLineEnds(block.text, cols).length)
 
-      if ((budget.left < 3 && hasMore) || lineCount >= budget.left) {
+      if ((budget.left < 3 && at + 1 < blocks.length) || lineCount >= budget.left) {
         budget.cut = true
         budget.left = 0
         break
@@ -294,41 +261,29 @@ const cutMarkdown = (
       continue
     }
 
-    if (block.kind === "bullet") {
-      const sliced = sliceWrapped(block.text, Math.max(MIN_COLS, cols - 3), budget.left)
+    if (block.kind === "bullet" || block.kind === "para") {
+      const width = block.kind === "bullet" ? Math.max(MIN_COLS, cols - 3) : cols
+      const sliced = sliceWrapped(block.text, width, budget.left)
       const take = Math.min(Math.max(1, sliced.lines), budget.left)
 
       if (sliced.lines > budget.left) budget.cut = true
 
-      kept.push({ ...block, text: sliced.text })
+      kept.push(block.kind === "bullet" ? { ...block, text: sliced.text } : { kind: "para", text: sliced.text })
       budget.left -= take
       continue
     }
 
-    if (block.kind === "para") {
-      const sliced = sliceWrapped(block.text, cols, budget.left)
-      const take = Math.min(Math.max(1, sliced.lines), budget.left)
-
-      if (sliced.lines > budget.left) budget.cut = true
-
-      kept.push({ kind: "para", text: sliced.text })
-      budget.left -= take
-      continue
-    }
-
-    const keptCode: string[] = []
-    let needed = 0
-
-    for (const codeLine of block.lines) {
-      needed += Math.max(1, Math.ceil(Math.max(1, visibleCols(codeLine)) / Math.max(MIN_COLS, codeCols)))
-    }
+    const spans = block.lines.map(codeSpan)
+    const needed = spans.reduce((sum, n) => sum + n, 0)
 
     if (needed <= budget.left) {
       kept.push(block)
       budget.left -= Math.max(1, needed)
     } else if (budget.left === MAX_LINES) {
-      for (const codeLine of block.lines) {
-        const span = Math.max(1, Math.ceil(Math.max(1, visibleCols(codeLine)) / Math.max(MIN_COLS, codeCols)))
+      const keptCode: string[] = []
+
+      for (let idx = 0; idx < block.lines.length; idx++) {
+        const span = spans[idx]!
 
         if (span > budget.left) {
           budget.cut = true
@@ -336,7 +291,7 @@ const cutMarkdown = (
           break
         }
 
-        keptCode.push(codeLine)
+        keptCode.push(block.lines[idx]!)
         budget.left -= span
       }
 
@@ -349,12 +304,10 @@ const cutMarkdown = (
   }
 
   if (budget.cut) {
-    while (kept.length > 0 && isTrailingDanglingBlock(kept.at(-1)!)) kept.pop()
+    while (kept.length > 0 && isDangling(kept.at(-1)!)) kept.pop()
   }
 
-  if (kept.length === 0) return null
-
-  return budget.cut ? kept.map(renderBlock).join("\n\n") : markdown
+  return kept.length === 0 ? null : budget.cut ? kept.map(renderBlock).join("\n\n") : markdown
 }
 
 const hasVisibleContent = (node: Drawn): boolean => {
@@ -367,24 +320,6 @@ const hasVisibleContent = (node: Drawn): boolean => {
   if (node.kind === "column" || node.kind === "row") return node.children.some(hasVisibleContent)
 
   return true
-}
-
-const popTrailingDangling = (nodes: Drawn[]): void => {
-  while (nodes.length > 0) {
-    const last = nodes.at(-1)!
-
-    if (last.kind === "divider") {
-      nodes.pop()
-      continue
-    }
-
-    if (last.kind === "text" && last.text.trim() === "") {
-      nodes.pop()
-      continue
-    }
-
-    break
-  }
 }
 
 export const cutLeadingWords = (nodes: readonly Drawn[], widthPx: number): CutWords => {
@@ -408,48 +343,32 @@ export const cutLeadingWords = (nodes: readonly Drawn[], widthPx: number): CutWo
       if (node.kind === "divider") {
         out.push(node)
         budget.left = Math.max(0, budget.left - 1)
-        continue
-      }
-
-      if (node.kind === "card") {
+      } else if (node.kind === "card") {
         const inner = visit([node.child])
 
         if (inner.length > 0) out.push({ ...node, child: inner[0]! })
-
-        continue
-      }
-
-      if (node.kind === "column" || node.kind === "row") {
+      } else if (node.kind === "column" || node.kind === "row") {
         const inner = visit(node.children)
 
         if (inner.length > 0) out.push({ ...node, children: inner })
-
-        continue
-      }
-
-      if (node.kind === "text") {
+      } else if (node.kind === "text") {
         if (node.caption) {
           const sliced = sliceWrapped(node.text, cols + 6, budget.left)
-          const take = Math.min(Math.max(1, sliced.lines), budget.left)
 
           if (sliced.lines > budget.left) budget.cut = true
 
           if (sliced.text !== "") {
             out.push({ ...node, text: sliced.text })
-            budget.left -= take
+            budget.left -= Math.min(Math.max(1, sliced.lines), budget.left)
           }
+        } else {
+          const cutText = cutMarkdown(node.text, cols, codeCols, budget)
 
-          continue
+          if (cutText !== null) out.push({ ...node, text: cutText })
         }
-
-        const cutText = cutMarkdown(node.text, cols, codeCols, budget)
-
-        if (cutText !== null) out.push({ ...node, text: cutText })
-
-        continue
+      } else {
+        out.push(node)
       }
-
-      out.push(node)
     }
 
     return out
@@ -457,7 +376,14 @@ export const cutLeadingWords = (nodes: readonly Drawn[], widthPx: number): CutWo
 
   const kept = visit(nodes)
 
-  if (budget.cut) popTrailingDangling(kept)
+  if (budget.cut) {
+    while (kept.length > 0) {
+      const last = kept.at(-1)!
+
+      if (last.kind === "divider" || (last.kind === "text" && last.text.trim() === "")) kept.pop()
+      else break
+    }
+  }
 
   return { kept: budget.cut ? kept : nodes, isCut: budget.cut }
 }

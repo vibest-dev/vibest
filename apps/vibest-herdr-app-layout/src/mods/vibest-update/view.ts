@@ -2,23 +2,14 @@ import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
 
 import { actionPill } from "../../shared/card.ts"
+import { dialogButton, dialogFooter } from "../../shared/dialog-footer.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import {
-  BUTTON_HEIGHT,
-  CARD_INSET_X,
-  CLEAR,
-  DIALOG_PAD,
-  INLINE_GAP,
-  raisedSurface,
-  SECTION_GAP,
-} from "../../shared/tokens.ts"
+import { CARD_INSET_X, DIALOG_PAD, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
 import { updateFailureText } from "../../shared/vibest-update.ts"
 
-const DIALOG_GAP = 16
-const BUTTON_PAD_X = 14
 const SPINNER_MS = 900
 
 export interface UpdateDialogShown {
@@ -32,31 +23,6 @@ export interface UpdateDialogShown {
   readonly onLater: () => void
   readonly onCopy: (cx: Context) => void
 }
-
-const dialogButton = (
-  t: Theme,
-  id: string,
-  name: string,
-  primary: boolean,
-  disabled: boolean,
-  content: Element | string,
-  onClick: (cx: Context) => void,
-): Element =>
-  actionPill(t, id, name, content, primary, disabled, (cx) => {
-    cx.stop_propagation()
-    onClick(cx)
-  })
-    .h(BUTTON_HEIGHT)
-    .px(BUTTON_PAD_X)
-    .gap(INLINE_GAP)
-    .border_color(CLEAR)
-    .when(primary, (el) =>
-      el
-        .bg(t.solid)
-        .text_color(t.solid_foreground)
-        .when(disabled, (s) => s.opacity(0.64)),
-    )
-    .when(!primary, (el) => el.bg(CLEAR))
 
 export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element => {
   const { handle, title, canWait, running, failure, copied, onUpdate, onLater, onCopy } = shown
@@ -73,8 +39,7 @@ export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element =>
     .id("vibest-update-dialog")
     .track_focus(handle)
     .w_full()
-    .p(DIALOG_PAD)
-    .gap(DIALOG_GAP)
+    .min_h(0)
     .text_size(BODY)
     .text_color(t.foreground)
     .on_key_down((e, cx) => {
@@ -85,7 +50,11 @@ export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element =>
     })
     .child(
       v_flex()
+        .id("vibest-update-body")
         .w_full()
+        .min_h(0)
+        .overflow_y_scroll()
+        .p(DIALOG_PAD)
         .gap(SECTION_GAP)
         .child(
           div()
@@ -139,15 +108,13 @@ export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element =>
         ),
     )
     .child(
-      h_flex()
-        .w_full()
-        .justify_end()
-        .gap(INLINE_GAP)
-        .when(canWait && !running, (el) =>
-          el.child(dialogButton(t, "update-vibest-later", "Later", false, false, "Later", onLater)),
-        )
-        .child(
-          dialogButton(t, "update-vibest", running ? "Updating…" : "Update", true, running, updateLabel, onUpdate),
-        ),
+      dialogFooter(t, {
+        trailing: [
+          ...(canWait && !running
+            ? [dialogButton(t, "update-vibest-later", "Later", "Later", false, false, onLater)]
+            : []),
+          dialogButton(t, "update-vibest", running ? "Updating…" : "Update", updateLabel, true, running, onUpdate),
+        ],
+      }),
     )
 }

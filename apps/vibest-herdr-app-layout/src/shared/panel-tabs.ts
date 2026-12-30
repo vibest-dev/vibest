@@ -15,7 +15,6 @@ import {
   patchPanel,
   projectPanel,
   replacePanel,
-  returnToOverview,
   selectItem,
   showsItem,
   toggleList,
@@ -207,9 +206,6 @@ export const showsPanelItem = (item: PanelItem, key?: string): boolean => showsI
 
 export const closeEvidencePanelItem = (item: PanelItem, key?: string): void =>
   setPanel(closeEvidence(readPanel(key), item), key)
-
-export const returnToOverviewPanelItem = (item: PanelItem, key?: string): void =>
-  setPanel(returnToOverview(readPanel(key), item), key)
 
 export const closePanelItem = (item: PanelItem): void => setPanel(closeItem(readPanel(), item))
 export const closeOtherPanelItems = (item: PanelItem): void => setPanel(keepOnly(readPanel(), item))
