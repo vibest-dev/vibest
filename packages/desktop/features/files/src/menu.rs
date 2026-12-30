@@ -76,7 +76,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 
 fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
     let files = &app[&PAGE][id];
-    let is_source = app[&STORE].panel().focused().options.md_source;
+    let is_source = files.preview.md_source;
     let is_page = web::has_page(app, crate::Target::Page(id));
     let (is_markdown, is_text) = match files.page.preview().content() {
         Content::Text { document, .. } => (document.is_some(), true),
@@ -91,7 +91,7 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
         };
         let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
         menu = menu.item(item.on_select(move |app: &mut App| {
-            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = !is_source)
+            app[&PAGE][id].preview.md_source = !is_source;
         }));
     }
     if is_text && (is_source || !is_document) {

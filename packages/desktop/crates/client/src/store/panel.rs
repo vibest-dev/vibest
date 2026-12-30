@@ -241,14 +241,12 @@ impl Store {
 
     /// Opens a file at these lines.
     pub fn open_file(&mut self, mut file: PanelFile, lines: Option<FileMark>) {
-        file.as_text = lines.is_some() && crate::preview::is_image(&file.path);
-        let has_page = crate::preview::is_markdown(&file.path) || crate::preview::is_html(&file.path);
-        let as_source = lines.is_some() && has_page;
+        file.as_text = lines.is_some()
+            && (crate::preview::is_image(&file.path)
+                || crate::preview::is_markdown(&file.path)
+                || crate::preview::is_html(&file.path));
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
-        if as_source {
-            self.change_panel(|panel| panel.focused_mut().options.md_source = true);
-        }
     }
 
     /// Opens an item from a question as an ordinary tab without creating a split: in another visible pane when split,

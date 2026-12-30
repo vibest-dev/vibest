@@ -187,7 +187,7 @@ export default class Files extends View {
 
     this.goTo = { ...hit, path: file.path, keepsField }
 
-    if (isMarkdown(file.path) && !this.doc.mdSource) this.doc.toggleMarkdown(file, cx, this.onEditorFocus)
+    if (isMarkdown(file.path)) this.doc.ensureSource(file, cx)
 
     this.showLine()
     showPanelFile(file, keep)

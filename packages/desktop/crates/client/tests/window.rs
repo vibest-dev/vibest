@@ -111,7 +111,8 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     let file = store.panel().focused().active().file().unwrap().clone();
     assert_eq!(file.path, "/work/README.md");
     // The source has the line, the document does not.
-    assert!(store.panel().focused().options.md_source);
+    assert!(file.as_text);
+    assert!(!store.panel().focused().options.md_source);
     assert_eq!(store.take_lines(&file), Some(FileMark::Lines(3..=3)));
 }
 

@@ -81,7 +81,7 @@ impl Target {
 
     pub(crate) fn md_source(self, app: &App) -> bool {
         match self {
-            Self::Page(id) => app[&PAGE].place(&app[&STORE], id).options.md_source,
+            Self::Page(id) => app[&PAGE][id].preview.md_source,
             Self::Slot(slot) => app[&standalone::SLOTS][slot].md_source,
         }
     }
@@ -124,6 +124,7 @@ pub struct Shown {
     folds: Vec<FoldRange>,
     layout: CodeLayoutHandle,
     pub(crate) image: Option<Image>,
+    pub(crate) md_source: bool,
     is_unwrapped: bool,
     marked: Option<FileMark>,
     /// The line to go to as soon as the text is drawn.
@@ -188,16 +189,34 @@ impl Shown {
     }
 
     fn reload_preview(&mut self, preview: &Preview, image: Option<Image>) {
-        if self.file.as_ref() != preview.file() {
+        self.follow_file(preview.file(), preview.version(), preview.content(), image);
+    }
+
+    fn follow_file(&mut self, file: Option<&PanelFile>, version: u64, content: &Content, image: Option<Image>) {
+        let same_file = self.file.as_ref().zip(file).is_some_and(|(was, now)| was.same(now));
+        let jumped_to_source = self
+            .file
+            .as_ref()
+            .zip(file)
+            .is_some_and(|(was, now)| !was.as_text && now.as_text);
+        if !same_file {
             *self = Shown {
-                file: preview.file().cloned(),
+                file: file.cloned(),
+                md_source: file.is_some_and(|file| file.as_text),
                 is_unwrapped: self.is_unwrapped,
                 ..Shown::default()
             };
+        } else {
+            if jumped_to_source {
+                self.md_source = true;
+            }
+            if self.file.as_ref() != file {
+                self.file = file.cloned();
+            }
         }
-        self.version = preview.version();
+        self.version = version;
         self.image = image;
-        if let Content::Text { text, .. } = preview.content() {
+        if let Content::Text { text, .. } = content {
             let mut folds = folds(text);
             for fold in &mut folds {
                 fold.collapsed = self
@@ -232,6 +251,7 @@ impl Shown {
 
     /// Marks these lines and goes to them.
     pub fn mark(&mut self, mark: FileMark) {
+        self.md_source = true;
         self.go_to(mark.lines().start().saturating_sub(1));
         self.marked = Some(mark);
     }
@@ -300,10 +320,7 @@ pub fn editor_line(app: &App, cx: &Cx<App>, id: PageId) -> Option<usize> {
 
 /// Whether the file is shown as code.
 pub(crate) fn is_code(app: &App, id: PageId) -> bool {
-    match app[&PAGE][id].page.preview().content() {
-        Content::Text { document, .. } => document.is_none() || app[&PAGE].place(&app[&STORE], id).options.md_source,
-        _ => false,
-    }
+    Target::Page(id).is_code(app)
 }
 
 /// Goes to the line that waits for the text, once that was drawn. Whether one waits.
@@ -696,5 +713,50 @@ mod tests {
         assert_eq!(line_digits(LineIndex::new(&"\n".repeat(998)).gutter_line_count()), 3);
         assert_eq!(line_digits(LineIndex::new(&"\n".repeat(999)).gutter_line_count()), 4);
         assert_eq!(line_digits(LineIndex::new(&"\n".repeat(9999)).gutter_line_count()), 5);
+    }
+
+    #[test]
+    fn preview_or_source_belongs_to_the_open_file() {
+        let doc = |text: &str| Content::Text {
+            text: text.into(),
+            document: Some(text.into()),
+        };
+        let file = |path: &str, as_text: bool| PanelFile {
+            path: path.into(),
+            as_text,
+            ..PanelFile::default()
+        };
+
+        let mut shown = Shown::default();
+        let readme = file("/work/README.md", false);
+        shown.follow_file(Some(&readme), 1, &doc("# Readme\n"), None);
+        assert!(!shown.md_source);
+
+        shown.md_source = true;
+        let revisited = PanelFile {
+            shown_at: Some(2),
+            ..readme.clone()
+        };
+        shown.follow_file(Some(&revisited), 2, &doc("# Readme\nUpdated\n"), None);
+        assert!(shown.md_source);
+
+        let library_doc = file("/home/project/artifacts/summary.md", false);
+        shown.follow_file(Some(&library_doc), 3, &doc("# Summary\n"), None);
+        assert!(!shown.md_source);
+
+        let at_line = file("/work/site/index.html", true);
+        shown.follow_file(Some(&at_line), 4, &doc("<h1>Page</h1>\n"), None);
+        assert!(shown.md_source);
+
+        shown.md_source = false;
+        shown.follow_file(Some(&at_line), 5, &doc("<h1>Page v2</h1>\n"), None);
+        assert!(!shown.md_source);
+
+        let next_doc = file("/work/GUIDE.md", false);
+        shown.follow_file(Some(&next_doc), 6, &doc("# Guide\n"), None);
+        assert!(!shown.md_source);
+
+        shown.mark(FileMark::Lines(1..=1));
+        assert!(shown.md_source);
     }
 }

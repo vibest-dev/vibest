@@ -426,16 +426,7 @@ fn ensure_mode_for(app: &mut App, id: PageId, number: u64) {
             _ => return,
         }
     };
-    let Some(item) = app[&PAGE].shown(id).cloned() else {
-        return;
-    };
-    app[&STORE].change_panel(|panel| {
-        if let Some(key) = panel.layout.place_of(&item).map(str::to_string)
-            && let Some(place) = panel.layout.places.get_mut(&key)
-        {
-            place.options.md_source = want_source;
-        }
-    });
+    app[&PAGE][id].preview.md_source = want_source;
 }
 
 fn edit(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
