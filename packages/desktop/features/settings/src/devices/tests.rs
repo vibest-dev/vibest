@@ -244,7 +244,7 @@ async fn closes_dialog_when_device_list_shows_a_newer_used_at_and_requests_new_c
         "name": "iPhone",
         "connected": true,
         "createdAt": base - 100_000,
-        "usedAt": base + 5_000,
+        "usedAt": base + 500,
     });
     {
         let mut data = vibestd.data();

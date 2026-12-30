@@ -44,6 +44,7 @@ pub(crate) struct Devices {
     next_read: Option<f64>,
     removing: Vec<Removing>,
     dialog_open: bool,
+    dialog_was_open: bool,
     invite: Invite,
     copied_until: Option<f64>,
 }
@@ -76,7 +77,12 @@ struct Code {
 }
 
 impl Code {
-    fn from_invited(invited: EnvironmentInvited, now_clock: f64, now_ms: i64) -> Result<Self, String> {
+    fn from_invited(
+        invited: EnvironmentInvited,
+        now_clock: f64,
+        now_ms: i64,
+        known_used_at: i64,
+    ) -> Result<Self, String> {
         let Some(url) = invited.url.filter(|url| !url.is_empty()) else {
             return Err(format!("Update Vibest on {HERE_WITHIN} to connect a phone."));
         };
@@ -90,7 +96,7 @@ impl Code {
         Ok(Self {
             url,
             qr,
-            made_at: now_ms,
+            made_at: now_ms.max(known_used_at),
             expires_at,
             expires_clock,
             minutes_left,
@@ -189,6 +195,7 @@ pub(crate) fn open(app: &mut App, tx: &mut Tx) {
     let start_watching = {
         let devices = &mut app[&DEVICES];
         devices.dialog_open = true;
+        devices.dialog_was_open = true;
         devices.copied_until = None;
         if let Invite::Ready(code) = &devices.invite {
             arm_expiry_wakes(code.remaining_ms(now_clock, now_ms), now_clock, now_ms, tx);
@@ -243,6 +250,12 @@ fn copy_link(app: &mut App, tx: &mut Tx) {
     tx.wake_at_key(COPY_WAKE, until);
 }
 
+fn cancel_dialog_wakes(tx: &mut Tx) {
+    tx.cancel_wake(EXPIRE_WAKE);
+    tx.cancel_wake(EXPIRE_WALL_WAKE);
+    tx.cancel_wake(COPY_WAKE);
+}
+
 fn arm_expiry_wakes(remaining_ms: i64, now_clock: f64, now_ms: i64, tx: &mut Tx) {
     if remaining_ms <= 0 {
         tx.cancel_wake(EXPIRE_WAKE);
@@ -257,6 +270,14 @@ fn arm_expiry_wakes(remaining_ms: i64, now_clock: f64, now_ms: i64, tx: &mut Tx)
 
 fn should_watch(app: &App) -> bool {
     app[&STORE].visible() && (is_shown(app, machines::NAME) || app[&DEVICES].dialog_open)
+}
+
+fn max_used_at(devices: &[Device]) -> i64 {
+    devices
+        .iter()
+        .filter_map(|device| device.used_at.as_ref().map(|at| millis(at) as i64))
+        .max()
+        .unwrap_or(0)
 }
 
 /// The device that redeemed an invite code made at `made_at`, if any.
@@ -306,15 +327,18 @@ pub(crate) fn poll(app: &mut App, now_clock: f64, tx: &mut Tx) -> bool {
             if watching {
                 devices.unsupported = false;
                 devices.next_read = None;
+                if devices.dialog_open
+                    && let Invite::Ready(code) = &devices.invite
+                {
+                    arm_expiry_wakes(code.remaining_ms(now_clock, now_ms), now_clock, now_ms, tx);
+                }
                 devices.reading.is_none()
             } else {
                 devices.reading = None;
                 devices.next_read = None;
                 devices.copied_until = None;
                 tx.cancel_wake(POLL_WAKE);
-                tx.cancel_wake(EXPIRE_WAKE);
-                tx.cancel_wake(EXPIRE_WALL_WAKE);
-                tx.cancel_wake(COPY_WAKE);
+                cancel_dialog_wakes(tx);
                 false
             }
         };
@@ -324,10 +348,12 @@ pub(crate) fn poll(app: &mut App, now_clock: f64, tx: &mut Tx) -> bool {
         has_changed = true;
     }
 
-    if !app[&DEVICES].dialog_open {
-        tx.cancel_wake(EXPIRE_WAKE);
-        tx.cancel_wake(EXPIRE_WALL_WAKE);
-        tx.cancel_wake(COPY_WAKE);
+    let dialog_open = app[&DEVICES].dialog_open;
+    if app[&DEVICES].dialog_was_open != dialog_open {
+        app[&DEVICES].dialog_was_open = dialog_open;
+        if !dialog_open {
+            cancel_dialog_wakes(tx);
+        }
     }
 
     if app[&DEVICES].copied_until.is_some_and(|until| until <= now_clock) {
@@ -341,8 +367,9 @@ pub(crate) fn poll(app: &mut App, now_clock: f64, tx: &mut Tx) -> bool {
         let previous = std::mem::replace(&mut app[&DEVICES].invite, Invite::None);
         if let Invite::Making { mut job } = previous {
             let dialog_open = app[&DEVICES].dialog_open;
+            let known_used_at = max_used_at(&app[&DEVICES].listed);
             let next = match job.take() {
-                Some(Ok(invited)) => match Code::from_invited(invited, now_clock, now_ms) {
+                Some(Ok(invited)) => match Code::from_invited(invited, now_clock, now_ms, known_used_at) {
                     Ok(code) => {
                         let rem = code.remaining_ms(now_clock, now_ms);
                         if rem <= 0 {
@@ -370,9 +397,7 @@ pub(crate) fn poll(app: &mut App, now_clock: f64, tx: &mut Tx) -> bool {
         if rem <= 0 {
             app[&DEVICES].invite = Invite::Expired;
             app[&DEVICES].copied_until = None;
-            tx.cancel_wake(EXPIRE_WAKE);
-            tx.cancel_wake(EXPIRE_WALL_WAKE);
-            tx.cancel_wake(COPY_WAKE);
+            cancel_dialog_wakes(tx);
             has_changed = true;
         } else {
             let mins = minutes_from_ms(rem);
@@ -380,10 +405,10 @@ pub(crate) fn poll(app: &mut App, now_clock: f64, tx: &mut Tx) -> bool {
                 if let Invite::Ready(code) = &mut app[&DEVICES].invite {
                     code.minutes_left = mins;
                 }
+                if app[&DEVICES].dialog_open {
+                    arm_expiry_wakes(rem, now_clock, now_ms, tx);
+                }
                 has_changed = true;
-            }
-            if app[&DEVICES].dialog_open {
-                arm_expiry_wakes(rem, now_clock, now_ms, tx);
             }
         }
     }
@@ -421,11 +446,10 @@ pub(crate) fn poll(app: &mut App, now_clock: f64, tx: &mut Tx) -> bool {
                         if let Some(name) = connected_name {
                             devices.invite = Invite::None;
                             devices.copied_until = None;
-                            tx.cancel_wake(EXPIRE_WAKE);
-                            tx.cancel_wake(EXPIRE_WALL_WAKE);
-                            tx.cancel_wake(COPY_WAKE);
+                            cancel_dialog_wakes(tx);
                             if devices.dialog_open {
                                 devices.dialog_open = false;
+                                devices.dialog_was_open = false;
                                 announced = Some(name);
                             }
                         }

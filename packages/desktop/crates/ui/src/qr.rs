@@ -82,6 +82,16 @@ mod tests {
         assert_eq!(min_y, MARGIN as f32);
         assert_eq!(w, code.width() as f32);
         assert_eq!(h, code.width() as f32);
+
+        let width = code.width();
+        let mut grid = vec![Module::Light; width * width];
+        for sub in &path.subpaths {
+            let x0 = sub.points[0][0] as usize - MARGIN;
+            let x1 = sub.points[1][0] as usize - MARGIN;
+            let y = sub.points[0][1] as usize - MARGIN;
+            grid[y * width + x0..y * width + x1].fill(Module::Dark);
+        }
+        assert_eq!(grid, code.to_colors());
     }
 
     #[test]
@@ -98,7 +108,20 @@ mod tests {
             Module::Light,
         ];
         let path = dark_path(3, &colors);
-        assert_eq!(path.subpaths.len(), 3);
+        let rects: Vec<[f32; 4]> = path
+            .subpaths
+            .iter()
+            .map(|sub| [sub.points[0][0], sub.points[0][1], sub.points[2][0], sub.points[2][1]])
+            .collect();
+        assert_eq!(
+            rects,
+            [
+                [4.0, 4.0, 6.0, 5.0],
+                [4.0, 5.0, 5.0, 6.0],
+                [6.0, 5.0, 7.0, 6.0],
+                [4.0, 6.0, 5.0, 7.0],
+            ]
+        );
         let [min_x, min_y, w, h] = path.bounds().unwrap();
         assert_eq!([min_x, min_y, w, h], [4.0, 4.0, 3.0, 3.0]);
     }
