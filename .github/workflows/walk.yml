@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   pictures:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       OUT: ${{ github.workspace }}/walk-out
