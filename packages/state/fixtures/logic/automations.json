@@ -383,7 +383,7 @@
               "pause": true,
               "resume": false,
               "runNow": true,
-              "remove": false
+              "remove": true
             }
           }
         ]
@@ -495,7 +495,7 @@
               "pause": true,
               "resume": false,
               "runNow": true,
-              "remove": false
+              "remove": true
             }
           }
         ]

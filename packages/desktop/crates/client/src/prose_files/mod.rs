@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use vibest_api::{Client, Target};
 use vibest_kernel::Slot;
 use vibest_state::identity::ProjectKey;
-use vibest_state::markdown_files::{ImageFile, Machine, Scope, resolve_code_path, resolve_in};
-use vibest_state::panel_tabs::{FileProject, PanelFile};
+use vibest_state::markdown_files::{ImageFile, Machine, Scope, resolve_code_path, resolve_file_candidates, resolve_in};
+use vibest_state::panel_tabs::{FileMark, FileProject, PanelFile};
 
 use crate::exec::Exec;
 use crate::preview::is_image;
@@ -24,7 +24,9 @@ use crate::work::{Job, Work};
 
 use confined::{EXISTS_CONFINED, READ_CONFINED_IMAGE, parse_image_output};
 pub(crate) use confined::{FIND_CONFINED, confined_command};
-pub use scopes::{scope_document, scope_hub, scope_notes, scope_project, scope_session, scope_workflow};
+pub use scopes::{
+    scope_attention, scope_document, scope_hub, scope_notes, scope_project, scope_session, scope_workflow,
+};
 
 const IMAGE_CAP: usize = 64;
 const PATH_CAP: usize = 512;
@@ -414,6 +416,72 @@ impl ProseFiles {
     pub fn resolved_scope(&self, scope: &Scope) -> Scope {
         self.state.borrow().known_scope(scope)
     }
+}
+
+/// Outcome of resolving a file link inside an Attention question.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FoundFile {
+    Ready(PanelFile, Option<FileMark>),
+    Missing(String),
+    Unavailable(String),
+}
+
+/// Resolves a file link strictly confined to `scope`'s allowed roots on `scope.machine`, searching the Vibest project
+/// folder first when `scope.prefer_project_base` is set.
+pub fn find_confined_file(store: &Store, scope: Scope, link: String) -> Job<FoundFile> {
+    let client = store.client().clone();
+    let exec = store.exec().clone();
+    store.work().start(async move {
+        let Some(on) = scope.machine.panel_on() else {
+            return FoundFile::Unavailable("This machine cannot be reached.".into());
+        };
+        let effective = if let Some((environment_id, project_id, label)) = &scope.vibest_project {
+            let dir = client
+                .project_current(&Target::project(environment_id, project_id))
+                .await
+                .ok()
+                .map(|folder| folder.directory);
+            apply_folder(&scope, dir.as_deref(), label)
+        } else {
+            scope
+        };
+        let roots = effective.root_refs();
+        let candidates = resolve_file_candidates(effective.base.as_deref(), &roots, &link);
+        if roots.is_empty() || candidates.is_empty() {
+            return FoundFile::Missing(format!("Cannot find {link}."));
+        }
+        let command = confined_command(
+            on.as_deref(),
+            FIND_CONFINED,
+            "markdown-link",
+            &roots,
+            candidates.iter().map(|(path, _)| path.as_str()),
+        );
+        let output = match exec.run(command).await {
+            Ok(output) => output,
+            Err(why) => return FoundFile::Unavailable(why),
+        };
+        let text = output.text();
+        let mut fields = text.splitn(3, '\0');
+        let number: Option<usize> = fields.next().and_then(|n| n.parse().ok());
+        let (Some(number), Some(kind), Some(path)) = (number, fields.next(), fields.next()) else {
+            return FoundFile::Missing(format!("Cannot find {link}."));
+        };
+        if kind == "folder" {
+            return FoundFile::Missing(format!("{link} is a folder."));
+        }
+        let lines = number
+            .checked_sub(1)
+            .and_then(|idx| candidates.get(idx).and_then(|(_, lines)| lines.clone()));
+        let mut file = PanelFile {
+            path: path.into(),
+            on,
+            project: effective.file_project_for(path),
+            ..PanelFile::default()
+        };
+        file.as_text = lines.is_some() && is_image(&file.path);
+        FoundFile::Ready(file, lines.map(FileMark::Lines))
+    })
 }
 
 pub(crate) fn apply_folder(scope: &Scope, dir: Option<&str>, label: &str) -> Scope {

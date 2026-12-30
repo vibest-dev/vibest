@@ -1,18 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { compile } from "../src/compile.ts"
-import {
-  chosen,
-  copyData,
-  type Drawn,
-  formParts,
-  hasForm,
-  type Json,
-  layout,
-  rawTextsOf,
-  setAt,
-  surfaceOf,
-} from "../src/surface.ts"
+import { chosen, copyData, type Drawn, type Json, layout, setAt, surfaceOf } from "../src/surface.ts"
 
 const messagesOf = (source: string): Json[] => {
   const compiled = compile(source)
@@ -91,55 +80,6 @@ describe("attention ui", () => {
     expect(wait).toMatchObject({ kind: "button", label: "Wait", primary: false, blocked: null, reply: "Wait." })
   })
 
-  it("splits leading words, controls, and the answer dock, keeping captions with the words", () => {
-    const cardTree = drawn(
-      EVERY_COMPONENT.replace('justify="spaceBetween")', 'justify="spaceBetween"), Text("After", variant="caption")'),
-    )
-
-    const cardParts = formParts(cardTree)
-
-    expect(cardParts.words).toMatchObject([{ kind: "text", caption: true, text: "After" }])
-    expect(cardParts.controls).toHaveLength(1)
-    expect(cardParts.dock).toMatchObject({
-      field: { kind: "field", label: "Note" },
-      buttons: [{ label: "Go", blocked: "Write a note first" }, { label: "Wait" }],
-    })
-
-    const colTree = drawn(`
-$/choice = ["a"]
-$/check = false
-$/note = ""
-root = Column([
-  Text("Read the plan in artifacts/plan.md"),
-  ChoicePicker(options=[{label: "Ship", value: "a"}, {label: "Hold", value: "b"}], value=$/choice),
-  CheckBox("Notify team", $/check),
-  Divider(),
-  TextField("Comment", $/note, placeholder="Optional"),
-  Row([
-    Button(Text("Confirm"), "primary", action=Event("reply", userMessage="Confirm")),
-    Button(Text("Later"), action=Event("reply", userMessage="Later"))
-  ]),
-  Text("Applies to this branch.", variant="caption")
-])`)
-
-    const colParts = formParts(colTree)
-
-    expect(colParts.words.map((node) => node.kind)).toEqual(["text", "text"])
-    expect(colParts.controls.map((node) => node.kind)).toEqual(["choice", "check"])
-    expect(colParts.dock?.field?.label).toBe("Comment")
-    expect(colParts.dock?.buttons.map((b) => b.label)).toEqual(["Confirm", "Later"])
-    expect(rawTextsOf(colTree)).toContain("Read the plan in artifacts/plan.md")
-  })
-
-  it("leaves an earlier button with controls when no buttons end the form", () => {
-    const tree = drawn('root = Column([Button(Text("Go"), action=Event("reply", userMessage="Go")), Text("After")])')
-    const parts = formParts(tree)
-
-    expect(parts.dock).toBeNull()
-    expect(parts.words).toEqual([])
-    expect(parts.controls.map((node) => node.kind)).toEqual(["button", "text"])
-  })
-
   it("fills a reply from what the person picked and typed, and unblocks it once its checks pass", () => {
     const go = (root: Drawn) => childrenOf(childrenOf(root.kind === "card" ? root.child : root)[6]!)[0]
 
@@ -214,13 +154,6 @@ root = Column([
       long: true,
       value: "draft",
     })
-  })
-
-  it("has a form while it loads and once it is drawn, not without one or when it can't be drawn", () => {
-    const tree = drawn('root = Text("Hi")')
-
-    expect([hasForm("loading", null), hasForm("drawn", tree)]).toEqual([true, true])
-    expect([hasForm(null, null), hasForm("summary", null), hasForm("drawn", null)]).toEqual([false, false, false])
   })
 
   describe("shows the summary instead", () => {

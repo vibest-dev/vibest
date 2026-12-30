@@ -1,9 +1,10 @@
+import type { AgentQuestion, Request } from "@vibest/state/asked"
 import { LOCAL, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { expect, it } from "vitest"
 
-import { answerFor, asksForm, showAttentionIssue } from "./attention-selection.ts"
+import { answerFor, asksForm, plainTitleOf, shouldShowPlainSummary, subagentOf } from "./attention-selection.ts"
 
 const item: VibestAttention = {
   environmentId: LOCAL,
@@ -43,29 +44,78 @@ it("marks an attention item as having a form only when both a form and a session
   expect(asksForm({ ...item, ui: null })).toBe(false)
 })
 
-it.each([
-  ["a running conversation", "terminal", "conversation ses_1"],
-  ["none", null, "home env_mini"],
-])("shows the issue beside what the project has on the item's machine: %s", (_, address, place) => {
-  const top = sessionOf({ environmentId: "env_mini", projectId: "prj_1", sessionId: "ses_1", address })
-
-  const group: ProjectGroup = {
-    key: "p",
-    label: "Project",
-    name: "Project",
-    machine: null,
-    members: [],
-    sessions: [top],
-    tops: [top],
+it("strips Markdown link destinations from plain titles and hides redundant single-line summaries", () => {
+  const withLink: VibestAttention = {
+    ...item,
+    ui: null,
+    summary: "Should we keep the redirect? Check [README.md](README.md) before deciding.",
   }
 
-  const shown: string[] = []
+  const plainOneLine: VibestAttention = {
+    ...item,
+    ui: null,
+    summary: "Delete ~/Downloads/*.zip?",
+  }
 
-  showAttentionIssue(group, { ...item, environmentId: "env_mini", issueId: "iss_1" }, null, {
-    conversation: (_, { session }) => shown.push(`conversation ${session.sessionId}`),
-    home: (_, environmentId) => shown.push(`home ${environmentId}`),
-    issue: (issueId, memberKey) => shown.push(`issue ${issueId} ${memberKey}`),
-  })
+  const multiLine: VibestAttention = {
+    ...item,
+    ui: null,
+    summary: "Confirm rollout\nCheck both regions.",
+  }
 
-  expect(shown).toEqual([place, "issue iss_1 env_mini:prj_1"])
+  const linkTitle = plainTitleOf(withLink)
+  const plainTitle = plainTitleOf(plainOneLine)
+  const multiTitle = plainTitleOf(multiLine)
+
+  expect(linkTitle).toBe("Should we keep the redirect? Check README.md before deciding.")
+  expect(plainTitle).toBe("Delete ~/Downloads/*.zip?")
+  expect(shouldShowPlainSummary(plainOneLine.summary, plainTitle)).toBe(false)
+  expect(shouldShowPlainSummary(withLink.summary, linkTitle)).toBe(true)
+  expect(shouldShowPlainSummary(multiLine.summary, multiTitle)).toBe(true)
+  expect(shouldShowPlainSummary("", "Attention")).toBe(false)
+})
+
+it("names the subagent from a permission or form request", () => {
+  const asked: AgentQuestion = {
+    agent: sessionOf({ sessionId: "ses_1" }),
+    requestId: "perm_1",
+    environmentId: LOCAL,
+    projectId: "prj_1",
+    updatedAt: 1,
+    summary: "Run a command",
+    facts: [],
+    more: null,
+  }
+
+  const permission: Request = {
+    id: "perm_1",
+    action: "command",
+    title: "ls",
+    detail: "ls",
+    facts: [],
+    always: null,
+    subagent: "Explore",
+  }
+
+  const form: Request = {
+    id: "form_1",
+    title: "Pick",
+    metadata: { kind: "question", subagent: "Reviewer" },
+    facts: [],
+    fields: [],
+  }
+
+  const plainPermission: Request = {
+    id: "perm_2",
+    action: "command",
+    title: "ls",
+    detail: "ls",
+    facts: [],
+    always: null,
+  }
+
+  expect(subagentOf(asked, permission)).toBe("Explore")
+  expect(subagentOf(asked, form)).toBe("Reviewer")
+  expect(subagentOf(asked, plainPermission)).toBeNull()
+  expect(subagentOf(item, permission)).toBeNull()
 })

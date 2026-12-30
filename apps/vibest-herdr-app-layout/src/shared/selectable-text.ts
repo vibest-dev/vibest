@@ -1,5 +1,5 @@
 import { h_flex, TextView, type TextViewElement, v_flex } from "gpui-base"
-import type { Element } from "gpui-kit"
+import type { Context, Element } from "gpui-kit"
 
 import { actionPill } from "./card.ts"
 import { codeBlocks, plainSource } from "./markdown-text.ts"
@@ -34,22 +34,32 @@ export class ShownBodies {
   }
 }
 
-const view = (id: string, source: string): TextViewElement =>
+const view = (id: string, source: string, onLinkClick?: (url: string, cx: Context) => void): TextViewElement =>
   TextView.markdown(id, source)
     .raw_html(false)
     .selectable(true)
-    .on_link_click((url, cx) => cx.open_url(url))
+    .on_link_click((url, cx) => {
+      if (onLinkClick) onLinkClick(url, cx)
+      else cx.open_url(url)
+    })
 
 export const plain = (id: string, text: string): TextViewElement => view(id, plainSource(text))
 
-export const markdown = (t: Theme, shown: ShownBodies, item: string, id: string, text: string): Element => {
+export const markdown = (
+  t: Theme,
+  shown: ShownBodies,
+  item: string,
+  id: string,
+  text: string,
+  onLinkClick?: (url: string, cx: Context) => void,
+): Element => {
   const blocks = shown.blocks(item, id, text)
 
-  if (blocks.length === 0) return view(id, text)
+  if (blocks.length === 0) return view(id, text, onLinkClick)
 
   return v_flex()
     .gap(INLINE_GAP)
-    .child(view(id, text))
+    .child(view(id, text, onLinkClick))
     .child(
       h_flex()
         .flex_wrap()

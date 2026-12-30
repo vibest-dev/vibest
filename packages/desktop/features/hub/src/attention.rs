@@ -1,239 +1,162 @@
-//! The Attention page and a project's Overview waiting list: each question unfolds inline under its own row, sharing
-//! the same card, body, "To look at" evidence chips, hover quick-looks, and forms.
+//! Attention state, actions, keyboard navigation, and polling — shared by `Page::Attention` and a project's `Overview`
+//! tab.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 
-use rune::{Image, Tx};
-use rune_kit::MenuState;
+use rune::{Image, Tx, WakeKey};
 use vibest_api::types::{AttentionInfo, AttentionResolveInput, AttentionResolvePage};
 use vibest_api::{Error, Target};
-use vibest_client::evidence::EvidenceCache;
 use vibest_client::store::{AskKey, Next, Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
+use vibest_state::comments::{Comment, append_attention_comments};
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, environment_place, is_disconnected};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
-use vibest_state::watch::{List, reading};
-use vibest_ui::style::{SIZE_READ, SPACING_0_5};
-use vibest_ui::tile::Arriving;
 use vibest_ui::{messages, reading as scroll_memory};
 
-use self::choice::{Choice, EvidenceKey, Known, Place, evidence_key, find, item_evidence_key, key_of, waiting_key};
-use self::evidence::{EvidenceMenu, PanelSlots, PendingPanelOpen, drain_panel_closes, ensure_evidence_loaded};
-use self::hub_slots::{HubEvidence, sync_hub_viewers};
-use self::item::answer_key;
+pub use self::nav::on_key;
+use self::nav::step_flyout_timer;
+pub(crate) use self::nav::{
+    close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, go_back,
+    on_key_preview, open_target, pick_question, step_question, toggle_card, toggle_comments_list, toggle_flyout,
+};
+use self::state::{
+    FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
+    waiting_key,
+};
 use crate::form::Form;
 use crate::{Asking, Viewers};
 
 mod agent;
-mod choice;
-mod evidence;
-mod hub_slots;
-mod inline;
-mod item;
+pub(crate) mod comments;
+mod head;
+pub(crate) mod links;
 mod list;
-mod quick_look;
+mod nav;
+mod question;
+mod stage;
+pub(crate) mod state;
 #[cfg(test)]
 mod tests;
-pub(crate) mod words;
+#[cfg(test)]
+mod tests_comments;
+mod view;
 
-pub(crate) use evidence::menus;
-pub use evidence::step_evidence;
-pub use hub_slots::{attention_view, close_active_hub_evidence as close_attention_evidence};
-pub use inline::view as overview_section;
-pub(crate) use item::{Typed, answer_bar};
-pub(crate) use quick_look::view as quick_look_view;
+pub use view::{attention_view, overview_section, project_attention_view};
 
-const ROW_GAP: f32 = SPACING_0_5;
-const TEXT_WIDTH: f32 = SIZE_READ;
-/// What is written or said in the answer bar goes over the buttons rather than getting narrower than this.
-const ANSWER_FIELD: f32 = 230.0;
 const TITLE: &str = "Attention";
+const SAID_WAKE: WakeKey = WakeKey::new(0x6174_745f_7361_6964);
+const HOLD_WAKE: WakeKey = WakeKey::new(0x6174_745f_686f_6c64);
+pub(crate) const REVEAL_WAKE: WakeKey = WakeKey::new(0x6174_745f_7265_766c);
+const SAID_DURATION: f64 = 3.0;
+/// Guard after dismissing or answering a question so a double click never hits the next question that takes its place.
+const HOLD_DURATION: f64 = 0.5;
 
 pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
 #[derive(Default)]
 pub(crate) struct Attention {
-    /// The place on screen. Only `follow` sets it.
+    /// The Attention place currently on screen, if any.
     at: Option<Place>,
-    choices: BTreeMap<Place, Choice>,
-    /// What was shown, for when it is closed elsewhere before the person's words for it are sent.
-    known: HashMap<AskKey, Known>,
+    pub(crate) scopes: BTreeMap<Place, ScopeState>,
+    /// What was shown, preserved while closed elsewhere with unsent user words.
+    pub(crate) known: HashMap<AskKey, Known>,
     pub asking: Option<Asking>,
     pub pulls_fn: Option<fn(&App) -> &[PullRow]>,
     pub viewers: Option<Viewers>,
     sent: Vec<Sent>,
-    /// What is written and chosen in an item, wherever it is shown.
+    /// A2UI forms with what the person chose and typed, shared across all places.
     pub forms: HashMap<AskKey, Form>,
-    /// Questions whose leading words are expanded past four lines ("Show more").
-    expanded: HashSet<AskKey>,
-    /// What stands above a question on the page Attention (in front, and optionally in the right split).
-    hub_evidence: HashMap<EvidenceKey, HubEvidence>,
-    /// Bounded on-demand cache of folders, files and PRs for hover quick-looks and artifact path resolution.
-    evidence: EvidenceCache,
-    /// Decoded picture previews keyed by (machine, full path) for hover quick-looks.
-    decoded: HashMap<(Option<String>, String), Arriving>,
-    /// Exact panel items opened by each question in a project's panel, closed when switching away or answering.
-    panel_opened: HashMap<EvidenceKey, PanelSlots>,
-    /// Artifact open waiting on `project_current` for a project's panel.
-    pending_panel_open: Option<PendingPanelOpen>,
-    /// Panel previews queued for closing after leaving or answering a project's question.
-    close_in_panel: Vec<(ProjectKey, EvidenceKey)>,
-    /// Last hovered evidence anchor so re-hovering a chip reads fresh.
-    last_hover: Option<String>,
-    /// Context menu state (right-click "Open to the right").
-    menu: MenuState,
-    menu_of: Option<EvidenceMenu>,
-    /// The version of the store that what is read was last chosen by.
+    /// Program's own field drafts for items without a form, shared across all places.
+    pub drafts: HashMap<AskKey, OwnDraft>,
+    /// Active confined file lookup for an open file link.
+    pub(crate) file_lookup: Option<FileLookup>,
+    /// Pages opened per question (in visit order) so multi-page comments stay ordered and jumpable.
+    pub(crate) opened_pages: HashMap<AskKey, Vec<comments::OpenedPage>>,
+    /// Comment mark waiting to be revealed once its page finishes loading.
+    pub(crate) pending_reveal: Option<comments::PendingReveal>,
+    /// Tracks whether the open HTML page was capturing keys on the previous tick (folds card when marking starts).
+    was_page_marking: bool,
+    /// Question whose open HTML page currently has an active mid-drag drawing.
+    pub(crate) drawing_ask: Option<AskKey>,
+    /// Decoded picture thumbnails keyed by `PROSE_FILES` image id.
+    pub(crate) thumbnails: RefCell<HashMap<u64, Image>>,
+    /// Brief "Sent" / "Dismissed" note shown at the right of the agent line until timeout or next navigation.
+    pub(crate) said: Option<(String, f64)>,
+    /// Clock deadline while the next question's pane is held inert after a question resolves.
+    pub(crate) hold_until: Option<f64>,
+    /// Last store version followed.
     followed: Option<u64>,
-    /// Where Overview should scroll once mounted or once a form finishes loading.
-    scroll_to: Option<ScrollTarget>,
-    scroll_mounted: bool,
 }
 
-enum ScrollTarget {
-    Section,
-    Item { ask: AskKey, to_top: bool },
-}
-
-/// An item that is being closed, and not answered by vibestd yet.
 struct Sent {
     ask: AskKey,
-    /// What the person did with it.
     what: &'static str,
+    said: String,
+    sent_comments: Vec<(String, Vec<Comment>)>,
+    clear_all_comments: bool,
     job: Job<Result<AttentionResolvePage, Error>>,
 }
 
 impl Attention {
-    fn pulls<'a>(&self, app: &'a App) -> &'a [PullRow] {
+    pub(crate) fn pulls<'a>(&self, app: &'a App) -> &'a [PullRow] {
         self.pulls_fn.map_or(&[], |f| f(app))
     }
 
-    fn note_left(&mut self, place: &Place, prev: EvidenceKey) {
-        match place {
-            Place::Page => {
-                self.hub_evidence.remove(&prev);
-            }
-            Place::Overview(project) => {
-                self.close_in_panel.push((project.clone(), prev));
-            }
-        }
+    pub(crate) fn is_holding(&self) -> bool {
+        self.hold_until.is_some()
     }
 
-    fn select(&mut self, place: Place, ask: AskKey) {
-        let choice = self.choices.entry(place.clone()).or_default();
-        let is_another = choice.key.as_ref() != Some(&ask);
-        let prev_ev = is_another.then(|| choice.evidence_key.take()).flatten();
-        choice.key = Some(ask);
-        choice.is_open = true;
-        if let Some(prev_ev) = prev_ev {
-            self.note_left(&place, prev_ev);
-        }
-        if is_another {
-            self.leave();
-        }
-        self.followed = None;
+    pub(crate) fn is_text_drafted(&self, ask: &AskKey) -> bool {
+        self.forms.get(ask).is_some_and(Form::is_filled_in) || self.drafts.get(ask).is_some_and(OwnDraft::is_filled)
     }
 
-    fn close_place(&mut self, place: Place) {
-        let prev_ev = self.choices.get(&place).and_then(|c| c.evidence_key.clone());
-        if let Some(choice) = self.choices.get_mut(&place) {
-            choice.key = None;
-            choice.evidence_key = None;
-            choice.is_open = false;
-        }
-        if let Some(prev) = prev_ev {
-            self.note_left(&place, prev);
-        }
-        self.leave();
-        self.followed = None;
+    pub(crate) fn has_unsent_comments(&self, store: &Store, ask: &AskKey) -> bool {
+        store.has_unsent_attention_comments(ask) || self.drawing_ask.as_ref() == Some(ask)
     }
 
-    fn toggle(&mut self, place: Place, ask: AskKey) {
-        let is_same = self
-            .choices
-            .get(&place)
-            .is_some_and(|choice| choice.is_open && choice.key.as_ref() == Some(&ask));
-        if is_same {
-            self.scroll_to = None;
-            self.close_place(place);
-            return;
-        }
-        self.select(place, ask.clone());
-        self.scroll_to = Some(ScrollTarget::Item { ask, to_top: false });
-        self.scroll_mounted = false;
+    pub(crate) fn is_drafted(&self, store: &Store, ask: &AskKey) -> bool {
+        self.is_text_drafted(ask) || self.has_unsent_comments(store, ask)
     }
 
     pub(crate) fn open_story(&mut self, project: ProjectKey, ask: AskKey) {
-        self.select(Place::Overview(project), ask);
+        let scope = self.scopes.entry(Place::Overview(project)).or_default();
+        scope.inside = true;
+        scope.selected = Some(ask);
+        scope.open = None;
+        scope.close_flyout();
+        self.followed = None;
     }
 
-    fn toggle_expanded(&mut self, ask: AskKey) {
-        if !self.expanded.remove(&ask) {
-            self.expanded.insert(ask);
+    pub(crate) fn leave(&mut self) -> Vec<AskKey> {
+        let mut drop_keys = vec![];
+        self.known.retain(|key, known| {
+            if known.is_told {
+                drop_keys.push(key.clone());
+                false
+            } else {
+                true
+            }
+        });
+        for key in &drop_keys {
+            self.forms.remove(key);
+            self.drafts.remove(key);
+            self.opened_pages.remove(key);
         }
+        drop_keys
     }
 
-    fn open_menu(&mut self, of: EvidenceMenu) {
-        self.menu = MenuState::with_open(true);
-        self.menu_of = Some(of);
-    }
-
-    fn is_reading(&self, store: &Store, ask: &AskKey) -> bool {
-        if let Some(form) = self.forms.get(ask) {
-            return matches!(form, Form::Reading(_));
-        }
-        store.waiting().into_iter().any(|each| {
-            matches!(each, Waiting::Item(open) if waiting_key(&each) == *ask && asks_form(open.ask.info) && !is_away(store, &open))
-        })
-    }
-
-    fn take_section_scroll(&mut self) -> bool {
-        self.scroll_to
-            .take_if(|target| matches!(target, ScrollTarget::Section))
-            .is_some()
-    }
-
-    /// Called when an unfolded card body mounts in Overview: scrolls now, and keeps `scroll_to` armed while a form
-    /// loads so the jump runs again once its full height arrives.
-    fn on_item_mount(&mut self, store: &Store, ask: &AskKey) -> Option<bool> {
-        let reading = self.is_reading(store, ask);
-        let Some(ScrollTarget::Item { ask: wanted, to_top }) = &self.scroll_to else {
-            return None;
-        };
-        if wanted != ask {
-            return None;
-        }
-        let to_top = *to_top;
-        self.scroll_mounted = reading;
-        if !reading {
-            self.scroll_to = None;
-        }
-        Some(to_top)
-    }
-
-    fn decoded_image(&self, on: Option<&str>, path: &str) -> Option<&Image> {
-        self.decoded
-            .get(&(on.map(str::to_owned), path.to_owned()))
-            .and_then(|arriving| arriving.image.as_ref())
-    }
-
-    /// Lets go of what was closed elsewhere, once the person was told that their words were not sent.
-    fn leave(&mut self) {
-        self.known.retain(|_, known| !known.is_told);
-    }
-
-    /// Hears that this is on screen.
-    pub fn told(&mut self, ask: &AskKey) {
+    pub(crate) fn told(&mut self, ask: &AskKey) {
         if let Some(known) = self.known.get_mut(ask) {
             known.is_told = true;
         }
     }
 
-    pub fn read_again(&mut self, ask: &AskKey) {
+    pub(crate) fn read_again(&mut self, ask: &AskKey) {
         self.forms.remove(ask);
         self.followed = None;
     }
@@ -242,54 +165,47 @@ impl Attention {
         self.sent.iter().any(|sent| sent.ask == *ask)
     }
 
-    /// Whether the form of the item is drawn, or still read. It says all the person needs, so what the session that asks
-    /// works on is left out.
-    fn has_form(&self, store: &Store, ask: &OpenAsk) -> bool {
-        let form = self.forms.get(&key_of(ask));
-        asks_form(ask.ask.info) && form.map_or(!is_away(store, ask), Form::is_there)
+    fn active_place(&self, store: &Store) -> Option<Place> {
+        let place = Place::on_screen(store)?;
+        if matches!(place, Place::Overview(_)) && !self.scopes.get(&place).is_some_and(|s| s.inside) {
+            return None;
+        }
+        Some(place)
     }
 
-    /// What is shown in the place on screen, or will be.
-    fn current(&self) -> Option<&AskKey> {
-        let choice = self.choices.get(self.at.as_ref()?)?;
-        choice.is_open.then_some(choice.key.as_ref()?)
-    }
-
-    /// The specific item or active agent request currently shown in the place on screen.
-    fn current_evidence(&self) -> Option<&EvidenceKey> {
-        let choice = self.choices.get(self.at.as_ref()?)?;
-        choice.is_open.then_some(choice.evidence_key.as_ref()?)
-    }
-
-    /// What the list of a place has, and which of it is shown.
-    fn listed<'a>(&'a self, place: &Place, store: &'a Store) -> (Vec<Waiting<'a, 'a>>, Option<Waiting<'a, 'a>>) {
+    pub(crate) fn listed<'a>(
+        &'a self,
+        place: &Place,
+        store: &'a Store,
+    ) -> (Vec<Waiting<'a, 'a>>, Option<Waiting<'a, 'a>>) {
         let listed = place.listed(store, store.waiting(), &self.known);
-        let shown = self
-            .choices
-            .get(place)
-            .filter(|choice| choice.is_open)
-            .and_then(|choice| find(&listed, choice.key.as_ref()))
-            .copied();
+        let selected = self.scopes.get(place).and_then(|scope| scope.selected.as_ref());
+        let shown = find(&listed, selected).or_else(|| listed.first()).copied();
         (listed, shown)
     }
 
-    fn has_news(&self) -> bool {
-        let mut known = self.known.iter();
+    fn has_news(&self, store: &Store) -> bool {
         self.forms.values().any(Form::has_news)
-            || self.evidence.has_news()
-            || !self.close_in_panel.is_empty()
-            || known.any(|(key, known)| known.is_closed && !known.has_unsent(self.forms.get(key)))
+            || self.file_lookup.as_ref().is_some_and(FileLookup::is_ready)
+            || self.known.iter().any(|(key, known)| {
+                known.is_closed
+                    && !known.has_unsent(
+                        self.forms.get(key),
+                        self.drafts.get(key),
+                        self.has_unsent_comments(store, key),
+                    )
+            })
     }
 
-    /// Follows what is open in the place on screen, closes it once answered or gone without unfolding the next, and
-    /// reads the form of an item the first time.
-    fn follow(&mut self, store: &Store) {
+    fn follow(&mut self, store: &Store) -> Vec<AskKey> {
         self.forms.values_mut().for_each(Form::take);
         let at = Place::on_screen(store);
-        if self.at != at {
-            self.leave();
+        let dropped = if self.at != at {
             self.at = at;
-        }
+            self.leave()
+        } else {
+            vec![]
+        };
         let waiting = store.waiting();
         for (key, known) in &mut self.known {
             known.is_closed = !known.stands(store, key);
@@ -300,57 +216,67 @@ impl Attention {
             }
         }
         let forms = &self.forms;
-        self.known
-            .retain(|key, known| !known.is_closed || known.has_unsent(forms.get(key)));
+        let drafts = &self.drafts;
+        let drawing_ask = &self.drawing_ask;
+        self.known.retain(|key, known| {
+            !known.is_closed
+                || known.has_unsent(
+                    forms.get(key),
+                    drafts.get(key),
+                    store.has_unsent_attention_comments(key) || drawing_ask.as_ref() == Some(key),
+                )
+        });
         let known = &self.known;
-        self.forms.retain(|key, _| known.contains_key(key));
-        self.expanded.retain(|key| known.contains_key(key));
+        self.forms
+            .retain(|key, form| known.contains_key(key) || form.is_filled_in());
+        self.drafts
+            .retain(|key, draft| known.contains_key(key) || draft.is_filled());
 
-        let Some(at) = self.at.clone() else { return };
+        let Some(at) = self.at.clone() else { return dropped };
         let listed = at.listed(store, waiting, &self.known);
+
         if let Place::Overview(_) = &at
-            && !self.choices.contains_key(&at)
+            && !self.scopes.contains_key(&at)
             && let Some(saved) = store.panel().open_question.clone()
         {
             if find(&listed, Some(&saved)).is_some() {
-                self.choices.insert(
-                    at.clone(),
-                    Choice {
-                        key: Some(saved.clone()),
-                        is_open: true,
-                        ..Choice::default()
-                    },
-                );
-                if self.scroll_to.is_none() {
-                    self.scroll_to = Some(ScrollTarget::Item {
-                        ask: saved,
-                        to_top: false,
-                    });
-                    self.scroll_mounted = false;
-                }
+                let scope = self.scopes.entry(at.clone()).or_default();
+                scope.inside = true;
+                scope.selected = Some(saved);
             } else if still_loading(&store.snapshot().state, &saved) {
-                return;
+                return dropped;
             }
         }
-        let choice = self.choices.entry(at.clone()).or_default();
-        let previous_ev = choice.evidence_key.clone();
-        let selected = choice.key.as_ref();
-        let next = choice.is_open.then(|| find(&listed, selected)).flatten().copied();
-        let Some(next) = next else {
-            choice.key = None;
-            choice.evidence_key = None;
-            choice.is_open = false;
-            if let Some(prev) = previous_ev {
-                self.note_left(&at, prev);
-            }
-            return;
+
+        let scope = self.scopes.entry(at.clone()).or_default();
+        if matches!(at, Place::Overview(_)) && !scope.inside {
+            scope.last_order = listed.iter().map(waiting_key).collect();
+            return dropped;
+        }
+
+        let current_keys: Vec<AskKey> = listed.iter().map(waiting_key).collect();
+        let prev_selected = scope.selected.clone();
+        let next_key = match prev_selected.as_ref() {
+            Some(sel) if current_keys.contains(sel) => Some(sel.clone()),
+            Some(sel) => neighbor_after_removal(&scope.last_order, &current_keys, sel),
+            None => current_keys.first().cloned(),
+        };
+        if next_key != prev_selected {
+            scope.open = None;
+            scope.comments_list_open = false;
+            scope.reveal_link = None;
+        }
+        scope.selected = next_key.clone();
+        scope.last_order = current_keys;
+
+        let Some(next) = find(&listed, next_key.as_ref()).copied() else {
+            scope.open = None;
+            scope.comments_list_open = false;
+            scope.reveal_link = None;
+            scope.close_flyout();
+            return dropped;
         };
         let key = waiting_key(&next);
-        let ev_key = evidence_key(store, &next);
-        choice.key = Some(key.clone());
-        choice.evidence_key = Some(ev_key.clone());
-        choice.is_open = true;
-        let left = previous_ev.filter(|prev| prev != &ev_key);
         if let Waiting::Item(ask) = &next
             && asks_form(ask.ask.info)
             && !is_away(store, ask)
@@ -361,178 +287,210 @@ impl Attention {
         }
         let fresh = Known::new(store, &next);
         self.known.entry(key).or_insert(fresh);
-        if let Some(prev) = left {
-            self.note_left(&at, prev);
-        }
+        dropped
     }
 
-    /// Closes an item, with an answer for its session when its form gave one.
-    fn send(&mut self, store: &Store, ask: &AskKey, project_id: &str, message: Option<String>) {
-        if self.is_sent(ask) {
+    #[allow(clippy::too_many_arguments)]
+    fn send(
+        &mut self,
+        store: &Store,
+        ask: &AskKey,
+        project_id: &str,
+        message: Option<String>,
+        collected: Vec<comments::CollectedPage>,
+        clear_all_comments: bool,
+        said: String,
+        tx: Option<&mut Tx>,
+    ) {
+        if self.is_sent(ask) || self.is_holding() {
             return;
         }
-        let what = if message.is_some() { "answer" } else { "resolve" };
+        if let Some(tx) = tx {
+            let until = tx.clock() + HOLD_DURATION;
+            self.hold_until = Some(until);
+            tx.wake_at_key(HOLD_WAKE, until);
+        }
+        let what = if clear_all_comments { "resolve" } else { "answer" };
+        let sent_comments: Vec<(String, Vec<Comment>)> = collected
+            .iter()
+            .map(|page| {
+                (
+                    page.review_key.clone(),
+                    page.comments.iter().map(|(comment, _)| comment.clone()).collect(),
+                )
+            })
+            .collect();
         let client = store.client().clone();
+        let exec = store.exec().clone();
         let to = Target::project(&ask.0, project_id);
-        let input = AttentionResolveInput {
-            attention_id: Some(ask.1.clone()),
-            all: None,
-            message,
-        };
-        let job = store
-            .work()
-            .start(async move { client.attention_resolve(&to, &input).await });
-        let ask = ask.clone();
-        self.sent.push(Sent { ask, what, job });
+        let attention_id = ask.1.clone();
+        let job = store.work().start(async move {
+            let final_message = if clear_all_comments || collected.is_empty() {
+                message
+            } else {
+                let text = comments::format_collected(exec, &collected).await;
+                append_attention_comments(message, &text)
+            };
+            let input = AttentionResolveInput {
+                attention_id: Some(attention_id),
+                all: None,
+                message: final_message,
+            };
+            client.attention_resolve(&to, &input).await
+        });
+        self.sent.push(Sent {
+            ask: ask.clone(),
+            what,
+            said,
+            sent_comments,
+            clear_all_comments,
+            job,
+        });
     }
 }
 
-fn still_loading(state: &vibest_state::model::Watched, saved: &AskKey) -> bool {
-    if state.local_environment_id.is_none() {
-        return true;
-    }
-    let lists: &[List] = if saved.1.starts_with("att_") {
-        &[List::Attention]
-    } else {
-        &[List::Attention, List::Sessions, List::Statuses]
-    };
-    lists.iter().any(|list| reading(state, list).any(|id| id == saved.0))
-}
-
-fn sync_saved_question(app: &mut App, project: &ProjectKey) {
-    let Some(choice) = app[&ATTENTION].choices.get(&Place::Overview(project.clone())) else {
+pub(crate) fn sync_saved_question(app: &mut App, project: &ProjectKey) {
+    let Some(scope) = app[&ATTENTION].scopes.get(&Place::Overview(project.clone())) else {
         return;
     };
-    let wanted = choice.is_open.then(|| choice.key.clone()).flatten();
+    let wanted = scope.inside.then(|| scope.selected.clone()).flatten();
     if app[&STORE].group().is_some_and(|group| group.key == *project) && app[&STORE].panel().open_question != wanted {
         app[&STORE].update_panel(project, |panel| panel.open_question = wanted);
     }
 }
 
-fn select_ask(app: &mut App, place: Place, ask: AskKey) {
-    let project = match &place {
-        Place::Overview(project) => Some(project.clone()),
-        Place::Page => None,
-    };
-    app[&ATTENTION].select(place, ask.clone());
-    app[&ATTENTION].scroll_to = Some(ScrollTarget::Item { ask, to_top: false });
-    app[&ATTENTION].scroll_mounted = false;
-    if let Some(project) = project {
-        sync_saved_question(app, &project);
-    }
-    drain_panel_closes(app);
-    sync_hub_viewers(app);
+/// Whether no Attention file lookup is in flight (for `App::settle_ready`).
+pub fn ready(app: &App) -> bool {
+    !app[&ATTENTION].file_lookup.as_ref().is_some_and(FileLookup::is_pending)
 }
 
-fn toggle_ask(app: &mut App, place: Place, ask: AskKey) {
-    let project = match &place {
-        Place::Overview(project) => Some(project.clone()),
-        Place::Page => None,
-    };
-    app[&ATTENTION].toggle(place, ask);
-    if let Some(project) = project {
-        sync_saved_question(app, &project);
-        drain_panel_closes(app);
-    } else {
-        sync_hub_viewers(app);
-    }
-}
-
-/// Where the shown item is answered.
+/// Where toast notifications must not sit on top of Attention's answer area or floating card.
 pub(crate) fn answers(app: &App) -> Vec<String> {
-    let shown = app[&ATTENTION].current().into_iter();
-    shown.map(|ask| answer_key(&ask.1)).collect()
+    let Some(place) = app[&ATTENTION].active_place(&app[&STORE]) else {
+        return vec![];
+    };
+    let Some(scope) = app[&ATTENTION].scopes.get(&place) else {
+        return vec![];
+    };
+    if scope.open.is_some() {
+        return vec!["attention-card".into()];
+    }
+    scope
+        .selected
+        .as_ref()
+        .map(|ask| vec![format!("attention-answer-{}", ask.1)])
+        .unwrap_or_default()
 }
 
-/// Whether the item has a form and a session to answer with it. That one need not run: the answer starts it again. With
-/// none to send the answer to, vibestd refuses it, so none is offered.
-fn asks_form(info: &AttentionInfo) -> bool {
+pub(crate) fn asks_form(info: &AttentionInfo) -> bool {
     info.ui.is_some() && info.session_id.is_some()
 }
 
-fn is_away(store: &Store, ask: &OpenAsk) -> bool {
+pub(crate) fn is_away(store: &Store, ask: &OpenAsk) -> bool {
     is_disconnected(&store.snapshot().state, ask.ask.environment_id)
 }
 
-/// Why the item takes no answer now: its machine is away.
-fn why_away(store: &Store, ask: &OpenAsk) -> Option<String> {
+pub(crate) fn why_away(store: &Store, ask: &OpenAsk) -> Option<String> {
     let (state, on) = (&store.snapshot().state, ask.ask.environment_id);
     let machine = is_disconnected(state, on).then(|| environment_place(state, on).label)?;
     let machine = machine.unwrap_or_else(|| HERE.into());
     Some(format!("{machine} is disconnected. Answer when it is back."))
 }
 
-/// Whether the item is on its way to vibestd.
 pub(crate) fn sending(app: &App, ask: &AskKey) -> bool {
     app[&ATTENTION].is_sent(ask)
 }
 
-pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Option<String>) {
-    let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(&app[&STORE], ask, project_id, message);
-    app[&ATTENTION] = page;
-}
-
-/// Whether it was closed elsewhere, and still has words of the person that were not sent.
-fn is_closed(app: &App, ask: &AskKey) -> bool {
+pub(crate) fn is_closed(app: &App, ask: &AskKey) -> bool {
     app[&ATTENTION].known.get(ask).is_some_and(|known| known.is_closed) && !sending(app, ask)
 }
 
-/// Shows an item unfolded in Overview of its project while the person is in that project, scrolled into view, else on
-/// the page Attention.
+pub(crate) fn resolve(
+    app: &mut App,
+    ask: &AskKey,
+    project_id: &str,
+    message: Option<String>,
+    said: impl Into<String>,
+    tx: &mut Tx,
+) {
+    let collected = comments::collect_for_answer(app, ask);
+    let mut page = std::mem::take(&mut app[&ATTENTION]);
+    page.send(
+        &app[&STORE],
+        ask,
+        project_id,
+        message,
+        collected,
+        false,
+        said.into(),
+        Some(tx),
+    );
+    app[&ATTENTION] = page;
+}
+
+pub(crate) fn resolve_dismiss(app: &mut App, ask: &AskKey, project_id: &str, tx: &mut Tx) {
+    let mut page = std::mem::take(&mut app[&ATTENTION]);
+    page.send(
+        &app[&STORE],
+        ask,
+        project_id,
+        None,
+        vec![],
+        true,
+        "Dismissed".into(),
+        Some(tx),
+    );
+    app[&ATTENTION] = page;
+}
+
+pub(crate) fn clear_dropped_comments(app: &mut App, dropped: Vec<AskKey>) {
+    for key in dropped {
+        app[&STORE].clear_attention_comments(&key);
+    }
+}
+
+/// Shows an item in its project's Attention view while in that project, else on the page Attention.
 pub fn show_ask(app: &mut App, ask: AskKey) {
     let store = &app[&STORE];
     let overview = store.group().map(|group| Place::Overview(group.key.clone()));
     let is_there = |place: &Place| {
-        let mut waiting = store.waiting().into_iter();
-        waiting.any(|each| place.has(&each) && waiting_key(&each) == ask)
+        store
+            .waiting()
+            .into_iter()
+            .any(|each| place.has(&each) && waiting_key(&each) == ask)
     };
-    let overview = overview.filter(is_there);
-    let place = overview.unwrap_or(Place::Page);
-    let already_open = app[&ATTENTION].at.as_ref() == Some(&place)
-        && (place == Place::Page || app[&STORE].shows(PanelTab::Overview))
-        && app[&ATTENTION]
-            .choices
-            .get(&place)
-            .is_some_and(|choice| choice.is_open && choice.key.as_ref() == Some(&ask));
+    let place = overview.filter(is_there).unwrap_or(Place::Page);
     match &place {
         Place::Overview(project) => {
             scroll_memory::forget(app, Some(project.clone()), "overview");
             app[&STORE].show_tab(PanelTab::Overview);
         }
         Place::Page => {
-            scroll_memory::forget(app, "attention", "attention-list");
             app[&STORE].open(Page::Attention);
         }
     }
-    select_ask(app, place, ask.clone());
-    app[&ATTENTION].scroll_to = Some(ScrollTarget::Item { ask, to_top: true });
-    app[&ATTENTION].scroll_mounted = already_open;
+    enter_question(app, place, ask);
 }
 
-/// Opens Overview and scrolls Attention (or the currently unfolded question) to the top of the view.
+/// Clicking the Overview tab: returns to Overview's landing page when already showing a project's Attention view,
+/// otherwise switches to Overview.
 pub fn show_waiting(app: &mut App) {
-    let mounted = app[&STORE].shows(PanelTab::Overview);
+    let is_showing = app[&STORE].shows(PanelTab::Overview);
     let project = app[&STORE].group().map(|group| group.key.clone());
-    let open = project.as_ref().and_then(|project| {
-        let place = Place::Overview(project.clone());
-        app[&ATTENTION]
-            .listed(&place, &app[&STORE])
-            .1
-            .map(|shown| waiting_key(&shown))
-    });
-    if let Some(project) = project {
-        scroll_memory::forget(app, Some(project), "overview");
+    if is_showing
+        && let Some(project) = project
+        && app[&ATTENTION]
+            .scopes
+            .get(&Place::Overview(project.clone()))
+            .is_some_and(|scope| scope.inside)
+    {
+        go_back(app, &Place::Overview(project));
+        return;
     }
     app[&STORE].show_tab(PanelTab::Overview);
-    app[&ATTENTION].scroll_to = Some(match open {
-        Some(ask) => ScrollTarget::Item { ask, to_top: true },
-        None => ScrollTarget::Section,
-    });
-    app[&ATTENTION].scroll_mounted = mounted;
 }
 
-/// Opens the newest waiting item or request of a session unfolded in its project's Overview.
+/// Opens the newest waiting item or request of a session in its project's Attention view (or `Page::Attention`).
 pub fn show_session_ask(app: &mut App, environment_id: &str, session_id: &str) {
     let ask = app[&STORE]
         .waiting()
@@ -557,72 +515,133 @@ pub fn show_session_ask(app: &mut App, environment_id: &str, session_id: &str) {
 
 /// Goes to what needs the person next, over all projects.
 pub(crate) fn next(app: &mut App, tx: &mut Tx) {
-    let page = app[&ATTENTION].choices.get(&Place::Page);
-    let shown = page.and_then(|choice| choice.key.clone());
+    let shown = app[&ATTENTION]
+        .scopes
+        .get(&Place::Page)
+        .and_then(|scope| scope.selected.clone());
     match app[&STORE].go_to_next_needed(shown.as_ref()) {
         Next::Session => {}
-        Next::Ask(ask) => select_ask(app, Place::Page, ask),
+        Next::Ask(ask) => enter_question(app, Place::Page, ask),
         Next::Nothing(why) => messages::done(app, why, tx),
     }
 }
 
-pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut has_changed = false;
+
     while let Some(at) = app[&ATTENTION].sent.iter().position(|sent| sent.job.is_ready()) {
-        let Sent { ask, what, mut job } = app[&ATTENTION].sent.remove(at);
+        let Sent {
+            ask,
+            what,
+            said,
+            sent_comments,
+            clear_all_comments,
+            mut job,
+        } = app[&ATTENTION].sent.remove(at);
         match job.take() {
             Some(Ok(_)) => {
-                let ev_key = item_evidence_key(&ask);
                 app[&ATTENTION].forms.remove(&ask);
-                app[&ATTENTION].hub_evidence.remove(&ev_key);
-                if let Some(project) = app[&STORE].group().map(|group| group.key.clone()) {
-                    evidence::close_panel_opened(app, &project, &ev_key);
+                app[&ATTENTION].drafts.remove(&ask);
+                app[&ATTENTION].opened_pages.remove(&ask);
+                if clear_all_comments {
+                    app[&STORE].clear_attention_comments(&ask);
+                } else if !sent_comments.is_empty() {
+                    app[&STORE].mark_attention_comments_sent(&sent_comments);
                 }
+                comments::reconcile(app);
+                app[&ATTENTION].said = Some((said, now + SAID_DURATION));
+                tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
                 app[&STORE].answered(ask);
             }
-            Some(Err(error)) => messages::failed(app, format!("Couldn't {what} the request"), error.message(), tx),
+            Some(Err(error)) => {
+                app[&ATTENTION].hold_until = None;
+                messages::failed(app, format!("Couldn't {what} the request"), error.message(), tx);
+            }
             None => {}
         }
         has_changed = true;
     }
-    if app[&ATTENTION].evidence.has_news() {
-        has_changed |= app[&ATTENTION].evidence.poll();
+
+    if let Some((_, until)) = &app[&ATTENTION].said
+        && now >= *until
+    {
+        app[&ATTENTION].said = None;
+        has_changed = true;
     }
-    // Before the place follows, so that the card of an agent that waits no more is closed while it is still shown.
+
+    if let Some(until) = app[&ATTENTION].hold_until
+        && now >= until
+    {
+        app[&ATTENTION].hold_until = None;
+        has_changed = true;
+    }
+
+    if let Some(lookup) = app[&ATTENTION].file_lookup.as_mut()
+        && lookup.poll()
+    {
+        has_changed = true;
+    }
+
+    for scope in app[&ATTENTION].scopes.values_mut() {
+        let before = scope.flyout;
+        step_flyout_timer(scope, now, tx);
+        if scope.flyout != before {
+            has_changed = true;
+        }
+        if scope.open.is_none()
+            && scope.reveal_link.as_ref().is_some_and(|reveal| reveal.mounted)
+            && let Some(reveal) = scope.reveal_link.take()
+        {
+            match reveal.link.block_path {
+                Some(path) => {
+                    tx.focus_in_path(path.clone(), reveal.link.key, reveal.ring);
+                    tx.scroll_into_view_in("attention-question", path);
+                }
+                None => {
+                    tx.focus_in_and_reveal(reveal.link.scope, reveal.link.key, reveal.ring);
+                }
+            }
+            has_changed = true;
+        }
+    }
+
     if Place::on_screen(&app[&STORE]).is_some() && app[&STORE].has_unread_asked() {
         app[&STORE].read_asked();
     }
+
+    let drawing_ask = app[&ATTENTION].viewers.and_then(|viewers| (viewers.drawing_ask)(app));
+    if app[&ATTENTION].drawing_ask != drawing_ask {
+        app[&ATTENTION].drawing_ask = drawing_ask;
+        has_changed = true;
+    }
+
     let version = app.version(&STORE);
-    if app[&ATTENTION].followed != Some(version) || app[&ATTENTION].has_news() {
+    if app[&ATTENTION].followed != Some(version) || app[&ATTENTION].has_news(&app[&STORE]) {
         agent::follow_cards(app, tx);
         let mut page = std::mem::take(&mut app[&ATTENTION]);
         page.followed = Some(version);
-        page.follow(&app[&STORE]);
+        let dropped = page.follow(&app[&STORE]);
         app[&ATTENTION] = page;
+        clear_dropped_comments(app, dropped);
         if let Some(Place::Overview(project)) = app[&ATTENTION].at.clone() {
             sync_saved_question(app, &project);
         }
-        drain_panel_closes(app);
         agent::follow_cards(app, tx);
         has_changed = true;
     }
-    has_changed |= ensure_evidence_loaded(app, tx);
-    if let Some(at) = app[&ATTENTION].at.clone()
-        && app[&ATTENTION].scroll_mounted
+
+    has_changed |= sync_viewers(app);
+    has_changed |= comments::poll_reveal(app, tx);
+    let page_marking = app[&ATTENTION]
+        .viewers
+        .is_some_and(|viewers| (viewers.file_captures_keys)(app));
+    if page_marking
+        && !app[&ATTENTION].was_page_marking
+        && let Some(place) = app[&ATTENTION].active_place(&app[&STORE])
     {
-        let is_page = at == Place::Page;
-        let ready = match &app[&ATTENTION].scroll_to {
-            Some(ScrollTarget::Section) => !is_page,
-            Some(ScrollTarget::Item { ask, .. }) => !app[&ATTENTION].is_reading(&app[&STORE], ask),
-            None => false,
-        };
-        if ready && let Some(target) = app[&ATTENTION].scroll_to.take() {
-            app[&ATTENTION].scroll_mounted = false;
-            match target {
-                ScrollTarget::Section => inline::scroll_section(tx),
-                ScrollTarget::Item { ask, to_top } => inline::scroll_item(tx, &ask, is_page, to_top),
-            }
-        }
+        fold_card_if_open(app, &place);
+        close_comments_list(app, &place);
     }
+    app[&ATTENTION].was_page_marking = page_marking;
     has_changed
 }

@@ -170,16 +170,19 @@
       "all(.elements[]; .key != \"question-pane\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
     ],
     "1.6": [
-      "any(.elements[]; .key == \"overview\" and (.rect[2] - 364 | fabs) < 2)",
+      "any(.elements[]; .key == \"overview-attention-view\" and (.rect[2] - 364 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-back\")",
+      "any(.elements[]; .key == \"attention-list-toggle\")",
       "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
-      "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
-      "all(.elements[]; .key != \"attention-back\" and .key != \"question-pane\" and .text != \"In progress\")"
+      "any(.elements[]; .key == \"attention-issue-link\" and .label == \"I-4\")",
+      "all(.elements[]; .text != \"In progress\")"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"overview\" and (.rect[2] - 364 | fabs) < 2)",
+    "any(.elements[]; .key == \"overview-attention-view\" and (.rect[2] - 364 | fabs) < 2)",
+    "any(.elements[]; .key == \"attention-back\")",
     "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-yes\")",
-    "all(.elements[]; .key != \"attention-back\" and .key != \"question-pane\" and .text != \"In progress\")"
+    "all(.elements[]; .text != \"In progress\")"
   ]
 }

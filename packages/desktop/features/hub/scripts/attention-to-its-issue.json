@@ -178,11 +178,13 @@
     {
       "t": 1.1,
       "type": "tap",
-      "key": "attention-issue-att_000000000002FixtureFixture"
+      "key": "attention-issue-link"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"page-iss_000000000004FixtureFixture\")",
-    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")"
+    "any(.elements[]; .key == \"attention-card\")",
+    "any(.elements[]; .key == \"attention-close-thing\")",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")"
   ]
 }

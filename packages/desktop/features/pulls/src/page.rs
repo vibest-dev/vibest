@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use rune::text::advance;
-use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::live::now;
 use vibest_client::prose_files::{scope_hub, scope_project};
@@ -51,21 +51,18 @@ pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
 }
 
-pub(crate) enum PullBar {
-    Edge(Option<PageEdge>),
-    Leading(El),
-}
-
 pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageEdge>, k: &Rc<Kit>, p: &Palette) -> El {
-    view_target(app, cx, Target::Page(id), pull, PullBar::Edge(edge), k, p)
+    view_target(app, cx, Target::Page(id), pull, edge, 0.0, k, p)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn view_target(
     app: &App,
     cx: &Cx<App>,
     target: Target,
     pull: &Pull,
-    pull_bar: PullBar,
+    edge: Option<PageEdge>,
+    bottom_inset: f32,
     k: &Rc<Kit>,
     p: &Palette,
 ) -> El {
@@ -75,7 +72,7 @@ pub(crate) fn view_target(
     let notice = page.map_or("", |page| page.detail.notice.as_str());
     let comment_bar = match target {
         Target::Page(id) => comments::bar(app, id, k, p),
-        Target::Slot(_) => None,
+        Target::Slot => None,
     };
     let body = col()
         .w_full()
@@ -84,12 +81,16 @@ pub(crate) fn view_target(
         .min_h(0.0)
         .gap(INLINE_GAP)
         .px(EDGE)
-        .pb(if comment_bar.is_some() { 0.0 } else { EDGE });
+        .pb(if comment_bar.is_some() || bottom_inset > 0.0 {
+            0.0
+        } else {
+            EDGE
+        });
     let shell = col().key(scope(&pull.url)).w_full().grow(1.0).shrink().min_h(0.0);
     let head = col()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(header(app, target, pull, state, detail, pull_bar, k, p));
+        .child(header(app, target, pull, state, detail, edge, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let (words, tone) = match notice {
             "" => ("Loading pull request…", p.muted_foreground),
@@ -129,7 +130,7 @@ pub(crate) fn view_target(
                 )
                 .children(next::line(app, target, page, k, p))
                 .child(tabs(cx, target, Some(detail), page.section, p))
-                .child(at_once(part(app, target, pull, page, detail, room, k))),
+                .child(at_once(part(app, target, pull, page, detail, room, bottom_inset, k))),
         )
         .children(comment_bar)
 }
@@ -141,21 +142,15 @@ fn header(
     pull: &Pull,
     state: PullState,
     detail: Option<&PullDetail>,
-    bar: PullBar,
+    edge: Option<PageEdge>,
     k: &Kit,
     p: &Palette,
 ) -> El {
-    let (edge, leading) = match bar {
-        PullBar::Edge(edge) => (edge, None),
-        PullBar::Leading(el) => (None, Some(el)),
-    };
-    let back = leading.or_else(|| {
-        (edge == Some(PageEdge::Back)).then(|| {
-            back_button()
-                .on_press(|app: &mut App| app[&STORE].change_panel(|panel| panel.lists.back(PanelTab::Prs)))
-                .build(k)
-                .key("pull-back")
-        })
+    let back = (edge == Some(PageEdge::Back)).then(|| {
+        back_button()
+            .on_press(|app: &mut App| app[&STORE].change_panel(|panel| panel.lists.back(PanelTab::Prs)))
+            .build(k)
+            .key("pull-back")
     });
     let toggle = match edge {
         Some(PageEdge::ListToggle(shown)) => Some(
@@ -322,6 +317,7 @@ fn tabs(cx: &Cx<App>, target: Target, detail: Option<&PullDetail>, shown: Sectio
     col().w_full().pl(CONTROL_INSET_X).child(row)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn part(
     app: &App,
     target: Target,
@@ -329,6 +325,7 @@ fn part(
     page: &PullPage,
     detail: &PullDetail,
     room: [f32; 2],
+    bottom_inset: f32,
     k: &Rc<Kit>,
 ) -> El {
     let p = k.ext::<Palette>();
@@ -350,11 +347,14 @@ fn part(
                     .file_header(move |app: &App, at, is_folded| file_line(app, target, at, is_folded, &palette));
                 match target {
                     Target::Page(id) => comments::on_lines(view, id, pulls, k),
-                    Target::Slot(_) => view,
+                    Target::Slot => view,
                 }
             },
         );
-        let diff = vibest_ui::reading::remember_lines(diff, "prs");
+        let mut diff = vibest_ui::reading::remember_lines(diff, "prs");
+        if bottom_inset > 0.0 {
+            pad_diff_bottom(&mut diff, bottom_inset);
+        }
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {
@@ -440,10 +440,22 @@ fn part(
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
-        .children(more.map(|more| cut(&more, p.muted_foreground)));
+        .children(more.map(|more| cut(&more, p.muted_foreground)))
+        .children((bottom_inset > 0.0).then(|| el().h(bottom_inset)));
     let part = readable(part);
     let key = target.key(&format!("pull-{number}-{:?}", page.section));
     k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
+}
+
+fn pad_diff_bottom(diff: &mut El, inset: f32) {
+    if let Some(area) = diff
+        .children
+        .iter_mut()
+        .find(|part| part.key_ref() == Some("scroll-scroll-area"))
+        && let Some(viewport) = area.children.iter_mut().find(|part| part.key_ref() == Some("scroll"))
+    {
+        viewport.children.push(el().key("diff-bottom-inset").w_full().h(inset));
+    }
 }
 
 pub fn line(words: &str, tone: Color) -> El {

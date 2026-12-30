@@ -227,14 +227,29 @@
       "text": "Take beta."
     },
     {
-      "t": 2.6,
+      "t": 2.4,
       "type": "tap",
-      "key": "resolve-att_00000000001fFixtureFixture"
+      "key": "ask-att_00000000001fFixtureFixture"
     },
     {
-      "t": 3.1,
+      "t": 2.9,
       "type": "tap",
-      "key": "resolve-att_000000000020FixtureFixture"
+      "key": "attention-dismiss"
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "ask-att_000000000020FixtureFixture"
+    },
+    {
+      "t": 3.9,
+      "type": "tap",
+      "key": "attention-dismiss"
+    },
+    {
+      "t": 4.4,
+      "type": "tap",
+      "key": "ask-att_000000000023FixtureFixture"
     }
   ],
   "expect": [

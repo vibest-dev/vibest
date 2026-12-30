@@ -135,7 +135,8 @@
     ],
     "6.1": ["any(.elements[]; .key == \"file-comments-build.log\")", "all(.elements[]; .key != \"comments-bar\")"],
     "6.9": [
-      "any(.elements[]; (.text // \"\") == \"View source\")",
+      "any(.elements[]; (.text // \"\") == \"Copy relative path\")",
+      "all(.elements[]; (.text // \"\") != \"View source\" and (.text // \"\") != \"Preview Markdown\")",
       "all(.elements[]; (.text // \"\") != \"Show changes\" and (.label // \"\") != \"Show changes\")"
     ]
   },

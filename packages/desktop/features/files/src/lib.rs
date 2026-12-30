@@ -14,6 +14,7 @@ mod menu;
 mod path;
 mod preview;
 mod standalone;
+mod target;
 mod tree;
 mod web;
 
@@ -47,7 +48,14 @@ use vibest_ui::tile::Arriving;
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
 use self::preview::Target;
-pub use self::standalone::{sync as sync_standalone, view as view_standalone};
+pub use self::standalone::{
+    captures_keys as standalone_captures_keys, comment_button as standalone_comment_button,
+    drawing_ask as standalone_drawing_ask, escape as escape_standalone, flush_comments as flush_standalone_comments,
+    is_mark_gone as is_standalone_mark_gone, loaded_html as standalone_loaded_html, on_key as standalone_on_key,
+    reconcile_comments as reconcile_standalone_comments, reveal_comment as reveal_standalone_comment,
+    sync as sync_standalone, sync_comment_words as sync_standalone_comment_words,
+    take_navigated as standalone_take_navigated, view as view_standalone,
+};
 
 /// Whether live HTML page previews are available in this build (macOS web view, or Linux developer-tools stand-in).
 pub const fn live_pages_available() -> bool {
@@ -105,7 +113,7 @@ pub(crate) static PAGE: Slot<Pages<Files, Sheet>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
-        .slot(&standalone::SLOTS)
+        .slot(&standalone::SLOT)
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
@@ -113,7 +121,6 @@ pub fn register(app: &mut Builder) {
         .on_start(web::start)
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
-        .layer(Layer::Menu, standalone::menus)
         .layer(Layer::Menu, path::menu)
         .layer(Layer::Menu, comments::agents);
 }
@@ -207,11 +214,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let targets: Vec<Target> = ids
         .into_iter()
         .map(Target::Page)
-        .chain(
-            (0..2)
-                .filter(|&slot| app[&standalone::SLOTS][slot].is_open())
-                .map(Target::Slot),
-        )
+        .chain(app[&standalone::SLOT].is_open().then_some(Target::Slot))
         .collect();
     changed | web::poll(app, &targets, now, tx)
 }

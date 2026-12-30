@@ -20,17 +20,17 @@
     {
       "t": 1.1,
       "type": "tap",
-      "key": "resolve-att_00000000001fFixtureFixture"
+      "key": "attention-dismiss"
     },
     {
       "t": 1.6,
       "type": "tap",
-      "key": "resolve-att_00000000001fFixtureFixture"
+      "key": "attention-dismiss"
     }
   ],
   "expect": [
     "any(.elements[]; .text == \"Couldn't resolve the request\")",
     "any(.elements[]; .text == \"a1 is already resolved\")",
-    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\")"
+    "any(.elements[]; .key == \"attention-dismiss\")"
   ]
 }

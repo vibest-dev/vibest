@@ -10,6 +10,7 @@ import { ICONS } from "../icon.tsx"
 import { LastSeen } from "../last-seen-section.tsx"
 import { useRowLink } from "../list-place.ts"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
+import { NotificationsCard } from "../notifications.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
 import { askHref } from "../routes.ts"
@@ -71,6 +72,7 @@ export function AttentionScreen() {
     <Screen onRefresh={refresh}>
       <HeaderActions demo={useDemoExit()} />
       <StaleBanner />
+      <NotificationsCard />
       {nothing && loading && state.note === "" ? <Loading /> : null}
       {nothing && !loading && state.note === "" ? (
         <EmptyState

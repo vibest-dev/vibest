@@ -287,19 +287,48 @@ impl PageAnchor {
     }
 }
 
+/// Shortest trailing path suffix for each path in `paths` that tells distinct paths apart (`v1/index.html` and
+/// `v2/index.html` when basenames collide; just `v1.html` and `v2.html` when basenames are unique).
+pub fn distinct_file_names(paths: &[&str]) -> Vec<String> {
+    let parts: Vec<Vec<&str>> = paths
+        .iter()
+        .map(|path| path.split(['/', '\\']).filter(|part| !part.is_empty()).collect())
+        .collect();
+    parts
+        .iter()
+        .enumerate()
+        .map(|(i, own)| {
+            if own.is_empty() {
+                return paths[i].to_owned();
+            }
+            let take = (1..=own.len())
+                .find(|&k| {
+                    let suffix = &own[own.len() - k..];
+                    !parts.iter().enumerate().any(|(j, other)| {
+                        j != i && other != own && other.len() >= k && &other[other.len() - k..] == suffix
+                    })
+                })
+                .unwrap_or(own.len());
+            own[own.len() - take..].join("/")
+        })
+        .collect()
+}
+
 /// Formats one page comment block for the agent message, matching `proposal.md` letter for letter.
 pub(super) fn format_page_comment(
     page: &PageAnchor,
-    path: &str,
+    label: &str,
     html: &str,
     is_gone: bool,
     picture: Option<&str>,
     said: &str,
 ) -> String {
-    let name = if page.file.is_empty() {
-        file_name(path)
-    } else {
+    let name = if !label.is_empty() {
+        label
+    } else if !page.file.is_empty() {
         page.file.as_str()
+    } else {
+        file_name(label)
     };
     let mut head = vec![name.to_string()];
     match (&page.about, is_gone) {

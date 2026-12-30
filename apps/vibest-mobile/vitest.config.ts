@@ -11,9 +11,11 @@ export default defineConfig({
     alias: {
       "react-native": "react-native-web",
       "../modules/vibest-iroh/index.ts": path.join(import.meta.dirname, "test/iroh.ts"),
+      "../modules/vibest-push/index.ts": path.join(import.meta.dirname, "test/push-native.ts"),
       "expo-secure-store": path.join(import.meta.dirname, "test/secure-store.ts"),
       "expo-camera": path.join(import.meta.dirname, "test/camera.tsx"),
       "expo-constants": path.join(import.meta.dirname, "test/constants.ts"),
+      "expo-notifications": path.join(import.meta.dirname, "test/expo-notifications.ts"),
       "expo-router/react-navigation": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "expo-router": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "@legendapp/list/react-native": path.join(import.meta.dirname, "test/legend-list.tsx"),

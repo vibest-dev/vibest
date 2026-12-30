@@ -4,15 +4,15 @@
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 
-use rune::{Cx, El, NativeView, Tx, col, text};
+use rune::{Cx, El, NativeView, Tx, col, el, text};
 use rune_kit::Kit;
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{Page as StorePage, STORE, doc_review_key};
+use vibest_client::store::{Page as StorePage, STORE};
 use vibest_kernel::App;
 use vibest_page::{Event, Page};
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_ui::marks::{HoverTarget, Tool};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::prose::selectable;
@@ -55,7 +55,8 @@ pub(super) enum Phase {
 /// A live page currently mounted for one preview target.
 pub(super) struct Live {
     pub(super) file: PanelFile,
-    /// Per-target and per-file key for unfinished drag drafts in `vibest_ui::marks::DRAFTS`.
+    pub(super) review_key: String,
+    /// Per-target and per-review key for unfinished drag drafts in `vibest_ui::marks::DRAFTS`.
     pub(super) draft_key: String,
     entry: String,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -108,7 +109,7 @@ fn is_drawn(app: &App, id: Target) -> bool {
     }
     match id {
         Target::Page(page_id) => app[&PAGE].visible().any(|visible| visible == page_id),
-        Target::Slot(_) => *app[&STORE].page() == StorePage::Attention,
+        Target::Slot => *app[&STORE].page() == StorePage::Attention || app[&STORE].shows(PanelTab::Overview),
     }
 }
 
@@ -149,12 +150,14 @@ pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
 fn create_live(app: &App, id: Target, file: PanelFile) -> Option<Live> {
     let slot = NativeView::new();
     let page = Page::new(&slot, PAGE_SCRIPT, app[&WEB].waker.clone()?)?;
+    let review_key = id.review_key_for(app, &file);
     let entry = folder_of(&file).1.to_owned();
-    let draft_key = marks::draft_key(id, &file);
+    let draft_key = marks::draft_key(id, &review_key);
     page.open(&entry);
     Some(Live {
         files: PageFiles::new(&app[&STORE], &file),
         file,
+        review_key,
         draft_key,
         entry,
         slot,
@@ -196,7 +199,11 @@ fn sync_target(app: &mut App, id: Target) -> bool {
     }
     let wanted = shown(app, id);
     let matches_current = match (&wanted, app[&WEB].live.get(&id)) {
-        (Some(wanted), Some(live)) => wanted.same(&live.file) && wanted.project == live.file.project,
+        (Some(wanted), Some(live)) => {
+            wanted.same(&live.file)
+                && wanted.project == live.file.project
+                && live.review_key == id.review_key_for(app, wanted)
+        }
         (None, None) => true,
         _ => false,
     };
@@ -236,7 +243,7 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
     }
     let mut links = vec![];
     let mut resolved_links = vec![];
-    let mut reloaded_slot = None;
+    let mut reloaded_slot = false;
     let mut mark_updates: Vec<MarkUpdate> = vec![];
     let mut missed_marks: Vec<(PanelFile, u64)> = vec![];
     let mut places_changed = false;
@@ -301,8 +308,8 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
                 } else {
                     live.page.open(&live.entry);
                 }
-                if let Target::Slot(slot) = id {
-                    reloaded_slot = Some(slot);
+                if id == Target::Slot {
+                    reloaded_slot = true;
                 }
             }
         }
@@ -386,8 +393,9 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
         }
     }
 
-    if let Some(file) = loaded_file {
-        let review_key = doc_review_key(&file);
+    if loaded_file.is_some()
+        && let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone())
+    {
         marks::find_on_load(app, id, &review_key);
     }
     for update in mark_updates {
@@ -411,10 +419,10 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
     if places_changed {
         crate::comments::sync_places_target(app, id);
     }
-    if let Some(slot) = reloaded_slot {
-        let mut preview = std::mem::take(&mut app[&standalone::SLOTS][slot].preview);
+    if reloaded_slot {
+        let mut preview = std::mem::take(&mut app[&standalone::SLOT].preview);
         preview.refresh(&app[&STORE]);
-        app[&standalone::SLOTS][slot].preview = preview;
+        app[&standalone::SLOT].preview = preview;
     }
     for url in links {
         follow_link(app, id, &url, tx);
@@ -446,7 +454,7 @@ fn open_resolved_link(app: &mut App, id: Target, path: String) {
     let next = PanelFile { path, ..file };
     match id {
         Target::Page(_) => app[&STORE].open_item(PanelItem::File(next), false),
-        Target::Slot(slot) => standalone::navigate(app, slot, next),
+        Target::Slot => standalone::navigate(app, next),
     }
 }
 
@@ -456,6 +464,7 @@ pub(crate) fn view(
     app: &App,
     id: Target,
     round_bottom_right: bool,
+    bottom_inset: f32,
     cx: &mut Cx<App>,
     k: &Kit,
     p: &Palette,
@@ -486,7 +495,7 @@ pub(crate) fn view(
                     .then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
                 let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, k));
                 let field = live.is_settled.then(|| field::view(app, id, live, size, cx, k));
-                col()
+                let mut room = col()
                     .key(id.key(ROOM))
                     .role("group")
                     .label("Page")
@@ -494,11 +503,14 @@ pub(crate) fn view(
                     .grow(1.0)
                     .shrink()
                     .min_h(0.0)
-                    .on_escape(move |app: &mut App, tx: &mut Tx| field::escape_layer(app, id, tx))
                     .child(body(id, live, size, p))
                     .children(overlay)
                     .children(floating_bar)
-                    .children(field)
+                    .children(field);
+                if id != Target::Slot {
+                    room = room.on_escape(move |app: &mut App, tx: &mut Tx| field::escape_layer(app, id, tx));
+                }
+                room
             }
         },
     };
@@ -509,18 +521,26 @@ pub(crate) fn view(
             .h_full()
             .on_mount(move |app: &mut App, _| mount(app, id))
             .on_unmount(move |app: &mut App, _| unmount(app, id))
-            .child(inner),
+            .child(inner)
+            .children((bottom_inset > 0.0).then(|| el().key("page-bottom-inset").w_full().h(bottom_inset))),
     )
 }
 
 fn loading_message(p: &Palette) -> El {
-    col().key("file-message").w_full().padding(EDGE).child(selectable(
-        text("Loading file…")
-            .font(TEXT_SM)
-            .color(p.muted_foreground)
-            .wrap()
-            .w_full(),
-    ))
+    col()
+        .key("file-message")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .padding(EDGE)
+        .child(selectable(
+            text("Loading file…")
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full(),
+        ))
 }
 
 fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El {
@@ -532,7 +552,14 @@ fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El
         Problem::Message(words) | Problem::Unread(words) => words.as_str(),
     };
     let line = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()).key("page-problem");
-    col().key("file-message").w_full().padding(EDGE).child(line)
+    col()
+        .key("file-message")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .padding(EDGE)
+        .child(line)
 }
 
 #[cfg(target_os = "macos")]

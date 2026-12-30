@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use rune::{El, LiveRegion, Tx, WakeKey};
 use rune_kit::{Kit, MenuState};
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, Tool, floating_bar, is_drawing};
 
@@ -37,7 +37,7 @@ pub(super) struct Bars {
 fn bar_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-bar".into(),
-        Target::Slot(slot) => format!("hub-page-bar-{slot}"),
+        Target::Slot => "hub-page-bar-0".into(),
     }
 }
 
@@ -105,8 +105,8 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 /// Renders the centred floating bar and optional comment list over `live`.
 pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
     let viewport = visible_viewport(live, size);
-    let review_key = doc_review_key(&live.file);
-    let review = app[&STORE].review(&review_key);
+    let review_key = live.review_key.as_str();
+    let review = app[&STORE].review(review_key);
     let items: Vec<ListItem> = review.map_or(vec![], |review| {
         review
             .comments
@@ -129,14 +129,15 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     });
     let count = items.len();
     let list_open = count > 0 && is_list_open(app, id);
-    let is_sending = app[&STORE].is_sending_comments(&review_key);
+    let is_slot = id == Target::Slot;
+    let is_sending = !is_slot && app[&STORE].is_sending_comments(review_key);
     let agent = field_agent_of(app, id, &live.file);
-    let can_send = !is_sending && !matches!(agent, FieldAgent::None);
+    let can_send = !is_slot && !is_sending && !matches!(agent, FieldAgent::None);
     let menu_key = (can_send && matches!(agent, FieldAgent::Unchosen)).then(|| id.key(crate::comments::AGENTS));
     let agents_open = id.comments(app).agents.is_open();
 
     let state = if live.pointing {
-        if count > 0 {
+        if !is_slot && count > 0 {
             BarState::MarkingWithKept {
                 tool: live.tool,
                 count,
@@ -147,6 +148,10 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
         } else {
             BarState::MarkingEmpty { tool: live.tool }
         }
+    } else if is_slot {
+        // On an Attention-opened page, the floating answer card at the foot owns the comment count and list; the
+        // page bar only keeps its tools, hint, and close button while marking is active.
+        BarState::Hidden
     } else if is_sending {
         BarState::Sending
     } else if count > 0 {
@@ -156,7 +161,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
             can_send,
             agents_open,
         }
-    } else if let Some(notice) = app[&WEB].bars.sent.get(&review_key) {
+    } else if let Some(notice) = app[&WEB].bars.sent.get(review_key) {
         BarState::Sent {
             agent_name: notice.agent_name.as_str(),
         }

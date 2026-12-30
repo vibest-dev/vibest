@@ -761,6 +761,63 @@ try {
       browser,
       `<!doctype html>
       <html><head><style>
+        html, body { margin: 0; height: 600px; overflow: hidden; font: 14px/20px sans-serif; }
+        #pane { height: 600px; width: 800px; overflow-y: auto; overflow-x: auto; }
+        .spacer { height: 1200px; width: 1600px; }
+        #deep-item { margin-left: 900px; width: 220px; padding: 12px; background: #eee; }
+      </style></head><body>
+        <main id="pane">
+          <div class="spacer"></div>
+          <article id="deep-item">Far down inside its own scroll container</article>
+          <div class="spacer"></div>
+        </main>
+      </body></html>`,
+      800,
+      600,
+    )
+
+    try {
+      await page.takeMessages()
+      await page.evalJs(`vibest.find([{ number: 1, path: "#deep-item" }])`)
+      await page.takeMessages()
+
+      assert.equal(await page.evalJs("document.getElementById('pane').scrollTop"), 0)
+      assert.equal(await page.evalJs("document.getElementById('pane').scrollLeft"), 0)
+
+      await page.evalJs("vibest.reveal(1)")
+
+      const paneScroll = await page.evalJs(`(() => {
+        const pane = document.getElementById('pane');
+        const pr = pane.getBoundingClientRect();
+        const r = document.getElementById('deep-item').getBoundingClientRect();
+        return {
+          top: pane.scrollTop,
+          left: pane.scrollLeft,
+          r: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+          pr: { top: pr.top, bottom: pr.bottom, left: pr.left, right: pr.right },
+        };
+      })()`)
+
+      assert.ok(paneScroll.top > 800, `expected inner pane to scroll down, got scrollTop=${paneScroll.top}`)
+      assert.ok(paneScroll.left > 400, `expected inner pane to scroll right, got scrollLeft=${paneScroll.left}`)
+      assert.ok(
+        paneScroll.r.top >= paneScroll.pr.top && paneScroll.r.bottom <= paneScroll.pr.bottom,
+        `expected revealed mark vertically inside pane, got ${JSON.stringify(paneScroll)}`,
+      )
+      assert.ok(
+        paneScroll.r.left >= paneScroll.pr.left && paneScroll.r.right <= paneScroll.pr.right,
+        `expected revealed mark horizontally inside pane, got ${JSON.stringify(paneScroll)}`,
+      )
+    } finally {
+      await page.close()
+    }
+  }
+
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
         body { margin: 0; font: 14px/20px sans-serif; height: 2200px; }
         #deck { position: relative; width: 420px; height: 220px; margin: 16px; }
         .slide { position: absolute; inset: 0; padding: 20px; background: #fff; }
@@ -869,7 +926,7 @@ try {
     }
   }
 
-  console.log("page.js tests passed (8 suites)")
+  console.log("page.js tests passed (9 suites)")
 } finally {
   await browser.close()
 }

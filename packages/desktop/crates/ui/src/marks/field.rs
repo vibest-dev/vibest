@@ -36,6 +36,14 @@ const ADD_SHORTCUT: &str = "⌘↩";
 #[cfg(not(target_os = "macos"))]
 const ADD_SHORTCUT: &str = "Ctrl ↩";
 
+/// Whether the floating page comment field sends comments on its own (Files) or keeps them for an Attention answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldMode {
+    #[default]
+    Send,
+    KeepOnly,
+}
+
 /// Recipient state shown on the left of the floating field's footer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldAgent {
@@ -79,6 +87,8 @@ pub struct FieldView<'a> {
     pub part_name: &'a str,
     /// Current text buffer bound to the field.
     pub words: &'a TextEdit,
+    /// Send comments directly (`Send`) or keep them on the page for an Attention answer (`KeepOnly`).
+    pub mode: FieldMode,
     /// Recipient state on the left of the footer.
     pub agent: FieldAgent,
     /// Whether the recipient agent menu is open.
@@ -137,6 +147,7 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
     let on_add_key = actions.on_add.clone();
     let on_send_key = actions.on_send.clone();
     let is_sending = view.is_sending;
+    let keep_only = view.mode == FieldMode::KeepOnly;
 
     let area = TextArea::new(view.words)
         .label("Comment")
@@ -181,8 +192,12 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
                         return true;
                     }
                     if event.mods == Mods::NONE {
-                        if !blank && !is_sending {
-                            (on_send_key)(app, tx);
+                        if !blank {
+                            if keep_only {
+                                (on_add_key)(app, tx);
+                            } else if !is_sending {
+                                (on_send_key)(app, tx);
+                            }
                         }
                         return true;
                     }
@@ -195,55 +210,80 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
         .key(view.words_key)
         .w_full();
 
-    let send_label = if view.send_count > 1 {
-        format!("Send {}", view.send_count)
+    let foot_row = if keep_only {
+        let on_add_btn = actions.on_add.clone();
+        let add_btn = solid(Button::new("Add"))
+            .control_size(ControlSize::Small)
+            .help("Keep it and mark the next part")
+            .trailing(
+                text("↩")
+                    .font(TEXT_XS_MEDIUM)
+                    .color(p.primary_foreground.alpha(OPACITY_DISABLED))
+                    .a11y_hidden(),
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| (on_add_btn)(app, tx))
+            .build(k)
+            .help_above()
+            .key("page-field-add");
+        row()
+            .w_full()
+            .h(BUTTON_XS_HEIGHT)
+            .mt(SPACING_1)
+            .gap(SPACING_1)
+            .center_y()
+            .justify_end()
+            .child(add_btn)
     } else {
-        "Send".into()
+        let send_label = if view.send_count > 1 {
+            format!("Send {}", view.send_count)
+        } else {
+            "Send".into()
+        };
+        let agent_el = build_agent_control(view, actions, &send_label, k, &p);
+
+        let on_add_btn = actions.on_add.clone();
+        let add_btn = Button::new("Add")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .help("Keep it and mark the next part")
+            .trailing(
+                text(ADD_SHORTCUT)
+                    .font(TEXT_XS_MEDIUM)
+                    .color(p.muted_foreground)
+                    .a11y_hidden(),
+            )
+            .skin_with(faded)
+            .on_press(move |app: &mut App, tx: &mut Tx| (on_add_btn)(app, tx))
+            .build(k)
+            .help_above()
+            .key("page-field-add");
+
+        let send_disabled = view.is_sending || matches!(view.agent, FieldAgent::None);
+        let on_send_btn = actions.on_send.clone();
+        let send_btn = solid(Button::new(send_label))
+            .control_size(ControlSize::Small)
+            .disabled(send_disabled)
+            .trailing(
+                text("↩")
+                    .font(TEXT_XS_MEDIUM)
+                    .color(p.primary_foreground.alpha(OPACITY_DISABLED))
+                    .a11y_hidden(),
+            )
+            .on_press(move |app: &mut App, tx: &mut Tx| (on_send_btn)(app, tx))
+            .build(k)
+            .key("page-field-send");
+
+        row()
+            .w_full()
+            .h(BUTTON_XS_HEIGHT)
+            .mt(SPACING_1)
+            .gap(SPACING_1)
+            .center_y()
+            .child(agent_el)
+            .child(el().grow(1.0))
+            .child(add_btn)
+            .child(send_btn)
     };
-    let agent_el = build_agent_control(view, actions, &send_label, k, &p);
-
-    let on_add_btn = actions.on_add.clone();
-    let add_btn = Button::new("Add")
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
-        .help("Keep it and mark the next part")
-        .trailing(
-            text(ADD_SHORTCUT)
-                .font(TEXT_XS_MEDIUM)
-                .color(p.muted_foreground)
-                .a11y_hidden(),
-        )
-        .skin_with(faded)
-        .on_press(move |app: &mut App, tx: &mut Tx| (on_add_btn)(app, tx))
-        .build(k)
-        .help_above()
-        .key("page-field-add");
-
-    let send_disabled = view.is_sending || matches!(view.agent, FieldAgent::None);
-    let on_send_btn = actions.on_send.clone();
-    let send_btn = solid(Button::new(send_label))
-        .control_size(ControlSize::Small)
-        .disabled(send_disabled)
-        .trailing(
-            text("↩")
-                .font(TEXT_XS_MEDIUM)
-                .color(p.primary_foreground.alpha(OPACITY_DISABLED))
-                .a11y_hidden(),
-        )
-        .on_press(move |app: &mut App, tx: &mut Tx| (on_send_btn)(app, tx))
-        .build(k)
-        .key("page-field-send");
-
-    let foot_row = row()
-        .w_full()
-        .h(BUTTON_XS_HEIGHT)
-        .mt(SPACING_1)
-        .gap(SPACING_1)
-        .center_y()
-        .child(agent_el)
-        .child(el().grow(1.0))
-        .child(add_btn)
-        .child(send_btn);
 
     let mut foot_wrap = col()
         .key("page-field-foot")
@@ -279,11 +319,14 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
         .fill(p.popover)
         .border(BORDER_LINE, p.border)
         .preserve_focus_on_press(false)
-        .on_escape(move |app: &mut App, tx: &mut Tx| (on_escape_card)(app, tx))
         .transition(Transition::asymmetric(enter, close))
         .transition_motion(glide(BASE), glide(FAST))
         .child(area)
         .child(foot_wrap);
+    let card = match view.mode {
+        FieldMode::Send => card.on_escape(move |app: &mut App, tx: &mut Tx| (on_escape_card)(app, tx)),
+        FieldMode::KeepOnly => card,
+    };
 
     k.elevate(card, &shadow_float())
 }
@@ -392,5 +435,107 @@ fn build_agent_control(view: &FieldView<'_>, actions: &FieldActions, send_label:
             .min_w(0.0)
             .max_w(MAX_AGENT_WIDTH)
             .key("page-field-no-agent"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Cx, Env, Runtime};
+    use rune_kit::KitCx as _;
+    use vibest_kernel::{Builder, Slot};
+
+    use super::*;
+    use crate::look;
+
+    #[test]
+    fn keep_only_field_hides_send_and_keeps_on_enter() {
+        #[derive(Default)]
+        struct State {
+            words: TextEdit,
+            added: usize,
+            sent: usize,
+        }
+        static STATE: Slot<State> = Slot::new();
+        fn register(app: &mut Builder) {
+            crate::register(app);
+            app.slot(&STATE);
+        }
+        fn view(app: &App, cx: &mut Cx<App>) -> El {
+            look::wear(app, cx, |cx| {
+                let k = cx.kit();
+                let state = &app[&STATE];
+                let field_actions = FieldActions {
+                    edit_words: Rc::new(|app: &mut App| &mut app[&STATE].words),
+                    on_add: Rc::new(|app: &mut App, _| app[&STATE].added += 1),
+                    on_send: Rc::new(|app: &mut App, _| app[&STATE].sent += 1),
+                    on_escape: Rc::new(|_, _| {}),
+                    on_widen: Rc::new(|_, _| {}),
+                    on_narrow: Rc::new(|_, _| {}),
+                    on_toggle_agents: Rc::new(|_| {}),
+                };
+                let f = field(
+                    &FieldView {
+                        key: "keep-field",
+                        words_key: "keep-words",
+                        menu_key: "keep-agents",
+                        part_name: "Heading “Hero”",
+                        words: &state.words,
+                        mode: FieldMode::KeepOnly,
+                        agent: FieldAgent::None,
+                        agents_open: false,
+                        is_sending: false,
+                        send_count: 1,
+                        at: [20.0, 20.0],
+                        width: field_width([480.0, 320.0]),
+                        side: FieldSide::Below,
+                    },
+                    &field_actions,
+                    &k,
+                );
+                el().size(480.0, 320.0)
+                    .child(field_host("keep-host", [480.0, 320.0], false, Some(f)))
+            })
+        }
+
+        let mut app = App::new(&[register]);
+        app[&STATE].words = TextEdit::new("Tighter heading");
+        let mut rt = Runtime::new(app, view, (480.0, 320.0), Env::new(false, 1.0));
+        rt.core_mut().reduced_motion = true;
+        rt.frame(0.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|el| el.key.as_deref() == Some("page-field-add"))
+        );
+        assert!(
+            rt.elements()
+                .iter()
+                .all(|el| el.key.as_deref() != Some("page-field-send"))
+        );
+        assert!(
+            rt.elements()
+                .iter()
+                .all(|el| el.key.as_deref() != Some("page-field-agent"))
+        );
+
+        let words_rect = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("keep-words"))
+            .expect("keep words")
+            .rect;
+        rt.pointer_down(words_rect[0] + 10.0, words_rect[1] + 10.0);
+        rt.pointer_up(words_rect[0] + 10.0, words_rect[1] + 10.0);
+        rt.frame(1.0 / 60.0);
+        rt.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods::NONE,
+        });
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state[&STATE].added, 1);
+        assert_eq!(rt.state[&STATE].sent, 0);
     }
 }

@@ -47,9 +47,31 @@ export const make = Effect.gen(function* () {
 
   const keyFits = ({ environmentId, publicKey }: KeyOf) =>
     sql`SELECT 1 FROM environment WHERE public_key IS NOT NULL
-      AND (environment_id = ${environmentId}) <> (public_key = ${publicKey}) LIMIT 1`.pipe(
-      Effect.map((conflicts) => conflicts.length === 0),
-    )
+      AND (environment_id = ${environmentId}) <> (public_key = ${publicKey})
+      UNION ALL
+      SELECT 1 FROM device WHERE public_key = ${publicKey}
+      LIMIT 1`.pipe(Effect.map((conflicts) => conflicts.length === 0))
+
+  const changeDevicePush = (
+    deviceId: Environment.Id,
+    push: { readonly type: "apns"; readonly token: string; readonly publicKey: string } | null,
+  ) =>
+    tx(
+      Effect.gen(function* () {
+        const row = (yield* readDevices(sql)).find((device) => device.id === deviceId)
+
+        if (row === undefined) return undefined
+
+        if (push === null) {
+          if (row.pushToken !== null || row.pushPublicKey !== null)
+            yield* publish(EnvironmentEvent.DevicePushRemoved, { deviceId })
+        } else if (row.pushToken !== push.token || row.pushPublicKey !== push.publicKey) {
+          yield* publish(EnvironmentEvent.DevicePushSet, { deviceId, ...push })
+        }
+
+        return row
+      }),
+    ).pipe(Effect.orDie)
 
   return {
     environments: readEnvironments(sql).pipe(Effect.orDie),
@@ -114,6 +136,9 @@ export const make = Effect.gen(function* () {
     addDevice: Effect.fn("RemoteStore.addDevice")((device: { readonly publicKey: string; readonly name: string }) =>
       tx(
         Effect.gen(function* () {
+          const onEnvironment = yield* sql`SELECT 1 FROM environment WHERE public_key = ${device.publicKey} LIMIT 1`
+
+          if (onEnvironment.length > 0) return undefined
           const known = (yield* readDevices(sql)).find((row) => row.publicKey === device.publicKey)
           const deviceId = known?.id ?? Environment.Id.make(yield* random.uuidV4())
           yield* publish(EnvironmentEvent.DeviceAdded, { ...device, deviceId })
@@ -137,6 +162,15 @@ export const make = Effect.gen(function* () {
           return row
         }),
       ).pipe(Effect.orDie),
+    ),
+
+    setDevicePush: Effect.fn("RemoteStore.setDevicePush")(
+      (deviceId: Environment.Id, push: { readonly type: "apns"; readonly token: string; readonly publicKey: string }) =>
+        changeDevicePush(deviceId, push),
+    ),
+
+    removeDevicePush: Effect.fn("RemoteStore.removeDevicePush")((deviceId: Environment.Id) =>
+      changeDevicePush(deviceId, null),
     ),
 
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>

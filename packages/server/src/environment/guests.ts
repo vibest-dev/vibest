@@ -4,8 +4,9 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { InviteCode } from "@vibest/core/environment/invite-code"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
+import { Forbidden } from "@vibest/protocol/errors"
 import { GENERATION } from "@vibest/protocol/protocol"
-import { DeviceNotFound } from "@vibest/schema/device"
+import { Device, DeviceNotFound } from "@vibest/schema/device"
 import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment, EnvironmentInviteFailed, GuestNotFound } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
@@ -92,7 +93,13 @@ const make = Effect.gen(function* () {
 
   const devices = Effect.map(Effect.all([list, phones]), ([computers, rows]) => [
     ...computers.map(({ environmentId, ...computer }) => ({ deviceId: environmentId, ...computer })),
-    ...rows.map(({ id, publicKey, ...phone }) => ({ deviceId: id, ...phone, connected: live.has(publicKey) })),
+    ...rows.map(({ id, publicKey, name, createdAt, usedAt }) => ({
+      deviceId: id,
+      name,
+      createdAt,
+      usedAt,
+      connected: live.has(publicKey),
+    })),
   ])
 
   const access = Effect.fnUntraced(function* (publicKey: string) {
@@ -134,15 +141,22 @@ const make = Effect.gen(function* () {
       [...invites].find((invite) => invite.expiresAt > now && sameToken(invite[code], secret)),
     )
 
+  const admitDevice = (device: Device.AddInput) =>
+    Effect.map(remoteStore.addDevice(device), (deviceId) =>
+      deviceId === undefined ? undefined : { deviceId, environmentId: self.id, name: self.name },
+    )
+
   const accept = Effect.fnUntraced(function* (publicKey: string, input: typeof RedeemInput.Type) {
     if (!("environmentId" in input)) {
       const invite = yield* invited("device", input.secret)
 
       if (invite === undefined) return undefined
-      const deviceId = yield* remoteStore.addDevice({ publicKey, name: input.name })
+      const added = yield* admitDevice({ publicKey, name: input.name })
+
+      if (added === undefined) return undefined
       invites.delete(invite)
 
-      return { deviceId, environmentId: self.id, name: self.name }
+      return added
     }
 
     const invite = yield* invited("environment", input.secret)
@@ -155,7 +169,7 @@ const make = Effect.gen(function* () {
       return {
         type: "refused" as const,
         message:
-          "it knows this environment by another key, or this key by another environment; remove the old one there (vibest environment ls, then vibest environment remove or vibest environment revoke), then use the code again",
+          "it knows this environment by another key, or this key by another environment or device; remove the old one there (vibest environment ls or vibest device ls, then vibest environment remove, vibest environment revoke or vibest device remove), then use the code again",
       }
     invites.delete(invite)
 
@@ -211,6 +225,22 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   )
 
+  const changePush = (deviceId: Environment.Id, push: Device.PushInput | null) =>
+    Effect.gen(function* () {
+      yield* phones
+
+      const device =
+        push === null ? yield* remoteStore.removeDevicePush(deviceId) : yield* remoteStore.setDevicePush(deviceId, push)
+
+      if (device === undefined)
+        return yield* DeviceNotFound.of(
+          deviceId,
+          (yield* devices).map((row) => row.deviceId),
+        )
+
+      return { deviceId, name: device.name }
+    })
+
   return {
     listen: Effect.fn("Guests.listen")(({ port, token }: { readonly port: number; readonly token: string }) =>
       Deferred.succeed(
@@ -222,6 +252,8 @@ const make = Effect.gen(function* () {
     list,
 
     devices,
+
+    phones,
 
     invite: Effect.fn("Guests.invite")(function* () {
       const now = yield* Clock.currentTimeMillis
@@ -267,6 +299,33 @@ const make = Effect.gen(function* () {
       return { environmentId, name: guest.name }
     }),
 
+    add: Effect.fn("Guests.add")(function* (device: Device.AddInput) {
+      yield* listen.pipe(
+        Effect.mapError(
+          (error) =>
+            new EnvironmentInviteFailed({
+              message: error.message,
+              action:
+                "Check this machine's network and relay configuration, then try adding the device again; nothing was added.",
+              actionBy: "user",
+            }),
+        ),
+      )
+
+      const added = yield* admitDevice(device)
+
+      if (added === undefined)
+        return yield* new Forbidden({
+          method: "device.add",
+          message: "this public key already belongs to a linked environment",
+          action:
+            "Remove or revoke the environment (`vibest environment remove` or `vibest environment revoke`) before adding that key as a device; nothing was added.",
+          actionBy: "user",
+        })
+
+      return added
+    }),
+
     remove: Effect.fn("Guests.remove")(function* (deviceId: Environment.Id) {
       const device =
         (yield* removing(remoteStore.removeDevice(deviceId))) ?? (yield* removing(remoteStore.removeGuest(deviceId)))
@@ -279,6 +338,12 @@ const make = Effect.gen(function* () {
 
       return { deviceId, name: device.name }
     }),
+
+    setPush: Effect.fn("Guests.setPush")((deviceId: Environment.Id, push: Device.PushInput) =>
+      changePush(deviceId, push),
+    ),
+
+    removePush: Effect.fn("Guests.removePush")((deviceId: Environment.Id) => changePush(deviceId, null)),
   }
 })
 

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Cx, El, Tx, WheelEvent};
 use rune_kit::{Kit, MenuState};
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::STORE;
 use vibest_client::work::{Watch, Watcher};
 use vibest_kernel::App;
 use vibest_state::comments::{
@@ -92,12 +92,12 @@ pub(super) struct PageMarks {
 pub(super) fn layer_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-marks".into(),
-        Target::Slot(slot) => format!("hub-page-marks-{slot}"),
+        Target::Slot => "hub-page-marks-0".into(),
     }
 }
 
-pub(super) fn draft_key(id: Target, file: &PanelFile) -> String {
-    format!("{}:{}", id.key("page-marks"), doc_review_key(file))
+pub(super) fn draft_key(id: Target, review_key: &str) -> String {
+    format!("{}:{review_key}", id.key("page-marks"))
 }
 
 pub(super) fn capture_key(id: Target) -> String {
@@ -142,7 +142,7 @@ pub(super) fn subscribe(app: &App, mark_id: u64) -> Option<Watcher<PictureSnapsh
     app[&WEB].marks.pictures.get(&mark_id).map(Watch::watch)
 }
 
-pub(super) fn is_gone(app: &App, mark_id: u64) -> bool {
+pub(crate) fn is_gone(app: &App, mark_id: u64) -> bool {
     matches!(app[&WEB].marks.rects.get(&mark_id), Some(None))
 }
 
@@ -241,7 +241,11 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
         shift,
         ..
     } = snap;
-    let key = doc_review_key(file);
+    let key = app[&WEB]
+        .live
+        .get(&id)
+        .map(|live| live.review_key.clone())
+        .unwrap_or_else(|| id.review_key_for(app, file));
     let click_at = app[&STORE].review(&key).and_then(|review| {
         let comment = review
             .all()
@@ -274,6 +278,10 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
     webs.marks.places.insert(mark_id, place);
     webs.marks.can_widen.insert(mark_id, can_widen);
     webs.marks.can_narrow.insert(mark_id, can_narrow);
+    // Attention resolves with text only (no screenshots attached), so skip viewport capture there.
+    if id == Target::Slot {
+        return;
+    }
     let need_picture = retake_picture
         || webs
             .marks
@@ -308,7 +316,11 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
 
 /// Handles `Said::Missed` (click on empty page): drops the placeholder draft while keeping any earlier comment.
 pub(super) fn on_missed(app: &mut App, id: Target, file: &PanelFile, mark_id: u64, tx: &mut Tx) {
-    let key = doc_review_key(file);
+    let key = app[&WEB]
+        .live
+        .get(&id)
+        .map(|live| live.review_key.clone())
+        .unwrap_or_else(|| id.review_key_for(app, file));
     let is_placeholder = app[&STORE]
         .review(&key)
         .and_then(|review| review.writing.as_ref())
@@ -347,10 +359,9 @@ pub(super) fn on_pictured(marks: &mut PageMarks, live: &mut Live, bytes: Option<
 
 /// Removes JS marks for any page comment that was cancelled, deleted, or dropped as empty.
 pub(crate) fn reconcile(app: &mut App, id: Target) -> bool {
-    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+    let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
         return false;
     };
-    let key = doc_review_key(&file);
     let active_marks: HashSet<u64> = app[&STORE]
         .review(&key)
         .map(|review| {
@@ -487,22 +498,26 @@ fn keep_shape_script(mark_id: u64, shape: &MarkShape) -> Option<String> {
 }
 
 fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Option<u64> {
-    let file = app[&WEB].live.get(&id).map(|live| live.file.clone())?;
+    let (file, key) = app[&WEB]
+        .live
+        .get(&id)
+        .map(|live| (live.file.clone(), live.review_key.clone()))?;
     super::bar::close_list(app, id);
     app[&WEB].marks.exit_sent.insert(id, false);
     id.comments_mut(app).agents = MenuState::default();
     crate::comments::flush_target(app, id);
-    let key = doc_review_key(&file);
     super::bar::clear_sent(app, &key);
     let mark_id = next_mark_id();
     let comment = Comment::on_page_shape(file_name(&file.path).into(), mark_id, shape, at);
-    app[&WEB].marks.pictures.insert(
-        mark_id,
-        Watch::new(PictureSnapshot {
-            about: None,
-            picture: PictureState::Pending,
-        }),
-    );
+    if id != Target::Slot {
+        app[&WEB].marks.pictures.insert(
+            mark_id,
+            Watch::new(PictureSnapshot {
+                about: None,
+                picture: PictureState::Pending,
+            }),
+        );
+    }
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&STORE].write_comment(&key, comment);
     reconcile(app, id);
@@ -637,8 +652,7 @@ pub(super) fn layer(
     cx: &Cx<App>,
     k: &Kit,
 ) -> El {
-    let review_key = doc_review_key(&live.file);
-    let review = app[&STORE].review(&review_key);
+    let review = app[&STORE].review(&live.review_key);
     let viewport = visible_viewport(live, size);
     let placement = Placement::viewport(viewport);
     let mut drawn = vec![];
@@ -675,7 +689,7 @@ pub(super) fn layer(
 
     let key = layer_key(id);
     let hovered_badge = app[&WEB].marks.hovered_badge.get(&id).copied();
-    Layer::new(&key, &drawn, placement)
+    let mut layer = Layer::new(&key, &drawn, placement)
         .draft_key(&live.draft_key)
         .active(live.pointing)
         .tool(live.tool)
@@ -698,7 +712,6 @@ pub(super) fn layer(
         .on_widen(move |app, tx| widen_open(app, id, tx))
         .on_remove(move |app, tx| remove_open(app, id, tx))
         .on_step(move |app, step, tx| step_layer(app, id, step, tx))
-        .on_escape(move |app, tx| escape_layer(app, id, tx))
         .on_hover(move |app, at, tx| {
             let Some(live) = app[&WEB].live.get(&id) else { return };
             match at {
@@ -728,6 +741,9 @@ pub(super) fn layer(
                 tx.live_only();
             }
             true
-        })
-        .build(k)
+        });
+    if id != Target::Slot {
+        layer = layer.on_escape(move |app, tx| escape_layer(app, id, tx));
+    }
+    layer.build(k)
 }

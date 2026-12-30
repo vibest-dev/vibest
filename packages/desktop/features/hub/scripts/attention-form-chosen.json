@@ -143,22 +143,22 @@
       "key": "attention"
     },
     {
-      "t": 0.7,
+      "t": 0.6,
       "type": "tap",
-      "key": "ask-att_000000000002FixtureFixture"
+      "key": "attention-next"
     },
     {
-      "t": 1.2,
+      "t": 1.1,
       "type": "tap",
       "key": "att-att_000000000002FixtureFixture-tell-0"
     },
     {
-      "t": 1.7,
+      "t": 1.6,
       "type": "tap",
       "key": "att-att_000000000002FixtureFixture-tell-1"
     },
     {
-      "t": 2.2,
+      "t": 2.1,
       "type": "tap",
       "key": "attention"
     }

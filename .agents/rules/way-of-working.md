@@ -4,6 +4,7 @@
 2. Prove behaviour with E2E in a World (`e2e/src/world.ts`: temp `VIBEST_HOME`, its own herdr session), never against the user's real vibest home or herdr session. A check whose pane shell must not read the user's zshrc passes an empty `ZDOTDIR`. How to run the gates: [testing.md](testing.md).
 3. Behaviour choices are put to the owner before they are built.
 4. The title of a pull request is one sentence that a user of Vibest understands: it becomes a line of the release notes. A prefix such as `feat(core): ` may stand in front; the [`release`](../skills/release/SKILL.md) skill drops it.
+5. A pull request that repairs a fault carries the label `bug`; CI runs its changed tests against the base without the fix and requires at least one to fail, or a `Prove: N/A: <why>` line in the description when no test can prove it.
 
 ## Design and review
 

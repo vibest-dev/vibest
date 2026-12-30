@@ -335,7 +335,7 @@ describe("automation detail text", () => {
         .map(([name]) => name)
 
     const cases: ReadonlyArray<readonly [Partial<HubAutomation>, boolean, readonly string[]]> = [
-      [{ status: "active" }, false, ["pause", "runNow"]],
+      [{ status: "active" }, false, ["pause", "runNow", "remove"]],
       [{ status: "active" }, true, ["remove"]],
       [{ status: "paused" }, false, ["resume", "runNow", "remove"]],
       [{ status: "paused" }, true, ["remove"]],

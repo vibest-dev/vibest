@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::{SessionSendInput, SessionSendInputFilesItem};
-use vibest_state::comments::{Comment, PageElement, PagePoint, Review, chosen_agent, document_agent, pull_agent};
+use vibest_state::comments::{
+    Comment, PageElement, PagePoint, PageShape, Review, chosen_agent, document_agent, pull_agent,
+};
 use vibest_state::composer::Letter;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::identity::RowId;
@@ -16,7 +18,7 @@ use vibest_state::pulls::github_pull;
 use vibest_state::worktrees::holding;
 use vibest_ui::comments::ReviewStore;
 
-use super::{Store, project};
+use super::{AskKey, Store, project};
 use crate::saved::{self, Saved};
 
 /// Canonical key in `state.json` `"reviews"` for a pull request, using its repository and number so links with
@@ -31,6 +33,28 @@ pub fn pull_review_key(url: &str) -> String {
 /// Key in `state.json` `"reviews"` for a Markdown document.
 pub fn doc_review_key(file: &PanelFile) -> String {
     format!("doc\0{}\0{}", file.on.as_deref().unwrap_or_default(), file.path)
+}
+
+/// Key in `Store::reviews` for page comments on `file` opened from Attention item `ask`.
+/// Distinct from `doc_review_key` so Attention comments stay with their question and never mix with Files.
+pub fn attention_review_key(ask: &AskKey, file: &PanelFile) -> String {
+    format!(
+        "att\0{}\0{}\0{}\0{}",
+        ask.0,
+        ask.1,
+        file.on.as_deref().unwrap_or_default(),
+        file.path
+    )
+}
+
+/// Parses an Attention page review key into `(env_id, ask_id, file_on, file_path)`.
+pub fn parse_attention_review_key(key: &str) -> Option<(&str, &str, Option<&str>, &str)> {
+    let rest = key.strip_prefix("att\0")?;
+    let (env_id, rest) = rest.split_once('\0')?;
+    let (ask_id, rest) = rest.split_once('\0')?;
+    let (on, path) = rest.split_once('\0')?;
+    let on = (!on.is_empty()).then_some(on);
+    Some((env_id, ask_id, on, path))
 }
 
 #[derive(Default)]
@@ -69,6 +93,14 @@ impl Reviews {
     }
 }
 
+fn is_unsent_writing(comment: &Comment) -> bool {
+    let trimmed = comment.text.trim();
+    (!trimmed.is_empty() && comment.sent.as_deref() != Some(trimmed))
+        || comment
+            .page()
+            .is_some_and(|page| page.shape != PageShape::Point && comment.sent.is_none())
+}
+
 fn file_project_id(file: &PanelFile) -> Option<&str> {
     if let Some(project) = &file.project {
         return project
@@ -98,6 +130,105 @@ impl Store {
         self.review(&doc_review_key(file)).map_or(0, |review| {
             review.comments.iter().filter(|comment| comment.is_unsent()).count()
         })
+    }
+
+    fn attention_range<'a>(
+        &'a self,
+        ask: &AskKey,
+    ) -> impl Iterator<Item = (&'a str, Option<&'a str>, &'a str, &'a Review)> {
+        let prefix = format!("att\0{}\0{}\0", ask.0, ask.1);
+        self.reviews
+            .by_key
+            .range(prefix.clone()..)
+            .take_while(move |(key, _)| key.starts_with(&prefix))
+            .filter_map(|(key, review)| {
+                let (_, _, on, path) = parse_attention_review_key(key)?;
+                Some((key.as_str(), on, path, review))
+            })
+    }
+
+    /// All Attention page reviews belonging to `ask`.
+    pub fn attention_reviews<'a>(&'a self, ask: &AskKey) -> Vec<(&'a str, Option<&'a str>, &'a str, &'a Review)> {
+        self.attention_range(ask).collect()
+    }
+
+    /// Total unsent kept page comments across all pages opened from Attention item `ask`.
+    pub fn attention_comment_count(&self, ask: &AskKey) -> usize {
+        self.attention_range(ask)
+            .map(|(_, _, _, review)| review.comments.iter().filter(|comment| comment.is_unsent()).count())
+            .sum()
+    }
+
+    /// Whether `ask` has any unsent kept page comment, non-empty comment being typed, or unfinished drawn mark.
+    pub fn has_unsent_attention_comments(&self, ask: &AskKey) -> bool {
+        self.attention_range(ask).any(|(_, _, _, review)| {
+            review.comments.iter().any(Comment::is_unsent) || review.writing.as_ref().is_some_and(is_unsent_writing)
+        })
+    }
+
+    /// Total unsent comments on `ask`, counting kept comments plus any unsent in-progress text or unfinished drawing.
+    pub fn unsent_attention_comment_count(&self, ask: &AskKey) -> usize {
+        self.attention_range(ask)
+            .map(|(_, _, _, review)| {
+                let kept = review.comments.iter().filter(|comment| comment.is_unsent()).count();
+                let writing = review.writing.as_ref().is_some_and(|comment| {
+                    let already_counted = comment.id != 0
+                        && review
+                            .comments
+                            .iter()
+                            .any(|existing| existing.id == comment.id && existing.is_unsent());
+                    !already_counted && is_unsent_writing(comment)
+                });
+                kept + usize::from(writing)
+            })
+            .sum()
+    }
+
+    /// Marks Attention page comments sent across every review key included in an answered question.
+    pub fn mark_attention_comments_sent(&mut self, sent: &[(String, Vec<Comment>)]) {
+        let mut changed = false;
+        let mut turned = false;
+        for (key, went) in sent {
+            let had_writing = self
+                .review(key)
+                .and_then(|review| review.writing.as_ref())
+                .map(|comment| comment.id);
+            self.change_review(key, |review| review.sent(went));
+            let has_writing = self
+                .review(key)
+                .and_then(|review| review.writing.as_ref())
+                .map(|comment| comment.id);
+            if had_writing != has_writing {
+                turned = true;
+            }
+            changed = true;
+        }
+        if turned {
+            self.reviews.turn += 1;
+        }
+        if changed {
+            self.reviews.structure_turn += 1;
+        }
+    }
+
+    /// Drops all Attention page comments kept for `ask` (on dismiss or after leaving a question closed elsewhere).
+    pub fn clear_attention_comments(&mut self, ask: &AskKey) {
+        let prefix = format!("att\0{}\0{}\0", ask.0, ask.1);
+        let keys: Vec<String> = self
+            .reviews
+            .by_key
+            .range(prefix.clone()..)
+            .take_while(|(key, _)| key.starts_with(&prefix))
+            .map(|(key, _)| key.clone())
+            .collect();
+        if keys.is_empty() {
+            return;
+        }
+        for key in keys {
+            self.reviews.by_key.remove(&key);
+        }
+        self.reviews.turn += 1;
+        self.reviews.structure_turn += 1;
     }
 
     /// Another number each time the editor opens, switches, or closes a comment.

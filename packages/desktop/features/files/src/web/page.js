@@ -764,18 +764,65 @@ const boot = () => {
       last = ""
       soon()
     },
-    reveal(number, box = null) {
+    reveal(number, bounds = null) {
       const entry = kept.get(number)
 
       if (entry?.el?.isConnected) {
-        const [, vh] = viewportSize()
-        const b = entry.el.getBoundingClientRect()
-        const top = box ? b.top + box[1] : b.top
-        const height = box ? Math.max(box[3], 1) : b.height
-        const bottom = top + height
+        const targetRect = () => {
+          const r = entry.el.getBoundingClientRect()
 
-        if (top < 40 || bottom > vh - 80) {
-          scrollTo({ top: scrollY + top - Math.max(48, (vh - height) / 2.5), behavior: "instant" })
+          if (!bounds) return r
+
+          const top = r.top + bounds[1]
+          const left = r.left + bounds[0]
+          const width = Math.max(bounds[2], 1)
+          const height = Math.max(bounds[3], 1)
+
+          return { top, bottom: top + height, left, right: left + width, width, height }
+        }
+
+        for (
+          let parent = entry.el.parentElement;
+          parent && parent !== D.documentElement && parent !== D.scrollingElement;
+          parent = parent.parentElement
+        ) {
+          const style = getComputedStyle(parent)
+
+          if (/auto|scroll/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight + 1) {
+            const br = parent.getBoundingClientRect()
+            const r = targetRect()
+            const topEdge = br.top + parent.clientTop
+            const botEdge = topEdge + parent.clientHeight
+            const padTop = Math.min(40, parent.clientHeight / 4)
+            const padBot = Math.min(80, parent.clientHeight / 4)
+
+            if (r.top < topEdge + padTop || r.bottom > botEdge - padBot) {
+              parent.scrollTop += r.top - topEdge - Math.max(16, (parent.clientHeight - r.height) / 2.5)
+            }
+          }
+
+          if (/auto|scroll/.test(style.overflowX) && parent.scrollWidth > parent.clientWidth + 1) {
+            const br = parent.getBoundingClientRect()
+            const r = targetRect()
+            const leftEdge = br.left + parent.clientLeft
+            const rightEdge = leftEdge + parent.clientWidth
+            const padX = Math.min(24, parent.clientWidth / 4)
+
+            if (r.left < leftEdge + padX || r.right > rightEdge - padX) {
+              parent.scrollLeft += r.left - leftEdge - Math.max(16, (parent.clientWidth - r.width) / 2.5)
+            }
+          }
+        }
+
+        const [vw, vh] = viewportSize()
+        const b = targetRect()
+
+        if (b.top < 40 || b.bottom > vh - 80) {
+          scrollTo({ top: scrollY + b.top - Math.max(48, (vh - b.height) / 2.5), behavior: "instant" })
+        }
+
+        if (b.left < 24 || b.right > vw - 24) {
+          scrollTo({ left: scrollX + b.left - Math.max(24, (vw - b.width) / 2.5), behavior: "instant" })
         }
 
         soon()

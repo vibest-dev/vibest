@@ -193,7 +193,7 @@ export const automationActions = (
     pause: active && !targetArchived,
     resume: paused && !targetArchived,
     runNow: !over && !targetArchived,
-    remove: over || paused || targetArchived,
+    remove: true,
   }
 }
 

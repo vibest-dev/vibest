@@ -21,9 +21,47 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
+export const PUBLIC_KEY = /^[0-9a-f]{64}$/u
+
+export const AddInput = Schema.Struct({
+  publicKey: Schema.String.check(Schema.isPattern(PUBLIC_KEY)).annotateKey({
+    description: "The device's iroh public key (64 lowercase hex characters)",
+  }),
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(80)).annotateKey({
+    description: "The device's name",
+  }),
+}).annotate({
+  identifier: "DeviceAddInput",
+  description: "A device to let connect to this environment",
+})
+
+export type AddInput = typeof AddInput.Type
+
+export const Added = Schema.Struct({
+  deviceId: Id,
+  environmentId: Id,
+  name: Schema.String,
+}).annotate({
+  identifier: "DeviceAdded",
+  description: "The added device's id and this environment's id and name",
+})
+
+export type Added = typeof Added.Type
+
 export const Removed = Schema.Struct({ deviceId: Id, name: Schema.String }).annotate({ identifier: "DeviceRemoved" })
 
 export type Removed = typeof Removed.Type
+
+export const PushInput = Schema.Struct({
+  type: Schema.Literal("apns"),
+  token: Schema.NonEmptyString,
+  publicKey: Schema.NonEmptyString,
+}).annotate({
+  identifier: "DevicePushInput",
+  description: "Where and with which public key to send encrypted push notifications for this device",
+})
+
+export type PushInput = typeof PushInput.Type
 
 export class DeviceNotFound extends GuidedError<DeviceNotFound>()(
   "DeviceNotFound",

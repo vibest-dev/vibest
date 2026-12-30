@@ -10,6 +10,7 @@ import { Connection } from "../src/connection.tsx"
 import { deviceStore } from "../src/credentials"
 import { ICONS } from "../src/icon.tsx"
 import { ListPane } from "../src/list-pane.tsx"
+import { NotificationOpener } from "../src/notifications.tsx"
 import { applyAppearance } from "../src/preferences.ts"
 import { chatStack, detailStack, sheetStack } from "../src/stack-options.ts"
 import { ThemeProvider, useTheme } from "../src/theme.ts"
@@ -68,6 +69,7 @@ function Pages() {
           <Stack.Screen name="demo" options={{ headerShown: false }} />
         </Stack>
         <Banner />
+        <NotificationOpener />
       </View>
     </View>
   )

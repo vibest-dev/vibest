@@ -1,12 +1,11 @@
+import { askedLine, type Request, WAITS_FOR_ANSWER } from "@vibest/schema/asked"
 import type { Form } from "@vibest/schema/form"
-import type { Permission } from "@vibest/schema/permission"
 
 import { fenced } from "./automations.ts"
-import { artifactHeading } from "./issues.ts"
 import { failureLine, isAsking, type VibestAttention, waitingAgents } from "./project-focus.ts"
 import { sessionKey, type SessionRef, type VibestSession, type VibestState } from "./vibest-model.ts"
 
-export type Request = Permission.Info | Form.Info
+export type { Request }
 
 export interface Asked {
   readonly line: string
@@ -73,21 +72,11 @@ export const waiting = (
 
 const PATCH = /^--- .*\n\+\+\+ /
 
-const ACTIONS = new Map([
-  ["command", "Run a command"],
-  ["edit", "Edit a file"],
-  ["read", "Read a file"],
-  ["search", "Search"],
-  ["web", "Access the web"],
-  ["agent", "Start an agent"],
-])
+const askedInForm = (form: Form.Info): Asked => {
+  const { description, metadata, facts, fields } = form
+  const line = askedLine(form)
 
-const askedInForm = ({ title, description, metadata, facts, fields }: Form.Info): Asked => {
-  if (metadata.kind === "plan") {
-    const heading = artifactHeading(description ?? "")
-
-    return { line: heading ? `${title}: ${heading}` : title, facts, more: description || null }
-  }
+  if (metadata.kind === "plan") return { line, facts, more: description || null }
 
   const more = fields
     .flatMap((field, i) => [
@@ -97,27 +86,23 @@ const askedInForm = ({ title, description, metadata, facts, fields }: Form.Info)
     .filter(Boolean)
     .join("\n\n")
 
-  return { line: fields[0]?.description ?? title, facts, more: more || null }
+  return { line, facts, more: more || null }
 }
 
 export const asked = (agent: VibestSession, request?: Request): Asked => {
   if (!request)
     return {
-      line: isAsking(agent) ? "Waits for your answer" : (failureLine(agent) ?? "Stopped with an error"),
+      line: isAsking(agent) ? WAITS_FOR_ANSWER : (failureLine(agent) ?? "Stopped with an error"),
       more: null,
     }
 
   if ("fields" in request) return askedInForm(request)
 
   const { action, facts } = request
-  const folder = agent.session.directory + "/"
-  const title = request.title.startsWith(folder) ? request.title.slice(folder.length) : request.title
   const detail = request.detail.trimEnd()
-  const verb = ACTIONS.get(action)
-  const repeats = action === "command" && detail.startsWith(title.replace(/…$/, ""))
 
   return {
-    line: !verb ? title || action : !title || repeats ? verb : `${verb}: ${title}`,
+    line: askedLine(request, agent.session.directory),
     facts,
     more: detail ? fenced(detail, action === "edit" && PATCH.test(detail) ? "diff" : "") : null,
   }

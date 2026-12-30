@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use rune::{Cursor, El, ScrollSpec, Transition, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Kit, Menu};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Menu};
 use vibest_kernel::App;
 
 use super::{BAR_CLEARANCE, Tool};
@@ -98,8 +98,28 @@ pub struct BarView<'a> {
 /// Ghost **Comment** button in a live HTML page header: message icon, fill `selected` while marking, tooltip
 /// `"Mark a part of the page"`, shortcut `C`.
 pub fn comment_button(key: &str, is_marking: bool, on_press: impl Fn(&mut App, &mut Tx) + 'static, k: &Kit) -> El {
+    comment_button_sized(key, is_marking, None, on_press, k)
+}
+
+/// Compact `xs` **Comment** button for Attention's agent line so it matches the 24 pt height of the close button.
+pub fn comment_button_compact(
+    key: &str,
+    is_marking: bool,
+    on_press: impl Fn(&mut App, &mut Tx) + 'static,
+    k: &Kit,
+) -> El {
+    comment_button_sized(key, is_marking, Some(ControlSize::Small), on_press, k)
+}
+
+fn comment_button_sized(
+    key: &str,
+    is_marking: bool,
+    size: Option<ControlSize>,
+    on_press: impl Fn(&mut App, &mut Tx) + 'static,
+    k: &Kit,
+) -> El {
     let selected = k.ext::<Palette>().selected;
-    Button::new("Comment")
+    let mut btn = Button::new("Comment")
         .variant(ButtonVariant::Ghost)
         .icon(&icons::MESSAGE_SQUARE)
         .pressed(is_marking)
@@ -112,9 +132,11 @@ pub fn comment_button(key: &str, is_marking: bool, on_press: impl Fn(&mut App, &
             }
             skin
         })
-        .on_press(on_press)
-        .build(k)
-        .key(key)
+        .on_press(on_press);
+    if let Some(size) = size {
+        btn = btn.control_size(size);
+    }
+    btn.build(k).key(key)
 }
 
 /// Ghost **Preview** button in the Source header of an HTML file: eye icon, leads back to the live page.

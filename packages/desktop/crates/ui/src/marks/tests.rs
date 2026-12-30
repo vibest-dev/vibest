@@ -12,9 +12,9 @@ use vibest_kernel::{App, Builder, Slot};
 use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
-    BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldView, HoverTarget, Layer, Mark,
-    MarkShape, Placement, Tool, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host, field_place,
-    field_width, floating_bar, is_visible, outline_rect, tag_place,
+    BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldMode, FieldView, HoverTarget, Layer,
+    Mark, MarkShape, Placement, Tool, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host,
+    field_place, field_width, floating_bar, is_visible, outline_rect, tag_place,
 };
 use crate::look;
 use crate::parts::written;
@@ -289,6 +289,7 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
                     menu_key: "test-agents",
                     part_name: "Heading “Hero”",
                     words: &state.words,
+                    mode: FieldMode::Send,
                     agent,
                     agents_open: false,
                     is_sending: state.is_sending,

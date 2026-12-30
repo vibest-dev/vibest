@@ -1,5 +1,4 @@
 import { useLive } from "@vibest/app-api/context"
-import type { Way } from "@vibest/app-api/fleet"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import Constants from "expo-constants"
 import { useRouter } from "expo-router"
@@ -9,9 +8,11 @@ import { computerIcon, computerLook } from "../computer-state.ts"
 import { useComputers, useWay } from "../computers.ts"
 import { ICONS } from "../icon.tsx"
 import { Logo, StatusDot } from "../marks.tsx"
+import { environmentNotificationNote, useNotifications } from "../notifications.tsx"
 import { changePreferences, type Preferences, showAppearance, usePreferences } from "../preferences.ts"
 import { computerHref, CONNECT } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
+import { Toggle } from "../toggle"
 import { ICON_ROW_INSET, ListRow, RowIcon, Screen, Section, Segment, Txt } from "../ui.tsx"
 
 const SITE = "https://github.com/vibest-dev/vibest"
@@ -22,15 +23,11 @@ const APPEARANCES: readonly { readonly id: Preferences["appearance"]; readonly l
   { id: "dark", label: "Dark" },
 ]
 
-const WAYS: Readonly<Record<Way, string | undefined>> = {
-  direct: undefined,
-  through: "Through another environment",
-  signed_out: "Phone signed out, connected through another environment",
-}
-
 function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment) {
   const router = useRouter()
   const { text, tone } = computerLook(status)
+  const { active, needsUpgrade } = useNotifications()
+  const way = useWay(environmentId)
 
   return (
     <ListRow
@@ -40,10 +37,63 @@ function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment
       leading={<RowIcon name={computerIcon(kind)} />}
       lines={3}
       onPress={() => router.push(computerHref(environmentId))}
-      subtitle={WAYS[useWay(environmentId)]}
+      subtitle={environmentNotificationNote(way, needsUpgrade(environmentId), active)}
       title={name}
       trailing={<StatusDot tone={tone} />}
     />
+  )
+}
+
+function NotificationsSection() {
+  const theme = useTheme()
+  const { offered, enabled, permission, busy, turnOn, turnOff, openSettings } = useNotifications()
+
+  if (!offered) return null
+
+  const denied = permission === "denied"
+
+  return (
+    <Section
+      footer={
+        denied
+          ? "Allow notifications for Vibest in iPhone Settings to ring when an agent needs you."
+          : "One switch for all directly connected environments."
+      }
+      inset={ICON_ROW_INSET}
+      title="Notifications"
+    >
+      <ListRow
+        leading={<RowIcon name={ICONS.attention} />}
+        subtitle={denied ? "Off in iPhone Settings" : undefined}
+        testID="notifications-row"
+        title="Ring when an agent needs you"
+        trailing={
+          <Toggle
+            disabled={busy}
+            label="Ring when an agent needs you"
+            onChange={(next) => {
+              if (denied) {
+                void openSettings()
+
+                return
+              }
+
+              void (next ? turnOn() : turnOff())
+            }}
+            value={enabled && !denied}
+          />
+        }
+      />
+      {denied ? (
+        <ListRow
+          chevron
+          leading={<RowIcon color={theme.tint} name={ICONS.settings} />}
+          onPress={() => void openSettings()}
+          testID="open-notification-settings"
+          title="Open iPhone Settings"
+        />
+      ) : null}
+    </Section>
   )
 }
 
@@ -73,6 +123,7 @@ export function SettingsScreen() {
           />
         )}
       </Section>
+      <NotificationsSection />
       <Section bare title="Appearance">
         <Segment
           onChange={(id) => {

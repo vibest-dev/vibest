@@ -252,7 +252,7 @@ export const PROJECTION_SCHEMA = [
     name       TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     used_at    INTEGER NOT NULL
-  ) STRICT`,
+  , push_token TEXT, push_public_key TEXT) STRICT`,
   `CREATE TABLE outbox (
     id           TEXT PRIMARY KEY CHECK (length(id) = 36),
     seq          INTEGER NOT NULL,

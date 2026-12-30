@@ -24,12 +24,14 @@ use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Mods, PointerEvent, Transitio
 use rune_kit::Kit;
 use vibest_kernel::App;
 
-pub use self::bar::{BarActions, BarState, BarView, ListItem, comment_button, floating_bar, preview_button};
+pub use self::bar::{
+    BarActions, BarState, BarView, ListItem, comment_button, comment_button_compact, floating_bar, preview_button,
+};
 pub(crate) use self::draft::DRAFTS;
 use self::draft::handle_drag;
 pub use self::draft::{active_preview, clear_draft, is_drawing};
 pub use self::field::{
-    FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, field, field_host, field_width,
+    FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldMode, FieldView, field, field_host, field_width,
 };
 pub use self::geometry::{
     BAR_CLEARANCE, HoverTarget, Mark, MarkShape, PenSample, Placement, StepKey, Tool, badge_rect_at,

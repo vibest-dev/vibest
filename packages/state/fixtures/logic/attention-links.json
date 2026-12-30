@@ -1,0 +1,196 @@
+[
+  {
+    "rule": "an HTML file opens as a page",
+    "call": "attentionLink",
+    "input": {
+      "href": "artifacts/first-screen.html"
+    },
+    "answer": {
+      "kind": "page",
+      "target": "artifacts/first-screen.html",
+      "name": "first-screen.html"
+    }
+  },
+  {
+    "rule": "an image file opens as a picture",
+    "call": "attentionLink",
+    "input": {
+      "href": "./artifacts/phone.png"
+    },
+    "answer": {
+      "kind": "picture",
+      "target": "artifacts/phone.png",
+      "name": "phone.png"
+    }
+  },
+  {
+    "rule": "any other local file opens as a document",
+    "call": "attentionLink",
+    "input": {
+      "href": "artifacts/notes.md"
+    },
+    "answer": {
+      "kind": "document",
+      "target": "artifacts/notes.md",
+      "name": "notes.md"
+    }
+  },
+  {
+    "rule": "a file:// link with percent escapes decodes to its path",
+    "call": "attentionLink",
+    "input": {
+      "href": "file:///work/shots/my%20page.htm#hero"
+    },
+    "answer": {
+      "kind": "page",
+      "target": "/work/shots/my page.htm",
+      "name": "my page.htm"
+    }
+  },
+  {
+    "rule": "a document link keeps its line anchor and names the file",
+    "call": "attentionLink",
+    "input": {
+      "href": "src/app.rs#L12-L20"
+    },
+    "answer": {
+      "kind": "document",
+      "target": "src/app.rs#L12-L20",
+      "name": "app.rs"
+    }
+  },
+  {
+    "rule": "a document link keeps colon line numbers and names the file",
+    "call": "attentionLink",
+    "input": {
+      "href": "src/app.rs:12:5"
+    },
+    "answer": {
+      "kind": "document",
+      "target": "src/app.rs:12:5",
+      "name": "app.rs"
+    }
+  },
+  {
+    "rule": "a GitHub pull request link opens as a pull request",
+    "call": "attentionLink",
+    "input": {
+      "href": "https://github.com/Acme/Vibest/pull/218/files"
+    },
+    "answer": {
+      "kind": "pull",
+      "target": "https://github.com/Acme/Vibest/pull/218/files",
+      "name": "#218",
+      "repository": "acme/vibest",
+      "number": 218
+    }
+  },
+  {
+    "rule": "an issue number opens as an issue",
+    "call": "attentionLink",
+    "input": {
+      "href": "I-31"
+    },
+    "answer": {
+      "kind": "issue",
+      "target": "I-31",
+      "name": "I-31",
+      "number": 31
+    }
+  },
+  {
+    "rule": "an issue: prefix opens an issue by number or id",
+    "call": "attentionLink",
+    "input": {
+      "href": "issue:31"
+    },
+    "answer": {
+      "kind": "issue",
+      "target": "I-31",
+      "name": "I-31",
+      "number": 31
+    }
+  },
+  {
+    "rule": "an issue id opens as an issue",
+    "call": "attentionLink",
+    "input": {
+      "href": "iss_000000000001FixtureFixture"
+    },
+    "answer": {
+      "kind": "issue",
+      "target": "iss_000000000001FixtureFixture",
+      "name": "iss_000000000001FixtureFixture"
+    }
+  },
+  {
+    "rule": "another http or https address opens as a web address",
+    "call": "attentionLink",
+    "input": {
+      "href": "https://example.com/docs/install?v=2#mac"
+    },
+    "answer": {
+      "kind": "web",
+      "target": "https://example.com/docs/install?v=2#mac",
+      "name": "example.com/docs/install"
+    }
+  },
+  {
+    "rule": "fragment-only and non-file schemes are ignored",
+    "call": "attentionLink",
+    "input": {
+      "href": "mailto:person@example.com"
+    },
+    "answer": null
+  },
+  {
+    "rule": "collects Markdown links in order, deduplicated, skipping code and images",
+    "call": "attentionLinks",
+    "input": {
+      "texts": [
+        "Look at [v1](artifacts/first-screen.html), [v2](./artifacts/first-screen-b.html), and [phone](artifacts/phone.png).",
+        "Ignore `not [code](artifacts/ignored.md)` and ![pic](artifacts/raw.png).\n\n```md\n[fenced](artifacts/fenced.md)\n```\n\nAlso [PR](https://github.com/acme/vibest/pull/218), [diff](https://github.com/Acme/Vibest/pull/218/files), [notes](artifacts/notes.md#top), [again](artifacts/notes.md), [issue](I-31), and [docs](https://example.com/docs/install)."
+      ]
+    },
+    "answer": [
+      {
+        "kind": "page",
+        "target": "artifacts/first-screen.html",
+        "name": "first-screen.html"
+      },
+      {
+        "kind": "page",
+        "target": "artifacts/first-screen-b.html",
+        "name": "first-screen-b.html"
+      },
+      {
+        "kind": "picture",
+        "target": "artifacts/phone.png",
+        "name": "phone.png"
+      },
+      {
+        "kind": "pull",
+        "target": "https://github.com/acme/vibest/pull/218",
+        "name": "#218",
+        "repository": "acme/vibest",
+        "number": 218
+      },
+      {
+        "kind": "document",
+        "target": "artifacts/notes.md",
+        "name": "notes.md"
+      },
+      {
+        "kind": "issue",
+        "target": "I-31",
+        "name": "I-31",
+        "number": 31
+      },
+      {
+        "kind": "web",
+        "target": "https://example.com/docs/install",
+        "name": "example.com/docs/install"
+      }
+    ]
+  }
+]

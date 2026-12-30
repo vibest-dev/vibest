@@ -105,7 +105,7 @@
   },
   "expect": [
     "any(.elements[]; .key == \"file-code\")",
-    "any(.elements[]; (.text // \"\") | contains(\"Preview Markdown\"))",
+    "all(.elements[]; (.text // \"\") != \"Preview Markdown\" and (.text // \"\") != \"View source\")",
     "any(.elements[]; (.text // \"\") | contains(\"Disable soft wrap\"))",
     "all(.elements[]; (.text // \"\") != \"Show changes\" and (.label // \"\") != \"Show changes\")"
   ]

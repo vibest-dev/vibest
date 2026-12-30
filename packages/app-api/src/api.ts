@@ -2,6 +2,7 @@ import { AgentGroup } from "@vibest/protocol/groups/agent"
 import { AttentionGroup } from "@vibest/protocol/groups/attention"
 import { AutomationGroup } from "@vibest/protocol/groups/automation"
 import { CommandGroup } from "@vibest/protocol/groups/command"
+import { DeviceGroup } from "@vibest/protocol/groups/device"
 import { EnvironmentGroup } from "@vibest/protocol/groups/environment"
 import { EventReaderGroup, knownEvents } from "@vibest/protocol/groups/event"
 import { FsGroup } from "@vibest/protocol/groups/fs"
@@ -16,7 +17,9 @@ import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
 import type { Command } from "@vibest/schema/command"
+import type { Device } from "@vibest/schema/device"
 import { EnvironmentIncompatible } from "@vibest/schema/environment"
+import { Id as EnvironmentId } from "@vibest/schema/environment-id"
 import { EndpointNotFound } from "@vibest/schema/error"
 import { EventStream } from "@vibest/schema/event-stream"
 import type { Form } from "@vibest/schema/form"
@@ -39,6 +42,8 @@ import { Sse } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
 
+import { DeviceAddUnsupported, isEndpointNotFound } from "./connection-problem.ts"
+
 export const WebApi = HttpApi.make("server")
   .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(SessionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -47,6 +52,7 @@ export const WebApi = HttpApi.make("server")
   .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(DeviceGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EnvironmentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(UsageGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(VcsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -301,6 +307,25 @@ export interface FileRequest extends SessionRequest {
 export interface AutomationRequest {
   readonly automationId: string
   readonly environmentId: string
+}
+
+export interface AddDeviceRequest {
+  readonly environmentId: string
+  readonly computerName: string
+  readonly publicKey: string
+  readonly name: string
+}
+
+export interface PushRegistrationRequest {
+  readonly environmentId: string
+  readonly deviceId: string
+  readonly token: string
+  readonly publicKey: string
+}
+
+export interface PushRemovalRequest {
+  readonly environmentId: string
+  readonly deviceId: string
 }
 
 export type IssueDetail = typeof Issue.Result.Encoded
@@ -640,6 +665,34 @@ export const promiseApi = (
       run(
         Effect.flatMap(VibestClient, (client) =>
           client["server.automation"]["automation.remove"]({ params: { automationId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    addDevice: ({ environmentId, computerName, publicKey, name }: AddDeviceRequest): Promise<Device.Added> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.device"]["device.add"]({
+            payload: { publicKey, name: name.slice(0, 80) },
+          }),
+        ).pipe(
+          Effect.catchIf(isEndpointNotFound, () => Effect.fail(DeviceAddUnsupported.of(computerName))),
+          on(target(environmentId)),
+        ),
+      ),
+    setPush: ({ environmentId, deviceId, token, publicKey }: PushRegistrationRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.device"]["device.push.set"]({
+            params: { deviceId: EnvironmentId.make(deviceId) },
+            payload: { type: "apns", token, publicKey },
+          }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    removePush: ({ environmentId, deviceId }: PushRemovalRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.device"]["device.push.remove"]({
+            params: { deviceId: EnvironmentId.make(deviceId) },
+          }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
       ),
     resolveAttention: ({ attentionId, projectId, environmentId, message }: ResolveRequest): Promise<void> =>

@@ -5,14 +5,14 @@ use std::rc::Rc;
 
 use rune::{Cx, El, Key, KeyEvent, Mods, Tx};
 use rune_kit::{Kit, MenuState};
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, FieldSide, PageShape};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::comments::{self, ReviewStore, WORDS};
 use vibest_ui::marks::{
-    self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, Placement, Tool, clear_draft,
-    comment_button, field, field_host, field_width, preview_button,
+    self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldMode, FieldView, Placement, Tool,
+    clear_draft, comment_button, comment_button_compact, field, field_host, field_width, is_drawing, preview_button,
 };
 
 use super::WEB;
@@ -24,28 +24,28 @@ use crate::preview::Target;
 fn button_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-comment".into(),
-        Target::Slot(slot) => format!("hub-page-comment-{slot}"),
+        Target::Slot => "hub-page-comment-0".into(),
     }
 }
 
 fn preview_button_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-preview".into(),
-        Target::Slot(slot) => format!("hub-page-preview-{slot}"),
+        Target::Slot => "hub-page-preview-0".into(),
     }
 }
 
 pub(super) fn field_key(id: Target, mark_id: u64) -> String {
     match id {
         Target::Page(_) => format!("page-field-{mark_id}"),
-        Target::Slot(slot) => format!("hub-page-field-{slot}-{mark_id}"),
+        Target::Slot => format!("hub-page-field-0-{mark_id}"),
     }
 }
 
 fn field_host_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-field-host".into(),
-        Target::Slot(slot) => format!("hub-page-field-host-{slot}"),
+        Target::Slot => "hub-page-field-host-0".into(),
     }
 }
 
@@ -55,6 +55,9 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
         return None;
     }
     if id.md_source(app) {
+        if id == Target::Slot {
+            return None;
+        }
         return Some(preview_button(
             &preview_button_key(id),
             move |app: &mut App, _| id.set_md_source(app, false),
@@ -65,12 +68,20 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
     if !live.is_settled || matches!(live.phase, Phase::Failed(_)) {
         return None;
     }
-    Some(comment_button(
-        &button_key(id),
-        live.pointing,
-        move |app: &mut App, tx: &mut Tx| toggle(app, id, tx),
-        k,
-    ))
+    match id {
+        Target::Slot => Some(comment_button_compact(
+            &button_key(id),
+            live.pointing,
+            move |app: &mut App, tx: &mut Tx| toggle(app, id, tx),
+            k,
+        )),
+        Target::Page(_) => Some(comment_button(
+            &button_key(id),
+            live.pointing,
+            move |app: &mut App, tx: &mut Tx| toggle(app, id, tx),
+            k,
+        )),
+    }
 }
 
 /// Handles `C` (toggle marking) and `V`/`A`/`P` (switch tool while marking) when the panel has the keyboard.
@@ -113,7 +124,7 @@ pub(crate) fn on_key(app: &mut App, id: Target, event: &KeyEvent, tx: &mut Tx) -
     false
 }
 
-fn clear_target_draft(app: &mut App, id: Target) {
+pub(super) fn clear_target_draft(app: &mut App, id: Target) {
     if let Some(draft_key) = app[&WEB].live.get(&id).map(|live| live.draft_key.clone()) {
         clear_draft(app, &draft_key);
     }
@@ -187,8 +198,8 @@ pub(super) enum Settle {
 /// overlays when leaving the page. Uses the kept file key on `Live` and checks `id.exists(app)` so closing an HTML
 /// tab after `Pages` has dropped its entry never indexes a removed view.
 pub(super) fn settle(app: &mut App, id: Target, mode: Settle) {
-    let file = app[&WEB].live.get(&id).map(|live| live.file.clone());
-    if mode == Settle::Leave && file.is_none() {
+    let live_key = app[&WEB].live.get(&id).map(|live| live.review_key.clone());
+    if mode == Settle::Leave && live_key.is_none() {
         return;
     }
     let alive = id.exists(app);
@@ -205,10 +216,7 @@ pub(super) fn settle(app: &mut App, id: Target, mode: Settle) {
         id.comments_mut(app).agents = MenuState::default();
         crate::comments::flush_target(app, id);
     }
-    let key = file
-        .as_ref()
-        .map(doc_review_key)
-        .or_else(|| alive.then(|| id.review_key(app)).flatten());
+    let key = live_key.or_else(|| alive.then(|| id.review_key(app)).flatten());
     if let Some(key) = key
         && app[&STORE]
             .review(&key)
@@ -294,10 +302,13 @@ fn add_from_field(app: &mut App, id: Target, tx: &mut Tx) {
 /// Settles any active page comment, closes marking UI, and sends all unsent comments for `id` (shared by the field
 /// and floating bar). Does nothing while another send for the same file is already in flight.
 pub(super) fn send_all(app: &mut App, id: Target, tx: &mut Tx) {
-    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+    if id == Target::Slot {
+        return;
+    }
+    let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
         return;
     };
-    if app[&STORE].is_sending_comments(&doc_review_key(&file)) {
+    if app[&STORE].is_sending_comments(&key) {
         return;
     }
     settle(app, id, Settle::Send);
@@ -309,10 +320,18 @@ pub(super) fn send_all(app: &mut App, id: Target, tx: &mut Tx) {
 }
 
 fn send_from_field(app: &mut App, id: Target, tx: &mut Tx) {
-    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+    if id == Target::Slot {
+        add_from_field(app, id, tx);
+        return;
+    }
+    let Some((file, key)) = app[&WEB]
+        .live
+        .get(&id)
+        .map(|live| (live.file.clone(), live.review_key.clone()))
+    else {
         return;
     };
-    if app[&STORE].is_sending_comments(&doc_review_key(&file)) {
+    if app[&STORE].is_sending_comments(&key) {
         return;
     }
     match field_agent_of(app, id, &file) {
@@ -328,7 +347,13 @@ fn send_from_field(app: &mut App, id: Target, tx: &mut Tx) {
 }
 
 pub(super) fn escape_layer(app: &mut App, id: Target, tx: &mut Tx) {
-    if id.comments(app).agents.is_open() {
+    escape_if_active(app, id, tx);
+}
+
+/// Closes one active page-comment layer (agent menu -> bar list -> in-progress drag -> open field -> marking mode)
+/// and reports whether any layer was active.
+pub(super) fn escape_if_active(app: &mut App, id: Target, tx: &mut Tx) -> bool {
+    if id.exists(app) && id.comments(app).agents.is_open() {
         id.comments_mut(app).agents = MenuState::default();
         let has_open_field = id.review_key(app).is_some_and(|key| {
             app[&STORE]
@@ -341,27 +366,53 @@ pub(super) fn escape_layer(app: &mut App, id: Target, tx: &mut Tx) {
         } else {
             focus_layer(app, id, tx);
         }
-        return;
+        return true;
     }
     if bar::is_list_open(app, id) {
         bar::close_list(app, id);
         focus_layer(app, id, tx);
-        return;
+        return true;
     }
-    let has_open_field = id.review_key(app).is_some_and(|key| {
-        app[&STORE]
-            .review(&key)
-            .and_then(|review| review.writing.as_ref())
-            .is_some_and(|comment| comment.page().is_some())
-    });
+    if app[&WEB]
+        .live
+        .get(&id)
+        .is_some_and(|live| is_drawing(app, &live.draft_key))
+    {
+        clear_target_draft(app, id);
+        focus_layer(app, id, tx);
+        return true;
+    }
+    let has_open_field = id.exists(app)
+        && id.review_key(app).is_some_and(|key| {
+            app[&STORE]
+                .review(&key)
+                .and_then(|review| review.writing.as_ref())
+                .is_some_and(|comment| comment.page().is_some())
+        });
     if has_open_field {
         settle(app, id, Settle::Keep);
         focus_layer(app, id, tx);
-        return;
+        return true;
     }
     if app[&WEB].live.get(&id).is_some_and(|live| live.pointing) {
         toggle(app, id, tx);
+        return true;
     }
+    false
+}
+
+/// Whether `id`'s live HTML page currently owns arrow/Enter keys (marking mode, open comment field, or open list).
+pub(crate) fn captures_keys(app: &App, id: Target) -> bool {
+    if bar::is_list_open(app, id) || app[&WEB].live.get(&id).is_some_and(|live| live.pointing) {
+        return true;
+    }
+    id.exists(app)
+        && id.review_key(app).is_some_and(|key| {
+            app[&STORE]
+                .review(&key)
+                .and_then(|review| review.writing.as_ref())
+                .is_some_and(|comment| comment.page().is_some())
+        })
 }
 
 pub(super) fn field_agent_of(app: &App, id: Target, file: &PanelFile) -> FieldAgent {
@@ -389,8 +440,8 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], cx: &Cx<A
 }
 
 fn build_open_field(app: &App, id: Target, live: &Live, viewport: [f32; 2], cx: &Cx<App>, k: &Kit) -> Option<El> {
-    let review_key = doc_review_key(&live.file);
-    let review = app[&STORE].review(&review_key)?;
+    let review_key = live.review_key.as_str();
+    let review = app[&STORE].review(review_key)?;
     let writing = review.writing.as_ref().filter(|comment| comment.page().is_some())?;
     let page = writing.page()?;
     let rect = app[&WEB].marks.rects.get(&page.mark_id).copied().flatten();
@@ -437,9 +488,14 @@ fn build_open_field(app: &App, id: Target, live: &Live, viewport: [f32; 2], cx: 
             menu_key: &menu_key,
             part_name: &name,
             words: &state.words,
+            mode: if id == Target::Slot {
+                FieldMode::KeepOnly
+            } else {
+                FieldMode::Send
+            },
             agent: field_agent_of(app, id, &live.file),
             agents_open: state.agents.is_open(),
-            is_sending: app[&STORE].is_sending_comments(&review_key),
+            is_sending: app[&STORE].is_sending_comments(review_key),
             send_count,
             at,
             width,

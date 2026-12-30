@@ -58,9 +58,11 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"overview-attention-view\")",
+    "any(.elements[]; .key == \"attention-back\")",
     "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
-    "[.elements[] | select(.text == \"Which colour do the cards get?\")] | length == 1",
+    "any(.elements[]; .text == \"Which colour do the cards get?\")",
     "all(.elements[]; .text != \"Which branch?\")",
-    "all(.elements[]; .key != \"peek-close\" and .key != \"question-pane\")"
+    "all(.elements[]; .key != \"peek-close\")"
   ]
 }

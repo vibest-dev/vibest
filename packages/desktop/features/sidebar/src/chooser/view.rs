@@ -8,8 +8,8 @@ use rune_kit::{
 };
 use vibest_kernel::App;
 use vibest_state::folder_chooser::{
-    Action, ActionVerb, ChooserList, FolderNote, HostOption, InputKind, Row, RowMark, SuggestionsState, TreeLine,
-    display_path, repo_name_from_url,
+    Action, ActionVerb, ChooserList, FolderNote, HostOption, InputKind, Row, RowMark, TreeLine, display_path,
+    repo_name_from_url,
 };
 use vibest_ui::dialog::{footer as dialog_footer, large};
 use vibest_ui::look::for_menu;
@@ -308,23 +308,11 @@ fn near_section(app: &App, chooser: &Chooser, kind: InputKind, rows: &[Row], k: 
             col().w_full().px(SPACING_2).child(cap).children(items)
         }
         _ => {
-            let loading = matches!(
-                chooser.state.cache().map(|c| &c.suggestions),
-                None | Some(SuggestionsState::Loading)
-            );
-            let cap_text = if !rows.is_empty() || loading {
-                "Repositories next to your projects, last used first".to_owned()
-            } else {
-                format!(
-                    "No other repository next to your projects on {}.",
-                    chooser.state.there()
-                )
-            };
             let items = rows.iter().map(|r| chooser_row(app, chooser, r, false, k, p));
             col()
                 .w_full()
                 .px(SPACING_2)
-                .child(caption(&cap_text, p))
+                .child(caption("Repositories next to your projects, last used first", p))
                 .children(items)
         }
     };

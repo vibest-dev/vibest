@@ -1,0 +1,287 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 13,
+          "title": "Pay with Apple Pay",
+          "status": "blocked",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_00000000001fFixtureFixture"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1799999900000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Add Apple Pay to checkout?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "How long should a customer stay signed in on mobile?",
+          "ui": null,
+          "createdAt": 1799999985000,
+          "updatedAt": 1799999985000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000004FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "issueId": null,
+          "summary": "Keep shuffled deck between rounds?",
+          "ui": null,
+          "createdAt": 1799999980000,
+          "updatedAt": 1799999980000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "where": ["checkout"],
+              "phone": true,
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "where", "phone", "note", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "Review [the rollout plan](artifacts/plan.md) and [the checkout screen](artifacts/checkout.svg) before we turn it on. Reference: [Stripe docs](https://stripe.com/docs).\n\n- **One button**, only on Safari for iPhone, iPad and Mac.\n- **Cards and SEPA** stay where they are today."
+              },
+              {
+                "id": "where",
+                "component": "ChoicePicker",
+                "label": "Where should the button stand?",
+                "value": {
+                  "@path": "/where"
+                },
+                "options": [
+                  {
+                    "label": "Only at checkout",
+                    "value": "checkout"
+                  },
+                  {
+                    "label": "On the cart page too",
+                    "value": "cart"
+                  }
+                ]
+              },
+              {
+                "id": "phone",
+                "component": "CheckBox",
+                "label": "Ask for a phone number for the carrier",
+                "value": {
+                  "@path": "/phone"
+                }
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any adjustment"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["build", "skip"]
+              },
+              {
+                "id": "build-label",
+                "component": "Text",
+                "text": "Build it"
+              },
+              {
+                "id": "build",
+                "component": "Button",
+                "child": "build-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Build Apple Pay."
+                  }
+                }
+              },
+              {
+                "id": "skip-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "skip",
+                "component": "Button",
+                "child": "skip-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["markdown-link", "/home/project/artifacts/plan.md"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/plan.md"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/checkout.svg"],
+      "stdout": "1\u0000file\u0000/home/project/artifacts/checkout.svg"
+    },
+    {
+      "words": ["markdown-image", "/home/project/artifacts/checkout.svg"],
+      "stdout": "/home/project/artifacts/checkout.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 200\" width=\"320\" height=\"200\"><rect width=\"320\" height=\"200\" rx=\"12\" fill=\"#f4f4f5\"/><rect x=\"24\" y=\"24\" width=\"272\" height=\"44\" rx=\"8\" fill=\"#18181b\"/><rect x=\"108\" y=\"40\" width=\"104\" height=\"12\" rx=\"6\" fill=\"#ffffff\"/><rect x=\"24\" y=\"88\" width=\"272\" height=\"32\" rx=\"6\" fill=\"#e4e4e7\"/><rect x=\"24\" y=\"136\" width=\"180\" height=\"32\" rx=\"6\" fill=\"#2563eb\"/></svg>"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/plan.md"],
+      "stdout": "# Payments rollout plan\n\nApple Pay uses the existing Stripe merchant account and keeps cards and SEPA intact.\n\n## Steps\n\n1. Serve the domain verification file under `public/.well-known`.\n2. Enable the express sheet for 10% of Safari sessions.\n3. Watch checkout completion and carrier address lookup errors for 24 hours.\n4. Roll out to 100% of Safari sessions.\n\n## Rollback\n\nFlip the feature flag off; no schema or cookie changes are required.\n"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/checkout.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 200\" width=\"320\" height=\"200\"><rect width=\"320\" height=\"200\" rx=\"12\" fill=\"#f4f4f5\"/><rect x=\"24\" y=\"24\" width=\"272\" height=\"44\" rx=\"8\" fill=\"#18181b\"/><rect x=\"108\" y=\"40\" width=\"104\" height=\"12\" rx=\"6\" fill=\"#ffffff\"/><rect x=\"24\" y=\"88\" width=\"272\" height=\"32\" rx=\"6\" fill=\"#e4e4e7\"/><rect x=\"24\" y=\"136\" width=\"180\" height=\"32\" rx=\"6\" fill=\"#2563eb\"/></svg>"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 240,
+      "dh": 140,
+      "dur": 0.1
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 1.9,
+      "type": "key",
+      "name": "Right",
+      "wait_s": 2
+    },
+    {
+      "t": 2.3,
+      "type": "tap",
+      "key": "attention-card-handle"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "att-att_000000000003FixtureFixture-note"
+    },
+    {
+      "t": 2.8,
+      "type": "type",
+      "text": "Keep SEPA."
+    },
+    {
+      "t": 3.5,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 3.9,
+      "type": "key",
+      "name": "Escape"
+    }
+  ],
+  "frames": {
+    "0.8": [
+      "any(.elements[]; .key == \"attention-sidebar-list\")",
+      "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-dismiss\" and .label == \"Dismiss\")",
+      "any(.elements[]; .key == \"attention-issue-link\" and .label == \"I-13\")",
+      "any(.elements[]; .role == \"link\" and .key == \"artifacts/plan.md\")",
+      "any(.elements[]; .role == \"link\" and .key == \"artifacts/checkout.svg\")",
+      "all(.elements[]; .key != \"attention-card\" and .key != \"attention-switch\")"
+    ],
+    "1.6": [
+      "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-close-thing\")",
+      "any(.elements[]; .key == \"attention-switch\")",
+      "any(.elements[]; .key == \"attention-thumb-0\" and .itemSelected)",
+      "any(.elements[]; .key == \"attention-thumb-1\")",
+      "any(.elements[]; .key == \"attention-card\")",
+      "any(.elements[]; .key == \"attention-card-handle\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Payments rollout plan\"))",
+      "all(.elements[]; .key != \"attention-card-body-att_000000000003FixtureFixture\")"
+    ],
+    "3.2": [
+      "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-card\")",
+      "any(.elements[]; .key == \"attention-card-body-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .text == \"Keep SEPA.\")",
+      "any(.elements[]; .text == \"Draft\")",
+      "all(.elements[]; .key != \"attention-switch\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+    "any(.elements[]; .text == \"Keep SEPA.\")",
+    "any(.elements[]; .text == \"Draft\")",
+    "all(.elements[]; .key != \"attention-stage\" and .key != \"attention-card\")"
+  ]
+}

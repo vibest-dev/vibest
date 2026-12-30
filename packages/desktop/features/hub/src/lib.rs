@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself. Overview of a project shares the item and answer views of Attention in place.
+//! itself. Overview of a project shares the same Attention view in place.
 
 #![forbid(unsafe_code)]
 
@@ -9,17 +9,17 @@ mod attention;
 mod automation;
 mod form;
 
-use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
+use rune::{Cx, El, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::github::GitHub;
 use vibest_client::pulls_page::Pull;
-use vibest_client::store::{Page, STORE};
-use vibest_kernel::{App, Builder, Command, Layer};
+use vibest_client::store::{AskKey, Page, STORE};
+use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::markdown_files::Scope;
 use vibest_state::panel_data::LOADING;
-use vibest_state::panel_tabs::{IssueRef, PanelFile};
+use vibest_state::panel_tabs::{FileMark, IssueRef, PanelFile};
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
@@ -36,7 +36,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
 pub use attention::{
-    attention_view, close_attention_evidence, overview_section, show_ask, show_session_ask, show_waiting, step_evidence,
+    attention_view, on_key, overview_section, project_attention_view, ready, show_ask, show_session_ask, show_waiting,
 };
 
 const PAGE_X: f32 = SPACING_4;
@@ -72,28 +72,36 @@ pub struct Asking {
     pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
 
-/// Pull request target passed to a standalone viewer slot on the page Attention.
+/// File target passed to Attention's standalone viewer.
+pub type StandaloneFile = (AskKey, PanelFile, Option<FileMark>);
+/// Pull request target passed to Attention's standalone viewer.
 pub type StandalonePull = (ProjectKey, String, String, GitHub, Pull);
-/// Action called when closing a standalone viewer slot on the page Attention.
-pub type OnClose = fn(&mut App);
-/// Renders a standalone file or pull request viewer slot on the page Attention.
-pub type SlotView = fn(&App, &mut Cx<App>, usize, bool, OnClose) -> El;
-/// Renders a standalone issue viewer on the page Attention.
-pub type IssueView = fn(&App, &mut Cx<App>, &IssueRef, bool, OnClose) -> El;
 
-/// Standalone viewers for files, pull requests and issues shown above a question on the page Attention, wired from the
-/// real `files`, `pulls` and `project` features via [`join`].
+/// Standalone viewers for files, pull requests and issues shown in place under Attention's header, wired from the real
+/// `files`, `pulls` and `project` features via [`join`].
 #[derive(Clone, Copy)]
 pub struct Viewers {
-    pub sync_file: fn(&mut App, usize, Option<PanelFile>) -> bool,
-    pub view_file: SlotView,
-    pub sync_pull: fn(&mut App, usize, Option<StandalonePull>) -> bool,
-    pub view_pull: SlotView,
+    pub sync_file: fn(&mut App, Option<StandaloneFile>) -> bool,
+    pub take_navigated_file: fn(&mut App) -> Option<(AskKey, PanelFile)>,
+    pub view_file: fn(&App, &mut Cx<App>, f32) -> El,
+    pub file_comment_button: fn(&App, &Kit) -> Option<El>,
+    pub flush_file_comments: fn(&mut App),
+    pub sync_file_comment_words: fn(&mut App),
+    pub drawing_ask: fn(&App) -> Option<AskKey>,
+    pub escape_file: fn(&mut App, &mut Tx) -> bool,
+    pub file_on_key: fn(&mut App, &KeyEvent, &mut Tx) -> bool,
+    pub file_captures_keys: fn(&App) -> bool,
+    pub reveal_file_comment: fn(&mut App, &str, u64, &mut Tx) -> bool,
+    pub reconcile_file_comments: fn(&mut App),
+    pub is_mark_gone: fn(&App, u64) -> bool,
+    pub loaded_html: fn(&App, &str) -> Option<String>,
+    pub sync_pull: fn(&mut App, Option<StandalonePull>) -> bool,
+    pub view_pull: fn(&App, &mut Cx<App>, f32) -> El,
     pub sync_issue: fn(&mut App, Option<&IssueRef>),
-    pub view_issue: IssueView,
+    pub view_issue: fn(&App, &mut Cx<App>, &IssueRef, f32) -> El,
 }
 
-/// Hands over the asking card, known pull requests, and standalone evidence viewers before the window opens.
+/// Hands over the asking card, known pull requests, and standalone viewers before the window opens.
 pub fn join(app: &mut App, asking: Asking, pulls: fn(&App) -> &[PullRow], viewers: Viewers) {
     app[&attention::ATTENTION].asking = Some(asking);
     app[&attention::ATTENTION].pulls_fn = Some(pulls);
@@ -103,9 +111,7 @@ pub fn join(app: &mut App, asking: Asking, pulls: fn(&App) -> &[PullRow], viewer
 pub fn register(app: &mut Builder) {
     app.slot(&attention::ATTENTION)
         .on_start(|app, _| messages::keep_off(app, attention::answers))
-        .on_poll(attention::poll)
-        .layer(Layer::Menu, attention::menus)
-        .layer(Layer::Menu, attention::quick_look_view);
+        .on_poll(attention::poll);
     app.slot(&automation::AUTOMATION).on_poll(automation::poll);
     app.command(Command::new(
         "go-to.needs-you",
@@ -187,7 +193,6 @@ fn list_and_detail(
         column.h_full().min_w(0.0).child(bar)
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
-    // The words of the rows stand on the line of the page, their ground around them.
     match detail {
         None => row()
             .mx(-LIST_ROW_PADDING)

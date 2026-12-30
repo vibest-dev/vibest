@@ -1,0 +1,308 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000011FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "sessionId": "ses_000000000001FixtureFixture",
+          "issueId": null,
+          "summary": "Review the long preview, line link, and diff?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000012FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "sessionId": "ses_000000000001FixtureFixture",
+          "issueId": null,
+          "summary": "Keep the second question scrolled at top?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999980000,
+          "updatedAt": 1799999980000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000011FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["body", "caption", "note", "row"]
+              },
+              {
+                "id": "body",
+                "component": "Text",
+                "text": "Review [the HTML preview](artifacts/long.html) and [PR #31](https://github.com/acme/vibest/pull/31) before merging.\n\nSection 1: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 2: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 3: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 4: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 5: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 6: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 7: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 8: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 9: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 10: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 11: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 12: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 13: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 14: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 15: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 16: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 17: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 18: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 19: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views.\n\nSection 20: verifying that long question prose scrolls independently per question and preserves reading position while switching between questions or opening linked views."
+              },
+              {
+                "id": "caption",
+                "component": "Text",
+                "variant": "caption",
+                "text": "Line check: [app.rs:60](src/app.rs#L60) — confirm the end clears the card."
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                }
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["approve"]
+              },
+              {
+                "id": "approve-label",
+                "component": "Text",
+                "text": "Approve"
+              },
+              {
+                "id": "approve",
+                "component": "Button",
+                "child": "approve-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Approved."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "GET /api/experimental/attention/att_000000000012FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {},
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["body2", "row2"]
+              },
+              {
+                "id": "body2",
+                "component": "Text",
+                "text": "Second question opening paragraph should start at the very top without inheriting scroll position from the first question.\n\nFollow-up note 1: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 2: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 3: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 4: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 5: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 6: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 7: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 8: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 9: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 10: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 11: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 12: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 13: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 14: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 15: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 16: keeping each question's viewport keyed separately avoids carrying scroll state across items.\n\nFollow-up note 17: keeping each question's viewport keyed separately avoids carrying scroll state across items."
+              },
+              {
+                "id": "row2",
+                "component": "Row",
+                "children": ["ok"]
+              },
+              {
+                "id": "ok-label",
+                "component": "Text",
+                "text": "Looks good"
+              },
+              {
+                "id": "ok",
+                "component": "Button",
+                "child": "ok-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Looks good."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["markdown-link", "/home/project/artifacts/long.html"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/long.html"
+    },
+    {
+      "words": ["markdown-link", "/home/project/src/app.rs"],
+      "stdout": "1\u0000text\u0000/home/project/src/app.rs"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/long.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Long HTML preview</title>\n</head>\n<body>\n  <h1>Long HTML preview</h1>\n  <p>Bottom content should clear the floating card.</p>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/home/project/artifacts/", "long.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Long HTML preview</title>\n</head>\n<body>\n  <h1>Long HTML preview</h1>\n  <p>Bottom content should clear the floating card.</p>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page-sums", "/home/project/artifacts/"],
+      "stdout": "2003827880 181 long.html\n"
+    },
+    {
+      "words": ["files", "/home/project/src/app.rs"],
+      "stdout": "const STEP_01: usize = 1;\nconst STEP_02: usize = 2;\nconst STEP_03: usize = 3;\nconst STEP_04: usize = 4;\nconst STEP_05: usize = 5;\nconst STEP_06: usize = 6;\nconst STEP_07: usize = 7;\nconst STEP_08: usize = 8;\nconst STEP_09: usize = 9;\nconst STEP_10: usize = 10;\nconst STEP_11: usize = 11;\nconst STEP_12: usize = 12;\nconst STEP_13: usize = 13;\nconst STEP_14: usize = 14;\nconst STEP_15: usize = 15;\nconst STEP_16: usize = 16;\nconst STEP_17: usize = 17;\nconst STEP_18: usize = 18;\nconst STEP_19: usize = 19;\nconst STEP_20: usize = 20;\nconst STEP_21: usize = 21;\nconst STEP_22: usize = 22;\nconst STEP_23: usize = 23;\nconst STEP_24: usize = 24;\nconst STEP_25: usize = 25;\nconst STEP_26: usize = 26;\nconst STEP_27: usize = 27;\nconst STEP_28: usize = 28;\nconst STEP_29: usize = 29;\nconst STEP_30: usize = 30;\nconst STEP_31: usize = 31;\nconst STEP_32: usize = 32;\nconst STEP_33: usize = 33;\nconst STEP_34: usize = 34;\nconst STEP_35: usize = 35;\nconst STEP_36: usize = 36;\nconst STEP_37: usize = 37;\nconst STEP_38: usize = 38;\nconst STEP_39: usize = 39;\nconst STEP_40: usize = 40;\nconst STEP_41: usize = 41;\nconst STEP_42: usize = 42;\nconst STEP_43: usize = 43;\nconst STEP_44: usize = 44;\nconst STEP_45: usize = 45;\nconst STEP_46: usize = 46;\nconst STEP_47: usize = 47;\nconst STEP_48: usize = 48;\nconst STEP_49: usize = 49;\nconst STEP_50: usize = 50;\nconst STEP_51: usize = 51;\nconst STEP_52: usize = 52;\nconst STEP_53: usize = 53;\nconst STEP_54: usize = 54;\nconst STEP_55: usize = 55;\nconst STEP_56: usize = 56;\nconst STEP_57: usize = 57;\nconst STEP_58: usize = 58;\nconst STEP_59: usize = 59;\npub fn target_line_sixty() -> usize { 60 }\nconst STEP_61: usize = 61;\nconst STEP_62: usize = 62;\nconst STEP_63: usize = 63;\nconst STEP_64: usize = 64;\nconst STEP_65: usize = 65;\nconst STEP_66: usize = 66;\nconst STEP_67: usize = 67;\nconst STEP_68: usize = 68;\nconst STEP_69: usize = 69;\nconst STEP_70: usize = 70;\nconst STEP_71: usize = 71;\nconst STEP_72: usize = 72;\nconst STEP_73: usize = 73;\nconst STEP_74: usize = 74;\nconst STEP_75: usize = 75;\nconst STEP_76: usize = 76;\nconst STEP_77: usize = 77;\nconst STEP_78: usize = 78;\nconst STEP_79: usize = 79;\nconst STEP_80: usize = 80;\nconst STEP_81: usize = 81;\nconst STEP_82: usize = 82;\nconst STEP_83: usize = 83;\nconst STEP_84: usize = 84;\nconst STEP_85: usize = 85;\nconst STEP_86: usize = 86;\nconst STEP_87: usize = 87;\nconst STEP_88: usize = 88;\nconst STEP_89: usize = 89;\npub fn end_of_app_rs() -> &'static str { \"END_OF_APP_RS\" }\n"
+    },
+    {
+      "words": ["gh", "graphql"],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequest\":{\"number\":31,\"title\":\"Include discounts in the cart total\",\"url\":\"https://github.com/acme/vibest/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"body\":\"The total of a cart left **discounts** out.\\n\",\"author\":{\"login\":\"sam\"},\"headRefName\":\"fix/cart\",\"baseRefName\":\"main\",\"additions\":65,\"deletions\":0,\"files\":{\"totalCount\":1,\"nodes\":[{\"path\":\"app/cart.go\",\"additions\":65,\"deletions\":0}]},\"commits\":{\"totalCount\":1,\"nodes\":[{\"commit\":{\"abbreviatedOid\":\"abc1234\",\"messageHeadline\":\"Count the discounts\",\"committedDate\":\"2026-12-22T00:00:00Z\",\"author\":{\"name\":\"Sam\",\"user\":null}}}]},\"tip\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"totalCount\":1,\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\",\"conclusion\":\"SUCCESS\"}]}}}}]},\"reviews\":{\"totalCount\":0,\"nodes\":[]}}}}}"
+    },
+    {
+      "words": ["gh", "repos/acme/vibest/pulls/31"],
+      "stdout": "diff --git a/app/cart.go b/app/cart.go\nindex 1111111..2222222 100644\n--- a/app/cart.go\n+++ b/app/cart.go\n@@ -1,2 +1,67 @@\n package app\n \n+var discountRule01 = applyDiscount(items, 1)\n+var discountRule02 = applyDiscount(items, 2)\n+var discountRule03 = applyDiscount(items, 3)\n+var discountRule04 = applyDiscount(items, 4)\n+var discountRule05 = applyDiscount(items, 5)\n+var discountRule06 = applyDiscount(items, 6)\n+var discountRule07 = applyDiscount(items, 7)\n+var discountRule08 = applyDiscount(items, 8)\n+var discountRule09 = applyDiscount(items, 9)\n+var discountRule10 = applyDiscount(items, 10)\n+var discountRule11 = applyDiscount(items, 11)\n+var discountRule12 = applyDiscount(items, 12)\n+var discountRule13 = applyDiscount(items, 13)\n+var discountRule14 = applyDiscount(items, 14)\n+var discountRule15 = applyDiscount(items, 15)\n+var discountRule16 = applyDiscount(items, 16)\n+var discountRule17 = applyDiscount(items, 17)\n+var discountRule18 = applyDiscount(items, 18)\n+var discountRule19 = applyDiscount(items, 19)\n+var discountRule20 = applyDiscount(items, 20)\n+var discountRule21 = applyDiscount(items, 21)\n+var discountRule22 = applyDiscount(items, 22)\n+var discountRule23 = applyDiscount(items, 23)\n+var discountRule24 = applyDiscount(items, 24)\n+var discountRule25 = applyDiscount(items, 25)\n+var discountRule26 = applyDiscount(items, 26)\n+var discountRule27 = applyDiscount(items, 27)\n+var discountRule28 = applyDiscount(items, 28)\n+var discountRule29 = applyDiscount(items, 29)\n+var discountRule30 = applyDiscount(items, 30)\n+var discountRule31 = applyDiscount(items, 31)\n+var discountRule32 = applyDiscount(items, 32)\n+var discountRule33 = applyDiscount(items, 33)\n+var discountRule34 = applyDiscount(items, 34)\n+var discountRule35 = applyDiscount(items, 35)\n+var discountRule36 = applyDiscount(items, 36)\n+var discountRule37 = applyDiscount(items, 37)\n+var discountRule38 = applyDiscount(items, 38)\n+var discountRule39 = applyDiscount(items, 39)\n+var discountRule40 = applyDiscount(items, 40)\n+var discountRule41 = applyDiscount(items, 41)\n+var discountRule42 = applyDiscount(items, 42)\n+var discountRule43 = applyDiscount(items, 43)\n+var discountRule44 = applyDiscount(items, 44)\n+var discountRule45 = applyDiscount(items, 45)\n+var discountRule46 = applyDiscount(items, 46)\n+var discountRule47 = applyDiscount(items, 47)\n+var discountRule48 = applyDiscount(items, 48)\n+var discountRule49 = applyDiscount(items, 49)\n+var discountRule50 = applyDiscount(items, 50)\n+var discountRule51 = applyDiscount(items, 51)\n+var discountRule52 = applyDiscount(items, 52)\n+var discountRule53 = applyDiscount(items, 53)\n+var discountRule54 = applyDiscount(items, 54)\n+var discountRule55 = applyDiscount(items, 55)\n+var discountRule56 = applyDiscount(items, 56)\n+var discountRule57 = applyDiscount(items, 57)\n+var discountRule58 = applyDiscount(items, 58)\n+var discountRule59 = applyDiscount(items, 59)\n+var discountRule60 = applyDiscount(items, 60)\n+var discountRule61 = applyDiscount(items, 61)\n+var discountRule62 = applyDiscount(items, 62)\n+var discountRule63 = applyDiscount(items, 63)\n+var discountRule64 = applyDiscount(items, 64)\n+var finalDiscountLine = \"END_OF_DIFF\"\n"
+    },
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /work\nHEAD 2222222\nbranch refs/heads/fix/cart\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.2,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    },
+    {
+      "t": 1.0,
+      "type": "tap",
+      "key": "artifacts/long.html",
+      "wait_s": 2
+    },
+    {
+      "t": 2.0,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 2.6,
+      "type": "wheel",
+      "key": "attention-body-att_000000000011FixtureFixture",
+      "dy": -1600
+    },
+    {
+      "t": 3.2,
+      "type": "tap",
+      "key": "ask-att_000000000012FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 3.8,
+      "type": "tap",
+      "key": "ask-att_000000000011FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 4.4,
+      "type": "tap",
+      "key": "src/app.rs#L60",
+      "wait_s": 2
+    },
+    {
+      "t": 5.4,
+      "type": "wheel",
+      "key": "file-code",
+      "dy": -3000
+    },
+    {
+      "t": 6.0,
+      "type": "tap",
+      "key": "attention-thumb-1",
+      "wait_s": 2
+    },
+    {
+      "t": 6.8,
+      "type": "tap",
+      "key": "pull-section-Changes",
+      "wait_s": 2
+    },
+    {
+      "t": 7.6,
+      "type": "wheel",
+      "key": "pull-diff-31-hub",
+      "dy": -3000
+    },
+    {
+      "t": 8.0,
+      "type": "wheel",
+      "key": "pull-diff-31-hub",
+      "dy": -3000
+    },
+    {
+      "t": 8.8,
+      "type": "key",
+      "name": "Escape"
+    }
+  ],
+  "frames": {
+    "1.7": [
+      "any(.elements[]; .key == \"file-page\")",
+      "any(.elements[]; .key == \"page-standin\")",
+      "any(.elements[]; .key == \"page-bottom-inset\" and .rect[3] >= 135)",
+      "all(.elements[]; .key != \"page-comment\")",
+      "any(.elements[]; .key == \"hub-page-comment-0\")"
+    ],
+    "2.4": [
+      "all(.elements[]; .key != \"attention-stage\")",
+      "any(.elements[]; .role == \"link\" and .key == \"artifacts/long.html\" and .focused)"
+    ],
+    "3.6": [
+      "any(.elements[]; .key == \"attention-body-att_000000000012FixtureFixture\")",
+      "first(.elements[] | select(.key == \"attention-body-att_000000000012FixtureFixture\") | .rect[1]) as $top | any(.elements[]; ((.text // \"\") | contains(\"Second question opening paragraph\")) and .rect[1] >= $top and .rect[1] < $top + 80)"
+    ],
+    "4.2": [
+      "any(.elements[]; .key == \"attention-body-att_000000000011FixtureFixture\")",
+      "first(.elements[] | select(.key == \"attention-body-att_000000000011FixtureFixture\") | .rect) as $vp | any(.elements[]; .role == \"link\" and .key == \"src/app.rs#L60\" and .rect[1] >= $vp[1] and .rect[1] + .rect[3] <= $vp[1] + $vp[3])",
+      "first(.elements[] | select(.key == \"attention-body-att_000000000011FixtureFixture\") | .rect[1]) as $top | any(.elements[]; .role == \"link\" and .key == \"artifacts/long.html\" and .rect[1] < $top)"
+    ],
+    "5.1": [
+      "any(.elements[]; .key == \"file-code\")",
+      "any(.elements[]; .key == \"code-bottom-inset\" and .rect[3] >= 135)",
+      "first(.elements[] | select(.key == \"file-code\") | .rect) as $fc | first(.elements[] | select(.key == \"body\" and (.path | contains(\"file-code\"))) | .rect) as $body | $body[1] < $fc[1] - 400"
+    ],
+    "5.8": [
+      "first(.elements[] | select(.key == \"code-bottom-inset\") | .rect) as $pad | first(.elements[] | select(.key == \"attention-switch\") | .rect) as $sw | first(.elements[] | select(.key == \"attention-card\") | .rect) as $card | $pad[3] >= 135 and $pad[1] <= $sw[1] + 2 and $pad[1] <= $card[1]"
+    ],
+    "8.5": [
+      "any(.elements[]; .key == \"diff-bottom-inset\" and .rect[3] >= 135)",
+      "first(.elements[] | select(.key == \"attention-switch\") | .rect) as $sw | first(.elements[] | select(.key == \"attention-card\") | .rect) as $card | any(.elements[]; ((.text // \"\") | gsub(\"\\u200b\"; \"\") | contains(\"END_OF_DIFF\")) and .rect[1] + .rect[3] <= $sw[1] + 2 and .rect[1] + .rect[3] <= $card[1])"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"attention-stage\")",
+    "first(.elements[] | select(.key == \"attention-body-att_000000000011FixtureFixture\") | .rect) as $vp | any(.elements[]; .role == \"link\" and .key == \"https://github.com/acme/vibest/pull/31\" and .focused and .rect[1] >= $vp[1] and .rect[1] + .rect[3] <= $vp[1] + $vp[3])"
+  ]
+}

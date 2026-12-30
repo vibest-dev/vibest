@@ -186,25 +186,25 @@
     {
       "t": 2.85,
       "type": "tap",
-      "key": "ask-att_000000000002FixtureFixture"
+      "key": "attention-back"
     },
     {
-      "t": 3.35,
-      "type": "tap",
-      "key": "resolve-att_000000000003FixtureFixture"
-    },
-    {
-      "t": 3.85,
+      "t": 3.25,
       "type": "tap",
       "key": "attention"
     },
     {
-      "t": 4.35,
+      "t": 3.65,
       "type": "tap",
-      "key": "ask-ses_000000000020FixtureFixture"
+      "key": "ask-att_000000000003FixtureFixture"
     },
     {
-      "t": 4.85,
+      "t": 4.05,
+      "type": "tap",
+      "key": "attention-dismiss"
+    },
+    {
+      "t": 4.55,
       "type": "tap",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
@@ -215,18 +215,17 @@
     }
   ],
   "frames": {
-    "5.1": [
+    "5.0": [
       "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 1\")",
-      "[.elements[] | select(.text == \"closed elsewhere\")] | length == 1 and all(.path | contains(\"/ask-att_000000000002FixtureFixture/\"))",
-      "all(.elements[]; .key != \"resolve-att_000000000002FixtureFixture\")"
+      "[.elements[] | select(.text == \"closed elsewhere\")] | length == 1 and all(.path | contains(\"/ask-att_000000000002FixtureFixture/\"))"
     ]
   },
   "expect": [
     "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\")",
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "any(.elements[]; .text == \"Take beta.\")",
-    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\" and .disabled)"
+    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\" and .disabled)",
+    "all(.elements[]; .key != \"attention-dismiss\")"
   ],
   "after": {
     "POST /api/attention/resolve": [

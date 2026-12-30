@@ -11,23 +11,21 @@ import {
 import { confirmTitle } from "@vibest/state/confirm-text"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
-import { h_flex, ScrollHandle, v_flex } from "gpui-base"
+import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, View } from "gpui-kit"
-import { checking, nextCommand, notify, openOverlay, run, settings, window } from "herdr"
+import { checking, nextCommand, notify, openOverlay, run, window } from "herdr"
 
-import { NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
+import { AttentionView } from "../../shared/attention-view.ts"
 import { emptyState } from "../../shared/card.ts"
 import { readable } from "../../shared/controls.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { HubPage, HubView } from "../../shared/hub-data.ts"
 import { iconButton } from "../../shared/icon-button.ts"
-import { InlineAttention } from "../../shared/inline-attention.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { hubPage } from "../../shared/session-ui.ts"
-import { asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -42,7 +40,6 @@ import {
 import { hubData } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection } from "./automation-list.ts"
-import { HubEvidenceViewer, type HubTarget } from "./hub-evidence.ts"
 
 const PAGE_X = 16
 const LIST_WIDTH = 320
@@ -76,20 +73,10 @@ const STEP_VERB = new Map<HubStep, string>([
   ["remove", "remove"],
 ])
 
-interface HubEvidenceEntry {
-  readonly ownerKey: string
-  readonly groupKey: string | null
-  readonly target: HubTarget
-}
-
 export default class Hub extends View {
   feed: SharedVibestState
   on: boolean
-  inlineAttention: InlineAttention
-  evidence: HubEvidenceViewer
-  hubStack: HubEvidenceEntry[]
-  attentionWidth: number
-  attentionScroll: ScrollHandle
+  attentionView: AttentionView
   attentionFocus: FocusHandle
   busy: Set<string>
   tiles: ProjectTiles
@@ -107,42 +94,10 @@ export default class Hub extends View {
     this.cx = cx
     this.card = cx.focus_handle()
     this.attentionFocus = cx.focus_handle()
-    this.attentionScroll = ScrollHandle.new()
     this.on = false
-    this.evidence = new HubEvidenceViewer(cx)
-    this.evidence.init()
-    this.hubStack = []
-    this.attentionWidth = READ_MAX
-    this.inlineAttention = new InlineAttention(cx, this.feed, {
+    this.attentionView = new AttentionView(cx, this.feed, {
       isPage: true,
-      onRowFocus: () => this.attentionFocus.focus(),
-      evidence: {
-        openEvidence: (ownerKey, group, environmentId, projectId, ev, clickCx) => {
-          if (ev.kind.kind !== "pull" && ev.kind.artifact) {
-            const folderKey = `${environmentId}:${projectId}`
-            const existing = asks.folders.peek(folderKey)
-
-            if (existing !== undefined && !existing.loading && existing.value === null) asks.folders.forget(folderKey)
-          }
-
-          this.inlineAttention.inputs.release()
-          this.hubStack = [
-            {
-              ownerKey,
-              groupKey: group?.key ?? null,
-              target: { kind: "evidence", evidence: ev, environmentId, projectId },
-            },
-          ]
-          this.attentionFocus.focus()
-          clickCx.notify()
-        },
-        onOwnerClosed: (ownerKey) => {
-          if (this.hubStack.some((entry) => entry.ownerKey === ownerKey)) {
-            this.hubStack = []
-            this.evidence.reset()
-          }
-        },
-      },
+      onFocusContainer: () => this.attentionFocus.focus(),
     })
     this.tiles = new ProjectTiles(cx)
     this.selectedAutomation = null
@@ -167,9 +122,7 @@ export default class Hub extends View {
   }
 
   close(): void {
-    this.evidence.close()
-    this.inlineAttention.close()
-    this.attentionScroll.release()
+    this.attentionView.close()
     this.attentionFocus.release()
     this.card.release()
   }
@@ -192,23 +145,7 @@ export default class Hub extends View {
     if (!this.on) return
 
     this.on = false
-    this.hubStack = []
-    this.evidence.reset()
-    this.inlineAttention.leave()
-  }
-
-  popEvidence(cx: Context): void {
-    if (this.hubStack.length === 0) return
-
-    this.hubStack = this.hubStack.slice(0, -1)
-
-    if (this.hubStack.length === 0) {
-      this.evidence.reset()
-      this.inlineAttention.revealOpen()
-    }
-
-    this.attentionFocus.focus()
-    cx.notify()
+    this.attentionView.leave()
   }
 
   syncPastSessions(state: VibestState): void {
@@ -311,92 +248,35 @@ export default class Hub extends View {
     return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.muted)
   }
 
-  attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): readonly Element[] {
-    const active = this.hubStack.at(-1)
+  windowButtons(t: Theme): Element | null {
+    if (!window()?.buttons) return null
 
-    if (active !== undefined) {
-      const group = active.groupKey === null ? null : (groups.find((each) => each.key === active.groupKey) ?? null)
+    return h_flex()
+      .flex_none()
+      .items_center()
+      .gap(INLINE_GAP * 2)
+      .child(iconButton(t, "hub-minimize", "minus", "Minimize window", () => run("window.minimize")))
+      .child(iconButton(t, "hub-maximize", "square", "Maximize window", () => run("window.maximize")))
+      .child(iconButton(t, "hub-close-window", "x", "Close window", () => run("window.close")))
+  }
 
-      return [
-        v_flex()
-          .id("attention-evidence")
-          .w_full()
-          .flex_1()
-          .min_h(0)
-          .track_focus(this.attentionFocus)
-          .tab_index(0)
-          .on_key_down((e, cx) => {
-            if (
-              e.key !== "escape" ||
-              this.evidence.focused ||
-              e.modifiers.control ||
-              e.modifiers.alt ||
-              e.modifiers.shift ||
-              e.modifiers.platform
-            ) {
-              return
-            }
-
-            cx.stop_propagation()
-            this.popEvidence(cx)
-          })
-          .child(
-            this.evidence.render(
-              t,
-              state,
-              groups,
-              group,
-              this.feed.issues,
-              active.target,
-              (cx) => this.popEvidence(cx),
-              (next, cx) => {
-                this.hubStack = [
-                  ...this.hubStack,
-                  { ownerKey: active.ownerKey, groupKey: active.groupKey, target: next },
-                ]
-                cx?.notify()
-              },
-            ),
-          ),
-      ]
-    }
-
-    const rendered = this.inlineAttention.renderPage(t, data, state, groups, Date.now(), this.attentionWidth)
-
-    if (rendered.empty) return [emptyState(t, "hub-quiet", "Nothing needs you right now.")]
-
-    if (rendered.scrollTarget !== null) this.attentionScroll.scroll_to_item(rendered.scrollTarget)
-
-    return [
-      v_flex()
-        .id("attention-body")
-        .w_full()
-        .flex_1()
-        .min_h(0)
-        .on_size_change((size, cx) => {
-          const room = size.width / Number(settings().zoom ?? 1)
-
-          if (Math.abs(room - this.attentionWidth) < 1) return
-
-          this.attentionWidth = room
-          cx.notify()
-        })
-        .track_focus(this.attentionFocus)
-        .tab_index(0)
-        .on_key_down((e, cx) => {
-          this.inlineAttention.onKeyDown(e, cx, this.attentionFocus.is_focused())
-        })
-        .child(
-          v_flex()
-            .id("attention-list")
-            .size_full()
-            .px(PAGE_X)
-            .pb(NOTIFICATION_SPACE)
-            .overflow_y_scrollbar()
-            .track_scroll(this.attentionScroll)
-            .children(rendered.elements),
-        ),
-    ]
+  attention(
+    t: Theme,
+    data: HubView,
+    state: VibestState,
+    groups: readonly ProjectGroup[],
+    sidebarHidden: boolean,
+  ): Element {
+    return v_flex()
+      .id("attention-body")
+      .size_full()
+      .min_h(0)
+      .track_focus(this.attentionFocus)
+      .tab_index(0)
+      .on_key_down((e, cx) => {
+        this.attentionView.onKeyDown(e, cx)
+      })
+      .child(this.attentionView.renderPage(t, data, state, groups, Date.now(), sidebarHidden, this.windowButtons(t)))
   }
 
   automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): readonly Element[] {
@@ -501,18 +381,6 @@ export default class Hub extends View {
     ]
   }
 
-  content(t: Theme, page: HubPage, data: HubView | null, state: VibestState): readonly Element[] {
-    if (data === null) return [this.quiet(t, "Loading…").px(PAGE_X)]
-
-    const groups = projectGroups(state)
-
-    if (!checking()) this.tiles.find(groups)
-
-    if (page === "attention") return this.attention(t, data, state, groups)
-
-    return this.automation(t, data, state, groups)
-  }
-
   render(): Element {
     const t = themeColors()
     const page = hubPage()
@@ -520,9 +388,31 @@ export default class Hub extends View {
     if (page === "attention") this.enterAttention()
     else this.leave()
 
-    const copy = PAGE_COPY.get(page ?? "attention")!
     const state = this.feed.state
-    const shown = page ? this.content(t, page, hubData(), state) : []
+    const data = hubData()
+    const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)
+
+    if (page === "attention" && data !== null) {
+      const groups = projectGroups(state)
+
+      if (!checking()) this.tiles.find(groups)
+
+      return this.attention(t, data, state, groups, sidebarHidden)
+    }
+
+    const copy = PAGE_COPY.get(page ?? "attention")!
+
+    const shown = ((): readonly Element[] => {
+      if (!page) return []
+
+      if (data === null) return [this.quiet(t, "Loading…").px(PAGE_X)]
+
+      const groups = projectGroups(state)
+
+      if (!checking()) this.tiles.find(groups)
+
+      return this.automation(t, data, state, groups)
+    })()
 
     const heading = div()
       .flex_1()
@@ -542,8 +432,8 @@ export default class Hub extends View {
       .when(page === "automation", (el) => el.gap(SECTION_GAP * 2).child(blurb))
       .children(shown)
 
-    const sidebarHidden = Boolean(findNode(liveLayout(), "sidebar")?.hidden)
     const inset = barInset(sidebarHidden)
+    const buttons = this.windowButtons(t)
 
     return v_flex()
       .size_full()
@@ -558,12 +448,7 @@ export default class Hub extends View {
           .gap(INLINE_GAP * 2)
           .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
           .child(heading)
-          .when(Boolean(window()?.buttons), (el) =>
-            el
-              .child(iconButton(t, "hub-minimize", "minus", "Minimize window", () => run("window.minimize")))
-              .child(iconButton(t, "hub-maximize", "square", "Maximize window", () => run("window.maximize")))
-              .child(iconButton(t, "hub-close-window", "x", "Close window", () => run("window.close"))),
-          ),
+          .when(buttons !== null, (el) => el.child(buttons!)),
       )
       .child(body)
   }

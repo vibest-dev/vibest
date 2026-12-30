@@ -18,7 +18,7 @@ use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
 use vibest_client::start::Started;
-use vibest_client::store::{Event, Page, STORE, Store};
+use vibest_client::store::{Event, STORE, Store};
 use vibest_feature_panes::{Chats, Terminals};
 use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -73,6 +73,7 @@ pub(crate) fn build(started: Started) -> App {
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
+            project_attention: vibest_feature_hub::project_attention_view,
             show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
             show_last_reply: vibest_feature_chat::show_last_reply,
@@ -136,7 +137,19 @@ pub(crate) fn build(started: Started) -> App {
     };
     let viewers = vibest_feature_hub::Viewers {
         sync_file: vibest_feature_files::sync_standalone,
+        take_navigated_file: vibest_feature_files::standalone_take_navigated,
         view_file: vibest_feature_files::view_standalone,
+        file_comment_button: vibest_feature_files::standalone_comment_button,
+        flush_file_comments: vibest_feature_files::flush_standalone_comments,
+        sync_file_comment_words: vibest_feature_files::sync_standalone_comment_words,
+        drawing_ask: vibest_feature_files::standalone_drawing_ask,
+        escape_file: vibest_feature_files::escape_standalone,
+        file_on_key: vibest_feature_files::standalone_on_key,
+        file_captures_keys: vibest_feature_files::standalone_captures_keys,
+        reveal_file_comment: vibest_feature_files::reveal_standalone_comment,
+        reconcile_file_comments: vibest_feature_files::reconcile_standalone_comments,
+        is_mark_gone: vibest_feature_files::is_standalone_mark_gone,
+        loaded_html: vibest_feature_files::standalone_loaded_html,
         sync_pull: vibest_feature_pulls::sync_standalone,
         view_pull: vibest_feature_pulls::view_standalone,
         sync_issue: vibest_feature_project::sync_issue_standalone,
@@ -215,35 +228,12 @@ pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     }
 }
 
-pub(super) fn step_panel_evidence(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.mods != Mods::default() || !app[&STORE].in_panel() {
-        return false;
-    }
-    match event.key {
-        Key::Left => vibest_feature_hub::step_evidence(app, false, -1, tx),
-        Key::Right => vibest_feature_hub::step_evidence(app, false, 1, tx),
-        _ => false,
-    }
-}
-
-/// Escape that nothing on the page wants closes an open Attention document or leads back to the project; Left and Right
-/// step through a question's "To look at" items on Attention or while the person is in a project's panel.
+/// Escape, Enter and arrow keys handled by Attention when active; otherwise Escape leaves a full-window page.
 pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.mods != Mods::default() {
-        return false;
-    }
-    if *app[&STORE].page() == Page::Attention {
-        return match event.key {
-            Key::Escape => vibest_feature_hub::close_attention_evidence(app) || app[&STORE].leave_page(),
-            Key::Left => vibest_feature_hub::step_evidence(app, true, -1, tx),
-            Key::Right => vibest_feature_hub::step_evidence(app, true, 1, tx),
-            _ => false,
-        };
-    }
-    if event.key == Key::Escape && app[&STORE].leave_page() {
+    if vibest_feature_hub::on_key(app, event, tx) {
         return true;
     }
-    step_panel_evidence(app, event, tx)
+    event.mods == Mods::default() && event.key == Key::Escape && app[&STORE].leave_page()
 }
 
 /// Polls every part of the app, then updates the frame clock if anything redrew or a built age came due.

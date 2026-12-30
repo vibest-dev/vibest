@@ -1,39 +1,34 @@
-//! Standalone per-slot file previews for the page Attention (front and right split), reusing `preview`'s rendering
-//! body with independent Markdown source toggles and fresh disk reads whenever reopened.
+//! Standalone file preview for Attention: reuses `preview`'s rendering body (Markdown, code, pictures, live HTML
+//! pages) with fresh disk reads whenever reopened, scoped per-question page comments, and bottom padding to clear the
+//! floating question card.
 
 use std::collections::HashMap;
 
-use rune::{Cx, El, KeyEvent, Tx, row, text};
-use rune_kit::{KitCx as _, Menu, MenuItem, MenuState, SegmentedControl};
-use vibest_client::files_page::{open_in_program, reveal_in_finder};
+use rune::{Cx, El, KeyEvent, Tx, col};
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::preview::{Content, Preview};
-use vibest_client::store::STORE;
+use vibest_client::store::{AskKey, STORE, attention_review_key, doc_review_key};
 use vibest_kernel::{App, Slot};
 use vibest_state::comments::Place;
-use vibest_state::panel_tabs::{PanelFile, file_name};
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_ui::comments::CommentBox;
-use vibest_ui::icons;
-use vibest_ui::look::for_menu;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{file_glyph, icon_button, segmented};
-use vibest_ui::style::{
-    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, SPACING_0_5, SPACING_4, TEXT_SM, TEXT_XS,
-};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
-use crate::{MACHINE, comments, preview, web};
+use crate::{comments, preview, web};
 
 #[derive(Default)]
 pub(crate) struct Standalone {
-    /// The file Attention asked this slot to show, so periodic sync does not undo in-viewer link navigation.
-    synced: Option<PanelFile>,
+    /// The question and file currently synced into this slot so periodic sync does not reload the same file.
+    synced: Option<(AskKey, PanelFile, Option<FileMark>)>,
+    pub ask: Option<AskKey>,
     wanted: Option<PanelFile>,
+    /// Set when in-viewer link navigation moves to another file so Attention records it and updates its open target.
+    navigated: bool,
     pub preview: Preview,
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
-    pub md_source: bool,
-    pub menu: MenuState,
     pub comments: CommentBox,
     pub places: HashMap<u64, Place>,
     pub data_version: u64,
@@ -45,23 +40,22 @@ impl Standalone {
     }
 }
 
-pub(crate) static SLOTS: Slot<[Standalone; 2]> = Slot::new();
+pub(crate) static SLOT: Slot<Standalone> = Slot::new();
 
-/// Points standalone slot `slot` (0 = front, 1 = right) at `file`, or clears it on `None` so reopening reads fresh.
-pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
-    let Some(current) = app[&SLOTS].get(slot) else {
-        return false;
-    };
-    if current.synced == file {
+/// Points Attention's standalone file viewer at `(ask, file, mark)`, or clears it on `None` so reopening reads fresh.
+pub fn sync(app: &mut App, file: Option<(AskKey, PanelFile, Option<FileMark>)>) -> bool {
+    if app[&SLOT].synced == file {
         return false;
     }
-    comments::flush_target(app, preview::Target::Slot(slot));
-    let Some(file) = file else {
-        app[&SLOTS][slot] = Standalone::default();
+    web::settle_leave(app, preview::Target::Slot);
+    comments::flush_target(app, preview::Target::Slot);
+    let Some((ask, file, mark)) = file else {
+        app[&SLOT] = Standalone::default();
         return true;
     };
     let mut entry = Standalone {
-        synced: Some(file.clone()),
+        synced: Some((ask.clone(), file.clone(), mark.clone())),
+        ask: Some(ask),
         wanted: Some(file.clone()),
         data_version: 1,
         ..Standalone::default()
@@ -69,82 +63,95 @@ pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
     entry.preview.show(&app[&STORE], Some(&file));
     entry.preview.turn();
     entry.shown.follow_preview(&entry.preview, None);
-    app[&SLOTS][slot] = entry;
-    comments::sync_target(app, preview::Target::Slot(slot));
+    if let Some(mark) = mark {
+        entry.shown.mark(mark);
+    }
+    app[&SLOT] = entry;
+    comments::sync_target(app, preview::Target::Slot);
     true
 }
 
-/// Navigates an open Attention standalone viewer to another confined file while keeping Attention's synced anchor.
-pub(crate) fn navigate(app: &mut App, slot: usize, file: PanelFile) {
-    let Some(synced) = app[&SLOTS].get(slot).and_then(|entry| entry.synced.clone()) else {
+/// Navigates Attention's open standalone viewer to another confined file and notifies Attention on the next sync.
+pub(crate) fn navigate(app: &mut App, file: PanelFile) {
+    let Some(ask) = app[&SLOT].ask.clone() else {
         return;
     };
-    comments::flush_target(app, preview::Target::Slot(slot));
+    web::settle_leave(app, preview::Target::Slot);
+    comments::flush_target(app, preview::Target::Slot);
     let mut entry = Standalone {
-        synced: Some(synced),
+        synced: Some((ask.clone(), file.clone(), None)),
+        ask: Some(ask),
         wanted: Some(file.clone()),
+        navigated: true,
         data_version: 1,
         ..Standalone::default()
     };
     entry.preview.show(&app[&STORE], Some(&file));
     entry.preview.turn();
     entry.shown.follow_preview(&entry.preview, None);
-    app[&SLOTS][slot] = entry;
-    comments::sync_target(app, preview::Target::Slot(slot));
+    app[&SLOT] = entry;
+    comments::sync_target(app, preview::Target::Slot);
+}
+
+/// Takes the file navigated to inside Attention's standalone viewer since the last check.
+pub fn take_navigated(app: &mut App) -> Option<(AskKey, PanelFile)> {
+    if !app[&SLOT].navigated {
+        return None;
+    }
+    app[&SLOT].navigated = false;
+    Some((app[&SLOT].ask.clone()?, app[&SLOT].wanted.clone()?))
 }
 
 pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    let mut changed = false;
-    for slot in 0..2 {
-        if app[&SLOTS][slot].wanted.is_none() {
-            continue;
-        }
-        if app[&SLOTS][slot].preview.has_news() {
-            let mut preview = std::mem::take(&mut app[&SLOTS][slot].preview);
-            preview.poll();
-            if preview.is_ready() {
-                preview.turn();
-            }
-            let entry = &mut app[&SLOTS][slot];
-            let is_behind = entry.shown.is_behind_preview(&preview);
-            let arrived = match preview.content() {
-                Content::Image(_) if is_behind => entry.arriving.take(),
-                _ => None,
-            };
-            entry
-                .shown
-                .follow_preview(&preview, arrived.and_then(|arrived| arrived.image));
-            entry.preview = preview;
-            if is_behind {
-                entry.data_version += 1;
-                comments::sync_target(app, preview::Target::Slot(slot));
-            }
-            changed = true;
-        }
-        changed |= decode(app, slot);
-        changed |= comments::poll_target(app, preview::Target::Slot(slot), tx);
+    if app[&SLOT].wanted.is_none() {
+        return false;
     }
-    changed
+    let mut changed = false;
+    if app[&SLOT].preview.has_news() {
+        let mut preview = std::mem::take(&mut app[&SLOT].preview);
+        preview.poll();
+        if preview.is_ready() {
+            preview.turn();
+        }
+        let entry = &mut app[&SLOT];
+        let is_behind = entry.shown.is_behind_preview(&preview);
+        let arrived = match preview.content() {
+            Content::Image(_) if is_behind => entry.arriving.take(),
+            _ => None,
+        };
+        entry
+            .shown
+            .follow_preview(&preview, arrived.and_then(|arrived| arrived.image));
+        entry.preview = preview;
+        if is_behind {
+            entry.data_version += 1;
+            comments::sync_target(app, preview::Target::Slot);
+        }
+        changed = true;
+    }
+    changed |= decode(app);
+    changed |= preview::poll_target(app, preview::Target::Slot, tx);
+    changed | comments::poll_target(app, preview::Target::Slot, tx)
 }
 
-fn decode(app: &mut App, slot: usize) -> bool {
-    let entry = &app[&SLOTS][slot];
+fn decode(app: &mut App) -> bool {
+    let entry = &app[&SLOT];
     let Some(bytes) = entry.preview.undecoded().cloned() else {
         return false;
     };
     let started = entry.arriving.clone().filter(|arriving| arriving.is_of(&bytes));
     let arriving = started.unwrap_or_else(|| {
         let arriving = Arriving::new(app, bytes);
-        app[&SLOTS][slot].arriving = Some(arriving.clone());
+        app[&SLOT].arriving = Some(arriving.clone());
         arriving
     });
     if arriving.is_ready() {
-        let mut preview = std::mem::take(&mut app[&SLOTS][slot].preview);
+        let mut preview = std::mem::take(&mut app[&SLOT].preview);
         preview.decoded();
         if preview.is_ready() {
             preview.turn();
         }
-        let entry = &mut app[&SLOTS][slot];
+        let entry = &mut app[&SLOT];
         let arrived = entry.arriving.take();
         entry
             .shown
@@ -154,160 +161,94 @@ fn decode(app: &mut App, slot: usize) -> bool {
     arriving.is_ready()
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: fn(&mut App)) -> El {
-    let Some(entry) = app[&SLOTS].get(slot) else {
-        return rune::col();
-    };
+pub fn view(app: &App, cx: &mut Cx<App>, bottom_inset: f32) -> El {
+    if app[&SLOT].wanted.is_none() {
+        return col();
+    }
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let file = entry.preview.file().or(entry.wanted.as_ref());
-    let path = file.map_or("", |file| file.path.as_str());
-    let machine = file.and_then(|file| file.on.as_deref());
-    let close = match is_right {
-        false => icon_button(&icons::CHEVRON_LEFT, "Back to list", false)
-            .on_press(on_close)
-            .build(&k)
-            .key("attention-ev-back"),
-        true => icon_button(&icons::X, "Close split", false)
-            .on_press(on_close)
-            .build(&k)
-            .key("attention-ev-close-right"),
-    };
-    let title = row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .pl(SPACING_0_5)
-        .gap(INLINE_GAP)
-        .center_y()
-        .child(file_glyph(path, &p))
-        .child(text(file_name(path)).font(TEXT_SM).color(p.foreground).truncate());
-    let target = preview::Target::Slot(slot);
-    let is_markdown = matches!(entry.preview.content(), Content::Text { document: Some(_), .. });
-    let is_page = web::has_page(app, target);
-    let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(entry.md_source)))
-        .key(format!("hub-file-md-{slot}"))
-        .segment_key(0, format!("hub-file-md-{slot}-Preview"))
-        .segment_key(1, format!("hub-file-md-{slot}-Source"))
-        .label("View")
-        .fit()
-        .on_pick(move |app: &mut App, at, _| app[&SLOTS][slot].md_source = at == 1);
-    let more = is_page.then(|| {
-        Menu::new(actions_menu_key(slot))
-            .trigger(
-                icon_button(&icons::ELLIPSIS, "File actions", false)
-                    .build(&k)
-                    .key(format!("hub-file-more-{slot}")),
-            )
-            .open(entry.menu.is_open())
-            .on_toggle(move |app: &mut App| {
-                let open = !app[&SLOTS][slot].menu.is_open();
-                app[&SLOTS][slot].menu = MenuState::with_open(open);
-            })
-            .build_trigger(&k)
-    });
-    let toolbar = row()
-        .w_full()
-        .h(SIZE_TOOLBAR)
-        .pl(SPACING_4)
-        .pr(EDGE)
-        .gap(INLINE_GAP_TIGHT)
-        .center_y()
-        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
-        .child(close)
-        .child(title)
-        .children(machine.map(|machine| {
-            text(machine)
-                .font(TEXT_XS)
-                .color(p.muted_foreground)
-                .truncate()
-                .max_w(MACHINE)
-        }))
-        .children(web::button(app, target, &k))
-        .children(is_markdown.then(|| segmented(modes, &k)))
-        .children(more);
-    let body = preview::view_target(app, target, true, cx, &k, &p);
+    let target = preview::Target::Slot;
+    let body = preview::view_target(app, target, true, cx, bottom_inset, &k, &p);
     at_once(
-        rune::col()
-            .key(format!("hub-file-{slot}"))
+        col()
+            .key("attention-file-view")
             .w_full()
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| web::on_key(app, target, event, tx))
-            .child(toolbar)
-            .child(body)
-            .children(comments::bar_target(app, target, &k, &p)),
+            .child(body),
     )
 }
 
-fn actions_menu_key(slot: usize) -> String {
-    format!("hub-file-actions-{slot}")
+/// Handles page-level shortcuts (such as `C` to start/stop commenting) for Attention's standalone viewer.
+pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    web::on_key(app, preview::Target::Slot, event, tx)
 }
 
-/// Renders open `…` file-actions menus for standalone Attention HTML page viewers.
-pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    for slot in 0..2 {
-        let entry = &app[&SLOTS][slot];
-        if !entry.is_open() || !entry.menu.is_open() {
-            continue;
-        }
-        let target = preview::Target::Slot(slot);
-        let Some(file) = entry.preview.file().or(entry.wanted.as_ref()) else {
-            continue;
-        };
-        let is_source = entry.md_source;
-        let is_page = web::has_page(app, target);
-        let mut menu = Menu::new(actions_menu_key(slot));
-        if is_page {
-            let (label, key, glyph) = if is_source {
-                ("Preview page", format!("hub-file-preview-page-{slot}"), &icons::EYE)
-            } else {
-                ("View source", format!("hub-file-view-source-{slot}"), &icons::FILE_TEXT)
-            };
-            menu = menu.item(
-                MenuItem::new(label)
-                    .key(key)
-                    .icon(glyph)
-                    .on_select(move |app: &mut App| app[&SLOTS][slot].md_source = !is_source),
-            );
-            if is_source {
-                let wrap_label = if entry.shown.wraps() {
-                    "Disable soft wrap"
-                } else {
-                    "Enable soft wrap"
-                };
-                menu = menu.item(
-                    MenuItem::new(wrap_label)
-                        .key(format!("hub-file-wrap-{slot}"))
-                        .icon(&icons::LAYERS)
-                        .on_select(move |app: &mut App| app[&SLOTS][slot].shown.toggle_wrap()),
-                );
-            }
-            menu = menu.separator();
-        }
-        let path_copy = file.path.clone();
-        menu = menu.item(
-            MenuItem::new("Copy path")
-                .icon(&icons::FILE_TEXT)
-                .on_select_tx(move |_: &mut App, tx| tx.copy(path_copy.as_str())),
-        );
-        if file.on.is_none() && cfg!(target_os = "macos") {
-            let opened = file.path.clone();
-            let revealed = file.path.clone();
-            menu = menu
-                .item(
-                    MenuItem::new("Open in default app")
-                        .icon(&icons::EXTERNAL_LINK)
-                        .on_select(move |app: &mut App| open_in_program(&app[&STORE], &opened)),
-                )
-                .item(
-                    MenuItem::new("Reveal in Finder")
-                        .icon(&icons::FOLDER)
-                        .on_select(move |app: &mut App| reveal_in_finder(&app[&STORE], &revealed)),
-                );
-        }
-        menu.open_state(&entry.menu, move |app: &mut App| &mut app[&SLOTS][slot].menu)
-            .build_overlay(&for_menu(&cx.kit()), over);
+/// Review key for `file` inside Attention's standalone viewer, scoped to the active question when set.
+pub(crate) fn review_key(app: &App, file: &PanelFile) -> String {
+    app[&SLOT]
+        .ask
+        .as_ref()
+        .map_or_else(|| doc_review_key(file), |ask| attention_review_key(ask, file))
+}
+
+/// Compact **Comment** button for an HTML page open in Attention's standalone viewer.
+pub fn comment_button(app: &App, k: &Kit) -> Option<El> {
+    web::button(app, preview::Target::Slot, k)
+}
+
+/// Keeps any in-progress page comment on Attention's open HTML page before answering, dismissing, or listing comments.
+pub fn flush_comments(app: &mut App) {
+    web::flush_slot(app);
+}
+
+/// Copies typed words of any open comment on Attention's standalone viewer into `ReviewStore` without closing or
+/// dropping an unfinished drawing.
+pub fn sync_comment_words(app: &mut App) {
+    comments::flush_target(app, preview::Target::Slot);
+}
+
+/// Question whose open HTML page in Attention currently has an active mid-drag drawing.
+pub fn drawing_ask(app: &App) -> Option<AskKey> {
+    web::slot_drawing_ask(app)
+}
+
+/// Handles Escape for an open page comment list, field, or marking mode inside Attention.
+pub fn escape(app: &mut App, tx: &mut Tx) -> bool {
+    web::escape_slot(app, tx)
+}
+
+/// Whether Attention's open HTML page is actively capturing keyboard input (marking mode, open field, or list).
+pub fn captures_keys(app: &App) -> bool {
+    web::captures_keys(app, preview::Target::Slot)
+}
+
+/// Opens and reveals `comment_id` on Attention's open HTML page once it is loaded on `review_key`.
+pub fn reveal_comment(app: &mut App, review_key: &str, comment_id: u64, tx: &mut Tx) -> bool {
+    web::reveal_slot_comment(app, review_key, comment_id, tx)
+}
+
+/// Reconciles page marks after comments are removed or sent from Attention's answer card.
+pub fn reconcile_comments(app: &mut App) {
+    web::clear_slot_draft(app);
+    web::reconcile(app, preview::Target::Slot);
+    comments::sync_target(app, preview::Target::Slot);
+}
+
+/// Whether a live HTML page mark is known to be missing after a reload.
+pub fn is_mark_gone(app: &App, mark_id: u64) -> bool {
+    web::is_mark_gone(app, mark_id)
+}
+
+/// Loaded HTML source for `review_key` if Attention's standalone viewer currently holds that file.
+pub fn loaded_html(app: &App, review_key: &str) -> Option<String> {
+    let target = preview::Target::Slot;
+    if target.review_key(app).as_deref() != Some(review_key) {
+        return None;
+    }
+    match target.preview(app).content() {
+        Content::Text { text, .. } => Some(text.clone()),
+        _ => None,
     }
 }
