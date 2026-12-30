@@ -189,12 +189,6 @@ button.block:focus-visible {
   .block:is([data-state="on"], [data-state="rest"]) > span {
     opacity: 1;
   }
-
-  .first .block svg {
-    width: 36px;
-    height: 36px;
-    translate: 0 -9px;
-  }
 }
 
 @media (max-width: 1295px) {
@@ -273,12 +267,37 @@ i.mail {
   padding: 56px 0 64px;
 }
 
-.first .lead > p:not(.note) {
-  margin-top: 28px;
+.first h1 {
+  font-size: 52px;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  max-width: 14ch;
+}
+
+.first .sub {
+  margin-top: 18px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 28px;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  text-wrap: balance;
+  max-width: 34ch;
+}
+
+.first .intro {
+  margin-top: 14px;
+  color: var(--muted-foreground);
+  max-width: 48ch;
 }
 
 .name {
   white-space: nowrap;
+}
+
+.first .name {
+  color: var(--foreground);
 }
 
 .name .tile {
@@ -288,9 +307,259 @@ i.mail {
   translate: 0 -1px;
 }
 
+.first .name .tile {
+  background: #000;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px light-dark(#0000001f, #ffffff2e);
+}
+
+.first .name .tile[data-who="claude"] {
+  background: #d97757;
+}
+
+.first .name .tile[data-who="antigravity"] {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px light-dark(#00000024, #ffffff2e);
+}
+
+.first .name .tile svg {
+  width: 64%;
+  height: 64%;
+}
+
+.first .name .tile[data-who="pi"] svg {
+  width: 54%;
+  height: 54%;
+}
+
+.first .name .tile[data-who="opencode"] svg {
+  width: 58%;
+  height: 58%;
+}
+
+.first .name .tile[data-who="antigravity"] svg {
+  width: 76%;
+  height: 76%;
+}
+
+.first .block.plain::before {
+  background: light-dark(#262626, #2a2a2a);
+  box-shadow:
+    inset 0 1px 0 light-dark(#ffffff14, #ffffff12),
+    inset 0 0 0 1px light-dark(#00000024, #ffffff18),
+    var(--shadow-control);
+}
+
+.first .block.agent::before {
+  background: #000;
+  box-shadow:
+    inset 0 1px 0 #ffffff1c,
+    inset 0 0 0 1px light-dark(#00000024, #ffffff2e),
+    var(--shadow-control);
+}
+
+.first .block.agent[data-who="claude"]::before {
+  background: #d97757;
+  box-shadow:
+    inset 0 1px 0 #ffffff24,
+    inset 0 0 0 1px light-dark(#0000001a, #ffffff1f),
+    var(--shadow-control);
+}
+
+.first .block.agent[data-who="antigravity"]::before {
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1.25px light-dark(#00000024, #ffffff24),
+    var(--shadow-control);
+}
+
+.first .block.agent,
+.first .block.agent[data-state="on"] {
+  color: #fff;
+}
+
+.first .block use {
+  animation: none;
+}
+
+.first .block.agent svg {
+  position: relative;
+  translate: none;
+  transition: opacity 0.2s;
+}
+
+.first .block.agent svg.m-54 {
+  width: 54%;
+  height: 54%;
+}
+
+.first .block.agent svg.m-58 {
+  width: 58%;
+  height: 58%;
+}
+
+.first .block.agent svg.m-62 {
+  width: 62%;
+  height: 62%;
+}
+
+.first .block.agent svg.m-64 {
+  width: 64%;
+  height: 64%;
+}
+
+.first .block.agent svg.m-74 {
+  width: 74%;
+  height: 74%;
+}
+
+.first .block.agent > span {
+  inset: auto;
+  z-index: 6;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--shadow-float);
+  color: var(--foreground);
+  font: 400 12px/16px var(--font-sans);
+  letter-spacing: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.first .block.agent:focus-visible > span {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .first .block.agent:hover > span {
+    opacity: 1;
+  }
+}
+
+.first .block[data-who="claude"] .eyes {
+  transform-origin: 12px 9.525px;
+}
+
+.first .block[data-who="claude"].greet .eyes {
+  animation: f-blink 0.75s ease-in-out 1;
+}
+
+.first .block[data-who="pi"].greet .foot {
+  animation: f-tap 0.46s ease-in-out 1;
+}
+
+.first .block[data-who="grok"].greet svg {
+  animation: f-look 0.56s ease-in-out 1;
+}
+
+.first .block[data-who="antigravity"].greet svg {
+  animation: f-float 0.72s ease-in-out 1;
+}
+
+.first .block[data-who="opencode"] .shutter {
+  transform-origin: 0 240px;
+}
+
+.first .block[data-who="opencode"].greet .shutter {
+  animation: f-nod 0.48s ease-in-out 1;
+}
+
+@keyframes f-blink {
+  0%,
+  100% {
+    transform: translateX(0) scaleY(1);
+  }
+
+  14% {
+    transform: translateX(0) scaleY(0.14);
+  }
+
+  28% {
+    transform: translateX(0) scaleY(1);
+  }
+
+  50% {
+    transform: translateX(-1px) scaleY(1);
+  }
+
+  76% {
+    transform: translateX(0.8px) scaleY(1);
+  }
+}
+
+@keyframes f-tap {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  22% {
+    transform: translateY(-74px);
+  }
+
+  44% {
+    transform: translateY(0);
+  }
+
+  66% {
+    transform: translateY(-74px);
+  }
+
+  88% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes f-look {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  42% {
+    transform: rotate(-15deg);
+  }
+
+  76% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes f-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+
+  50% {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+
+@keyframes f-nod {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  40% {
+    transform: scaleY(0.55);
+  }
+
+  74% {
+    transform: scaleY(1.08);
+  }
+}
+
 .first div.line {
   max-width: 544px;
-  margin-top: 28px;
+  margin-top: 24px;
 }
 
 .note {
@@ -1490,6 +1759,11 @@ html:not(.ready) .copy {
     font-size: clamp(56px, 7.6vw, 96px);
   }
 
+  .first h1 {
+    font-size: clamp(34px, 4.5vw, 52px);
+    max-width: 16ch;
+  }
+
   :where(.landing) h2,
   .end h2 {
     font-size: clamp(40px, 4.7vw, 56px);
@@ -1610,7 +1884,24 @@ html:not(.ready) .copy {
     width: max-content;
   }
 
-  .first .lead > p:not(.note) {
+  .first h1 {
+    font-size: clamp(32px, 5.2vw, 44px);
+    max-width: 18ch;
+  }
+
+  .first .sub {
+    margin-top: 14px;
+    font-size: 18px;
+    line-height: 26px;
+    max-width: 36ch;
+  }
+
+  .first .intro {
+    margin-top: 12px;
+    max-width: 52ch;
+  }
+
+  .first div.line {
     margin-top: 20px;
   }
 
