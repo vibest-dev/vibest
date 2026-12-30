@@ -15,7 +15,7 @@ import { CHROME_ICON, harnessRowIcon, icon, iconButton } from "../../shared/icon
 import { appTile } from "../../shared/mark-tile.ts"
 import { menuHint, menuLabel } from "../../shared/menu.ts"
 import { noAgentLinks, noAgentTitle } from "../../shared/no-agent-notice.ts"
-import { BODY, META, META_LINE, monoFont, TITLE } from "../../shared/text-size.ts"
+import { BODY, BODY_LINE, META, META_LINE, monoFont, TITLE } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import { thisComputer } from "../../shared/this-computer.ts"
 import {
@@ -364,7 +364,21 @@ export const popupView = (t: Theme, shown: PopupShown): Element =>
         .child(div().text_size(TITLE).font_semibold().child("Welcome to Vibest"))
         .child(iconButton(t, "popup-close", "x", "Close", shown.dismiss)),
     )
-    .child(div().text_color(t.muted).child("Run projects, not sessions."))
+    .child(
+      div()
+        .whitespace_normal()
+        .line_height(BODY_LINE)
+        .text_color(t.muted)
+        .child("The open source alternative to Claude and Cursor Projects."),
+    )
+    .child(
+      div()
+        .mt(INLINE_GAP_TIGHT)
+        .whitespace_normal()
+        .line_height(BODY_LINE)
+        .text_color(t.muted)
+        .child("Local first. Works with the coding agents you already have."),
+    )
     .children(popupContent(t, shown))
 
 export const terminalBar = (t: Theme, title: string, dismiss: Click): Element =>
