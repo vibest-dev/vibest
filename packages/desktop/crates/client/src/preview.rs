@@ -164,7 +164,7 @@ impl Preview {
     }
 
     /// Reads the file again, which may have changed.
-    pub(crate) fn refresh(&mut self, store: &Store) {
+    pub fn refresh(&mut self, store: &Store) {
         if self.next.is_none() {
             self.read(store);
         }
@@ -253,6 +253,12 @@ pub fn is_markdown(path: &str) -> bool {
     extension.is_some_and(|extension| ["md", "markdown", "mdx"].contains(&extension.as_str()))
 }
 
+/// Whether the file is an HTML page.
+pub fn is_html(path: &str) -> bool {
+    let extension = file_name(path).rsplit_once('.').map(|(_, extension)| extension);
+    extension.is_some_and(|extension| extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm"))
+}
+
 pub fn is_image(path: &str) -> bool {
     let extension = file_name(path)
         .rsplit_once('.')
@@ -338,5 +344,6 @@ mod tests {
         assert_eq!(content("/a/vibest", false, read(0, b"a\0b")), binary);
         let gone = Content::Unread("This file is no longer available".into());
         assert_eq!(content("/a/gone.md", false, read(MISSING, b"")), gone);
+        assert!(is_html("/a/index.html") && is_html("/a/PAGE.HTM") && !is_html("/a/page.xhtml"));
     }
 }

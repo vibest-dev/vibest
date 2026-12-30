@@ -200,6 +200,10 @@ jobs:
       - run: cargo test --locked --no-fail-fast
       - run: cargo clippy --locked -p vibest-desktop --no-default-features --all-targets -- -D warnings
       - run: cargo test --locked -p vibest-desktop --no-default-features
+      - name: Check macOS web view crate
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo check --locked -p vibest-page --target aarch64-apple-darwin
       # The repository has 10 GB for all its caches. A checkout gives every file a new time, so cargo compiles the
       # workspace's own crates again whatever a cache holds, and they are four fifths of this one.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'

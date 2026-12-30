@@ -15,6 +15,7 @@ mod path;
 mod preview;
 mod standalone;
 mod tree;
+mod web;
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -45,7 +46,13 @@ use vibest_ui::tile::Arriving;
 
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
+use self::preview::Target;
 pub use self::standalone::{sync as sync_standalone, view as view_standalone};
+
+/// Whether live HTML page previews are available in this build (macOS web view, or Linux developer-tools stand-in).
+pub const fn live_pages_available() -> bool {
+    vibest_page::is_available()
+}
 
 pub(crate) const MACHINE: f32 = 80.0;
 
@@ -102,6 +109,8 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
+        .slot(&web::WEB)
+        .on_start(web::start)
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu)
@@ -158,7 +167,8 @@ fn decode(app: &mut App, id: PageId) -> bool {
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    for id in Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]) {
+    let ids = Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]);
+    for id in ids.iter().copied() {
         let item = app[&PAGE].shown(id);
         if app[&PAGE][id].page.has_news(&app[&STORE], item) {
             let item = item.cloned();
@@ -188,7 +198,12 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         changed |= comments::poll(app, id, tx);
     }
     changed |= standalone::poll(app);
-    changed
+    let targets: Vec<Target> = ids
+        .into_iter()
+        .map(Target::Page)
+        .chain([0, 1].map(Target::Slot))
+        .collect();
+    changed | web::poll(app, &targets, tx)
 }
 
 fn focused(app: &App) -> Option<PageId> {
@@ -351,7 +366,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
         .on_pick(|app: &mut App, at, _: &mut Tx| {
             app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
         });
-    is_document.then(|| segmented(modes, k))
+    (is_document || web::has_page(app, Target::Page(id))).then(|| segmented(modes, k))
 }
 
 fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: bool, k: &Kit, p: &Palette) -> El {

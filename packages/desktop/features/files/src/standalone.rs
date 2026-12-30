@@ -16,7 +16,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
-use crate::{MACHINE, preview};
+use crate::{MACHINE, preview, web};
 
 #[derive(Default)]
 pub(crate) struct Standalone {
@@ -25,6 +25,12 @@ pub(crate) struct Standalone {
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
     pub md_source: bool,
+}
+
+impl Standalone {
+    pub(crate) fn is_open(&self) -> bool {
+        self.wanted.is_some()
+    }
 }
 
 pub(crate) static SLOTS: Slot<[Standalone; 2]> = Slot::new();
@@ -136,7 +142,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
         .center_y()
         .child(file_glyph(path, &p))
         .child(text(file_name(path)).font(TEXT_SM).color(p.foreground).truncate());
-    let is_document = matches!(entry.preview.content(), Content::Text { document: Some(_), .. });
+    let target = preview::Target::Slot(slot);
+    let is_document =
+        matches!(entry.preview.content(), Content::Text { document: Some(_), .. }) || web::has_page(app, target);
     let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(entry.md_source)))
         .key(format!("hub-file-md-{slot}"))
         .segment_key(0, format!("hub-file-md-{slot}-Preview"))
@@ -162,7 +170,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
                 .max_w(MACHINE)
         }))
         .children(is_document.then(|| segmented(modes, &k)));
-    let body = preview::view_target(app, preview::Target::Slot(slot), cx, &k, &p);
+    let body = preview::view_target(app, target, cx, &k, &p);
     at_once(
         rune::col()
             .key(format!("hub-file-{slot}"))
