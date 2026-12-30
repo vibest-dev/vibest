@@ -33,6 +33,12 @@ fn apply(app: &mut App, fix: Fix, tx: &mut Tx) {
     }
 }
 
+/// Closes the progress notice once install placed herdr-core; the page itself now offers Start.
+pub fn installed(app: &mut App, tx: &mut Tx) {
+    messages::close(app, DOING, tx);
+    messages::close(app, REFUSED, tx);
+}
+
 /// Reports the outcome once a herdr-core install, start or update finishes.
 pub fn finished(app: &mut App, fix: Fix, answer: Result<String, String>, tx: &mut Tx) {
     messages::close(app, DOING, tx);

@@ -119,7 +119,7 @@ fn not_live(app: &mut App) {
             size,
         );
         let none = Refusal {
-            why: "Live terminal needs herdr-core, and none answers at /tmp/fresh/.local/state/herdr-core/default/default.sock.".into(),
+            why: "herdr-core is not installed on this computer.".into(),
             fix: Some(Fix::Install.line()),
         };
         let narrow = (130.0, 440.0);

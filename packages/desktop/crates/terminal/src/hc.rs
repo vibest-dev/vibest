@@ -108,18 +108,27 @@ pub enum Mismatch {
     Missing(Vec<String>),
 }
 
-/// The oldest core this app works with: vibest's own minimum.
 #[expect(
     clippy::expect_used,
     reason = "the file is part of this repository, and the tests read it"
 )]
-pub fn core_min() -> String {
+fn version_pin(field: &str) -> String {
     let pin: Value = serde_json::from_str(include_str!("../../../../herdr-core-sdk/schema/hc-version.json"))
         .expect("hc-version.json is JSON");
-    pin["minimum"]
+    pin[field]
         .as_str()
-        .expect("hc-version.json names a minimum")
+        .expect("hc-version.json names the requested version field")
         .to_owned()
+}
+
+/// The oldest core this app works with: vibest's own minimum.
+pub fn core_min() -> String {
+    version_pin("minimum")
+}
+
+/// The core release Vibest installs by default.
+pub fn core_version() -> String {
+    version_pin("version")
 }
 
 fn semver(v: &str) -> (u64, u64, u64) {

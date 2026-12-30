@@ -1,0 +1,83 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "herdr-core.fix.install": {
+      "afterMs": 200,
+      "next": "start"
+    },
+    "herdr-core.fix.start": {
+      "result": "0.1.22"
+    },
+    "POST /api/session/launch": {
+      "_tag": "SessionLaunchError",
+      "message": "the runtime hc is offline (no herdr-core answers at /Users/me/.local/state/herdr/core.sock (hc is not installed; install it with curl -fsSL https://releases.herdr.dev/core/install.sh | sh))"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "menu": "session.new"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "Check README.md"
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 2.7,
+      "type": "tap",
+      "key": "start-fix-core",
+      "wait_s": 5
+    },
+    {
+      "t": 3.0,
+      "type": "wait",
+      "key": "start-fix-core",
+      "wait_s": 5
+    },
+    {
+      "t": 3.8,
+      "type": "tap",
+      "key": "start-fix-core"
+    },
+    {
+      "t": 4.1,
+      "type": "wait",
+      "key": "message-1",
+      "wait_s": 5
+    }
+  ],
+  "frames": {
+    "3.4": [
+      "any(.elements[]; .text == \"herdr-core is not running.\")",
+      "any(.elements[]; .key == \"start-fix-core\" and .label == \"Start\")",
+      "all(.elements[]; .key != \"messages\")",
+      "all(.elements[]; ((.text // \"\") | contains(\"Couldn't install\") | not))",
+      "any(.elements[]; .text == \"Check README.md\")"
+    ],
+    "4.5": [
+      "all(.elements[]; .key != \"start-says\" and .key != \"start-fix-core\")",
+      "any(.elements[]; .text == \"herdr-core 0.1.22 is running\")",
+      "any(.elements[]; .text == \"Check README.md\")"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"start-says\" and .key != \"start-fix-core\")",
+    "any(.elements[]; .text == \"herdr-core 0.1.22 is running\")",
+    "any(.elements[]; .text == \"Check README.md\")"
+  ]
+}

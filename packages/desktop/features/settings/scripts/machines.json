@@ -18,7 +18,8 @@
     "any(.elements[]; .text == \"devbox\")",
     "any(.elements[]; (.text // \"\") | contains(\"Connected · mac-mini\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Cannot be reached · devbox\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"none answers at\"))",
+    "any(.elements[]; .text == \"herdr-core is not running on this computer.\")",
+    "all(.elements[]; ((.text // \"\") | contains(\".sock\") | not))",
     "any(.elements[]; .key == \"connect-00000000-0000-4000-8000-000000000003\")",
     "all(.elements[]; .key != \"connect-00000000-0000-4000-8000-000000000002\")",
     "any(.elements[]; .key == \"add-machine\")"

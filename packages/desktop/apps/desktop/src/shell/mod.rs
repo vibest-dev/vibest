@@ -305,6 +305,7 @@ fn hear(app: &mut App, tx: &mut Tx) {
         match event {
             Event::Failed { title, refusal } => herdr_core::refused(app, title, refusal, tx),
             Event::CoreAnswers => herdr_core::answers(app, tx),
+            Event::CoreInstalled => herdr_core::installed(app, tx),
             Event::CoreFixed { fix, result } => herdr_core::finished(app, fix, result, tx),
             Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
             Event::LinkOpened => vibest_feature_panes::close_look(app),
