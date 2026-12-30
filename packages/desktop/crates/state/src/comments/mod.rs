@@ -450,6 +450,31 @@ pub fn document_message(path: &str, body: &str, comments: &[(&Comment, Option<&P
     format_message(Subject::Document { path }, body, comments)
 }
 
+/// Formats page comments across one or more opened Attention pages into plain text blocks (file, line, element,
+/// quoted words, remark) without screenshot filenames, for appending below an Attention answer.
+pub fn attention_comments_message(entries: &[(&Comment, &str, &str, bool)]) -> String {
+    let mut out = String::new();
+    for &(comment, path, html, is_gone) in entries {
+        if let Anchor::Page(page) = &comment.anchor {
+            out += &page::format_page_comment(page, path, html, is_gone, None, &comment.text);
+        }
+    }
+    out
+}
+
+/// Appends formatted Attention page comments below an answer message, or returns the comments alone when the answer
+/// text is empty (e.g. pressing Send on a question without a form after writing page comments).
+pub fn append_attention_comments(base: Option<String>, comments: &str) -> Option<String> {
+    let comments = comments.trim();
+    if comments.is_empty() {
+        return base;
+    }
+    match base {
+        Some(text) if !text.trim().is_empty() => Some(format!("{}\n\n{comments}", text.trim_end())),
+        _ => Some(comments.to_owned()),
+    }
+}
+
 fn format_message(subject: Subject<'_>, body: &str, comments: &[(&Comment, Option<&Place>, Option<&str>)]) -> String {
     let mut text = match subject {
         Subject::Branch { branch, folder } => {

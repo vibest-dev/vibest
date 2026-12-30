@@ -79,7 +79,7 @@ use launch::Task;
 pub use needs::Next;
 pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
-pub use reviews::{doc_review_key, pull_review_key};
+pub use reviews::{attention_review_key, doc_review_key, parse_attention_review_key, pull_review_key};
 pub use seen::PaneId;
 pub use terminals::{Closing, Renaming};
 pub use update::VibestUpdate;

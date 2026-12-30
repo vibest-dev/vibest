@@ -15,8 +15,11 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::{FakeVibestd, page};
 use vibest_client::live::Live;
 use vibest_client::prose_files::{FoundFile, find_confined_file, scope_attention};
+use vibest_client::store::attention_review_key;
 use vibest_client::work::Work;
 use vibest_state::attention_links::{AttentionLinkKind, attention_link, attention_links};
+use vibest_state::comments::{Comment, PageElement};
+use vibest_state::panel_tabs::PanelFile;
 
 use super::state::{Flyout, OpenTarget, OpenThing, Place};
 use super::*;
@@ -150,6 +153,8 @@ async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
             &key,
             "prj_00000000000cFixtureFixture",
             Some(message),
+            vec![],
+            false,
             "Sent".into(),
         );
         until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -166,7 +171,7 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
     let (mut shown, key) = (Attention::default(), (HERE.to_owned(), first.to_owned()));
     let field = written(&mut shown, &store, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    assert!(shown.is_drafted(&key));
+    assert!(shown.is_drafted(&store, &key));
 
     let vibestd = focus();
     let (store, _woken) = asking(&vibestd, &json!([ask(newer, 20), ask(first, 10)])).await;
@@ -235,7 +240,7 @@ fn drafts_and_open_state_follow_opening_folding_and_escape_order() {
 
     let mut shown = Attention::default();
     shown.drafts.entry(key.clone()).or_default().text = TextEdit::new("Use the first draft.");
-    assert!(shown.is_drafted(&key));
+    assert!(shown.is_text_drafted(&key));
 
     let scope = shown.scopes.entry(overview.clone()).or_default();
     scope.inside = true;
@@ -262,7 +267,7 @@ fn drafts_and_open_state_follow_opening_folding_and_escape_order() {
 
     // Escape step 4: return to Overview landing, keeping draft intact.
     scope.inside = false;
-    assert!(shown.is_drafted(&key));
+    assert!(shown.is_text_drafted(&key));
 }
 
 #[test]
@@ -321,4 +326,132 @@ async fn file_lookup_searches_project_folder_before_session_worktree() {
         }
         other => panic!("expected FoundFile::Ready, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismiss_omits_them() {
+    let id = "att_000000000002FixtureFixture";
+    let key = (HERE.to_owned(), id.to_owned());
+    let file_a = PanelFile {
+        path: "/home/project/artifacts/v1.html".into(),
+        ..PanelFile::default()
+    };
+    let file_b = PanelFile {
+        path: "/home/project/artifacts/v2.html".into(),
+        ..PanelFile::default()
+    };
+    let html_a = "<!doctype html>\n<html>\n<body>\n<h1>First screen</h1>\n</body>\n</html>\n";
+    let html_b = "<!doctype html>\n<html>\n<body>\n<button id=\"cta\">Start</button>\n</body>\n</html>\n";
+    let exec = Exec::played(&json!([
+        { "words": ["files", "/home/project/artifacts/v2.html"], "stdout": html_b }
+    ]));
+    let vibestd = focus();
+    let (mut store, woken) = asking_with_exec(&vibestd, &json!([ask(id, 10)]), exec).await;
+
+    let mut c1 = Comment::on_page("v1.html".into(), 11, [10.0, 10.0]);
+    c1.text = "Tighter heading".into();
+    c1.page_mut().unwrap().about = Some(PageElement {
+        kind: "Heading".into(),
+        tag: "h1".into(),
+        path: "h1".into(),
+        text: "First screen".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut c2 = Comment::on_page("v2.html".into(), 12, [10.0, 10.0]);
+    c2.text = "Keep solid".into();
+    c2.page_mut().unwrap().about = Some(PageElement {
+        kind: "Button".into(),
+        tag: "button".into(),
+        path: "#cta".into(),
+        text: "Start".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+
+    let key_a = attention_review_key(&key, &file_a);
+    let key_b = attention_review_key(&key, &file_b);
+    store.write_comment(&key_a, c1);
+    store.keep_writing_comment(&key_a);
+    store.write_comment(&key_b, c2);
+    store.keep_writing_comment(&key_b);
+    assert_eq!(store.attention_comment_count(&key), 2);
+
+    let collected = vec![
+        comments::CollectedPage {
+            review_key: key_a.clone(),
+            file: file_a.clone(),
+            loaded_html: Some(html_a.into()),
+            comments: store
+                .review(&key_a)
+                .unwrap()
+                .unsent()
+                .into_iter()
+                .map(|c| (c, false))
+                .collect(),
+        },
+        comments::CollectedPage {
+            review_key: key_b.clone(),
+            file: file_b.clone(),
+            loaded_html: None,
+            comments: store
+                .review(&key_b)
+                .unwrap()
+                .unsent()
+                .into_iter()
+                .map(|c| (c, false))
+                .collect(),
+        },
+    ];
+
+    let mut shown = Attention::default();
+    assert!(shown.is_drafted(&store, &key));
+    shown.send(
+        &store,
+        &key,
+        "prj_00000000000cFixtureFixture",
+        Some("Build Apple Pay.".into()),
+        collected,
+        false,
+        "Sent".into(),
+    );
+    until(&woken, || shown.sent[0].job.is_ready()).await;
+    let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
+    assert_eq!(
+        sent,
+        [Some(json!({
+            "attentionId": id,
+            "message": "Build Apple Pay.\n\nv1.html, line 4, element h1:\n> First screen\nTighter heading\n\nv2.html, line 4, element #cta:\n> Start\nKeep solid"
+        }))]
+    );
+
+    let sent_comments = shown.sent.remove(0).sent_comments;
+    store.mark_attention_comments_sent(&sent_comments);
+    assert_eq!(store.attention_comment_count(&key), 0);
+
+    // Dismissing with comments kept sends no message and clears kept comments.
+    let vibestd2 = focus();
+    let (mut store2, woken2) = asking(&vibestd2, &json!([ask(id, 10)])).await;
+    store2.write_comment(&key_a, Comment::on_page("v1.html".into(), 14, [10.0, 10.0]));
+    store2.keep_comment_words(&key_a, "Dropped");
+    store2.keep_writing_comment(&key_a);
+    assert_eq!(store2.attention_comment_count(&key), 1);
+
+    let mut shown2 = Attention::default();
+    shown2.send(
+        &store2,
+        &key,
+        "prj_00000000000cFixtureFixture",
+        None,
+        vec![],
+        true,
+        "Dismissed".into(),
+    );
+    until(&woken2, || shown2.sent[0].job.is_ready()).await;
+    let dismissed: Vec<_> = vibestd2.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
+    assert_eq!(dismissed, [Some(json!({ "attentionId": id }))]);
+    store2.clear_attention_comments(&key);
+    assert_eq!(store2.attention_comment_count(&key), 0);
 }

@@ -1,5 +1,6 @@
 //! An HTML file shown live in place of its source, reloaded in place when its files change, keeping its scroll
-//! position, with numbered point comments kept in `ReviewStore` and sent with per-comment page screenshots.
+//! position, with numbered point comments kept in `ReviewStore` and sent with per-comment page screenshots (or
+//! collected into the Attention answer when opened from a question).
 
 mod bar;
 mod field;
@@ -18,8 +19,8 @@ use vibest_client::preview::{Content, is_html};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PanelFile;
 
-pub(crate) use self::field::{button, on_key};
-pub(crate) use self::marks::{place_of, reconcile, reveal_mark};
+pub(crate) use self::field::{button, captures_keys, on_key};
+pub(crate) use self::marks::{is_gone as is_mark_gone, place_of, reconcile, reveal_mark};
 pub(crate) use self::page::view;
 pub(crate) use self::sending::send_comments;
 use crate::preview::Target;
@@ -66,6 +67,34 @@ pub(crate) fn is_shown(app: &App, id: Target) -> bool {
 pub(super) fn shown(app: &App, id: Target) -> Option<PanelFile> {
     let is_shown = has_page(app, id) && !id.md_source(app);
     id.preview(app).file().filter(|_| is_shown).cloned()
+}
+
+/// Settles any in-progress page comment and clears marking overlays when leaving `id`.
+pub(crate) fn settle_leave(app: &mut App, id: Target) {
+    field::settle(app, id, field::Settle::Leave);
+}
+
+/// Keeps any in-progress page comment on Attention's standalone viewer.
+pub(crate) fn flush_slot(app: &mut App) {
+    field::settle(app, Target::Slot, field::Settle::Keep);
+}
+
+/// Handles Escape for an active page comment list, field, or marking mode on Attention's standalone viewer.
+pub(crate) fn escape_slot(app: &mut App, tx: &mut Tx) -> bool {
+    field::escape_if_active(app, Target::Slot, tx)
+}
+
+/// Reveals and edits `comment_id` on Attention's standalone viewer if its live page is settled on `review_key`.
+pub(crate) fn reveal_slot_comment(app: &mut App, review_key: &str, comment_id: u64, tx: &mut Tx) -> bool {
+    let ready = app[&WEB]
+        .live
+        .get(&Target::Slot)
+        .is_some_and(|live| live.is_settled && live.review_key == review_key);
+    if !ready {
+        return false;
+    }
+    marks::open_comment(app, Target::Slot, comment_id, tx);
+    true
 }
 
 /// Flushes locally typed edits on live HTML pages before `Pages::sync_tabs` can remove a closed tab's view.

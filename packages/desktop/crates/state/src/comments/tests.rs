@@ -593,3 +593,75 @@ fn resolves_default_agent_for_pull_and_document() {
         Some(S1)
     );
 }
+
+#[test]
+fn attention_comments_format_and_append_cleanly() {
+    let html_a = "<!doctype html>\n<html>\n<body>\n<h1>Hello world</h1>\n</body>\n</html>\n";
+    let html_b = "<!doctype html>\n<html>\n<body>\n<button id=\"go\">Ship</button>\n</body>\n</html>\n";
+    let mut c1 = Comment::on_page("first.html".into(), 1, [10.0, 10.0]);
+    c1.id = 1;
+    c1.text = "Make shorter".into();
+    c1.page_mut().unwrap().about = Some(PageElement {
+        kind: "Heading".into(),
+        tag: "h1".into(),
+        path: "h1".into(),
+        text: "Hello world".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut c2 = Comment::on_page("second.html".into(), 2, [10.0, 10.0]);
+    c2.id = 2;
+    c2.text = "Keep solid".into();
+    c2.page_mut().unwrap().about = Some(PageElement {
+        kind: "Button".into(),
+        tag: "button".into(),
+        path: "#go".into(),
+        text: "Ship".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut c3 = Comment::on_page("second.html".into(), 3, [10.0, 10.0]);
+    c3.id = 3;
+    c3.text = "Bring back".into();
+    c3.page_mut().unwrap().about = Some(PageElement {
+        kind: "Card".into(),
+        tag: "article".into(),
+        path: "#team".into(),
+        text: "Team".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+
+    let block = attention_comments_message(&[
+        (&c1, "/proj/artifacts/first.html", html_a, false),
+        (&c2, "/proj/artifacts/second.html", html_b, false),
+        (&c3, "/proj/artifacts/second.html", html_b, true),
+    ]);
+    assert_eq!(
+        append_attention_comments(Some("Build it.".into()), &block),
+        Some(
+            "Build it.\n\n\
+             first.html, line 4, element h1:\n\
+             > Hello world\n\
+             Make shorter\n\n\
+             second.html, line 4, element #go:\n\
+             > Ship\n\
+             Keep solid\n\n\
+             second.html, this part has changed since:\n\
+             > Team\n\
+             Bring back"
+                .into()
+        )
+    );
+    assert_eq!(
+        append_attention_comments(Some(String::new()), &block),
+        Some(block.trim().to_owned())
+    );
+    assert_eq!(
+        append_attention_comments(Some("Build it.".into()), ""),
+        Some("Build it.".into())
+    );
+}

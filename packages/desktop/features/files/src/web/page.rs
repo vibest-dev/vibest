@@ -8,7 +8,7 @@ use rune::{Cx, El, NativeView, Tx, col, text};
 use rune_kit::Kit;
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{Page as StorePage, STORE, doc_review_key};
+use vibest_client::store::{Page as StorePage, STORE};
 use vibest_kernel::App;
 use vibest_page::{Event, Page};
 use vibest_state::panel_state::PanelItem;
@@ -55,6 +55,7 @@ pub(super) enum Phase {
 /// A live page currently mounted for one preview target.
 pub(super) struct Live {
     pub(super) file: PanelFile,
+    pub(super) review_key: String,
     entry: String,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) slot: NativeView,
@@ -142,14 +143,16 @@ pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
     changed
 }
 
-fn create_live(app: &App, file: PanelFile) -> Option<Live> {
+fn create_live(app: &App, id: Target, file: PanelFile) -> Option<Live> {
     let slot = NativeView::new();
     let page = Page::new(&slot, PAGE_SCRIPT, app[&WEB].waker.clone()?)?;
+    let review_key = id.review_key_for(app, &file);
     let entry = folder_of(&file).1.to_owned();
     page.open(&entry);
     Some(Live {
         files: PageFiles::new(&app[&STORE], &file),
         file,
+        review_key,
         entry,
         slot,
         page,
@@ -189,13 +192,17 @@ fn sync_target(app: &mut App, id: Target) -> bool {
     }
     let wanted = shown(app, id);
     let matches_current = match (&wanted, app[&WEB].live.get(&id)) {
-        (Some(wanted), Some(live)) => wanted.same(&live.file) && wanted.project == live.file.project,
+        (Some(wanted), Some(live)) => {
+            wanted.same(&live.file)
+                && wanted.project == live.file.project
+                && live.review_key == id.review_key_for(app, wanted)
+        }
         (None, None) => true,
         _ => false,
     };
     let mut changed = false;
     if !matches_current {
-        let next = wanted.and_then(|file| create_live(app, file));
+        let next = wanted.and_then(|file| create_live(app, id, file));
         let had = drop_live(app, id);
         changed = match next {
             Some(live) => {
@@ -379,8 +386,9 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
         }
     }
 
-    if let Some(file) = loaded_file {
-        let review_key = doc_review_key(&file);
+    if loaded_file.is_some()
+        && let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone())
+    {
         marks::find_on_load(app, id, &review_key);
     }
     for update in mark_updates {
@@ -449,6 +457,7 @@ pub(crate) fn view(
     app: &App,
     id: Target,
     round_bottom_right: bool,
+    bottom_inset: f32,
     cx: &mut Cx<App>,
     k: &Kit,
     p: &Palette,
@@ -474,10 +483,13 @@ pub(crate) fn view(
                     live.page.set_size(worn.size);
                     live.worn.replace(Some(worn));
                 }
-                let allows_comments = id != Target::Slot && live.is_settled;
-                let overlay = allows_comments.then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
-                let floating_bar = allows_comments.then(|| bar::view(app, id, live, size, k));
-                let field = allows_comments.then(|| field::view(app, id, live, size, cx, k));
+                let overlay = live
+                    .is_settled
+                    .then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
+                let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, bottom_inset, k));
+                let field = live
+                    .is_settled
+                    .then(|| field::view(app, id, live, size, bottom_inset, cx, k));
                 col()
                     .key(id.key(ROOM))
                     .role("group")

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Cx, El, Tx, WheelEvent};
 use rune_kit::{Kit, MenuState};
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::STORE;
 use vibest_client::work::{Watch, Watcher};
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, FieldPlace, GONE_PART, PageElement, PagePoint, PageRect, Place, Review};
@@ -117,7 +117,7 @@ pub(super) fn subscribe(app: &App, mark_id: u64) -> Option<Watcher<PictureSnapsh
     app[&WEB].marks.pictures.get(&mark_id).map(Watch::watch)
 }
 
-pub(super) fn is_gone(app: &App, mark_id: u64) -> bool {
+pub(crate) fn is_gone(app: &App, mark_id: u64) -> bool {
     matches!(app[&WEB].marks.rects.get(&mark_id), Some(None))
 }
 
@@ -203,7 +203,11 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
         can_narrow,
         ..
     } = snap;
-    let key = doc_review_key(file);
+    let key = app[&WEB]
+        .live
+        .get(&id)
+        .map(|live| live.review_key.clone())
+        .unwrap_or_else(|| id.review_key_for(app, file));
     let click_at = app[&STORE].review(&key).and_then(|review| {
         let comment = review
             .all()
@@ -225,6 +229,10 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
     webs.marks.places.insert(mark_id, place);
     webs.marks.can_widen.insert(mark_id, can_widen);
     webs.marks.can_narrow.insert(mark_id, can_narrow);
+    // Attention resolves with text only (no screenshots attached), so skip viewport capture there.
+    if id == Target::Slot {
+        return;
+    }
     let need_picture = retake_picture
         || webs
             .marks
@@ -255,7 +263,11 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
 
 /// Handles `Said::Missed` (click on empty page): drops the placeholder draft while keeping any earlier comment.
 pub(super) fn on_missed(app: &mut App, id: Target, file: &PanelFile, mark_id: u64, tx: &mut Tx) {
-    let key = doc_review_key(file);
+    let key = app[&WEB]
+        .live
+        .get(&id)
+        .map(|live| live.review_key.clone())
+        .unwrap_or_else(|| id.review_key_for(app, file));
     let is_placeholder = app[&STORE]
         .review(&key)
         .and_then(|review| review.writing.as_ref())
@@ -293,10 +305,9 @@ pub(super) fn on_pictured(marks: &mut PageMarks, live: &mut Live, bytes: Option<
 
 /// Removes JS marks for any page comment that was cancelled, deleted, or dropped as empty.
 pub(crate) fn reconcile(app: &mut App, id: Target) -> bool {
-    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+    let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
         return false;
     };
-    let key = doc_review_key(&file);
     let active_marks: HashSet<u64> = app[&STORE]
         .review(&key)
         .map(|review| {
@@ -388,22 +399,26 @@ pub(super) fn visible_viewport(live: &Live, size: [f32; 2]) -> [f32; 2] {
 }
 
 fn begin_mark(app: &mut App, id: Target, at: [f32; 2]) -> Option<u64> {
-    let file = app[&WEB].live.get(&id).map(|live| live.file.clone())?;
+    let (file, key) = app[&WEB]
+        .live
+        .get(&id)
+        .map(|live| (live.file.clone(), live.review_key.clone()))?;
     super::bar::close_list(app, id);
     app[&WEB].marks.exit_sent.insert(id, false);
     id.comments_mut(app).agents = MenuState::default();
     crate::comments::flush_target(app, id);
-    let key = doc_review_key(&file);
     super::bar::clear_sent(app, &key);
     let mark_id = next_mark_id();
     let comment = Comment::on_page(file_name(&file.path).into(), mark_id, at);
-    app[&WEB].marks.pictures.insert(
-        mark_id,
-        Watch::new(PictureSnapshot {
-            about: None,
-            picture: PictureState::Pending,
-        }),
-    );
+    if id != Target::Slot {
+        app[&WEB].marks.pictures.insert(
+            mark_id,
+            Watch::new(PictureSnapshot {
+                about: None,
+                picture: PictureState::Pending,
+            }),
+        );
+    }
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&STORE].write_comment(&key, comment);
     reconcile(app, id);
@@ -517,8 +532,7 @@ pub(super) fn layer(
     cx: &Cx<App>,
     k: &Kit,
 ) -> El {
-    let review_key = doc_review_key(&live.file);
-    let review = app[&STORE].review(&review_key);
+    let review = app[&STORE].review(&live.review_key);
     let viewport = visible_viewport(live, size);
     let placement = Placement::viewport(viewport);
     let mut drawn = vec![];

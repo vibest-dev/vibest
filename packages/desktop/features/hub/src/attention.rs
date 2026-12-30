@@ -4,32 +4,40 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 
-use rune::{Image, Key, KeyEvent, Mods, Tx, WakeKey};
-use rune_kit::headless::{TooltipEffect, TooltipEvent};
+use rune::{Image, Tx, WakeKey};
 use vibest_api::types::{AttentionInfo, AttentionResolveInput, AttentionResolvePage};
 use vibest_api::{Error, Target};
 use vibest_client::store::{AskKey, Next, Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention_links::AttentionLink;
+use vibest_state::comments::{Comment, append_attention_comments};
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, environment_place, is_disconnected};
-use vibest_state::panel_tabs::{IssueRef, PanelTab};
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
 use vibest_ui::{messages, reading as scroll_memory};
 
-use self::links::in_place_links;
+pub use self::nav::on_key;
+use self::nav::step_flyout_timer;
+pub(crate) use self::nav::{
+    close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, go_back,
+    on_key_preview, pick_question, select_thumb, step_question, toggle_card, toggle_comments_list, toggle_flyout,
+    visit_issue, visit_link,
+};
 use self::state::{
-    FileLookup, Flyout, Known, OpenTarget, OpenThing, OwnDraft, Place, ScopeState, find, neighbor_after_removal,
-    still_loading, sync_viewers, waiting_key,
+    FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
+    waiting_key,
 };
 use crate::form::Form;
 use crate::{Asking, Viewers};
 
 mod agent;
+pub(crate) mod comments;
+mod head;
 pub(crate) mod links;
 mod list;
+mod nav;
 mod question;
 mod stage;
 pub(crate) mod state;
@@ -40,7 +48,6 @@ mod view;
 pub use view::{attention_view, overview_section, project_attention_view};
 
 const TITLE: &str = "Attention";
-const FLYOUT_WAKE: WakeKey = WakeKey::new(0x6174_745f_666c_796f);
 const SAID_WAKE: WakeKey = WakeKey::new(0x6174_745f_7361_6964);
 const SAID_DURATION: f64 = 3.0;
 
@@ -63,6 +70,12 @@ pub(crate) struct Attention {
     pub drafts: HashMap<AskKey, OwnDraft>,
     /// Active confined file lookup for an open file link.
     pub(crate) file_lookup: Option<FileLookup>,
+    /// Pages opened per question (in visit order) so multi-page comments stay ordered and jumpable.
+    pub(crate) opened_pages: HashMap<AskKey, Vec<comments::OpenedPage>>,
+    /// Comment mark waiting to be revealed once its page finishes loading.
+    pub(crate) pending_reveal: Option<comments::PendingReveal>,
+    /// Tracks whether the open HTML page was capturing keys on the previous tick (folds card when marking starts).
+    was_page_marking: bool,
     /// Decoded picture thumbnails keyed by `PROSE_FILES` image id.
     pub(crate) thumbnails: RefCell<HashMap<u64, Image>>,
     /// Brief "Sent" / "Dismissed" note shown at the right of the agent line until timeout or next navigation.
@@ -75,6 +88,8 @@ struct Sent {
     ask: AskKey,
     what: &'static str,
     said: String,
+    sent_comments: Vec<(String, Vec<Comment>)>,
+    clear_all_comments: bool,
     job: Job<Result<AttentionResolvePage, Error>>,
 }
 
@@ -83,8 +98,12 @@ impl Attention {
         self.pulls_fn.map_or(&[], |f| f(app))
     }
 
-    pub(crate) fn is_drafted(&self, ask: &AskKey) -> bool {
+    pub(crate) fn is_text_drafted(&self, ask: &AskKey) -> bool {
         self.forms.get(ask).is_some_and(Form::is_filled_in) || self.drafts.get(ask).is_some_and(OwnDraft::is_filled)
+    }
+
+    pub(crate) fn is_drafted(&self, store: &Store, ask: &AskKey) -> bool {
+        self.is_text_drafted(ask) || store.attention_comment_count(ask) > 0
     }
 
     pub(crate) fn open_story(&mut self, project: ProjectKey, ask: AskKey) {
@@ -96,7 +115,7 @@ impl Attention {
         self.followed = None;
     }
 
-    pub(crate) fn leave(&mut self) {
+    pub(crate) fn leave(&mut self) -> Vec<AskKey> {
         let mut drop_keys = vec![];
         self.known.retain(|key, known| {
             if known.is_told {
@@ -106,10 +125,12 @@ impl Attention {
                 true
             }
         });
-        for key in drop_keys {
-            self.forms.remove(&key);
-            self.drafts.remove(&key);
+        for key in &drop_keys {
+            self.forms.remove(key);
+            self.drafts.remove(key);
+            self.opened_pages.remove(key);
         }
+        drop_keys
     }
 
     pub(crate) fn told(&mut self, ask: &AskKey) {
@@ -146,22 +167,28 @@ impl Attention {
         (listed, shown)
     }
 
-    fn has_news(&self) -> bool {
+    fn has_news(&self, store: &Store) -> bool {
         self.forms.values().any(Form::has_news)
             || self.file_lookup.as_ref().is_some_and(FileLookup::is_ready)
-            || self
-                .known
-                .iter()
-                .any(|(key, known)| known.is_closed && !known.has_unsent(self.forms.get(key), self.drafts.get(key)))
+            || self.known.iter().any(|(key, known)| {
+                known.is_closed
+                    && !known.has_unsent(
+                        self.forms.get(key),
+                        self.drafts.get(key),
+                        store.attention_comment_count(key) > 0,
+                    )
+            })
     }
 
-    fn follow(&mut self, store: &Store) {
+    fn follow(&mut self, store: &Store) -> Vec<AskKey> {
         self.forms.values_mut().for_each(Form::take);
         let at = Place::on_screen(store);
-        if self.at != at {
-            self.leave();
+        let dropped = if self.at != at {
             self.at = at;
-        }
+            self.leave()
+        } else {
+            vec![]
+        };
         let waiting = store.waiting();
         for (key, known) in &mut self.known {
             known.is_closed = !known.stands(store, key);
@@ -173,15 +200,17 @@ impl Attention {
         }
         let forms = &self.forms;
         let drafts = &self.drafts;
-        self.known
-            .retain(|key, known| !known.is_closed || known.has_unsent(forms.get(key), drafts.get(key)));
+        self.known.retain(|key, known| {
+            !known.is_closed
+                || known.has_unsent(forms.get(key), drafts.get(key), store.attention_comment_count(key) > 0)
+        });
         let known = &self.known;
         self.forms
             .retain(|key, form| known.contains_key(key) || form.is_filled_in());
         self.drafts
             .retain(|key, draft| known.contains_key(key) || draft.is_filled());
 
-        let Some(at) = self.at.clone() else { return };
+        let Some(at) = self.at.clone() else { return dropped };
         let listed = at.listed(store, waiting, &self.known);
 
         if let Place::Overview(_) = &at
@@ -193,14 +222,14 @@ impl Attention {
                 scope.inside = true;
                 scope.selected = Some(saved);
             } else if still_loading(&store.snapshot().state, &saved) {
-                return;
+                return dropped;
             }
         }
 
         let scope = self.scopes.entry(at.clone()).or_default();
         if matches!(at, Place::Overview(_)) && !scope.inside {
             scope.last_order = listed.iter().map(waiting_key).collect();
-            return;
+            return dropped;
         }
 
         let current_keys: Vec<AskKey> = listed.iter().map(waiting_key).collect();
@@ -212,14 +241,16 @@ impl Attention {
         };
         if next_key != prev_selected {
             scope.open = None;
+            scope.comments_list_open = false;
         }
         scope.selected = next_key.clone();
         scope.last_order = current_keys;
 
         let Some(next) = find(&listed, next_key.as_ref()).copied() else {
             scope.open = None;
+            scope.comments_list_open = false;
             scope.close_flyout();
-            return;
+            return dropped;
         };
         let key = waiting_key(&next);
         if let Waiting::Item(ask) = &next
@@ -232,33 +263,63 @@ impl Attention {
         }
         let fresh = Known::new(store, &next);
         self.known.entry(key).or_insert(fresh);
+        dropped
     }
 
-    fn send(&mut self, store: &Store, ask: &AskKey, project_id: &str, message: Option<String>, said: String) {
+    #[allow(clippy::too_many_arguments)]
+    fn send(
+        &mut self,
+        store: &Store,
+        ask: &AskKey,
+        project_id: &str,
+        message: Option<String>,
+        collected: Vec<comments::CollectedPage>,
+        clear_all_comments: bool,
+        said: String,
+    ) {
         if self.is_sent(ask) {
             return;
         }
-        let what = if message.is_some() { "answer" } else { "resolve" };
+        let what = if clear_all_comments { "resolve" } else { "answer" };
+        let sent_comments: Vec<(String, Vec<Comment>)> = collected
+            .iter()
+            .map(|page| {
+                (
+                    page.review_key.clone(),
+                    page.comments.iter().map(|(comment, _)| comment.clone()).collect(),
+                )
+            })
+            .collect();
         let client = store.client().clone();
+        let exec = store.exec().clone();
         let to = Target::project(&ask.0, project_id);
-        let input = AttentionResolveInput {
-            attention_id: Some(ask.1.clone()),
-            all: None,
-            message,
-        };
-        let job = store
-            .work()
-            .start(async move { client.attention_resolve(&to, &input).await });
+        let attention_id = ask.1.clone();
+        let job = store.work().start(async move {
+            let final_message = if clear_all_comments || collected.is_empty() {
+                message
+            } else {
+                let text = comments::format_collected(exec, &collected).await;
+                append_attention_comments(message, &text)
+            };
+            let input = AttentionResolveInput {
+                attention_id: Some(attention_id),
+                all: None,
+                message: final_message,
+            };
+            client.attention_resolve(&to, &input).await
+        });
         self.sent.push(Sent {
             ask: ask.clone(),
             what,
             said,
+            sent_comments,
+            clear_all_comments,
             job,
         });
     }
 }
 
-fn sync_saved_question(app: &mut App, project: &ProjectKey) {
+pub(crate) fn sync_saved_question(app: &mut App, project: &ProjectKey) {
     let Some(scope) = app[&ATTENTION].scopes.get(&Place::Overview(project.clone())) else {
         return;
     };
@@ -315,314 +376,21 @@ pub(crate) fn is_closed(app: &App, ask: &AskKey) -> bool {
 }
 
 pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Option<String>, said: impl Into<String>) {
+    let collected = comments::collect_for_answer(app, ask);
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(&app[&STORE], ask, project_id, message, said.into());
+    page.send(&app[&STORE], ask, project_id, message, collected, false, said.into());
     app[&ATTENTION] = page;
 }
 
-pub(crate) fn enter_question(app: &mut App, place: Place, ask: AskKey) {
-    pick_question(app, place, ask, true);
+pub(crate) fn resolve_dismiss(app: &mut App, ask: &AskKey, project_id: &str) {
+    let mut page = std::mem::take(&mut app[&ATTENTION]);
+    page.send(&app[&STORE], ask, project_id, None, vec![], true, "Dismissed".into());
+    app[&ATTENTION] = page;
 }
 
-pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyout: bool) {
-    let project = match &place {
-        Place::Overview(project) => Some(project.clone()),
-        Place::Page => None,
-    };
-    app[&ATTENTION].said = None;
-    let is_another = {
-        let scope = app[&ATTENTION].scopes.entry(place).or_default();
-        let is_another = scope.selected.as_ref() != Some(&ask);
-        scope.inside = true;
-        scope.selected = Some(ask);
-        scope.open = None;
-        if close_flyout {
-            scope.close_flyout();
-        }
-        is_another
-    };
-    if is_another {
-        app[&ATTENTION].leave();
-    }
-    app[&ATTENTION].followed = None;
-    if let Some(project) = project {
-        sync_saved_question(app, &project);
-    }
-    sync_viewers(app);
-}
-
-pub(crate) fn go_back(app: &mut App, place: &Place) {
-    let Place::Overview(project) = place else { return };
-    let project = project.clone();
-    if let Some(scope) = app[&ATTENTION].scopes.get_mut(place) {
-        scope.inside = false;
-        scope.open = None;
-        scope.close_flyout();
-    }
-    app[&ATTENTION].said = None;
-    app[&ATTENTION].leave();
-    sync_saved_question(app, &project);
-    sync_viewers(app);
-}
-
-/// Opens a Markdown link in place; if the floating card was unfolded, folds it.
-pub(crate) fn visit_link(app: &mut App, place: &Place, ask: &AskKey, link: AttentionLink) {
-    app[&ATTENTION].said = None;
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    scope.selected = Some(ask.clone());
-    scope.close_flyout();
-    scope.open = Some(OpenThing {
-        target: OpenTarget::Link(link),
-        unfolded: false,
-    });
-    sync_viewers(app);
-}
-
-/// Opens an issue from the agent line in place; if the floating card was unfolded, folds it.
-pub(crate) fn visit_issue(app: &mut App, place: &Place, ask: &AskKey, at: IssueRef) {
-    app[&ATTENTION].said = None;
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    scope.selected = Some(ask.clone());
-    scope.close_flyout();
-    scope.open = Some(OpenThing {
-        target: OpenTarget::Issue(at),
-        unfolded: false,
-    });
-    sync_viewers(app);
-}
-
-/// Switches open thing from the thumbnail switcher strip.
-pub(crate) fn select_thumb(app: &mut App, place: &Place, ask: &AskKey, link: AttentionLink) {
-    app[&ATTENTION].said = None;
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    scope.selected = Some(ask.clone());
-    scope.close_flyout();
-    scope.open = Some(OpenThing {
-        target: OpenTarget::Link(link),
-        unfolded: false,
-    });
-    sync_viewers(app);
-}
-
-pub(crate) fn toggle_card(app: &mut App, place: &Place) {
-    if let Some(open) = app[&ATTENTION].scopes.get_mut(place).and_then(|s| s.open.as_mut()) {
-        open.unfolded = !open.unfolded;
-    }
-}
-
-pub(crate) fn fold_card_if_open(app: &mut App, place: &Place) -> bool {
-    if let Some(open) = app[&ATTENTION].scopes.get_mut(place).and_then(|s| s.open.as_mut())
-        && open.unfolded
-    {
-        open.unfolded = false;
-        return true;
-    }
-    false
-}
-
-pub(crate) fn close_open(app: &mut App, place: &Place) -> bool {
-    let closed = app[&ATTENTION]
-        .scopes
-        .get_mut(place)
-        .and_then(|s| s.open.take())
-        .is_some();
-    if closed {
-        sync_viewers(app);
-    }
-    closed
-}
-
-pub(crate) fn toggle_flyout(app: &mut App, place: &Place) {
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    if scope.flyout == Flyout::Held {
-        scope.close_flyout();
-    } else {
-        scope.flyout = Flyout::Held;
-    }
-}
-
-pub(crate) fn close_flyout(app: &mut App, place: &Place) -> bool {
-    let Some(scope) = app[&ATTENTION].scopes.get_mut(place) else {
-        return false;
-    };
-    if !scope.flyout.is_open() {
-        return false;
-    }
-    scope.close_flyout();
-    true
-}
-
-pub(crate) fn flyout_hover(app: &mut App, place: &Place, is_trigger: bool, inside: bool, tx: &mut Tx) {
-    let now = tx.clock();
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    if is_trigger {
-        scope.trigger_hovered = inside;
-    } else {
-        scope.flyout_hovered = inside;
-    }
-    if scope.flyout == Flyout::Held {
-        tx.live_only();
-        return;
-    }
-    let was = scope.flyout;
-    step_flyout_timer(scope, now, tx);
-    if scope.flyout == was {
-        tx.live_only();
-    }
-}
-
-fn step_flyout_timer(scope: &mut ScopeState, now: f64, tx: &mut Tx) {
-    if scope.flyout == Flyout::Held {
-        return;
-    }
-    let wanted = scope.trigger_hovered || (scope.flyout == Flyout::Hover && scope.flyout_hovered);
-    let event = match wanted {
-        true => TooltipEvent::TriggerEnter { now },
-        false => TooltipEvent::TriggerLeave { now },
-    };
-    for ev in [event, TooltipEvent::Tick { now }] {
-        for effect in scope.flyout_timer.step(ev) {
-            match effect {
-                TooltipEffect::WakeAt(due) => tx.wake_at_key(FLYOUT_WAKE, due),
-                TooltipEffect::Opened => {
-                    scope.flyout = Flyout::Hover;
-                    tx.animated();
-                }
-                TooltipEffect::Closed => {
-                    if scope.flyout == Flyout::Hover {
-                        scope.flyout = Flyout::Closed;
-                        tx.animated();
-                    }
-                }
-            }
-        }
-    }
-}
-
-pub(crate) fn step_question(app: &mut App, place: &Place, delta: isize, tx: Option<&mut Tx>) -> bool {
-    let next = (|| {
-        let store = &app[&STORE];
-        let (listed, shown) = app[&ATTENTION].listed(place, store);
-        let shown = shown?;
-        let current = waiting_key(&shown);
-        let at = listed.iter().position(|w| waiting_key(w) == current)?;
-        let target = at.checked_add_signed(delta)?;
-        listed.get(target).map(waiting_key)
-    })();
-    let Some(next) = next else { return false };
-    let row_key = format!("ask-{}", next.1);
-    pick_question(app, place.clone(), next, false);
-    if let Some(tx) = tx {
-        tx.focus(row_key, tx.by_keys());
-    }
-    true
-}
-
-fn step_link(app: &mut App, place: &Place, delta: isize) -> bool {
-    let next = (|| {
-        let store = &app[&STORE];
-        let (_, shown) = app[&ATTENTION].listed(place, store);
-        let shown = shown?;
-        let open = app[&ATTENTION].scopes.get(place).and_then(|s| s.open.as_ref())?;
-        let links = in_place_links(app, &shown);
-        if links.len() < 2 {
-            return None;
-        }
-        let at = links.iter().position(|l| open.target.matches_link(l))?;
-        let target = at.checked_add_signed(delta)?;
-        Some((waiting_key(&shown), links.get(target)?.clone()))
-    })();
-    let Some((ask, link)) = next else { return false };
-    select_thumb(app, place, &ask, link);
-    true
-}
-
-/// Preview-phase keys inside an Attention view: `Alt+Up`/`Alt+Down` step questions and `Escape` closes the flyout,
-/// folds the floating card, closes the open thing, or returns to Overview, keeping keyboard focus inside the panel.
-pub(crate) fn on_key_preview(app: &mut App, place: &Place, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.mods == Mods::ALT {
-        return match event.key {
-            Key::Up => step_question(app, place, -1, Some(tx)),
-            Key::Down => step_question(app, place, 1, Some(tx)),
-            _ => false,
-        };
-    }
-    if event.mods == Mods::default() && event.key == Key::Escape {
-        return handle_escape(app, place, tx);
-    }
-    false
-}
-
-fn handle_escape(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
-    if close_flyout(app, place) {
-        tx.focus("attention-list-toggle", tx.by_keys());
-        return true;
-    }
-    if fold_card_if_open(app, place) {
-        tx.focus("attention-card-handle", tx.by_keys());
-        return true;
-    }
-    if close_open(app, place) {
-        let fallback = if matches!(place, Place::Overview(_)) {
-            "attention-back"
-        } else {
-            "attention-dismiss"
-        };
-        tx.focus(fallback, tx.by_keys());
-        return true;
-    }
-    if matches!(place, Place::Overview(_)) {
-        let row = app[&ATTENTION]
-            .scopes
-            .get(place)
-            .and_then(|s| s.selected.as_ref())
-            .map(|k| format!("ask-{}", k.1));
-        go_back(app, place);
-        if let Some(row) = row {
-            tx.focus(row, tx.by_keys());
-        }
-        return true;
-    }
-    false
-}
-
-/// Unhandled window keys when Attention is active (on `Page::Attention`, or inside a project's Overview tab).
-/// Runs after focused inputs/radiogroups have had first chance to consume arrows and Enter.
-pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let store = &app[&STORE];
-    let Some(place) = app[&ATTENTION].active_place(store) else {
-        return false;
-    };
-    // Inside a project, only handle bare arrows/Enter/Escape when focus is in the panel (not a terminal beside it).
-    if matches!(place, Place::Overview(_)) && !store.in_panel() {
-        return false;
-    }
-    if event.mods == Mods::ALT {
-        return match event.key {
-            Key::Up => step_question(app, &place, -1, Some(tx)),
-            Key::Down => step_question(app, &place, 1, Some(tx)),
-            _ => false,
-        };
-    }
-    if event.mods != Mods::default() {
-        return false;
-    }
-    match event.key {
-        Key::Escape => handle_escape(app, &place, tx),
-        Key::Enter => {
-            if let Some(open) = app[&ATTENTION].scopes.get_mut(&place).and_then(|s| s.open.as_mut())
-                && !open.unfolded
-            {
-                open.unfolded = true;
-                return true;
-            }
-            false
-        }
-        Key::Left => step_link(app, &place, -1),
-        Key::Right => step_link(app, &place, 1),
-        Key::Up => step_question(app, &place, -1, Some(tx)),
-        Key::Down => step_question(app, &place, 1, Some(tx)),
-        _ => false,
+pub(crate) fn clear_dropped_comments(app: &mut App, dropped: Vec<AskKey>) {
+    for key in dropped {
+        app[&STORE].clear_attention_comments(&key);
     }
 }
 
@@ -711,12 +479,21 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             ask,
             what,
             said,
+            sent_comments,
+            clear_all_comments,
             mut job,
         } = app[&ATTENTION].sent.remove(at);
         match job.take() {
             Some(Ok(_)) => {
                 app[&ATTENTION].forms.remove(&ask);
                 app[&ATTENTION].drafts.remove(&ask);
+                app[&ATTENTION].opened_pages.remove(&ask);
+                if clear_all_comments {
+                    app[&STORE].clear_attention_comments(&ask);
+                } else if !sent_comments.is_empty() {
+                    app[&STORE].mark_attention_comments_sent(&sent_comments);
+                }
+                comments::reconcile(app);
                 app[&ATTENTION].said = Some((said, now + SAID_DURATION));
                 tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
                 app[&STORE].answered(ask);
@@ -753,12 +530,13 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
 
     let version = app.version(&STORE);
-    if app[&ATTENTION].followed != Some(version) || app[&ATTENTION].has_news() {
+    if app[&ATTENTION].followed != Some(version) || app[&ATTENTION].has_news(&app[&STORE]) {
         agent::follow_cards(app, tx);
         let mut page = std::mem::take(&mut app[&ATTENTION]);
         page.followed = Some(version);
-        page.follow(&app[&STORE]);
+        let dropped = page.follow(&app[&STORE]);
         app[&ATTENTION] = page;
+        clear_dropped_comments(app, dropped);
         if let Some(Place::Overview(project)) = app[&ATTENTION].at.clone() {
             sync_saved_question(app, &project);
         }
@@ -767,5 +545,17 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
 
     has_changed |= sync_viewers(app);
+    has_changed |= comments::poll_reveal(app, tx);
+    let page_marking = app[&ATTENTION]
+        .viewers
+        .is_some_and(|viewers| (viewers.file_captures_keys)(app));
+    if page_marking
+        && !app[&ATTENTION].was_page_marking
+        && let Some(place) = app[&ATTENTION].active_place(&app[&STORE])
+    {
+        fold_card_if_open(app, &place);
+        close_comments_list(app, &place);
+    }
+    app[&ATTENTION].was_page_marking = page_marking;
     has_changed
 }

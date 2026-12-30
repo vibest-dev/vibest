@@ -21,6 +21,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile;
 
 use super::ATTENTION;
+use super::comments;
 use super::links::{display_name, first_words, in_place_links, kind_icon};
 use super::list::row_info;
 use super::question;
@@ -68,7 +69,34 @@ pub(crate) fn stage_view(
     let switcher = (among && !open.unfolded)
         .then(|| thumbnail_strip(app, place, waiting, &key, &links, &open.target, stage_w, k, &p));
 
-    let card = floating_card(app, cx, place, waiting, &key, open.unfolded, stage_w, stage_h, k, &p);
+    let comments_open = app[&ATTENTION]
+        .scopes
+        .get(place)
+        .is_some_and(|scope| scope.comments_list_open);
+    let comments_pop = comments_open
+        .then(|| comments::list_popover(app, place, &key, stage_w - 2.0 * SPACING_4, stage_h * 0.5, k, &p))
+        .flatten()
+        .map(|list| {
+            let dock = row().w_full().justify_center().paint_order(4).child(list);
+            match open.unfolded {
+                true => dock.pin(Some(0.0), Some(SPACING_4), Some(0.0), None),
+                false => dock.pin(Some(0.0), None, Some(0.0), Some(SWITCH_BOTTOM)),
+            }
+        });
+
+    let card = floating_card(
+        app,
+        cx,
+        place,
+        waiting,
+        &key,
+        open.unfolded,
+        comments_open,
+        stage_w,
+        stage_h,
+        k,
+        &p,
+    );
 
     el().key("attention-stage")
         .w_full()
@@ -79,6 +107,7 @@ pub(crate) fn stage_view(
         .child(seen)
         .children(switcher)
         .child(card)
+        .children(comments_pop)
 }
 
 fn open_content(
@@ -278,13 +307,15 @@ fn floating_card(
     waiting: &Waiting,
     ask: &AskKey,
     unfolded: bool,
+    comments_open: bool,
     stage_w: f32,
     stage_h: f32,
     k: &Kit,
     p: &Palette,
 ) -> El {
     let info = row_info(app, waiting);
-    let drafted = app[&ATTENTION].is_drafted(ask);
+    let drafted = app[&ATTENTION].is_text_drafted(ask);
+    let kept_comments = comments::count(app, ask);
     let preview = first_words(app, waiting);
     let handle_text = match unfolded {
         true => text(info.asker_name()).font(TEXT_SM_MEDIUM),
@@ -295,7 +326,8 @@ fn floating_card(
     } else {
         &icons::CHEVRON_UP
     };
-    let fold_place = place.clone();
+    let fold_left = place.clone();
+    let fold_right = place.clone();
     let handle_label = if unfolded {
         format!("Fold {}", info.asker_name())
     } else if preview.is_empty() {
@@ -303,27 +335,43 @@ fn floating_card(
     } else {
         preview
     };
-    let handle = row()
+    let comments_btn = comments::pill_button(place, kept_comments, comments_open, p);
+    let lead_trigger = row()
         .key("attention-card-handle")
         .role("button")
         .label(handle_label)
-        .w_full()
-        .h(HANDLE_H)
-        .px(SPACING_4)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
         .gap(SPACING_2)
         .center_y()
         .focusable(true)
         .expanded(unfolded)
-        .hover_group()
         .child(info.lead(SIZE_TILE_SM, k))
         .child(handle_text.color(p.foreground).truncate().grow(1.0).shrink().min_w(0.0))
+        .on_press(move |app: &mut App| super::toggle_card(app, &fold_left));
+    let tail_trigger = row()
+        .h_full()
+        .gap(SPACING_2)
+        .center_y()
+        .hover_group()
         .children(drafted.then(|| text("Draft").font(TEXT_XS).color(p.muted_foreground)))
         .child(
             icon(chevron, SIZE_ICON_SM)
                 .color(p.muted_foreground)
                 .group_color(p.foreground),
         )
-        .on_press(move |app: &mut App| super::toggle_card(app, &fold_place));
+        .on_press(move |app: &mut App| super::toggle_card(app, &fold_right));
+    let handle = row()
+        .w_full()
+        .h(HANDLE_H)
+        .px(SPACING_4)
+        .gap(SPACING_2)
+        .center_y()
+        .child(lead_trigger)
+        .children(comments_btn)
+        .child(tail_trigger);
 
     let card_w = (stage_w - 2.0 * SPACING_4).clamp(160.0, CARD_MAX_W);
     let card_max_h = (stage_h * 0.8).max(HANDLE_H);

@@ -13,7 +13,7 @@ use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::github::GitHub;
 use vibest_client::pulls_page::Pull;
-use vibest_client::store::{Page, STORE};
+use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
@@ -73,7 +73,7 @@ pub struct Asking {
 }
 
 /// File target passed to Attention's standalone viewer.
-pub type StandaloneFile = (PanelFile, Option<FileMark>);
+pub type StandaloneFile = (AskKey, PanelFile, Option<FileMark>);
 /// Pull request target passed to Attention's standalone viewer.
 pub type StandalonePull = (ProjectKey, String, String, GitHub, Pull);
 
@@ -83,6 +83,14 @@ pub type StandalonePull = (ProjectKey, String, String, GitHub, Pull);
 pub struct Viewers {
     pub sync_file: fn(&mut App, Option<StandaloneFile>) -> bool,
     pub view_file: fn(&App, &mut Cx<App>, f32) -> El,
+    pub file_comment_button: fn(&App, &Kit) -> Option<El>,
+    pub flush_file_comments: fn(&mut App),
+    pub escape_file: fn(&mut App, &mut Tx) -> bool,
+    pub file_captures_keys: fn(&App) -> bool,
+    pub reveal_file_comment: fn(&mut App, &str, u64, &mut Tx) -> bool,
+    pub reconcile_file_comments: fn(&mut App),
+    pub is_mark_gone: fn(&App, u64) -> bool,
+    pub loaded_html: fn(&App, &str) -> Option<String>,
     pub sync_pull: fn(&mut App, Option<StandalonePull>) -> bool,
     pub view_pull: fn(&App, &mut Cx<App>, f32) -> El,
     pub sync_issue: fn(&mut App, Option<&IssueRef>),

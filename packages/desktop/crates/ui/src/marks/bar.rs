@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use rune::{Cursor, El, ScrollSpec, Transition, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Kit, Menu};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Menu};
 use vibest_kernel::App;
 
 use super::BAR_CLEARANCE;
@@ -85,13 +85,37 @@ pub struct BarView<'a> {
     pub menu_key: Option<&'a str>,
     /// Unsent comment rows displayed when the list is open.
     pub items: &'a [ListItem],
+    /// Hide the Send button in the bar (used on pages opened from an Attention question).
+    pub hide_send: bool,
+    /// Extra distance from the bottom of the viewport (`0.0` uses `SPACING_3`).
+    pub bottom_offset: f32,
 }
 
 /// Ghost **Comment** button in a live HTML page header: message icon, fill `selected` while marking, tooltip
 /// `"Mark a part of the page"`, shortcut `C`.
 pub fn comment_button(key: &str, is_marking: bool, on_press: impl Fn(&mut App, &mut Tx) + 'static, k: &Kit) -> El {
+    comment_button_sized(key, is_marking, None, on_press, k)
+}
+
+/// Compact `xs` **Comment** button for Attention's agent line so it matches the 24 pt height of the close button.
+pub fn comment_button_compact(
+    key: &str,
+    is_marking: bool,
+    on_press: impl Fn(&mut App, &mut Tx) + 'static,
+    k: &Kit,
+) -> El {
+    comment_button_sized(key, is_marking, Some(ControlSize::Small), on_press, k)
+}
+
+fn comment_button_sized(
+    key: &str,
+    is_marking: bool,
+    size: Option<ControlSize>,
+    on_press: impl Fn(&mut App, &mut Tx) + 'static,
+    k: &Kit,
+) -> El {
     let selected = k.ext::<Palette>().selected;
-    Button::new("Comment")
+    let mut btn = Button::new("Comment")
         .variant(ButtonVariant::Ghost)
         .icon(&icons::MESSAGE_SQUARE)
         .pressed(is_marking)
@@ -104,9 +128,11 @@ pub fn comment_button(key: &str, is_marking: bool, on_press: impl Fn(&mut App, &
             }
             skin
         })
-        .on_press(on_press)
-        .build(k)
-        .key(key)
+        .on_press(on_press);
+    if let Some(size) = size {
+        btn = btn.control_size(size);
+    }
+    btn.build(k).key(key)
 }
 
 /// Ghost **Preview** button in the Source header of an HTML file: eye icon, leads back to the live page.
@@ -130,18 +156,28 @@ pub fn floating_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit) -> El {
     }
     let p = k.ext::<Palette>();
 
+    let bar_bottom = if view.bottom_offset > 0.0 {
+        view.bottom_offset
+    } else {
+        SPACING_3
+    };
+    let clearance = if view.bottom_offset > 0.0 {
+        bar_bottom + SIZE_BAR + SPACING_2
+    } else {
+        BAR_CLEARANCE
+    };
     let list_open = matches!(
         view.state,
         BarState::MarkingWithKept { list_open: true, .. } | BarState::Kept { list_open: true, .. }
     );
-    let list_el = (list_open && !view.items.is_empty()).then(|| build_list(view, actions, k, &p));
+    let list_el = (list_open && !view.items.is_empty()).then(|| build_list(view, clearance, actions, k, &p));
     let bar_el = build_bar(view, actions, k, &p);
 
     let list_exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_1_5));
     let list_dock = col()
         .key(format!("{}-list-dock", view.key))
         .absolute(0.0, SPACING_2)
-        .size(vw, (vh - BAR_CLEARANCE - SPACING_2).max(0.0))
+        .size(vw, (vh - clearance - SPACING_2).max(0.0))
         .justify_end()
         .items_center()
         .occludes(false)
@@ -152,7 +188,7 @@ pub fn floating_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit) -> El {
     let bar_exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_3));
     let bar_dock = row()
         .key(format!("{}-dock", view.key))
-        .absolute(0.0, (vh - SIZE_BAR - SPACING_3).max(SPACING_2))
+        .absolute(0.0, (vh - SIZE_BAR - bar_bottom).max(SPACING_2))
         .size(vw, SIZE_BAR)
         .justify_center()
         .center_y()
@@ -220,9 +256,10 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             can_send,
             agents_open,
         } => {
-            bar = bar
-                .child(count_button(view.key, count, list_open, narrow, actions, k))
-                .child(send_button(view, can_send, agents_open, actions, k));
+            bar = bar.child(count_button(view.key, count, list_open, narrow, actions, k));
+            if !view.hide_send {
+                bar = bar.child(send_button(view, can_send, agents_open, actions, k));
+            }
             if !narrow {
                 bar = bar.child(divider(p));
             }
@@ -234,9 +271,10 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             can_send,
             agents_open,
         } => {
-            bar = bar
-                .child(count_button(view.key, count, list_open, narrow, actions, k))
-                .child(send_button(view, can_send, agents_open, actions, k));
+            bar = bar.child(count_button(view.key, count, list_open, narrow, actions, k));
+            if !view.hide_send {
+                bar = bar.child(send_button(view, can_send, agents_open, actions, k));
+            }
         }
         BarState::Sending => {
             bar = bar.child(
@@ -336,10 +374,10 @@ fn send_button(view: &BarView<'_>, can_send: bool, agents_open: bool, actions: &
         .key(format!("{}-send", view.key))
 }
 
-fn build_list(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> El {
+fn build_list(view: &BarView<'_>, clearance: f32, actions: &BarActions, k: &Kit, p: &Palette) -> El {
     let [vw, vh] = view.viewport;
     let width = SIZE_POPOVER.min((vw - 2.0 * SPACING_2).max(MIN_LIST_WIDTH));
-    let max_h = (vh * 0.5).min((vh - BAR_CLEARANCE - SPACING_2).max(MIN_LIST_HEIGHT));
+    let max_h = (vh * 0.5).min((vh - clearance - SPACING_2).max(MIN_LIST_HEIGHT));
     let enter = Transition::opacity()
         .combined(Transition::scale(0.96))
         .combined(Transition::offset(0.0, SPACING_1_5));

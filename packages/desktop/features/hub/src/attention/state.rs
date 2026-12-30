@@ -130,6 +130,7 @@ pub(crate) struct ScopeState {
     /// Inside a project: true when showing the Attention view, false when showing Overview's landing page.
     pub inside: bool,
     pub open: Option<OpenThing>,
+    pub comments_list_open: bool,
     pub flyout: Flyout,
     pub flyout_timer: TooltipState,
     pub trigger_hovered: bool,
@@ -144,6 +145,7 @@ impl Default for ScopeState {
             selected: None,
             inside: false,
             open: None,
+            comments_list_open: false,
             flyout: Flyout::Closed,
             flyout_timer: TooltipState::new(REST, GRACE),
             trigger_hovered: false,
@@ -243,8 +245,11 @@ impl Known {
         self.is_agent() && !store.still_asked(&RowId::session(&key.0, &key.1)).is_empty()
     }
 
-    pub fn has_unsent(&self, form: Option<&Form>, draft: Option<&OwnDraft>) -> bool {
-        self.lost.is_some() || form.is_some_and(Form::is_filled_in) || draft.is_some_and(OwnDraft::is_filled)
+    pub fn has_unsent(&self, form: Option<&Form>, draft: Option<&OwnDraft>, has_comments: bool) -> bool {
+        self.lost.is_some()
+            || has_comments
+            || form.is_some_and(Form::is_filled_in)
+            || draft.is_some_and(OwnDraft::is_filled)
     }
 
     pub fn is_agent(&self) -> bool {
@@ -379,7 +384,7 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
                 changed |= (viewers.sync_pull)(app, None);
                 (viewers.sync_issue)(app, None);
-                let lookup_key = (ask, link.target.clone());
+                let lookup_key = (ask.clone(), link.target.clone());
                 let needs_start = app[&ATTENTION]
                     .file_lookup
                     .as_ref()
@@ -398,7 +403,8 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
                     .and_then(|lookup| lookup.result.as_ref())
                     .cloned()
                 {
-                    changed |= (viewers.sync_file)(app, Some((file, mark)));
+                    super::comments::record_opened_page(app, &ask, &file, &link);
+                    changed |= (viewers.sync_file)(app, Some((ask, file, mark)));
                 } else {
                     changed |= (viewers.sync_file)(app, None);
                 }
