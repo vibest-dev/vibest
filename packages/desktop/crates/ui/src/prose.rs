@@ -695,6 +695,82 @@ mod tests {
     }
 
     #[test]
+    fn details_body_formats_with_or_without_a_blank_line_after_summary() {
+        use rune_kit::markdown::{Case, Style, parse_with_transform};
+
+        use crate::markdown_files;
+
+        let doc = concat!(
+            "<details open>\n",
+            "<summary>January tea and print budget</summary>\n",
+            "<p><strong>Total budget:</strong> £48 across four evenings.<br/>Includes 40 printed flyers.</p>\n",
+            "</details>\n\n",
+            "<details open>\n",
+            "<summary>Reading list</summary>\n",
+            "**Winter Harbor** and *Salt & Ink*.\n",
+            "</details>\n",
+        );
+
+        let app = App::new(&[crate::register]);
+        let kit = Kit::neutral(false);
+        let indexed = vibest_state::markdown_files::index(doc);
+        let transform = markdown_files::edits_transform(
+            doc.len(),
+            indexed
+                .html_edits
+                .iter()
+                .map(|e| InputEdit::new(e.range.clone(), e.replacement.clone()))
+                .collect(),
+        );
+        let blocks = parse_with_transform(doc, markdown_dialect(), &transform);
+        let quotes: Vec<&[Block]> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Quote(inner) => Some(inner.as_slice()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(quotes.len(), 2);
+
+        let Block::Para(html_para) = &quotes[0][0] else {
+            panic!("expected formatted paragraph inside details: {:?}", quotes[0]);
+        };
+        assert_eq!(
+            html_para.text,
+            "Total budget: £48 across four evenings.\nIncludes 40 printed flyers."
+        );
+        assert!(html_para.spans.iter().any(|&(a, b, style)| {
+            style == Style::Strong && &html_para.text[a as usize..b as usize] == "Total budget:"
+        }));
+
+        let Block::Para(md_para) = &quotes[1][0] else {
+            panic!("expected formatted markdown inside details: {:?}", quotes[1]);
+        };
+        assert_eq!(md_para.text, "Winter Harbor and Salt & Ink.");
+        assert!(md_para.spans.iter().any(|&(a, b, style)| {
+            style == Style::Strong && &md_para.text[a as usize..b as usize] == "Winter Harbor"
+        }));
+        assert!(
+            md_para
+                .spans
+                .iter()
+                .any(|&(a, b, style)| { style == Style::Em && &md_para.text[a as usize..b as usize] == "Salt & Ink" })
+        );
+
+        let rendered = markdown(&app, "details-tight", doc, &kit).windowed(false).rendered();
+        let visible: String = rendered.texts().collect::<Vec<_>>().join("\n");
+        for raw in ["<p>", "<strong>", "<br/>", "**Winter"] {
+            assert!(!visible.contains(raw), "unexpected raw tag {raw}: {visible}");
+        }
+        for word in ["Total budget:", "40 printed flyers", "Winter Harbor", "Salt & Ink"] {
+            let hits = rendered.find(doc, word, Case::Sensitive);
+            assert!(!hits.is_empty(), "expected Find hit for {word}");
+            let matched: String = hits[0].iter().map(|r| &doc[r.clone()]).collect();
+            assert_eq!(matched, word, "Find byte range for {word} must match raw source");
+        }
+    }
+
+    #[test]
     fn shared_dialect_preserves_html_block_and_inline_text() {
         let src = "<div>\nReadme intro.\n</div>\n\nReplace <column> with **width**.";
         let blocks = parse_cached_with(src, markdown_dialect());

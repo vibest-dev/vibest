@@ -44,6 +44,8 @@ enum Token<'a> {
     Img(Range<usize>),
     Source(bool),
     Table,
+    Details(bool),
+    Summary,
     Open(&'a str, Range<usize>),
     Close(&'a str),
 }
@@ -246,7 +248,7 @@ fn unwrap_html_block<'a>(
 ) -> bool {
     let (mut pos, mut changed) = (0usize, false);
     while pos < block.len() {
-        pos += block[pos..].len() - block[pos..].trim_start_matches(|c: char| c.is_ascii_whitespace()).len();
+        pos = skip_ascii_ws(block, pos);
         let Some((len, tok)) = block.get(pos..).and_then(|s| parse_html_at(s, true)) else {
             break;
         };
@@ -268,6 +270,24 @@ fn unwrap_html_block<'a>(
                 pos = end;
                 changed = true;
                 continue;
+            }
+            Token::Details(true) | Token::Summary if allow_table => {
+                let Some(after) = details_header_end(block, matches!(tok, Token::Details(true)), range.end) else {
+                    break;
+                };
+                let body = skip_ascii_ws(block, after);
+                if body < block.len() && matches!(parse_html_at(&block[body..], true), Some((_, Token::Details(false))))
+                {
+                    pos = body;
+                    continue;
+                }
+                let end = find_details_close(block, after).map_or(block.len(), |close| close.start);
+                changed |= separate_details_body(block, after, Some(end), edits);
+                break;
+            }
+            Token::Details(false) if allow_table => {
+                changed |= separate_details_body(block, range.end, None, edits);
+                break;
             }
             Token::Open(name, attrs) => {
                 let Some(close) = find_matching_close(block, range.end, name) else {
@@ -305,6 +325,77 @@ fn unwrap_html_block<'a>(
         pos += len;
     }
     changed
+}
+
+fn skip_ascii_ws(slice: &str, pos: usize) -> usize {
+    pos + (slice[pos..].len() - slice[pos..].trim_start_matches(|c: char| c.is_ascii_whitespace()).len())
+}
+
+fn details_header_end(block: &str, open_details: bool, after_open: usize) -> Option<usize> {
+    if !open_details {
+        return find_summary_close(block, after_open).map(|close| close.end);
+    }
+    let next = skip_ascii_ws(block, after_open);
+    if let Some((sum_len, Token::Summary)) = block.get(next..).and_then(|s| parse_html_at(s, true)) {
+        return find_summary_close(block, next + sum_len).map(|close| close.end);
+    }
+    Some(after_open)
+}
+
+fn find_summary_close(block: &str, mut i: usize) -> Option<Range<usize>> {
+    let bytes = block.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'<'
+            && let Some(tag) = scan_raw_tag(&block[i..], false)
+        {
+            match tag {
+                RawTag::Comment(len) => i += len,
+                RawTag::Element { len, name, closing, .. } => {
+                    if closing && name == "summary" {
+                        return Some(i..i + len);
+                    }
+                    i += len;
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+fn find_details_close(block: &str, mut i: usize) -> Option<Range<usize>> {
+    let (bytes, mut depth) = (block.as_bytes(), 1usize);
+    while i < bytes.len() {
+        if bytes[i] == b'<'
+            && let Some((len, Token::Details(open))) = parse_html_at(&block[i..], true)
+        {
+            if open {
+                depth += 1;
+            } else {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i..i + len);
+                }
+            }
+            i += len;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+fn separate_details_body(block: &str, after: usize, inner_end: Option<usize>, edits: &mut Vec<HtmlEdit>) -> bool {
+    let sep = block_sep(&block[after..]);
+    if sep.is_empty() {
+        return false;
+    }
+    edits.push(HtmlEdit::new(after..after, sep));
+    if let Some(end) = inner_end {
+        strip_inner_indent(block, after..end, edits);
+    }
+    true
 }
 
 fn find_matching_close(block: &str, mut i: usize, wanted: &str) -> Option<Range<usize>> {
@@ -624,6 +715,8 @@ fn parse_html_at(slice: &str, in_block: bool) -> Option<(usize, Token<'_>)> {
                 }
                 "source" if !closing => Token::Source(self_closing || !slice[attrs].trim().is_empty()),
                 "table" if in_block && !closing && !self_closing => Token::Table,
+                "details" if in_block && !self_closing => Token::Details(!closing),
+                "summary" if in_block && !closing && !self_closing => Token::Summary,
                 _ if is_pair(name) && !self_closing => {
                     if closing {
                         Token::Close(name)
@@ -716,5 +809,67 @@ mod tests {
         let out = apply_html_edits(fenced, &html_edits(fenced)).0;
         assert!(out.contains("    return \"hi\""), "{out}");
         assert!(out.contains("\nNested\n"), "{out}");
+    }
+
+    #[test]
+    fn normalizes_details_bodies_with_or_without_a_blank_line_after_summary() {
+        let tight_html = concat!(
+            "<details>\n",
+            "<summary>January tea and print budget</summary>\n",
+            "<p><strong>Total budget:</strong> £48 across four evenings.<br/>Includes 40 printed flyers.</p>\n",
+            "</details>\n",
+        );
+        let out = apply_html_edits(tight_html, &html_edits(tight_html)).0;
+        assert_eq!(
+            out,
+            concat!(
+                "<details>\n",
+                "<summary>January tea and print budget</summary>\n\n",
+                "**Total budget:** £48 across four evenings.<br/>Includes 40 printed flyers.\n\n",
+                "</details>\n",
+            )
+        );
+
+        let spaced_html = concat!(
+            "<details>\n",
+            "<summary>January tea and print budget</summary>\n\n",
+            "<p><strong>Total budget:</strong> £48.<br/>Tea.</p>\n",
+            "</details>\n",
+        );
+        let out = apply_html_edits(spaced_html, &html_edits(spaced_html)).0;
+        assert_eq!(
+            out,
+            concat!(
+                "<details>\n",
+                "<summary>January tea and print budget</summary>\n\n",
+                "**Total budget:** £48.<br/>Tea.\n\n",
+                "</details>\n",
+            )
+        );
+
+        let tight_markdown = "<details>\n<summary>Notes</summary>\n**Bold** item\n</details>\n";
+        let out = apply_html_edits(tight_markdown, &html_edits(tight_markdown)).0;
+        assert_eq!(
+            out,
+            "<details>\n<summary>Notes</summary>\n\n**Bold** item\n</details>\n"
+        );
+
+        let tight_table = concat!(
+            "<details open>\n",
+            "<summary>Stock</summary>\n",
+            "<table><tr><th>Title</th><th>Stock</th></tr><tr><td>Salt</td><td><b>3</b></td></tr></table>\n",
+            "</details>\n",
+        );
+        let out = apply_html_edits(tight_table, &html_edits(tight_table)).0;
+        assert!(
+            out.contains("| Title | Stock |\n| --- | --- |\n| Salt | **3** |"),
+            "{out}"
+        );
+
+        let no_summary = "<details>\n<p><em>Only body</em></p>\n</details>\n";
+        let out = apply_html_edits(no_summary, &html_edits(no_summary)).0;
+        assert_eq!(out, "<details>\n\n*Only body*\n\n</details>\n");
+
+        assert!(html_edits("<details>\n<summary>Empty</summary>\n</details>\n").is_empty());
     }
 }
