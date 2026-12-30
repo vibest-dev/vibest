@@ -139,7 +139,7 @@ on_bottom "PR #42" 780 420; sleep 3
 picture 04-pr-open-light
 
 echo "== 5. Attention page: click I-4 in agent line -> issue opens in place"
-on "I-4" 720 66; sleep 2.5
+on "I-4" 815 56; sleep 2.5
 picture 05-issue-open-light
 
 echo "== 6. Attention page: dark mode (closed and file open)"
@@ -160,7 +160,7 @@ on "Which branch" 360 120; sleep 1.5
 herdr-app do layout.hide --id sidebar > /dev/null; sleep 1
 W=600 H=775; place; sleep 1.5
 picture 09-narrow-600-light
-on "1 of" 100 22; sleep 1.5
+on "1 of 4" 148 24; sleep 1.5
 picture 10-narrow-600-flyout-light
 key 53; sleep 1
 
@@ -175,7 +175,8 @@ picture 12-overview-attention-narrow-light
 on "prices.md" 960 200; sleep 2.5
 picture 13-overview-file-open-light
 key 53; sleep 1
-herdr-app do layout.resize --id right-panel --px 920 > /dev/null; sleep 1.5
+herdr-app do layout.hide --id sidebar > /dev/null; sleep 1
+herdr-app do layout.resize --id right-panel --px 900 > /dev/null; sleep 1.5
 picture 14-overview-attention-wide-light
 
 herdr-app ls > "$OUT/layout-ls.txt"
