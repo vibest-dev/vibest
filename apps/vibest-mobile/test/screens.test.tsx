@@ -629,7 +629,7 @@ describe("phone app", () => {
     settings.unmount()
 
     app.show(<ComputerScreen environmentId={DEMO_SERVER} />)
-    expect(await screen.findByText(/^This phone is signed out of Build server/)).toBeTruthy()
+    expect(await screen.findByText("This phone is signed out of Build server. Scan a new code there.")).toBeTruthy()
     expect(screen.getByText("Through another environment")).toBeTruthy()
     await userEvent.setup().click(await button("Sign in again"))
     expect(app.pushed).toEqual(["/connect"])
