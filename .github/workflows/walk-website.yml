@@ -10,7 +10,7 @@ permissions:
 jobs:
   walk:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -21,51 +21,164 @@ jobs:
           pnpm --filter @vibest/website lint
           pnpm --filter @vibest/website typecheck
           pnpm --filter @vibest/website build
-          find apps/website/dist/client -maxdepth 3 -type f | sort
-      - name: Verify _redirects reaches dist/client and works under wrangler@4.177.0
+      - name: Install Playwright Chromium
         run: |
-          set -euo pipefail
-          cmp -s apps/website/public/_redirects apps/website/dist/client/_redirects
-          echo "=== dist/client/_redirects ==="
-          cat apps/website/dist/client/_redirects
+          mkdir -p /tmp/pw
+          npm --prefix /tmp/pw install --no-save playwright
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify and capture install lines at 390 and 1440, light and dark
+        run: |
+          cat <<'EOF' > /tmp/check-install-line.mjs
+          import fs from "node:fs"
+          import http from "node:http"
+          import path from "node:path"
+          import { createRequire } from "node:module"
 
-          # Confirm nothing else in the built site shows the new address yet
-          if grep -rn "vibest.dev/install.sh" apps/website/dist/client/; then
-            echo "ERROR: built site already mentions vibest.dev/install.sh"
-            exit 1
-          fi
+          const require = createRequire("/tmp/pw/package.json")
+          const playwright = require("playwright")
 
-          # Start wrangler@4.177.0 dev (same version as Cloudflare deploy) against apps/website/wrangler.jsonc
-          (cd apps/website && npx --yes wrangler@4.177.0 dev --port 8787 --ip 127.0.0.1 --show-interactive-dev-session=false) > /tmp/wrangler.log 2>&1 &
-          WRANGLER_PID=$!
-          trap 'kill $WRANGLER_PID 2>/dev/null || true; echo "=== wrangler.log ==="; cat /tmp/wrangler.log' EXIT
+          const distDir = path.resolve("apps/website/dist/client")
+          const outDir = "/tmp/install-line-shots"
+          fs.rmSync(outDir, { recursive: true, force: true })
+          fs.mkdirSync(outDir, { recursive: true })
 
-          for i in $(seq 1 60); do
-            if curl -sS -o /dev/null http://127.0.0.1:8787/ 2>/dev/null; then
-              break
-            fi
-            sleep 1
-          done
+          const expectedCmd = "curl -fsSL https://vibest.dev/install.sh | sh"
 
-          echo "=== GET /install.sh ==="
-          HEADERS=$(curl -sS -D - -o /dev/null http://127.0.0.1:8787/install.sh)
-          printf '%s\n' "$HEADERS"
-          STATUS=$(printf '%s\n' "$HEADERS" | head -n 1 | awk '{print $2}')
-          LOCATION=$(printf '%s\n' "$HEADERS" | tr -d '\r' | awk 'tolower($1)=="location:" {print $2}')
-          echo "STATUS=$STATUS LOCATION=$LOCATION"
-          test "$STATUS" = "302"
-          test "$LOCATION" = "https://github.com/vibest-dev/vibest/releases/latest/download/install.sh"
+          const mimeTypes = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".webp": "image/webp",
+            ".jpg": "image/jpeg",
+            ".png": "image/png",
+            ".woff2": "font/woff2",
+          }
 
-          echo "=== HEAD /install.sh ==="
-          HEAD_STATUS=$(curl -sS -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/install.sh)
-          echo "HEAD_STATUS=$HEAD_STATUS"
-          test "$HEAD_STATUS" = "302"
+          const server = http.createServer((req, res) => {
+            const clean = path.posix.normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/")).replace(/^\/+/, "")
+            const candidates = [path.join(distDir, clean), path.join(distDir, clean, "index.html")]
+            const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
+            if (!found) {
+              res.writeHead(404)
+              res.end("not found")
+              return
+            }
+            res.writeHead(200, { "Content-Type": mimeTypes[path.extname(found)] ?? "application/octet-stream" })
+            fs.createReadStream(found).pipe(res)
+          })
 
-          echo "=== Other routes ==="
-          for pair in "/:200" "/getting-started:200" "/_redirects:404" "/does-not-exist:404"; do
-            route="${pair%%:*}"
-            want="${pair##*:}"
-            got=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8787${route}")
-            echo "${route} -> ${got} (want ${want})"
-            test "$got" = "$want"
-          done
+          await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+          const { port } = server.address()
+
+          const browser = await playwright.chromium.launch()
+          const results = []
+
+          for (const width of [390, 1440]) {
+            for (const scheme of ["light", "dark"]) {
+              const ctx = await browser.newContext({
+                viewport: { width, height: 900 },
+                deviceScaleFactor: width === 390 ? 2 : 1,
+                colorScheme: scheme,
+                permissions: ["clipboard-read", "clipboard-write"],
+              })
+              const page = await ctx.newPage()
+              const errors = []
+              page.on("pageerror", (e) => errors.push(String(e)))
+              page.on("console", (msg) => {
+                if (msg.type() === "error") errors.push(msg.text())
+              })
+              page.on("request", (req) => {
+                const u = req.url()
+                if (!u.startsWith(`http://127.0.0.1:${port}`)) errors.push(`external:${u}`)
+              })
+              await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" })
+              await page.evaluate(() => document.fonts.ready)
+
+              // Check hero + Get started curl lines, overlap, overflow, and clipboard
+              const heroInfo = await page.evaluate(() => {
+                const checkLine = (sel) => {
+                  const line = document.querySelector(sel)
+                  const code = line.querySelector("code")
+                  const btn = line.querySelector("button.copy")
+                  const cr = code.getBoundingClientRect()
+                  const br = btn.getBoundingClientRect()
+                  const range = document.createRange()
+                  range.selectNodeContents(code)
+                  const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0)
+                  const maxRight = Math.max(...rects.map((r) => r.right))
+                  const lineCount = new Set(rects.map((r) => Math.round(r.top))).size
+                  return {
+                    text: code.textContent,
+                    lineHeight: Math.round(line.getBoundingClientRect().height),
+                    codeWidth: Math.round(cr.width),
+                    codeScrollWidth: code.scrollWidth,
+                    codeClientWidth: code.clientWidth,
+                    lineCount,
+                    gapToCopy: Math.round(br.left - maxRight),
+                    overlapsCopy: maxRight > br.left + 0.5,
+                  }
+                }
+                return {
+                  hero: checkLine(".first div.line"),
+                  getStarted: checkLine(".get div.line.curl"),
+                  overflow: document.documentElement.scrollWidth > window.innerWidth,
+                  oldGithubCount: (document.body.textContent ?? "").split("releases/latest/download/install.sh").length - 1,
+                }
+              })
+
+              if (errors.length > 0) throw new Error(`${width}/${scheme} errors: ${errors.join(", ")}`)
+              if (heroInfo.overflow) throw new Error(`${width}/${scheme} horizontal overflow`)
+              if (heroInfo.oldGithubCount !== 0) throw new Error(`${width}/${scheme} still mentions old GitHub install URL`)
+              for (const [label, info] of Object.entries({ hero: heroInfo.hero, getStarted: heroInfo.getStarted })) {
+                if (info.text !== expectedCmd) throw new Error(`${width}/${scheme}/${label} text mismatch: ${info.text}`)
+                if (info.overlapsCopy) throw new Error(`${width}/${scheme}/${label} overlaps Copy (gap=${info.gapToCopy})`)
+                if (info.codeScrollWidth > info.codeClientWidth + 1) {
+                  throw new Error(`${width}/${scheme}/${label} code overflow ${info.codeScrollWidth} > ${info.codeClientWidth}`)
+                }
+              }
+
+              // Capture hero (.first) and get-started step 1 (.get ol > li:first-child) cleanly
+              await page.locator(".first").screenshot({ path: path.join(outDir, `hero-${width}-${scheme}.png`) })
+              const getStep1 = page.locator(".get ol > li").first()
+              await getStep1.scrollIntoViewIfNeeded()
+              await page.waitForTimeout(100)
+              await getStep1.screenshot({ path: path.join(outDir, `get-started-${width}-${scheme}.png`) })
+
+              // Click both curl Copy buttons and check clipboard
+              await page.locator(".first div.line button.copy").click()
+              const clipHero = await page.evaluate(() => navigator.clipboard.readText())
+              if (clipHero !== expectedCmd) throw new Error(`${width}/${scheme} hero clipboard mismatch: ${clipHero}`)
+
+              await page.locator(".get div.line.curl button.copy").click()
+              const clipGet = await page.evaluate(() => navigator.clipboard.readText())
+              if (clipGet !== expectedCmd) throw new Error(`${width}/${scheme} getStarted clipboard mismatch: ${clipGet}`)
+
+              // Check docs pages too
+              for (const docPath of ["/getting-started", "/install-with-an-agent"]) {
+                await page.goto(`http://127.0.0.1:${port}${docPath}`, { waitUntil: "networkidle" })
+                const text = await page.evaluate(() => document.body.textContent ?? "")
+                if (!text.includes(expectedCmd)) throw new Error(`${width}/${scheme}${docPath} missing new command`)
+                if (text.includes("releases/latest/download/install.sh")) {
+                  throw new Error(`${width}/${scheme}${docPath} still has old GitHub URL`)
+                }
+              }
+
+              results.push({ width, scheme, ...heroInfo })
+              await ctx.close()
+            }
+          }
+
+          fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(results, null, 2))
+          console.log(JSON.stringify(results, null, 2))
+          await browser.close()
+          server.close()
+          EOF
+          node /tmp/check-install-line.mjs
+      - name: Upload install line screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: install-line-shots
+          path: /tmp/install-line-shots
+          retention-days: 3
