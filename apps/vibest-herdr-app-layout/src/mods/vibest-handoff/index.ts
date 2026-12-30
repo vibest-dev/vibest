@@ -220,7 +220,8 @@ export default class Handoff extends View {
 
     return v_flex()
       .id("vibest-handoff")
-      .size_full()
+      .w_full()
+      .min_h(0)
       .text_size(BODY)
       .text_color(t.foreground)
       .child(
@@ -236,13 +237,13 @@ export default class Handoff extends View {
       .child(
         v_flex()
           .id("handoff-content")
-          .flex_1()
+          .w_full()
           .min_h(0)
           .px(DIALOG_PAD)
           .pt(DIALOG_PANEL_PAD_T)
           .pb(DIALOG_PAD)
           .gap(4)
-          .overflow_y_scrollbar()
+          .overflow_y_scroll()
           .children(session ? this.content(t, session) : []),
       )
       .child(
