@@ -452,7 +452,7 @@ impl Store {
                 // A Vibest that is too old for the chat is asked again only when it connects.
                 let is_anew = matches!(told, Ok(News::Connected(_)) | Err(RecvError::Lagged(_)));
                 let take: Take = match told {
-                    Ok(News::Waits(of)) if of == pane => Box::new(Self::refresh_chat),
+                    Ok(News::Waits(of) | News::InboxEnded(of, _)) if of == pane => Box::new(Self::refresh_chat),
                     Ok(News::Queued(of, request, number)) if of == pane => {
                         Box::new(move |store: &mut Self, pane: &RowId| {
                             let chat = store.reading_mut(pane).and_then(|reading| reading.chat.as_mut());
@@ -461,12 +461,14 @@ impl Store {
                             }
                         })
                     }
-                    Ok(News::Taken(of)) if of == pane => Box::new(|store: &mut Self, pane: &RowId| {
-                        if let Some(reading) = store.reading_mut(pane) {
-                            reading.is_taken = true;
-                            store.read_chat(pane);
-                        }
-                    }),
+                    Ok(News::ExecutionEnded { pane: of, .. }) if of == pane => {
+                        Box::new(|store: &mut Self, pane: &RowId| {
+                            if let Some(reading) = store.reading_mut(pane) {
+                                reading.is_taken = true;
+                                store.read_chat(pane);
+                            }
+                        })
+                    }
                     Ok(News::Context(of, usage)) if of == pane => {
                         Box::new(move |store: &mut Self, pane: &RowId| store.take_usage(pane, usage))
                     }

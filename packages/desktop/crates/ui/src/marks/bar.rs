@@ -27,6 +27,7 @@ const DRAWING_BAR_OPACITY: f32 = 0.2;
 
 type Action = Rc<dyn Fn(&mut App)>;
 type ActionTx = Rc<dyn Fn(&mut App, &mut Tx)>;
+type BoolActionTx = Rc<dyn Fn(&mut App, bool, &mut Tx)>;
 type ToolActionTx = Rc<dyn Fn(&mut App, Tool, &mut Tx)>;
 type ItemActionTx = Rc<dyn Fn(&mut App, u64, &mut Tx)>;
 
@@ -54,8 +55,16 @@ pub enum BarState<'a> {
     },
     /// Comments are currently being sent to an agent.
     Sending,
-    /// Comments finished sending; shown for 4 seconds.
+    /// Comments finished sending on a session without confirmed turn tracking; shown for 4 seconds.
     Sent { agent_name: &'a str },
+    /// Comments were accepted by the agent and its turn is still running.
+    Working { agent_name: &'a str, count: usize },
+    /// The exact turn that took the comments completed.
+    Answered {
+        changed: usize,
+        has_before: bool,
+        before_on: bool,
+    },
 }
 
 /// One unsent comment row shown inside the floating comment list above the bar.
@@ -77,6 +86,11 @@ pub struct BarActions {
     pub on_stop_marking: ActionTx,
     pub on_open_item: ItemActionTx,
     pub on_remove_item: ItemActionTx,
+    pub on_before: Option<ActionTx>,
+    pub on_show: Option<ActionTx>,
+    pub on_close_answered: Option<ActionTx>,
+    pub on_bar_hover: Option<BoolActionTx>,
+    pub on_bar_focus: Option<BoolActionTx>,
 }
 
 /// Inputs for rendering the floating bar and comment list over a live HTML page.
@@ -318,6 +332,72 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
                     ),
             );
         }
+        BarState::Working { agent_name, count } => {
+            let count_label = if bare_count {
+                count.to_string()
+            } else {
+                plural_comments(count)
+            };
+            bar = bar.child(
+                row()
+                    .key(format!("{}-working", view.key))
+                    .px(SPACING_2)
+                    .gap(SPACING_2)
+                    .center_y()
+                    .shrink()
+                    .min_w(0.0)
+                    .child(working_mark(p))
+                    .child(
+                        text(format!("{agent_name} is working"))
+                            .font(TEXT_SM)
+                            .color(p.foreground)
+                            .truncate()
+                            .shrink()
+                            .min_w(0.0),
+                    )
+                    .child(text(format!("· {count_label}")).font(TEXT_XS).color(p.muted_foreground)),
+            );
+        }
+        BarState::Answered {
+            changed,
+            has_before,
+            before_on,
+        } => {
+            let summary = if changed > 0 {
+                format!("· {changed} changed")
+            } else {
+                "· nothing changed".into()
+            };
+            bar = bar.child(
+                row()
+                    .key(format!("{}-answered", view.key))
+                    .px(SPACING_2)
+                    .gap(SPACING_2)
+                    .center_y()
+                    .shrink()
+                    .min_w(0.0)
+                    .child(icon(&icons::CHECK, SIZE_ICON).color(p.done))
+                    .child(text("Answered").font(TEXT_SM).color(p.foreground))
+                    .child(
+                        text(summary)
+                            .font(TEXT_XS)
+                            .color(p.muted_foreground)
+                            .truncate()
+                            .shrink()
+                            .min_w(0.0),
+                    ),
+            );
+            if changed > 0 {
+                if has_before {
+                    bar = bar.child(before_button(view.key, before_on, compact, actions, k, p));
+                }
+                bar = bar.child(show_button(view.key, compact, actions, k));
+            }
+            bar = bar.child(close_answered_button(view.key, actions, k));
+            if let Some(on_hover) = actions.on_bar_hover.clone() {
+                bar = bar.on_hover_change(move |app: &mut App, inside: bool, tx: &mut Tx| on_hover(app, inside, tx));
+            }
+        }
     }
 
     let mut lifted = k.elevate(bar, &shadow_float());
@@ -325,6 +405,61 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         lifted = lifted.opacity(DRAWING_BAR_OPACITY).inert();
     }
     Some(lifted)
+}
+
+fn before_button(key_prefix: &str, before_on: bool, tight: bool, actions: &BarActions, k: &Kit, p: &Palette) -> El {
+    let selected = p.selected;
+    let tip = if before_on { "Back to now" } else { "How it was" };
+    let on_before = actions.on_before.clone();
+    let mut builder = Button::new("Before")
+        .variant(ButtonVariant::Ghost)
+        .pressed(before_on)
+        .help(tip)
+        .skin_with(move |skin| {
+            let mut skin = faded(skin);
+            if before_on {
+                skin.fill = selected;
+            }
+            skin
+        });
+    if let Some(cb) = on_before {
+        builder = builder.on_press(move |app: &mut App, tx: &mut Tx| cb(app, tx));
+    }
+    let mut btn = builder.build(k).help_above().key(format!("{key_prefix}-before"));
+    if tight {
+        btn = btn.px(SPACING_1_5);
+    }
+    if let Some(on_focus) = actions.on_bar_focus.clone() {
+        btn = btn.on_focus_change(move |app: &mut App, focused: bool, tx: &mut Tx| on_focus(app, focused, tx));
+    }
+    btn
+}
+
+fn show_button(key_prefix: &str, tight: bool, actions: &BarActions, k: &Kit) -> El {
+    let mut builder = Button::new("Show").variant(ButtonVariant::Ghost).skin_with(faded);
+    if let Some(cb) = actions.on_show.clone() {
+        builder = builder.on_press(move |app: &mut App, tx: &mut Tx| cb(app, tx));
+    }
+    let mut btn = builder.build(k).key(format!("{key_prefix}-show"));
+    if tight {
+        btn = btn.px(SPACING_1_5);
+    }
+    if let Some(on_focus) = actions.on_bar_focus.clone() {
+        btn = btn.on_focus_change(move |app: &mut App, focused: bool, tx: &mut Tx| on_focus(app, focused, tx));
+    }
+    btn
+}
+
+fn close_answered_button(key_prefix: &str, actions: &BarActions, k: &Kit) -> El {
+    let mut builder = icon_button(&icons::X, "Close", false);
+    if let Some(cb) = actions.on_close_answered.clone() {
+        builder = builder.on_press(move |app: &mut App, tx: &mut Tx| cb(app, tx));
+    }
+    let mut btn = builder.build(k).help_above().key(format!("{key_prefix}-close"));
+    if let Some(on_focus) = actions.on_bar_focus.clone() {
+        btn = btn.on_focus_change(move |app: &mut App, focused: bool, tx: &mut Tx| on_focus(app, focused, tx));
+    }
+    btn
 }
 
 fn tool_hint(tool: Tool, short: bool) -> &'static str {

@@ -159,6 +159,7 @@ impl IssueRef {
 pub enum FileMark {
     Lines(RangeInclusive<usize>),
     Hit(Hit),
+    PagePart { selector: String, line: Option<usize> },
 }
 
 impl FileMark {
@@ -166,6 +167,10 @@ impl FileMark {
         match self {
             Self::Lines(lines) => lines.clone(),
             Self::Hit(hit) => hit.line..=hit.line,
+            Self::PagePart { line, .. } => {
+                let n = line.unwrap_or(1);
+                n..=n
+            }
         }
     }
 }

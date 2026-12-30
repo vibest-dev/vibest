@@ -17,6 +17,7 @@ use vibest_ui::marks::{
 
 use super::WEB;
 use super::bar;
+use super::feedback;
 use super::marks::{capture_key, is_gone, part_name, reconcile, rest_key, shape_anchor, visible_viewport};
 use super::page::{Live, Phase};
 use crate::preview::Target;
@@ -167,6 +168,9 @@ pub(super) fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
         settle(app, id, Settle::Keep);
     } else if let Some(key) = id.review_key(app) {
         bar::clear_sent(app, &key);
+        feedback::turn_off_before(app, &key);
+        feedback::finish_answered(app, &key);
+        reconcile(app, id);
     }
     let next = {
         let Some(live) = app[&WEB].live.get_mut(&id) else {
@@ -397,6 +401,18 @@ pub(super) fn escape_if_active(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     if app[&WEB].live.get(&id).is_some_and(|live| live.pointing) {
         toggle(app, id, tx);
         return true;
+    }
+    if let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) {
+        if feedback::is_before_on(app, &key) {
+            feedback::turn_off_before(app, &key);
+            tx.animated();
+            return true;
+        }
+        if feedback::finish_answered(app, &key) {
+            reconcile(app, id);
+            tx.animated();
+            return true;
+        }
     }
     false
 }

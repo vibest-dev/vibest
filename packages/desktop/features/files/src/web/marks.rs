@@ -21,9 +21,11 @@ use vibest_ui::marks::{
 };
 
 use super::WEB;
+use super::feedback;
+use super::feedback_view;
 use super::field::{escape_layer, field_key, focus_layer, remove_open, widen_open};
 use super::page::{Live, Worn};
-use super::protocol::MarkSnapshot;
+use super::protocol::{ElementSnap, MarkSnapshot, keep_shape_args, keep_shape_script, shape_kind};
 use crate::preview::Target;
 
 static NEXT_MARK_ID: AtomicU64 = AtomicU64::new(1);
@@ -33,12 +35,14 @@ fn next_mark_id() -> u64 {
 }
 
 /// Bare page screenshot captured at mark or widen/narrow time, paired with the part's viewport rectangle, drawn
-/// shape, and theme so outline/shape and final sequential number are drawn when sending.
+/// shape, scroll position at capture time, and theme so outline/shape and final sequential number are drawn when
+/// sending and the clean capture can be laid over the page for "Before".
 #[derive(Clone, Debug)]
 pub(super) struct BarePicture {
     pub(super) bytes: Arc<[u8]>,
     pub(super) rect: [f32; 4],
     pub(super) shape: MarkShape,
+    pub(super) scroll: [f32; 2],
     pub(super) worn: Option<Worn>,
 }
 
@@ -58,15 +62,16 @@ pub(super) struct PictureSnapshot {
 }
 
 /// Metadata queued when `page.picture()` is requested, so `Event::Pictured` stores the bare screenshot with the part's
-/// viewport rectangle at capture time (outline and final sequential number are drawn at send time).
+/// viewport rectangle and scroll position at capture time.
 pub(super) struct PendingPicture {
     pub(super) mark_id: u64,
     pub(super) rect: [f32; 4],
     pub(super) shape: MarkShape,
+    pub(super) scroll: [f32; 2],
 }
 
-/// Runtime mark geometry, field placements, hover state, and screenshots across all open pages, keyed by immutable
-/// `PageAnchor::mark_id`.
+/// Runtime mark geometry, field placements, hover state, element snapshots, and screenshots across all open pages,
+/// keyed by immutable `PageAnchor::mark_id`.
 #[derive(Default)]
 pub(super) struct PageMarks {
     /// Latest known viewport rect for each `mark_id` (`None` means the element is gone after reload).
@@ -81,11 +86,15 @@ pub(super) struct PageMarks {
     pub(super) can_widen: HashMap<u64, bool>,
     /// Whether each marked part can step back down after widening.
     pub(super) can_narrow: HashMap<u64, bool>,
-    /// Kept badge number currently hovered or keyboard-focused on each target.
+    /// Element fingerprint captured when the part was marked (or widened/narrowed), used to detect post-send changes.
+    pub(super) baseline_snaps: HashMap<u64, ElementSnap>,
+    /// Most recent element fingerprint reported by `places`.
+    pub(super) current_snaps: HashMap<u64, Option<ElementSnap>>,
+    /// Badge target id (`mark_id`) currently hovered or keyboard-focused on each target.
     pub(super) hovered_badge: HashMap<Target, usize>,
     /// Whether the most recent field close on this target was triggered by Send (lifts upward on exit).
     pub(super) exit_sent: HashMap<Target, bool>,
-    /// Per-mark screenshot channel, kept across tab/file switches until the comment is removed.
+    /// Per-mark screenshot channel, kept across tab/file switches until the comment (and any feedback batch) finishes.
     pub(super) pictures: HashMap<u64, Watch<PictureSnapshot>>,
 }
 
@@ -108,7 +117,7 @@ pub(super) fn rest_key(id: Target) -> String {
     format!("{}-rest", layer_key(id))
 }
 
-fn reveal_script(marks: &PageMarks, mark_id: u64) -> String {
+pub(super) fn reveal_script(marks: &PageMarks, mark_id: u64) -> String {
     match marks.shapes.get(&mark_id).and_then(MarkShape::bounds) {
         Some([x, y, w, h]) => format!("vibest.reveal({mark_id}, [{x}, {y}, {w}, {h}])"),
         None => format!("vibest.reveal({mark_id})"),
@@ -146,11 +155,18 @@ pub(crate) fn is_gone(app: &App, mark_id: u64) -> bool {
     matches!(app[&WEB].marks.rects.get(&mark_id), Some(None))
 }
 
-pub(super) fn update_placed(marks: &mut PageMarks, mark_id: u64, rect: Option<[f32; 4]>, can_widen: bool) -> bool {
+pub(super) fn update_placed(
+    marks: &mut PageMarks,
+    mark_id: u64,
+    rect: Option<[f32; 4]>,
+    can_widen: bool,
+    snap: Option<ElementSnap>,
+) -> bool {
     let next = rect.map(PageRect::from_array);
     let prev_rect = marks.rects.insert(mark_id, next);
     let prev_widen = marks.can_widen.insert(mark_id, can_widen);
-    prev_rect != Some(next) || prev_widen != Some(can_widen)
+    let prev_snap = marks.current_snaps.insert(mark_id, snap.clone());
+    prev_rect != Some(next) || prev_widen != Some(can_widen) || prev_snap != Some(snap)
 }
 
 pub(super) fn has_pending_pictures(marks: &PageMarks, live: &Live) -> bool {
@@ -181,19 +197,22 @@ pub(super) fn fail_pending_pictures(marks: &mut PageMarks, live: &mut Live) {
     }
 }
 
-/// Re-registers every existing page comment (both saved and being written) with `page.js` after load or reload.
+/// Re-registers every existing page comment (saved, being written, and active post-send feedback marks) with
+/// `page.js` after load or reload.
 pub(super) fn find_on_load(app: &mut App, id: Target, review_key: &str) {
-    let Some(review) = app[&STORE].review(review_key) else {
-        return;
-    };
-    let mut to_find = vec![];
+    let mut to_find = feedback::marks_to_find(app, review_key);
     let mut to_keep = vec![];
-    for comment in review.all() {
-        let Some(page) = comment.page() else { continue };
-        match &page.about {
-            Some(about) => to_find.push((page.mark_id, about.path.clone())),
-            None => to_keep.push((page.mark_id, page.offset.array())),
+    if let Some(review) = app[&STORE].review(review_key) {
+        for comment in review.all() {
+            let Some(page) = comment.page() else { continue };
+            match &page.about {
+                Some(about) => to_find.push((page.mark_id, about.path.clone())),
+                None => to_keep.push((page.mark_id, page.offset.array())),
+            }
         }
+    }
+    if to_find.is_empty() && to_keep.is_empty() {
+        return;
     }
     let to_keep_scripts: Vec<(u64, String)> = to_keep
         .into_iter()
@@ -239,6 +258,7 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
         can_widen,
         can_narrow,
         shift,
+        snap: elem_snap,
         ..
     } = snap;
     let key = app[&WEB]
@@ -278,6 +298,10 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
     webs.marks.places.insert(mark_id, place);
     webs.marks.can_widen.insert(mark_id, can_widen);
     webs.marks.can_narrow.insert(mark_id, can_narrow);
+    if let Some(elem_snap) = elem_snap {
+        webs.marks.baseline_snaps.insert(mark_id, elem_snap.clone());
+        webs.marks.current_snaps.insert(mark_id, Some(elem_snap));
+    }
     // Attention resolves with text only (no screenshots attached), so skip viewport capture there.
     if id == Target::Slot {
         return;
@@ -305,10 +329,12 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
         );
     }
     if need_picture && let Some(live) = webs.live.get_mut(&id) {
+        let scroll = webs.scroll.get(&super::key(&live.file)).copied().unwrap_or([0.0, 0.0]);
         live.pictured.push_back(PendingPicture {
             mark_id,
             rect,
             shape: viewport_shape,
+            scroll,
         });
         live.page.picture();
     }
@@ -348,6 +374,7 @@ pub(super) fn on_pictured(marks: &mut PageMarks, live: &mut Live, bytes: Option<
             bytes: Arc::from(raw),
             rect: pending.rect,
             shape: pending.shape,
+            scroll: pending.scroll,
             worn: live.worn.borrow().clone(),
         })),
         None => PictureState::Failed,
@@ -362,7 +389,7 @@ pub(crate) fn reconcile(app: &mut App, id: Target) -> bool {
     let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
         return false;
     };
-    let active_marks: HashSet<u64> = app[&STORE]
+    let mut active_marks: HashSet<u64> = app[&STORE]
         .review(&key)
         .map(|review| {
             review
@@ -372,6 +399,7 @@ pub(crate) fn reconcile(app: &mut App, id: Target) -> bool {
                 .collect()
         })
         .unwrap_or_default();
+    active_marks.extend(feedback::active_mark_ids(app, Some(&key)));
 
     let webs = &mut app[&WEB];
     let mut changed = false;
@@ -404,13 +432,14 @@ pub(super) fn gc_unused(app: &mut App) {
     {
         return;
     }
-    let live_ids: HashSet<u64> = app[&STORE]
+    let mut live_ids: HashSet<u64> = app[&STORE]
         .reviews()
         .values()
         .flat_map(Review::all)
         .filter_map(Comment::page)
         .map(|page| page.mark_id)
         .collect();
+    live_ids.extend(feedback::active_mark_ids(app, None));
     let marks = &mut app[&WEB].marks;
     marks.rects.retain(|id, _| live_ids.contains(id));
     marks.pending_shapes.retain(|id, _| live_ids.contains(id));
@@ -418,6 +447,8 @@ pub(super) fn gc_unused(app: &mut App) {
     marks.places.retain(|id, _| live_ids.contains(id));
     marks.can_widen.retain(|id, _| live_ids.contains(id));
     marks.can_narrow.retain(|id, _| live_ids.contains(id));
+    marks.baseline_snaps.retain(|id, _| live_ids.contains(id));
+    marks.current_snaps.retain(|id, _| live_ids.contains(id));
     marks.pictures.retain(|id, _| live_ids.contains(id));
 }
 
@@ -451,6 +482,7 @@ fn mark_for(app: &App, review: &Review, comment: &Comment, is_open: bool) -> Opt
     let can_widen =
         matches!(shape, MarkShape::Point) && app[&WEB].marks.can_widen.get(&page.mark_id).copied().unwrap_or(false);
     Some(Mark {
+        id: page.mark_id as usize,
         number,
         rect,
         shape,
@@ -458,43 +490,13 @@ fn mark_for(app: &App, review: &Review, comment: &Comment, is_open: bool) -> Opt
         text: comment.text.clone(),
         is_open,
         can_widen,
+        ..Mark::default()
     })
 }
 
 pub(super) fn visible_viewport(live: &Live, size: [f32; 2]) -> [f32; 2] {
     let seen = live.view.unwrap_or(size);
     [size[0].min(seen[0]), size[1].min(seen[1])]
-}
-
-fn shape_kind(shape: &MarkShape) -> PageShape {
-    match shape {
-        MarkShape::Point => PageShape::Point,
-        MarkShape::Box { .. } => PageShape::Box,
-        MarkShape::Arrow { .. } => PageShape::Arrow,
-        MarkShape::Pen { .. } => PageShape::Pen,
-    }
-}
-
-fn keep_shape_args(shape: &MarkShape) -> Option<(&'static str, [f32; 4], [f32; 2])> {
-    match shape {
-        MarkShape::Point => None,
-        MarkShape::Box { .. } => {
-            let r = shape.bounds()?;
-            Some(("box", r, [r[0] + 28.0_f32.min(r[2] / 2.0), r[1] + r[3]]))
-        }
-        MarkShape::Arrow { to, .. } => Some(("arrow", shape.bounds()?, *to)),
-        MarkShape::Pen { samples } => {
-            let end = samples.last()?.at;
-            Some(("pen", shape.bounds()?, end))
-        }
-    }
-}
-
-fn keep_shape_script(mark_id: u64, shape: &MarkShape) -> Option<String> {
-    let (kind, [x, y, w, h], [px, py]) = keep_shape_args(shape)?;
-    Some(format!(
-        "vibest.keepDrawn({mark_id}, \"{kind}\", [{x}, {y}, {w}, {h}], [{px}, {py}])"
-    ))
 }
 
 fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Option<u64> {
@@ -507,6 +509,8 @@ fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Opti
     id.comments_mut(app).agents = MenuState::default();
     crate::comments::flush_target(app, id);
     super::bar::clear_sent(app, &key);
+    feedback::turn_off_before(app, &key);
+    feedback::finish_answered(app, &key);
     let mark_id = next_mark_id();
     let comment = Comment::on_page_shape(file_name(&file.path).into(), mark_id, shape, at);
     if id != Target::Slot {
@@ -628,13 +632,17 @@ pub(super) fn open_comment(app: &mut App, id: Target, comment_id: u64, tx: &mut 
     tx.focus_when_shown(WORDS, false);
 }
 
-fn press_badge(app: &mut App, id: Target, number: usize, tx: &mut Tx) {
+fn press_badge(app: &mut App, id: Target, target_id: usize, tx: &mut Tx) {
+    let mark_id = target_id as u64;
+    if feedback_view::press_sent_badge(app, id, mark_id, tx) {
+        return;
+    }
     let Some(key) = id.review_key(app) else { return };
     let comment_id = app[&STORE].review(&key).and_then(|review| {
         review
             .comments
             .iter()
-            .find(|comment| comment.page().is_some() && review.message_number(comment) == Some(number))
+            .find(|comment| comment.page().is_some_and(|page| page.mark_id == mark_id))
             .map(|comment| comment.id)
     });
     if let Some(comment_id) = comment_id {
@@ -686,7 +694,18 @@ pub(super) fn layer(
             drawn.push(mark);
         }
     }
+    if id != Target::Slot {
+        feedback_view::append_marks(app, live, &mut drawn);
+    }
 
+    let before = (id != Target::Slot)
+        .then(|| feedback_view::before_overlay(app, live))
+        .flatten();
+    let flashes = if id != Target::Slot {
+        feedback_view::flashes_for(app, id, live)
+    } else {
+        vec![]
+    };
     let key = layer_key(id);
     let hovered_badge = app[&WEB].marks.hovered_badge.get(&id).copied();
     let mut layer = Layer::new(&key, &drawn, placement)
@@ -697,6 +716,8 @@ pub(super) fn layer(
         .round_bottom_right(round_bottom_right)
         .hover(live.over.as_ref())
         .hovered_badge(hovered_badge)
+        .before(before.as_ref())
+        .flashes(&flashes)
         .gone_open(gone_open)
         .on_pick(move |app, at, tx| pick(app, id, at, tx))
         .on_draw(move |app, shape, tx| draw(app, id, shape, tx))

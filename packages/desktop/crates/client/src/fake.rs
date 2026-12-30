@@ -6,6 +6,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use bytes::Bytes;
 use http_body::{Body, Frame};
@@ -89,6 +90,23 @@ fn changes_answers(brings: &Value) -> bool {
     brings.get("answers").is_some()
 }
 
+fn delayed_event(brings: &Value) -> Option<(u64, Value)> {
+    let ms = brings.get("delayMs")?.as_u64()?;
+    let event = brings.get("event")?.clone();
+    Some((ms, event))
+}
+
+fn substitute_request_id(event: &mut Value, request_id: Option<&str>) {
+    let Some(req_id) = request_id else {
+        return;
+    };
+    if let Some(data) = event.get_mut("data").and_then(Value::as_object_mut)
+        && data.get("requestId").and_then(Value::as_str) == Some("$requestId")
+    {
+        data.insert("requestId".into(), Value::String(req_id.to_owned()));
+    }
+}
+
 fn answer(value: &Value) -> Response {
     let status = if value["_tag"].is_string() { 409 } else { 200 };
     let text = value.as_str().map_or_else(|| value.to_string(), String::from);
@@ -96,7 +114,17 @@ fn answer(value: &Value) -> Response {
 }
 
 impl FakeData {
-    fn send(&mut self, request: Request) -> Result<Response, Error> {
+    fn emit_event(&mut self, event: &Value) {
+        if let Some(stream) = self.stream.as_mut() {
+            stream.try_send(written(std::slice::from_ref(event))).ok();
+        }
+        let id = event["data"]["sessionId"].as_str().unwrap_or_default();
+        if let Some(stream) = self.others.get_mut(&format!("GET /api/event?sessionId={id}")) {
+            stream.try_send(written(std::slice::from_ref(event))).ok();
+        }
+    }
+
+    fn send(&mut self, request: Request) -> (Result<Response, Error>, Vec<(u64, Value)>) {
         let route = route(&request);
         let environment = format!(
             "{route} {}",
@@ -106,6 +134,12 @@ impl FakeData {
             "{environment} {}",
             request.target.project_id.as_deref().unwrap_or_default()
         );
+        let req_id = request
+            .body
+            .as_ref()
+            .and_then(|body| body.get("requestId"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         self.requests.push(request.clone());
         let asked = format!("{} {}", request.method, request.path);
         let asked_environment = format!(
@@ -114,7 +148,7 @@ impl FakeData {
         );
         let is_events = route == "GET /api/event";
         if is_events && asked == route {
-            return match self.streams.pop_front() {
+            let res = match self.streams.pop_front() {
                 Some(Stream::Events { events, open }) => {
                     let (mut stream, body) = Channel::new(WAITING);
                     stream.try_send(written(&events)).ok();
@@ -127,14 +161,26 @@ impl FakeData {
                     None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
                 },
             };
+            return (res, vec![]);
         }
         let calls = [&asked_environment, &asked, &project, &environment, &route];
         let known = calls.iter().find_map(|call| self.answers.get(*call)).cloned();
-        let events = self.comes_after(&calls);
-        if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
-            stream.try_send(written(&events)).ok();
+        let raw_events = self.comes_after(&calls);
+        let mut immediate = Vec::new();
+        let mut delayed = Vec::new();
+        for mut item in raw_events {
+            if let Some((ms, mut ev)) = delayed_event(&item) {
+                substitute_request_id(&mut ev, req_id.as_deref());
+                delayed.push((ms, ev));
+            } else {
+                substitute_request_id(&mut item, req_id.as_deref());
+                immediate.push(item);
+            }
         }
-        for event in &events {
+        if let Some(stream) = self.stream.as_mut().filter(|_| !immediate.is_empty()) {
+            stream.try_send(written(&immediate)).ok();
+        }
+        for event in &immediate {
             // The stream of its session has it too.
             let id = event["data"]["sessionId"].as_str().unwrap_or_default();
             if let Some(stream) = self.others.get_mut(&format!("GET /api/event?sessionId={id}")) {
@@ -144,7 +190,7 @@ impl FakeData {
         let route = if is_events { asked } else { route };
         // A comment, which nobody hears.
         let quiet = Value::from(": keepalive\n\n");
-        match known
+        let res = match known
             .as_ref()
             .or(is_events.then_some(&quiet))
             .or(self.otherwise.as_ref())
@@ -160,7 +206,8 @@ impl FakeData {
                 "the played vibestd has no answer to {} {} for {:?}",
                 request.method, request.path, request.target
             ),
-        }
+        };
+        (res, delayed)
     }
 
     /// Changes the answers as `after` has it for the first of these calls that it knows, and gives its events.
@@ -184,7 +231,18 @@ impl FakeData {
 
 impl Transport for FakeVibestd {
     fn send(&self, request: Request) -> Sending<'_> {
-        let sent = self.data().send(request);
+        let (sent, delayed) = self.data().send(request);
+        if !delayed.is_empty()
+            && let Ok(handle) = tokio::runtime::Handle::try_current()
+        {
+            for (ms, event) in delayed {
+                let vibestd = self.clone();
+                handle.spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(ms)).await;
+                    vibestd.data().emit_event(&event);
+                });
+            }
+        }
         Box::pin(std::future::ready(sent))
     }
 }
@@ -286,7 +344,11 @@ impl FakeVibestd {
         let after = fixture["after"].as_object().into_iter().flatten();
         let after = after.map(|(call, events)| {
             let events = events.as_array().cloned().unwrap_or_default();
-            for event in events.iter().filter(|event| !changes_answers(event)) {
+            for item in events.iter().filter(|event| !changes_answers(event)) {
+                let event = match delayed_event(item) {
+                    Some((_, ev)) => ev,
+                    None => item.clone(),
+                };
                 if let Err(why) = serde_json::from_value::<Event>(event.clone()) {
                     panic!("what comes after {call} is no event: {why}: {event}");
                 }

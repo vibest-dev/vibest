@@ -30,7 +30,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::comments::Place;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
+use vibest_state::panel_tabs::{FileMark, PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
 use vibest_ui::comments::CommentBox;
 use vibest_ui::icons;
@@ -192,9 +192,19 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
         if let Some(file) = app[&PAGE][id].page.file().cloned()
             && app[&STORE].has_lines(&file)
-            && let Some(lines) = app[&STORE].take_lines(&file)
+            && let Some(mark) = app[&STORE].take_lines(&file)
         {
-            app[&PAGE][id].preview.mark(lines);
+            match mark {
+                FileMark::PagePart { selector, line } if web::has_page(app, Target::Page(id)) => {
+                    Target::Page(id).set_md_source(app, false);
+                    web::peek_selector(app, Target::Page(id), selector);
+                }
+                FileMark::PagePart { line: Some(line), .. } => {
+                    app[&PAGE][id].preview.mark(FileMark::Lines(line..=line));
+                }
+                FileMark::PagePart { line: None, .. } => {}
+                other => app[&PAGE][id].preview.mark(other),
+            }
         }
         changed |= preview::poll(app, id, tx);
         changed |= comments::poll(app, id, tx);

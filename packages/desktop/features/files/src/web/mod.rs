@@ -3,6 +3,11 @@
 //! collected into the Attention answer when opened from a question).
 
 mod bar;
+mod feedback;
+#[cfg(test)]
+#[cfg(all(not(target_os = "macos"), feature = "tooling"))]
+mod feedback_tests;
+mod feedback_view;
 mod field;
 mod marks;
 mod page;
@@ -39,6 +44,7 @@ pub(crate) struct Webs {
     scroll: HashMap<Key, [f32; 2]>,
     marks: marks::PageMarks,
     bars: bar::Bars,
+    feedback: feedback::Feedback,
 }
 
 pub(crate) static WEB: Slot<Webs> = Slot::new();
@@ -126,10 +132,24 @@ pub(crate) fn flush_live(app: &mut App) {
     }
 }
 
+/// Reveals and flashes the HTML element matching `selector` (called when clicking a line in Chat).
+pub(crate) fn peek_selector(app: &mut App, id: Target, selector: String) {
+    feedback_view::peek_selector(app, id, selector);
+}
+
+/// Turns off any `Before` overlay and clears answered state when switching to HTML source view.
+pub(crate) fn on_switch_to_source(app: &mut App, id: Target) {
+    if let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) {
+        feedback::turn_off_before(app, &key);
+        feedback::finish_answered(app, &key);
+    }
+}
+
 /// Follows drawn HTML targets, pauses file reading/watching when off-screen, reconciles marks with `ReviewStore`, and
 /// handles page, file, and snapshot events.
 pub(crate) fn poll(app: &mut App, ids: &[Target], now: f64, tx: &mut Tx) -> bool {
-    let mut changed = bar::poll(app, now, tx);
+    let mut changed = feedback::poll(app, now, tx);
+    changed |= bar::poll(app, now, tx);
     changed |= page::poll(app, ids, tx);
     for id in ids.iter().copied() {
         changed |= marks::reconcile(app, id);

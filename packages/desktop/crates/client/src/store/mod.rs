@@ -51,6 +51,7 @@ use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
 use vibest_state::agents::{Doing, Statuses};
 use vibest_state::chat::Views;
+use vibest_state::comments::TurnTracker;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
@@ -241,6 +242,7 @@ pub struct Store {
     kept: Saved,
     drafts: drafts::Drafts,
     reviews: reviews::Reviews,
+    page_turns: TurnTracker,
     recovery: saved::Recovery,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<(RowId, chat::Reading)>,
@@ -332,6 +334,7 @@ impl Store {
             kept: Saved::new(),
             drafts: drafts::Drafts::default(),
             reviews: reviews::Reviews::default(),
+            page_turns: TurnTracker::default(),
             recovery: saved::Recovery::default(),
             replies: HashMap::new(),
             chats: vec![],

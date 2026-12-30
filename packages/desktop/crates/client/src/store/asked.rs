@@ -148,17 +148,33 @@ impl Store {
                         Ok(News::Answered(pane, ask)) => {
                             Box::new(move |store| store.hear(pane, |asked| asked.answered(&ask)))
                         }
-                        Ok(News::Delivered(pane, message_id)) => {
-                            Box::new(move |store| store.mark_delivered(&pane, message_id))
+                        Ok(News::Queued(pane, request, message_id)) => {
+                            Box::new(move |store| store.page_turns.on_queued(&pane, &request, message_id))
+                        }
+                        Ok(News::Delivered(pane, message_id, execution_id)) => Box::new(move |store| {
+                            store.mark_delivered(&pane, message_id);
+                            store.page_turns.on_delivered(&pane, message_id, execution_id);
+                        }),
+                        Ok(News::InboxEnded(pane, message_id)) => {
+                            Box::new(move |store| store.page_turns.on_inbox_ended(&pane, message_id))
+                        }
+                        Ok(News::ExecutionEnded {
+                            pane,
+                            execution_id,
+                            completed,
+                        }) => {
+                            Box::new(move |store| store.page_turns.on_execution_ended(&pane, execution_id, completed))
                         }
                         Ok(News::Connected(on)) => Box::new(move |store| {
                             store.ask_again(|pane| pane.environment_id() == on);
                             store.reload_models(Some(&on));
+                            store.reconcile_page_turns(Some(&on));
                         }),
                         Ok(_) => continue,
                         Err(RecvError::Lagged(_)) => Box::new(|store| {
                             store.ask_again(|_| true);
                             store.reload_models(None);
+                            store.reconcile_page_turns(None);
                         }),
                         Err(RecvError::Closed) => return,
                     };

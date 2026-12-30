@@ -12,6 +12,7 @@ pub(super) struct FixtureElement {
     pub(super) nth: usize,
     pub(super) count: usize,
     pub(super) text: String,
+    pub(super) attrs: String,
     /// Page-space bounding rectangle `[x, y, width, height]`.
     pub(super) rect: [f32; 4],
 }
@@ -95,6 +96,7 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
             out.push(FixtureElement {
                 path: format!("#{id}"),
                 text: inner_text_of(html, &lower, after_open, &tag),
+                attrs: raw_tag[name_len..].trim().to_owned(),
                 tag,
                 nth,
                 count: 0,

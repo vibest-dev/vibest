@@ -20,6 +20,8 @@ use vibest_ui::style::{EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use super::bar;
+use super::feedback;
+use super::feedback_view;
 use super::field::{self, Settle};
 use super::marks::{self, PendingPicture};
 use super::protocol::{MarkSnapshot, Said, parse_said};
@@ -125,6 +127,8 @@ fn unmount(app: &mut App, id: Target) {
     });
     if empty {
         field::settle(app, id, Settle::Leave);
+        let review_key = app[&WEB].live.get(&id).map(|live| live.review_key.clone());
+        feedback::drop_target(app, id, review_key.as_deref());
         app[&WEB].mounted.remove(&id);
         if let Some(live) = app[&WEB].live.get_mut(&id) {
             live.files.set_visible(false);
@@ -181,10 +185,12 @@ fn drop_live(app: &mut App, id: Target) -> bool {
     let Some(mut live) = app[&WEB].live.remove(&id) else {
         return false;
     };
+    let review_key = live.review_key.clone();
     marks::fail_pending_pictures(&mut app[&WEB].marks, &mut live);
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&WEB].marks.exit_sent.remove(&id);
     bar::drop_target(app, id);
+    feedback::drop_target(app, id, Some(&review_key));
     true
 }
 
@@ -246,6 +252,8 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
     let mut reloaded_slot = false;
     let mut mark_updates: Vec<MarkUpdate> = vec![];
     let mut missed_marks: Vec<(PanelFile, u64)> = vec![];
+    let mut peek_rects: Vec<Option<[f32; 4]>> = vec![];
+    let mut places_scroll: Option<[f32; 2]> = None;
     let mut places_changed = false;
     let mut loaded_file: Option<PanelFile> = None;
     let mut animate = false;
@@ -381,11 +389,18 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
                         if live.phase == Phase::Loaded {
                             *scroll = at;
                         }
+                        places_scroll = Some(*scroll);
                         for placed in marks {
-                            places_changed |=
-                                marks::update_placed(&mut webs.marks, placed.number, placed.rect, placed.can_widen);
+                            places_changed |= marks::update_placed(
+                                &mut webs.marks,
+                                placed.number,
+                                placed.rect,
+                                placed.can_widen,
+                                placed.snap,
+                            );
                         }
                     }
+                    Some(Said::Peek { rect }) if drawn => peek_rects.push(rect),
                     Some(Said::Link { href }) if drawn => links.push(href),
                     _ => {}
                 },
@@ -397,6 +412,7 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
         && let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone())
     {
         marks::find_on_load(app, id, &review_key);
+        feedback_view::flush_pending_peek(app, id);
     }
     for update in mark_updates {
         marks::on_mark_snapshot(app, id, &update.file, update.snap, update.is_change);
@@ -412,6 +428,12 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
     }
     if !drawn {
         return true;
+    }
+    if let Some(scroll) = places_scroll {
+        feedback::on_places(app, id, scroll, tx);
+    }
+    for rect in peek_rects {
+        feedback_view::on_peeked(app, id, rect, tx);
     }
     if animate {
         tx.animated();

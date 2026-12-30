@@ -34,7 +34,14 @@ fn export_view(state: &ExportState, _: &mut Cx<ExportState>) -> El {
             &state.palette,
             state.dark,
         ),
-        _ => paint_shape(&state.mark.shape, state.placement, true, &state.palette, state.dark),
+        _ => paint_shape(
+            &state.mark.shape,
+            state.placement,
+            true,
+            false,
+            &state.palette,
+            state.dark,
+        ),
     };
     if let Some(shape_el) = shape_el {
         overlay = overlay.child(shape_el);
@@ -45,6 +52,7 @@ fn export_view(state: &ExportState, _: &mut Cx<ExportState>) -> El {
         state.placement,
         &mut occupied,
         &state.palette,
+        state.dark,
         false,
         "export",
         None,

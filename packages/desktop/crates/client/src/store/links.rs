@@ -103,6 +103,49 @@ impl Store {
         self.events.push(Event::LinkOpened);
     }
 
+    /// Opens an HTML page referenced by a chat page-comments list at `selector` (falling back to `line` when live
+    /// pages are unavailable), reusing any open `PanelFile` metadata (such as a Library project) when already open.
+    pub fn open_page_part(&mut self, pane: &RowId, path: &str, selector: Option<String>, line: Option<usize>) {
+        let scope = crate::prose_files::scope_session(self, pane);
+        let on = scope.machine.panel_on().flatten();
+        if let Some(project_key) = scope.project_key.clone()
+            && self.group().is_none_or(|group| group.key != project_key)
+        {
+            self.open(Page::Project(project_key));
+        }
+        let existing = self
+            .panel()
+            .layout
+            .places
+            .values()
+            .flat_map(|row| &row.tabs)
+            .find_map(|item| match item {
+                vibest_state::panel_state::PanelItem::File(file) if file.path == path && file.on == on => {
+                    Some(file.clone())
+                }
+                _ => None,
+            })
+            .or_else(|| {
+                self.panel()
+                    .lists
+                    .open(vibest_state::panel_tabs::PanelTab::Library)
+                    .filter(|file| file.path == path && file.on == on)
+                    .cloned()
+            });
+        let file = existing.unwrap_or_else(|| PanelFile {
+            path: path.into(),
+            on,
+            project: scope.file_project_for(path),
+            ..PanelFile::default()
+        });
+        let mark = match selector {
+            Some(selector) => Some(FileMark::PagePart { selector, line }),
+            None => line.map(|n| FileMark::Lines(n..=n)),
+        };
+        self.open_file(file, mark);
+        self.events.push(Event::LinkOpened);
+    }
+
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its
     /// machine. What the page cannot show opens in its own program.
     pub fn open_link(&self, on: Option<String>, folder: Option<String>, link: String) {

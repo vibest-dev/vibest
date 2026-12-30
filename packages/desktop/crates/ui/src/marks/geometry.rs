@@ -1,5 +1,6 @@
 //! Geometry types and viewport placement helpers for marks over a live HTML page.
 
+use rune::Image;
 use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::paint::PEN_WIDTH;
@@ -103,11 +104,29 @@ fn sample_bounds(samples: &[PenSample]) -> Option<[f32; 4]> {
     Some([min_x, min_y, max_x - min_x, max_y - min_y])
 }
 
+/// Visual lifecycle stage of a rendered mark on a live HTML page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarkStage {
+    /// Unsent mark: blue corner badge with sequential number.
+    #[default]
+    Kept,
+    /// Sent and waiting in the agent's inbox: working indicator badge, quiet outline / half-opacity ink.
+    Waiting,
+    /// Claimed by the agent's active turn: working indicator badge, quiet outline / half-opacity ink.
+    Working,
+    /// The exact turn that took this message completed: green check badge, outline/ink hidden until hover or focus.
+    Answered { changed: bool },
+}
+
 /// One numbered mark rendered on the layer, anchored to an HTML element's bounding rectangle.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mark {
+    /// Optional stable identity passed to badge press/hover callbacks (falls back to `number` when `0`).
+    pub id: usize,
     pub number: usize,
-    /// Element bounding box `[x, y, width, height]` in page/viewport coordinates.
+    /// Optional key suffix distinguishing sent marks (`Some("sent-1")`) from unsent marks (`None` -> `"mark-1"`).
+    pub key_id: Option<String>,
+    /// Element bounding box `[x, y, width, height]` in page/viewport coordinates (or `[x, y, 0, 0]` when gone).
     pub rect: [f32; 4],
     /// Visual shape (`Point` element outline, or a drawn `Box`, `Arrow`, or `Pen` stroke).
     pub shape: MarkShape,
@@ -115,15 +134,52 @@ pub struct Mark {
     pub name: String,
     /// Saved comment text shown when pointing at the badge.
     pub text: String,
+    /// Secondary status line shown in the badge hover tooltip (empty defaults to `"Not sent yet"`).
+    pub tip_detail: String,
+    /// Lifecycle stage controlling badge appearance, outline visibility, and tooltip behaviour.
+    pub stage: MarkStage,
     /// True while this mark's comment field is open (hides the badge, highlights outline/shape and tag).
     pub is_open: bool,
+    /// True when the marked element was removed after reload (hides outline/shape; keeps badge at its saved point).
+    pub is_gone: bool,
     /// True when the element has a wider parent ("The part around it"); only used for `MarkShape::Point`.
     pub can_widen: bool,
 }
 
+/// Brief green highlight drawn over a part when it changes or when revealed via Show / Chat.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlashOverlay {
+    pub key: String,
+    /// Bounding rectangle `[x, y, width, height]` in page/viewport coordinates.
+    pub rect: [f32; 4],
+}
+
+/// Before snapshot laid directly over the live page at the exact scroll offset where the part was marked.
+#[derive(Clone, Debug)]
+pub struct BeforeOverlay {
+    pub image: Image,
+    /// Top-left viewport position `[x, y]` (`capture_scroll - current_scroll`).
+    pub at: [f32; 2],
+    /// Exact logical capture size `[width, height]` in points.
+    pub size: [f32; 2],
+}
+
 impl Mark {
+    /// Callback identifier for badge hover/press events (`id` when non-zero, else `number`).
+    pub fn target_id(&self) -> usize {
+        if self.id != 0 { self.id } else { self.number }
+    }
+
+    /// Key suffix for this mark's badge (`"mark-{n}"` for unsent marks, or custom `key_id` for sent marks).
+    pub fn badge_key_suffix(&self) -> String {
+        self.key_id.clone().unwrap_or_else(|| format!("mark-{}", self.number))
+    }
+
     /// Bounding rectangle used for visibility culling and comment field anchoring.
     pub fn anchor_rect(&self) -> [f32; 4] {
+        if self.is_gone {
+            return [self.rect[0], self.rect[1], 0.0, 0.0];
+        }
         match &self.shape {
             MarkShape::Point => outline_rect(self.rect),
             MarkShape::Box { rect } => normalize_rect(*rect),
@@ -144,6 +200,9 @@ impl Mark {
 
     /// Anchor point in page/viewport coordinates where the round number badge sits.
     pub fn badge_corner(&self) -> [f32; 2] {
+        if self.is_gone {
+            return [self.rect[0], self.rect[1]];
+        }
         match &self.shape {
             MarkShape::Point => {
                 let outline = outline_rect(self.rect);

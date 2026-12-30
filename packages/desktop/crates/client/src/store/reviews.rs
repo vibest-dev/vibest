@@ -1,13 +1,15 @@
 //! Comments written on changed lines, pull requests and Markdown documents, kept in state.json under `"reviews"` and
 //! sent to an agent as one ordinary message.
 
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{BuildHasher as _, Hasher as _};
 
 use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::{SessionSendInput, SessionSendInputFilesItem};
 use vibest_state::comments::{
-    Comment, PageElement, PagePoint, PageShape, Review, chosen_agent, document_agent, pull_agent,
+    Comment, PageElement, PagePoint, PageShape, Review, TurnStage, chosen_agent, document_agent, pull_agent,
 };
 use vibest_state::composer::Letter;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
@@ -505,14 +507,37 @@ impl Store {
     where
         F: Future<Output = Result<(Vec<Comment>, Letter), String>> + Send + 'static,
     {
+        self.dispatch_comments_send(key, agent, false, build);
+    }
+
+    /// Sends live-page comments with a unique idempotency `request_id` registered in `TurnTracker` before the HTTP
+    /// request is dispatched, returning that `request_id` so the page feedback overlay can follow the exact turn.
+    pub fn send_page_comments<F>(&mut self, key: String, agent: &Session, build: F) -> Option<String>
+    where
+        F: Future<Output = Result<(Vec<Comment>, Letter), String>> + Send + 'static,
+    {
+        self.dispatch_comments_send(key, agent, true, build)
+    }
+
+    fn dispatch_comments_send<F>(&mut self, key: String, agent: &Session, track_turn: bool, build: F) -> Option<String>
+    where
+        F: Future<Output = Result<(Vec<Comment>, Letter), String>> + Send + 'static,
+    {
         if key.is_empty()
             || self.reviews.sending.contains(&key)
             || self.review(&key).is_some_and(|review| review.writing.is_some())
         {
-            return;
+            return None;
         }
         self.reviews.sending.insert(key.clone());
         self.reviews.structure_turn += 1;
+        let tracked_request = track_turn.then(|| {
+            let now = crate::live::now();
+            let req = format!("desktop-page-{now}-{:x}", RandomState::new().build_hasher().finish());
+            self.page_turns.begin(req.clone(), agent.key());
+            req
+        });
+        let request_id_for_send = tracked_request.clone();
         let (client, to, session) = (
             self.client.clone(),
             At::environment(agent.environment_id()),
@@ -521,26 +546,27 @@ impl Store {
         let work = async move {
             let (went, letter) = build.await?;
             if went.is_empty() {
-                return Ok(went);
+                return Ok((went, false));
             }
             let input = SessionSendInput {
                 text: letter.text.clone(),
                 actor: None,
                 delivery: None,
                 files: super::chat::files(letter, |name, content| SessionSendInputFilesItem { name, content }),
-                request_id: None,
+                request_id: request_id_for_send.and_then(|req| req.parse().ok()),
             };
             client
                 .session_send(&to, &session, &input)
                 .await
                 .map_err(|error| error.message())?;
-            Ok(went)
+            Ok((went, true))
         };
         let done_key = key.clone();
-        self.after(work, move |store, result: Result<Vec<Comment>, String>| {
+        let done_request = tracked_request.clone();
+        self.after(work, move |store, result: Result<(Vec<Comment>, bool), String>| {
             store.reviews.sending.remove(&done_key);
             match result {
-                Ok(went) => {
+                Ok((went, sent_http)) => {
                     let had_writing = store
                         .review(&done_key)
                         .and_then(|review| review.writing.as_ref())
@@ -555,15 +581,54 @@ impl Store {
                     }
                     store.reviews.last_send_ok.insert(done_key, true);
                     store.reviews.sent_turn += 1;
+                    if let Some(req) = done_request {
+                        store.page_turns.on_http_finished(&req, sent_http, crate::live::now());
+                    }
                 }
                 Err(why) => {
                     store.reviews.last_send_ok.insert(done_key, false);
+                    if let Some(req) = done_request {
+                        store.page_turns.on_http_finished(&req, false, crate::live::now());
+                    }
                     store.fail("Couldn't send the comments", why);
                 }
             }
             store.reviews.structure_turn += 1;
         })
         .detach();
+        tracked_request
+    }
+
+    /// Current tracked turn stage for a page-comments send `request_id`.
+    pub fn page_turn(&self, request_id: &str) -> Option<TurnStage> {
+        self.page_turns.stage(request_id)
+    }
+
+    /// Drops a finished page-comments turn record once its overlay has cleared.
+    pub fn forget_page_turn(&mut self, request_id: &str) {
+        self.page_turns.forget(request_id);
+    }
+
+    /// Reconciles active `Waiting`/`Working` page-comments sends on `environment_id` (or all environments) after an
+    /// SSE reconnect or broadcast lag by reading each target session's newest messages and inbox once.
+    pub(super) fn reconcile_page_turns(&mut self, environment_id: Option<&str>) {
+        let targets = self.page_turns.reconcile_targets(environment_id);
+        for (request_id, pane, _) in targets {
+            let Some((client, target, session_id)) = self.session_call(&pane) else {
+                continue;
+            };
+            let work = async move {
+                let inbox = client.session_inbox_list(&target, &session_id).await.ok()?;
+                let page = client.session_message_list(&target, &session_id, None).await.ok()?;
+                Some((page.data, inbox))
+            };
+            self.after(work, move |store, result| {
+                if let Some((messages, inbox)) = result {
+                    store.page_turns.reconcile_from_chat(&request_id, &messages, &inbox);
+                }
+            })
+            .detach();
+        }
     }
 }
 
