@@ -200,6 +200,7 @@ jobs:
       - run: cargo test --locked --no-fail-fast
       - run: cargo clippy --locked -p vibest-desktop --no-default-features --all-targets -- -D warnings
       - run: cargo test --locked -p vibest-desktop --no-default-features
+      - run: node scripts/test-page.mjs
       - name: Check macOS web view crate
         run: |
           rustup target add aarch64-apple-darwin

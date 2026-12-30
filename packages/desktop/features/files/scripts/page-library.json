@@ -107,6 +107,7 @@
     "any(.elements[]; .key == \"page-standin\")",
     "any(.elements[]; (.text // \"\") == \"Loaded\")",
     "any(.elements[]; (.text // \"\") == \"Files: pricing/index.html, shared.css\")",
-    "any(.elements[]; .key == \"files-md-Source\")"
+    "any(.elements[]; .key == \"page-comment\")",
+    "all(.elements[]; .key != \"files-md-Source\")"
   ]
 }

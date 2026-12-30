@@ -4,6 +4,7 @@
 //! The open file of the Files page: code, formatted Markdown or a picture, or why it cannot be shown.
 
 use std::cell::Ref;
+use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
@@ -16,11 +17,14 @@ use vibest_client::files_page::FilesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::prose_files::scope_document;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
+use vibest_state::comments::Place;
 use vibest_state::content_search::Matches;
+use vibest_state::model::Session;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::comments::CommentBox;
 use vibest_ui::comments::code::{LineIndex, line_at_scroll_y, scroll_y_for_line};
 use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::markdown_files::{self, Layout};
@@ -58,10 +62,67 @@ impl Target {
         }
     }
 
+    pub(crate) fn exists(self, app: &App) -> bool {
+        match self {
+            Self::Page(id) => app[&PAGE].contains(id),
+            Self::Slot(slot) => app[&standalone::SLOTS]
+                .get(slot)
+                .is_some_and(standalone::Standalone::is_open),
+        }
+    }
+
     pub(crate) fn preview(self, app: &App) -> &Preview {
         match self {
             Self::Page(id) => app[&PAGE][id].page.preview(),
             Self::Slot(slot) => &app[&standalone::SLOTS][slot].preview,
+        }
+    }
+
+    pub(crate) fn file(self, app: &App) -> Option<&PanelFile> {
+        self.preview(app).file()
+    }
+
+    pub(crate) fn review_key(self, app: &App) -> Option<String> {
+        self.file(app).map(doc_review_key)
+    }
+
+    pub(crate) fn agent(self, app: &App) -> Option<&Session> {
+        let file = self.file(app)?;
+        app[&STORE].document_comment_agent(&doc_review_key(file), file)
+    }
+
+    pub(crate) fn comments(self, app: &App) -> &CommentBox {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].comments,
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].comments,
+        }
+    }
+
+    pub(crate) fn comments_mut(self, app: &mut App) -> &mut CommentBox {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].comments,
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].comments,
+        }
+    }
+
+    pub(crate) fn places(self, app: &App) -> &HashMap<u64, Place> {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].places,
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].places,
+        }
+    }
+
+    pub(crate) fn places_mut(self, app: &mut App) -> &mut HashMap<u64, Place> {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].places,
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].places,
+        }
+    }
+
+    pub(crate) fn data_version(self, app: &App) -> u64 {
+        match self {
+            Self::Page(id) => app[&PAGE][id].data_version,
+            Self::Slot(slot) => app[&standalone::SLOTS][slot].data_version,
         }
     }
 
@@ -342,17 +403,24 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 }
 
 /// What is around the file stays when another one takes its place: only the sheet is another.
-pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    view_target(app, Target::Page(id), cx, k, p)
+pub fn view(app: &App, id: PageId, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    view_target(app, Target::Page(id), round_bottom_right, cx, k, p)
 }
 
-pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+pub(crate) fn view_target(
+    app: &App,
+    target: Target,
+    round_bottom_right: bool,
+    cx: &mut Cx<App>,
+    k: &Kit,
+    p: &Palette,
+) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let sheet = part()
         .key(target.sheet_key(shown))
-        .child(at_once(content(app, target, cx, k, p)));
+        .child(at_once(content(app, target, round_bottom_right, cx, k, p)));
     let sheet = until_turned(at_once(sheet), preview.is_late());
     let bar = match target {
         Target::Page(id) if shown.find.is_open && is_text(app, id) => {
@@ -369,14 +437,14 @@ pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, 
         .child(part().key(target.room_key()).child(sheet))
 }
 
-fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+fn content(app: &App, target: Target, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let message = |words: &str, tone| {
         let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().key("file-message").w_full().padding(EDGE).child(words)
     };
-    if let Some(page) = crate::web::view(app, target, cx, k, p) {
+    if let Some(page) = crate::web::view(app, target, round_bottom_right, cx, k, p) {
         return page;
     }
     match preview.content() {

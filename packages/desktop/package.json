@@ -1,0 +1,8 @@
+{
+  "name": "@vibest/desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "cd ../.. && oxlint packages/desktop"
+  }
+}

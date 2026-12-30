@@ -1,0 +1,231 @@
+//! Floating comment bar and comment list wiring over a live HTML page, including the 4-second `"Sent to <agent>"`
+//! status notice and screen-reader announcements.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use rune::{El, LiveRegion, Tx, WakeKey};
+use rune_kit::{Kit, MenuState};
+use vibest_client::store::{STORE, doc_review_key};
+use vibest_kernel::App;
+use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, floating_bar};
+
+use super::WEB;
+use super::field::{Settle, field_agent_of, focus_layer, send_all, settle, stop_marking};
+use super::marks::{is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
+use super::page::Live;
+use crate::preview::Target;
+
+const SENT_FOR: f64 = 4.0;
+const SENT_WAKE: WakeKey = WakeKey::new(0x7669_6265_7061_6765);
+
+struct SentNotice {
+    agent_name: String,
+    until: f64,
+}
+
+/// Floating bar state shared across open live HTML targets.
+#[derive(Default)]
+pub(super) struct Bars {
+    list_open: HashMap<Target, bool>,
+    /// Review keys with an in-flight page comment send and the recipient's display name.
+    sending_to: HashMap<String, String>,
+    /// Review keys currently showing `"Sent to <agent>"` for 4 seconds.
+    sent: HashMap<String, SentNotice>,
+}
+
+fn bar_key(id: Target) -> String {
+    match id {
+        Target::Page(_) => "page-bar".into(),
+        Target::Slot(slot) => format!("hub-page-bar-{slot}"),
+    }
+}
+
+pub(super) fn is_list_open(app: &App, id: Target) -> bool {
+    app[&WEB].bars.list_open.get(&id).copied().unwrap_or(false)
+}
+
+pub(super) fn close_list(app: &mut App, id: Target) {
+    app[&WEB].bars.list_open.remove(&id);
+}
+
+pub(super) fn drop_target(app: &mut App, id: Target) {
+    app[&WEB].bars.list_open.remove(&id);
+}
+
+pub(super) fn clear_sent(app: &mut App, review_key: &str) {
+    app[&WEB].bars.sent.remove(review_key);
+}
+
+pub(super) fn note_sending(app: &mut App, review_key: String, agent_name: String) {
+    let bars = &mut app[&WEB].bars;
+    bars.sent.remove(&review_key);
+    bars.sending_to.insert(review_key, agent_name);
+}
+
+/// Advances in-flight send completions to `"Sent to <agent>"` (4 s) or announces failure, and expires old notices.
+pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    let finished: Vec<(String, String)> = app[&WEB]
+        .bars
+        .sending_to
+        .iter()
+        .filter(|(key, _)| !app[&STORE].is_sending_comments(key))
+        .map(|(key, name)| (key.clone(), name.clone()))
+        .collect();
+    for (key, agent_name) in finished {
+        let succeeded = app[&STORE].review_send_succeeded(&key);
+        app[&WEB].bars.sending_to.remove(&key);
+        if succeeded {
+            let until = now + SENT_FOR;
+            app[&WEB].bars.sent.insert(
+                key,
+                SentNotice {
+                    agent_name: agent_name.clone(),
+                    until,
+                },
+            );
+            tx.announce(format!("Sent to {agent_name}"), LiveRegion::Polite);
+        } else {
+            tx.announce("Couldn't send the comments", LiveRegion::Assertive);
+        }
+        changed = true;
+    }
+    let before = app[&WEB].bars.sent.len();
+    app[&WEB].bars.sent.retain(|_, notice| notice.until > now);
+    if app[&WEB].bars.sent.len() != before {
+        changed = true;
+    }
+    if let Some(next_due) = app[&WEB].bars.sent.values().map(|notice| notice.until).reduce(f64::min) {
+        tx.wake_at_key(SENT_WAKE, next_due);
+    }
+    changed
+}
+
+/// Renders the centred floating bar and optional comment list over `live`.
+pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
+    let viewport = visible_viewport(live, size);
+    let review_key = doc_review_key(&live.file);
+    let review = app[&STORE].review(&review_key);
+    let items: Vec<ListItem> = review.map_or(vec![], |review| {
+        review
+            .comments
+            .iter()
+            .filter(|comment| comment.is_unsent())
+            .filter_map(|comment| {
+                let number = review.message_number(comment)?;
+                let label = match comment.page() {
+                    Some(page) => part_name(comment, is_gone(app, page.mark_id)),
+                    None => comment.location_label(id.places(app).get(&comment.id), false),
+                };
+                Some(ListItem {
+                    id: comment.id,
+                    number,
+                    text: comment.text.clone(),
+                    part_name: label,
+                })
+            })
+            .collect()
+    });
+    let count = items.len();
+    let list_open = count > 0 && is_list_open(app, id);
+    let is_sending = app[&STORE].is_sending_comments(&review_key);
+    let agent = field_agent_of(app, id, &live.file);
+    let can_send = !is_sending && !matches!(agent, FieldAgent::None);
+    let menu_key = (can_send && matches!(agent, FieldAgent::Unchosen)).then(|| id.key(crate::comments::AGENTS));
+    let agents_open = id.comments(app).agents.is_open();
+
+    let state = if live.pointing {
+        if count > 0 {
+            BarState::MarkingWithKept {
+                count,
+                list_open,
+                can_send,
+                agents_open,
+            }
+        } else {
+            BarState::MarkingEmpty
+        }
+    } else if is_sending {
+        BarState::Sending
+    } else if count > 0 {
+        BarState::Kept {
+            count,
+            list_open,
+            can_send,
+            agents_open,
+        }
+    } else if let Some(notice) = app[&WEB].bars.sent.get(&review_key) {
+        BarState::Sent {
+            agent_name: notice.agent_name.as_str(),
+        }
+    } else {
+        BarState::Hidden
+    };
+
+    let actions = BarActions {
+        on_toggle_list: Rc::new(move |app: &mut App, _| {
+            settle(app, id, Settle::Keep);
+            id.comments_mut(app).agents = MenuState::default();
+            let open = !is_list_open(app, id);
+            if open {
+                app[&WEB].bars.list_open.insert(id, true);
+            } else {
+                app[&WEB].bars.list_open.remove(&id);
+            }
+        }),
+        on_send: Rc::new(move |app: &mut App, tx: &mut Tx| send_all(app, id, tx)),
+        on_toggle_agents: Rc::new(move |app: &mut App| {
+            settle(app, id, Settle::Keep);
+            close_list(app, id);
+            let agents = &mut id.comments_mut(app).agents;
+            *agents = MenuState::with_open(!agents.is_open());
+        }),
+        on_stop_marking: Rc::new(move |app: &mut App, tx: &mut Tx| {
+            settle(app, id, Settle::Keep);
+            close_list(app, id);
+            stop_marking(app, id);
+            tx.focus_when_shown(rest_key(id), false);
+        }),
+        on_open_item: Rc::new(move |app: &mut App, comment_id: u64, tx: &mut Tx| {
+            close_list(app, id);
+            let is_page = id
+                .review_key(app)
+                .and_then(|key| app[&STORE].review(&key)?.get(comment_id))
+                .is_some_and(|comment| comment.page().is_some());
+            if is_page {
+                open_comment(app, id, comment_id, tx);
+            } else {
+                crate::comments::edit_target(app, id, comment_id, tx);
+            }
+        }),
+        on_remove_item: Rc::new(move |app: &mut App, comment_id: u64, tx: &mut Tx| {
+            let Some(key) = id.review_key(app) else { return };
+            app[&STORE].remove_comment(&key, comment_id);
+            reconcile(app, id);
+            crate::comments::sync_target(app, id);
+            let has_unsent = app[&STORE]
+                .review(&key)
+                .is_some_and(|review| review.comments.iter().any(|c| c.is_unsent()));
+            if has_unsent {
+                tx.focus_when_shown(format!("{}-count", bar_key(id)), false);
+            } else {
+                close_list(app, id);
+                focus_layer(app, id, tx);
+            }
+        }),
+    };
+
+    let key = bar_key(id);
+    floating_bar(
+        &BarView {
+            key: &key,
+            viewport,
+            state,
+            menu_key: menu_key.as_deref(),
+            items: &items,
+        },
+        &actions,
+        k,
+    )
+}

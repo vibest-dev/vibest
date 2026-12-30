@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 
 /// Wakes the window from any thread. Rune's `Waker` is one.
@@ -206,6 +206,36 @@ impl Patience {
 
     pub fn is_over(&self) -> bool {
         matches!(self, Self::Over)
+    }
+}
+
+/// Single-value broadcast cell whose changes async jobs can wait on without polling.
+pub struct Watch<T>(watch::Sender<T>);
+
+/// Reader side of a [`Watch`] that can await a condition.
+pub struct Watcher<T>(watch::Receiver<T>);
+
+impl<T> Watch<T> {
+    pub fn new(initial: T) -> Self {
+        Self(watch::channel(initial).0)
+    }
+
+    pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        f(&self.0.borrow())
+    }
+
+    pub fn update(&self, f: impl FnOnce(&mut T)) {
+        self.0.send_modify(f);
+    }
+
+    pub fn watch(&self) -> Watcher<T> {
+        Watcher(self.0.subscribe())
+    }
+}
+
+impl<T: Clone> Watcher<T> {
+    pub async fn wait_until(&mut self, predicate: impl FnMut(&T) -> bool) -> Option<T> {
+        self.0.wait_for(predicate).await.ok().map(|guard| guard.clone())
     }
 }
 

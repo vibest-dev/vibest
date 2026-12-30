@@ -24,7 +24,31 @@ fn menu_key(id: PageId, at: usize) -> String {
 }
 
 pub fn view(id: PageId, page: &FilesPage, k: &Kit, p: &Palette) -> El {
-    let parts = page.crumbs().into_iter().enumerate();
+    let mut crumbs = page.crumbs();
+    let file_crumb = crumbs.pop_if(|crumb| crumb.is_file);
+    let folder_count = crumbs.len();
+    let has_file = file_crumb.is_some();
+    let folders = (!crumbs.is_empty()).then(|| {
+        let trailing = has_file.then(|| {
+            icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM)
+                .color(p.muted_foreground)
+                .key("file-path-sep")
+        });
+        row()
+            .key("file-path-folders")
+            .shrink_by(20.0)
+            .min_w(0.0)
+            .clip_x()
+            .center_y()
+            .children(
+                crumbs
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, crumb)| part(id, page, at, at > 0, crumb, k, p)),
+            )
+            .children(trailing)
+    });
+    let file = file_crumb.map(|crumb| part(id, page, folder_count, false, crumb, k, p));
     row()
         .key("file-path")
         .ml(-INLINE_GAP_TIGHT)
@@ -32,16 +56,25 @@ pub fn view(id: PageId, page: &FilesPage, k: &Kit, p: &Palette) -> El {
         .shrink()
         .min_w(0.0)
         .center_y()
-        .scroll_x()
-        .children(parts.map(|(at, crumb)| part(id, page, at, crumb, k, p)))
+        .children(folders)
+        .children(file)
 }
 
-fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: &Palette) -> El {
+fn part(id: PageId, page: &FilesPage, at: usize, leading_chevron: bool, crumb: Breadcrumb, k: &Kit, p: &Palette) -> El {
     let (tone, font, width) = match crumb.is_file {
-        true => (p.foreground, TEXT_SM, 176.0),
-        false => (p.muted_foreground, TEXT_XS, 106.0),
+        true => (p.foreground, TEXT_SM, None),
+        false => (p.muted_foreground, TEXT_XS, Some(106.0)),
     };
-    let between = (at > 0).then(|| icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM).color(p.muted_foreground));
+    let between = leading_chevron.then(|| icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM).color(p.muted_foreground));
+    let mut label = text(crumb.label.as_str())
+        .font(font)
+        .color(tone)
+        .truncate()
+        .shrink()
+        .min_w(0.0);
+    if let Some(max_w) = width {
+        label = label.max_w(max_w);
+    }
     let button = row()
         .key(format!("file-path-part-{at}"))
         .label(crumb.label.as_str())
@@ -50,15 +83,11 @@ fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: 
         .h(BUTTON_XS_HEIGHT)
         .px(INLINE_GAP_TIGHT)
         .center_y()
+        .shrink()
+        .min_w(0.0)
         .radius(BUTTON_XS_ROUNDED)
         .hover_fill(p.accent)
-        .child(
-            text(crumb.label.as_str())
-                .font(font)
-                .color(tone)
-                .truncate()
-                .max_w(width),
-        );
+        .child(label);
     let is_open = page.listed().is_some_and(|listed| listed.part == crumb.path);
     let trigger = Menu::new(menu_key(id, at))
         .trigger(button)
@@ -69,8 +98,17 @@ fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: 
                 true => page.close_list(),
                 false => page.list(store, part, folder),
             });
-        });
-    row().center_y().children(between).child(trigger.build_trigger(k))
+        })
+        .build_trigger(k)
+        .shrink()
+        .min_w(0.0);
+    row()
+        .key(format!("file-path-crumb-{at}"))
+        .center_y()
+        .shrink()
+        .min_w(0.0)
+        .children(between)
+        .child(trigger)
 }
 
 /// Lists a folder, or opens a file.

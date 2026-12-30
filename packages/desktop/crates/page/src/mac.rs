@@ -11,8 +11,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSEvent,
-    NSEventModifierFlags, NSMenu, NSUserInterfaceItemIdentification, NSView,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
+    NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSEventModifierFlags, NSImage, NSMenu,
+    NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
     NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSRect, NSSet, NSString, NSURL, NSURLRequest, ns_string,
@@ -365,6 +366,20 @@ impl Page {
         }
     }
 
+    /// Takes a PNG snapshot of the visible part of the page, delivered as [`Event::Pictured`].
+    pub fn picture(&self) {
+        let shared = self.shared.clone();
+        let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
+            if shared.is_gone.get() {
+                return;
+            }
+            // SAFETY: WebKit gives a live image or null.
+            shared.tell(Event::Pictured(unsafe { image.as_ref() }.and_then(png)));
+        });
+        // SAFETY: a plain call on a live object, on the main thread.
+        unsafe { self.view.takeSnapshotWithConfiguration_completionHandler(None, &done) };
+    }
+
     /// Follows the look and the zoom of the app.
     pub fn wear(&self, is_dark: bool, zoom: f32) {
         // SAFETY: the names are constants of the system's.
@@ -466,4 +481,10 @@ fn load(view: &WKWebView, url: &str) {
 /// An address without the place in the page it goes to.
 fn without_place(url: &str) -> &str {
     url.split('#').next().unwrap_or_default()
+}
+fn png(image: &NSImage) -> Option<Vec<u8>> {
+    let bitmap = NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?;
+    // SAFETY: empty options dictionary has no typed entries.
+    let data = unsafe { bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
+    Some(data.to_vec())
 }

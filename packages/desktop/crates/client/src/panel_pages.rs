@@ -244,6 +244,10 @@ impl<T: Default + 'static, S: Default + 'static> Pages<T, S> {
         id
     }
 
+    pub fn contains(&self, id: PageId) -> bool {
+        self.entries.contains_key(&id)
+    }
+
     pub fn id(&self, item: &PanelItem) -> Option<PageId> {
         self.entries
             .iter()

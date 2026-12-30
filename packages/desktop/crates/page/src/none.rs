@@ -27,5 +27,7 @@ impl Page {
 
     pub fn run(&self, _: &str) {}
 
+    pub fn picture(&self) {}
+
     pub fn wear(&self, _: bool, _: f32) {}
 }

@@ -231,7 +231,7 @@ fn loading(file: Option<&PanelFile>) -> &'static str {
 }
 
 /// Reads what is shown of a file, on its machine.
-pub(crate) fn read_file(exec: &Exec, file: &PanelFile) -> impl Future<Output = Content> + Send + 'static {
+pub fn read_file(exec: &Exec, file: &PanelFile) -> impl Future<Output = Content> + Send + 'static {
     let PanelFile { path, on, as_text, .. } = file.clone();
     let script = match !as_text && is_image(&path) {
         true => READ,
