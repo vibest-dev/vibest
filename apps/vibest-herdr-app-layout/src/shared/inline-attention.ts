@@ -163,10 +163,12 @@ export class InlineAttention {
   onKeyDown(e: KeyEvent, cx: Context, listFocused: boolean): boolean {
     if (this.lastScope === null || this.lastOrder.length === 0) return false
 
-    if (e.keystroke !== e.key) return false
+    if (e.modifiers.control || e.modifiers.alt || e.modifiers.shift || e.modifiers.platform) return false
+
+    const key = e.key
 
     if (this.inputFocused) {
-      if (e.keystroke !== "escape") return false
+      if (key !== "escape") return false
 
       this.options.onRowFocus?.()
       cx.stop_propagation()
@@ -176,7 +178,7 @@ export class InlineAttention {
     }
 
     const scope = this.lastScope
-    const direction = STEP_KEYS.get(e.keystroke)
+    const direction = STEP_KEYS.get(key)
 
     if (direction !== undefined) {
       const { target, forgotten } = this.selection.step(scope, this.lastOrder, direction, this.options.isPage)
@@ -185,6 +187,7 @@ export class InlineAttention {
 
       if (target === null) return false
 
+      this.hovered = null
       const item = this.lastItems.get(target)
 
       if (item && "agent" in item) asks.questions.retry(item.agent.session)
@@ -195,9 +198,10 @@ export class InlineAttention {
       return true
     }
 
-    if (e.keystroke === "escape") {
+    if (key === "escape") {
       if (this.selection.openKey(scope) === null) return false
 
+      this.hovered = null
       const forgotten = this.selection.fold(scope)
 
       if (forgotten) asks.forget(forgotten)
@@ -209,11 +213,12 @@ export class InlineAttention {
       return true
     }
 
-    if (listFocused && (e.keystroke === "enter" || e.keystroke === "space")) {
+    if (listFocused && (key === "enter" || key === "space")) {
       const current = this.selection.openKey(scope) ?? this.selection.anchorKey(scope)
 
       if (current === null || !this.lastOrder.includes(current)) return false
 
+      this.hovered = null
       const forgotten = this.selection.toggle(scope, current)
 
       if (forgotten) asks.forget(forgotten)
@@ -411,10 +416,12 @@ export class InlineAttention {
 
     const request = draft?.request
     const agentForm = request && "fields" in request ? request : null
-    const fullSummary = "agent" in item ? (agentForm?.title ?? item.summary) : item.summary
+    const fullSummary = item.summary
     const headSummary = oneLine(fullSummary)
     const status = disconnected ? "disconnected" : closed ? "closed elsewhere" : null
     const age = relativeTime(item.updatedAt, now)
+
+    if (isOpen && this.hovered === key) this.hovered = null
 
     const lead = h_flex()
       .w(LEAD_TILE)
@@ -429,6 +436,7 @@ export class InlineAttention {
       )
 
     const onToggle = (cx: Context): void => {
+      this.hovered = null
       const forgotten = this.selection.toggle(scope, key)
 
       if (forgotten) asks.forget(forgotten)

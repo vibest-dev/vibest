@@ -170,6 +170,7 @@ export default class Hub extends View {
 
     return [
       v_flex()
+        .id("attention-body")
         .w_full()
         .flex_1()
         .min_h(0)
