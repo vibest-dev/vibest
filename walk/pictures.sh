@@ -23,6 +23,7 @@ place() { window; $mac place "$pid" $X $Y $W $H; sleep 1; window; echo "$app: wi
 press() { $mac click $((X + $1)) $((Y + $2)); sleep 1.5; }
 key() { $mac key "$1"; sleep 1.2; }
 on() { local at; screencapture -x -o -l "$id" at.png; at=$(./words at.png "$1"); echo "on $1: ${at:-not found, so $2 $3}"; press ${at:-$2 $3}; }
+on_bottom() { local at; screencapture -x -o -l "$id" at.png; at=$(./words at.png "$1" bottom); echo "on_bottom $1: ${at:-not found, so $2 $3}"; press ${at:-$2 $3}; }
 picture() { $mac move $((X + W + 40)) $((Y + H + 20)); sleep 2; screencapture -x -o -l "$id" "$OUT/$1.png"; echo "$1 $(sips -g pixelWidth "$OUT/$1.png" | tail -1 | xargs)"; }
 
 echo "== create sample artifact and open attention items"
@@ -101,6 +102,7 @@ head_at=$(./words at.png "Which branch")
 echo "heading at: ${head_at:-none}"
 if [ -n "$head_at" ]; then
   read -r hx hy <<< "$head_at"
+  printf '' | pbcopy
   $mac drag $((X + hx - 20)) $((Y + hy)) $((X + hx + 120)) $((Y + hy))
   sleep 1
   $mac cmdc
@@ -122,14 +124,21 @@ on "Show more" 420 270; sleep 1.5
 picture attention-show-more-light
 
 echo "== 3. Attention page: clicking prices.md opens file in place with Back (light & dark)"
-on "prices.md" 440 500; sleep 2
+on_bottom "prices.md" 455 595; sleep 2
 picture attention-file-open-light
 look dark
 picture attention-file-open-dark
 
 echo "== 4. Attention page: Back returns to the unfolded question"
 look light
-press 290 64; sleep 1.5
+screencapture -x -o -l "$id" at.png
+preview_at=$(./words at.png "Preview")
+echo "toolbar Preview at: ${preview_at:-none}"
+back_y=58
+if [ -n "$preview_at" ]; then
+  read -r _ back_y <<< "$preview_at"
+fi
+press 290 "$back_y"; sleep 1.5
 picture attention-back-light
 
 echo "== 5. Attention page: narrow window with form and file (light & dark)"
@@ -144,7 +153,7 @@ W=1240 H=775; place; sleep 1.5
 on "Fast checkout" 100 225; sleep 2
 on "Which branch" 960 400; sleep 2
 picture overview-form-file-light
-on "prices.md" 900 620; sleep 2
+on_bottom "prices.md" 995 615; sleep 2
 picture overview-file-tab-light
 
 herdr-app ls > "$OUT/layout-ls.txt"

@@ -15,5 +15,9 @@ for line in request.results ?? [] {
     let part = try? text.boundingBox(for: range)
     found.append(part?.boundingBox ?? line.boundingBox)
 }
-guard let at = found.min(by: { $0.minX < $1.minX }) else { exit(1) }
+let mode = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "left"
+guard let at = mode == "bottom"
+    ? found.min(by: { $0.minY < $1.minY })
+    : found.min(by: { $0.minX < $1.minX })
+else { exit(1) }
 print(Int(Double(at.midX) * Double(image.width) / 2), Int((1 - Double(at.midY)) * Double(image.height) / 2))
