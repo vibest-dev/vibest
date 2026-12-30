@@ -4,6 +4,7 @@
 //! The open file of the Files page: code, formatted Markdown or a picture, or why it cannot be shown.
 
 use std::cell::Ref;
+use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
@@ -16,11 +17,14 @@ use vibest_client::files_page::FilesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::prose_files::scope_document;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
+use vibest_state::comments::Place;
 use vibest_state::content_search::Matches;
+use vibest_state::model::Session;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::comments::CommentBox;
 use vibest_ui::comments::code::{LineIndex, line_at_scroll_y, scroll_y_for_line};
 use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::markdown_files::{self, Layout};
@@ -58,10 +62,67 @@ impl Target {
         }
     }
 
+    pub(crate) fn exists(self, app: &App) -> bool {
+        match self {
+            Self::Page(id) => app[&PAGE].contains(id),
+            Self::Slot(slot) => app[&standalone::SLOTS]
+                .get(slot)
+                .is_some_and(standalone::Standalone::is_open),
+        }
+    }
+
     pub(crate) fn preview(self, app: &App) -> &Preview {
         match self {
             Self::Page(id) => app[&PAGE][id].page.preview(),
             Self::Slot(slot) => &app[&standalone::SLOTS][slot].preview,
+        }
+    }
+
+    pub(crate) fn file(self, app: &App) -> Option<&PanelFile> {
+        self.preview(app).file()
+    }
+
+    pub(crate) fn review_key(self, app: &App) -> Option<String> {
+        self.file(app).map(doc_review_key)
+    }
+
+    pub(crate) fn agent(self, app: &App) -> Option<&Session> {
+        let file = self.file(app)?;
+        app[&STORE].document_comment_agent(&doc_review_key(file), file)
+    }
+
+    pub(crate) fn comments(self, app: &App) -> &CommentBox {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].comments,
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].comments,
+        }
+    }
+
+    pub(crate) fn comments_mut(self, app: &mut App) -> &mut CommentBox {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].comments,
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].comments,
+        }
+    }
+
+    pub(crate) fn places(self, app: &App) -> &HashMap<u64, Place> {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].places,
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].places,
+        }
+    }
+
+    pub(crate) fn places_mut(self, app: &mut App) -> &mut HashMap<u64, Place> {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].places,
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].places,
+        }
+    }
+
+    pub(crate) fn data_version(self, app: &App) -> u64 {
+        match self {
+            Self::Page(id) => app[&PAGE][id].data_version,
+            Self::Slot(slot) => app[&standalone::SLOTS][slot].data_version,
         }
     }
 
@@ -83,6 +144,13 @@ impl Target {
         match self {
             Self::Page(id) => app[&PAGE][id].preview.md_source,
             Self::Slot(slot) => app[&standalone::SLOTS][slot].md_source,
+        }
+    }
+
+    pub(crate) fn set_md_source(self, app: &mut App, is_source: bool) {
+        match self {
+            Self::Page(id) => app[&PAGE][id].preview.md_source = is_source,
+            Self::Slot(slot) => app[&standalone::SLOTS][slot].md_source = is_source,
         }
     }
 
@@ -347,17 +415,24 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 }
 
 /// What is around the file stays when another one takes its place: only the sheet is another.
-pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    view_target(app, Target::Page(id), cx, k, p)
+pub fn view(app: &App, id: PageId, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    view_target(app, Target::Page(id), round_bottom_right, cx, k, p)
 }
 
-pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+pub(crate) fn view_target(
+    app: &App,
+    target: Target,
+    round_bottom_right: bool,
+    cx: &mut Cx<App>,
+    k: &Kit,
+    p: &Palette,
+) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let sheet = part()
         .key(target.sheet_key(shown))
-        .child(at_once(content(app, target, cx, k, p)));
+        .child(at_once(content(app, target, round_bottom_right, cx, k, p)));
     let sheet = until_turned(at_once(sheet), preview.is_late());
     let bar = match target {
         Target::Page(id) if shown.find.is_open && is_text(app, id) => {
@@ -374,14 +449,14 @@ pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, 
         .child(part().key(target.room_key()).child(sheet))
 }
 
-fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+fn content(app: &App, target: Target, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let message = |words: &str, tone| {
         let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().key("file-message").w_full().padding(EDGE).child(words)
     };
-    if let Some(page) = crate::web::view(app, target, cx, k, p) {
+    if let Some(page) = crate::web::view(app, target, round_bottom_right, cx, k, p) {
         return page;
     }
     match preview.content() {
@@ -641,103 +716,4 @@ fn narrow_gutter(part: &mut El, gutter: f32, clear: Color, drag_lines: bool) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refreshed_hit_moves_the_mark_and_editor_line_without_scrolling() {
-        let before = Matches::read("notes\x002\0A deck", "deck", false);
-        let after = Matches::read("notes\x003\0A deck", "deck", false);
-        let mut shown = Shown {
-            marked: Some(FileMark::Hit(before.hits[0].clone())),
-            code: TextEdit::new("Inserted\nTitle\nA deck\n"),
-            lines: LineIndex::new("Inserted\nTitle\nA deck\n"),
-            ..Shown::default()
-        };
-        shown.follow_hit(&before, true);
-        shown.follow_hit(&after, false);
-        assert_eq!(shown.marked.as_ref().map(FileMark::lines), Some(3..=3));
-        assert_eq!(shown.editor_line(0..=3), 3);
-        assert_eq!(shown.editor_line(0..=1), 1);
-        assert_eq!(shown.place, None);
-
-        let longer = "Inserted\nTitle\nA deck\nMore\n";
-        shown.code = TextEdit::new(longer);
-        shown.lines = LineIndex::new(longer);
-        shown.follow_hit(&after, true);
-        assert_eq!(shown.editor_line(0..=4), 3);
-        shown.code.set_caret(9);
-        shown.follow_hit(&after, false);
-        assert_eq!(shown.editor_line(0..=4), 2);
-        shown.follow_hit(&Matches::default(), false);
-        assert_eq!(shown.marked, None);
-        assert_eq!(shown.editor_line(0..=4), 2);
-    }
-
-    #[test]
-    fn lines_are_marked_whole() {
-        let text = "one\ntwo\nthree";
-        let index = LineIndex::new(text);
-        assert_eq!(&text[index.byte_range(&(2..=2))], "two\n");
-        assert_eq!(&text[index.byte_range(&(2..=9))], "two\nthree");
-        assert_eq!(index.byte_range(&(9..=9)), text.len()..text.len());
-    }
-
-    #[test]
-    fn a_line_folds_what_stands_further_right_under_it() {
-        let text = "fn a() {\n    if b {\n        c\n\n    }\n}\nfn d() {\n    e\n}\n";
-        let mut folds: Vec<_> = folds(text)
-            .iter()
-            .map(|fold| (fold.start_line, fold.end_line))
-            .collect();
-        folds.sort_unstable();
-        assert_eq!(folds, [(0, 4), (1, 2), (6, 7)]);
-    }
-
-    #[test]
-    fn line_digits_stays_at_three_through_999_and_grows_above() {
-        assert_eq!(line_digits(LineIndex::new("").gutter_line_count()), 3);
-        assert_eq!(line_digits(LineIndex::new("one\ntwo").gutter_line_count()), 3);
-        assert_eq!(line_digits(LineIndex::new(&"\n".repeat(998)).gutter_line_count()), 3);
-        assert_eq!(line_digits(LineIndex::new(&"\n".repeat(999)).gutter_line_count()), 4);
-        assert_eq!(line_digits(LineIndex::new(&"\n".repeat(9999)).gutter_line_count()), 5);
-    }
-
-    #[test]
-    fn preview_or_source_belongs_to_the_open_file() {
-        let doc = |text: &str| Content::Text {
-            text: text.into(),
-            document: Some(text.into()),
-        };
-        let file = |path: &str| PanelFile {
-            path: path.into(),
-            ..PanelFile::default()
-        };
-        let mut shown = Shown::default();
-        let readme = file("/work/README.md");
-        shown.follow_file(Some(&readme), 1, &doc("# Readme\n"), None);
-        assert!(!shown.md_source);
-        shown.md_source = true;
-        shown.follow_file(
-            Some(&PanelFile {
-                shown_at: Some(2),
-                ..readme
-            }),
-            2,
-            &doc("# Readme\n"),
-            None,
-        );
-        assert!(shown.md_source);
-        shown.follow_file(
-            Some(&file("/home/project/artifacts/summary.md")),
-            3,
-            &doc("# S\n"),
-            None,
-        );
-        assert!(!shown.md_source);
-        shown.mark(FileMark::Lines(1..=1));
-        assert!(shown.md_source);
-        shown.follow_file(Some(&file("/work/GUIDE.md")), 4, &doc("# Guide\n"), None);
-        assert!(!shown.md_source);
-    }
-}
+mod tests;

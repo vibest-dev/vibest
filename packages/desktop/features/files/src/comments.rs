@@ -14,7 +14,7 @@ use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
-use vibest_state::comments::{Comment, Place};
+use vibest_state::comments::{Anchor, Comment, Place};
 use vibest_state::model::Session;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::code_font;
@@ -23,13 +23,16 @@ use vibest_ui::comments::code::{
     plus_lines, selected_line_range, visible_room_spans,
 };
 use vibest_ui::comments::markdown::{NoteAnchor, doc_notes, note_anchor, scroll_key, selected_passage};
-use vibest_ui::comments::{self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay};
+use vibest_ui::comments::{
+    self, CommentActions, CommentBar, CommentBox, CommentHooks, EDITOR, WORDS, agents_overlay_in,
+};
 use vibest_ui::style::SPACING_4;
 use vibest_ui::theme::Palette;
 
-use crate::{PAGE, preview};
+use crate::preview::{self, Target};
+use crate::{PAGE, standalone};
 
-const AGENTS: &str = "doc-comments-agents";
+pub(crate) const AGENTS: &str = "doc-comments-agents";
 
 /// The document text selection that opened the current new inline comment box, kept so Cmd+C copies it while the
 /// field is empty and Escape closes the box while leaving the words marked.
@@ -40,124 +43,166 @@ pub(crate) struct SavedSelection {
     pub single_piece: Option<(String, Range<usize>)>,
 }
 
-fn font(app: &App) -> TextStyle {
+pub(crate) fn font(app: &App) -> TextStyle {
     let settings = app[&FILES].settings();
     code_font(&settings.terminal_font, settings.terminal_font_size as f32)
 }
 
 fn actions(id: PageId) -> CommentActions {
+    actions_target(Target::Page(id))
+}
+
+pub(crate) fn actions_target(target: Target) -> CommentActions {
     let mut actions = CommentHooks {
         store: &STORE,
-        box_mut: Rc::new(move |app: &mut App| &mut app[&PAGE][id].comments),
-        key: Rc::new(move |app: &App| app[&PAGE][id].page.review_key()),
-        edit: Rc::new(move |app: &mut App, number, tx| edit(app, id, number, tx)),
-        open: Rc::new(move |app: &mut App, number, tx| open(app, id, number, tx)),
+        box_mut: Rc::new(move |app: &mut App| target.comments_mut(app)),
+        key: Rc::new(move |app: &App| target.review_key(app)),
+        edit: Rc::new(move |app: &mut App, number, tx| edit_target(app, target, number, tx)),
+        open: Rc::new(move |app: &mut App, number, tx| open_target(app, target, number, tx)),
         send: Rc::new(move |app: &mut App| {
-            let page = std::mem::take(&mut app[&PAGE][id].page);
-            page.send_comments(&mut app[&STORE]);
-            app[&PAGE][id].page = page;
-            sync(app, id);
+            crate::web::send_comments(app, target);
+            sync_target(app, target);
         }),
         after_change: Rc::new(move |app: &mut App| {
-            app[&PAGE][id].selection = None;
-            sync(app, id);
+            if let Target::Page(id) = target {
+                app[&PAGE][id].selection = None;
+            }
+            crate::web::reconcile(app, target);
+            sync_target(app, target);
         }),
-        cancel_escape: Some(Rc::new(move |app: &mut App, tx: &mut Tx| cancel_escape(app, id, tx))),
+        cancel_escape: Some(Rc::new(move |app: &mut App, tx: &mut Tx| {
+            cancel_escape_target(app, target, tx)
+        })),
     }
     .actions();
     let keep = actions.keep;
     actions.keep = Rc::new(move |app: &mut App| {
-        app[&PAGE][id].selection = None;
+        if let Target::Page(id) = target {
+            app[&PAGE][id].selection = None;
+        }
         (keep)(app);
     });
     actions
 }
 
-fn cancel_escape(app: &mut App, id: PageId, tx: &mut Tx) {
-    let Some(key) = app[&PAGE][id].page.review_key() else {
+fn cancel_escape_target(app: &mut App, target: Target, tx: &mut Tx) {
+    let Some(key) = target.review_key(app) else {
         return;
     };
-    let is_new = app[&STORE]
+    let is_new_passage = app[&STORE]
         .review(&key)
         .and_then(|review| review.writing.as_ref())
-        .is_some_and(|comment| comment.id == 0);
-    let restore = if is_new {
-        app[&PAGE][id]
+        .is_some_and(|comment| comment.id == 0 && comment.passage().is_some());
+    let restore = match target {
+        Target::Page(id) if is_new_passage => app[&PAGE][id]
             .selection
             .take()
             .filter(|saved| saved.key == key)
-            .and_then(|saved| saved.single_piece)
-    } else {
-        app[&PAGE][id].selection = None;
-        None
+            .and_then(|saved| saved.single_piece),
+        Target::Page(id) => {
+            app[&PAGE][id].selection = None;
+            None
+        }
+        Target::Slot(_) => None,
     };
     app[&STORE].stop_writing_comment(&key);
-    sync(app, id);
-    if let Some((piece_key, range)) = restore {
+    crate::web::reconcile(app, target);
+    sync_target(app, target);
+    if let (Target::Page(id), Some((piece_key, range))) = (target, restore) {
         app[&PAGE][id].suppressed_selection = Some((piece_key.clone(), range.clone()));
         tx.select_text(piece_key, range);
     }
 }
 
-fn sync_places(app: &mut App, id: PageId) {
-    let key = app[&PAGE][id].page.review_key().unwrap_or_default();
+pub(crate) fn flush_target(app: &mut App, target: Target) {
+    CommentBox::flush_in(
+        app,
+        &STORE,
+        move |app| target.comments(app),
+        move |app| target.comments_mut(app),
+    );
+}
+
+pub(crate) fn sync_places_target(app: &mut App, target: Target) {
+    let key = target.review_key(app).unwrap_or_default();
     let review = app[&STORE].review(&key).cloned();
-    let files = &mut app[&PAGE][id];
     let mut places = HashMap::new();
-    if let (Some(review), Content::Text { text, document }) = (&review, files.page.preview().content()) {
+    if let Some(review) = &review {
+        let text_content = match target.preview(app).content() {
+            Content::Text { text, document } => Some((text.as_str(), document.as_deref())),
+            _ => None,
+        };
         for comment in review.all() {
-            if let Some(place) = comment.place_in_text(text, document.as_deref()) {
+            let place = match &comment.anchor {
+                Anchor::Page(page) => crate::web::place_of(app, page.mark_id),
+                _ => text_content.and_then(|(text, doc)| comment.place_in_text(text, doc)),
+            };
+            if let Some(place) = place {
                 places.insert(comment.id, place);
             }
         }
     }
-    files.places = places;
+    *target.places_mut(app) = places;
 }
 
-fn sync_agent(app: &mut App, id: PageId) {
-    let key = app[&PAGE][id].page.review_key().unwrap_or_default();
-    let data_version = app[&PAGE][id].data_version;
+fn sync_agent_target(app: &mut App, target: Target) {
+    let key = target.review_key(app).unwrap_or_default();
+    let data_version = target.data_version(app);
     CommentBox::sync_agent_in(
         app,
         &STORE,
         &key,
         data_version,
-        move |app| &app[&PAGE][id].comments,
-        move |app| &mut app[&PAGE][id].comments,
-        move |app| app[&PAGE][id].page.agent(&app[&STORE]),
+        move |app| target.comments(app),
+        move |app| target.comments_mut(app),
+        move |app| target.agent(app),
     );
 }
 
-/// Flushes outgoing field owner if switching, loads the current document review, and recomputes passage places.
+/// Flushes outgoing field owner if switching, loads the current document review, and recomputes places.
 pub fn sync(app: &mut App, id: PageId) {
-    let key = app[&PAGE][id].page.review_key().unwrap_or_default();
+    sync_target(app, Target::Page(id));
+}
+
+pub(crate) fn sync_target(app: &mut App, target: Target) {
+    let key = target.review_key(app).unwrap_or_default();
     CommentBox::poll_in(
         app,
         &STORE,
         &key,
-        move |app| &app[&PAGE][id].comments,
-        move |app| &mut app[&PAGE][id].comments,
+        move |app| target.comments(app),
+        move |app| target.comments_mut(app),
     );
-    sync_places(app, id);
-    sync_agent(app, id);
-    crate::tree::sync_reviews(app, id);
+    sync_places_target(app, target);
+    sync_agent_target(app, target);
+    if let Target::Page(id) = target {
+        crate::tree::sync_reviews(app, id);
+    }
 }
 
-/// Polls shared field ownership and recomputes passage places only on structure changes (never on every typed letter).
+/// Polls shared field ownership and recomputes places only on structure changes (never on every typed letter).
 pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
-    let key = app[&PAGE][id].page.review_key().unwrap_or_default();
+    poll_target(app, Target::Page(id), tx)
+}
+
+pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
+    let key = target.review_key(app).unwrap_or_default();
     let outcome = CommentBox::poll_in(
         app,
         &STORE,
         &key,
-        move |app| &app[&PAGE][id].comments,
-        move |app| &mut app[&PAGE][id].comments,
+        move |app| target.comments(app),
+        move |app| target.comments_mut(app),
     );
     if outcome.structure_changed {
-        sync_places(app, id);
+        sync_places_target(app, target);
     }
-    sync_agent(app, id);
-    reveal(app, id, tx) || outcome.any()
+    sync_agent_target(app, target);
+    let revealed = match target {
+        Target::Page(id) => reveal(app, id, tx),
+        Target::Slot(_) => false,
+    };
+    revealed || outcome.any()
 }
 
 /// Opens the inline comment editor when a pointer selection finishes on words of a Markdown document, keeping the
@@ -410,48 +455,65 @@ pub fn attach_code(
     code
 }
 
-fn ensure_mode_for(app: &mut App, id: PageId, number: u64) {
+fn ensure_mode_for(app: &mut App, target: Target, number: u64) {
     let want_source = {
-        let files = &app[&PAGE][id];
-        let has_doc = matches!(files.page.preview().content(), Content::Text { document: Some(_), .. });
-        if !has_doc {
+        let has_preview = matches!(target.preview(app).content(), Content::Text { document: Some(_), .. })
+            || crate::web::has_page(app, target);
+        if !has_preview {
             return;
         }
-        let Some(key) = files.page.review_key() else {
+        let Some(key) = target.review_key(app) else {
             return;
         };
         match app[&STORE].review(&key).and_then(|review| review.get(number)) {
             Some(comment) if comment.text_lines().is_some() => true,
-            Some(comment) if comment.passage().is_some() => false,
+            Some(comment) if comment.passage().is_some() || comment.page().is_some() => false,
             _ => return,
         }
     };
-    app[&PAGE][id].preview.md_source = want_source;
+    target.set_md_source(app, want_source);
 }
 
-fn edit(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
-    CommentBox::flush_in(
-        app,
-        &STORE,
-        move |app| &app[&PAGE][id].comments,
-        move |app| &mut app[&PAGE][id].comments,
-    );
-    app[&PAGE][id].selection = None;
-    app[&PAGE][id].line_selection = LineSelection::default();
-    ensure_mode_for(app, id, number);
-    if let Some(key) = app[&PAGE][id].page.review_key() {
-        app[&STORE].edit_comment(&key, number);
+pub(crate) fn edit_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
+    flush_target(app, target);
+    if let Target::Page(id) = target {
+        app[&PAGE][id].selection = None;
+        app[&PAGE][id].line_selection = LineSelection::default();
     }
-    sync(app, id);
-    app[&PAGE][id].comments.reveal = Some(number);
-    reveal(app, id, tx);
+    ensure_mode_for(app, target, number);
+    let is_page_comment = target.review_key(app).is_some_and(|key| {
+        let is_page = app[&STORE]
+            .review(&key)
+            .and_then(|review| review.get(number))
+            .is_some_and(|comment| comment.page().is_some());
+        app[&STORE].edit_comment(&key, number);
+        is_page
+    });
+    crate::web::reconcile(app, target);
+    sync_target(app, target);
+    if is_page_comment {
+        crate::web::reveal_mark(app, target, number);
+    } else if let Target::Page(id) = target {
+        app[&PAGE][id].comments.reveal = Some(number);
+        reveal(app, id, tx);
+    }
     tx.focus_when_shown(WORDS, false);
 }
 
-fn open(app: &mut App, id: PageId, number: u64, tx: &mut Tx) {
-    ensure_mode_for(app, id, number);
-    app[&PAGE][id].comments.reveal = Some(number);
-    reveal(app, id, tx);
+fn open_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
+    ensure_mode_for(app, target, number);
+    let is_page_comment = target
+        .review_key(app)
+        .and_then(|key| app[&STORE].review(&key)?.get(number))
+        .is_some_and(|comment| comment.page().is_some());
+    if is_page_comment {
+        edit_target(app, target, number, tx);
+        return;
+    }
+    if let Target::Page(id) = target {
+        app[&PAGE][id].comments.reveal = Some(number);
+        reveal(app, id, tx);
+    }
 }
 
 fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
@@ -527,12 +589,22 @@ pub fn notes(app: &App, id: PageId, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)
 }
 
 pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
-    let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-    let key = files.page.review_key()?;
+    bar_target(app, Target::Page(id), k, p)
+}
+
+pub(crate) fn bar_target(app: &App, target: Target, k: &Kit, p: &Palette) -> Option<El> {
+    if crate::web::is_shown(app, target) {
+        return None;
+    }
+    let store = &app[&STORE];
+    let key = target.review_key(app)?;
     let review = store.review(&key)?;
-    let in_code = preview::is_code(app, id);
     let away_writing = review.writing.as_ref().is_some_and(|comment| {
-        if in_code {
+        let Target::Page(id) = target else {
+            return true;
+        };
+        let files = &app[&PAGE][id];
+        if preview::is_code(app, id) {
             return !is_writing_placed(review, &files.places, files.preview.folds());
         }
         let Content::Text {
@@ -546,15 +618,16 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
         };
         note_anchor(&files.preview.rendered(), doc, range).is_none()
     });
-    let menu_key = id.key(AGENTS);
-    let actions = actions(id);
+    let menu_key = target.key(AGENTS);
+    let actions = actions_target(target);
+    let state = target.comments(app);
     comments::bar(
         &CommentBar {
             review: Some(review),
-            places: &files.places,
-            state: &files.comments,
+            places: target.places(app),
+            state,
             code_font: font(app),
-            agent: files.comments.bar_agent(),
+            agent: state.bar_agent(),
             is_sending: store.is_sending_comments(&key),
             menu_key: &menu_key,
             away_writing,
@@ -566,23 +639,31 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
 }
 
 pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    for id in app[&PAGE].visible() {
-        let files = &app[&PAGE][id];
-        if !files.comments.agents.is_open() {
+    let targets = app[&PAGE].visible().map(Target::Page).chain(
+        (0..2)
+            .filter(|&slot| app[&standalone::SLOTS][slot].is_open())
+            .map(Target::Slot),
+    );
+    for target in targets {
+        let state = target.comments(app);
+        if !state.agents.is_open() {
             continue;
         }
-        let chosen = files.page.agent(&app[&STORE]).map(Session::key);
-        let menu_key = id.key(AGENTS);
-        agents_overlay(
+        let Some(file) = target.file(app) else { continue };
+        let chosen = target.agent(app).map(Session::key);
+        let sessions = app[&STORE].document_sessions(file);
+        let menu_key = target.key(AGENTS);
+        agents_overlay_in(
             app,
             &STORE,
+            sessions,
             &menu_key,
-            &files.comments.agents,
+            &state.agents,
             chosen,
             now(),
-            move |app: &mut App| &mut app[&PAGE][id].comments.agents,
-            move |app: &App| app[&PAGE][id].page.review_key(),
-            move |app: &mut App| sync_agent(app, id),
+            move |app: &mut App| &mut target.comments_mut(app).agents,
+            move |app: &App| target.review_key(app),
+            move |app: &mut App| sync_agent_target(app, target),
             cx,
             over,
         );

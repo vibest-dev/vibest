@@ -17,6 +17,10 @@ herdr-app: Apache License 2.0
   Files of the terminal. Each one names its source and says what vibest changed at its top. herdr-app has no NOTICE file.
   Some of crates/ui's icons and themes, which are listed in the LICENSES.md files of its assets.
 
+Prototypie: MIT
+  https://github.com/m5x5/prototypie at fae719262
+  Reading the words of an element, in features/files/src/web/page.js.
+
 Hugeicons: MIT
   https://hugeicons.com, @hugeicons/core-free-icons 4.5.2
   The icons of the interface. Their notice is beside them: crates/ui/assets/icons/LICENSE-Hugeicons.txt.
@@ -1368,3 +1372,31 @@ to be subject to copyright, resulting in confusion over whether it
 negated the permissions granted in the license. In the spirit of
 permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
+
+
+--------------------------------------------------------------------------------
+Prototypie
+https://github.com/m5x5/prototypie
+--------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Michael Peters
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -82,24 +82,30 @@
     {
       "t": 3.2,
       "type": "tap",
-      "key": "files-md-Source",
+      "key": "files-more-actions",
       "wait_s": 2
     },
     {
-      "t": 3.7,
+      "t": 3.6,
+      "type": "tap",
+      "key": "files-view-source",
+      "wait_s": 2
+    },
+    {
+      "t": 4.1,
       "type": "tap",
       "key": "files-more-actions",
       "wait_s": 2
     },
     {
-      "t": 4.2,
+      "t": 4.6,
       "type": "key",
       "name": "Escape"
     },
     {
-      "t": 4.5,
+      "t": 4.9,
       "type": "tap",
-      "key": "files-md-Preview",
+      "key": "page-preview",
       "wait_s": 2
     }
   ],
@@ -107,15 +113,20 @@
     "2.5": [
       "any(.elements[]; .key == \"file-page\")",
       "any(.elements[]; .key == \"page-standin\")",
+      "any(.elements[]; .key == \"page-comment\")",
+      "all(.elements[]; .key != \"files-md-Source\")",
+      "all(.elements[]; .key != \"files-search\")",
       "any(.elements[]; (.text // \"\") == \"Landing preview\")",
       "any(.elements[]; (.text // \"\") == \"Loaded\")",
       "any(.elements[]; (.text // \"\") == \"Files: index.html, style.css\")",
       "any(.elements[]; (.text // \"\") == \"Scroll: 0, 0\")"
     ],
-    "4.0": [
+    "4.4": [
       "any(.elements[]; .key == \"file-code\")",
+      "any(.elements[]; .key == \"page-preview\")",
       "all(.elements[]; .key != \"page-standin\")",
-      "any(.elements[]; (.text // \"\") | contains(\"Preview page\"))"
+      "any(.elements[]; (.text // \"\") | contains(\"Preview page\"))",
+      "any(.elements[]; (.text // \"\") | contains(\"Search files\"))"
     ]
   },
   "expect": [

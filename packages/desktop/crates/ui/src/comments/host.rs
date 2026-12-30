@@ -25,6 +25,9 @@ pub trait ReviewStore {
     fn remove_comment(&mut self, key: &str, id: u64);
     fn choose_comment_agent(&mut self, key: &str, agent: RowId);
     fn sessions(&self) -> &[Session];
+    fn sessions_for_session(&self, _session: &Session) -> &[Session] {
+        self.sessions()
+    }
     fn watched(&self) -> &Watched;
     fn active_session_key(&self) -> Option<RowId>;
 }
@@ -357,7 +360,7 @@ impl CommentBox {
         }
         let resolved = resolve(app).map(|session| {
             let store = &app[store_slot];
-            agent_name(store.sessions(), store.watched(), session)
+            agent_name(store.sessions_for_session(session), store.watched(), session)
         });
         let box_state = box_mut(app);
         box_state.cached_agent = resolved;
@@ -402,7 +405,8 @@ impl CommentBox {
             });
             return;
         }
-        self.cached_agent = resolve().map(|session| agent_name(store.sessions(), store.watched(), session));
+        self.cached_agent =
+            resolve().map(|session| agent_name(store.sessions_for_session(session), store.watched(), session));
         self.agent_cache = Some(AgentCache::Resolved {
             store_version,
             key: key.into(),
@@ -525,14 +529,44 @@ pub fn agents_overlay<S: ReviewStore + 'static>(
     cx: &mut Cx<App>,
     over: &mut Vec<El>,
 ) {
-    if !state.is_open() {
+    let sessions = app[store_slot].sessions();
+    agents_overlay_in(
+        app,
+        store_slot,
+        sessions,
+        menu_key,
+        state,
+        chosen,
+        now_ms,
+        open_mut,
+        review_key,
+        after_choose,
+        cx,
+        over,
+    );
+}
+
+/// Renders the open recipient agent menu overlay for an explicit project's session list (used for documents opened
+/// from Attention where no project is selected in the sidebar).
+#[allow(clippy::too_many_arguments)]
+pub fn agents_overlay_in<S: ReviewStore + 'static>(
+    app: &App,
+    store_slot: &'static Slot<S>,
+    sessions: &[Session],
+    menu_key: &str,
+    state: &MenuState,
+    chosen: Option<RowId>,
+    now_ms: i64,
+    open_mut: impl Fn(&mut App) -> &mut MenuState + 'static,
+    review_key: impl Fn(&App) -> Option<String> + 'static,
+    after_choose: impl Fn(&mut App) + 'static,
+    cx: &mut Cx<App>,
+    over: &mut Vec<El>,
+) {
+    if !state.is_open() || sessions.is_empty() {
         return;
     }
     let store = &app[store_slot];
-    let sessions = store.sessions();
-    if sessions.is_empty() {
-        return;
-    }
     let open = store.active_session_key();
     let options = agent_options(sessions, store.watched(), chosen.as_ref(), open.as_ref(), now_ms);
     let review_key = Rc::new(review_key);

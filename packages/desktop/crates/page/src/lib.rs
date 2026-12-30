@@ -34,6 +34,8 @@ pub enum Event {
     Loaded,
     /// Our script says something, as JSON.
     Said(String),
+    /// A PNG snapshot of the visible page, or None when WebKit could not take one.
+    Pictured(Option<Vec<u8>>),
     /// Why there is no page.
     Failed(String),
 }

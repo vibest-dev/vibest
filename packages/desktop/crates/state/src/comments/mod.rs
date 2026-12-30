@@ -2,6 +2,7 @@
 //! the files the person has seen. The desktop client alone has them.
 
 mod diff;
+mod page;
 mod passage;
 #[cfg(test)]
 mod tests;
@@ -22,16 +23,22 @@ use crate::panel_tabs::PanelFile;
 use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
+pub use self::page::{
+    CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageElement, PagePoint, PageRect, cut_quote,
+    kind_for_tag, line_of, short_name,
+};
 pub use self::passage::{CHANGED_PASSAGE, Passage, short_quote};
 pub use self::text_lines::{TextLines, format_line_range};
 
-/// What a comment hangs on: lines of a diff, lines of a text file, or words of a Markdown document.
+/// What a comment hangs on: lines of a diff, lines of a text file, words of a Markdown document, or an element of a
+/// live HTML page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Anchor {
     Lines(LineAnchor),
     TextLines(TextLines),
     Passage(Passage),
+    Page(PageAnchor),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,33 +52,41 @@ pub struct Comment {
     pub sent: Option<String>,
 }
 
-/// Where the lines or words of a comment are now.
+/// Where the lines, words, or page element of a comment are now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
     Lines { group: Option<GroupKind>, lines: Lines },
     TextLines(RangeInclusive<usize>),
     Passage(Range<usize>),
+    Page(PageRect),
 }
 
 impl Place {
     pub fn lines(&self) -> Option<(Option<GroupKind>, Lines)> {
         match self {
             Self::Lines { group, lines } => Some((*group, *lines)),
-            Self::TextLines(_) | Self::Passage(_) => None,
+            Self::TextLines(_) | Self::Passage(_) | Self::Page(_) => None,
         }
     }
 
     pub fn text_lines(&self) -> Option<&RangeInclusive<usize>> {
         match self {
             Self::TextLines(range) => Some(range),
-            Self::Lines { .. } | Self::Passage(_) => None,
+            Self::Lines { .. } | Self::Passage(_) | Self::Page(_) => None,
         }
     }
 
     pub fn passage(&self) -> Option<&Range<usize>> {
         match self {
             Self::Passage(range) => Some(range),
-            Self::Lines { .. } | Self::TextLines(_) => None,
+            Self::Lines { .. } | Self::TextLines(_) | Self::Page(_) => None,
+        }
+    }
+
+    pub fn page(&self) -> Option<PageRect> {
+        match self {
+            Self::Page(rect) => Some(*rect),
+            Self::Lines { .. } | Self::TextLines(_) | Self::Passage(_) => None,
         }
     }
 }
@@ -121,6 +136,16 @@ impl Comment {
         })
     }
 
+    /// A comment on an element of a live HTML page, which says nothing yet.
+    pub fn on_page(file: String, mark_id: u64, at: [f32; 2]) -> Self {
+        Self {
+            id: 0,
+            anchor: Anchor::Page(PageAnchor::on(file, mark_id, at)),
+            text: String::new(),
+            sent: None,
+        }
+    }
+
     /// Whether the next message takes it along: it is new, or it was edited since the last one.
     pub fn is_unsent(&self) -> bool {
         self.sent.as_ref() != Some(&self.text)
@@ -129,21 +154,35 @@ impl Comment {
     pub fn line_anchor(&self) -> Option<&LineAnchor> {
         match &self.anchor {
             Anchor::Lines(anchor) => Some(anchor),
-            Anchor::TextLines(_) | Anchor::Passage(_) => None,
+            Anchor::TextLines(_) | Anchor::Passage(_) | Anchor::Page(_) => None,
         }
     }
 
     pub fn text_lines(&self) -> Option<&TextLines> {
         match &self.anchor {
             Anchor::TextLines(lines) => Some(lines),
-            Anchor::Lines(_) | Anchor::Passage(_) => None,
+            Anchor::Lines(_) | Anchor::Passage(_) | Anchor::Page(_) => None,
         }
     }
 
     pub fn passage(&self) -> Option<&Passage> {
         match &self.anchor {
             Anchor::Passage(passage) => Some(passage),
-            Anchor::Lines(_) | Anchor::TextLines(_) => None,
+            Anchor::Lines(_) | Anchor::TextLines(_) | Anchor::Page(_) => None,
+        }
+    }
+
+    pub fn page(&self) -> Option<&PageAnchor> {
+        match &self.anchor {
+            Anchor::Page(page) => Some(page),
+            Anchor::Lines(_) | Anchor::TextLines(_) | Anchor::Passage(_) => None,
+        }
+    }
+
+    pub fn page_mut(&mut self) -> Option<&mut PageAnchor> {
+        match &mut self.anchor {
+            Anchor::Page(page) => Some(page),
+            Anchor::Lines(_) | Anchor::TextLines(_) | Anchor::Passage(_) => None,
         }
     }
 
@@ -152,6 +191,7 @@ impl Comment {
             Anchor::Lines(line) => &line.path,
             Anchor::TextLines(lines) => &lines.file,
             Anchor::Passage(passage) => &passage.file,
+            Anchor::Page(page) => &page.file,
         }
     }
 
@@ -176,7 +216,7 @@ impl Comment {
         match &self.anchor {
             Anchor::TextLines(lines) => lines.place(text).map(Place::TextLines),
             Anchor::Passage(passage) => passage.place(document?).map(Place::Passage),
-            Anchor::Lines(_) => None,
+            Anchor::Lines(_) | Anchor::Page(_) => None,
         }
     }
 
@@ -209,14 +249,20 @@ impl Comment {
                 (false, true) => format!("{}, {CHANGED_PASSAGE}", passage.file),
                 (false, false) => CHANGED_PASSAGE.into(),
             },
+            Anchor::Page(page) => match (&page.about, place.and_then(Place::page).is_some()) {
+                (None, _) => page.file.clone(),
+                (Some(about), true) => about.display_name(),
+                (Some(_), false) => GONE_PART.into(),
+            },
         }
     }
 
-    fn sort_key(&self) -> (&str, usize) {
+    fn sort_key(&self) -> (&str, u8, usize) {
         match &self.anchor {
-            Anchor::Lines(line) => (&line.path, line.lines.start.number),
-            Anchor::TextLines(lines) => (&lines.file, lines.start),
-            Anchor::Passage(passage) => (&passage.file, passage.offset),
+            Anchor::Page(page) => (&page.file, 0, usize::try_from(self.id).unwrap_or(usize::MAX)),
+            Anchor::Lines(line) => (&line.path, 1, line.lines.start.number),
+            Anchor::TextLines(lines) => (&lines.file, 1, lines.start),
+            Anchor::Passage(passage) => (&passage.file, 1, passage.offset),
         }
     }
 }
@@ -265,11 +311,15 @@ impl Review {
     }
 
     /// Takes the comment out of the editor into the list: its new text, or the comment itself, after those above it in
-    /// its file. One that says nothing is dropped. Returns the number of a new one.
+    /// its file. One that says nothing is dropped; a kept page comment whose words were deleted is removed. Returns
+    /// the number of a new one.
     pub fn keep_writing(&mut self) -> Option<u64> {
         let mut comment = self.writing.take()?;
         comment.text = comment.text.trim().into();
         if comment.text.is_empty() {
+            if comment.id != 0 && comment.page().is_some() {
+                self.comments.retain(|each| each.id != comment.id);
+            }
             return None;
         }
         if let Some(before) = self.comments.iter_mut().find(|each| each.id == comment.id) {
@@ -298,12 +348,80 @@ impl Review {
             .collect()
     }
 
-    /// Notes what went to an agent. A comment that was edited in the meantime stays unsent.
-    pub fn sent(&mut self, went: &[Comment]) {
-        for comment in &mut self.comments {
-            if let Some(went) = went.iter().find(|went| went.id == comment.id) {
-                comment.sent = Some(went.text.clone());
+    /// 1-based sequential number of `comment` in the next outgoing message (page comments in creation order, then
+    /// source-line comments; taking one away closes the gap). Returns `None` for already-sent comments.
+    pub fn message_number(&self, comment: &Comment) -> Option<usize> {
+        if comment.id == 0 {
+            if comment.page().is_some() {
+                let pages = self
+                    .comments
+                    .iter()
+                    .filter(|each| each.is_unsent() && each.page().is_some())
+                    .count();
+                return Some(pages + 1);
             }
+            return Some(self.comments.iter().filter(|each| each.is_unsent()).count() + 1);
+        }
+        self.comments
+            .iter()
+            .filter(|each| each.is_unsent())
+            .position(|each| each.id == comment.id)
+            .map(|index| index + 1)
+    }
+
+    /// Notes what went to an agent. Sent page comments leave the store unless edited in the meantime; other comments
+    /// record the sent text and stay unsent if edited in the meantime.
+    pub fn sent(&mut self, went: &[Comment]) {
+        let writing = self.writing.as_ref();
+        let mut drop_writing = false;
+        self.comments.retain_mut(|comment| {
+            let Some(sent_copy) = went.iter().find(|each| each.id == comment.id) else {
+                return true;
+            };
+            if comment.page().is_some() {
+                let changed_here = comment.text != sent_copy.text;
+                let changed_in_editor = writing.is_some_and(|w| w.id == comment.id && w.text.trim() != sent_copy.text);
+                if changed_here || changed_in_editor {
+                    return true;
+                }
+                if writing.is_some_and(|w| w.id == comment.id) {
+                    drop_writing = true;
+                }
+                return false;
+            }
+            comment.sent = Some(sent_copy.text.clone());
+            true
+        });
+        if drop_writing {
+            self.writing = None;
+        }
+    }
+
+    /// A copy with all live-page comments left out so older clients can still read `state.json`.
+    pub fn without_page_comments(&self) -> Self {
+        let comments: Vec<Comment> = self
+            .comments
+            .iter()
+            .filter(|comment| comment.page().is_none())
+            .cloned()
+            .collect();
+        let writing = self
+            .writing
+            .as_ref()
+            .filter(|comment| comment.page().is_none())
+            .cloned();
+        let had_page = self.comments.len() != comments.len()
+            || self.writing.as_ref().is_some_and(|comment| comment.page().is_some());
+        let agent = if had_page && comments.is_empty() && writing.is_none() && self.seen.is_empty() {
+            None
+        } else {
+            self.agent.clone()
+        };
+        Self {
+            comments,
+            writing,
+            seen: self.seen.clone(),
+            agent,
         }
     }
 }
@@ -319,6 +437,20 @@ pub enum Subject<'a> {
 /// The message an agent gets: what the comments are about, and for each comment its file, where its lines or words are
 /// now, and their text.
 pub fn message(subject: Subject<'_>, comments: &[(&Comment, Option<&Place>)]) -> String {
+    let entries: Vec<_> = comments
+        .iter()
+        .map(|&(comment, place)| (comment, place, None))
+        .collect();
+    format_message(subject, "", &entries)
+}
+
+/// The message an agent gets for a document or live HTML page, naming each page comment's line (when certain), element
+/// selector, and screenshot filename (when taken), while also supporting any text-line or passage comments on the same file.
+pub fn document_message(path: &str, body: &str, comments: &[(&Comment, Option<&Place>, Option<&str>)]) -> String {
+    format_message(Subject::Document { path }, body, comments)
+}
+
+fn format_message(subject: Subject<'_>, body: &str, comments: &[(&Comment, Option<&Place>, Option<&str>)]) -> String {
     let mut text = match subject {
         Subject::Branch { branch, folder } => {
             format!("Please go through these comments on the changes of {branch} in {folder}.\n")
@@ -328,7 +460,11 @@ pub fn message(subject: Subject<'_>, comments: &[(&Comment, Option<&Place>)]) ->
         }
         Subject::Document { path } => format!("Please go through these comments on {path}.\n"),
     };
-    for (comment, place) in comments {
+    let doc_path = match subject {
+        Subject::Document { path } => path,
+        _ => "",
+    };
+    for &(comment, place, picture) in comments {
         let said = &comment.text;
         match &comment.anchor {
             Anchor::Lines(line) => {
@@ -361,6 +497,10 @@ pub fn message(subject: Subject<'_>, comments: &[(&Comment, Option<&Place>)]) ->
                     None => format!("{}, {CHANGED_PASSAGE}:", passage.file),
                 };
                 text += &format!("\n{head}\n{quoted}\n{said}\n");
+            }
+            Anchor::Page(page) => {
+                let is_gone = place.and_then(Place::page).is_none();
+                text += &page::format_page_comment(page, doc_path, body, is_gone, picture, said);
             }
         }
     }

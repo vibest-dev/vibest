@@ -8,7 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [features]
-tooling = []
+tooling = ["rune/png"]
 
 [dependencies]
 rune.workspace = true
@@ -21,7 +21,10 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "objc2-core-foundation",
   "NSAppearance",
   "NSApplication",
+  "NSBitmapImageRep",
   "NSEvent",
+  "NSImage",
+  "NSImageRep",
   "NSMenu",
   "NSMenuItem",
   "NSResponder",
@@ -61,6 +64,7 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
   "WKScriptMessage",
   "WKScriptMessageHandler",
   "WKSecurityOrigin",
+  "WKSnapshotConfiguration",
   "WKUIDelegate",
   "WKURLSchemeHandler",
   "WKURLSchemeTask",

@@ -71,6 +71,7 @@ pub const STORIES: &[Story] = &[
     ("text", |app| show(app, words)),
     ("markdown", |app| show(app, crate::markdown_story::show_page)),
     ("markdown-long", |app| show(app, crate::markdown_story::show_long_page)),
+    ("marks-layer", crate::marks::story::setup),
     ("empty", |app| {
         show(app, |_, cx, _| {
             empty_state(

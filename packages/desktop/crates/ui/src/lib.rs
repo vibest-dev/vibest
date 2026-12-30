@@ -20,6 +20,7 @@ pub mod lines;
 pub mod look;
 pub mod markdown_files;
 mod markdown_story;
+pub mod marks;
 pub mod messages;
 pub mod motion;
 mod palette;
@@ -60,6 +61,7 @@ pub fn register(app: &mut Builder) {
         .slot(&hover::CARD)
         .on_poll(hover::poll)
         .slot(&stories::SHOWN)
+        .slot(&marks::story::DEMO)
         .slot(&markdown_files::HOOKS)
         .slot(&markdown_files::DECODED)
         .slot(&markdown_files::INDEX_CACHE)

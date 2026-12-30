@@ -9,6 +9,8 @@
 
 #[path = "window/comments.rs"]
 mod comments;
+#[path = "window/page_comments.rs"]
+mod page_comments;
 #[path = "window/pages.rs"]
 mod pages;
 mod playing;
