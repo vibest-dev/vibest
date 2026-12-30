@@ -53,6 +53,7 @@ const Body = Schema.Struct({
   type: Schema.optionalKey(Schema.String),
   token: Schema.optionalKey(Schema.String),
   publicKey: Schema.optionalKey(Schema.String),
+  name: Schema.optionalKey(Schema.String),
 })
 
 type Body = typeof Body.Type
@@ -99,6 +100,7 @@ export const makeDemo = () => {
   >()
 
   let eventCount = 1
+  let addedDevices = 0
 
   const itemOf = (environmentId: string, event: DemoEvent) => {
     eventCount += 1
@@ -211,6 +213,20 @@ export const makeDemo = () => {
     switch (`${method} ${resource}${key === undefined ? "" : "/:id"}${action === undefined ? "" : `/${action}`}`) {
       case "GET environment":
         return [200, { environmentId, guests: [], ...page([]) }]
+      case "POST device": {
+        addedDevices += 1
+
+        return [
+          200,
+          {
+            deviceId: `00000000-0000-4000-8000-${String(100 + addedDevices).padStart(12, "0")}`,
+            environmentId,
+            name: DEMO_COMPUTERS.find((each) => each.id === environmentId)?.name ?? "Demo",
+          },
+        ]
+      }
+
+      case "DELETE device/:id":
       case "PUT device/:id/push":
       case "DELETE device/:id/push":
         return [
