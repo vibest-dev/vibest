@@ -5,7 +5,7 @@ import { HarnessTile, harnessNames, harnessOrder } from "./Sprite"
 
 type CopyStatus = "Copy" | "Copied" | "Selected"
 
-const curlParts = ["https://github.com/", "vibest-dev/vibest/", "releases/latest/download/", "install.sh | sh"] as const
+const curlParts = ["https://vibest.dev/", "install.sh | sh"] as const
 
 const shellPaths = [
   ["zsh", "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc"],
