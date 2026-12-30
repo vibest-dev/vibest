@@ -249,10 +249,10 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once. Overview keeps the last branch and numbers of each folder and shows them until git has answered again.
 
-Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
+Attention lists open items and agent requests in one centered column grouped by project, newest first within each project. Rows stay folded until clicked or walked with the arrow keys, unfolding one question at a time in its row (and leaving the rest folded after an answer). Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** (or the agent name in the unfolded row) takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
 
 In a project's Overview (`vibest-agents`), what waits for that project on all its machines stands below the project's
-facts, folded until clicked, using the same forms and answers from `src/shared/`. Because Herdr gives each mod its own
+facts, using the same inline rows, forms and answers from `src/shared/`. Because Herdr gives each mod its own
 memory, unsent answers stay in memory in the place where they were typed (surviving folding, unfolding and changing tabs
 there) and are not exchanged between Overview and the sidebar's Attention page.
 

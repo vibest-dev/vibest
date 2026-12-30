@@ -37,6 +37,7 @@ import { RecentListOpen } from "../../shared/beside.ts"
 import { readReviewWork, readWorkContext } from "../../shared/git-read.ts"
 import type { GitHubPlace } from "../../shared/github.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
+import { InlineAttention } from "../../shared/inline-attention.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -67,7 +68,6 @@ import { WorkContextState } from "./context.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
-import { OverviewAttention } from "./overview-attention.ts"
 import { ProjectReads } from "./project-reads.ts"
 import { githubPullReader, pullsDemand, ReviewPulls } from "./review-pulls.ts"
 import { ReviewWork } from "./review-work.ts"
@@ -85,7 +85,7 @@ export default class Agents extends View {
   library: Library
   work: WorkContextState
   issues: IssueState
-  overviewAttention: OverviewAttention
+  overviewAttention: InlineAttention
   overviewScroll: ScrollHandle
   tiles: ProjectTiles
   handle: FocusHandle
@@ -121,7 +121,11 @@ export default class Agents extends View {
     )
     this.work = new WorkContextState(readWorkContext)
     this.issues = new IssueState(cx)
-    this.overviewAttention = new OverviewAttention(cx, this.feed)
+    this.overviewAttention = new InlineAttention(cx, this.feed, {
+      isPage: false,
+      onInputFocus: (focused) => setPanelFocus("agents", focused),
+      onRowFocus: () => this.handle.focus(),
+    })
     this.overviewScroll = ScrollHandle.new()
     this.tiles = new ProjectTiles(cx)
     this.reads = new ProjectReads({
@@ -189,6 +193,8 @@ export default class Agents extends View {
 
       return
     }
+
+    if (this.tab === "overview" && this.overviewAttention.onKeyDown(e, cx, this.handle.is_focused())) return
 
     if (e.keystroke !== "cmd-w") return
 
