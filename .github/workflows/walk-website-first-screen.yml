@@ -1,0 +1,421 @@
+name: Walk website first screen
+
+on:
+  push:
+    branches: [walk/website-first-screen]
+
+permissions:
+  contents: read
+
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Check design tokens, lint, typecheck, and build website
+        run: |
+          pnpm --filter @vibest/ui test
+          pnpm --filter @vibest/website lint
+          pnpm --filter @vibest/website typecheck
+          pnpm --filter @vibest/website build
+      - name: Install Playwright Chromium
+        run: |
+          mkdir -p /tmp/pw
+          npm --prefix /tmp/pw install --no-save playwright
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+      - name: Render card.jpg and verify built website across widths, themes, and landing stages
+        run: |
+          cat <<'EOF' > /tmp/walk-first-screen.mjs
+          import fs from "node:fs"
+          import http from "node:http"
+          import path from "node:path"
+          import { createRequire } from "node:module"
+
+          const require = createRequire("/tmp/pw/package.json")
+          const playwright = require("playwright")
+
+          const distDir = path.resolve("apps/website/dist/client")
+          const outDir = "/tmp/website-first-screen-shots"
+          fs.rmSync(outDir, { recursive: true, force: true })
+          fs.mkdirSync(outDir, { recursive: true })
+
+          const mimeTypes = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".webp": "image/webp",
+            ".jpg": "image/jpeg",
+            ".png": "image/png",
+            ".woff2": "font/woff2",
+            ".txt": "text/plain; charset=utf-8",
+            ".xml": "application/xml; charset=utf-8",
+          }
+
+          const server = http.createServer((req, res) => {
+            const clean = path.posix
+              .normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/"))
+              .replace(/^\/+/, "")
+            const candidates = [path.join(distDir, clean), path.join(distDir, clean, "index.html")]
+            const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
+            if (!found) {
+              res.writeHead(404)
+              res.end("not found")
+              return
+            }
+            res.writeHead(200, { "Content-Type": mimeTypes[path.extname(found)] ?? "application/octet-stream" })
+            fs.createReadStream(found).pipe(res)
+          })
+
+          await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+          const { port } = server.address()
+          const baseUrl = `http://127.0.0.1:${port}`
+
+          const browser = await playwright.chromium.launch()
+          const results = []
+
+          const expectedHeadline = "The open source alternative to Claude and Cursor\u00a0Projects."
+          const expectedSub = "Local first. Works with the coding agents you already\u00a0have."
+          const expectedTitle = "Vibest. The open source alternative to Claude and Cursor Projects."
+          const expectedDescription = "Local first. Works with the coding agents you already have."
+
+          const viewports = [
+            { width: 1440, height: 900 },
+            { width: 820, height: 1120 },
+            { width: 390, height: 1080 },
+          ]
+
+          const readStats = async (page) =>
+            page.evaluate(() => {
+              const blocks = [...document.querySelectorAll(".first .block")]
+              const onCount = blocks.filter((b) => b.getAttribute("data-state") === "on").length
+              const bareCount = blocks.filter((b) => b.getAttribute("data-state") === "bare").length
+              const mailCount = document.querySelectorAll(".first .mail").length
+              const greetCount = document.querySelectorAll(".first .block.greet").length
+              const you = document.querySelector(".first .you")?.textContent ?? ""
+              const first = document.querySelector("main > .first")
+              const h1 = document.querySelector(".first h1")
+              const range = document.createRange()
+              range.selectNodeContents(h1)
+              const lineTops = [...new Set([...range.getClientRects()].map((r) => Math.round(r.top)))]
+              const sub = document.querySelector(".first .sub")
+              const subRange = document.createRange()
+              subRange.selectNodeContents(sub)
+              const subLineTops = [...new Set([...subRange.getClientRects()].map((r) => Math.round(r.top)))]
+              const firstBottom = first ? Math.ceil(first.getBoundingClientRect().bottom + window.scrollY) : 900
+              return {
+                onCount,
+                bareCount,
+                mailCount,
+                greetCount,
+                you,
+                playing: first?.classList.contains("playing") ?? false,
+                overflow: document.documentElement.scrollWidth > window.innerWidth,
+                h1Text: h1?.textContent ?? "",
+                h1Lines: lineTops.length,
+                subText: sub?.textContent ?? "",
+                subLines: subLineTops.length,
+                firstBottom,
+                title: document.title,
+                description: document.querySelector('meta[name="description"]')?.getAttribute("content") ?? "",
+                ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute("content") ?? "",
+                ogDescription: document.querySelector('meta[property="og:description"]')?.getAttribute("content") ?? "",
+                ogImage: document.querySelector('meta[property="og:image"]')?.getAttribute("content") ?? "",
+                greetedAgents: window.__greetedAgents ?? [],
+              }
+            })
+
+          for (const { width, height } of viewports) {
+            for (const scheme of ["light", "dark"]) {
+              const ctx = await browser.newContext({
+                viewport: { width, height },
+                deviceScaleFactor: 1,
+                colorScheme: scheme,
+                reducedMotion: "no-preference",
+              })
+              await ctx.addInitScript(() => {
+                window.__greetedAgents = []
+                const obs = new MutationObserver((records) => {
+                  for (const rec of records) {
+                    const el = rec.target
+                    if (
+                      el instanceof HTMLElement &&
+                      el.classList.contains("agent") &&
+                      el.classList.contains("greet")
+                    ) {
+                      const who = el.dataset.who ?? ""
+                      if (who && !window.__greetedAgents.includes(who)) {
+                        window.__greetedAgents.push(who)
+                      }
+                    }
+                  }
+                })
+                window.addEventListener("DOMContentLoaded", () => {
+                  const first = document.querySelector("main > .first")
+                  if (first) obs.observe(first, { subtree: true, attributes: true, attributeFilter: ["class"] })
+                })
+              })
+
+              const page = await ctx.newPage()
+              const errors = []
+              page.on("pageerror", (e) => errors.push(String(e)))
+              page.on("console", (msg) => {
+                if (msg.type() === "error") errors.push(msg.text())
+              })
+              page.on("request", (req) => {
+                const u = req.url()
+                if (!u.startsWith(baseUrl)) errors.push(`external:${u}`)
+              })
+
+              await page.goto(`${baseUrl}/`, { waitUntil: "load" })
+              await page.evaluate(() => document.fonts.ready)
+
+              await page.waitForFunction(() => {
+                const blocks = [...document.querySelectorAll(".first .block")]
+                const bare = blocks.filter((b) => b.getAttribute("data-state") === "bare").length
+                const you = document.querySelector(".first .you")?.textContent ?? ""
+                return bare === 18 && you.length >= 12
+              }, { timeout: 6000 })
+              const beforeStats = await readStats(page)
+              await page.screenshot({
+                path: path.join(outDir, `first-${width}-${scheme}-before.png`),
+                clip: { x: 0, y: 0, width, height: Math.min(height, beforeStats.firstBottom) },
+              })
+
+              await page.waitForFunction(() => {
+                const blocks = [...document.querySelectorAll(".first .block")]
+                const on = blocks.filter((b) => b.getAttribute("data-state") === "on").length
+                return on >= 10 && on <= 15
+              }, { timeout: 8000 })
+              const duringStats = await readStats(page)
+              await page.screenshot({
+                path: path.join(outDir, `first-${width}-${scheme}-during.png`),
+                clip: { x: 0, y: 0, width, height: Math.min(height, duringStats.firstBottom) },
+              })
+
+              await page.waitForFunction(() => {
+                const blocks = [...document.querySelectorAll(".first .block")]
+                return blocks.filter((b) => b.getAttribute("data-state") === "on").length === 18
+              }, { timeout: 8000 })
+              await page.waitForTimeout(900)
+              const afterStats = await readStats(page)
+              await page.screenshot({
+                path: path.join(outDir, `first-${width}-${scheme}-after.png`),
+                clip: { x: 0, y: 0, width, height: Math.min(height, afterStats.firstBottom) },
+              })
+
+              if (errors.length > 0) throw new Error(`${width}/${scheme} errors: ${errors.join(", ")}`)
+              if (afterStats.overflow) throw new Error(`${width}/${scheme} horizontal overflow`)
+              if (afterStats.h1Text !== expectedHeadline) throw new Error(`h1 mismatch: ${afterStats.h1Text}`)
+              if (afterStats.subText !== expectedSub) throw new Error(`sub mismatch: ${afterStats.subText}`)
+              if (afterStats.title !== expectedTitle) throw new Error(`title mismatch: ${afterStats.title}`)
+              if (afterStats.description !== expectedDescription) throw new Error(`desc mismatch: ${afterStats.description}`)
+              if (afterStats.ogTitle !== expectedTitle) throw new Error(`og:title mismatch: ${afterStats.ogTitle}`)
+              if (afterStats.ogDescription !== expectedDescription) throw new Error(`og:desc mismatch: ${afterStats.ogDescription}`)
+              if (afterStats.greetedAgents.length !== 5) {
+                throw new Error(`${width}/${scheme} expected 5 greeted agents, got: ${afterStats.greetedAgents.join(",")}`)
+              }
+
+              results.push({
+                width,
+                scheme,
+                mode: "animated",
+                h1Lines: afterStats.h1Lines,
+                subLines: afterStats.subLines,
+                before: { onCount: beforeStats.onCount, bareCount: beforeStats.bareCount, you: beforeStats.you },
+                during: { onCount: duringStats.onCount, bareCount: duringStats.bareCount, mailCount: duringStats.mailCount },
+                after: {
+                  onCount: afterStats.onCount,
+                  bareCount: afterStats.bareCount,
+                  you: afterStats.you,
+                  greetedAgents: afterStats.greetedAgents,
+                },
+              })
+              await ctx.close()
+
+              const rCtx = await browser.newContext({
+                viewport: { width, height },
+                deviceScaleFactor: 1,
+                colorScheme: scheme,
+                reducedMotion: "reduce",
+              })
+              const rPage = await rCtx.newPage()
+              const rErrors = []
+              rPage.on("pageerror", (e) => rErrors.push(String(e)))
+              rPage.on("console", (msg) => {
+                if (msg.type() === "error") rErrors.push(msg.text())
+              })
+              await rPage.goto(`${baseUrl}/`, { waitUntil: "networkidle" })
+              await rPage.evaluate(() => document.fonts.ready)
+              await rPage.waitForTimeout(2600)
+              const rStats = await readStats(rPage)
+              if (rErrors.length > 0) throw new Error(`${width}/${scheme} reduced errors: ${rErrors.join(", ")}`)
+              if (rStats.onCount !== 18 || rStats.playing || rStats.mailCount !== 0 || rStats.greetCount !== 0) {
+                throw new Error(`${width}/${scheme} reduced motion moved: ${JSON.stringify(rStats)}`)
+              }
+              await rPage.screenshot({
+                path: path.join(outDir, `first-${width}-${scheme}-reduced.png`),
+                clip: { x: 0, y: 0, width, height: Math.min(height, rStats.firstBottom) },
+              })
+              if (width === 1440 && scheme === "light") {
+                await rPage.screenshot({ path: path.join(outDir, "full-1440-light.png"), fullPage: true })
+              }
+              results.push({ width, scheme, mode: "reduced", onCount: rStats.onCount, playing: rStats.playing })
+              await rCtx.close()
+            }
+          }
+
+          // Render 1200x630 public/card.jpg from the built page's own fonts, CSS, and V markup
+          const cardCtx = await browser.newContext({
+            viewport: { width: 1200, height: 630 },
+            deviceScaleFactor: 1,
+            colorScheme: "light",
+            reducedMotion: "reduce",
+          })
+          const cardPage = await cardCtx.newPage()
+          await cardPage.goto(`${baseUrl}/`, { waitUntil: "networkidle" })
+          await cardPage.evaluate(() => document.fonts.ready)
+          await cardPage.evaluate(() => {
+            const vHtml = document.querySelector(".first .v")?.outerHTML ?? ""
+            const markHtml = document.querySelector(".home svg")?.outerHTML ?? ""
+            const sprite = document.querySelector("svg.sprite")
+            const spriteHtml = sprite ? sprite.outerHTML : ""
+            const style = document.createElement("style")
+            style.textContent = `
+              html, body {
+                margin: 0;
+                padding: 0;
+                width: 1200px;
+                height: 630px;
+                overflow: hidden;
+                background: #fafafa;
+                color: #262626;
+              }
+              #social-card {
+                width: 1200px;
+                height: 630px;
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) max-content;
+                align-items: center;
+                gap: 48px;
+                padding: 0 68px;
+                background: #fafafa;
+              }
+              #social-card .brand {
+                display: flex;
+                align-items: center;
+                gap: 11px;
+                font: 600 24px/1 var(--font-sans);
+                letter-spacing: -0.02em;
+                color: #262626;
+                margin-bottom: 24px;
+              }
+              #social-card .brand svg {
+                width: 28px;
+                height: 23px;
+                fill: #262626;
+              }
+              #social-card h1 {
+                margin: 0;
+                font: 600 46px/1.07 var(--font-sans);
+                letter-spacing: -0.04em;
+                color: #262626;
+                max-width: 14.5ch;
+                text-wrap: balance;
+              }
+              #social-card .sub {
+                margin: 20px 0 0;
+                font: 500 22px/1.36 var(--font-sans);
+                letter-spacing: -0.015em;
+                color: #525252;
+                max-width: 28ch;
+                text-wrap: balance;
+              }
+              #social-card .first {
+                padding: 0;
+                display: block;
+              }
+              #social-card .first .v {
+                --b: 84px;
+                --g: 6px;
+              }
+              #social-card .first .block.agent > span {
+                display: none;
+              }
+            `
+            document.head.appendChild(style)
+            document.body.innerHTML = `
+              ${spriteHtml}
+              <div id="social-card">
+                <div class="copy">
+                  <div class="brand">${markHtml}<span>Vibest</span></div>
+                  <h1>The open source alternative to Claude and Cursor&nbsp;Projects.</h1>
+                  <p class="sub">Local first. Works with the coding agents you already&nbsp;have.</p>
+                </div>
+                <div class="first">${vHtml}</div>
+              </div>
+            `
+          })
+          await cardPage.evaluate(() => document.fonts.ready)
+          await cardPage.waitForTimeout(100)
+          const cardPath = path.join(outDir, "card.jpg")
+          await cardPage.screenshot({ path: cardPath, type: "jpeg", quality: 92, animations: "disabled" })
+
+          // Preview card.jpg at 500px (X light & dark feed) and 1200px
+          const cardB64 = fs.readFileSync(cardPath).toString("base64")
+          const prevCtx = await browser.newContext({
+            viewport: { width: 1260, height: 1080 },
+            deviceScaleFactor: 1,
+          })
+          const prevPage = await prevCtx.newPage()
+          await prevPage.setContent(`<!doctype html>
+            <html><head><style>
+              *{box-sizing:border-box;margin:0}
+              body{padding:28px;background:#ececec;font:500 13px/18px system-ui,sans-serif;color:#222;display:grid;gap:24px}
+              .row{display:flex;gap:24px;align-items:flex-start}
+              .card{width:500px;border-radius:14px;overflow:hidden;border:1px solid #0000001f;background:#fff}
+              .card img{display:block;width:500px;height:262.5px}
+              .meta{padding:10px 12px;border-top:1px solid #00000012}
+              .meta span{display:block;font-size:12px;color:#666}
+              .dark-wrap{padding:18px;border-radius:16px;background:#000}
+              .dark-wrap .card{border-color:#2f3336;background:#000;color:#e7e9ea}
+              .dark-wrap .meta{border-top-color:#2f3336}
+              .dark-wrap .meta span{color:#71767b}
+              .full{width:1200px;border:1px solid #0000001f}
+              .full img{display:block;width:1200px;height:630px}
+            </style></head><body>
+              <div class="row">
+                <div class="card">
+                  <img src="data:image/jpeg;base64,${cardB64}" />
+                  <div class="meta"><span>vibest.dev</span><b>Vibest. The open source alternative to Claude and Cursor Projects.</b></div>
+                </div>
+                <div class="dark-wrap">
+                  <div class="card">
+                    <img src="data:image/jpeg;base64,${cardB64}" />
+                    <div class="meta"><span>vibest.dev</span><b>Vibest. The open source alternative to Claude and Cursor Projects.</b></div>
+                  </div>
+                </div>
+              </div>
+              <div class="full"><img src="data:image/jpeg;base64,${cardB64}" /></div>
+            </body></html>`)
+          await prevPage.screenshot({ path: path.join(outDir, "card-preview.png") })
+          await prevCtx.close()
+          await cardCtx.close()
+
+          fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(results, null, 2))
+          console.log(JSON.stringify(results, null, 2))
+          await browser.close()
+          server.close()
+          EOF
+          node /tmp/walk-first-screen.mjs
+      - name: Upload first screen screenshots and card.jpg
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: website-first-screen-shots
+          path: /tmp/website-first-screen-shots
+          retention-days: 3
