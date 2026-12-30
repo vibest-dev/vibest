@@ -24,6 +24,7 @@ import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
 import { Dock, useAsked } from "../chat/dock.tsx"
 import { DRAFTS, useDraftFiles } from "../chat/drafts.ts"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
+import { withoutRepeatedPictures } from "../chat/picture.tsx"
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
@@ -123,6 +124,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   })
 
   const { rows, open, toggle, newest, transcript, failed, tooOld, unsupported, loadOlder } = conversation
+  const shownRows = useMemo(() => withoutRepeatedPictures(rows), [rows])
 
   const name = useLive(({ environments }) => environments.find((each) => each.environmentId === environmentId)?.name)
   const old = tooOld === "computer" ? name : hostName(environmentId)
@@ -216,7 +218,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         onAbove={setAbove}
         open={open}
         ref={list}
-        rows={rows}
+        rows={shownRows}
         sessionId={sessionId}
         top={top}
         underKeyboard={underKeyboard}

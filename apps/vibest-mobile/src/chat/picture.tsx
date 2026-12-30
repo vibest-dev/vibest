@@ -1,5 +1,5 @@
-import type { Line } from "@vibest/app-api/rows"
-import type { Attached } from "@vibest/app-api/turns"
+import type { Line, Row } from "@vibest/app-api/rows"
+import { type Attached, isPicture } from "@vibest/app-api/turns"
 import { Image } from "expo-image"
 import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native"
@@ -121,6 +121,68 @@ const SMALL = 72
 const SMALL_HEIGHT = 56
 
 const GAP = space.sm
+
+export const withoutRepeatedPictures = (rows: readonly Row[]): readonly Row[] => {
+  let sent = new Set<string>()
+  let afterUser = false
+
+  return rows.flatMap((row): readonly Row[] => {
+    const { line } = row
+
+    if (line.type === "item") {
+      const { item } = line
+
+      if (item.type === "message") {
+        if (item.from.type !== "person") {
+          sent = new Set()
+          afterUser = true
+        } else if (afterUser) {
+          sent = new Set()
+          afterUser = false
+        }
+
+        return [row]
+      }
+
+      if (item.type === "files" && item.mine) {
+        if (afterUser) {
+          sent = new Set()
+          afterUser = false
+        }
+
+        for (const file of item.files) if (isPicture(file)) sent.add(file.name)
+
+        return [row]
+      }
+
+      afterUser = true
+
+      if (item.type === "step" && sent.size > 0 && item.files.length > 0) {
+        const files = item.files.filter((file) => !(isPicture(file) && sent.has(file.name)))
+
+        if (files.length === item.files.length) return [row]
+
+        return [{ ...row, line: { ...line, item: { ...item, files } } }]
+      }
+
+      return [row]
+    }
+
+    afterUser = true
+
+    if (line.type === "pictures" && sent.size > 0) {
+      const files = line.files.filter((file) => !sent.has(file.name))
+
+      if (files.length === 0) return []
+
+      if (files.length === line.files.length) return [row]
+
+      return [{ ...row, line: { ...line, files } }]
+    }
+
+    return [row]
+  })
+}
 
 function SmallPicture({ file, width }: { file: Attached; width: number }) {
   const content = useAttached(file)

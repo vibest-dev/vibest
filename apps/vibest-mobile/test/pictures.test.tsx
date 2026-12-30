@@ -1,10 +1,11 @@
 import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import type { Row } from "@vibest/app-api/rows"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { readDraftFiles, writeDraftFiles } from "../src/chat/drafts.ts"
-import { fitSize } from "../src/chat/picture.tsx"
+import { fitSize, withoutRepeatedPictures } from "../src/chat/picture.tsx"
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { mount } from "./harness.tsx"
 
@@ -48,5 +49,88 @@ describe("photos in chat and drafts", () => {
     await user.click(await screen.findByRole("button", { name: "Send" }))
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo.jpg" })).toBeNull())
     expect(await readDraftFiles(DEMO.chats.empty)).toEqual([])
+  })
+
+  it("drops a photo the person just sent from the agent's read strip below the bubble, keeping other photos and later turns", () => {
+    const picture = (name: string) => ({
+      place: { messageId: "m1", part: name },
+      mediaType: "image/png",
+      name,
+      url: null,
+    })
+
+    const rows: readonly Row[] = [
+      {
+        key: "u1",
+        inside: false,
+        line: {
+          type: "item",
+          latest: false,
+          item: {
+            type: "message",
+            id: "u1",
+            from: { type: "person" },
+            text: "Check this sign",
+            sentAt: 1,
+            taken: true,
+          },
+        },
+      },
+      {
+        key: "u1/files",
+        inside: false,
+        line: {
+          type: "item",
+          latest: false,
+          item: { type: "files", id: "u1/files", mine: true, sent: true, files: [picture("chalkboard.png")] },
+        },
+      },
+      { key: "t1/worked", inside: false, line: { type: "worked", went: "1s", steps: "2 steps", answers: "" } },
+      {
+        key: "t1/worked/pictures",
+        inside: false,
+        line: { type: "pictures", folds: ["t1/worked"], files: [picture("chalkboard.png")] },
+      },
+      {
+        key: "t1/other/pictures",
+        inside: false,
+        line: { type: "pictures", folds: ["t1/other"], files: [picture("chalkboard.png"), picture("menu.png")] },
+      },
+      {
+        key: "u2",
+        inside: false,
+        line: {
+          type: "item",
+          latest: false,
+          item: { type: "message", id: "u2", from: { type: "person" }, text: "Check it again", sentAt: 2, taken: true },
+        },
+      },
+      {
+        key: "t2/worked/pictures",
+        inside: false,
+        line: { type: "pictures", folds: ["t2/worked"], files: [picture("chalkboard.png")] },
+      },
+    ]
+
+    const filtered = withoutRepeatedPictures(rows)
+
+    expect(filtered.map(({ key }) => key)).toEqual([
+      "u1",
+      "u1/files",
+      "t1/worked",
+      "t1/other/pictures",
+      "u2",
+      "t2/worked/pictures",
+    ])
+    expect(filtered[3]?.line).toEqual({
+      type: "pictures",
+      folds: ["t1/other"],
+      files: [picture("menu.png")],
+    })
+    expect(filtered[5]?.line).toEqual({
+      type: "pictures",
+      folds: ["t2/worked"],
+      files: [picture("chalkboard.png")],
+    })
   })
 })
