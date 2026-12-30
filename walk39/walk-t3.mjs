@@ -320,15 +320,23 @@ try {
   note("opened-settings", openedSettings);
   await shot(page, "12-settings-home");
 
-  // Inspect Settings -> "Diffs & pull requests" and "Source control & issues" to find and enable Git actions!
-  for (const label of ["Diffs & pull requests", "Source control & issues"]) {
+  // Use "Search settings" to find "git actions" / "commit" toggle, plus check Appearance, Chat, Labs
+  const searchBox = page.getByRole("combobox", { name: /Search settings/i }).first();
+  if (await searchBox.isVisible().catch(() => false)) {
+    await searchBox.click();
+    await searchBox.fill("git");
+    await sleep(600);
+    await shot(page, "12a-settings-search-git");
+    await searchBox.fill("");
+    await sleep(300);
+  }
+  for (const label of ["Appearance", "Chat", "Labs"]) {
     const navBtn = page.getByRole("button", { name: label, exact: true }).first();
     if (await navBtn.isVisible().catch(() => false)) {
       await navBtn.click();
       await sleep(500);
-      const slug = label.toLowerCase().replace(/[^a-z]+/g, "-");
+      const slug = label.toLowerCase();
       await shot(page, `12b-settings-${slug}`);
-      // Enable any switch mentioning git action / commit / toolbar / show git
       const switches = page.getByRole("switch");
       const sc = await switches.count();
       for (let i = 0; i < sc; i++) {
@@ -336,7 +344,7 @@ try {
         const name = (await sw.getAttribute("aria-label")) || (await sw.locator("xpath=ancestor::*[self::div][2]").innerText().catch(() => ""));
         const checked = await sw.getAttribute("aria-checked");
         note("settings-switch", slug, checked, name.replace(/\s+/g, " ").slice(0, 80));
-        if (/git.*action|commit|pull request|toolbar|header/i.test(name) && checked !== "true") {
+        if (/git|commit|action|toolbar/i.test(name) && checked !== "true") {
           await sw.click();
           await sleep(400);
           await shot(page, `12c-settings-${slug}-toggled`);
