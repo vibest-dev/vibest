@@ -107,14 +107,12 @@ export function SettingsSheet({
   const name = harnessName(harness)
   const note = noteOf(chat, name)
 
-  const hasSearch = settings.some(({ options }) => options.length > MANY_CHOICES)
-
   const rows =
     settings.reduce((sum, { options }, index) => sum + Math.max(1, options.length) + (index === 0 ? 0 : 1), 0) +
     (fill === null ? 0 : 2) +
     (note === null ? 0 : 1)
 
-  const tall = hasSearch ? "whole" : rows > FITS_ROWS
+  const tall = rows > FITS_ROWS ? "whole" : false
 
   return (
     <Sheet onClose={onClose} open={open} tall={tall} title="Model">

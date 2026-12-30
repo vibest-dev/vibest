@@ -22,7 +22,8 @@ pub use self::nav::on_key;
 use self::nav::step_flyout_timer;
 pub(crate) use self::nav::{
     close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, go_back,
-    on_key_preview, open_target, pick_question, step_question, toggle_card, toggle_comments_list, toggle_flyout,
+    on_key_preview, open_file, open_target, pick_question, step_question, toggle_card, toggle_comments_list,
+    toggle_flyout,
 };
 use self::state::{
     FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
@@ -44,6 +45,8 @@ pub(crate) mod state;
 mod tests;
 #[cfg(test)]
 mod tests_comments;
+#[cfg(test)]
+mod tests_doc_comments;
 mod view;
 
 pub use view::{attention_view, overview_section, project_attention_view};

@@ -188,6 +188,26 @@ export const overviewBody = (
 
   const group = shown?.group
   const issues = bundle?.issues ?? []
+
+  if (group !== undefined) {
+    const projectAttention = ui.overviewAttention.renderOverviewView(
+      t,
+      state,
+      ui.groups,
+      group,
+      now,
+      ui.overviewVisible,
+      {
+        folder: bundle?.info ?? null,
+        folderMemberKey: bundle?.memberKey ?? null,
+        issues,
+        pulls: ui.ready.knownPulls,
+      },
+    )
+
+    if (projectAttention !== null) return projectAttention
+  }
+
   const working = group ? workingAgentCount(groupAgents(group, shown!.top), ui.attention) : 0
   const openIssues = openIssueCount(issues)
 
@@ -207,32 +227,9 @@ export const overviewBody = (
 
   if (working > 0 || openIssues > 0) addSection(elsewhere(t, working, openIssues))
 
-  const base = children.length
+  const waiting = ui.overviewAttention.renderOverviewLanding(t, state, ui.groups, group, now, ui.overviewVisible)
 
-  const rendered = ui.overviewAttention.renderOverview(t, state, ui.groups, group, now, ui.overviewVisible, {
-    panelKey: ui.panelKey || undefined,
-    width: ui.width,
-    folder: bundle?.info ?? null,
-    folderMemberKey: bundle?.memberKey ?? null,
-    issues,
-    pulls: ui.ready.knownPulls,
-  })
-
-  rendered.elements.forEach((el, index) => {
-    if (index === 0) addSection(el)
-    else children.push(el.mt(2))
-  })
-
-  const headingIndex = rendered.headingOffset === null ? null : base + rendered.headingOffset
-  const cardIndexes = new Map<string, number>()
-
-  for (const [key, offset] of rendered.cardOffsets) cardIndexes.set(key, base + offset)
-
-  const scrollTarget = ui.overviewAttention.selection.takeScrollIndex(headingIndex, cardIndexes, (key) =>
-    ui.overviewAttention.isFormLoading(key),
-  )
-
-  if (scrollTarget !== null) ui.overviewScroll.scroll_to_item(scrollTarget)
+  if (waiting !== null) addSection(waiting)
 
   return v_flex()
     .id("overview")

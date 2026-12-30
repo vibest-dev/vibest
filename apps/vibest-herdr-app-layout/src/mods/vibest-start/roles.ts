@@ -4,8 +4,7 @@ import type { Success } from "../../shared/vibest-api.ts"
 
 export type Role = Success<"agent.list">["data"][number]
 
-export const chosenRole = <R extends Pick<Role, "agentId">>(roles: readonly R[], picked: string | null): R | null =>
-  roles.find((role) => role.agentId === picked) ?? roles[0] ?? null
+export { chosenRole } from "@vibest/state/start"
 
 export const isSoleRole = <R extends Pick<Role, "agentId">>(roles: readonly R[], chosen: R | null): boolean =>
   chosen !== null && roles.length === 1 && roles[0]!.agentId === chosen.agentId

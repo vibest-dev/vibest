@@ -4,8 +4,8 @@ import { emptyState } from "@vibest/state/watch-state"
 import { expect, it, vi } from "vitest"
 
 import { askKey } from "./attention-selection.ts"
+import { AttentionState } from "./attention-state.ts"
 import { readRequests } from "./hub-data.ts"
-import { InlineAttentionState } from "./inline-attention-state.ts"
 import { KeptDrafts } from "./kept-drafts.ts"
 import { fieldPrompt, fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
 import { VibestdError } from "./refusal.ts"
@@ -118,7 +118,7 @@ it("requires a named plan decision and sends feedback only with the choice that 
 it("keeps the draft open through a failed read and a retry, until a successful read confirms closure", async () => {
   const agent = sessionOf({ ...ref, status: "blocked" })
   const state = { ...emptyState(""), sessions: [agent] }
-  const selection = new InlineAttentionState()
+  const selection = new AttentionState()
   const draft = new QuestionAnswer(ref, question)
   const drafts = new KeptDrafts((key) => key === askKey(ref) && draft.filled)
 
@@ -126,12 +126,12 @@ it("keeps the draft open through a failed read and a retry, until a successful r
     const open = waiting(state, [], refs)
     const unlisted = new Set(drafts.unlisted(open))
     const items = [...unlisted, ...open]
-    const visible = selection.syncVisible("page", items, (item) => unlisted.has(item))
+    const shown = selection.sync("page", true, items)
 
-    return { ...visible, closed: items.some((item) => askKey(item) === visible.openKey && unlisted.has(item)) }
+    return { selected: shown ? askKey(shown) : null, closed: shown !== null && unlisted.has(shown) }
   }
 
-  selection.toggle("page", askKey(ref))
+  selection.pickQuestion("page", askKey(ref), true)
   sync([ref])
   draft.write(question.fields[0], "Still working")
 
@@ -144,43 +144,37 @@ it("keeps the draft open through a failed read and a retry, until a successful r
   )
 
   expect(failed.status).toBe("failed")
-  expect(sync(failed.refs)).toMatchObject({ openKey: askKey(ref), closed: false })
+  expect(sync(failed.refs)).toEqual({ selected: askKey(ref), closed: false })
   const retry = await readRequests(agent.session, async () => [question], failed.refs)
   expect(retry.status).toBe("ready")
-  expect(sync(retry.refs)).toMatchObject({ openKey: askKey(ref), closed: false })
+  expect(sync(retry.refs)).toEqual({ selected: askKey(ref), closed: false })
   expect(draft.words.get("where")).toBe("Still working")
   const closed = await readRequests(agent.session, async (): Promise<[]> => [], retry.refs)
-  expect(sync(closed.refs)).toMatchObject({ openKey: askKey(ref), closed: true })
+  expect(sync(closed.refs)).toEqual({ selected: askKey(ref), closed: true })
 })
 
 it("keeps a closed draft apart from the next question in the same session", async () => {
   const agent = sessionOf({ ...ref, status: "blocked" })
   const state = { ...emptyState(""), sessions: [agent] }
-  const selection = new InlineAttentionState()
+  const selection = new AttentionState()
   const draft = new QuestionAnswer(ref, question)
   const drafts = new KeptDrafts((key) => key === askKey(ref) && draft.filled)
 
-  selection.toggle("page", askKey(ref))
+  selection.pickQuestion("page", askKey(ref), true)
   drafts.unlisted(waiting(state, [], [ref]))
   draft.write(question.fields[0], "Not sent")
 
   const next = waiting(state, [], [{ ...ref, requestId: "r2" }])
   const kept = new Set(drafts.unlisted(next))
+  const shown = selection.sync("page", true, [...kept, ...next])
 
-  expect(selection.syncVisible("page", [...kept, ...next], (item) => kept.has(item))).toEqual({
-    openKey: askKey(ref),
-    forgotten: null,
-  })
+  expect(shown && askKey(shown)).toBe(askKey(ref))
   expect(draft.words.get("where")).toBe("Not sent")
 
-  const forgotten = selection.leave()
+  drafts.forget(askKey(ref))
+  const afterForget = selection.sync("page", true, [...drafts.unlisted(next), ...next])
 
-  expect(forgotten).toBe(askKey(ref))
-  drafts.forget(forgotten!)
-  expect(selection.syncVisible("page", [...drafts.unlisted(next), ...next], () => false)).toEqual({
-    openKey: null,
-    forgotten: null,
-  })
+  expect(afterForget && askKey(afterForget)).toBe(askKey({ ...ref, requestId: "r2" }))
 
   const reply = vi.fn(async () => {
     throw new VibestdError("FormNotFound", "Gone")

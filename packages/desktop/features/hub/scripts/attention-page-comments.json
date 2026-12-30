@@ -302,7 +302,8 @@
     ],
     "4.0": [
       "any(.elements[]; .key == \"hub-page-marks-0-mark-1\")",
-      "any(.elements[]; .key == \"hub-page-bar-0-count\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"hub-page-bar-0-hint\")",
+      "all(.elements[]; .key != \"hub-page-bar-0-count\")",
       "any(.elements[]; .key == \"hub-page-bar-0-stop\")",
       "all(.elements[]; .key != \"hub-page-bar-0-send\")",
       "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")"

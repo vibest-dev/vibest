@@ -112,15 +112,20 @@ fn open_href(app: &mut App, place: &Place, ask: &AskKey, md_key: &str, url: &str
 }
 
 /// First matching link or issue chip in the question for `target`, used only when an open thing was chosen via the
-/// thumbnail switcher or arrow keys rather than by pressing a specific link in the question.
-pub(crate) fn fallback_return_link(app: &App, waiting: &Waiting, target: &OpenTarget) -> ReturnLink {
-    let key = match target {
-        OpenTarget::Issue(_) => "attention-issue-link".into(),
-        OpenTarget::File(_) => "attention-card-comments".into(),
-        OpenTarget::Link(link) => {
+/// thumbnail switcher, comment list, or arrow keys rather than by pressing a specific link in the question.
+pub(crate) fn fallback_return_link(
+    app: &App,
+    waiting: &Waiting,
+    target: &OpenTarget,
+    among_link: Option<&AttentionLink>,
+) -> ReturnLink {
+    let key = match (target, among_link) {
+        (OpenTarget::Issue(_), _) => "attention-issue-link".into(),
+        (OpenTarget::Link(link), _) | (OpenTarget::File(_), Some(link)) => {
             let texts = question_texts(app, waiting);
             raw_link_href(texts.iter().map(String::as_str), link).unwrap_or_else(|| link.target.clone())
         }
+        (OpenTarget::File(_), None) => "attention-card-comments".into(),
     };
     ReturnLink::key("attention-question", key)
 }

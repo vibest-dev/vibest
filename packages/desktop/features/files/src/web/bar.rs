@@ -137,7 +137,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     let agents_open = id.comments(app).agents.is_open();
 
     let state = if live.pointing {
-        if count > 0 {
+        if !is_slot && count > 0 {
             BarState::MarkingWithKept {
                 count,
                 list_open,
@@ -148,7 +148,8 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
             BarState::MarkingEmpty
         }
     } else if is_slot {
-        // When not marking on an Attention-opened page, the floating answer card at the foot shows the count and list.
+        // On an Attention-opened page, the floating answer card at the foot owns the comment count and list; the
+        // page bar only keeps its hint and close button while marking is active.
         BarState::Hidden
     } else if is_sending {
         BarState::Sending
@@ -228,7 +229,6 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
             state,
             menu_key: menu_key.as_deref(),
             items: &items,
-            hide_send: is_slot,
         },
         &actions,
         k,

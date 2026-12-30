@@ -20,8 +20,6 @@ import type { Theme } from "./theme-colors.ts"
 import { BUTTON_SM_PAD_X, CARD_RADIUS, CONTROL_INSET_X, INLINE_GAP, SECTION_GAP } from "./tokens.ts"
 import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
 
-export const NOTIFICATION_SPACE = 96
-
 export interface ProjectPlace {
   readonly environmentId: string
   readonly projectId: string
@@ -115,11 +113,13 @@ export interface AgentBodyOptions {
   readonly isBeside: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
+  readonly isHeld: () => boolean
+  readonly onLinkClick?: (url: string, cx: Context) => void
   answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void
 }
 
-export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: Element | null = null): Element => {
-  const { group, item, draft, isClosed, status, isBeside, bodies, inputs, answer } = options
+export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
+  const { group, item, draft, isClosed, status, isBeside, bodies, inputs, isHeld, onLinkClick, answer } = options
   const { agent, facts } = item
   const { session } = agent
   const key = askKey(item)
@@ -147,7 +147,7 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: E
         div()
           .text_size(BODY)
           .text_color(t.foreground)
-          .child(markdown(t, bodies, key, "attention-asked-" + key, more!)),
+          .child(markdown(t, bodies, key, "attention-asked-" + key, more!, onLinkClick)),
       ),
     )
     .children(facts.map((fact, i) => explain(plain(`attention-fact-${key}-${i}`, fact))))
@@ -156,7 +156,11 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: E
   const actions = h_flex().flex_wrap().gap(INLINE_GAP).items_center()
 
   if (draft) {
-    const send = (payload: SessionAnswer, cx: Context) => answer(draft, payload, cx)
+    const send = (payload: SessionAnswer, cx: Context) => {
+      if (isHeld()) return
+
+      answer(draft, payload, cx)
+    }
 
     const { answer: reply, fields, missing } = draft.form
 
@@ -187,6 +191,8 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: E
             .gap(INLINE_GAP)
             .when(!disabled, (el) =>
               el.cursor_pointer().on_click((_, cx) => {
+                if (isHeld()) return
+
                 draft.choose(field, option.value)
                 cx.notify()
               }),
@@ -306,14 +312,13 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: E
         "Open session",
         false,
         !group || !agent.address,
-        (cx) => openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx),
+        (cx) => {
+          if (isHeld()) return
+
+          openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx)
+        },
       ),
     )
 
-  return v_flex()
-    .w_full()
-    .gap(12)
-    .child(fieldsCol)
-    .when(evidence !== null, (el) => el.child(evidence!))
-    .child(dock.child(actions))
+  return v_flex().w_full().gap(12).child(fieldsCol).child(dock.child(actions))
 }

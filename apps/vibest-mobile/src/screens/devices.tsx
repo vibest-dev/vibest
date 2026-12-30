@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native"
 
 import { AppleSignInButton } from "../devices/apple-button"
 import { useYourDevices } from "../devices/context.tsx"
-import { demoPreviewSnapshot } from "../devices/demo.ts"
 import { type ActivePairing, formatNameList, type ServerPhone } from "../devices/protocol.ts"
 import { tap } from "../haptics.ts"
 import { Icon, ICONS } from "../icon.tsx"
@@ -150,15 +149,14 @@ export function PairingCard({
   )
 }
 
-export function DevicesScreen({ preview }: { preview?: string } = {}) {
+export function DevicesScreen() {
   const theme = useTheme()
   const now = useNow()
 
   const {
     offered,
-    demo,
     ownName,
-    snapshot: liveSnapshot,
+    snapshot,
     signIn,
     sync,
     allow,
@@ -171,9 +169,6 @@ export function DevicesScreen({ preview }: { preview?: string } = {}) {
   } = useYourDevices()
 
   const [news, setNews] = useState(false)
-  const previewAlerted = useRef(false)
-  const previewSnapshot = demo ? demoPreviewSnapshot(preview) : null
-  const snapshot = previewSnapshot ?? liveSnapshot
 
   const {
     account,
@@ -186,6 +181,12 @@ export function DevicesScreen({ preview }: { preview?: string } = {}) {
     serviceError,
     busy,
   } = snapshot
+
+  const accountPhoneId = account?.phoneId
+
+  useEffect(() => {
+    if (offered && accountPhoneId !== undefined) void sync()
+  }, [accountPhoneId, offered, sync])
 
   const askRemove = (phoneId: string, name: string) =>
     Alert.alert(
@@ -216,12 +217,6 @@ export function DevicesScreen({ preview }: { preview?: string } = {}) {
         { text: "Delete account", style: "destructive", onPress: () => void deleteAccount() },
       ],
     )
-
-  useEffect(() => {
-    if (!demo || preview !== "remove" || previewAlerted.current) return
-    previewAlerted.current = true
-    askRemove("10ba682c8ad13513971e8b56881aab8bd702bb807796eca81932c735a94d6e6d", "iPad")
-  }, [demo, preview])
 
   if (!offered) {
     return (

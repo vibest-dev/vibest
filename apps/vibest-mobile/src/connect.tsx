@@ -9,7 +9,6 @@ import { ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
 import { AppleSignInButton } from "./devices/apple-button"
 import { useOptionalYourDevices } from "./devices/context.tsx"
-import { demoPreviewSnapshot } from "./devices/demo.ts"
 import { ICONS } from "./icon.tsx"
 import { phone } from "./iroh.ts"
 import { IOS } from "./platform.ts"
@@ -24,12 +23,10 @@ const phoneName = () => Constants.deviceName ?? (Platform.OS === "ios" ? "iPhone
 export function Connect({
   store,
   link,
-  preview,
   onConnected,
 }: {
   store: ComputerStore
   link?: string
-  preview?: string
   onConnected: (computer: Computer) => void
 }) {
   const [answered, setAnswered] = useState<string>()
@@ -38,17 +35,25 @@ export function Connect({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState("")
   const [waitingForOther, setWaitingForOther] = useState(false)
+  const [preferScan, setPreferScan] = useState(false)
   const [permission, askPermission] = useCameraPermissions()
   const theme = useTheme()
   const computers = useContext(ComputersContext)
   const yourDevices = useOptionalYourDevices()
   const knownCount = useRef(computers?.list.length ?? 0)
   const asked = link === undefined || link === answered ? null : inviteOf(link)
+  const activeSnapshot = yourDevices.snapshot
+
+  const hasNewPairing =
+    activeSnapshot.pairings.some((each) => each.role === "new") || activeSnapshot.waitingForComputers
+
+  const showWaiting =
+    yourDevices.offered && activeSnapshot.account !== null && !preferScan && (waitingForOther || hasNewPairing)
 
   useEffect(() => {
     const current = computers?.list ?? []
 
-    if (!waitingForOther) {
+    if (!showWaiting) {
       knownCount.current = current.length
 
       return
@@ -59,7 +64,7 @@ export function Connect({
       setWaitingForOther(false)
       onConnected(current[0])
     }
-  }, [computers?.list, onConnected, waitingForOther])
+  }, [computers?.list, onConnected, showWaiting])
 
   const failed = (message: string) => {
     setAnswered(link)
@@ -79,6 +84,7 @@ export function Connect({
 
   const signInOtherPhone = async () => {
     setProblem("")
+    setPreferScan(false)
 
     if (await yourDevices.signIn(false)) setWaitingForOther(true)
   }
@@ -120,12 +126,6 @@ export function Connect({
       </Screen>
     )
 
-  const previewSnapshot = yourDevices.demo ? demoPreviewSnapshot(preview) : null
-  const activeSnapshot = previewSnapshot ?? yourDevices.snapshot
-
-  const showWaiting =
-    (waitingForOther || previewSnapshot !== null) && yourDevices.offered && activeSnapshot.account !== null
-
   if (showWaiting) {
     const { pairings, serviceError, busy: devicesBusy, waitingForComputers } = activeSnapshot
     const activePairing = pairings.find((each) => each.role === "new") ?? pairings[0]
@@ -149,9 +149,13 @@ export function Connect({
             onReject={(pairId) => {
               yourDevices.reject(pairId)
               setWaitingForOther(false)
+              setPreferScan(true)
             }}
             onSameNumber={(pairId) => void yourDevices.confirmSameNumber(pairId)}
-            onScanInstead={() => setWaitingForOther(false)}
+            onScanInstead={() => {
+              setWaitingForOther(false)
+              setPreferScan(true)
+            }}
             pairing={activePairing}
           />
         ) : (
@@ -173,7 +177,10 @@ export function Connect({
               <Button
                 disabled={devicesBusy}
                 kind="plain"
-                onPress={() => setWaitingForOther(false)}
+                onPress={() => {
+                  setWaitingForOther(false)
+                  setPreferScan(true)
+                }}
                 testID="scan-instead"
               >
                 Scan a code instead
@@ -244,7 +251,7 @@ export function Connect({
               value={pasted}
             />
           </Section>
-          {yourDevices.offered ? (
+          {yourDevices.offered && activeSnapshot.account === null ? (
             <Section
               bare
               footer="Sign in with Apple to bring your computers over from another phone or tablet."

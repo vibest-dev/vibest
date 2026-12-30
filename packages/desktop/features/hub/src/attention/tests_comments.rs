@@ -3,6 +3,7 @@
 
 #![allow(clippy::disallowed_methods, reason = "tests build fixture runtimes")]
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use rune::{Key, Mods, col};
@@ -23,12 +24,13 @@ use super::*;
 use crate::Viewers;
 
 #[derive(Default)]
-struct StubViewerState {
-    synced: Option<crate::StandaloneFile>,
-    sync_log: Vec<Option<PanelFile>>,
-    navigated: Option<(AskKey, PanelFile)>,
-    marking: bool,
-    revealed: Vec<(String, u64)>,
+pub(super) struct StubViewerState {
+    pub(super) synced: Option<crate::StandaloneFile>,
+    pub(super) sync_log: Vec<Option<PanelFile>>,
+    pub(super) navigated: Option<(AskKey, PanelFile)>,
+    pub(super) marking: bool,
+    pub(super) revealed: Vec<(String, u64)>,
+    pub(super) loaded: HashMap<String, (String, Option<String>)>,
 }
 
 static STUB: Slot<Arc<Mutex<StubViewerState>>> = Slot::new();
@@ -86,7 +88,8 @@ fn stub_viewers() -> Viewers {
         },
         reconcile_file_comments: |_| {},
         is_mark_gone: |_, _| false,
-        loaded_html: |_, _| None,
+        comment_place: |_, _, _| None,
+        loaded_text: |app, review_key| app[&STUB].lock().unwrap().loaded.get(review_key).cloned(),
         sync_pull: |_, _| false,
         view_pull: |_, _, _| col(),
         sync_issue: |_, _| {},
@@ -94,14 +97,22 @@ fn stub_viewers() -> Viewers {
     }
 }
 
-fn wire_stub(app: &mut App) -> Arc<Mutex<StubViewerState>> {
+pub(super) fn wire_stub(app: &mut App) -> Arc<Mutex<StubViewerState>> {
     let state = Arc::new(Mutex::new(StubViewerState::default()));
     app.put(&STUB, state.clone());
     app[&ATTENTION].viewers = Some(stub_viewers());
     state
 }
 
-fn make_page_comment(file: &str, mark_id: u64, kind: &str, tag: &str, path: &str, words: &str, said: &str) -> Comment {
+pub(super) fn make_page_comment(
+    file: &str,
+    mark_id: u64,
+    kind: &str,
+    tag: &str,
+    path: &str,
+    words: &str,
+    said: &str,
+) -> Comment {
     let mut comment = Comment::on_page(file.into(), mark_id, [10.0, 10.0]);
     comment.text = said.into();
     comment.page_mut().unwrap().about = Some(PageElement {
@@ -303,14 +314,9 @@ async fn navigated_page_is_recorded_and_reopened_from_comment_list_with_distinct
     assert_eq!(stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f), Some(&file_b));
     assert!(stub.lock().unwrap().revealed.contains(&(key_b.clone(), c2_id)));
 
-    // Open the comment list on the stage and press comment #1 -> reopens v1/index.html and reveals it!
+    // Open the comment list on the stage and press comment #1 -> reopens v1/index.html directly and reveals it!
     tap(&mut rt, "attention-card-comments");
     tap(&mut rt, "attention-comment-open-1");
-    rt.state[&ATTENTION].file_lookup = Some(FileLookup {
-        key: (key.clone(), "artifacts/v1/index.html".into()),
-        job: None,
-        result: Some(FoundFile::Ready(file_a.clone(), None)),
-    });
     step_frames(&mut rt, 2);
     assert_eq!(stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f), Some(&file_a));
     assert!(stub.lock().unwrap().revealed.contains(&(key_a, c1_id)));

@@ -371,6 +371,7 @@ export const startLoopbackAccountServer = async () => {
 
   const { port } = server.address() as AddressInfo
   const url = `http://127.0.0.1:${port}`
+  let closed = false
 
   return {
     url,
@@ -380,9 +381,14 @@ export const startLoopbackAccountServer = async () => {
     letters,
     rings,
     deletedCodes,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
+    close: () => {
+      if (closed) return Promise.resolve()
+
+      closed = true
+
+      return new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
-      }),
+      })
+    },
   }
 }

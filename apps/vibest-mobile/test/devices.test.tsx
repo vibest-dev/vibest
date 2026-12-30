@@ -516,6 +516,34 @@ describe("your devices", () => {
       await screen.findByText("Scan the code")
       connectView.unmount()
 
+      const step1E = appE.show(<DevicesScreen />)
+
+      await screen.findByText("A new device wants your computers")
+      step1E.unmount()
+
+      const step2N = appN.show(<DevicesScreen />)
+
+      await screen.findByText("Open Vibest on your iPhone")
+      step2N.unmount()
+
+      const digitsExisting = appE.show(<DevicesScreen />)
+
+      await screen.findByText("iPad wants your computers")
+      const codeOnE = screen.getByTestId("pairing-code").textContent
+
+      expect(codeOnE).toMatch(/^\d{3} \d{3}$/)
+      expect(screen.getByTestId("allow-device")).toBeTruthy()
+      expect(screen.getByTestId("reject-device")).toBeTruthy()
+      digitsExisting.unmount()
+
+      const digitsNew = appN.show(<Connect onConnected={() => undefined} store={storeN} />)
+
+      await screen.findByText("Check the number")
+      expect(screen.getByTestId("pairing-code").textContent).toBe(codeOnE)
+      expect(screen.getByTestId("same-number")).toBeTruthy()
+      expect(screen.getByTestId("not-same-number")).toBeTruthy()
+      digitsNew.unmount()
+
       const alerts: { readonly title: string; readonly message: string; readonly buttons: readonly AlertButton[] }[] =
         []
 
@@ -524,24 +552,9 @@ describe("your devices", () => {
       })
 
       const demoApp = open(undefined, undefined, undefined, undefined, { offered: true })
+      const demoView = demoApp.show(<DevicesScreen />)
 
-      const digitsExisting = demoApp.show(<DevicesScreen preview="digits-existing" />)
-
-      await screen.findByText("iPad wants your computers")
-      expect(screen.getByTestId("pairing-code").textContent).toBe("707 857")
-      expect(screen.getByTestId("allow-device")).toBeTruthy()
-      expect(screen.getByTestId("reject-device")).toBeTruthy()
-      digitsExisting.unmount()
-
-      const digitsNew = demoApp.show(<DevicesScreen preview="digits-new" />)
-
-      expect(screen.getByTestId("pairing-code").textContent).toBe("707 857")
-      expect(screen.getByTestId("same-number")).toBeTruthy()
-      expect(screen.getByTestId("not-same-number")).toBeTruthy()
-      digitsNew.unmount()
-
-      const listView = demoApp.show(<DevicesScreen preview="list" />)
-
+      await user.click(await screen.findByTestId("apple-sign-in"))
       await screen.findByText("This device")
       await screen.findByText("iPad")
       await screen.findByText(/MacBook Pro is off/i)
@@ -549,9 +562,11 @@ describe("your devices", () => {
       expect(alerts.at(-1)?.message).toContain("computers and notifications on this device stay")
       await user.click(screen.getByTestId("delete-account"))
       expect(alerts.at(-1)?.message).toContain("computers and notifications on this device stay")
-      listView.unmount()
+      demoView.unmount()
 
-      const unreachableView = demoApp.show(<DevicesScreen preview="unreachable" />)
+      await server.close()
+
+      const unreachableView = appE.show(<DevicesScreen />)
 
       await screen.findByText("Couldn't reach the account service.")
       expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()

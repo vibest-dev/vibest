@@ -6,7 +6,8 @@ use rune_kit::{ButtonVariant, Kit, TextArea};
 use vibest_client::model::asker;
 use vibest_client::store::{AskKey, STORE, Store};
 use vibest_kernel::App;
-use vibest_state::attention::attention_target;
+use vibest_state::attention::one_line;
+use vibest_state::attention_links::attention_links;
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::Session;
 use vibest_ui::lines;
@@ -28,14 +29,18 @@ const WIDE_THRESHOLD: f32 = 480.0;
 const OWN_MAX_LINES: usize = 6;
 
 pub(crate) fn target_session<'a>(store: &'a Store, ask: &'a OpenAsk) -> Option<&'a Session> {
-    if is_away(store, ask) {
+    if is_away(store, ask) || ask.ask.info.session_id.is_none() {
         return None;
     }
-    let (info, on) = (ask.ask.info, ask.ask.environment_id);
-    match info.session_id {
-        Some(_) => asker(ask.group, info, on),
-        None => attention_target(ask.group, on, info.project_id.as_str(), None).session,
+    asker(ask.group, ask.ask.info, ask.ask.environment_id)
+}
+
+fn should_show_plain_summary(summary: &str, title: &str) -> bool {
+    let trimmed = summary.trim();
+    if trimmed.is_empty() {
+        return false;
     }
+    !attention_links([trimmed]).is_empty() || trimmed.contains('\n') || one_line(trimmed) != title
 }
 
 /// Renders the question body (text + form, or summary + program's own field, or agent's asking card).
@@ -64,44 +69,39 @@ fn item_body(app: &App, cx: &Cx<App>, place: &Place, ask: &OpenAsk, k: &Kit) -> 
     without_form(app, cx, place, ask, kept, away.as_deref(), k)
 }
 
-/// An item without a form: renders the summary as Attention Markdown, followed by the program's own answer field
-/// (when there is a session to answer) or a quiet note when no agent asked.
+/// An item without a form: renders the summary as Attention Markdown (omitted when it is one line without links
+/// equal to the title), followed by the program's own answer field (when an agent asked) or a quiet note when none did.
 fn without_form(app: &App, cx: &Cx<App>, place: &Place, ask: &OpenAsk, kept: bool, away: Option<&str>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let store = &app[&STORE];
     let info = ask.ask.info;
     let key = key_of(ask);
     let id = info.attention_id.as_str();
-    let summary = attention_markdown(
-        app,
-        &format!("attention-summary-{id}"),
-        info.summary.as_str(),
-        false,
-        place,
-        &key,
-        k,
-    );
+    let title = one_line(info.summary.as_str());
+    let summary = should_show_plain_summary(info.summary.as_str(), &title).then(|| {
+        attention_markdown(
+            app,
+            &format!("attention-summary-{id}"),
+            info.summary.as_str(),
+            false,
+            place,
+            &key,
+            k,
+        )
+    });
 
     let answer = if let Some(why) = away {
         text(why).font(TEXT_SM).color(p.blocked).wrap().w_full()
     } else if info.session_id.is_none() {
-        let note = text("No agent asked this, so there is no one to answer. Dismiss it when it is done.")
+        text("No agent asked this, so there is no one to answer. Dismiss it when it is done.")
             .font(TEXT_SM)
             .color(p.muted_foreground)
             .wrap()
-            .w_full();
-        let open = target_session(store, ask)
-            .and_then(|session| agent::open_session_button(store, session, format!("attention-open-{id}"), k));
-        col()
             .w_full()
-            .gap(SPACING_2)
-            .child(note)
-            .children(open.map(|btn| row().child(btn)))
     } else {
         own_field(app, cx, ask, kept, k)
     };
 
-    col().w_full().gap(SPACING_4).child(summary).child(answer)
+    col().w_full().gap(SPACING_4).children(summary).child(answer)
 }
 
 /// The program's own answer box: auto-growing textarea with Open session and Send at the end.

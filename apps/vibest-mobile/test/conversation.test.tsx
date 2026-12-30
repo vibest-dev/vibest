@@ -7,6 +7,7 @@ import { modelsOf } from "@vibest/app-api/demo-stories"
 import { RETRY_MS } from "@vibest/app-api/live"
 import { EndpointNotFound } from "@vibest/schema/error"
 import type { InboxItem } from "@vibest/schema/inbox-item"
+import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
@@ -928,5 +929,38 @@ describe("the conversation of an agent", () => {
     expect(await button("Model 6")).toBeTruthy()
     expect(await button("minimal")).toBeTruthy()
     expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
+    expect(screen.getByTestId("sheet-92%")).toBeTruthy()
+  })
+
+  it("opens the chat Model sheet at full height when Model and Effort do not fit, keeping the bottom inset free", async () => {
+    const user = userEvent.setup()
+    const sixEfforts = ["off", "minimal", "low", "medium", "high", "xhigh"].map((id) => ({ id }))
+
+    const app = mount({
+      contextUsage: async () => ({ window: { measured: 0, limit: 0 } }),
+      models: async () => [
+        { modelId: "glm-5.4", name: "GLM 5.4", default: true, provider: "zai", variants: sixEfforts },
+        { modelId: "glm-5.4-mini", name: "GLM 5.4 Mini", default: false, provider: "zai", variants: sixEfforts },
+      ],
+    })
+
+    mounted.push(app)
+    app.show(
+      <SafeAreaInsetsContext value={{ top: 0, right: 0, bottom: 24, left: 0 }}>
+        <AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.markdown} />
+      </SafeAreaInsetsContext>,
+    )
+
+    await user.click(await screen.findByTestId("settings"))
+    expect(await button("xhigh")).toBeTruthy()
+    expect(screen.getByTestId("sheet-92%")).toBeTruthy()
+
+    const sheetScroll = screen.getByTestId("sheet-scroll")
+
+    const paddingBottom = Number.parseFloat(
+      sheetScroll.style.paddingBottom || getComputedStyle(sheetScroll).paddingBottom,
+    )
+
+    expect(paddingBottom).toBeGreaterThanOrEqual(48)
   })
 })

@@ -20,6 +20,7 @@ import { InputState, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type MouseButtonEvent, type Task, View } from "gpui-kit"
 import { checking, exec, nextCommand, openOverlay, panes, settings } from "herdr"
 
+import { memberWorktreePlace, unavailableFolderReason } from "../../shared/attention-links-resolve.ts"
 import {
   besideLayout,
   isNarrowList,
@@ -30,7 +31,6 @@ import {
   WIDE_LIST_ROWS,
 } from "../../shared/beside.ts"
 import { ASKED, Errands, workerAt } from "../../shared/errands.ts"
-import { memberWorktreePlace, unavailableFolderReason } from "../../shared/evidence-resolve.ts"
 import { GitHub, GitHubNotice, type GitHubPlace, type PullNow } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import {

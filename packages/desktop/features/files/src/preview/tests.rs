@@ -96,3 +96,20 @@ fn preview_or_source_belongs_to_the_open_file() {
     shown.follow_file(Some(&file("/work/GUIDE.md")), 4, &doc("# Guide\n"), None);
     assert!(!shown.md_source);
 }
+
+#[test]
+fn unfold_lines_and_bottom_scroll_padding_work() {
+    let mut shown = Shown {
+        folds: folds("fn a() {\n    let x = 1;\n    let y = 2;\n}\n"),
+        ..Shown::default()
+    };
+    shown.folds[0].collapsed = true;
+    assert!(shown.unfold_lines(&(2..=3)));
+    assert!(!shown.folds[0].collapsed);
+    assert!(!shown.unfold_lines(&(2..=3)));
+
+    let mut tree = col().key("scroll-scroll-area").child(col().key("scroll"));
+    pad_scroll_bottom(&mut tree, 136.0);
+    assert_eq!(tree.children[0].scroll_padding_value(), Some([0.0, 0.0, 136.0, 0.0]));
+    assert_eq!(tree.children[0].children[0].key_ref(), Some("code-bottom-inset"));
+}

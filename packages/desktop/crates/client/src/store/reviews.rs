@@ -81,6 +81,9 @@ impl Reviews {
             .by_key
             .iter()
             .filter_map(|(key, review)| {
+                if key.starts_with("att\0") {
+                    return None;
+                }
                 let kept = review.without_page_comments();
                 (!kept.is_empty()).then_some((key, kept))
             })
@@ -160,7 +163,8 @@ impl Store {
         })
     }
 
-    /// Marks Attention page comments sent across every review key included in an answered question.
+    /// Marks Attention comments sent across every review key included in an answered question, dropping finished
+    /// Attention reviews while preserving any comment edited in flight.
     pub fn mark_attention_comments_sent(&mut self, sent: &[(String, Vec<Comment>)]) {
         let mut changed = false;
         let mut turned = false;
@@ -170,6 +174,12 @@ impl Store {
                 .and_then(|review| review.writing.as_ref())
                 .map(|comment| comment.id);
             self.change_review(key, |review| review.sent(went));
+            let done = self
+                .review(key)
+                .is_some_and(|review| review.writing.is_none() && !review.comments.iter().any(Comment::is_unsent));
+            if done {
+                self.reviews.by_key.remove(key);
+            }
             let has_writing = self
                 .review(key)
                 .and_then(|review| review.writing.as_ref())
