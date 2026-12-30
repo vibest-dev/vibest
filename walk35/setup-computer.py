@@ -301,7 +301,7 @@ os.write(master, b"\r")
 read_until(r"coordinator|general|which agent", 45.0)
 os.write(master, b"\r")
 
-boot_id = None
+lead_id = None
 t_open = time.monotonic()
 for _ in range(100):
     r, _, _ = select.select([master], [], [], 0.25)
@@ -315,15 +315,16 @@ for _ in range(100):
         try:
             parsed = json.loads(ls_res.stdout)
             if parsed.get("data"):
-                boot_id = parsed["data"][0]["sessionId"]
+                lead_id = parsed["data"][0]["sessionId"]
                 if "Local" in strip_ansi("".join(buf)) or (time.monotonic() - t_open) > 6:
                     break
         except Exception:
             pass
     time.sleep(0.25)
 
-assert boot_id, f"Bootstrap session did not start: {strip_ansi(''.join(buf))[-400:]}"
-log(f"Bootstrap session started (herdr-core ready): {boot_id}")
+assert lead_id, f"Lead session did not start: {strip_ansi(''.join(buf))[-400:]}"
+Path("/tmp/bakery-lead").write_text(lead_id)
+log(f"Lead session started (herdr-core ready): {lead_id}")
 
 os.close(master)
 try:
@@ -332,7 +333,7 @@ try:
 except Exception:
     pass
 
-# 6. Register second project (events), create issues in bakery, archive bootstrap, create Friday Prep (stopped) and Weekend Menu lead
+# 6. Register second project (events), create issues in bakery, kick off lead team, and stop Friday Prep for Earlier
 def vcmd(args, cwd=BAKERY):
     r = subprocess.run(["vibest", *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
     log(f"vibest {' '.join(args)} -> exit={r.returncode}")
@@ -340,52 +341,38 @@ def vcmd(args, cwd=BAKERY):
         log(f"  stderr: {r.stderr.strip()}")
     return r
 
-vcmd(["archive", boot_id])
 vcmd(["project", "add", str(EVENTS)], cwd=EVENTS)
 vcmd(["issue", "create", "Confirm Saturday pickup cutoff and update chalkboard menu", "--status", "in_progress"])
 vcmd(["issue", "create", "Check almond croissant allergen sign before noon", "--status", "todo"])
 vcmd(["issue", "create", "Restock paper bags", "--status", "done"])
 
-# Create one stopped agent ("Friday Prep") so Earlier list has history
-fp = vcmd(["run", "--harness", "pi", "--title", "Friday Prep", "--", "Prepare Friday prep checklist for Saturday."])
-fp_id = None
-if fp.returncode == 0:
-    try:
-        fp_id = json.loads(fp.stdout)["sessionId"]
-    except Exception:
-        pass
-if fp_id:
-    time.sleep(6)
-    vcmd(["stop", fp_id])
-    log(f"Stopped Earlier agent Friday Prep: {fp_id}")
-
-# Start Weekend Menu coordinator lead and let it spawn Menu (on I-1, opens cutoff form) and Pantry (opens oat milk form)
-wm = vcmd([
-    "run",
-    "--harness",
-    "pi",
-    "--agent",
-    "coordinator",
-    "--title",
-    "Weekend Menu",
+vcmd([
+    "send",
+    lead_id,
     "--",
     "Lead Saturday bakery prep: have Menu update menu.md and confirm the pickup cutoff on I-1, and Pantry check the oat milk order.",
 ])
-assert wm.returncode == 0, f"Weekend Menu failed: {wm.stdout} {wm.stderr}"
-lead_id = json.loads(wm.stdout)["sessionId"]
-Path("/tmp/bakery-lead").write_text(lead_id)
-log(f"Lead Weekend Menu started: {lead_id}")
 
-# Wait until both Attention items are open and Menu updated menu.md
+# Wait until both Attention items are open and Friday Prep finished, then stop Friday Prep so Earlier has a stopped session
 att_ok = False
-for _ in range(90):
+for _ in range(100):
     att = subprocess.run(["vibest", "attention", "ls"], cwd=BAKERY, env=env, capture_output=True, text=True)
     if att.returncode == 0 and "pickup cutoff" in att.stdout and "oat milk" in att.stdout:
         att_ok = True
         break
     time.sleep(0.5)
 log(f"Both Attention items open: {att_ok}")
-time.sleep(2)
+time.sleep(3)
+
+ls_all = subprocess.run(["vibest", "ls"], cwd=BAKERY, env=env, capture_output=True, text=True)
+if ls_all.returncode == 0:
+    try:
+        for s in json.loads(ls_all.stdout).get("data", []):
+            if s.get("title") == "Friday Prep":
+                vcmd(["stop", s["sessionId"]])
+                log(f"Stopped Earlier agent Friday Prep: {s['sessionId']}")
+    except Exception as e:
+        log(f"Could not stop Friday Prep: {e}")
 
 # Save pre-departure snapshot from computer terminal
 before_lines = []

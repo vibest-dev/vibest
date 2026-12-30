@@ -79,6 +79,11 @@ const ASKS = [
     [
       {
         shell:
+          'vibest run --harness pi --title "Friday Prep" -- "Prepare Friday prep checklist for Saturday."',
+        words: "Start Friday Prep checklist colleague",
+      },
+      {
+        shell:
           'vibest run --harness pi --title Menu --issue 1 -- "Update menu.md for Saturday and ask which pickup cutoff to print."',
         words: "Start Menu colleague on I-1",
       },

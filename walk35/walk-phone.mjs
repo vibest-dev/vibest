@@ -308,7 +308,8 @@ try {
   // Capture 350 ms after tap to see if Connect scan form flashes back (F97 check)
   await sleep(350)
   await snap("02b-right-after-connect")
-  const paired = await waitFor((n) => /Weekend Menu|pickup cutoff|oat milk|bakery/i.test(`${n.text} ${n.desc}`), 45_000, "Agents home")
+  const leadPattern = /Weekend Menu|Lead Saturday bakery prep|Vibest\/bakery/i
+  const paired = await waitFor((n) => /Weekend Menu|Lead Saturday|pickup cutoff|oat milk|bakery/i.test(`${n.text} ${n.desc}`), 45_000, "Agents home")
   timings.pair_to_home_ms = Date.now() - tPair
   await sleep(1000)
   nodes = await snap("03-home-with-questions")
@@ -414,7 +415,7 @@ try {
 
   // === 4. Open Weekend Menu lead chat -> inspect steps, sender link, Changes (bakery has origin remote) ===
   const leadRow =
-    findNode(nodes, (n) => /Weekend Menu/i.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180) ??
+    findNode(nodes, (n) => leadPattern.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180) ??
     findNode(nodes, (n) => /^agent-/.test(n.rid))
   if (leadRow) {
     const tOpenLead = Date.now()
@@ -449,7 +450,7 @@ try {
 
     // Ensure we are back in Weekend Menu chat
     if (!findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")) {
-      const lr2 = findNode(nodes, (n) => /Weekend Menu/i.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
+      const lr2 = findNode(nodes, (n) => leadPattern.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
       if (lr2) {
         await tapNode(lr2, "Re-open Weekend Menu chat")
         await sleep(900)
@@ -507,7 +508,7 @@ try {
     await back()
     await sleep(900)
     nodes = await snap("19d-offline-agents-list")
-    const leadOffline = findNode(nodes, (n) => /Weekend Menu/i.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
+    const leadOffline = findNode(nodes, (n) => leadPattern.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
     if (leadOffline) {
       await tapNode(leadOffline, "Reopen Weekend Menu while offline")
       await sleep(1000)
@@ -745,7 +746,7 @@ try {
 
   // === 9. Computer-side vibestd restart + Draft survival across force-stop relaunch + Earlier + Settings ===
   nodes = await dumpUI()
-  const leadAgain = findNode(nodes, (n) => /Weekend Menu/i.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
+  const leadAgain = findNode(nodes, (n) => leadPattern.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
   if (leadAgain) {
     await tapNode(leadAgain, "Open Weekend Menu for draft + restart check")
     await sleep(800)
@@ -775,12 +776,12 @@ try {
     await sleep(1000)
     const tCold = Date.now()
     await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
-    await waitFor((n) => /Weekend Menu/i.test(`${n.text} ${n.desc}`), 45_000, "Paired cold relaunch")
+    await waitFor((n) => leadPattern.test(`${n.text} ${n.desc}`), 45_000, "Paired cold relaunch")
     timings.paired_cold_relaunch_ms = Date.now() - tCold
     await sleep(900)
     nodes = await snap("32-cold-relaunch-home")
 
-    const leadPost = findNode(nodes, (n) => /Weekend Menu/i.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
+    const leadPost = findNode(nodes, (n) => leadPattern.test(`${n.text} ${n.desc}`) && n.bounds[1] > 180)
     if (leadPost) {
       await tapNode(leadPost, "Open Weekend Menu after relaunch")
       await sleep(900)
