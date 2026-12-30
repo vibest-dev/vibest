@@ -119,22 +119,22 @@
     {
       "t": 4.9,
       "type": "type",
-      "text": "Make this button solid primary."
+      "text": "Make this button primary."
     },
     {
-      "t": 5.7,
+      "t": 6.2,
       "type": "tap",
       "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 6.4,
+      "t": 6.9,
       "type": "tap",
       "key": "page-bar-send",
       "wait_s": 2
     },
     {
-      "t": 6.8,
+      "t": 7.3,
       "type": "wait",
       "key": "page-bar-sent",
       "wait_s": 5
@@ -143,13 +143,13 @@
   "frames": {
     "3.65": ["any(.elements[]; .key == \"page-bar-hint\" and .text == \"Drag to where it points\")"],
     "4.25": ["any(.elements[]; .key == \"page-marks-draft\")", "any(.elements[]; .key == \"page-bar\")"],
-    "5.4": [
+    "5.9": [
       "any(.elements[]; .key == \"page-marks-open-outline\")",
       "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Arrow to button\")",
       "all(.elements[]; .key != \"page-marks-tag-widen\")",
       "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
     ],
-    "6.1": [
+    "6.6": [
       "any(.elements[]; .key == \"page-marks-outline-1\")",
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")"

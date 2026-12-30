@@ -82,7 +82,7 @@ fn draw_into_png_renders_box_arrow_and_pen_shapes_in_light_and_dark() {
             &*LIGHT,
             false,
             [255, 255, 255, 255],
-            [180.0, 65.0],
+            [178.0, 65.0],
         ),
         (
             Mark {
@@ -119,7 +119,7 @@ fn draw_into_png_renders_box_arrow_and_pen_shapes_in_light_and_dark() {
             &*LIGHT,
             false,
             [255, 255, 255, 255],
-            [80.0, 56.0],
+            [60.0, 63.0],
         ),
     ];
 

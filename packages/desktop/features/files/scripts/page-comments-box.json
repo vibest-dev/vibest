@@ -113,22 +113,22 @@
     {
       "t": 4.5,
       "type": "type",
-      "text": "More breathing room around this headline."
+      "text": "More room around this headline."
     },
     {
-      "t": 5.3,
+      "t": 6.0,
       "type": "tap",
       "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 6.0,
+      "t": 6.7,
       "type": "tap",
       "key": "page-bar-send",
       "wait_s": 2
     },
     {
-      "t": 6.4,
+      "t": 7.1,
       "type": "wait",
       "key": "page-bar-sent",
       "wait_s": 5
@@ -136,13 +136,13 @@
   ],
   "frames": {
     "3.85": ["any(.elements[]; .key == \"page-marks-draft\")", "any(.elements[]; .key == \"page-bar\")"],
-    "5.0": [
+    "5.7": [
       "any(.elements[]; .key == \"page-marks-open-outline\")",
       "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Box around heading\")",
       "all(.elements[]; .key != \"page-marks-tag-widen\")",
       "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
     ],
-    "5.7": [
+    "6.4": [
       "any(.elements[]; .key == \"page-marks-outline-1\")",
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")"
