@@ -1,17 +1,8 @@
-:where(.landing) h1,
-:where(.landing) h2 {
-  letter-spacing: -0.045em;
-  text-wrap: balance;
-}
-
-:where(.landing) h1 {
-  font-size: 96px;
-  line-height: 0.96;
-}
-
 :where(.landing) h2 {
   font-size: 56px;
   line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
 }
 
 :where(.landing) h3 {
@@ -123,10 +114,6 @@
   opacity: 0;
 }
 
-.playing .block[data-state="on"] use {
-  animation: work 1.2s steps(1) var(--d, 0s) infinite;
-}
-
 @keyframes work {
   0% {
     translate: 0 0;
@@ -170,58 +157,10 @@ button.block:focus-visible {
   outline-offset: 3px;
 }
 
-.block > span {
-  position: absolute;
-  color: inherit;
-  font: 500 12px/16px var(--font-sans);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-}
-
-@media (min-width: 1296px) {
-  .block > span {
-    inset: auto 0 11px;
-    letter-spacing: -0.03em;
-    transition: opacity 0.2s;
-  }
-
-  .block:is([data-state="on"], [data-state="rest"]) > span {
-    opacity: 1;
-  }
-}
-
-@media (max-width: 1295px) {
-  .block > span {
-    z-index: 4;
-    bottom: calc(100% + 6px);
-    left: 50%;
-    translate: -50% 0;
-    padding: 4px 8px;
-    border-radius: var(--radius-md);
-    background: var(--popover);
-    box-shadow:
-      0 0 0 1px var(--border),
-      var(--shadow-float);
-    color: var(--foreground);
-    font-weight: 400;
-  }
-
-  .block:focus-visible > span {
-    opacity: 1;
-  }
-}
-
 @media (hover: hover) {
   button.block:hover::before {
     transform: scale(0.95) !important;
     transition-duration: 0.12s !important;
-  }
-}
-
-@media (hover: hover) and (max-width: 1295px) {
-  .block:hover > span {
-    opacity: 1;
   }
 }
 
@@ -378,16 +317,6 @@ i.mail {
   color: #fff;
 }
 
-.first .block use {
-  animation: none;
-}
-
-.first .block.agent svg {
-  position: relative;
-  translate: none;
-  transition: opacity 0.2s;
-}
-
 .first .block.agent svg.m-54 {
   width: 54%;
   height: 54%;
@@ -414,7 +343,7 @@ i.mail {
 }
 
 .first .block.agent > span {
-  inset: auto;
+  position: absolute;
   z-index: 6;
   bottom: calc(100% + 6px);
   left: 50%;
@@ -428,6 +357,8 @@ i.mail {
   color: var(--foreground);
   font: 400 12px/16px var(--font-sans);
   letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -450,7 +381,7 @@ i.mail {
   animation: f-blink 0.75s ease-in-out 1;
 }
 
-.first .block[data-who="pi"].greet .foot {
+.first .block[data-who="pi"].greet .pi-foot {
   animation: f-tap 0.46s ease-in-out 1;
 }
 
@@ -1755,10 +1686,6 @@ html:not(.ready) .copy {
 }
 
 @media (max-width: 1199px) {
-  :where(.landing) h1 {
-    font-size: clamp(56px, 7.6vw, 96px);
-  }
-
   .first h1 {
     font-size: clamp(34px, 4.5vw, 52px);
     max-width: 16ch;
