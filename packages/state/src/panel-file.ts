@@ -22,7 +22,6 @@ export interface PanelFile {
   readonly shownAt?: number
   readonly pull?: FilePull
   readonly issue?: FileIssue
-  readonly evidence?: true
 }
 
 export const issueFile = (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { attentionLink, attentionLinks, sameAttentionLink } from "../src/attention-links.ts"
+import { attentionLink, attentionLinks, plainLinks, plainPreview, sameAttentionLink } from "../src/attention-links.ts"
 
 describe("attentionLink", () => {
   it("classifies local pages, pictures, and documents", () => {
@@ -82,5 +82,34 @@ describe("attentionLinks", () => {
         attentionLink("https://github.com/Acme/Vibest/pull/7/files")!,
       ),
     ).toBe(true)
+  })
+})
+
+describe("plainPreview", () => {
+  it("strips link destinations, formatting, and block prefixes onto one line", () => {
+    expect(
+      plainPreview(
+        "# Review\n\nCheck **[the design](artifacts/first-screen.html)** and `src/app.ts`.\n\n- Second item",
+      ),
+    ).toBe("Review Check the design and src/app.ts. Second item")
+    expect(plainPreview("One two three four", 7)).toBe("One two")
+    expect(
+      plainPreview("Check [README.md](README.md) and _emphasis_ for v2_stock_cache", Number.POSITIVE_INFINITY),
+    ).toBe("Check README.md and emphasis for v2_stock_cache")
+    expect(plainPreview("Delete ~/Downloads/*.zip and ~/tmp/*.tar?", Number.POSITIVE_INFINITY)).toBe(
+      "Delete ~/Downloads/*.zip and ~/tmp/*.tar?",
+    )
+    expect(plainPreview("Delete *.zip and *.tar?", Number.POSITIVE_INFINITY)).toBe("Delete *.zip and *.tar?")
+  })
+})
+
+describe("plainLinks", () => {
+  it("replaces only Markdown links with their words and leaves paths, globs, and punctuation intact", () => {
+    expect(plainLinks("Delete ~/Downloads/*.zip? Check [README.md](README.md) before deciding.")).toBe(
+      "Delete ~/Downloads/*.zip? Check README.md before deciding.",
+    )
+    expect(plainLinks("Keep **bold**, _v2_stock_cache_, and `[x](y.md)` literal")).toBe(
+      "Keep **bold**, _v2_stock_cache_, and `[x](y.md)` literal",
+    )
   })
 })

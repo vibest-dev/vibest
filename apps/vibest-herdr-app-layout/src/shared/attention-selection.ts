@@ -1,8 +1,9 @@
-import type { AgentQuestion, OpenRequest, Waiting } from "@vibest/state/asked"
-import { attentionTarget } from "@vibest/state/attention"
+import type { AgentQuestion, OpenRequest, Request, Waiting } from "@vibest/state/asked"
+import { attentionTarget, oneLine } from "@vibest/state/attention"
+import { attentionLinks, plainLinks } from "@vibest/state/attention-links"
 import type { VibestAttention } from "@vibest/state/project-focus"
-import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
-import { sameSession, sessionKey, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { sessionKey } from "@vibest/state/vibest-model"
 
 export const askKey = (
   item: Pick<VibestAttention, "environmentId" | "attentionId"> | AgentQuestion | OpenRequest,
@@ -25,33 +26,25 @@ export const chosenOf = (items: readonly Waiting[], selected: string | null): Wa
   )
 }
 
-export const showAttentionIssue = (
-  group: ProjectGroup,
-  { environmentId, projectId, issueId }: VibestAttention,
-  lastShown: SessionRef | null,
-  show: {
-    conversation(group: ProjectGroup, top: VibestSession): void
-    home(group: ProjectGroup, environmentId: string): void
-    issue(issueId: string, memberKey: string): void
-  },
-): void => {
-  if (issueId === null) return
-
-  const running = group.tops.filter(
-    ({ address, session }) =>
-      address !== null && session.environmentId === environmentId && session.projectId === projectId,
-  )
-
-  const top = running.find((s) => lastShown !== null && sameSession(s.session, lastShown)) ?? mainSession(running)
-
-  if (top) show.conversation(group, top)
-  else show.home(group, environmentId)
-
-  show.issue(issueId, `${environmentId}:${projectId}`)
-}
-
 export const asksForm = (item: Pick<VibestAttention, "ui" | "sessionId">): boolean =>
   item.ui?.type === "a2ui" && item.sessionId !== null
+
+export const plainTitleOf = (item: Waiting): string =>
+  ("agent" in item ? oneLine(item.summary) : plainLinks(item.summary)) || "Attention"
+
+export const shouldShowPlainSummary = (summary: string, title: string): boolean => {
+  const trimmed = summary.trim()
+
+  if (trimmed === "") return false
+
+  return attentionLinks([trimmed]).length > 0 || trimmed.includes("\n") || oneLine(trimmed) !== title
+}
+
+export const subagentOf = (item: Waiting, request: Request | undefined): string | null => {
+  if (!("agent" in item) || !request) return null
+
+  return "fields" in request ? (request.metadata.subagent ?? null) : (request.subagent ?? null)
+}
 
 export const answerFor = (group: ProjectGroup | null, item: VibestAttention, disconnected: boolean) => {
   const context =
