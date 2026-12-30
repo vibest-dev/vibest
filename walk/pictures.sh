@@ -114,9 +114,26 @@ picture add-project-menu-dark
 key 53; sleep 1
 picture add-project-dark
 look light
+# Verify Tab and Shift+Tab close the open computer menu without closing Add project.
+on "This Mac" 850 98; sleep 1
+screencapture -x -o -l "$id" menu-before-tab.png
+echo "before Tab: alpha-vm=$(./words menu-before-tab.png "alpha-vm")"
+key 48; sleep 1
+picture add-project-after-tab
+echo "after Tab: alpha-vm=$(./words "$OUT/add-project-after-tab.png" "alpha-vm") title=$(./words "$OUT/add-project-after-tab.png" "Add project")"
+on "This Mac" 850 98; sleep 1
+screencapture -x -o -l "$id" menu-before-shift-tab.png
+echo "before Shift+Tab: alpha-vm=$(./words menu-before-shift-tab.png "alpha-vm")"
+$mac shiftkey 48; sleep 1
+picture add-project-after-shift-tab
+echo "after Shift+Tab: alpha-vm=$(./words "$OUT/add-project-after-shift-tab.png" "alpha-vm") title=$(./words "$OUT/add-project-after-shift-tab.png" "Add project")"
 # Press Down twice to verify statusLine when a folder is selected.
 key 125; key 125; sleep 1
 picture add-project-selected-light
+# Verify arrow + Enter selection in the plain-item computer menu.
+on "This Mac" 850 98; sleep 1
+key 125; key 125; key 125; key 125; key 125; key 36; sleep 2
+picture add-project-long-name-light
 herdr-app do overlay.close > /dev/null; sleep 1
 
 echo "== 2. Hand off dialog"

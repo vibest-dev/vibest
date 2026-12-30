@@ -64,6 +64,15 @@ case "key":
     CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)!.post(tap: .cghidEventTap)
     usleep(60000)
     CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)!.post(tap: .cghidEventTap)
+case "shiftkey":
+    let code = CGKeyCode(args[2])!
+    let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)!
+    down.flags = .maskShift
+    down.post(tap: .cghidEventTap)
+    usleep(60000)
+    let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)!
+    up.flags = .maskShift
+    up.post(tap: .cghidEventTap)
 case "move":
     mouse(Double(args[2])!, Double(args[3])!, [.mouseMoved])
 default:
