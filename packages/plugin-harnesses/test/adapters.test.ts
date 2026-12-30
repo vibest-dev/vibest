@@ -265,6 +265,7 @@ describe("HarnessAdapter", () => {
   })
 
   it("opencode gets vibest's system prompt base64-encoded in its plugin's options, so OpenCode expands no {env:} or {file:} in it", () => {
+    assert.isTrue(opencode.promptStartsTurn)
     const systemPrompt = "Facts: {env:HOME} and {file:/etc/hosts} stay literal."
     const content = opencode.launchEnv!({ ...input, systemPrompt }).OPENCODE_CONFIG_CONTENT!
     assert.notInclude(content, "{env:")

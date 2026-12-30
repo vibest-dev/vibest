@@ -43,6 +43,7 @@ import type {
   Context,
   ExecutionEvent,
   FormEvent,
+  InboxEvent,
   Message,
   ModelEvent,
   ModelRef,
@@ -59,6 +60,7 @@ const HARNESS = "opencode"
 
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
 
+const INBOX = ["session.inbox.enqueued", "session.inbox.delivered", "session.inbox.cancelled"]
 const WRITING = ["session.text.delta", "session.reasoning.started", "session.step.ended"]
 const FORMS = ["form.created", "form.replied", "form.cancelled"]
 const COMPACTIONS = ["session.compaction.ended", "session.compaction.failed"]
@@ -71,9 +73,18 @@ const decodeAnswer = Schema.decodeUnknownOption(
 )
 
 type Report =
-  | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
+  | {
+      readonly type: "accepted"
+      readonly messageIds: ReadonlyArray<number>
+      readonly refused?: true
+      readonly draft?: true
+    }
   | { readonly type: "accepted"; readonly executionId: number }
   | { readonly type: "input"; readonly text: string }
+
+type PendingItem =
+  | { readonly kind: "vibest"; readonly ids: ReadonlyArray<number> }
+  | { readonly kind: "typed"; readonly text: string }
 
 const conversationOf = (session: string) => session.replace(/^ses_/, "")
 
@@ -91,7 +102,9 @@ const lastReply = (messages: ReadonlyArray<Message>) => {
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
 }
 
-type HostEvent = ExecutionEvent | WritingEvent | FormEvent | ModelEvent | CompactionEvent
+type HostEvent = ExecutionEvent | InboxEvent | WritingEvent | FormEvent | ModelEvent | CompactionEvent
+
+const isInbox = (event: HostEvent): event is InboxEvent => INBOX.includes(event.type)
 
 const isWriting = (event: HostEvent): event is WritingEvent => WRITING.includes(event.type)
 
@@ -113,7 +126,7 @@ const services = clientLayer((endpoint) => NodeSocket.makeNet({ path: endpoint }
 
 type Services = Layer.Success<typeof services>
 
-const integration = (ctx: Context, sessionId: string) =>
+export const integration = (ctx: Context, sessionId: string) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const layout = yield* Layout
@@ -150,6 +163,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const interrupted = yield* Ref.make<number | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
       const forms = yield* FiberMap.make<string>()
+      const pending = new Map<string, PendingItem>()
 
       const claim = Effect.gen(function* () {
         const session = yield* Ref.get(current)
@@ -167,6 +181,9 @@ const integration = (ctx: Context, sessionId: string) =>
       const headers = Effect.flatMap(claim, claimHeaders)
 
       const report = (event: Report) => Effect.flatMap(headers, (h) => hooks.prompt(h, event))
+
+      const returnClaimed = (messageIds: ReadonlyArray<number>) =>
+        report({ type: "accepted", messageIds, refused: true, draft: true })
 
       const ready = (payload: { readonly pid?: number; readonly harnessSessionId?: string }) =>
         Effect.gen(function* () {
@@ -203,6 +220,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (!(yield* topLevel(session))) return false
           yield* Ref.set(current, session)
           live.clear()
+          pending.clear()
           yield* FiberMap.clear(forms)
           yield* ready({ harnessSessionId: conversationOf(session) })
 
@@ -242,10 +260,7 @@ const integration = (ctx: Context, sessionId: string) =>
         if (taken.detail.every((entry) => entry.sender.type === "user"))
           return Effect.tryPromise(() => ctx.session.prompt(message))
 
-        return Effect.andThen(
-          acknowledge(taken.messageIds),
-          Effect.tryPromise(() => ctx.session.synthetic({ ...message, description: formatDelivery(taken.detail) })),
-        )
+        return Effect.tryPromise(() => ctx.session.synthetic({ ...message, description: formatDelivery(taken.detail) }))
       }
 
       const takeNext = taking.withPermit(
@@ -262,14 +277,15 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (taken === undefined) return
 
-          if (turn && session !== undefined) return yield* hand(session, taken, "steer")
+          if (turn && session !== undefined)
+            return yield* hand(session, taken, "steer").pipe(Effect.tapError(() => returnClaimed(taken.messageIds)))
           yield* Ref.set(busy, true)
           yield* openShown(shown).pipe(
             Effect.tap(follow),
             Effect.flatMap((open) =>
               taken.command === undefined ? hand(open, taken, "queue") : command(open, taken.messageIds, taken.command),
             ),
-            Effect.tapError(() => Ref.set(busy, false)),
+            Effect.tapError(() => Effect.andThen(Ref.set(busy, false), returnClaimed(taken.messageIds))),
           )
         }).pipe(Effect.ignore),
       )
@@ -282,7 +298,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
         if (execution === (yield* Ref.get(interrupted)) || !(yield* Ref.get(busy))) return
         yield* Ref.set(interrupted, execution)
-        yield* Effect.tryPromise(() => ctx.session.interrupt({ sessionID: session })).pipe(Effect.ignore)
+        yield* Effect.tryPromise(() => ctx.session.interrupt({ sessionID: session, resume: true })).pipe(Effect.ignore)
       })
 
       const bindAnswer = (exit: Exit.Exit<unknown, unknown>) =>
@@ -298,8 +314,14 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* launchDecided
           yield* Ref.set(launchOpen, false)
           yield* Ref.set(initial, undefined)
-          yield* Ref.set(bound, undefined)
           yield* bindAnswer(yield* report({ type: "accepted", messageIds }))
+        })
+
+      const reportTyped = (text: string) =>
+        Effect.gen(function* () {
+          const typed = yield* report({ type: "input", text })
+          yield* Exit.isSuccess(typed) ? Ref.set(launchOpen, false) : Ref.set(missed, true)
+          yield* bindAnswer(typed)
         })
 
       const configuredModel = Effect.tryPromise(() =>
@@ -324,9 +346,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const prompted = (event: PromptEvent) =>
         Effect.gen(function* () {
-          const delivered = decodeDeliveredIds(event.metadata?.vibest)
-
-          if (Option.isSome(delivered)) return yield* acknowledge(delivered.value.ids)
+          if (Option.isSome(decodeDeliveredIds(event.metadata?.vibest))) return
 
           if (!(yield* follow(event.sessionID)) || (yield* Ref.getAndSet(commanding, false))) return
 
@@ -344,10 +364,46 @@ const integration = (ctx: Context, sessionId: string) =>
             return
           }
 
-          if (!(yield* Ref.getAndSet(busy, true))) yield* Ref.set(bound, undefined)
-          const typed = yield* report({ type: "input", text: event.prompt.text })
-          yield* Exit.isSuccess(typed) ? Ref.set(launchOpen, false) : Ref.set(missed, true)
-          yield* bindAnswer(typed)
+          if (yield* Ref.getAndSet(busy, true)) {
+            if (event.messageID !== undefined) pending.set(event.messageID, { kind: "typed", text: event.prompt.text })
+
+            return
+          }
+
+          yield* Ref.set(bound, undefined)
+          yield* reportTyped(event.prompt.text)
+        })
+
+      const inboxEvent = (event: InboxEvent) =>
+        Effect.gen(function* () {
+          if (event.data.sessionID !== (yield* Ref.get(current))) return
+
+          if (event.type === "session.inbox.enqueued") {
+            const delivered = decodeDeliveredIds(event.data.item.payload?.metadata?.vibest)
+
+            if (Option.isSome(delivered)) pending.set(event.data.inboxID, { kind: "vibest", ids: delivered.value.ids })
+
+            return
+          }
+
+          const entry = pending.get(event.data.inboxID)
+
+          if (entry === undefined) return
+          pending.delete(event.data.inboxID)
+
+          if (event.type === "session.inbox.cancelled") {
+            if (entry.kind === "vibest") yield* returnClaimed(entry.ids)
+
+            if (pending.size === 0 && (yield* Ref.get(bound)) === undefined) yield* Ref.set(busy, false)
+
+            return
+          }
+
+          yield* Ref.set(busy, true)
+
+          if (entry.kind === "vibest") return yield* acknowledge(entry.ids)
+
+          if ((yield* Ref.get(bound)) === undefined) yield* reportTyped(entry.text)
         })
 
       const live = hooks.live(headers, run)
@@ -421,7 +477,7 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* hooks.executionEnd(yield* headers, end, executionId)
           yield* Ref.set(busy, false)
           yield* takeNext
-          yield* reportState(undefined, read)
+          yield* Effect.forkIn(reportState(undefined, read), scope)
         }).pipe(Effect.provideService(Scope.Scope, scope))
 
       const ended = (event: ExecutionEvent) =>
@@ -546,6 +602,7 @@ const integration = (ctx: Context, sessionId: string) =>
             "session.execution.started",
             "session.model.selected",
             ...EXECUTION_ENDS,
+            ...INBOX,
             ...WRITING,
             ...FORMS,
             ...COMPACTIONS,
@@ -555,6 +612,8 @@ const integration = (ctx: Context, sessionId: string) =>
         (cause) => cause,
       ).pipe(
         Stream.runForEach((event) => {
+          if (isInbox(event)) return inboxEvent(event).pipe(Effect.ignore)
+
           if (isWriting(event)) return writes(event)
 
           if (isForm(event)) return questioned(event).pipe(Effect.ignore)

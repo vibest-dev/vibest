@@ -353,6 +353,17 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
+    deliveredExecutions: Effect.fn("InboxStore.deliveredExecutions")((sessionId: string, ids: ReadonlyArray<number>) =>
+      ids.length === 0
+        ? Effect.succeed(new Map<number, number>())
+        : sql<{ readonly id: number; readonly executionId: number }>`SELECT id, recipient_execution_id AS execution_id
+              FROM inbox WHERE recipient_session_id = ${sessionId} AND ${sql.in("id", ids)}
+                AND recipient_execution_id IS NOT NULL`.pipe(
+            Effect.map((rows) => new Map(rows.map((row) => [row.id, row.executionId]))),
+            Effect.orDie,
+          ),
+    ),
+
     undeliveredTo: Effect.fn("InboxStore.undeliveredTo")((sessionId: string) =>
       undeliveredTo(sql, bus, sessionId).pipe(Effect.orDie),
     ),

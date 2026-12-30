@@ -9,14 +9,15 @@ import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { Attachments } from "@vibest/core/session/attachments"
-import { noticeEnvelope, withAttachments } from "@vibest/core/session/replies"
+import { detailOf, noticeEnvelope, withAttachments } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Attention } from "@vibest/schema/attention"
+import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import { Layout } from "@vibest/schema/layout"
-import { Session } from "@vibest/schema/session"
+import { formatDelivery, Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
@@ -459,6 +460,148 @@ describe("Transcript turns", () => {
         assert.deepStrictEqual(delivered(again), [[[steer.id, undefined, "Then push"]], undefined])
       }
     }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect(
+    "a steer delivered to the next execution keeps its turn and reply there even when written just before the previous turn's end reached vibestd",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, transcript, list, execution: first, deliver } = yield* start
+        const steer = (yield* inbox.sendOnce(S, "Stop at plant 3", { type: "user" }, undefined, "steer"))!.row!
+
+        say("user", 100_500, text("Write a long answer"))
+        say("assistant", 101_000, text("1. plant 1"))
+        yield* TestClock.setTime(200_100)
+        yield* store.closeExecution(S, first, "interrupted")
+        yield* TestClock.setTime(200_300)
+        const { execution: second } = yield* store.startExecution(S, 200_300)
+        yield* deliver([steer.id], second)
+
+        given(
+          200_030,
+          "Message from User\n\nSteer: arrived while you worked.\n\nStop at plant 3",
+          "Message from User\n\nSteer: arrived while you worked.\n\nStop at plant 3",
+          steer.id,
+        )
+        say("assistant", 200_090, text('Understood: "Stop at plant 3"'))
+        yield* TestClock.setTime(200_600)
+        yield* store.closeExecution(S, second, "completed")
+
+        const page = yield* list()
+        assert.deepStrictEqual(turnsIn(page), [first, first, second, second])
+        assert.deepStrictEqual(delivered(page)[2], [[steer.id, undefined, "Stop at plant 3"]])
+        assert.deepStrictEqual(
+          page.messages.map((m) => m.id),
+          [
+            page.messages[0]!.id,
+            page.messages[1]!.id,
+            `idle:${first}`,
+            page.messages[3]!.id,
+            page.messages[4]!.id,
+            `idle:${second}`,
+          ],
+        )
+
+        const prompt = yield* transcript.get(S, page.messages[3]!.id)
+        const answer = yield* transcript.get(S, page.messages[4]!.id)
+        assert.strictEqual(prompt.metadata.executionId, second)
+        assert.strictEqual(answer.metadata.executionId, second)
+      }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect(
+    "delivered recognises two short user steers and a mixed user-and-agent batch in one prompt when context carries only what the submitted text lacks",
+    () =>
+      Effect.gen(function* () {
+        const { store, transcript, list, send, deliver } = yield* start
+        const W = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+        yield* store.insertSession(session(W, { agent: "worker", name: "Stock" }), yield* projectOf("r"), {
+          cwd: "/work",
+          task: "Stock",
+        })
+        const one = yield* send("Switch to Sunday pickup")
+        const two = yield* send("Keep the blue pots")
+        const three = yield* send("Close at six")
+        const four = yield* send("Lock the back door")
+
+        const worker = yield* send("Checked the stock", {
+          type: "session",
+          environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+          sessionId: W,
+          agent: "worker",
+          title: "Stock",
+        })
+
+        yield* deliver([one.id, two.id, worker.id, three.id, four.id])
+
+        const header = formatDelivery(detailOf([worker]))
+        assert.strictEqual(header, `Message from @Worker · Stock (${W})`)
+
+        given(
+          100_500,
+          ["Message from User\nSwitch to Sunday pickup", header, "Message from User\nKeep the blue pots"].join("\n\n"),
+          `Steer: arrived while you worked.\n\n${worker.text}`,
+        )
+        given(
+          101_000,
+          "Message from User\nClose at six\n\nMessage from User\nLock the back door",
+          "Steer: arrived while you worked.",
+        )
+
+        const page = yield* list()
+        assert.deepStrictEqual(delivered(page), [
+          [
+            [one.id, undefined, "Switch to Sunday pickup"],
+            [worker.id, "session", "Checked the stock"],
+            [two.id, undefined, "Keep the blue pots"],
+          ],
+          [
+            [three.id, undefined, "Close at six"],
+            [four.id, undefined, "Lock the back door"],
+          ],
+        ])
+        assert.deepStrictEqual(yield* transcript.get(S, page.messages[0]!.id), page.messages[0])
+        assert.deepStrictEqual(yield* transcript.get(S, page.messages[1]!.id), page.messages[1])
+      }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect(
+    "two steers from the same agent in one execution keep their own message when the second prompt is read alone",
+    () =>
+      Effect.gen(function* () {
+        const { store, transcript, list, send, deliver } = yield* start
+        const W = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+        yield* store.insertSession(session(W, { agent: "worker", name: "Stock" }), yield* projectOf("r"), {
+          cwd: "/work",
+          task: "Stock",
+        })
+
+        const sender = {
+          type: "session" as const,
+          environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+          sessionId: W,
+          agent: "worker",
+          title: "Stock",
+        }
+
+        const started = yield* send("Started", sender)
+        const finished = yield* send("Finished", sender)
+        yield* deliver([started.id, finished.id])
+
+        const header = formatDelivery(detailOf([started]))
+        assert.strictEqual(header, `Message from @Worker · Stock (${W})`)
+        assert.strictEqual(formatDelivery(detailOf([finished])), header)
+
+        given(100_500, header, `Steer: arrived while you worked.\n\n${started.text}`)
+        given(101_000, header, `Steer: arrived while you worked.\n\n${finished.text}`)
+
+        const page = yield* list()
+        assert.deepStrictEqual(delivered(page), [
+          [[started.id, "session", "Started"]],
+          [[finished.id, "session", "Finished"]],
+        ])
+        assert.deepStrictEqual(yield* transcript.get(S, page.messages[1]!.id), page.messages[1])
+      }).pipe(Effect.provide(layer)),
   )
 
   it.effect("the same words in two turns: each message is its own delivery, in a list, a refresh and alone", () =>

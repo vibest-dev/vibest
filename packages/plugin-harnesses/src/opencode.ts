@@ -39,6 +39,7 @@ export const opencode: Harness.HarnessDefinition = {
   id: "opencode",
   binary: "opencode",
   ownHarnessSessionId: true,
+  promptStartsTurn: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   failureStatus: "idle",
