@@ -280,7 +280,7 @@ export const layer = Layer.effect(
       return deliveredIn(messages, new Map(handed))
     })
 
-    const readFrom = Effect.fnUntraced(function* (
+    const readStretch = Effect.fnUntraced(function* (
       file: File,
       reader: PluginHarness.TranscriptReader,
       offset: number,
@@ -297,7 +297,46 @@ export const layer = Layer.effect(
         stretch = yield* stretch.later
       }
 
-      return readIn(file, stretch)
+      return stretch
+    })
+
+    const readFrom = (
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+      offset: number,
+      isRead: (message: T.Read) => boolean,
+    ) => Effect.map(readStretch(file, reader, offset, isRead), (stretch) => readIn(file, stretch))
+
+    const withTurnPrompt = Effect.fnUntraced(function* (
+      file: File,
+      stretch: PluginHarness.TranscriptStretch,
+      messageId: string,
+    ) {
+      const read = readIn(file, stretch)
+
+      if (read[0]?.role !== "assistant" || stretch.from === 0) return { messages: read.slice(0, 2), at: 0 }
+
+      let current = stretch
+
+      while (current.from > 0) {
+        current = yield* current.earlier(0)
+        const seen = readIn(file, current)
+        const index = seen.findIndex((m) => m.id === messageId)
+
+        if (index === -1) break
+
+        const prompt = seen
+          .slice(0, index)
+          .findLastIndex(({ role, parts }) => role === "user" && !parts.some(({ type }) => type === "dynamic-tool"))
+
+        if (prompt !== -1 || current.from === 0) {
+          const start = prompt === -1 ? 0 : prompt
+
+          return { messages: seen.slice(start, index + 2), at: index - start }
+        }
+      }
+
+      return { messages: read.slice(0, 2), at: 0 }
     })
 
     const contentOf =
@@ -392,16 +431,19 @@ export const layer = Layer.effect(
         const recorded = place?.key === file.key ? place.offset : undefined
         const isAsked = (part: T.Part) => refOf(part) === ref
         const hasBegun = ({ role }: T.Read) => recorded !== undefined && role === "assistant"
-        const read = yield* readFrom(file, reader, at.offset, hasBegun)
+        const stretch = yield* readStretch(file, reader, at.offset, hasBegun)
+        const read = readIn(file, stretch)
 
         if (read[0]?.id !== messageId) return yield* notFound
-        const { placed } = yield* inTheirTurns(sessionId, read.slice(0, 2))
-        const { id, role, metadata } = placed[0]!
+        const { messages: turnContext, at: targetIndex } = yield* withTurnPrompt(file, stretch, messageId)
+        const { placed } = yield* inTheirTurns(sessionId, turnContext)
+        const target = placed[targetIndex]!
+        const { id, role, metadata } = target
         const content = contentOf(file, reader)
 
         if (recorded !== undefined) {
           const holds = ({ parts }: T.Read) => parts.some((part) => isAsked(part) && !isOpen(part))
-          const [holder] = holds(placed[0]!) ? placed : yield* readFrom(file, reader, recorded, holds)
+          const holder = holds(target) ? target : (yield* readFrom(file, reader, recorded, holds))[0]
           const part = holder?.parts.find(isAsked)
 
           if (part === undefined) return yield* notFound
@@ -409,7 +451,7 @@ export const layer = Layer.effect(
           return { id, role, metadata, parts: [yield* content(part)] }
         }
 
-        const message = (yield* withDelivered(session, sessionId, placed.slice(0, 1)))[0]!
+        const message = (yield* withDelivered(session, sessionId, [target]))[0]!
         const sent = message.metadata.delivered ?? []
 
         if (ref !== undefined) {

@@ -191,11 +191,11 @@ const byText =
 const byId: Recognise = ({ messageIds = [] }, rows) => messageIds.flatMap((id) => rows.filter((row) => row.id === id))
 
 const RECOGNISED: ReadonlyArray<Recognise> = [
+  byText(textOf, (row) => formatDelivery(detailOf([row]))),
   byText(
     (message) => message.given ?? textOf(message),
     (row) => row.text,
   ),
-  byText(textOf, (row) => formatDelivery(detailOf([row]))),
   (message, rows) =>
     [WAKE_LINE, SPILLED].some((line) => `${textOf(message)}\n${message.given ?? ""}`.includes(line)) ? rows : [],
   (_message, rows) => rows.filter(({ sender, text }) => sender.type === "user" && text.startsWith("/")).slice(0, 1),

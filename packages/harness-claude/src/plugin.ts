@@ -73,7 +73,7 @@ export function register(on: On) {
   let entering = 0
   let asking = false
   let draining = false
-  let submitted: Taken | undefined
+  const submitted: Array<Taken> = []
   let failures = 0
   let mismatched = false
   let reports: Promise<void> = Promise.resolve()
@@ -716,13 +716,17 @@ export function register(on: On) {
       const host = nativeHost($)
       draining = true
       queue.shift()
-      submitted = batch
+
+      if (!steer) submitted.length = 0
+      submitted.push(batch)
       await host.submit(formatDelivery(batch.detail), steer ? false : undefined).then(
         async (r) => {
           draining = false
 
           if (r.drop !== undefined) {
-            submitted = undefined
+            const at = submitted.indexOf(batch)
+
+            if (at !== -1) submitted.splice(at, 1)
             woke = true
             const draft = await holdsDraft(host)
             void report(host, hookRoute("claude", "prompt"), {
@@ -739,7 +743,9 @@ export function register(on: On) {
         },
         () => {
           draining = false
-          submitted = undefined
+          const at = submitted.indexOf(batch)
+
+          if (at !== -1) submitted.splice(at, 1)
           queue.unshift(batch)
           host.redraw()
         },
@@ -764,6 +770,7 @@ export function register(on: On) {
       live?.clear()
 
       if (interruptFor === bound) interruptFor = undefined
+      submitted.splice(0, submitted.length, ...submitted.filter((item) => steers.has(item)))
       queued.splice(0, queued.length, ...queued.filter((q) => q.over === event.turnId))
 
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
@@ -805,7 +812,8 @@ export function register(on: On) {
       const host = nativeHost($)
 
       const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-      const taken = own ? submitted : undefined
+      const at = own ? submitted.findIndex((item) => formatDelivery(item.detail) === event.text) : -1
+      const taken = !own || submitted.length === 0 ? undefined : submitted.splice(at === -1 ? 0 : at, 1)[0]
 
       if (own && taken === undefined) {
         if (event.command !== undefined) commandBegan()
@@ -814,10 +822,8 @@ export function register(on: On) {
       }
 
       if (taken !== undefined) {
-        submitted = undefined
-
         const steer = steers.has(taken)
-        const entered = withDeliveryContext(event, taken.content, steer)
+        const entered = withDeliveryContext(event, taken, steer)
         const over = event.turnId ?? running
 
         if (over !== undefined && (!steer || tracksSteps)) {

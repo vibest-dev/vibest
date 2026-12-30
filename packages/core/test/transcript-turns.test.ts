@@ -14,6 +14,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Attention } from "@vibest/schema/attention"
+import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
@@ -465,7 +466,7 @@ describe("Transcript turns", () => {
     "a steer delivered to the next execution keeps its turn and reply there even when written just before the previous turn's end reached vibestd",
     () =>
       Effect.gen(function* () {
-        const { store, inbox, list, execution: first, deliver } = yield* start
+        const { store, inbox, transcript, list, execution: first, deliver } = yield* start
         const steer = (yield* inbox.sendOnce(S, "Stop at plant 3", { type: "user" }, undefined, "steer"))!.row!
 
         say("user", 100_500, text("Write a long answer"))
@@ -500,6 +501,50 @@ describe("Transcript turns", () => {
             `idle:${second}`,
           ],
         )
+
+        const prompt = yield* transcript.get(S, page.messages[3]!.id)
+        const answer = yield* transcript.get(S, page.messages[4]!.id)
+        assert.strictEqual(prompt.metadata.executionId, second)
+        assert.strictEqual(answer.metadata.executionId, second)
+      }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect(
+    "delivered recognises two short user steers and a mixed user-and-agent batch when context carries only what the submitted text lacks",
+    () =>
+      Effect.gen(function* () {
+        const { list, send, deliver } = yield* start
+        const one = yield* send("Switch to Sunday pickup")
+        const two = yield* send("Keep the blue pots")
+
+        const worker = yield* send("Checked the stock", {
+          type: "session",
+          environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+          sessionId: Session.Id.make("ses_bbbbbbbbbbbb0000000000000B"),
+          agent: "worker",
+          title: "Stock",
+        })
+
+        yield* deliver([one.id, two.id, worker.id])
+
+        given(
+          100_500,
+          "Message from User\nSwitch to Sunday pickup\n\nMessage from User\nKeep the blue pots",
+          "Steer: arrived while you worked.",
+        )
+        given(
+          101_000,
+          "Message from @Worker · Stock (ses_bbbbbbbbbbbb0000000000000B)",
+          `Steer: arrived while you worked.\n\n${worker.text}`,
+        )
+
+        assert.deepStrictEqual(delivered(yield* list()), [
+          [
+            [one.id, undefined, "Switch to Sunday pickup"],
+            [two.id, undefined, "Keep the blue pots"],
+          ],
+          [[worker.id, "session", "Checked the stock"]],
+        ])
       }).pipe(Effect.provide(layer)),
   )
 

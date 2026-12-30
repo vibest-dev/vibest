@@ -10,6 +10,7 @@ import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
+import type { HarnessDefinition } from "@vibest/core/plugin/domains"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Infos } from "@vibest/core/session/infos"
@@ -24,7 +25,42 @@ const FAST_A = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
 const FAST_B = Session.Id.make("ses_ffffffffffff0bbbbbbbbbbbbb")
 const SLOW = Session.Id.make("ses_ffffffffffff0ccccccccccccc")
 
-const layer = (gitLayer: Layer.Layer<Git.Service>, files: ReadonlySet<string>) =>
+const makeGitLayer = (
+  state: Git.Interface["state"] = () => Effect.succeed({ branch: "main", pushed: true, saved: true, why: "" }),
+) =>
+  Layer.succeed(
+    Git.Service,
+    Git.Service.of({
+      inspect: (dir) =>
+        Effect.succeed({ mainCheckout: dir, isMainCheckout: true, remoteUrl: () => Effect.succeed(undefined) }),
+      mainCheckout: (dir) => Effect.succeed(dir),
+      topLevel: (dir) => Effect.succeed(dir),
+      insideWorkTree: () => Effect.succeed(true),
+      isMainCheckout: () => Effect.succeed(true),
+      originUrl: () => Effect.succeed(undefined),
+      remoteUrl: () => Effect.succeed(undefined),
+      currentBranch: () => Effect.succeed("main"),
+      uncommitted: () => Effect.succeed([]),
+      copyRepository: () => Effect.void,
+      clone: () => Stream.empty,
+      addWorktree: () => Effect.void,
+      head: () => Effect.succeed("0000000"),
+      startCommit: () => Effect.succeed("0000000"),
+      hasCommit: () => Effect.succeed(true),
+      removeWorktree: () => Effect.void,
+      archiveWorktree: () => Effect.succeed(undefined),
+      linkedWorktrees: () => Effect.succeed([]),
+      includedFiles: () => Effect.succeed([]),
+      ignored: () => Effect.succeed([]),
+      state,
+    }),
+  )
+
+const layer = (
+  gitLayer: Layer.Layer<Git.Service>,
+  files: ReadonlySet<string>,
+  harnesses?: ReadonlyArray<HarnessDefinition>,
+) =>
   LayerNode.compile(LayerNode.group([Infos.node, SessionLive.node, SessionStore.node, ProjectStore.node, Bus.node]), {
     replacements: [
       Config.node.replace(Config.testLayer()),
@@ -40,9 +76,10 @@ const layer = (gitLayer: Layer.Layer<Git.Service>, files: ReadonlySet<string>) =
       ),
       PlatformNode.path.replace(Path.layer),
       Runtimes.hostEnvNode.replace(Layer.succeed(Runtimes.HostEnv, { drop: () => {} })),
+      Harnesses.node.replace(harnessesLayer(harnesses)),
       Git.node.replace(gitLayer),
     ],
-  }).pipe(Layer.provide(harnessesLayer()))
+  })
 
 describe("SessionInfos.statuses", () => {
   it.effect(
@@ -55,56 +92,26 @@ describe("SessionInfos.statuses", () => {
         let slowCalls = 0
         let slowBranch = "old"
 
-        const gitLayer = Layer.succeed(
-          Git.Service,
-          Git.Service.of({
-            inspect: (dir) =>
-              Effect.succeed({
-                mainCheckout: dir,
-                isMainCheckout: true,
-                remoteUrl: () => Effect.succeed(undefined),
-              }),
-            mainCheckout: (dir) => Effect.succeed(dir),
-            topLevel: (dir) => Effect.succeed(dir),
-            insideWorkTree: () => Effect.succeed(true),
-            isMainCheckout: () => Effect.succeed(true),
-            originUrl: () => Effect.succeed(undefined),
-            remoteUrl: () => Effect.succeed(undefined),
-            currentBranch: () => Effect.succeed("main"),
-            uncommitted: () => Effect.succeed([]),
-            copyRepository: () => Effect.void,
-            clone: () => Stream.empty,
-            addWorktree: () => Effect.void,
-            head: () => Effect.succeed("0000000"),
-            startCommit: () => Effect.succeed("0000000"),
-            hasCommit: () => Effect.succeed(true),
-            removeWorktree: () => Effect.void,
-            archiveWorktree: () => Effect.succeed(undefined),
-            linkedWorktrees: () => Effect.succeed([]),
-            includedFiles: () => Effect.succeed([]),
-            ignored: () => Effect.succeed([]),
-            state: (worktree) => {
-              if (worktree === "/fast") {
-                fastCalls++
+        const gitLayer = makeGitLayer((worktree) => {
+          if (worktree === "/fast") {
+            fastCalls++
 
-                return Effect.succeed({ branch: "fast", pushed: true, saved: true, why: "" })
-              }
+            return Effect.succeed({ branch: "fast", pushed: true, saved: true, why: "" })
+          }
 
-              const call = ++slowCalls
+          const call = ++slowCalls
 
-              if (call === 1) {
-                const seen = slowBranch
+          if (call === 1) {
+            const seen = slowBranch
 
-                return Deferred.succeed(slowStarted, undefined).pipe(
-                  Effect.andThen(Deferred.await(releaseSlow)),
-                  Effect.as({ branch: seen, pushed: true, saved: true, why: "" }),
-                )
-              }
+            return Deferred.succeed(slowStarted, undefined).pipe(
+              Effect.andThen(Deferred.await(releaseSlow)),
+              Effect.as({ branch: seen, pushed: true, saved: true, why: "" }),
+            )
+          }
 
-              return Effect.succeed({ branch: slowBranch, pushed: true, saved: true, why: "" })
-            },
-          }),
-        )
+          return Effect.succeed({ branch: slowBranch, pushed: true, saved: true, why: "" })
+        })
 
         const env = layer(gitLayer, new Set(["/fast", "/slow"]))
 
@@ -165,67 +172,9 @@ describe("SessionInfos.statuses", () => {
 
   it.effect("clears a stale working status after an interrupted or failed turn for a promptStartsTurn harness", () =>
     Effect.gen(function* () {
-      const gitLayer = Layer.succeed(
-        Git.Service,
-        Git.Service.of({
-          inspect: (dir) =>
-            Effect.succeed({ mainCheckout: dir, isMainCheckout: true, remoteUrl: () => Effect.succeed(undefined) }),
-          mainCheckout: (dir) => Effect.succeed(dir),
-          topLevel: (dir) => Effect.succeed(dir),
-          insideWorkTree: () => Effect.succeed(true),
-          isMainCheckout: () => Effect.succeed(true),
-          originUrl: () => Effect.succeed(undefined),
-          remoteUrl: () => Effect.succeed(undefined),
-          currentBranch: () => Effect.succeed("main"),
-          uncommitted: () => Effect.succeed([]),
-          copyRepository: () => Effect.void,
-          clone: () => Stream.empty,
-          addWorktree: () => Effect.void,
-          head: () => Effect.succeed("0000000"),
-          startCommit: () => Effect.succeed("0000000"),
-          hasCommit: () => Effect.succeed(true),
-          removeWorktree: () => Effect.void,
-          archiveWorktree: () => Effect.succeed(undefined),
-          linkedWorktrees: () => Effect.succeed([]),
-          includedFiles: () => Effect.succeed([]),
-          ignored: () => Effect.succeed([]),
-          state: () => Effect.succeed({ branch: "main", pushed: true, saved: true, why: "" }),
-        }),
-      )
-
-      const env = LayerNode.compile(
-        LayerNode.group([Infos.node, SessionLive.node, SessionStore.node, ProjectStore.node, Bus.node]),
-        {
-          replacements: [
-            Config.node.replace(Config.testLayer()),
-            Identity.node.replace(testIdentityLayer),
-            PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
-            PlatformNode.secureRandom.replace(fakeRandom),
-            PlatformNode.childProcessSpawner.replace(FakeSpawner.make(() => ({ exitCode: 1 })).layer),
-            PlatformNode.fileSystem.replace(
-              FileSystem.layerNoop({
-                exists: (p) => Effect.sync(() => p === "/fast"),
-                realPath: (p) => Effect.succeed(p),
-              }),
-            ),
-            PlatformNode.path.replace(Path.layer),
-            Runtimes.hostEnvNode.replace(Layer.succeed(Runtimes.HostEnv, { drop: () => {} })),
-            Harnesses.node.replace(
-              harnessesLayer([
-                {
-                  ...PI,
-                  id: "opencode",
-                  binary: "opencode",
-                  promptStartsTurn: true,
-                  failureStatus: "idle",
-                  delivery: "pull",
-                },
-              ]),
-            ),
-            Git.node.replace(gitLayer),
-          ],
-        },
-      )
+      const env = layer(makeGitLayer(), new Set(["/fast"]), [
+        { ...PI, id: "opencode", binary: "opencode", promptStartsTurn: true, failureStatus: "idle", delivery: "pull" },
+      ])
 
       yield* Effect.gen(function* () {
         const sessions = yield* SessionStore.Service
