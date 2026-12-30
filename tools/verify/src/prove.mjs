@@ -2,17 +2,13 @@
 import childProcess from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import url from "node:url"
 
-const INLINE_TEST_MODULE = /^#\[cfg\(test\)\]\r?\n(?:#\[[^\]]*\]\r?\n)*(?:pub(?:\([^)]*\))? )?mod \w+ \{$/m
+const INLINE_TEST = /^#\[cfg\(test\)\]\r?\n(?:#\[[^\]]*\]\r?\n)*(?:pub(?:\([^)]*\))? )?mod \w+ \{$/m
 
-const RUST_TEST_FN =
-  /#\[(?:\w+::)?test(?:\([^\]]*\))?\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)/g
-
-const GO_TEST_FN = /^func\s+(Test\w+)\s*\(/gm
-
-const VITEST_PATTERNS = [
+const VITEST = [
   /^packages\/(?!runtime-rex\/)([^/]+)\/test\/.+\.test\.tsx?$/,
   /^packages\/(runtime-rex)\/test\/unit\/.+\.test\.ts$/,
   /^apps\/([^/]+)\/test\/.+\.test\.tsx?$/,
@@ -21,55 +17,50 @@ const VITEST_PATTERNS = [
   /^tools\/(oxlint)\/.+\.test\.mjs$/,
 ]
 
-const BUN_TEST = /^(e2e|replay|acceptance|tools\/verify)\/(test\/.+\.test\.[cm]?[jt]s)$/
-const GO_TEST = /^(go|skills)\/(.+)_test\.go$/
-const GO_TESTDATA = /^(go|skills)\/(?:(.+)\/)?testdata\/.+$/
-const RUST_INTEGRATION = /^(packages\/desktop\/(?:apps|crates|features)\/[^/]+)\/tests\/([^/]+?)(?:\.rs$|\/.+\.rs$)/
-
-const RUST_SEPARATE_UNIT =
-  /^(packages\/desktop\/(?:apps|crates|features)\/[^/]+)\/src\/(?:.+\/)?(?:tests\.rs|.+_tests\.rs|tests\/.+\.rs)$/
-
-const RUST_SOURCE = /^(packages\/desktop\/(?:apps|crates|features)\/[^/]+)\/src\/.+\.rs$/
-const DESKTOP_PLAY = /^packages\/desktop\/((?:apps|crates|features)\/[^/]+\/scripts\/.+\.json)$/
-const DESKTOP_PAGE_TEST = "packages/desktop/scripts/test-page.mjs"
+const GO_TEST = /^go\/(.+)_test\.go$/
+const RUST_CRATE = /^(packages\/desktop\/(?:apps|crates|features)\/[^/]+)\/(tests\/([^/]+?)(?:\.rs$|\/.+\.rs$)|src\/.+)/
+const RUST_UNIT_FILE = /\/src\/(?:.+\/)?(?:tests\.rs|.+_tests\.rs|tests\/.+\.rs)$/
+const RUST_SRC_TESTS_SUB = /\/src\/.+\/tests\/.+\.rs$/
+const PLAY_SCRIPT = /^packages\/desktop\/((?:apps|crates|features)\/[^/]+\/scripts\/.+\.json)$/
 const CLI_BUILD_TEST = /^packages\/(?:cli\/test\/[^/]+\.test\.ts|harness-(?:agy|grok)\/test\/)/
 
-const TEST_SUPPORT = [
+const SUPPORT = [
   /^(?:packages|apps|tools)\/[^/]+\/test\//,
   /^packages\/[^/]+\/(?:fakes|fixtures)\//,
-  /^(?:e2e|replay|acceptance)\/test\//,
+  /^go\/(?:.+\/)?testdata\//,
   /^go\/internal\/testkit\//,
   /^packages\/desktop\/(?:apps|crates|features)\/[^/]+\/(?:tests|fixtures)\//,
   /^packages\/desktop\/(?:apps|crates|features)\/[^/]+\/src\/(?:.+\/)?testing\.rs$/,
 ]
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[a-zA-Z]`, "g")
-
-const TELLING =
-  /FAILED|--- (?:FAIL|PASS):|^=== RUN|_test\.go:\d+:|panic:|panicked|assert|AssertionError|left:|right:|expected|actual|not so:|called Tx::live_only|^failed:|No such file or directory|^jq: error:|unknown scene|Test Files|^\s*Tests\s+|\(fail\)|\(pass\)|^\s*FAIL\s|^error(?:\[E\d+\])?:|could not compile|\[build failed\]|Cannot find |SyntaxError:|Failed to resolve|test result:/i
-
 const stripAnsi = (text) => text.replace(ANSI, "")
+
+const bound = (lines, keepTail) => {
+  const joined = lines
+    .map((line) => line.slice(0, 240))
+    .join("\n")
+    .replaceAll("~~~", "~ ~ ~")
+
+  return keepTail ? joined.slice(-2000) : joined.slice(0, 2000)
+}
+
+const headOf = (raw) => bound(stripAnsi(raw).trim().split(/\r?\n/).slice(0, 25), false)
+
+const tailOf = (raw) => bound(stripAnsi(raw).trim().split(/\r?\n/).slice(-25), true)
 
 export const isNonCode = (filePath) =>
   !filePath.startsWith("skills/") && (/^(?:docs\/|\.agents\/|\.claude\/)/.test(filePath) || /\.mdx?$/.test(filePath))
 
 export const isTestFile = (filePath) =>
-  filePath === DESKTOP_PAGE_TEST ||
-  VITEST_PATTERNS.some((pattern) => pattern.test(filePath)) ||
-  BUN_TEST.test(filePath) ||
+  VITEST.some((pattern) => pattern.test(filePath)) ||
   GO_TEST.test(filePath) ||
-  GO_TESTDATA.test(filePath) ||
-  RUST_INTEGRATION.test(filePath) ||
-  RUST_SEPARATE_UNIT.test(filePath) ||
-  DESKTOP_PLAY.test(filePath) ||
-  TEST_SUPPORT.some((pattern) => pattern.test(filePath))
-
-export const rustTestNames = (source) => [...source.matchAll(RUST_TEST_FN)].map((match) => match[1])
-
-export const goTestNames = (source) => [...source.matchAll(GO_TEST_FN)].map((match) => match[1])
+  PLAY_SCRIPT.test(filePath) ||
+  (RUST_CRATE.test(filePath) && (filePath.includes("/tests/") || RUST_UNIT_FILE.test(filePath))) ||
+  SUPPORT.some((pattern) => pattern.test(filePath))
 
 export const inlineModuleStart = (source) => {
-  const start = source.search(INLINE_TEST_MODULE)
+  const start = source.search(INLINE_TEST)
 
   if (start < 0) return -1
   const tail = source.slice(start).trimEnd()
@@ -86,286 +77,273 @@ export const withInlineTests = (base, head) => {
   return (baseStart < 0 ? `${base}\n` : base.slice(0, baseStart)) + head.slice(headStart)
 }
 
-export const testRunFor = (filePath, readHead, existsInHead) => {
-  if (filePath === DESKTOP_PAGE_TEST) {
-    return { runner: "node", dir: "packages/desktop", file: filePath, target: "scripts/test-page.mjs", names: [] }
+const rustTarget = (filePath, existsInHead) => {
+  const match = RUST_CRATE.exec(filePath)
+
+  if (!match) return null
+  const [, crate, rest, testSeg] = match
+
+  if (rest.startsWith("tests/")) {
+    if (!existsInHead(`${crate}/tests/${testSeg}.rs`) && !existsInHead(`${crate}/tests/${testSeg}/main.rs`)) return null
+
+    return { runner: "rust", dir: "packages/desktop", file: filePath, target: `--test ${testSeg}` }
   }
 
-  for (const pattern of VITEST_PATTERNS) {
+  return { runner: "rust", dir: "packages/desktop", file: filePath, target: "--lib" }
+}
+
+const isCutOffRustUnit = (status, filePath, existsInBase) =>
+  status === "A" &&
+  RUST_UNIT_FILE.test(filePath) &&
+  !(RUST_SRC_TESTS_SUB.test(filePath) && existsInBase(`${path.posix.dirname(filePath)}/mod.rs`))
+
+const testRunFor = (filePath, existsInHead) => {
+  for (const pattern of VITEST) {
     const match = pattern.exec(filePath)
 
-    if (match) {
-      const dir = `${filePath.split("/")[0]}/${match[1]}`
-      const config = existsInHead(`${dir}/vitest.config.ts`) ? "vitest.config.ts" : "@vibest/vitest/config"
+    if (!match) continue
+    const dir = `${filePath.split("/")[0]}/${match[1]}`
+    const config = existsInHead(`${dir}/vitest.config.ts`) ? "vitest.config.ts" : "@vibest/vitest/config"
 
-      return { runner: "vitest", dir, config, file: filePath, names: [] }
-    }
-  }
-
-  const bunMatch = BUN_TEST.exec(filePath)
-
-  if (bunMatch) {
-    return { runner: "bun", dir: bunMatch[1], file: filePath, target: bunMatch[2], names: [] }
+    return { runner: "vitest", dir, config, file: filePath }
   }
 
   const goMatch = GO_TEST.exec(filePath)
 
   if (goMatch) {
-    const moduleDir = goMatch[1]
-    const subDir = path.posix.dirname(goMatch[2])
-    const pkg = subDir === "." ? "." : `./${subDir}`
+    const sub = path.posix.dirname(goMatch[1])
 
-    return { runner: "go", dir: moduleDir, file: filePath, target: pkg, names: goTestNames(readHead(filePath)) }
+    return { runner: "go", dir: "go", file: filePath, target: sub === "." ? "." : `./${sub}` }
   }
 
-  const goDataMatch = GO_TESTDATA.exec(filePath)
+  const playMatch = PLAY_SCRIPT.exec(filePath)
 
-  if (goDataMatch) {
-    const moduleDir = goDataMatch[1]
-    const pkg = goDataMatch[2] ? `./${goDataMatch[2]}` : "."
+  if (playMatch) return { runner: "play", dir: "packages/desktop", file: filePath, target: playMatch[1] }
 
-    return { runner: "go", dir: moduleDir, file: filePath, target: pkg, names: [], wholePackage: true }
-  }
-
-  const playMatch = DESKTOP_PLAY.exec(filePath)
-
-  if (playMatch) {
-    return { runner: "play", dir: "packages/desktop", file: filePath, target: playMatch[1], names: [] }
-  }
-
-  const integrationMatch = RUST_INTEGRATION.exec(filePath)
-
-  if (integrationMatch) {
-    const names = rustTestNames(readHead(filePath))
-
-    if (names.length === 0) return null
-    const crateRel = path.posix.relative("packages/desktop", integrationMatch[1])
-
-    return {
-      runner: "rust",
-      dir: "packages/desktop",
-      file: filePath,
-      target: `--manifest-path ${crateRel}/Cargo.toml --test ${integrationMatch[2]}`,
-      names,
-    }
-  }
-
-  const unitMatch = RUST_SEPARATE_UNIT.exec(filePath)
-
-  if (unitMatch) {
-    const names = rustTestNames(readHead(filePath))
-
-    if (names.length === 0) return null
-    const crate = unitMatch[1]
-    const crateRel = path.posix.relative("packages/desktop", crate)
-    const kind = existsInHead(`${crate}/src/lib.rs`) ? "--lib" : "--bins"
-
-    return {
-      runner: "rust",
-      dir: "packages/desktop",
-      file: filePath,
-      target: `--manifest-path ${crateRel}/Cargo.toml ${kind}`,
-      names,
-    }
-  }
-
-  return null
+  return RUST_CRATE.test(filePath) ? rustTarget(filePath, existsInHead) : null
 }
 
-const inlineRustRun = (filePath, headSource, existsInHead) => {
-  const match = RUST_SOURCE.exec(filePath)
-
-  if (!match) return null
-  const start = inlineModuleStart(headSource)
-
-  if (start < 0) return null
-  const names = rustTestNames(headSource.slice(start))
-
-  if (names.length === 0) return null
-  const crate = match[1]
-  const crateRel = path.posix.relative("packages/desktop", crate)
-  const kind = existsInHead(`${crate}/src/lib.rs`) ? "--lib" : "--bins"
-
-  return {
-    runner: "rust",
-    dir: "packages/desktop",
-    file: filePath,
-    target: `--manifest-path ${crateRel}/Cargo.toml ${kind}`,
-    names,
-  }
-}
-
-export const buildCommands = (runs) => {
+const buildCommands = (runs) => {
   const grouped = new Map()
 
   for (const run of runs) {
-    const key =
-      run.runner === "go" || run.runner === "rust"
-        ? `${run.runner} ${run.dir} ${run.target}`
-        : `${run.runner} ${run.file}`
-
+    const key = run.runner === "play" ? `play ${run.file}` : `${run.runner} ${run.dir} ${run.target ?? run.config}`
     const existing = grouped.get(key)
 
-    if (existing) {
-      existing.files.add(run.file)
-
-      for (const name of run.names) existing.names.add(name)
-
-      if (run.wholePackage || run.names.length === 0) existing.wholePackage = true
-    } else {
-      grouped.set(key, {
-        runner: run.runner,
-        dir: run.dir,
-        config: run.config,
-        target: run.target,
-        files: new Set([run.file]),
-        names: new Set(run.names),
-        wholePackage: Boolean(run.wholePackage || (run.runner === "go" && run.names.length === 0)),
-      })
-    }
+    if (existing) existing.files.add(run.file)
+    else grouped.set(key, { ...run, files: new Set([run.file]) })
   }
 
-  return [...grouped.values()].map((group) => {
-    const files = [...group.files]
-    const names = [...group.names]
+  return [...grouped.values()].map(({ runner, dir, config, target, files: set }) => {
+    const files = [...set]
 
-    if (group.runner === "vitest") {
-      return {
-        runner: "vitest",
-        dir: group.dir,
-        files,
-        title: `vitest: ${files[0]}`,
-        argv: ["bun", "./node_modules/vitest/vitest.mjs", "run", "--config", group.config, files[0]],
-      }
-    }
+    if (runner === "vitest") return { runner, dir, config, files }
 
-    if (group.runner === "bun") {
-      return {
-        runner: "bun",
-        dir: group.dir,
-        files,
-        title: `bun test: ${files[0]}`,
-        argv: ["bun", "test", group.target],
-      }
-    }
+    if (runner === "go") return { runner, dir, files, argv: ["go", "test", "-json", "-count=1", target] }
 
-    if (group.runner === "node") {
-      return {
-        runner: "node",
-        dir: group.dir,
-        files,
-        title: `node: ${files[0]}`,
-        argv: ["node", group.target],
-      }
-    }
+    if (runner === "play") return { runner, dir, files, argv: ["bash", "scripts/play.sh", target] }
 
-    if (group.runner === "go") {
-      const filter = !group.wholePackage && names.length > 0 ? ["-run", `^(${names.join("|")})$`] : []
-
-      return {
-        runner: "go",
-        dir: group.dir,
-        files,
-        title: `go test (${group.dir}/${group.target === "." ? "" : group.target.slice(2)}): ${files.join(", ")}`,
-        argv: ["go", "test", "-v", "-count=1", ...filter, group.target],
-      }
-    }
-
-    if (group.runner === "play") {
-      return {
-        runner: "play",
-        dir: group.dir,
-        files,
-        title: `desktop play: ${files[0]}`,
-        argv: ["bash", "scripts/play.sh", group.target],
-      }
-    }
-
-    const testLabel = names.length <= 3 ? names.join(", ") : `${names.length} tests`
-    const targetLabel = group.target.replace(/^--manifest-path\s+([^/]+\/[^/]+)\/Cargo\.toml\s+/, "$1 ")
-
-    return {
-      runner: "rust",
-      dir: group.dir,
-      files,
-      title: `cargo test (${targetLabel}): ${testLabel}`,
-      argv: ["cargo", "test", "--locked", "--all-features", ...group.target.split(" "), "--", ...names],
-    }
+    return { runner, dir, files, argv: ["cargo", "test", "--locked", "--no-fail-fast", ...target.split(" ")] }
   })
 }
 
-export const outcome = (runner, status, rawOutput) => {
-  const output = stripAnsi(rawOutput)
+export const scanChanges = (changed, readBase, readHead, existsInBase, existsInHead) => {
+  const runs = []
+  const unjudged = []
+  const remove = []
+  const restore = []
+  const rewrite = []
+  let code = false
 
-  if (runner === "vitest") {
-    if (status === 0) return /^\s*Tests\s+[1-9]\d*\s+passed\b/m.test(output) ? "passed" : "none"
+  for (const { status, filePath } of changed) {
+    if (isTestFile(filePath)) {
+      if (status === "D") continue
 
-    if (/^\s*Tests\s+[1-9]\d*\s+failed\b/m.test(output)) return "failed"
+      if (isCutOffRustUnit(status, filePath, existsInBase)) {
+        unjudged.push({
+          file: filePath,
+          result: "none",
+          detail: "new Rust unit test file cut off by restored base module",
+        })
+        continue
+      }
 
-    return "broken"
-  }
+      const run = testRunFor(filePath, existsInHead)
 
-  if (runner === "bun") {
-    if (status === 0) return /\b[1-9]\d*\s+pass\b/m.test(output) ? "passed" : "none"
-
-    if (/^\(fail\)\s|\b[1-9]\d*\s+fail\b/m.test(output)) return "failed"
-
-    return "broken"
-  }
-
-  if (runner === "go") {
-    if (status === 0) return /^--- PASS: /m.test(output) ? "passed" : "none"
-
-    if (/^--- FAIL: /m.test(output) || (/^=== RUN\s+/m.test(output) && /^panic:/m.test(output))) return "failed"
-
-    return "broken"
-  }
-
-  if (runner === "rust") {
-    if (status === 0) return /^test result: \w+\. [1-9]/m.test(output) ? "passed" : "none"
-
-    if (/^test .+ \.\.\. FAILED$/m.test(output)) return "failed"
-
-    return "broken"
-  }
-
-  if (runner === "play") {
-    if (status === 0) return "passed"
-
-    if (/^\s*not so: |called Tx::live_only, but/m.test(output)) return "failed"
-
-    if (/could not compile|^error(?:\[E\d+\])?: |^jq: error:|unknown scene|No such file or directory/m.test(output)) {
-      return "broken"
+      if (run) runs.push(run)
+      continue
     }
 
-    if (/^failed: /m.test(output)) return "failed"
+    if (status === "M" && RUST_CRATE.test(filePath) && filePath.includes("/src/")) {
+      const baseText = readBase(filePath)
+      const headText = readHead(filePath)
+      const merged = withInlineTests(baseText, headText)
 
-    return "broken"
+      if (merged !== null && merged !== baseText) {
+        const run = rustTarget(filePath, existsInHead)
+
+        if (run) runs.push(run)
+        rewrite.push({ filePath, content: merged })
+
+        if (merged !== headText) code = true
+        continue
+      }
+    }
+
+    if (!isNonCode(filePath)) code = true
+
+    if (status === "A") remove.push(filePath)
+    else restore.push(filePath)
   }
 
-  if (status === 0) return "passed"
+  const commands = buildCommands(runs)
+  const cliBuild = code && runs.some((run) => CLI_BUILD_TEST.test(run.file))
+  const playBuild = code && commands.some((command) => command.runner === "play")
+  const has = (runner) => code && commands.some((command) => command.runner === runner)
 
-  if (
-    /ERR_MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT|SyntaxError: |Cannot find (?:module|package)|No Chrome\/Chromium binary found|Browser startup timed out/.test(
-      output,
-    )
-  ) {
-    return "broken"
+  const needs = {
+    node: cliBuild || has("vitest"),
+    go: cliBuild || has("go"),
+    rust: playBuild || has("rust"),
+    play: playBuild,
   }
 
-  return "failed"
+  return { code, commands, unjudged, remove, restore, rewrite, cliBuild, playBuild, needs }
 }
 
-export const verdict = (results) => {
-  if (results.length === 0) return "no_tests"
+export const vitestResults = (repo, files, reportText, rawOutput) => {
+  let suites = []
 
-  if (results.some((entry) => entry.result === "failed")) return "proven"
+  try {
+    const parsed = JSON.parse(reportText)
 
-  if (results.some((entry) => entry.result === "broken")) return "unprovable"
+    if (Array.isArray(parsed?.testResults)) suites = parsed.testResults
+  } catch {}
 
-  if (results.some((entry) => entry.result === "passed")) return "not_proven"
+  return files.map((file) => {
+    const suite = suites.find((entry) => entry?.name && path.resolve(entry.name) === path.resolve(repo, file))
 
-  return "unprovable"
+    if (!suite) return { file, result: "broken", detail: tailOf(rawOutput) }
+    const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : []
+    const failed = assertions.filter((entry) => entry.status === "failed")
+
+    if (failed.length > 0) {
+      return {
+        file,
+        result: "failed",
+        detail: headOf(
+          failed.flatMap((entry) => [entry.fullName, ...(entry.failureMessages ?? [])]).join("\n") || rawOutput,
+        ),
+      }
+    }
+
+    if (suite.status === "failed") return { file, result: "broken", detail: headOf(suite.message || rawOutput) }
+
+    return assertions.some((entry) => entry.status === "passed")
+      ? { file, result: "passed", detail: "" }
+      : { file, result: "none", detail: "no tests ran" }
+  })
+}
+
+export const goOutcome = (status, rawOutput) => {
+  let passed = false
+  const failed = new Set()
+  const all = []
+  const byTest = new Map()
+
+  for (const line of rawOutput.split(/\r?\n/)) {
+    if (!line.trim()) continue
+
+    try {
+      const event = JSON.parse(line)
+
+      if (event.Output) {
+        const text = event.Output.replace(/\r?\n$/, "")
+
+        all.push(text)
+
+        if (event.Test) {
+          const list = byTest.get(event.Test) ?? []
+
+          list.push(text)
+          byTest.set(event.Test, list)
+        }
+      }
+
+      if (event.Test && event.Action === "fail") failed.add(event.Test)
+      else if (event.Test && event.Action === "pass") passed = true
+    } catch {
+      all.push(line)
+    }
+  }
+
+  if (failed.size > 0) {
+    const chosen = [...failed].flatMap((name) => byTest.get(name) ?? [])
+
+    return { result: "failed", detail: tailOf(chosen.length > 0 ? chosen.join("\n") : all.join("\n")) }
+  }
+
+  if (status === 0) return { result: passed ? "passed" : "none", detail: passed ? "" : "no tests ran" }
+
+  return { result: "broken", detail: tailOf(all.join("\n")) }
+}
+
+export const rustOutcome = (status, stdout, stderr = "") => {
+  const out = stripAnsi(stdout)
+
+  if (/^test .+ \.\.\. FAILED$/m.test(out)) {
+    const at = out.search(/^failures:\r?\n/m)
+
+    return { result: "failed", detail: at >= 0 ? headOf(out.slice(at)) : tailOf(out) }
+  }
+
+  if (status !== 0) return { result: "broken", detail: tailOf(stderr || out) }
+
+  return /^test result: \w+\. [1-9]/m.test(out)
+    ? { result: "passed", detail: "" }
+    : { result: "none", detail: "no tests ran" }
+}
+
+export const playOutcome = (status, rawOutput) => {
+  const output = stripAnsi(rawOutput)
+
+  if (status === 0) return { result: "passed", detail: "" }
+
+  if (/^\s*not so: /m.test(output)) {
+    const hits = output.split(/\r?\n/).filter((line) => /^\s*not so: |^failed: /.test(line))
+
+    return { result: "failed", detail: bound(hits.slice(-25), true) }
+  }
+
+  return { result: "broken", detail: tailOf(output) }
+}
+
+const OUTCOMES = { go: goOutcome, rust: rustOutcome, play: playOutcome }
+
+const LABEL = {
+  failed: "**failed** (proves fix)",
+  passed: "**passed**",
+  broken: "**not judged**",
+  none: "**not judged**",
+}
+
+const HEADLINE = {
+  nothing: "Nothing to prove: only tests or docs changed.",
+  proven: "✅ Proven: at least one changed test fails without the fix.",
+  not_proven:
+    "❌ Not proven: the changed tests pass without the fix too. Tighten a test so it fails against the base code.",
+  no_tests:
+    "❌ Not proven: no test changed with this bug fix. Add a test that fails without the fix, or add `Prove: N/A: <why>` to the pull request description.",
+  unprovable:
+    "⚠️ Not proven automatically: no changed test could be judged against the base code. Test through an interface on the base branch, or add `Prove: N/A: <why>` to the pull request description.",
+}
+
+export const verdict = (entries) => {
+  if (entries.length === 0) return "no_tests"
+
+  if (entries.some((entry) => entry.result === "failed")) return "proven"
+
+  return entries.some((entry) => entry.result === "broken" || entry.result === "none") ? "unprovable" : "not_proven"
 }
 
 export const waiver = (body) =>
@@ -373,274 +351,174 @@ export const waiver = (body) =>
     .replace(/<!--[\s\S]*?-->/g, "")
     .match(/^[ \t]*(?:[-*][ \t]+)?Prove: N\/A[:：][ \t]*(\S.*?)[ \t\r]*$/m)?.[1] ?? null
 
-export const telling = (rawOutput) => {
-  const lines = stripAnsi(rawOutput).split(/\r?\n/)
-  const hits = lines.filter((line) => TELLING.test(line))
-  const chosen = hits.length > 0 ? hits.slice(-60) : lines.slice(-30)
+export const formatReport = (state, entries, reason) => {
+  const safeReason = reason ? reason.replace(/[<>`]/g, "") : null
+  const waived = (state === "no_tests" || state === "unprovable") && safeReason !== null
 
-  return chosen
-    .map((line) => line.slice(0, 300))
-    .join("\n")
-    .replaceAll("~~~", "~ ~ ~")
+  const lines = [
+    "## Prove",
+    "",
+    waived ? `⚠️ Not proven automatically; author's reason: ${safeReason}` : HEADLINE[state],
+  ]
+
+  if (state !== "proven" && state !== "nothing" && !waived) {
+    lines.push("", "After editing the pull request description or labels, push a commit or re-run failed jobs.")
+  }
+
+  if (entries.length > 0) lines.push("", ...entries.map((entry) => `- \`${entry.file}\`: ${LABEL[entry.result]}`))
+
+  for (const entry of entries) {
+    if (entry.result !== "passed" && entry.detail)
+      lines.push("", `### ${entry.file}`, "", "~~~text", entry.detail, "~~~")
+  }
+
+  return `${lines.join("\n")}\n`.slice(0, 500_000)
 }
 
 const git = (repo, ...args) =>
   childProcess.execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 64 << 20 })
 
-const gitShow = (repo, ref, filePath) => git(repo, "show", `${ref}:${filePath}`)
-
 const gitExists = (repo, ref, filePath) =>
   childProcess.spawnSync("git", ["-C", repo, "cat-file", "-e", `${ref}:${filePath}`]).status === 0
 
-const changedFiles = (repo, base, head) => {
-  const fields = git(repo, "diff", "--no-renames", "--name-status", "-z", base, head).split("\0")
-  const entries = []
-
-  for (let index = 0; index + 1 < fields.length; index += 2) {
-    entries.push({ status: fields[index], filePath: fields[index + 1] })
-  }
-
-  return entries
-}
-
-export const scanChanges = (changed, readBase, readHead, existsInHead) => {
-  const runs = []
-  const restore = []
-
-  for (const { status, filePath } of changed) {
-    if (isTestFile(filePath)) {
-      if (status !== "D") {
-        const run = testRunFor(filePath, readHead, existsInHead)
-
-        if (run) runs.push(run)
-      }
-
-      continue
-    }
-
-    const isInlineCandidate = status === "M" && RUST_SOURCE.test(filePath)
-    const headText = isInlineCandidate ? readHead(filePath) : null
-    const baseText = isInlineCandidate ? readBase(filePath) : null
-    const merged = baseText !== null && headText !== null ? withInlineTests(baseText, headText) : null
-    const inlineChanged = merged !== null && merged !== baseText
-
-    if (inlineChanged && headText !== null) {
-      const run = inlineRustRun(filePath, headText, existsInHead)
-
-      if (run) runs.push(run)
-    }
-
-    restore.push({ status, filePath, content: inlineChanged ? merged : null, headText })
-  }
-
-  const code = restore.some(
-    (item) => !isNonCode(item.filePath) && (item.content === null || item.content !== item.headText),
+const runProcess = (cwd, [cmd, ...args], extraEnv = {}) => {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !/^(?:GITHUB_(?:STEP_SUMMARY|OUTPUT|ENV|PATH|STATE|TOKEN)|GH_TOKEN|PR_BODY|TURBO_TOKEN)$/.test(key),
+    ),
   )
-
-  return { runs, restore, code }
-}
-
-const scanRepo = (repo, base, head) =>
-  scanChanges(
-    changedFiles(repo, base, head),
-    (filePath) => gitShow(repo, base, filePath),
-    (filePath) => gitShow(repo, head, filePath),
-    (filePath) => gitExists(repo, head, filePath),
-  )
-
-const putBack = (repo, base, restore) => {
-  for (const { status, filePath, content } of restore) {
-    const fullPath = path.join(repo, filePath)
-
-    if (content !== null) {
-      const current = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, "utf8") : null
-
-      if (current !== content) fs.writeFileSync(fullPath, content)
-    } else if (status === "A") {
-      if (fs.existsSync(fullPath)) fs.rmSync(fullPath, { force: true })
-    } else {
-      const unchanged =
-        childProcess.spawnSync("git", ["-C", repo, "diff", "--quiet", base, "--", filePath]).status === 0
-
-      if (!unchanged) git(repo, "checkout", base, "--", filePath)
-    }
-  }
-}
-
-const childEnv = (extra = {}) => {
-  const env = {}
-
-  for (const [key, value] of Object.entries(process.env)) {
-    if (!/^(?:GITHUB_(?:STEP_SUMMARY|OUTPUT|ENV|PATH|STATE)|PR_BODY|TURBO_TOKEN)$/.test(key)) {
-      env[key] = value
-    }
-  }
-
-  return { ...env, ...extra }
-}
-
-const runProcess = (cwd, argv, extraEnv = {}) => {
-  const [cmd, ...args] = argv
 
   const ran = childProcess.spawnSync(cmd, args, {
     cwd,
     encoding: "utf8",
     maxBuffer: 256 << 20,
-    env: childEnv(extraEnv),
+    env: { ...env, ...extraEnv },
   })
 
-  const output = `${ran.stdout ?? ""}${ran.stderr ?? ""}${ran.error ? `\n${ran.error.message}` : ""}`
+  const stdout = ran.stdout ?? ""
+  const stderr = `${ran.stderr ?? ""}${ran.error ? `\n${ran.error.message}` : ""}`
 
-  return { status: ran.status ?? 1, output }
+  return { status: ran.status ?? 1, stdout, stderr, output: `${stdout}${stderr}` }
 }
 
-const labelFor = (result) => {
-  if (result === "failed") return "**failed** (proves fix)"
+const prebuildError = (enabled, cwd, argv) => {
+  if (!enabled) return null
+  const built = runProcess(cwd, argv)
 
-  if (result === "passed") return "**passed** (did not catch bug)"
-
-  if (result === "broken") return "**could not judge** (compile or load error)"
-
-  return "**could not judge** (no tests ran)"
+  return built.status === 0 ? null : tailOf(built.output)
 }
 
-export const formatReport = (state, results, reason) => {
-  const unjudged = results
-    .filter((entry) => entry.result === "broken" || entry.result === "none")
-    .flatMap((entry) => entry.files)
+const runVitest = (repo, command) => {
+  const reportFile = path.join(os.tmpdir(), `vibest-prove-${crypto.randomUUID()}.json`)
 
-  const uniqueUnjudged = [...new Set(unjudged)]
-  const safeReason = reason ? reason.replace(/[<>`]/g, "") : null
+  try {
+    const ran = runProcess(path.join(repo, command.dir), [
+      "bun",
+      "./node_modules/vitest/vitest.mjs",
+      "run",
+      "--config",
+      command.config,
+      "--reporter=default",
+      "--reporter=json",
+      `--outputFile.json=${reportFile}`,
+      ...command.files,
+    ])
 
-  let headline
-
-  if (state === "nothing") {
-    headline = "Nothing to prove: only tests or docs changed."
-  } else if (state === "proven") {
-    headline =
-      "✅ Proven: at least one test fails without the fix. Read the failures below to confirm they show the bug."
-  } else if (state === "not_proven") {
-    headline =
-      "❌ Not proven: the changed tests pass without the fix too, so they do not catch the bug. Tighten or rewrite a test so it fails against the base code."
-  } else if (safeReason) {
-    headline = `⚠️ Cannot be proven automatically; author's reason: ${safeReason}`
-  } else if (state === "no_tests") {
-    headline =
-      "❌ Not proven: no test changed with this bug fix. Add a test that fails without the fix, or add a line `Prove: N/A: <why>` to the pull request description."
-  } else {
-    headline =
-      "⚠️ Cannot be proven automatically: no changed test could be judged against the base code. Test through an interface that already exists on the base branch, or add a line `Prove: N/A: <why>` to the pull request description."
+    return vitestResults(
+      repo,
+      command.files,
+      fs.existsSync(reportFile) ? fs.readFileSync(reportFile, "utf8") : "",
+      ran.output,
+    )
+  } finally {
+    fs.rmSync(reportFile, { force: true })
   }
-
-  const parts = ["## Prove", "", headline]
-
-  if (results.length > 0) {
-    parts.push("", "| Test | Files | Without the fix |", "| --- | --- | --- |")
-
-    for (const entry of results) {
-      const files = entry.files.map((file) => `\`${file}\``).join(", ")
-
-      parts.push(`| \`${entry.title}\` | ${files} | ${labelFor(entry.result)} |`)
-    }
-  }
-
-  if (uniqueUnjudged.length > 0) {
-    parts.push("", `Could not judge: ${uniqueUnjudged.map((file) => `\`${file}\``).join(", ")}`)
-  }
-
-  for (const entry of results) {
-    parts.push("", `### ${entry.title}`, "", "~~~text", telling(entry.output), "~~~")
-  }
-
-  return `${parts.join("\n")}\n`.slice(0, 500_000)
 }
 
-export const planNeeds = (runs, code) => {
-  const active = code ? runs : []
-  const cliBuild = active.some((run) => CLI_BUILD_TEST.test(run.file))
-  const node = cliBuild || active.some((run) => run.runner === "vitest" || run.runner === "bun")
-  const go = cliBuild || active.some((run) => run.runner === "go")
-  const play = active.some((run) => run.runner === "play")
-  const rust = play || active.some((run) => run.runner === "rust")
-
-  return { node, go, rust, play }
-}
-
-const proveRepo = (repo, base, head) => {
-  const { runs, restore, code } = scanRepo(repo, base, head)
-
-  if (!code) return { state: "nothing", results: [] }
-  const commands = buildCommands(runs)
-
-  if (commands.length === 0) return { state: "no_tests", results: [] }
-  putBack(repo, base, restore)
-
-  const needsCliBuild = runs.some((run) => CLI_BUILD_TEST.test(run.file))
-  let cliBuildFailure = null
-
-  if (needsCliBuild) {
-    const built = runProcess(repo, ["pnpm", "exec", "turbo", "run", "build", "--filter=@vibest/cli"])
-
-    if (built.status !== 0) cliBuildFailure = `Building @vibest/cli on base failed:\n${built.output}`
-  }
-
-  const hasPlay = commands.some((command) => command.runner === "play")
-  let playBuildFailure = null
-
-  if (hasPlay) {
-    const built = runProcess(path.join(repo, "packages/desktop"), ["cargo", "build", "--locked"])
-
-    if (built.status !== 0) playBuildFailure = built.output
-  }
-
+const executePlan = (repo, plan) => {
+  if (!plan.code) return { state: "nothing", entries: [] }
+  const entries = [...plan.unjudged]
+  const cliError = prebuildError(plan.cliBuild, repo, ["pnpm", "exec", "turbo", "run", "build", "--filter=@vibest/cli"])
+  const playError = prebuildError(plan.playBuild, path.join(repo, "packages/desktop"), ["cargo", "build", "--locked"])
   const desktopBin = path.resolve(repo, "packages/desktop/target/debug/vibest-desktop")
 
-  const results = commands.map((command) => {
-    if (cliBuildFailure && command.files.some((file) => CLI_BUILD_TEST.test(file))) {
-      return { ...command, result: "broken", output: cliBuildFailure }
+  for (const command of plan.commands) {
+    if (command.runner === "vitest") {
+      entries.push(
+        ...(cliError && command.files.some((file) => CLI_BUILD_TEST.test(file))
+          ? command.files.map((file) => ({ file, result: "broken", detail: cliError }))
+          : runVitest(repo, command)),
+      )
+      continue
     }
 
-    if (command.runner === "play" && playBuildFailure) {
-      return { ...command, result: "broken", output: playBuildFailure }
+    if (command.runner === "play" && playError) {
+      entries.push(...command.files.map((file) => ({ file, result: "broken", detail: playError })))
+      continue
     }
 
-    const extraEnv = command.runner === "play" ? { DESKTOP_BIN: desktopBin } : {}
-    const ran = runProcess(path.join(repo, command.dir), command.argv, extraEnv)
+    const ran = runProcess(
+      path.join(repo, command.dir),
+      command.argv,
+      command.runner === "play" ? { DESKTOP_BIN: desktopBin } : {},
+    )
 
-    return { ...command, result: outcome(command.runner, ran.status, ran.output), output: ran.output }
-  })
+    const checked =
+      command.runner === "rust"
+        ? rustOutcome(ran.status, ran.stdout, ran.stderr)
+        : OUTCOMES[command.runner](ran.status, ran.output)
 
-  return { state: verdict(results), results }
-}
+    entries.push(...command.files.map((file) => ({ file, ...checked })))
+  }
 
-const emit = (name, value) => {
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`)
+  return { state: verdict(entries), entries }
 }
 
 const main = (args) => {
-  const mode = args[0]
-  const restoreFlag = args.includes("--restore")
-  const positional = args.slice(1).filter((arg) => arg !== "--restore")
-  const [repo, base = "HEAD^1", head = "HEAD"] = positional
+  const [mode, repo, planFile, base = "HEAD^1", head = "HEAD"] = args
 
-  if (!repo || (mode !== "plan" && mode !== "run")) {
-    throw new Error("usage: prove.mjs plan [--restore] <repo> [base] [head] | run <repo> [base] [head]")
+  if (!repo || !planFile || (mode !== "plan" && mode !== "run")) {
+    throw new Error("usage: prove.mjs plan <repo> <plan-file> [base] [head] | run <repo> <plan-file>")
   }
 
   if (mode === "plan") {
-    const { runs, restore, code } = scanRepo(repo, base, head)
-    const needs = planNeeds(runs, code)
+    const fields = git(repo, "diff", "--no-renames", "--name-status", "-z", base, head).split("\0")
+    const changed = []
 
-    for (const [key, value] of Object.entries(needs)) emit(key, String(value))
+    for (let index = 0; index + 1 < fields.length; index += 2)
+      changed.push({ status: fields[index], filePath: fields[index + 1] })
 
-    if (restoreFlag && code && runs.length > 0) putBack(repo, base, restore)
+    const plan = scanChanges(
+      changed,
+      (filePath) => git(repo, "show", `${base}:${filePath}`),
+      (filePath) => git(repo, "show", `${head}:${filePath}`),
+      (filePath) => gitExists(repo, base, filePath),
+      (filePath) => gitExists(repo, head, filePath),
+    )
+
+    if (plan.code && plan.commands.length > 0) {
+      for (const filePath of plan.remove) fs.rmSync(path.join(repo, filePath), { force: true })
+
+      if (plan.restore.length > 0) git(repo, "restore", `--source=${base}`, "--worktree", "--", ...plan.restore)
+
+      for (const { filePath, content } of plan.rewrite) fs.writeFileSync(path.join(repo, filePath), content)
+    }
+
+    const { code, commands, unjudged, cliBuild, playBuild, needs } = plan
+
+    fs.writeFileSync(planFile, JSON.stringify({ code, commands, unjudged, cliBuild, playBuild }))
+
+    if (process.env.GITHUB_OUTPUT) {
+      for (const [key, value] of Object.entries(needs))
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`)
+    }
 
     return 0
   }
 
-  const { state, results } = proveRepo(repo, base, head)
+  const { state, entries } = executePlan(repo, JSON.parse(fs.readFileSync(planFile, "utf8")))
   const reason = state === "no_tests" || state === "unprovable" ? waiver(process.env.PR_BODY) : null
-  const text = formatReport(state, results, reason)
+  const text = formatReport(state, entries, reason)
   const stop = crypto.randomUUID()
 
   console.log(`::stop-commands::${stop}\n${text}\n::${stop}::`)
