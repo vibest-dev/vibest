@@ -183,6 +183,22 @@ another mod's folder, so `build.ts` empties `dist/`, bundles each `src/mods/*/in
 `dist/mods/<name>/main.js`, inlining what it uses from `src/shared/`, with `gpui-kit`, `gpui-base` and `herdr` left
 external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
+Herdr runtime limits to keep in mind when writing a mod:
+
+- **Virtual list rows (`uniform_list` / `RowList`)**: elements are rebuilt inside the renderer callback during layout on
+  every frame, and `on_click`, `on_mouse_down` and other element handlers throw there. Use `on_item_click` on the list,
+  or a plain scrolling column (`overflow_y_scrollbar().track_scroll(handle)`) when rows hold interactive controls.
+  `ScrollHandle.scroll_to_item(index)` targets direct children of the tracked container by zero-based index.
+- **No state creation in `render()`**: `InputState.new`, `TextareaState.new`, `ScrollHandle.new` and `cx.focus_handle()`
+  throw if called during `render()` (or inside a virtual-list renderer). Create persistent handles in `init()`, or
+  create dynamic inputs from an async task (`Inputs` in `src/shared/inputs.ts`) and release them in `close()`.
+- **Keyboard and pointer behavior**: `Tab` and `Shift-Tab` arrive as focus actions rather than `on_key_down` keys.
+  Inside a clickable heading that holds a selectable `TextView`, a pointer drag that ends inside bounds still fires
+  `on_click`, and `mouse_down` bubbles to the window drag region unless the card tracks focus inside an outer
+  `on_mouse_down("left", stop_propagation)` and guards `on_click` against drags and active selections.
+- **Tests**: Vitest has no runtime `herdr`, `gpui-kit` or `gpui-base` module, so keep tested logic free of runtime
+  imports from those three and inject host callbacks at the mod boundary.
+
 ## vibest data
 
 `topbar-keys` owns the single event stream on every page. Other mods read the shared values
@@ -256,9 +272,9 @@ facts, using the same inline rows, forms and answers from `src/shared/`. Because
 memory, unsent answers stay in memory in the place where they were typed (surviving folding, unfolding and changing tabs
 there) and are not exchanged between Overview and the sidebar's Attention page.
 
-Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
-form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
-see **Closed elsewhere** and leave or choose another item.
+Attention explains a blocked answer and lets you retry a failed form load. An answer resumes a stopped session. If
+someone else closes the item, your unsent draft stays until you see **Closed elsewhere** and leave or choose another
+item.
 
 The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
 A press anywhere on the card gives it the keyboard, so a drag that begins beside the text can be copied too.

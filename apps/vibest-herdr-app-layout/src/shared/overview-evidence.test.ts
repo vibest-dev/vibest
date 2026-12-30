@@ -47,7 +47,7 @@ const group: ProjectGroup = {
           repositories: [
             {
               path: "/Users/me/shop",
-              remotes: [{ name: "origin", url: "https://github.com/me/shop.git" }],
+              identity: "github.com/me/shop",
             },
           ],
         },

@@ -4,18 +4,9 @@ import { type FileIssue, issueFile, type PanelFile, sameFile } from "@vibest/sta
 import type { PanelItem } from "@vibest/state/panel-state"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
-import { notify } from "herdr"
 
-import { evidencePullFile, resolveEvidenceFile } from "./evidence-resolve.ts"
+import { evidencePullFile, memberWorktreePlace, resolveEvidenceFile } from "./evidence-resolve.ts"
 import type { LookupEntry } from "./keyed-lookup.ts"
-import {
-  closeEvidencePanelItem,
-  isKeptPanelItem,
-  openEvidencePanelItem,
-  returnToOverviewPanelItem,
-  showsPanelItem,
-} from "./panel-tabs.ts"
-import { memberWorktreePlace } from "./worktree-place.ts"
 
 export type OpenedChip =
   | { readonly kind: "evidence"; readonly evidence: EvidenceKind }
@@ -45,15 +36,6 @@ export interface OverviewPanelHost {
   error(title: string): void
 }
 
-const defaultHost: OverviewPanelHost = {
-  openEvidence: openEvidencePanelItem,
-  isKept: isKeptPanelItem,
-  shows: showsPanelItem,
-  closeEvidence: closeEvidencePanelItem,
-  returnToOverview: returnToOverviewPanelItem,
-  error: (title) => notify({ title, level: "error" }),
-}
-
 const sameChip = (a: OpenedChip, b: OpenedChip): boolean => {
   if (a.kind !== b.kind) return false
 
@@ -70,7 +52,7 @@ export class OverviewEvidence {
   private readonly opened = new Map<string, PanelOpened>()
   private pending: PendingOpen | null = null
 
-  constructor(private readonly host: OverviewPanelHost = defaultHost) {}
+  constructor(private readonly host: OverviewPanelHost) {}
 
   isEvidenceOpen(ownerKey: string, ev: Evidence): boolean {
     return this.isChipOpen(ownerKey, { kind: "evidence", evidence: ev.kind })

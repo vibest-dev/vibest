@@ -247,7 +247,8 @@ const renderBlock = (block: Block): string => {
   }
 }
 
-const isBoldHeading = (block: Block): boolean => block.kind === "para" && /^\*\*[^*\n]+\*\*$/.test(block.text.trim())
+const isBoldHeading = (block: Block): block is Extract<Block, { kind: "para" }> =>
+  block.kind === "para" && /^\*\*[^*\n]+\*\*$/.test(block.text.trim())
 
 const isTrailingDanglingBlock = (block: Block): boolean =>
   block.kind === "heading" || block.kind === "rule" || isBoldHeading(block)

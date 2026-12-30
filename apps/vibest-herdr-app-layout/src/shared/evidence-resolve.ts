@@ -4,6 +4,7 @@ import { artifactFile } from "@vibest/state/panel-data"
 import type { PanelFile } from "@vibest/state/panel-file"
 import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
 import { cannotWatch, environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
+import { placeForMember } from "@vibest/state/worktrees"
 
 import { environmentName } from "./control-name.ts"
 
@@ -16,6 +17,12 @@ export const exactMember = (group: ProjectGroup, environmentId: string, projectI
   group.members.find(
     (member) => member.environmentId === environmentId && member.project.project.projectId === projectId,
   )
+
+export const memberWorktreePlace = (group: ProjectGroup, environmentId: string, projectId: string) => {
+  const member = exactMember(group, environmentId, projectId)
+
+  return member ? placeForMember(group, member) : null
+}
 
 const outOfCoreReason = (state: VibestState, member: ProjectMember): string | null => {
   if (cannotWatch(state.note)) return state.note
