@@ -4,22 +4,25 @@
 //! The Automation page (herdr-app vibest-hub): every automation, the active ones first, and beside them the selected one
 //! with what it does and how it went.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
-use vibest_api::types::{AutomationStatus, AutomationStoredAction, AutomationTrigger};
+use vibest_api::types::{
+    AutomationActor, AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTarget, AutomationTrigger,
+    SessionState,
+};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_hub;
-use vibest_client::store::STORE;
+use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
-    AutomationActions, AutomationSection, PlacedAutomation, ago, automation_actions, automation_now,
-    automation_sections, automation_sessions, creator_of, ends, fenced, has_failed, last_run_text, next_run, output_of,
-    run_counts, status_text, target_text, trigger_label, trigger_with_zone,
+    AutomationActions, AutomationSection, AutomationSessions, PlacedAutomation, ResolvedSession, ago,
+    automation_actions, automation_now, automation_sections, creator_of, ends, fenced, has_failed, last_run_text,
+    next_run, output_of, resolve_session, run_counts, status_text, target_text, trigger_label, trigger_with_zone,
 };
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
@@ -55,6 +58,8 @@ pub(crate) struct Automation {
     /// The sections that show all their rows.
     unfolded: BTreeSet<&'static str>,
     sent: Vec<Sent>,
+    looked_up: HashMap<Key, Option<ResolvedSession>>,
+    looking: HashMap<Key, Job<Option<ResolvedSession>>>,
     list_width: ListWidth,
 }
 
@@ -64,6 +69,8 @@ impl Default for Automation {
             selected: None,
             unfolded: BTreeSet::new(),
             sent: vec![],
+            looked_up: HashMap::new(),
+            looking: HashMap::new(),
             list_width: ListWidth::of(LIST_WIDTH),
         }
     }
@@ -122,6 +129,96 @@ fn take(app: &mut App, step: Step, key: Key, project_id: &str, name: String) {
     app[&AUTOMATION].sent.push(Sent { key, name, step, job });
 }
 
+fn resolve_in_hub(app: &App, environment_id: &str, selector: &str) -> ResolvedSession {
+    let resolved = resolve_session(&app[&STORE].snapshot().state, environment_id, selector);
+    if resolved.name.is_some() {
+        return resolved;
+    }
+    if let Some(Some(known)) = app[&AUTOMATION]
+        .looked_up
+        .get(&(environment_id.into(), selector.into()))
+    {
+        return known.clone();
+    }
+    resolved
+}
+
+fn sessions_in_hub(app: &App, environment_id: &str, info: &AutomationInfo) -> AutomationSessions {
+    let creator_id = match &info.actor {
+        AutomationActor::Session(actor) => Some(actor.session_id.as_str()),
+        _ => None,
+    };
+    let creator = creator_id.map(|id| resolve_in_hub(app, environment_id, id));
+    let recipient = match &info.target {
+        Some(AutomationTarget::Send(send)) if creator_id == Some(send.session_id.as_str()) => creator.clone(),
+        Some(AutomationTarget::Send(send)) => Some(resolve_in_hub(app, environment_id, send.session_id.as_str())),
+        _ => None,
+    };
+    AutomationSessions { creator, recipient }
+}
+
+fn session_refs(environment_id: &str, info: &AutomationInfo) -> Vec<Key> {
+    let mut refs = vec![];
+    if let AutomationActor::Session(actor) = &info.actor {
+        refs.push((environment_id.into(), actor.session_id.to_string()));
+    }
+    if let Some(AutomationTarget::Send(send)) = &info.target {
+        let key = (environment_id.into(), send.session_id.to_string());
+        if !refs.contains(&key) {
+            refs.push(key);
+        }
+    }
+    refs
+}
+
+fn look_up_selected(app: &mut App) {
+    if !matches!(app[&STORE].page(), Page::Automation) {
+        return;
+    }
+    let Some((environment_id, automation_id)) = app[&AUTOMATION].selected.clone() else {
+        return;
+    };
+    let missing: Vec<Key> = {
+        let store = &app[&STORE];
+        let snapshot = store.snapshot();
+        if is_disconnected(&snapshot.state, &environment_id) {
+            return;
+        }
+        let Some(info) = snapshot
+            .automations
+            .get(&environment_id)
+            .and_then(|list| list.iter().find(|item| item.automation_id.as_str() == automation_id))
+        else {
+            return;
+        };
+        let hub = &app[&AUTOMATION];
+        session_refs(&environment_id, info)
+            .into_iter()
+            .filter(|key| {
+                !hub.looked_up.contains_key(key)
+                    && !hub.looking.contains_key(key)
+                    && resolve_session(&snapshot.state, &key.0, &key.1).name.is_none()
+            })
+            .collect()
+    };
+    for key in missing {
+        let (client, target, selector) = (app[&STORE].client().clone(), Target::environment(&key.0), key.1.clone());
+        let job = app[&STORE].work().start(async move {
+            let session = client.session_get(&target, &selector).await.ok()?.session;
+            let name = match session.title.as_str() == session.session_id.as_str() {
+                true => "Untitled session".into(),
+                false => session.title.clone(),
+            };
+            Some(ResolvedSession {
+                id: Some(session.session_id.to_string()),
+                name: Some(name),
+                is_archived: session.state == SessionState::Archived,
+            })
+        });
+        app[&AUTOMATION].looking.insert(key, job);
+    }
+}
+
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut has_changed = false;
     while let Some(at) = app[&AUTOMATION].sent.iter().position(|sent| sent.job.is_ready()) {
@@ -143,6 +240,21 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
+    let ready: Vec<Key> = app[&AUTOMATION]
+        .looking
+        .iter()
+        .filter(|(_, job)| job.is_ready())
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in ready {
+        if let Some(mut job) = app[&AUTOMATION].looking.remove(&key)
+            && let Some(found) = job.take()
+        {
+            app[&AUTOMATION].looked_up.insert(key, found);
+            has_changed = true;
+        }
+    }
+    look_up_selected(app);
     has_changed
 }
 
@@ -236,10 +348,11 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         Some(trigger_label(&info.trigger)),
     ];
     let facts: Vec<String> = facts.into_iter().flatten().collect();
+    let target_archived = sessions_in_hub(app, environment_id, info).target_archived();
     let (words, tone) = match is_away {
         true => ("Disconnected".into(), p.muted_foreground),
-        false if has_failed(info, now) => (automation_now(info, now), p.destructive_foreground),
-        false => (automation_now(info, now), p.muted_foreground),
+        false if has_failed(info, now) => (automation_now(info, now, target_archived), p.destructive_foreground),
+        false => (automation_now(info, now, target_archived), p.muted_foreground),
     };
     let how = text(words).font(TEXT_XS).color(tone);
     let name = text(info.name.to_string()).font(TEXT_SM);
@@ -282,7 +395,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .unwrap_or_else(|| HERE.into());
     let is_away = is_disconnected(state, environment_id);
     let id = info.automation_id.as_str();
-    let sessions = automation_sessions(state, environment_id, info);
+    let sessions = sessions_in_hub(app, environment_id, info);
     let target_archived = sessions.target_archived();
     let open_session = sessions.open(info, environment_id, group);
     let creator = creator_of(info, environment_id, group, sessions.creator.as_ref());
@@ -304,7 +417,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
             AutomationTrigger::Cron(trigger) => Some(format!("Cron {}", trigger.cron)),
             _ => None,
         },
-        (is_active && !is_away).then(|| format!("{next} {}", next_run(info, now))),
+        (is_active && !is_away && !target_archived).then(|| format!("{next} {}", next_run(info, now))),
         ends(info).map(|at| format!("Ends {at}")),
     ];
     let when = when.into_iter().flatten().map(|words| line(words, &p).wrap().w_full());

@@ -153,4 +153,62 @@ describe("phone automations", () => {
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
     expect(await button("Remove")).toBeTruthy()
   })
+
+  it("offers Remove without Pause or Next run for an active archived target and shows its title when known", async () => {
+    const archivedId = "ses_000000000098FixtureFixture"
+    const [gate] = demoAutomations(Date.now())
+
+    const { lastRunAt: _lastRunAt, lastOutcome: _lastOutcome, ...rest } = gate!
+
+    const archivedItem: VibestAutomation = {
+      ...rest,
+      environmentId: DEMO_MACHINE,
+      status: "active",
+      nextDueAt: Date.now() + 5 * 60_000,
+      actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: archivedId },
+      target: { type: "send", sessionId: archivedId },
+    }
+
+    const app = open({
+      automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [archivedItem] : []),
+      ended: async () => [],
+      session: async (sessionId, environmentId) => ({
+        session: {
+          environmentId,
+          sessionId,
+          projectId: DEMO.vibest,
+          parentSessionId: null,
+          title: "Kiln monitor",
+          agent: "general",
+          harness: "pi",
+          provider: null,
+          model: null,
+          runtime: "hc",
+          directory: "/work",
+          terminal: null,
+          to: [],
+          task: null,
+          execution: null,
+          state: "archived",
+          createdAt: 1,
+          activeAt: 1,
+        },
+        reply: null,
+      }),
+    })
+
+    const list = app.show(<AutomationList />)
+    const row = await button("PR gate")
+
+    await waitFor(() => expect(within(row).getByText(/Never ran/)).toBeTruthy())
+    expect(within(row).queryByText(/Next run/)).toBeNull()
+    list.unmount()
+
+    app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
+    expect(await screen.findByText("Kiln monitor")).toBeTruthy()
+    expect(screen.queryByText(/Next run/)).toBeNull()
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
+    expect(await button("Remove")).toBeTruthy()
+  })
 })

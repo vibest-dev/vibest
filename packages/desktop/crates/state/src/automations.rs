@@ -198,11 +198,11 @@ pub fn has_failed(automation: &AutomationInfo, now: i64) -> bool {
     automation.last_outcome == Some(AutomationOutcome::Failed) && !is_over(automation, now)
 }
 
-pub fn automation_now(automation: &AutomationInfo, now: i64) -> String {
+pub fn automation_now(automation: &AutomationInfo, now: i64, target_archived: bool) -> String {
     if has_failed(automation, now) {
         return "Last run failed".into();
     }
-    if automation.status == AutomationStatus::Active {
+    if automation.status == AutomationStatus::Active && !target_archived {
         return match automation.trigger {
             AutomationTrigger::Event(_) => "Waiting for the event".into(),
             _ => format!("Next run {}", next_run(automation, now)),
@@ -256,7 +256,7 @@ pub fn automation_actions(automation: &AutomationInfo, now: i64, target_archived
     let active = automation.status == AutomationStatus::Active;
     let paused = automation.status == AutomationStatus::Paused && !over;
     AutomationActions {
-        pause: active,
+        pause: active && !target_archived,
         resume: paused && !target_archived,
         run_now: !over && !target_archived,
         remove: over || paused || target_archived,
@@ -319,16 +319,63 @@ impl ResolvedSession {
     }
 }
 
-fn session_title(session: &Session) -> String {
-    match session.session.title == session.id() {
+fn title_for(title: &str, session_id: &str) -> String {
+    match title == session_id {
         true => "Untitled session".into(),
-        false => session.session.title.clone(),
+        false => title.into(),
     }
+}
+
+fn session_title(session: &Session) -> String {
+    title_for(&session.session.title, session.id())
 }
 
 fn lists_known_complete(state: &Watched, environment_id: &str) -> bool {
     let loaded = |list| matches!(state.lists.get(&(environment_id.to_string(), list)), Some(Ok(())));
     loaded(List::Sessions) && loaded(List::Earlier) && environment_down(state, environment_id).is_none()
+}
+
+fn resolve_archived_title(state: &Watched, environment_id: &str, selector: &str) -> ResolvedSession {
+    let mut matched: Option<(&str, &str)> = None;
+    let mut ambiguous = false;
+    for (row, title) in &state.archived_titles {
+        let Some((at, id)) = row.session_ids() else {
+            continue;
+        };
+        if at != environment_id {
+            continue;
+        }
+        if id == selector {
+            return ResolvedSession {
+                id: Some(id.into()),
+                name: Some(title_for(title, id)),
+                is_archived: true,
+            };
+        }
+        if !id.starts_with(selector) {
+            continue;
+        }
+        match matched {
+            None => matched = Some((id, title.as_str())),
+            Some((first, _)) if first != id => ambiguous = true,
+            Some(_) => {}
+        }
+    }
+    if ambiguous {
+        return ResolvedSession::default();
+    }
+    match matched {
+        Some((id, title)) => ResolvedSession {
+            id: Some(id.into()),
+            name: Some(title_for(title, id)),
+            is_archived: true,
+        },
+        None => ResolvedSession {
+            id: None,
+            name: None,
+            is_archived: lists_known_complete(state, environment_id),
+        },
+    }
 }
 
 /// Resolves a session id or unique prefix across all live and earlier sessions on `environment_id`.
@@ -341,11 +388,7 @@ pub fn resolve_session(state: &Watched, environment_id: &str, selector: &str) ->
             is_archived: session.session.state == SessionState::Archived,
         },
         PrefixMatch::Ambiguous => ResolvedSession::default(),
-        PrefixMatch::None => ResolvedSession {
-            id: None,
-            name: None,
-            is_archived: lists_known_complete(state, environment_id),
-        },
+        PrefixMatch::None => resolve_archived_title(state, environment_id, selector),
     }
 }
 
@@ -708,5 +751,39 @@ mod tests {
         let after_earlier = resolve_session(&state, HERE, "ses_000000000099");
         assert!(after_earlier.is_archived);
         assert_eq!(after_earlier.label(), ARCHIVED_AGENT);
+    }
+
+    #[test]
+    fn archiving_a_session_keeps_its_title_and_hides_pause_and_next_run() {
+        use super::{automation_actions, automation_now, resolve_session};
+        use crate::watch::apply_event;
+        use vibest_api::types::Event;
+
+        let mut state = state_with_sessions();
+        let archived: Event = serde_json::from_value(json!({
+            "type": "session.updated",
+            "eventId": "evt_000000000001FixtureFixture",
+            "createdAt": 2,
+            "environmentId": HERE,
+            "data": { "session": session_json(TARGET, "Target", "archived") },
+        }))
+        .unwrap();
+        assert!(apply_event(&mut state, &archived, 2));
+
+        let resolved = resolve_session(&state, HERE, "ses_000000000002");
+        assert!(resolved.is_archived);
+        assert_eq!(resolved.name.as_deref(), Some("Target"));
+
+        let mut item = automation(
+            json!({ "type": "user" }),
+            Some(json!({ "type": "send", "sessionId": TARGET })),
+        );
+        item.next_due_at = Some(serde_json::from_value(json!(600_000)).unwrap());
+        let actions = automation_actions(&item, 0, resolved.is_archived);
+        assert!(!actions.pause);
+        assert!(!actions.resume);
+        assert!(!actions.run_now);
+        assert!(actions.remove);
+        assert_eq!(automation_now(&item, 0, resolved.is_archived), "Never ran");
     }
 }

@@ -219,6 +219,7 @@ pub struct Watched {
     pub projects: Vec<Project>,
     pub sessions: Vec<Session>,
     pub earlier: HashMap<RowId, Arc<Session>>,
+    pub archived_titles: HashMap<RowId, String>,
     pub local_environment_id: Option<String>,
     pub environments: Vec<EnvironmentInfo>,
     pub local_kind: Option<EnvironmentInfoKind>,

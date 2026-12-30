@@ -150,7 +150,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const when = [
     triggerWithZone(automation),
     automation.trigger.type === "cron" ? `Cron ${automation.trigger.cron}` : null,
-    automation.status === "active" && !disconnected
+    automation.status === "active" && !disconnected && !targetArchived
       ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
       : null,
     automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,

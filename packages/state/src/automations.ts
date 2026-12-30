@@ -123,10 +123,10 @@ export const automationSections = (automations: readonly HubAutomation[], now: n
 export const hasFailed = (automation: HubAutomation, now: number): boolean =>
   automation.lastOutcome === "failed" && !isOver(automation, now)
 
-export const automationNow = (automation: HubAutomation, now: number): string => {
+export const automationNow = (automation: HubAutomation, now: number, targetArchived = false): string => {
   if (hasFailed(automation, now)) return "Last run failed"
 
-  if (automation.status === "active")
+  if (automation.status === "active" && !targetArchived)
     return automation.trigger.type === "event" ? "Waiting for the event" : `Next run ${nextRun(automation, now)}`
 
   return automation.lastRunAt === undefined ? "Never ran" : `Ran ${ago(automation.lastRunAt, now)}`
@@ -173,7 +173,7 @@ export const automationActions = (
   const paused = automation.status === "paused" && !over
 
   return {
-    pause: active,
+    pause: active && !targetArchived,
     resume: paused && !targetArchived,
     runNow: !over && !targetArchived,
     remove: over || paused || targetArchived,
@@ -191,6 +191,17 @@ export interface SessionSummary {
   readonly title: string
   readonly state?: string
 }
+
+export const archivedSessionSummaries = (
+  archivedTitles: Readonly<Record<string, string>> | undefined,
+): SessionSummary[] =>
+  Object.entries(archivedTitles ?? {}).flatMap(([key, title]) => {
+    const sep = key.indexOf(":")
+
+    return sep === -1
+      ? []
+      : [{ environmentId: key.slice(0, sep), sessionId: key.slice(sep + 1), title, state: "archived" }]
+  })
 
 export interface ResolvedSession {
   readonly id: string | null

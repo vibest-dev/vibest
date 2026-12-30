@@ -1,8 +1,10 @@
 import { projectFinder } from "@vibest/state/attention"
 import {
+  archivedSessionSummaries,
   automationSections,
   type HubAutomation,
   matchSession,
+  resolveAutomationSessions,
   type ResolvedSession,
   titleOf,
   UNKNOWN_SESSION,
@@ -234,6 +236,12 @@ export default class Hub extends View {
 
     if (live.kind === "ambiguous") return UNKNOWN_SESSION
 
+    const archived = matchSession(archivedSessionSummaries(state.archivedTitles), ref)
+
+    if (archived.kind === "one") return { id: archived.value.sessionId, name: titleOf(archived.value), archived: true }
+
+    if (archived.kind === "ambiguous") return UNKNOWN_SESSION
+
     const key = sessionKey(ref)
     const cached = this.sessions.get(key)
 
@@ -435,6 +443,10 @@ export default class Hub extends View {
                         const group = projectOf(item)
                         const on = item === chosen
 
+                        const targetArchived =
+                          resolveAutomationSessions(item, (ref) => this.resolveSession(state, ref)).target?.archived ??
+                          false
+
                         return automationRow(t, state, {
                           automation: item,
                           group,
@@ -442,6 +454,7 @@ export default class Hub extends View {
                             group === null ? null : this.tiles.tile(group, null, t.background, undefined, PROJECT_TILE),
                           on,
                           now,
+                          targetArchived,
                           choose: (cx) => {
                             this.selectedAutomation = on ? null : autoKey(item)
                             cx.notify()

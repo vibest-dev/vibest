@@ -479,3 +479,22 @@ describe("projectsRead", () => {
     )
   })
 })
+
+describe("archivedTitles", () => {
+  it("remembers a session's title when archived and clears it on removal or restart", () => {
+    const start = ready().state
+    const archived = { ...SESSION("Kiln watch"), state: "archived" }
+    const afterArchive = applyEvent(start, event("session.updated", JSON.stringify({ session: archived })), NOW + 1)
+
+    expect(afterArchive.sessions).toEqual([])
+    expect(afterArchive.archivedTitles).toEqual({ [`${LOCAL}:s1`]: "Kiln watch" })
+
+    const afterLive = applyEvent(
+      afterArchive,
+      event("session.updated", JSON.stringify({ session: SESSION("Kiln watch") })),
+      NOW + 2,
+    )
+
+    expect(afterLive.archivedTitles).toBeUndefined()
+  })
+})

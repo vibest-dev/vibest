@@ -61,8 +61,8 @@ const sections = answers(
   },
 )
 
-const state = answers("automationNow", (i: { automation: HubAutomation; now: number }) =>
-  automationNow(i.automation, i.now),
+const state = answers("automationNow", (i: { automation: HubAutomation; now: number; targetArchived?: boolean }) =>
+  automationNow(i.automation, i.now, i.targetArchived),
 )
 
 const next = answers("nextRun", (i: { automation: HubAutomation; now: number }) => nextRun(i.automation, i.now))
@@ -146,6 +146,11 @@ export const automations = () => [
     now: NOW,
   }),
   state("a paused one that never ran says so", { automation: automation({ status: "paused" }), now: NOW }),
+  state("an active one whose agent was archived shows no next run", {
+    automation: automation({ nextDueAt: NOW + 10 * MINUTE }),
+    now: NOW,
+    targetArchived: true,
+  }),
   next("a failed run is tried again before the next one", {
     automation: automation({ nextDueAt: NOW - MINUTE, retryAt: NOW + 5 * MINUTE }),
     now: NOW,

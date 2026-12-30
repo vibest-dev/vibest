@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
 import type { VibestAutomation } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
@@ -6,6 +6,7 @@ import { automationsKey } from "@vibest/app-api/queries"
 import { projectFinder } from "@vibest/state/attention"
 import {
   ago,
+  archivedSessionSummaries,
   automationActions,
   automationNow,
   automationSections,
@@ -27,7 +28,7 @@ import {
 } from "@vibest/state/automations"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
-import type { VibestSession } from "@vibest/state/vibest-model"
+import { isDisconnected, sessionKey, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { Alert, StyleSheet, View } from "react-native"
@@ -56,7 +57,17 @@ const toneOf = (automation: HubAutomation, now: number): ToneName => {
   return automation.status === "active" ? "working" : "idle"
 }
 
-function AutomationRow({ item, group, now }: { item: HubAutomation; group: ProjectGroup | null; now: number }) {
+function AutomationRow({
+  item,
+  group,
+  now,
+  targetArchived,
+}: {
+  item: HubAutomation
+  group: ProjectGroup | null
+  now: number
+  targetArchived: boolean
+}) {
   const link = useRowLink(automationHref(item.environmentId, item.automationId))
   const away = useDisconnected(item.environmentId)
   const project = group === null ? "" : fullName(group)
@@ -67,7 +78,7 @@ function AutomationRow({ item, group, now }: { item: HubAutomation; group: Proje
       chevron
       label={item.name}
       leading={<ProjectMark name={group?.label ?? ""} />}
-      subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now)} · ${project}`}`}
+      subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now, targetArchived)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}
       trailing={!away && hasFailed(item, now) ? <StatusPill tone="error">Failed</StatusPill> : null}
@@ -76,12 +87,42 @@ function AutomationRow({ item, group, now }: { item: HubAutomation; group: Proje
 }
 
 export function AutomationList() {
+  const state = useLive((each) => each)
   const { loading, missing, automations } = useAutomations()
-  const unknown = useLive((state) => state.note !== "" && state.projects.length === 0)
+  const unknown = state.note !== "" && state.projects.length === 0
   const projectOf = projectFinder(useGroups())
   const refresh = useRefresh("automations")
   const now = useNow()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const liveSessions = state.sessions.map(({ session }) => session)
+  const knownSessions = [...liveSessions, ...archivedSessionSummaries(state.archivedTitles)]
+
+  const neededEnvs = [
+    ...new Set(
+      automations
+        .filter((item) => item.status === "active")
+        .flatMap((item) => {
+          const refs = automationSessionRefs(item)
+          const targetRef = refs.recipient ?? refs.creator
+
+          return targetRef !== null && matchSession(knownSessions, targetRef).kind === "none"
+            ? [item.environmentId]
+            : []
+        }),
+    ),
+  ]
+
+  const ended = useEndedSessions(neededEnvs, state)
+  const allSessions = neededEnvs.length > 0 ? [...knownSessions, ...ended.sessions] : knownSessions
+
+  const targetArchivedOf = (item: HubAutomation): boolean => {
+    const complete =
+      neededEnvs.includes(item.environmentId) && !isDisconnected(state, item.environmentId) && !ended.missing
+
+    return (
+      resolveAutomationSessions(item, (ref) => resolveSession(allSessions, ref, complete)).target?.archived ?? false
+    )
+  }
 
   return (
     <Screen onRefresh={refresh}>
@@ -107,6 +148,7 @@ export function AutomationList() {
                 key={`${item.environmentId}:${item.automationId}`}
                 now={now}
                 group={projectOf(item)}
+                targetArchived={targetArchivedOf(item)}
               />
             ))}
             {some.length === items.length ? null : (
@@ -222,6 +264,7 @@ function Actions({
 
 export function AutomationDetail({ automationId, environmentId }: { automationId: string; environmentId: string }) {
   const theme = useTheme()
+  const { api } = useApp()
   const state = useLive((each) => each)
   const { loading, missing, automations } = useAutomations()
   const groups = useGroups()
@@ -233,13 +276,42 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const group = item === undefined ? null : projectFinder(groups)(item)
   const refs = item === undefined ? null : automationSessionRefs(item)
   const liveSessions = state.sessions.map(({ session }) => session)
+  const knownArchived = archivedSessionSummaries(state.archivedTitles)
+  const immediateSessions = [...liveSessions, ...knownArchived]
 
   const needsEnded =
     refs !== null &&
     group !== null &&
-    [refs.creator, refs.recipient].some((ref) => ref !== null && matchSession(liveSessions, ref).kind === "none")
+    [refs.creator, refs.recipient].some((ref) => ref !== null && matchSession(immediateSessions, ref).kind === "none")
 
   const ended = useEndedSessions(needsEnded ? [environmentId] : [], state)
+  const knownSessions = needsEnded ? [...immediateSessions, ...ended.sessions] : immediateSessions
+
+  const missingRefs: SessionRef[] =
+    refs === null || away || (needsEnded && ended.missing)
+      ? []
+      : [
+          ...new Map(
+            [refs.creator, refs.recipient].flatMap((ref) =>
+              ref !== null && matchSession(knownSessions, ref).kind === "none"
+                ? ([[sessionKey(ref), ref]] as const)
+                : [],
+            ),
+          ).values(),
+        ]
+
+  const lookedUp = useQueries({
+    queries: missingRefs.map((ref) => ({
+      queryKey: ["automation-session", ref.environmentId, ref.sessionId] as const,
+      queryFn: () =>
+        api.session(ref.sessionId, ref.environmentId).then(
+          ({ session }) => session,
+          () => null,
+        ),
+      retry: false,
+    })),
+    combine: (results) => results.flatMap((each) => (each.data ? [each.data] : [])),
+  })
 
   if (item === undefined) {
     return (
@@ -258,7 +330,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
     )
   }
 
-  const allSessions = needsEnded ? [...liveSessions, ...ended.sessions] : liveSessions
+  const allSessions = [...knownSessions, ...lookedUp]
   const complete = needsEnded && !away && !ended.missing
   const sessions = resolveAutomationSessions(item, (ref) => resolveSession(allSessions, ref, complete))
   const creator = creatorOf(item, group, sessions.creator)
@@ -266,16 +338,16 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
   const output = outputOf(item)
   const failed = !away && hasFailed(item, now)
+  const targetArchived = sessions.target?.archived ?? false
 
   const nextLine =
-    !away && item.status === "active"
+    !away && item.status === "active" && !targetArchived
       ? item.trigger.type === "event"
         ? "Waiting for the event"
         : `${item.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(item, now)}`
       : null
 
   const counts = item.runCount > 0 || item.failures > 0 ? runCounts(item) : null
-  const targetArchived = sessions.target?.archived ?? false
 
   const openTarget =
     sessions.target?.id == null

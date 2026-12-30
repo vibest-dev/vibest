@@ -170,6 +170,48 @@ const pastSessionEvents = (state: VibestState, ref: SessionRef, eventId: string)
   return Object.fromEntries(recent.slice(-RECENT_PAST_SESSIONS))
 }
 
+const withArchivedTitles = (state: WatchedState, entries: readonly (readonly [string, string])[]): WatchedState => {
+  if (entries.length === 0) {
+    if (state.archivedTitles === undefined) return state
+    const { archivedTitles: _dropped, ...rest } = state
+
+    return rest
+  }
+
+  return { ...state, archivedTitles: Object.fromEntries(entries.slice(-RECENT_PAST_SESSIONS)) }
+}
+
+const recordArchivedTitle = (state: WatchedState, ref: SessionRef, title: string): WatchedState => {
+  if (title === "") return state
+  const key = sessionKey(ref)
+  const entries = Object.entries(state.archivedTitles ?? {}).filter(([id]) => id !== key)
+
+  entries.push([key, title])
+
+  return withArchivedTitles(state, entries)
+}
+
+const forgetArchivedTitle = (state: WatchedState, ref: SessionRef): WatchedState => {
+  if (state.archivedTitles === undefined) return state
+  const key = sessionKey(ref)
+
+  if (!(key in state.archivedTitles)) return state
+
+  return withArchivedTitles(
+    state,
+    Object.entries(state.archivedTitles).filter(([id]) => id !== key),
+  )
+}
+
+const keepArchivedEnvironments = (state: WatchedState, keep: (environmentId: string) => boolean): WatchedState => {
+  if (state.archivedTitles === undefined) return state
+
+  return withArchivedTitles(
+    state,
+    Object.entries(state.archivedTitles).filter(([key]) => keep(key.slice(0, key.indexOf(":")))),
+  )
+}
+
 const turnEnded = (state: WatchedState, event: Item): WatchedState => {
   if (!("durable" in event)) return state
   const reply = turnReplyOf(event)
@@ -204,16 +246,19 @@ export const withInventory = (
 
   const known = new Set([localEnvironmentId, ...environments.map((e) => e.environmentId)])
 
-  return {
-    ...state,
-    localEnvironmentId,
-    environments,
-    harnesses: [],
-    sessions: state.sessions.filter((s) => known.has(s.session.environmentId)),
-    projects: state.projects.filter((p) => known.has(p.environmentId)),
-    replies: state.replies.filter((s) => known.has(s.environmentId)),
-    issues: state.issues.filter((i) => known.has(i.environmentId)),
-  }
+  return keepArchivedEnvironments(
+    {
+      ...state,
+      localEnvironmentId,
+      environments,
+      harnesses: [],
+      sessions: state.sessions.filter((s) => known.has(s.session.environmentId)),
+      projects: state.projects.filter((p) => known.has(p.environmentId)),
+      replies: state.replies.filter((s) => known.has(s.environmentId)),
+      issues: state.issues.filter((i) => known.has(i.environmentId)),
+    },
+    (id) => known.has(id),
+  )
 }
 
 export const withMachines = (state: WatchedState, listed: readonly VibestEnvironment[]): WatchedState => ({
@@ -281,23 +326,28 @@ const apply: Handlers = {
     const before = state.sessions.find(matching(s))
     const gone = leaves(before?.session, s)
 
-    return {
+    const next = {
       ...state,
       ...(gone && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
       sessions: gone
         ? state.sessions.filter((each) => !matching(s)(each))
         : upsertSession(state.sessions, session(s, state.localEnvironmentId, before)),
     }
+
+    return s.state === "archived" ? recordArchivedTitle(next, s, s.title) : gone ? next : forgetArchivedTitle(next, s)
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),
   "session.removed": (state, event) => {
     const ref = { sessionId: event.data.sessionId, environmentId: event.environmentId }
 
-    return {
-      ...state,
-      pastSessionEvents: pastSessionEvents(state, ref, event.eventId),
-      sessions: state.sessions.filter((s) => !sameSession(s.session, ref)),
-    }
+    return forgetArchivedTitle(
+      {
+        ...state,
+        pastSessionEvents: pastSessionEvents(state, ref, event.eventId),
+        sessions: state.sessions.filter((s) => !sameSession(s.session, ref)),
+      },
+      ref,
+    )
   },
   "project.removed": (state, event) => {
     const where = event.environmentId
@@ -327,12 +377,15 @@ const apply: Handlers = {
   "environment.removed": (state, event) => {
     const id = event.data.environmentId
 
-    return {
-      ...withoutEnvironment(state, id),
-      environments: state.environments.filter((e) => e.environmentId !== id),
-      issues: state.issues.filter((issue) => issue.environmentId !== id),
-      replies: state.replies.filter((reply) => reply.environmentId !== id),
-    }
+    return keepArchivedEnvironments(
+      {
+        ...withoutEnvironment(state, id),
+        environments: state.environments.filter((e) => e.environmentId !== id),
+        issues: state.issues.filter((issue) => issue.environmentId !== id),
+        replies: state.replies.filter((reply) => reply.environmentId !== id),
+      },
+      (each) => each !== id,
+    )
   },
   "harness.updated": (state, event) => harnessChanged(state, event.environmentId, event.data.harness),
   "issue.updated": (state, event) => ({
