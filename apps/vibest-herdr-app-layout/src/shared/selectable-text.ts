@@ -1,4 +1,4 @@
-import { h_flex, TextView, v_flex } from "gpui-base"
+import { h_flex, TextView, type TextViewElement, v_flex } from "gpui-base"
 import type { Element } from "gpui-kit"
 
 import { actionPill } from "./card.ts"
@@ -34,13 +34,13 @@ export class ShownBodies {
   }
 }
 
-const view = (id: string, source: string): Element =>
+const view = (id: string, source: string): TextViewElement =>
   TextView.markdown(id, source)
     .raw_html(false)
     .selectable(true)
     .on_link_click((url, cx) => cx.open_url(url))
 
-export const plain = (id: string, text: string): Element => view(id, plainSource(text))
+export const plain = (id: string, text: string): TextViewElement => view(id, plainSource(text))
 
 export const markdown = (t: Theme, shown: ShownBodies, item: string, id: string, text: string): Element => {
   const blocks = shown.blocks(item, id, text)

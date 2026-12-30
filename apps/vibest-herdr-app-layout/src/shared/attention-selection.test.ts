@@ -3,7 +3,7 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { expect, it } from "vitest"
 
-import { answerFor, askKey, asksForm, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
+import { answerFor, asksForm, showAttentionIssue } from "./attention-selection.ts"
 
 const item: VibestAttention = {
   environmentId: LOCAL,
@@ -17,37 +17,6 @@ const item: VibestAttention = {
   updatedAt: 1,
   resolvedAt: null,
 }
-
-it("shows a draft closed while on Automation until the person sees the closing and leaves", () => {
-  const selection = new AttentionSelection()
-  const other = { ...item, attentionId: "att_2" }
-  const filled = (key: string) => key === askKey(item)
-
-  selection.follow([item], filled, () => true)
-  selection.leave()
-  expect(selection.follow([other], filled, () => true)).toBe(item)
-  expect(selection.closed).toBe(true)
-  selection.leave()
-  expect(selection.follow([other], filled, () => true)).toBe(other)
-  expect(selection.closed).toBe(false)
-})
-
-it("stays on a draft whose computer is away, and does not count it as closed", () => {
-  const selection = new AttentionSelection()
-  const other = { ...item, attentionId: "att_2" }
-  const filled = (key: string) => key === askKey(item)
-  let isAway = true
-  const follow = (items: readonly VibestAttention[]) => selection.follow(items, filled, () => !isAway)
-
-  follow([item])
-  expect(follow([other])).toBe(item)
-  expect(selection.closed).toBe(false)
-  selection.leave()
-  expect(follow([other])).toBe(item)
-  isAway = false
-  expect(follow([other, item])).toBe(item)
-  expect(selection.closed).toBe(false)
-})
 
 it("keeps an open form answerable when its session stops, without offering a new session", () => {
   const agent = sessionOf({ address: "terminal" })

@@ -13,35 +13,6 @@ export const askKey = (
   return `${sessionKey(session)}:${item.requestId ?? ""}`
 }
 
-export class AttentionSelection {
-  selected: string | null = null
-  last: Waiting | null = null
-  closed = false
-
-  leave(): void {
-    if (this.closed) this.last = null
-  }
-
-  follow(
-    items: readonly Waiting[],
-    filled: (key: string) => boolean,
-    isClosed: (item: Waiting) => boolean,
-  ): Waiting | undefined {
-    const selected = items.find((item) => askKey(item) === this.selected)
-
-    const kept =
-      !selected && this.last && askKey(this.last) === this.selected && filled(this.selected) ? this.last : null
-
-    const chosen = kept ?? selected ?? items[0]
-
-    this.closed = kept !== null && isClosed(kept)
-    this.last = chosen ?? null
-    this.selected = chosen ? askKey(chosen) : null
-
-    return chosen
-  }
-}
-
 export const chosenOf = (items: readonly Waiting[], selected: string | null): Waiting | null => {
   if (selected === null) return null
 
