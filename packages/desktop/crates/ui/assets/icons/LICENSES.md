@@ -22,5 +22,6 @@ The icons of the interface, each on a square of 24 with a line of 2.1, which is 
   `unfold` UnfoldMore, `unzoom` ArrowShrink02, `view-board` Kanban, `view-list` LeftToRightListBullet,
   `warning` Alert02, `wrench` Wrench01, `x` Cancel01, `zoom` ArrowExpand01.
 
-- Drawn for Vibest in its manner, for what it has not: `machine-linux`, `machine-mac-mini`, `machine-mac-studio`; and
-  `panel-left-shown` and `panel-right-shown`, which are its PanelLeft and PanelRight with a filled strip.
+- Drawn for Vibest in its manner, for what it has not: `machine-linux`, `machine-mac-mini`, `machine-mac-studio`,
+  `mark-arrow`, `mark-pen`, `mark-point`; and `panel-left-shown` and `panel-right-shown`, which are its PanelLeft and
+  PanelRight with a filled strip.

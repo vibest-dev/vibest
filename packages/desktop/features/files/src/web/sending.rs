@@ -167,6 +167,7 @@ fn draw_bare_picture(bare: &BarePicture, number: usize) -> Arc<[u8]> {
     let mark = Mark {
         number,
         rect: bare.rect,
+        shape: bare.shape.clone(),
         name: String::new(),
         text: String::new(),
         is_open: false,
@@ -195,6 +196,7 @@ fn attach_picture(files: &mut Vec<Attached>, name: String, bytes: Arc<[u8]>) -> 
 #[cfg(test)]
 mod tests {
     use rune::encode_png_rgba8;
+    use vibest_ui::marks::MarkShape;
     use vibest_ui::theme::LIGHT;
 
     use super::*;
@@ -252,6 +254,7 @@ mod tests {
                 picture: PictureState::Ready(Arc::new(BarePicture {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
+                    shape: MarkShape::Point,
                     worn: Some(worn.clone()),
                 })),
                 is_gone: false,
@@ -266,6 +269,7 @@ mod tests {
                 picture: PictureState::Ready(Arc::new(BarePicture {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
+                    shape: MarkShape::Point,
                     worn: Some(worn),
                 })),
                 is_gone: false,

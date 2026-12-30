@@ -7,17 +7,17 @@ use rune::{Cx, El, Key, KeyEvent, Mods, Tx};
 use rune_kit::{Kit, MenuState};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::comments::{Comment, FieldSide};
+use vibest_state::comments::{Comment, FieldSide, PageShape};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::comments::{self, ReviewStore, WORDS};
 use vibest_ui::marks::{
-    self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldMode, FieldView, Placement,
-    comment_button, comment_button_compact, field, field_host, field_width, outline_rect, preview_button,
+    self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldMode, FieldView, Placement, Tool,
+    clear_draft, comment_button, comment_button_compact, field, field_host, field_width, is_drawing, preview_button,
 };
 
 use super::WEB;
 use super::bar;
-use super::marks::{capture_key, is_gone, part_name, reconcile, rest_key, visible_viewport};
+use super::marks::{capture_key, is_gone, part_name, reconcile, rest_key, shape_anchor, visible_viewport};
 use super::page::{Live, Phase};
 use crate::preview::Target;
 
@@ -84,7 +84,7 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
     }
 }
 
-/// Handles `C` when the panel (not the page or any text field) has the keyboard.
+/// Handles `C` (toggle marking) and `V`/`A`/`P` (switch tool while marking) when the panel has the keyboard.
 pub(crate) fn on_key(app: &mut App, id: Target, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods != Mods::NONE || tx.text_focused() {
         return false;
@@ -92,18 +92,52 @@ pub(crate) fn on_key(app: &mut App, id: Target, event: &KeyEvent, tx: &mut Tx) -
     let Key::Text(ch) = &event.key else {
         return false;
     };
-    if !ch.eq_ignore_ascii_case("c") || !super::is_shown(app, id) {
+    if !super::is_shown(app, id) {
         return false;
     }
-    let ready = app[&WEB]
+    let Some(live) = app[&WEB]
         .live
         .get(&id)
-        .is_some_and(|live| live.is_settled && !matches!(live.phase, Phase::Failed(_)));
-    if !ready {
+        .filter(|live| live.is_settled && !matches!(live.phase, Phase::Failed(_)))
+    else {
         return false;
+    };
+    if ch.eq_ignore_ascii_case("c") {
+        toggle(app, id, tx);
+        return true;
     }
-    toggle(app, id, tx);
-    true
+    if live.pointing {
+        let tool = if ch.eq_ignore_ascii_case("v") {
+            Some(Tool::Point)
+        } else if ch.eq_ignore_ascii_case("a") {
+            Some(Tool::Arrow)
+        } else if ch.eq_ignore_ascii_case("p") {
+            Some(Tool::Pen)
+        } else {
+            None
+        };
+        if let Some(tool) = tool {
+            choose_tool(app, id, tool, tx);
+            return true;
+        }
+    }
+    false
+}
+
+pub(super) fn clear_target_draft(app: &mut App, id: Target) {
+    if let Some(draft_key) = app[&WEB].live.get(&id).map(|live| live.draft_key.clone()) {
+        clear_draft(app, &draft_key);
+    }
+}
+
+pub(super) fn choose_tool(app: &mut App, id: Target, tool: Tool, tx: &mut Tx) {
+    settle(app, id, Settle::Keep);
+    bar::close_list(app, id);
+    clear_target_draft(app, id);
+    if let Some(live) = app[&WEB].live.get_mut(&id) {
+        live.tool = tool;
+    }
+    focus_layer(app, id, tx);
 }
 
 pub(super) fn focus_layer(app: &App, id: Target, tx: &mut Tx) {
@@ -116,8 +150,10 @@ pub(super) fn focus_layer(app: &App, id: Target, tx: &mut Tx) {
 }
 
 pub(super) fn stop_marking(app: &mut App, id: Target) {
+    clear_target_draft(app, id);
     if let Some(live) = app[&WEB].live.get_mut(&id) {
         live.pointing = false;
+        live.tool = Tool::Point;
         live.over = None;
         live.page.run("vibest.clearOver()");
     }
@@ -126,6 +162,7 @@ pub(super) fn stop_marking(app: &mut App, id: Target) {
 pub(super) fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
     let was_marking = app[&WEB].live.get(&id).is_some_and(|live| live.pointing);
     bar::close_list(app, id);
+    clear_target_draft(app, id);
     if was_marking {
         settle(app, id, Settle::Keep);
     } else if let Some(key) = id.review_key(app) {
@@ -138,6 +175,7 @@ pub(super) fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
         live.over = None;
         live.pointing = !was_marking;
         if !live.pointing {
+            live.tool = Tool::Point;
             live.page.run("vibest.clearOver()");
         }
         live.pointing
@@ -192,8 +230,10 @@ pub(super) fn settle(app: &mut App, id: Target, mode: Settle) {
         }
     }
     if mode == Settle::Leave {
+        clear_target_draft(app, id);
         if let Some(live) = app[&WEB].live.get_mut(&id) {
             live.pointing = false;
+            live.tool = Tool::Point;
             live.over = None;
         }
         app[&WEB].marks.hovered_badge.remove(&id);
@@ -208,6 +248,7 @@ pub(super) fn widen_open(app: &mut App, id: Target, tx: &mut Tx) {
         .review(&key)
         .and_then(|review| review.writing.as_ref())
         .and_then(Comment::page)
+        .filter(|page| page.shape == PageShape::Point)
         .map(|page| page.mark_id);
     if let (Some(mark_id), Some(live)) = (mark_id, app[&WEB].live.get(&id)) {
         live.page.run(&format!("vibest.widen({mark_id})"));
@@ -221,6 +262,7 @@ pub(super) fn narrow_open(app: &mut App, id: Target, tx: &mut Tx) {
         .review(&key)
         .and_then(|review| review.writing.as_ref())
         .and_then(Comment::page)
+        .filter(|page| page.shape == PageShape::Point)
         .map(|page| page.mark_id);
     if let Some(mark_id) = mark_id
         && app[&WEB].marks.can_narrow.get(&mark_id).copied().unwrap_or(false)
@@ -308,8 +350,8 @@ pub(super) fn escape_layer(app: &mut App, id: Target, tx: &mut Tx) {
     escape_if_active(app, id, tx);
 }
 
-/// Closes one active page-comment layer (agent menu -> bar list -> open field -> marking mode) and reports whether
-/// any layer was active.
+/// Closes one active page-comment layer (agent menu -> bar list -> in-progress drag -> open field -> marking mode)
+/// and reports whether any layer was active.
 pub(super) fn escape_if_active(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     if id.exists(app) && id.comments(app).agents.is_open() {
         id.comments_mut(app).agents = MenuState::default();
@@ -328,6 +370,15 @@ pub(super) fn escape_if_active(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     }
     if bar::is_list_open(app, id) {
         bar::close_list(app, id);
+        focus_layer(app, id, tx);
+        return true;
+    }
+    if app[&WEB]
+        .live
+        .get(&id)
+        .is_some_and(|live| is_drawing(app, &live.draft_key))
+    {
+        clear_target_draft(app, id);
         focus_layer(app, id, tx);
         return true;
     }
@@ -406,7 +457,7 @@ fn build_open_field(app: &App, id: Target, live: &Live, viewport: [f32; 2], cx: 
     let est_h = cx
         .layout_size(&fk)
         .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
-    let outline = rect.map(|r| outline_rect(r.array()));
+    let outline = rect.map(|r| shape_anchor(app, page.mark_id, r));
     let place = app[&WEB].marks.places.get(&page.mark_id).copied();
     let at = marks::field_place(outline, place, placement, [width, est_h])?;
     let side = place.map_or(FieldSide::Below, |p| p.side);

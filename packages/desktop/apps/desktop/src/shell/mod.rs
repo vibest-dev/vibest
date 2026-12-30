@@ -141,6 +141,8 @@ pub(crate) fn build(started: Started) -> App {
         view_file: vibest_feature_files::view_standalone,
         file_comment_button: vibest_feature_files::standalone_comment_button,
         flush_file_comments: vibest_feature_files::flush_standalone_comments,
+        sync_file_comment_words: vibest_feature_files::sync_standalone_comment_words,
+        drawing_ask: vibest_feature_files::standalone_drawing_ask,
         escape_file: vibest_feature_files::escape_standalone,
         file_on_key: vibest_feature_files::standalone_on_key,
         file_captures_keys: vibest_feature_files::standalone_captures_keys,

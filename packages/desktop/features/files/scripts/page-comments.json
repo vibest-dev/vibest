@@ -188,7 +188,10 @@
     "3.3": [
       "any(.elements[]; .key == \"page-marks-frame\")",
       "any(.elements[]; .key == \"page-bar\")",
-      "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part of the page\")",
+      "any(.elements[]; .key == \"page-bar-tool-point\")",
+      "any(.elements[]; .key == \"page-bar-tool-arrow\")",
+      "any(.elements[]; .key == \"page-bar-tool-pen\")",
+      "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part, or drag\")",
       "any(.elements[]; .key == \"page-bar-stop\")",
       "all(.elements[]; .key != \"comments-bar\")"
     ],

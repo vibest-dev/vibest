@@ -7,51 +7,13 @@ const boot = () => {
   const D = document
 
   const NO_TEXT = new Set(["script", "style", "noscript", "template", "textarea", "select", "input", "iframe"])
+  const SKIP_BOX = new Set(["script", "style", "noscript", "template"])
 
-  const BLOCKISH = new Set([
-    "address",
-    "article",
-    "aside",
-    "blockquote",
-    "br",
-    "button",
-    "dd",
-    "details",
-    "div",
-    "dl",
-    "dt",
-    "fieldset",
-    "figcaption",
-    "figure",
-    "footer",
-    "form",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "header",
-    "hr",
-    "label",
-    "li",
-    "main",
-    "nav",
-    "ol",
-    "option",
-    "p",
-    "pre",
-    "section",
-    "summary",
-    "table",
-    "tbody",
-    "td",
-    "tfoot",
-    "th",
-    "thead",
-    "tr",
-    "ul",
-  ])
+  const BLOCKISH = new Set(
+    "address article aside blockquote br button dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr label li main nav ol option p pre section summary table tbody td tfoot th thead tr ul".split(
+      " ",
+    ),
+  )
 
   const KINDS = {
     h1: "Heading",
@@ -188,8 +150,40 @@ const boot = () => {
     return w ? `${k} “${w}”` : k
   }
 
+  const isVisibleRect = (el) => {
+    if (!el || !el.isConnected) return false
+
+    if (el.checkVisibility) {
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false
+    } else {
+      const own = getComputedStyle(el)
+
+      if (own.visibility === "hidden" || own.visibility === "collapse") return false
+
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+        const s = getComputedStyle(n)
+
+        if (s.display === "none" || Number(s.opacity) === 0) return false
+      }
+    }
+
+    const r = el.getBoundingClientRect()
+
+    return r.width > 0 && r.height > 0
+  }
+
+  const visibleFront = (px, py) => {
+    for (const node of D.elementsFromPoint(px, py)) {
+      if (isPage(node)) return null
+
+      if (isVisibleRect(node)) return node
+    }
+
+    return null
+  }
+
   const pick = (x, y) => {
-    let el = D.elementFromPoint(x, y)
+    let el = visibleFront(x, y)
 
     if (!el) return null
 
@@ -274,32 +268,137 @@ const boot = () => {
     return [root.clientWidth, root.clientHeight]
   }
 
-  const placeField = (el, clickPt) => {
+  const isUncoveredIn = (el, b, x, y, bw, bh, vw, vh) => {
+    let x1 = Math.max(x, b.left, 0)
+    let y1 = Math.max(y, b.top, 0)
+    let x2 = Math.min(x + bw, b.right, vw)
+    let y2 = Math.min(y + bh, b.bottom, vh)
+
+    if (x2 <= x1 || y2 <= y1) {
+      x1 = Math.max(x - 8, b.left, 0)
+      y1 = Math.max(y - 8, b.top, 0)
+      x2 = Math.min(x + bw + 8, b.right, vw)
+      y2 = Math.min(y + bh + 8, b.bottom, vh)
+
+      if (x2 <= x1 || y2 <= y1) return false
+    }
+
+    const cx = (x1 + x2) / 2
+    const cy = (y1 + y2) / 2
+    const dx = (x2 - x1) * 0.2
+    const dy = (y2 - y1) * 0.2
+    const pts = [[cx, cy]]
+
+    if (x2 - x1 >= 6 && y2 - y1 >= 6) {
+      pts.push([x1 + dx, y1 + dy], [x2 - dx, y1 + dy], [x1 + dx, y2 - dy], [x2 - dx, y2 - dy])
+    } else if (x2 - x1 >= 6) {
+      pts.push([x1 + dx, cy], [x2 - dx, cy])
+    } else if (y2 - y1 >= 6) {
+      pts.push([cx, y1 + dy], [cx, y2 - dy])
+    }
+
+    return pts.some(([px, py]) => {
+      const front = visibleFront(clamp(px, 0, vw - 0.5), clamp(py, 0, vh - 0.5))
+
+      return Boolean(front && (front === el || el.contains(front)))
+    })
+  }
+
+  const inBox = ([x, y, w, h]) => {
+    const [vw, vh] = viewportSize()
+    const bw = Math.max(w, 1)
+    const bh = Math.max(h, 1)
+    const area = bw * bh
+    let best = null
+    let bestArea = Infinity
+    const all = [...(D.body?.querySelectorAll("*") ?? [])]
+    const boxes = new Map()
+
+    for (const el of all) {
+      if (SKIP_BOX.has(el.localName)) continue
+
+      if (el.closest("svg") && el.localName !== "svg") continue
+
+      const b = el.getBoundingClientRect()
+
+      if (b.width <= 0 || b.height <= 0) continue
+
+      if (b.right <= x - 8 || b.left >= x + bw + 8 || b.bottom <= y - 8 || b.top >= y + bh + 8) continue
+
+      if (!isVisibleRect(el) || !isUncoveredIn(el, b, x, y, bw, bh, vw, vh)) continue
+
+      boxes.set(el, b)
+
+      const iw = Math.min(x + bw, b.right) - Math.max(x, b.left)
+      const ih = Math.min(y + bh, b.bottom) - Math.max(y, b.top)
+
+      if (iw <= 0 || ih <= 0 || iw * ih < area * 0.6) continue
+
+      const elArea = b.width * b.height
+
+      if (elArea <= bestArea) {
+        bestArea = elArea
+        best = el
+      }
+    }
+
+    const scope = best ?? D.body
+
+    if (scope) {
+      const inside = []
+
+      for (const [el, b] of boxes) {
+        if (el === scope || !scope.contains(el)) continue
+
+        if (
+          b.width * b.height > area * 0.2 &&
+          b.left >= x - 8 &&
+          b.right <= x + bw + 8 &&
+          b.top >= y - 8 &&
+          b.bottom <= y + bh + 8
+        ) {
+          inside.push(el)
+        }
+      }
+
+      const top = inside.filter((el) => !inside.some((other) => other !== el && other.contains(el)))
+
+      if (top.length === 1) best = top[0]
+    }
+
+    return best && !isPage(best) ? best : pick(x + bw / 2, y + bh / 2) || D.body
+  }
+
+  const placeField = (el, clickPt, boxRect = null, noBeside = false) => {
     const [W, vh] = viewportSize()
     const H = vh - BAR_ROOM
     const w = Math.min(FIELD_MAX_W, Math.max(160, W - 2 * FIELD_GAP))
     const b = el.getBoundingClientRect()
 
-    const r = {
-      x: b.x - OUTLINE_PAD,
-      y: b.y - OUTLINE_PAD,
-      w: b.width + 2 * OUTLINE_PAD,
-      h: b.height + 2 * OUTLINE_PAD,
-    }
+    const r = boxRect
+      ? { x: boxRect[0], y: boxRect[1], w: boxRect[2], h: boxRect[3] }
+      : {
+          x: b.x - OUTLINE_PAD,
+          y: b.y - OUTLINE_PAD,
+          w: b.width + 2 * OUTLINE_PAD,
+          h: b.height + 2 * OUTLINE_PAD,
+        }
 
     const p = { x: clickPt[0], y: clickPt[1] }
-    const [left, right] = reachOf(el)
+    const [left, right] = boxRect ? [r.x, r.x + r.w] : reachOf(el)
     const last = Math.max(FIELD_GAP, W - w - FIELD_GAP)
     const near = clamp(p.x - 28, FIELD_GAP, last)
     const top = r.h > TALL_PART ? p.y - 20 : r.y
     const tops = r.h > TALL_PART ? [top] : [top, r.y + r.h - FIELD_TALL]
 
-    const beside = [
-      ...(right + FIELD_GAP <= last
-        ? tops.map((y) => ["right", Math.max(right + FIELD_GAP, Math.min(r.x + r.w + FIELD_GAP, last)), y])
-        : []),
-      ...(left - FIELD_GAP - w >= FIELD_GAP ? tops.map((y) => ["left", left - FIELD_GAP - w, y]) : []),
-    ]
+    const beside = noBeside
+      ? []
+      : [
+          ...(right + FIELD_GAP <= last
+            ? tops.map((y) => ["right", Math.max(right + FIELD_GAP, Math.min(r.x + r.w + FIELD_GAP, last)), y])
+            : []),
+          ...(left - FIELD_GAP - w >= FIELD_GAP ? tops.map((y) => ["left", left - FIELD_GAP - w, y]) : []),
+        ]
 
     const free = beside.find(([, x, y]) => y >= FIELD_GAP && y + FIELD_TALL <= H && !hides(el, x, y, w, FIELD_TALL))
 
@@ -307,7 +406,7 @@ const boot = () => {
       return { side: free[0], dx: free[1] - r.x, dy: free[2] - r.y }
     }
 
-    const low = r.y + r.h + FIELD_GAP
+    const low = r.y + r.h + (noBeside ? 18 : FIELD_GAP)
 
     const how =
       r.h > TALL_PART && p.y < r.y + r.h - 30
@@ -373,14 +472,6 @@ const boot = () => {
       kind: kindOf(el),
       name: labelOf(el),
     }
-  }
-
-  const isVisibleRect = (el) => {
-    if (!el || !el.isConnected) return false
-
-    const r = el.getBoundingClientRect()
-
-    return r.width > 0 && r.height > 0
   }
 
   const kept = new Map()
@@ -558,11 +649,7 @@ const boot = () => {
 
       const delta = dir === "prev" ? -1 : 1
 
-      const all = [...D.body.querySelectorAll(STEP_SELECTOR)].filter((el) => {
-        const r = el.getBoundingClientRect()
-
-        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"
-      })
+      const all = [...D.body.querySelectorAll(STEP_SELECTOR)].filter((el) => isVisibleRect(el))
 
       if (!all.length) return
 
@@ -591,6 +678,35 @@ const boot = () => {
       }
 
       keepElement(number, el, place)
+    },
+    keepDrawn(number, kind, rect, pt) {
+      const el = (kind === "arrow" ? pick(pt[0], pt[1]) : inBox(rect)) || D.body
+      const before = rectOf(el)
+      const [, vh] = viewportSize()
+      const hid = rect[1] + rect[3] - (vh - 70)
+
+      if (hid > 0 && rect[3] < vh / 2) {
+        scrollBy({ top: hid, behavior: "instant" })
+      }
+
+      const r = rectOf(el)
+      const shift = [before[0] - r[0], before[1] - r[1]]
+      const box = [rect[0] - shift[0], rect[1] - shift[1], rect[2], rect[3]]
+      const at = [pt[0] - shift[0], pt[1] - shift[1]]
+      const place = placeField(el, at, box, kind !== "box")
+
+      kept.set(number, { el, was: [], at: [at[0] - r[0], at[1] - r[1]] })
+      tell("kept", {
+        number,
+        about: about(el),
+        rect: r,
+        place,
+        canWiden: false,
+        canNarrow: false,
+        shift,
+        view: viewportSize(),
+      })
+      soon()
     },
     keepOver(number) {
       if (!hoveredEl || !isVisibleRect(hoveredEl)) {
@@ -648,45 +764,58 @@ const boot = () => {
       last = ""
       soon()
     },
-    reveal(number) {
+    reveal(number, bounds = null) {
       const entry = kept.get(number)
 
       if (entry?.el?.isConnected) {
-        for (
-          let box = entry.el.parentElement;
-          box && box !== D.documentElement && box !== D.scrollingElement;
-          box = box.parentElement
-        ) {
-          const style = getComputedStyle(box)
+        const targetRect = () => {
+          const r = entry.el.getBoundingClientRect()
 
-          if (/auto|scroll/.test(style.overflowY) && box.scrollHeight > box.clientHeight + 1) {
-            const br = box.getBoundingClientRect()
-            const r = entry.el.getBoundingClientRect()
-            const topEdge = br.top + box.clientTop
-            const botEdge = topEdge + box.clientHeight
-            const padTop = Math.min(40, box.clientHeight / 4)
-            const padBot = Math.min(80, box.clientHeight / 4)
+          if (!bounds) return r
+
+          const top = r.top + bounds[1]
+          const left = r.left + bounds[0]
+          const width = Math.max(bounds[2], 1)
+          const height = Math.max(bounds[3], 1)
+
+          return { top, bottom: top + height, left, right: left + width, width, height }
+        }
+
+        for (
+          let parent = entry.el.parentElement;
+          parent && parent !== D.documentElement && parent !== D.scrollingElement;
+          parent = parent.parentElement
+        ) {
+          const style = getComputedStyle(parent)
+
+          if (/auto|scroll/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight + 1) {
+            const br = parent.getBoundingClientRect()
+            const r = targetRect()
+            const topEdge = br.top + parent.clientTop
+            const botEdge = topEdge + parent.clientHeight
+            const padTop = Math.min(40, parent.clientHeight / 4)
+            const padBot = Math.min(80, parent.clientHeight / 4)
 
             if (r.top < topEdge + padTop || r.bottom > botEdge - padBot) {
-              box.scrollTop += r.top - topEdge - Math.max(16, (box.clientHeight - r.height) / 2.5)
+              parent.scrollTop += r.top - topEdge - Math.max(16, (parent.clientHeight - r.height) / 2.5)
             }
           }
 
-          if (/auto|scroll/.test(style.overflowX) && box.scrollWidth > box.clientWidth + 1) {
-            const br = box.getBoundingClientRect()
-            const r = entry.el.getBoundingClientRect()
-            const leftEdge = br.left + box.clientLeft
-            const rightEdge = leftEdge + box.clientWidth
-            const padX = Math.min(24, box.clientWidth / 4)
+          if (/auto|scroll/.test(style.overflowX) && parent.scrollWidth > parent.clientWidth + 1) {
+            const br = parent.getBoundingClientRect()
+            const r = targetRect()
+            const leftEdge = br.left + parent.clientLeft
+            const rightEdge = leftEdge + parent.clientWidth
+            const padX = Math.min(24, parent.clientWidth / 4)
 
             if (r.left < leftEdge + padX || r.right > rightEdge - padX) {
-              box.scrollLeft += r.left - leftEdge - Math.max(16, (box.clientWidth - r.width) / 2.5)
+              parent.scrollLeft += r.left - leftEdge - Math.max(16, (parent.clientWidth - r.width) / 2.5)
             }
           }
         }
 
         const [vw, vh] = viewportSize()
-        const b = entry.el.getBoundingClientRect()
+        const b = targetRect()
 
         if (b.top < 40 || b.bottom > vh - 80) {
           scrollTo({ top: scrollY + b.top - Math.max(48, (vh - b.height) / 2.5), behavior: "instant" })

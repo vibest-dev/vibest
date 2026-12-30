@@ -1,0 +1,165 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work/site"],
+      "stdout": "f\u0000index.html\u0000"
+    },
+    {
+      "words": ["files", "/work/site/index.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,220,60\">The open source alternative</h1>\n  <button id=\"cta\" data-rect=\"30,220,180,56\">Start now</button>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/work/site/", "index.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,220,60\">The open source alternative</h1>\n  <button id=\"cta\" data-rect=\"30,220,180,56\">Start now</button>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page-sums", "/work/site/"],
+      "stdout": "223456789 224 index.html\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "site/index.html\u0000"
+    }
+  ],
+  "answers": {
+    "POST /api/session/ses_000000000016FixtureFixture/send": {
+      "sessionId": "ses_000000000016FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "site",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "site/index.html",
+      "wait_s": 2
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "files-toggle-tree",
+      "wait_s": 2
+    },
+    {
+      "t": 3.0,
+      "type": "tap",
+      "key": "page-comment",
+      "wait_s": 2
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "page-bar-tool-arrow",
+      "wait_s": 2
+    },
+    {
+      "t": 3.8,
+      "type": "down",
+      "x": 1000,
+      "y": 210
+    },
+    {
+      "t": 3.95,
+      "type": "move",
+      "x": 920,
+      "y": 270
+    },
+    {
+      "t": 4.1,
+      "type": "move",
+      "x": 850,
+      "y": 330
+    },
+    {
+      "t": 4.4,
+      "type": "up",
+      "x": 850,
+      "y": 330
+    },
+    {
+      "t": 4.9,
+      "type": "type",
+      "text": "Make this button primary."
+    },
+    {
+      "t": 6.2,
+      "type": "tap",
+      "key": "page-field-add",
+      "wait_s": 2
+    },
+    {
+      "t": 6.9,
+      "type": "tap",
+      "key": "page-bar-send",
+      "wait_s": 2
+    },
+    {
+      "t": 7.3,
+      "type": "wait",
+      "key": "page-bar-sent",
+      "wait_s": 5
+    }
+  ],
+  "frames": {
+    "3.65": ["any(.elements[]; .key == \"page-bar-hint\" and .text == \"Drag to where it points\")"],
+    "4.25": ["any(.elements[]; .key == \"page-marks-draft\")", "any(.elements[]; .key == \"page-bar\")"],
+    "5.9": [
+      "any(.elements[]; .key == \"page-marks-open-outline\")",
+      "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Arrow to button\")",
+      "all(.elements[]; .key != \"page-marks-tag-widen\")",
+      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
+    ],
+    "6.6": [
+      "any(.elements[]; .key == \"page-marks-outline-1\")",
+      "any(.elements[]; .key == \"page-marks-mark-1\")",
+      "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"page-bar-sent\")",
+    "any(.elements[]; (.text // \"\") == \"Sent to Helper B\")",
+    "all(.elements[]; .key != \"page-marks-frame\")",
+    "all(.elements[]; .key != \"page-marks-mark-1\")",
+    "all(.elements[]; .key != \"page-marks-outline-1\")"
+  ]
+}

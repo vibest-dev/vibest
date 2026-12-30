@@ -8,10 +8,10 @@ use rune::{El, LiveRegion, Tx, WakeKey};
 use rune_kit::{Kit, MenuState};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, floating_bar};
+use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, Tool, floating_bar, is_drawing};
 
 use super::WEB;
-use super::field::{Settle, field_agent_of, focus_layer, send_all, settle, stop_marking};
+use super::field::{Settle, choose_tool, field_agent_of, focus_layer, send_all, settle, stop_marking};
 use super::marks::{is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
 use super::page::Live;
 use crate::preview::Target;
@@ -139,17 +139,18 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     let state = if live.pointing {
         if !is_slot && count > 0 {
             BarState::MarkingWithKept {
+                tool: live.tool,
                 count,
                 list_open,
                 can_send,
                 agents_open,
             }
         } else {
-            BarState::MarkingEmpty
+            BarState::MarkingEmpty { tool: live.tool }
         }
     } else if is_slot {
         // On an Attention-opened page, the floating answer card at the foot owns the comment count and list; the
-        // page bar only keeps its hint and close button while marking is active.
+        // page bar only keeps its tools, hint, and close button while marking is active.
         BarState::Hidden
     } else if is_sending {
         BarState::Sending
@@ -169,6 +170,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     };
 
     let actions = BarActions {
+        on_tool: Rc::new(move |app: &mut App, tool: Tool, tx: &mut Tx| choose_tool(app, id, tool, tx)),
         on_toggle_list: Rc::new(move |app: &mut App, _| {
             settle(app, id, Settle::Keep);
             id.comments_mut(app).agents = MenuState::default();
@@ -222,11 +224,13 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     };
 
     let key = bar_key(id);
+    let drawing = is_drawing(app, &live.draft_key);
     floating_bar(
         &BarView {
             key: &key,
             viewport,
             state,
+            is_drawing: drawing,
             menu_key: menu_key.as_deref(),
             items: &items,
         },
