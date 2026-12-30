@@ -140,15 +140,22 @@ const make = Effect.gen(function* () {
       [...invites].find((invite) => invite.expiresAt > now && sameToken(invite[code], secret)),
     )
 
+  const admitDevice = (device: Device.AddInput) =>
+    Effect.map(remoteStore.addDevice(device), (deviceId) => ({
+      deviceId,
+      environmentId: self.id,
+      name: self.name,
+    }))
+
   const accept = Effect.fnUntraced(function* (publicKey: string, input: typeof RedeemInput.Type) {
     if (!("environmentId" in input)) {
       const invite = yield* invited("device", input.secret)
 
       if (invite === undefined) return undefined
-      const deviceId = yield* remoteStore.addDevice({ publicKey, name: input.name })
+      const added = yield* admitDevice({ publicKey, name: input.name })
       invites.delete(invite)
 
-      return { deviceId, environmentId: self.id, name: self.name }
+      return added
     }
 
     const invite = yield* invited("environment", input.secret)
@@ -208,14 +215,15 @@ const make = Effect.gen(function* () {
     accepting = true
   }).pipe(lock.withPermit)
 
-  yield* Effect.gen(function* () {
-    if ((yield* devices).length > 0) yield* listen
-  }).pipe(
+  const startListening = listen.pipe(
     Effect.catch((error) =>
       Effect.logWarning(`environments and devices added by code cannot connect: ${error.message}`),
     ),
-    Effect.forkScoped,
   )
+
+  yield* Effect.gen(function* () {
+    if ((yield* devices).length > 0) yield* startListening
+  }).pipe(Effect.forkScoped)
 
   const changePush = (deviceId: Environment.Id, push: Device.PushInput | null) =>
     Effect.gen(function* () {
@@ -289,6 +297,13 @@ const make = Effect.gen(function* () {
         )
 
       return { environmentId, name: guest.name }
+    }),
+
+    add: Effect.fn("Guests.add")(function* (device: Device.AddInput) {
+      const added = yield* admitDevice(device)
+      yield* startListening
+
+      return added
     }),
 
     remove: Effect.fn("Guests.remove")(function* (deviceId: Environment.Id) {

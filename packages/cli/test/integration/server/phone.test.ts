@@ -8,14 +8,15 @@ import { PIPE_BASE } from "@vibest/client/pipe"
 import { InviteCode } from "@vibest/core/environment/invite-code"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { Device } from "@vibest/schema/device"
 import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment } from "@vibest/schema/environment"
-import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { AUTHORIZATION_HEADER, bearer, ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Guests } from "@vibest/server/environment/guests"
 import { Iroh } from "@vibest/server/environment/iroh"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { Context, Effect, Fiber, Layer, Logger, Stream } from "effect"
+import { Context, Effect, Fiber, Layer, Logger, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { TestClock } from "effect/testing"
 
@@ -28,6 +29,7 @@ const phoneKey = (fill: number) => new Uint8Array(32).fill(fill)
 
 const phoneOn = (net: IrohNet, fill: number) =>
   Effect.map(net.bind({ secretKey: phoneKey(fill), relays: [] }), (endpoint) => ({
+    publicKey: endpoint.publicKey,
     dial: (peer: DeviceLink.Peer, protocol: Iroh.Protocol) =>
       Effect.gen(function* () {
         const connection = yield* endpoint.connect({ publicKey: peer.publicKey, relay: peer.relays[0]! }, protocol)
@@ -74,6 +76,14 @@ describe("a phone", () => {
           "Forbidden",
         )
         assert.strictEqual(failureTag(yield* Effect.exit(agent["server.device"]["device.list"]())), "Forbidden")
+        assert.strictEqual(
+          failureTag(
+            yield* Effect.exit(
+              agent["server.device"]["device.add"]({ payload: { publicKey: "00".repeat(32), name: "iPad" } }),
+            ),
+          ),
+          "Forbidden",
+        )
         assert.lengthOf(net.bound, 0)
 
         const { url } = yield* user["server.environment"]["environment.invite"]()
@@ -274,4 +284,87 @@ describe("a phone", () => {
       }),
     ).pipe(Effect.provide(servedWithTcp({ iroh: net.bind })))
   })
+
+  it.live(
+    "a connected phone adds a second device, which can then connect, and the same key twice keeps its id and updates its name",
+    () => {
+      const net = new IrohNet()
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const raw = yield* client
+          const repo = yield* makeRepository
+          const user = yield* asCli(raw, repo)
+          const agent = yield* asEntry(raw, repo)
+
+          assert.strictEqual(
+            failureTag(
+              yield* Effect.exit(
+                agent["server.device"]["device.add"]({ payload: { publicKey: "06".repeat(32), name: "iPad" } }),
+              ),
+            ),
+            "Forbidden",
+          )
+
+          const { url } = yield* user["server.environment"]["environment.invite"]()
+          const link = DeviceLink.decode(url!)!
+          const phone = yield* phoneOn(net, 5)
+          const tablet = yield* phoneOn(net, 6)
+          const first = yield* redeem(phone, link)
+
+          const http = (from: Phone) =>
+            Effect.map(Layer.build(lineLayer(from.dial(link, "pipe"))), (context) =>
+              Context.get(context, HttpClient.HttpClient),
+            )
+
+          const mine = yield* http(phone)
+
+          const sessions = (from: HttpClient.HttpClient) =>
+            from.execute(
+              HttpClientRequest.get(`${PIPE_BASE}/api/session`).pipe(
+                HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+              ),
+            )
+
+          assert.strictEqual((yield* sessions(yield* http(tablet))).status, 401)
+
+          const add = (name: string, headers: Readonly<Record<string, string>> = {}) =>
+            mine.execute(
+              HttpClientRequest.post(`${PIPE_BASE}/api/device`).pipe(
+                HttpClientRequest.setHeaders({ [PROTOCOL_HEADER]: String(PROTOCOL), ...headers }),
+                HttpClientRequest.bodyJsonUnsafe({ publicKey: tablet.publicKey, name }),
+              ),
+            )
+
+          const forwarded = yield* add("iPad", {
+            [ENVIRONMENT_ID_HEADER]: "99999999-9999-4999-8999-999999999999",
+          })
+
+          assert.strictEqual(forwarded.status, 403)
+
+          const added = yield* add("iPad")
+          assert.strictEqual(added.status, 200)
+          const second = yield* Schema.decodeUnknownEffect(Device.Added)(yield* added.json)
+          assert.strictEqual(second.environmentId, first.environmentId)
+          assert.strictEqual(second.name, first.name)
+          assert.notStrictEqual(second.deviceId, first.deviceId)
+
+          const theirs = yield* http(tablet)
+          assert.strictEqual((yield* sessions(theirs)).status, 200)
+
+          const renamed = yield* add("Work iPad")
+          assert.strictEqual(renamed.status, 200)
+          assert.deepStrictEqual(yield* renamed.json, second)
+
+          const { data } = yield* user["server.device"]["device.list"]()
+          assert.lengthOf(data, 2)
+          assert.deepInclude(
+            data.find((device) => device.deviceId === second.deviceId),
+            { deviceId: second.deviceId, name: "Work iPad", connected: true },
+          )
+          assert.strictEqual((yield* sessions(theirs)).status, 200)
+        }),
+      ).pipe(Effect.provide(servedWithTcp({ iroh: net.bind })))
+    },
+  )
 })

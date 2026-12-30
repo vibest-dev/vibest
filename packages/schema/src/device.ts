@@ -21,6 +21,31 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
+export const AddInput = Schema.Struct({
+  publicKey: Schema.NonEmptyString.annotateKey({
+    description: "The device's iroh public key",
+  }),
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(80)).annotateKey({
+    description: "The device's name",
+  }),
+}).annotate({
+  identifier: "DeviceAddInput",
+  description: "A device to let connect to this environment",
+})
+
+export type AddInput = typeof AddInput.Type
+
+export const Added = Schema.Struct({
+  deviceId: Id,
+  environmentId: Id,
+  name: Schema.String,
+}).annotate({
+  identifier: "DeviceAdded",
+  description: "The added device's id and this environment's id and name",
+})
+
+export type Added = typeof Added.Type
+
 export const Removed = Schema.Struct({ deviceId: Id, name: Schema.String }).annotate({ identifier: "DeviceRemoved" })
 
 export type Removed = typeof Removed.Type

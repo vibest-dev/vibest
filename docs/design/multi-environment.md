@@ -146,6 +146,7 @@ was not used for 30 days is removed when `device` is read; its last use is writt
 
 An environment is a Vibest that does work, a device is what a person uses Vibest with, so a computer can be both.
 `device.list` answers the guests and the table `device`, a guest with its UUID as `deviceId`, and `device.remove` takes an id of either.
+`POST /api/device` (`device.add`) lets the user—including a phone that is already connected—admit another device by its iroh public key and name, writing the same `device.added` fact through `RemoteStore.addDevice` and answering `{ deviceId, environmentId, name }` without forwarding or changing `PROTOCOL` (75). Re-adding an existing public key keeps its `deviceId` and updates its name, and an agent caller is refused with `Forbidden`.
 `environment.list` and `environment.revoke` know guests only.
 
 `Guests` (`packages/server/src/environment/guests.ts`) owns invites, the accept loop and the live connections. It accepts

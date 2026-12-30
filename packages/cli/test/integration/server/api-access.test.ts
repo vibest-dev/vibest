@@ -281,6 +281,12 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["environment.invite", c["server.environment"]["environment.invite"]()],
         ["environment.revoke", c["server.environment"]["environment.revoke"]({ params: { environmentId: remoteId } })],
         ["device.list", c["server.device"]["device.list"]()],
+        [
+          "device.add",
+          c["server.device"]["device.add"]({
+            payload: { publicKey: "00".repeat(32), name: "iPad" },
+          }),
+        ],
         ["device.remove", c["server.device"]["device.remove"]({ params: { deviceId: remoteId } })],
         [
           "device.push.set",

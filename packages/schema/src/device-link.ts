@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
 
-import { Id as EnvironmentId } from "./environment-id.ts"
+import { Added } from "./device.ts"
 
 export * as DeviceLink from "./device-link.ts"
 
@@ -44,6 +44,6 @@ export const RedeemInput = Schema.Struct({
 
 export type RedeemInput = typeof RedeemInput.Type
 
-export const Redeemed = Schema.Struct({ deviceId: EnvironmentId, environmentId: EnvironmentId, name: Schema.String })
+export const Redeemed = Added
 
 export type Redeemed = typeof Redeemed.Type
