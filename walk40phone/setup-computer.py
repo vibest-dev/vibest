@@ -184,7 +184,7 @@ vcmd(["project", "add"], cwd=SHOP)
 vcmd(["project", "add"], cwd=DOCS)
 
 # Create issues in different statuses
-vcmd(["issue", "create", "Order winter brake pads", "--description", "Check organic vs sintered stock before Saturday."], cwd=SHOP)
+vcmd(["issue", "create", "Order winter brake pads"], cwd=SHOP)
 vcmd(["issue", "create", "Oil stand hinges", "--status", "in_progress"], cwd=SHOP)
 vcmd(["issue", "create", "Clean rear wheel truing stand", "--status", "done"], cwd=SHOP)
 vcmd(["issue", "create", "Proofread winter care flyer"], cwd=DOCS)
