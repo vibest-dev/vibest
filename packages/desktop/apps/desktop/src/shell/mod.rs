@@ -240,7 +240,7 @@ pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     step_panel_evidence(app, event, tx)
 }
 
-/// Polls every part of the app, then updates the frame clock if anything redrew or a shown age came due.
+/// Polls every part of the app, then updates the frame clock if anything redrew or a built age came due.
 pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let changed = app.poll(now, tx);
     let store_changed = app[&FRAME].store != app.version(&STORE);
@@ -278,7 +278,7 @@ pub fn ready(app: &App) -> bool {
         .is_none_or(|keeper| keeper.is_settled() && frame.store == app.version(&STORE) && !frame.has_moved)
 }
 
-/// Advances the frame clock only when a shown age changes text (or another change already redraws),
+/// Advances the frame clock only when a built age changes text (or another change already redraws),
 /// and keeps age wakes disarmed while the window is hidden.
 fn follow_clock(app: &mut App, tx: &mut Tx, redrawing: bool) -> bool {
     if !app[&STORE].visible() {

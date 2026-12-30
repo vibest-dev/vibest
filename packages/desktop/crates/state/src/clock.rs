@@ -6,39 +6,37 @@ use std::rc::Rc;
 
 struct Active {
     now_ms: i64,
-    next_change: Rc<Cell<Option<i64>>>,
+    next_change: Option<Rc<Cell<Option<i64>>>>,
 }
 
 thread_local! {
     static ACTIVE: RefCell<Option<Active>> = const { RefCell::new(None) };
 }
 
-/// Runs `build` with `now_ms` as the active frame clock, lowering `next_change` whenever a
-/// formatter or time-based check notes an earlier transition.
-pub fn scope<R>(now_ms: i64, next_change: &Rc<Cell<Option<i64>>>, build: impl FnOnce() -> R) -> R {
+fn enter<R>(now_ms: i64, next_change: Option<Rc<Cell<Option<i64>>>>, build: impl FnOnce() -> R) -> R {
     struct Guard(Option<Active>);
     impl Drop for Guard {
         fn drop(&mut self) {
             ACTIVE.with(|slot| *slot.borrow_mut() = self.0.take());
         }
     }
-    let prev = ACTIVE.with(|slot| {
-        slot.borrow_mut().replace(Active {
-            now_ms,
-            next_change: Rc::clone(next_change),
-        })
-    });
+    let prev = ACTIVE.with(|slot| slot.borrow_mut().replace(Active { now_ms, next_change }));
     let _guard = Guard(prev);
     build()
 }
 
+/// Runs `build` with `now_ms` as the active frame clock, lowering `next_change` whenever a
+/// formatter or time-based check notes an earlier transition.
+pub fn scope<R>(now_ms: i64, next_change: &Rc<Cell<Option<i64>>>, build: impl FnOnce() -> R) -> R {
+    enter(now_ms, Some(Rc::clone(next_change)), build)
+}
+
 /// Runs `build` with the active frame's timestamp without recording any wake deadline.
 pub fn quiet<R>(build: impl FnOnce() -> R) -> R {
-    let Some(now_ms) = frame_now() else {
-        return build();
-    };
-    let ignored = Rc::new(Cell::new(None));
-    scope(now_ms, &ignored, build)
+    match frame_now() {
+        Some(now_ms) => enter(now_ms, None, build),
+        None => build(),
+    }
 }
 
 /// The active frame's committed wall-clock timestamp while inside [`scope`]; `None` outside it.
@@ -46,18 +44,18 @@ pub fn frame_now() -> Option<i64> {
     ACTIVE.with(|slot| slot.borrow().as_ref().map(|active| active.now_ms))
 }
 
-/// Lowers the active frame's next-change Unix timestamp (ms). No-op outside [`scope`].
+/// Lowers the active frame's next-change Unix timestamp (ms). No-op outside [`scope`] or inside [`quiet`].
 pub fn note_change(at_ms: Option<i64>) {
     let Some(at_ms) = at_ms else {
         return;
     };
     ACTIVE.with(|slot| {
-        if let Some(active) = slot.borrow().as_ref() {
-            let next = match active.next_change.get() {
+        if let Some(sink) = slot.borrow().as_ref().and_then(|active| active.next_change.as_ref()) {
+            let next = match sink.get() {
                 Some(current) => current.min(at_ms),
                 None => at_ms,
             };
-            active.next_change.set(Some(next));
+            sink.set(Some(next));
         }
     });
 }

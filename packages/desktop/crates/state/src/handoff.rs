@@ -212,7 +212,6 @@ impl Destination {
         }
         let mut providers = vec![];
         let mut problem = None;
-        let mut earliest_reset: Option<i64> = None;
         for row in usage.data.iter().filter(|row| row.harness == harness.id) {
             if row.error.is_some() {
                 problem = Some("Couldn't check account");
@@ -220,39 +219,27 @@ impl Destination {
                 problem.get_or_insert("Not signed in");
             } else {
                 let mut limited = false;
-                let mut row_unblocks: Option<i64> = None;
-                let mut unblocks_known = true;
                 for limit in &row.limits {
                     // Like packages/plugin/src/limits.ts, a single exhausted monthly bucket doesn't block the account.
-                    if limit.status != UsagePageDataItemLimitsItemStatus::Limited
-                        || matches!(limit.window.as_str(), "monthly-auto" | "monthly-api")
+                    if limit.status == UsagePageDataItemLimitsItemStatus::Limited
+                        && !matches!(limit.window.as_str(), "monthly-auto" | "monthly-api")
+                        && !matches!(limit.reset_at, UsagePageDataItemLimitsItemResetAt::Number(at) if at <= now as f64)
                     {
-                        continue;
-                    }
-                    match limit.reset_at {
-                        UsagePageDataItemLimitsItemResetAt::Number(at) if at <= now as f64 => continue,
-                        UsagePageDataItemLimitsItemResetAt::Number(at) if at.is_finite() => {
-                            limited = true;
-                            let at = at.ceil() as i64;
-                            row_unblocks = Some(row_unblocks.map_or(at, |cur| cur.max(at)));
-                        }
-                        _ => {
-                            limited = true;
-                            unblocks_known = false;
+                        limited = true;
+                        if let UsagePageDataItemLimitsItemResetAt::Number(at) = limit.reset_at
+                            && at.is_finite()
+                        {
+                            crate::clock::note_change(Some(at.ceil() as i64));
                         }
                     }
                 }
                 if limited {
                     problem = Some("Usage limit reached");
-                    if unblocks_known && let Some(at) = row_unblocks {
-                        earliest_reset = Some(earliest_reset.map_or(at, |cur| cur.min(at)));
-                    }
                 } else {
                     providers.push(row.provider.clone());
                 }
             }
         }
-        crate::clock::note_change(earliest_reset);
         if providers.is_empty()
             && let Some(why) = problem
         {

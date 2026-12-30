@@ -108,16 +108,11 @@ fn time_left(at: i64, now: i64) -> String {
             crate::clock::note_change(Some(at));
             return "<1m".into();
         }
-        ..DAY_MS => (MINUTE_MS, 60, 'h', 'm'),
+        MINUTE_MS..DAY_MS => (MINUTE_MS, 60, 'h', 'm'),
         _ => (HOUR_MS, 24, 'd', 'h'),
     };
     let units = remaining / unit;
-    crate::clock::note_change(
-        units
-            .checked_mul(unit)
-            .and_then(|step| at.checked_sub(step))
-            .and_then(|edge| edge.checked_add(1)),
-    );
+    crate::clock::note_change(now.checked_add(remaining % unit + 1));
     [
         (units / major_per_unit, major_suffix),
         (units % major_per_unit, minor_suffix),

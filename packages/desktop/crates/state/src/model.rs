@@ -479,8 +479,8 @@ pub fn relative_time(at: Option<i64>, now: i64) -> String {
             crate::clock::note_change(at.checked_add(MINUTE_MS));
             return "now".into();
         }
-        ..HOUR_MS => (MINUTE_MS, 'm'),
-        ..DAY_MS => (HOUR_MS, 'h'),
+        MINUTE_MS..HOUR_MS => (MINUTE_MS, 'm'),
+        HOUR_MS..DAY_MS => (HOUR_MS, 'h'),
         _ => (DAY_MS, 'd'),
     };
     let count = elapsed / unit;

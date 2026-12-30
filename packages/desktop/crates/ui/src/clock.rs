@@ -1,4 +1,4 @@
-//! The frame's single wall clock and the earliest time when any shown age changes its text.
+//! The frame's single wall clock and the earliest time when any built age changes its text.
 //!
 //! [`draw`] and [`in_frame`] run view code inside [`vibest_state::clock::scope`] over one shared
 //! minimum, so every call to `vibest_client::live::now()` reads the frame's committed timestamp
@@ -11,32 +11,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rune::{El, Tx, WakeKey, el};
 use vibest_kernel::{App, Slot};
 
-/// Replaceable wall-clock wake for the next shown age change.
+/// Replaceable wall-clock wake for the next built age change.
 pub const WAKE: WakeKey = WakeKey::new(0x7669_6265_6167_6573);
 
+#[derive(Default)]
 pub struct Clock {
     /// Committed Unix timestamp in milliseconds for the current frame; `None` before the first tick.
     now_ms: Option<i64>,
-    /// Shared minimum Unix timestamp (ms) when any shown age or timed decision changes next.
+    /// Shared minimum Unix timestamp (ms) when any built age or timed decision changes next.
     next_change: Rc<Cell<Option<i64>>>,
     /// The deadline currently armed on [`WAKE`].
     armed: Cell<Option<i64>>,
     /// Bumped whenever [`WAKE`] is disarmed so the next mount re-arms even for the same timestamp.
     epoch: Cell<u64>,
-    /// Last visibility passed to [`draw`].
-    visible: Cell<bool>,
-}
-
-impl Default for Clock {
-    fn default() -> Self {
-        Self {
-            now_ms: None,
-            next_change: Rc::new(Cell::new(None)),
-            armed: Cell::new(None),
-            epoch: Cell::new(0),
-            visible: Cell::new(true),
-        }
-    }
+    /// Whether the window was hidden on the last [`draw`].
+    hidden: Cell<bool>,
 }
 
 pub static CLOCK: Slot<Clock> = Slot::new();
@@ -58,7 +47,7 @@ pub fn set_now(app: &mut App, now_ms: i64) {
     }
 }
 
-/// Whether a shown age's text is due to change at `now_ms`.
+/// Whether a built age's text is due to change at `now_ms`.
 pub fn is_due(app: &App, now_ms: i64) -> bool {
     app[&CLOCK].next_change.get().is_some_and(|due| now_ms >= due)
 }
@@ -74,7 +63,8 @@ pub fn disarm(app: &App, tx: &mut Tx) -> bool {
     false
 }
 
-/// Arms or cancels [`WAKE`] to match the earliest shown age change when visible, or disarms when hidden.
+/// Arms or cancels [`WAKE`] to match the earliest built age change while the window is visible,
+/// or disarms while it is hidden.
 pub fn sync_wake(app: &App, is_visible: bool, tx: &mut Tx) -> bool {
     if !is_visible {
         return disarm(app, tx);
@@ -112,7 +102,7 @@ pub fn in_frame(app: &App, build: impl FnOnce() -> El) -> El {
 /// mount hook arms or cancels [`WAKE`] in the same frame.
 pub fn draw(app: &App, is_visible: bool, build: impl FnOnce() -> El) -> El {
     let clock = &app[&CLOCK];
-    clock.visible.set(is_visible);
+    clock.hidden.set(!is_visible);
     clock.next_change.set(None);
     let root = vibest_state::clock::scope(now(app), &clock.next_change, build);
     let due = clock.next_change.get().filter(|_| is_visible);
@@ -125,7 +115,7 @@ pub fn draw(app: &App, is_visible: bool, build: impl FnOnce() -> El) -> El {
 }
 
 fn sync_mounted(app: &mut App, tx: &mut Tx) {
-    let is_visible = app[&CLOCK].visible.get();
+    let is_visible = !app[&CLOCK].hidden.get();
     let now_ms = tx.unix_ms();
     if is_visible && app[&CLOCK].now_ms != Some(now_ms) && app[&CLOCK].next_change.get().is_some_and(|at| at <= now_ms)
     {
@@ -146,11 +136,7 @@ fn wake_anchor(key: String, with_unmount: bool) -> El {
         .a11y_hidden()
         .on_mount(sync_mounted);
     if with_unmount {
-        anchor.on_unmount(|app: &mut App, tx: &mut Tx| {
-            if !sync_wake(app, app[&CLOCK].visible.get(), tx) {
-                tx.live_only();
-            }
-        })
+        anchor.on_unmount(sync_mounted)
     } else {
         anchor
     }
