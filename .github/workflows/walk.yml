@@ -1,0 +1,51 @@
+name: Walk
+on:
+  push:
+    branches: ["walk/**"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pictures:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      OUT: ${{ github.workspace }}/walk-out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Typecheck and unit tests
+        run: |
+          mkdir -p "$OUT"
+          pnpm --filter @vibest/state typecheck
+          pnpm --filter @vibest/a2ui typecheck
+          pnpm --filter vibest-herdr-app-layout typecheck
+          pnpm --filter @vibest/state test
+          pnpm --filter @vibest/a2ui test
+          pnpm --filter vibest-herdr-app-layout test
+      - name: Vibest, its layout and the Herdr app
+        run: |
+          pnpm --filter @vibest/cli build:archive darwin-arm64 "$RUNNER_TEMP/pkg"
+          pnpm --filter vibest-herdr-app-layout build
+          mkdir -p ~/vibest ~/.local/bin && tar -xzf "$RUNNER_TEMP/pkg/vibest-darwin-arm64.tar.gz" -C ~/vibest
+          ln -sf ~/vibest/bin/vibest ~/.local/bin/vibest
+          curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          pnpm --filter vibest-herdr-app-layout check
+      - name: The world
+        run: sudo scutil --set HostName sams-mac; mkdir -p "$OUT"; env -u CI -u GITHUB_ACTIONS bash walk/world.sh 2>&1 | tee "$OUT/world.log"
+      - name: The pictures
+        run: env -u CI -u GITHUB_ACTIONS bash walk/pictures.sh 2>&1 | tee "$OUT/pictures.log"
+      - if: always()
+        run: cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null; true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures
+          path: walk-out/
+          if-no-files-found: ignore
