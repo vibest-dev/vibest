@@ -157,6 +157,7 @@ function Connected({
           .then(reload)
           .then((left) => left.length > 0),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
+      listReads: (environmentId) => fleet.listReads(environmentId),
       hostName: (environmentId) => fleet.hostName(environmentId),
       way: (environmentId) => fleet.way(environmentId),
       onConnected: (listener) =>
