@@ -4,6 +4,7 @@ import type { Api, LaunchRequest, VibestAutomation } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks, demoAutomations, demoHarnesses } from "@vibest/app-api/demo-data"
 import type { LastSeen } from "@vibest/app-api/fleet"
+import { Keyboard } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Banner } from "../src/banner.tsx"
@@ -926,5 +927,49 @@ describe("phone app", () => {
     await user.click(screen.getByTestId("role"))
     expect(await button("role-7")).toBeTruthy()
     expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
+  })
+
+  it("dismisses an open keyboard before showing a sheet", async () => {
+    let shown = true
+    let onHide: (() => void) | undefined
+
+    const isVisible = vi.spyOn(Keyboard, "isVisible").mockImplementation(() => shown)
+    const dismiss = vi.spyOn(Keyboard, "dismiss")
+
+    const addListener = vi.spyOn(Keyboard, "addListener").mockImplementation((event, listener) => {
+      if (event === "keyboardDidHide") onHide = () => listener({} as never)
+
+      return { remove: () => undefined } as never
+    })
+
+    try {
+      const app = open(
+        {
+          models: async () => [
+            { modelId: "local", name: "Local", default: true, provider: "local" },
+            { modelId: "local-fast", name: "Local Fast", default: false, provider: "local" },
+          ],
+        },
+        DEMO_SERVER,
+      )
+
+      const user = userEvent.setup()
+
+      app.show(<NewAgentScreen given={{ environmentId: DEMO_SERVER, projectId: DEMO.vibestOnServer }} />)
+      await screen.findByText("Local")
+
+      await user.click(await screen.findByTestId("model"))
+      expect(dismiss).toHaveBeenCalled()
+      expect(screen.queryByRole("heading", { name: "Model" })).toBeNull()
+
+      shown = false
+      act(() => onHide?.())
+      expect(screen.getByRole("heading", { name: "Model" })).toBeTruthy()
+      expect(await button("Local Fast")).toBeTruthy()
+    } finally {
+      isVisible.mockRestore()
+      dismiss.mockRestore()
+      addListener.mockRestore()
+    }
   })
 })
