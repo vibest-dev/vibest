@@ -84,4 +84,31 @@ describe("another environment", () => {
       assert.isUndefined(yield* replay(sql))
     }).pipe(Effect.provide(memory())),
   )
+
+  it.effect("a key belongs to either a linked environment or a device, never both", () =>
+    Effect.gen(function* () {
+      const remote = yield* RemoteStore.Service
+      const sql = yield* SqlClient.SqlClient
+      yield* remote.addGuest(admit)
+      assert.isUndefined(yield* remote.addDevice({ publicKey: KEY, name: "Phone" }))
+      assert.deepStrictEqual(yield* remote.devices, [])
+
+      yield* remote.removeGuest(MINI)
+      const deviceId = yield* remote.addDevice({ publicKey: KEY, name: "Phone" })
+      assert.isDefined(deviceId)
+      assert.isFalse(yield* remote.keyFits(admit))
+      assert.isFalse(yield* remote.addGuest(admit))
+      assert.isUndefined(yield* remote.addEnvironment({ environmentId: MINI, name: NAME, target }))
+      assert.strictEqual(yield* remote.addDevice({ publicKey: KEY, name: "Work Phone" }), deviceId)
+      assert.deepStrictEqual(
+        (yield* remote.devices).map(({ id, name }) => ({ id, name })),
+        [{ id: deviceId, name: "Work Phone" }],
+      )
+
+      yield* remote.removeDevice(deviceId!)
+      assert.isTrue(yield* remote.keyFits(admit))
+      assert.isTrue(yield* remote.addGuest(admit))
+      assert.isUndefined(yield* replay(sql))
+    }).pipe(Effect.provide(memory())),
+  )
 })

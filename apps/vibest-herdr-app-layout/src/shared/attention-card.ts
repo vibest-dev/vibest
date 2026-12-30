@@ -39,6 +39,7 @@ export interface Answering {
   readonly away?: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
+  readonly isHeld: () => boolean
   readonly onLinkClick?: (url: string, cx: Context) => void
   answer(message: string, cx: Context): void
 }
@@ -124,6 +125,8 @@ const renderTreeNode = (
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))
 
   const put = (path: string | null, value: Json, cx: Context): void => {
+    if (ui.isHeld()) return
+
     if (path !== null) setAt(shown.data, path, value)
 
     cx.notify()
@@ -177,6 +180,8 @@ const renderTreeNode = (
           .items_center()
           .child(
             actionPill(t, at(d.id), d.label, d.label, d.primary, reply === null || disabled, (cx) => {
+              if (ui.isHeld()) return
+
               if (d.blocked === null) ui.answer(reply!, cx)
               else {
                 shown.missed = d.id

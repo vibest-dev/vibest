@@ -1,6 +1,6 @@
 import { sessionKey } from "@vibest/state/vibest-model"
 import { usePathname, useRouter } from "expo-router"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native"
 import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -35,6 +35,8 @@ const useNewcomer = (): Newcomer => {
     home: { needsYou },
   } = useHome()
 
+  const agents = useMemo(() => needsYou.flatMap((entry) => (entry.kind === "agent" ? [entry.line] : [])), [needsYou])
+
   const path = usePathname()
   const before = useRef<Before | null>(null)
   const [begun, setBegun] = useState<AgentLine | null>(null)
@@ -46,10 +48,10 @@ const useNewcomer = (): Newcomer => {
       computers: new Set(
         environments.filter(({ status }) => status === "connected").map(({ environmentId }) => environmentId),
       ),
-      waiting: new Set(needsYou.map(({ session }) => sessionKey(session.session))),
+      waiting: new Set(agents.map(({ session }) => sessionKey(session.session))),
     }
 
-    const next = needsYou.find(
+    const next = agents.find(
       (line) =>
         known?.computers.has(line.session.session.environmentId) === true &&
         !known.waiting.has(sessionKey(line.session.session)) &&
@@ -57,9 +59,9 @@ const useNewcomer = (): Newcomer => {
     )
 
     if (next !== undefined) setBegun(next)
-  }, [needsYou, path, environments])
+  }, [agents, path, environments])
 
-  const line = needsYou.find(({ session }) => session.session.sessionId === begun?.session.session.sessionId) ?? begun
+  const line = agents.find(({ session }) => session.session.sessionId === begun?.session.session.sessionId) ?? begun
 
   return { begun, line }
 }

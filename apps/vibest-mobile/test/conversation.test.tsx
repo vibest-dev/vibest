@@ -899,6 +899,8 @@ describe("the conversation of an agent", () => {
       models: async () => [{ modelId: "gpt-6.3", name: "GPT-6.3", default: false, provider: "openai" }],
     })
     await user.click(await screen.findByTestId("settings"))
+    expect(screen.getByRole("heading", { name: "Model" })).toBeTruthy()
+    expect(screen.getAllByRole("heading", { name: "Model" })).toHaveLength(1)
     expect(await button("GPT-6.3")).toBeTruthy()
     await user.click(await button("Close"))
     expect(screen.getByTestId("settings")).toBeTruthy()

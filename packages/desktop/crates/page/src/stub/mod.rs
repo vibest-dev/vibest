@@ -25,7 +25,6 @@ pub struct StandIn {
     pub reloads: u32,
     pub pictures: u32,
     pub scroll: [f32; 2],
-    pub inset: f32,
 }
 
 struct KeptEntry {
@@ -53,7 +52,6 @@ struct State {
     reloads: u32,
     pictures: u32,
     scroll: [f32; 2],
-    inset: f32,
 }
 
 struct Pending {
@@ -264,7 +262,6 @@ impl Page {
                 reloads: 0,
                 pictures: 0,
                 scroll: [0.0, 0.0],
-                inset: 0.0,
             })),
         })
     }
@@ -284,7 +281,6 @@ impl Page {
         state.reloads = 0;
         state.pictures = 0;
         state.scroll = [0.0, 0.0];
-        state.inset = 0.0;
         state.ask(path.to_owned(), true);
     }
 
@@ -304,7 +300,6 @@ impl Page {
         state.failed = false;
         state.reloads += 1;
         state.scroll = [0.0, 0.0];
-        state.inset = 0.0;
         state.ask(path, true);
     }
 
@@ -483,9 +478,6 @@ impl Page {
                 }
             }
             state.emit_places();
-        } else if let Some(px) = parse_one_f32(trimmed, "vibest.inset(") {
-            state.inset = px.max(0.0);
-            state.emit_places();
         } else if let Some([_, _, dx, dy]) = parse_four_f32(trimmed, "vibest.wheel(") {
             if state.hovered.is_some() {
                 state.emit_over(None);
@@ -541,7 +533,6 @@ impl Page {
             reloads: state.reloads,
             pictures: state.pictures,
             scroll: state.scroll,
-            inset: state.inset,
         }
     }
 }
@@ -567,11 +558,6 @@ fn json_escape(text: &str) -> String {
         }
     }
     out
-}
-
-fn parse_one_f32(script: &str, prefix: &str) -> Option<f32> {
-    let v: f32 = script.strip_prefix(prefix)?.strip_suffix(')')?.trim().parse().ok()?;
-    v.is_finite().then_some(v)
 }
 
 fn parse_two_f32(script: &str, prefix: &str) -> Option<[f32; 2]> {

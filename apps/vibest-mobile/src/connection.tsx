@@ -14,6 +14,7 @@ import { type Computers, ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
 import { onNetworkLost, phone } from "./iroh.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
+import { NotificationsProvider } from "./notifications.tsx"
 import { useToast } from "./toast.tsx"
 import { Loading, Screen } from "./ui.tsx"
 import { HomeProvider } from "./use-home.ts"
@@ -156,15 +157,22 @@ function Connected({
           .then(reload)
           .then((left) => left.length > 0),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
+      listReads: (environmentId) => fleet.listReads(environmentId),
       hostName: (environmentId) => fleet.hostName(environmentId),
       way: (environmentId) => fleet.way(environmentId),
+      onConnected: (listener) =>
+        fleet.events.on((item) => {
+          if (item.type === "server.connected") listener(item.environmentId)
+        }),
     }
   }, [computers, demo, fleet, onChanged, save, store])
 
   return (
     <ComputersContext value={shared}>
       <AppProvider queryClient={queryClient} services={services}>
-        <HomeProvider>{children}</HomeProvider>
+        <HomeProvider>
+          <NotificationsProvider>{children}</NotificationsProvider>
+        </HomeProvider>
       </AppProvider>
     </ComputersContext>
   )

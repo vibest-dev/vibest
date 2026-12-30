@@ -8,6 +8,8 @@ import type { ReactNode } from "react"
 import { expect, vi } from "vitest"
 
 import { type Computers, ComputersContext } from "../src/computers.ts"
+import { NotificationsProvider } from "../src/notifications.tsx"
+import type { PushDriver } from "../src/push-driver.ts"
 import { ThemeProvider } from "../src/theme.ts"
 import { HomeProvider } from "../src/use-home.ts"
 import { pushed } from "./expo-router.tsx"
@@ -16,7 +18,17 @@ Reflect.deleteProperty(Array.prototype, "toSorted")
 
 const nothing = async () => undefined
 
-export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen) => {
+export interface MountNotifications {
+  readonly offered?: boolean
+  readonly driver?: PushDriver
+}
+
+export const mount = (
+  own: Partial<Api> = {},
+  only?: string,
+  lastSeen?: LastSeen,
+  notifications?: MountNotifications,
+) => {
   const demo = makeDemo()
   const links = demo.links.filter(({ computer }) => only === undefined || computer.id === only)
   const fleet = new Fleet(links, lastSeen ?? demo.lastSeen)
@@ -39,8 +51,13 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
     showDemo: nothing,
     leaveDemo: async () => false,
     lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
+    listReads: (environmentId) => fleet.listReads(environmentId),
     hostName: (environmentId) => fleet.hostName(environmentId),
     way: (environmentId) => fleet.way(environmentId),
+    onConnected: (listener) =>
+      fleet.events.on((item) => {
+        if (item.type === "server.connected") listener(item.environmentId)
+      }),
   }
 
   fleet.events.on(invalidateFor(queryClient))
@@ -52,7 +69,11 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
       <ThemeProvider>
         <ComputersContext value={computers}>
           <AppProvider queryClient={queryClient} services={services}>
-            <HomeProvider>{screen}</HomeProvider>
+            <HomeProvider>
+              <NotificationsProvider driver={notifications?.driver} offered={notifications?.offered}>
+                {screen}
+              </NotificationsProvider>
+            </HomeProvider>
           </AppProvider>
         </ComputersContext>
       </ThemeProvider>,
@@ -67,8 +88,8 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-export const open = (own?: Partial<Api>, only?: string, lastSeen?: LastSeen) => {
-  const app = mount(own, only, lastSeen)
+export const open = (own?: Partial<Api>, only?: string, lastSeen?: LastSeen, notifications?: MountNotifications) => {
+  const app = mount(own, only, lastSeen, notifications)
 
   mounted.push(app)
 

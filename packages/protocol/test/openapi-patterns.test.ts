@@ -402,7 +402,7 @@ const INSTANTS = new Set(["created", "updated", "started", "ended", "checked", "
 const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const NUMBER_WORDS = new Set(["Infinity", "-Infinity", "NaN"])
-const ADD_GROUPS = new Set(["environment", "mcp", "project"])
+const ADD_GROUPS = new Set(["device", "environment", "mcp", "project"])
 
 const NOT_FOUND_FIELDS = new Set([
   "command",

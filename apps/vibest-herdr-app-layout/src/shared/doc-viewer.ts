@@ -244,12 +244,7 @@ export class DocViewer {
     this.actionActive = options.actionActive
 
     if (!checking() && options.actionActive) {
-      const action = consumeFilesAction()
-      const shown = this.page.file
-
-      if (action === "files-toggle-md" && shown !== null) {
-        cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdown(shown, spawned, options.onFocus)))
-      } else if (action === "files-toggle-wrap") {
+      if (consumeFilesAction() === "files-toggle-wrap") {
         this.toggleWrap(cx)
       }
     }
@@ -779,8 +774,6 @@ export class DocViewer {
             fullPath: shown.path,
             relPath: rel,
             on: shown.on,
-            isMarkdown: this.actionActive && isMd,
-            mdSource: this.mdSource,
             hasEditor: this.actionActive && hasEditor,
             softWrap: this.softWrap,
             git: false,

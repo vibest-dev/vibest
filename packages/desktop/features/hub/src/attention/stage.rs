@@ -2,26 +2,26 @@
 //! thumbnail switcher for two or more links, and the floating question card over its foot (folded to one line or
 //! unfolded up to four fifths of the area).
 
-use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
-use rune_kit::{ControlSize, Kit, popover};
+use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
+use rune_kit::{Kit, popover};
 use vibest_client::prose_files::{FoundFile, PROSE_FILES, scope_attention};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
 use vibest_state::focus::Waiting;
 use vibest_state::markdown_files::ImageFile;
-use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, status_icon, unread_tone};
-use vibest_ui::prose::{self, readable, selectable};
+use vibest_ui::parts::unread_tone;
+use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
     BORDER_FOCUS, BORDER_LINE, RADIUS_2XL, RADIUS_MD, RADIUS_XL, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1,
-    SPACING_1_5, SPACING_2, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    SPACING_1_5, SPACING_2, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile;
 
 use super::ATTENTION;
+use super::comments;
 use super::links::{display_name, first_words, in_place_links, kind_icon};
 use super::list::row_info;
 use super::question;
@@ -66,10 +66,47 @@ pub(crate) fn stage_view(
         .fill(p.background)
         .child(open_content(app, cx, waiting, &key, &open.target, bottom_inset, &p));
 
-    let switcher = (among && !open.unfolded)
+    let comments_open = app[&ATTENTION]
+        .scopes
+        .get(place)
+        .is_some_and(|scope| scope.comments_list_open);
+    let switcher = (among && !open.unfolded && !comments_open)
         .then(|| thumbnail_strip(app, place, waiting, &key, &links, &open.target, stage_w, k, &p));
 
-    let card = floating_card(app, cx, place, waiting, &key, open.unfolded, stage_w, stage_h, k, &p);
+    let card_w = (stage_w - 2.0 * SPACING_4).clamp(160.0, CARD_MAX_W);
+    let card_h = cx.layout_size("attention-card").map_or(HANDLE_H, |[_, h]| h);
+    let comments_pop = comments_open
+        .then(|| {
+            let max_h = (stage_h - card_h - 2.0 * SPACING_4 - SPACING_2)
+                .min(stage_h * 0.5)
+                .max(80.0);
+            comments::list_popover(app, place, &key, card_w, max_h, k, &p)
+        })
+        .flatten()
+        .map(|list| {
+            let bottom = (SPACING_4 + card_h + SPACING_2).min((stage_h - 100.0 - SPACING_2).max(SPACING_4));
+            row()
+                .key("attention-comments-dock")
+                .w_full()
+                .justify_center()
+                .paint_order(4)
+                .pin(Some(0.0), None, Some(0.0), Some(bottom))
+                .child(row().w(card_w).justify_end().child(list))
+        });
+
+    let card = floating_card(
+        app,
+        cx,
+        place,
+        waiting,
+        &key,
+        open.unfolded,
+        comments_open,
+        card_w,
+        stage_h,
+        k,
+        &p,
+    );
 
     el().key("attention-stage")
         .w_full()
@@ -80,6 +117,7 @@ pub(crate) fn stage_view(
         .child(seen)
         .children(switcher)
         .child(card)
+        .children(comments_pop)
 }
 
 fn open_content(
@@ -108,6 +146,7 @@ fn open_content(
 
     match target {
         OpenTarget::Issue(at) => (viewers.view_issue)(app, cx, at, bottom_inset),
+        OpenTarget::File(_) => (viewers.view_file)(app, cx, bottom_inset),
         OpenTarget::Link(link) => match link.kind {
             AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
                 let lookup = app[&ATTENTION]
@@ -200,7 +239,9 @@ fn thumbnail_strip(
                 .focusable(true)
                 .focus_selected(is_open)
                 .a11y_selected(is_open)
-                .on_press(move |app: &mut App| super::open_target(app, &place, &ask, OpenTarget::Link(clicked.clone())))
+                .on_press(move |app: &mut App| {
+                    super::open_target(app, &place, &ask, OpenTarget::Link(clicked.clone()), None)
+                })
                 .child(inner)
         })
         .collect();
@@ -222,6 +263,7 @@ fn thumbnail_strip(
     .hit();
 
     row()
+        .key("attention-switch-dock")
         .w_full()
         .justify_center()
         .pin(Some(0.0), None, Some(0.0), Some(SWITCH_BOTTOM))
@@ -279,13 +321,15 @@ fn floating_card(
     waiting: &Waiting,
     ask: &AskKey,
     unfolded: bool,
-    stage_w: f32,
+    comments_open: bool,
+    card_w: f32,
     stage_h: f32,
     k: &Kit,
     p: &Palette,
 ) -> El {
     let info = row_info(app, waiting);
-    let drafted = app[&ATTENTION].is_drafted(ask);
+    let drafted = app[&ATTENTION].is_text_drafted(ask);
+    let kept_comments = comments::count(app, ask);
     let preview = first_words(app, waiting);
     let handle_text = match unfolded {
         true => text(info.asker_name()).font(TEXT_SM_MEDIUM),
@@ -296,7 +340,7 @@ fn floating_card(
     } else {
         &icons::CHEVRON_UP
     };
-    let fold_place = place.clone();
+    let fold_left = place.clone();
     let handle_label = if unfolded {
         format!("Fold {}", info.asker_name())
     } else if preview.is_empty() {
@@ -304,29 +348,76 @@ fn floating_card(
     } else {
         preview
     };
-    let handle = row()
-        .key("attention-card-handle")
-        .role("button")
-        .label(handle_label)
-        .w_full()
-        .h(HANDLE_H)
-        .px(SPACING_4)
-        .gap(SPACING_2)
-        .center_y()
-        .focusable(true)
-        .expanded(unfolded)
-        .hover_group()
-        .child(info.lead(SIZE_TILE_SM, k))
-        .child(handle_text.color(p.foreground).truncate().grow(1.0).shrink().min_w(0.0))
-        .children(drafted.then(|| text("Draft").font(TEXT_XS).color(p.muted_foreground)))
-        .child(
-            icon(chevron, SIZE_ICON_SM)
-                .color(p.muted_foreground)
-                .group_color(p.foreground),
-        )
-        .on_press(move |app: &mut App| super::toggle_card(app, &fold_place));
+    let comments_btn = comments::pill_button(place, kept_comments, comments_open, true, p);
+    let handle = match comments_btn {
+        None => row()
+            .key("attention-card-handle")
+            .role("button")
+            .label(handle_label)
+            .w_full()
+            .h(HANDLE_H)
+            .px(SPACING_4)
+            .gap(SPACING_2)
+            .center_y()
+            .hover_group()
+            .focusable(true)
+            .expanded(unfolded)
+            .child(info.lead(SIZE_TILE_SM, k))
+            .child(handle_text.color(p.foreground).truncate().grow(1.0).shrink().min_w(0.0))
+            .children(drafted.then(|| text("Draft").font(TEXT_XS).color(p.muted_foreground)))
+            .child(
+                icon(chevron, SIZE_ICON_SM)
+                    .color(p.muted_foreground)
+                    .group_color(p.foreground),
+            )
+            .on_press(move |app: &mut App| super::toggle_card(app, &fold_left)),
+        Some(btn) => {
+            let fold_right = place.clone();
+            let toggle_label = if unfolded { "Fold question" } else { "Unfold question" };
+            let lead_trigger = row()
+                .key("attention-card-handle")
+                .role("button")
+                .label(handle_label)
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .h_full()
+                .gap(SPACING_2)
+                .center_y()
+                .focusable(true)
+                .expanded(unfolded)
+                .child(info.lead(SIZE_TILE_SM, k))
+                .child(handle_text.color(p.foreground).truncate().grow(1.0).shrink().min_w(0.0))
+                .on_press(move |app: &mut App| super::toggle_card(app, &fold_left));
+            let tail_trigger = row()
+                .key("attention-card-toggle")
+                .role("button")
+                .label(toggle_label)
+                .h_full()
+                .gap(SPACING_2)
+                .center_y()
+                .hover_group()
+                .focusable(true)
+                .expanded(unfolded)
+                .children(drafted.then(|| text("Draft").font(TEXT_XS).color(p.muted_foreground)))
+                .child(
+                    icon(chevron, SIZE_ICON_SM)
+                        .color(p.muted_foreground)
+                        .group_color(p.foreground),
+                )
+                .on_press(move |app: &mut App| super::toggle_card(app, &fold_right));
+            row()
+                .w_full()
+                .h(HANDLE_H)
+                .px(SPACING_4)
+                .gap(SPACING_2)
+                .center_y()
+                .child(lead_trigger)
+                .child(btn)
+                .child(tail_trigger)
+        }
+    };
 
-    let card_w = (stage_w - 2.0 * SPACING_4).clamp(160.0, CARD_MAX_W);
     let card_max_h = (stage_h * 0.8).max(HANDLE_H);
     let body = unfolded.then(|| {
         let body_max_h = (card_max_h - HANDLE_H).max(80.0);
@@ -363,107 +454,10 @@ fn floating_card(
     .hit();
 
     row()
+        .key("attention-card-dock")
         .w_full()
         .justify_center()
         .pin(Some(0.0), None, Some(0.0), Some(SPACING_4))
         .paint_order(2)
         .child(card)
-}
-
-/// Right side of the agent line: the open thing's name and close/browser controls, or the transient "Sent"/"Dismissed"
-/// confirmation when nothing is open.
-pub(crate) fn header_status(
-    app: &App,
-    place: &Place,
-    waiting: &Waiting,
-    open: Option<&OpenThing>,
-    k: &Kit,
-    p: &Palette,
-) -> El {
-    let right = row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .justify_end()
-        .center_y()
-        .gap(SPACING_1);
-    if let Some(open) = open {
-        let (glyph, name, external_url) = match &open.target {
-            OpenTarget::Issue(at) => {
-                let glyph = app[&STORE]
-                    .issue(at)
-                    .map(|issue| status_icon(issue.status, SIZE_ICON_SM, p))
-                    .unwrap_or_else(|| icon(&icons::CIRCLE_CHECK, SIZE_ICON_SM).color(p.muted_foreground));
-                (glyph, format!("I-{}", at.number), None)
-            }
-            OpenTarget::Link(link) => {
-                let glyph = open_link_icon(app, waiting, link, p);
-                let name = display_name(app, link);
-                let ext = (link.kind == AttentionLinkKind::Pull).then(|| link.target.clone());
-                (glyph, name, ext)
-            }
-        };
-        let ext_btn = external_url.map(|url| {
-            icon_button(&icons::EXTERNAL_LINK, "Open in browser", false)
-                .control_size(ControlSize::Small)
-                .on_press(move |app: &mut App, tx: &mut Tx| prose::open_url(app, &url, tx))
-                .build(k)
-                .key("attention-open-external")
-        });
-        let close_place = place.clone();
-        let close_btn = icon_button(&icons::X, "Close  Esc", false)
-            .control_size(ControlSize::Small)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                super::close_open(app, &close_place, tx);
-            })
-            .build(k)
-            .key("attention-close-thing");
-        return right
-            .child(
-                row()
-                    .shrink()
-                    .min_w(0.0)
-                    .gap(SPACING_1_5)
-                    .center_y()
-                    .child(glyph)
-                    .child(text(name).font(TEXT_XS_MEDIUM).color(p.foreground).truncate()),
-            )
-            .children(ext_btn)
-            .child(close_btn);
-    }
-    if let Some((said, _)) = &app[&ATTENTION].said {
-        return right.child(
-            row()
-                .key("attention-said")
-                .shrink()
-                .min_w(0.0)
-                .gap(SPACING_1)
-                .center_y()
-                .child(icon(&icons::CHECK, SIZE_ICON_SM).color(p.done))
-                .child(text(said.as_str()).font(TEXT_XS).color(p.done).truncate()),
-        );
-    }
-    right
-}
-
-fn open_link_icon(app: &App, waiting: &Waiting, link: &AttentionLink, p: &Palette) -> El {
-    let store = &app[&STORE];
-    if link.kind == AttentionLinkKind::Pull
-        && let (Some(repo), Some(number)) = (&link.repository, link.number)
-        && let Some(row) = app[&ATTENTION]
-            .pulls(app)
-            .iter()
-            .find(|r| r.number == number && r.repository.eq_ignore_ascii_case(repo))
-    {
-        return icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(pull_color(row.state, p));
-    }
-    if link.kind == AttentionLinkKind::Issue {
-        let (env_id, proj_id, _) = context_of(waiting);
-        if let Some(at) = resolve_issue_ref(store, env_id, proj_id, link)
-            && let Some(issue) = store.issue(&at)
-        {
-            return status_icon(issue.status, SIZE_ICON_SM, p);
-        }
-    }
-    icon(kind_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground)
 }

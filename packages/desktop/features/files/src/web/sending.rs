@@ -234,7 +234,6 @@ mod tests {
             is_dark: false,
             zoom: 1.0,
             size: [240.0, 160.0],
-            bottom_inset: 0.0,
         };
         let mut first = Comment::on_page("index.html".into(), 20, [24.0, 24.0]);
         first.id = 2; // Simulates comment #1 having been removed before Send.

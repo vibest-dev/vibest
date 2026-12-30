@@ -546,27 +546,6 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
   return showsImage(root) ? null : root
 }
 
-export const rawTextsOf = (node: Drawn | null): string[] => {
-  if (node === null) return []
-
-  if (node.kind === "text") return [node.text]
-
-  if (node.kind === "card") return rawTextsOf(node.child)
-
-  if (node.kind === "column" || node.kind === "row") return node.children.flatMap(rawTextsOf)
-
-  if (node.kind === "field") return [node.label, node.placeholder].filter((text) => text !== "")
-
-  if (node.kind === "check") return node.label === "" ? [] : [node.label]
-
-  if (node.kind === "choice") return [node.label, ...node.options.map((opt) => opt.label)].filter((text) => text !== "")
-
-  return []
-}
-
-export const hasForm = (state: "loading" | "summary" | "failed" | "drawn" | null, tree: Drawn | null): boolean =>
-  state === "loading" || tree !== null
-
 export const fieldsOf = (node: Drawn | null): FieldNode[] =>
   node === null
     ? []

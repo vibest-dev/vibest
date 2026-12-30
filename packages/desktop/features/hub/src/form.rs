@@ -25,7 +25,7 @@ use vibest_ui::theme::Palette;
 use crate::PART_GAP;
 use crate::attention::links::attention_markdown;
 use crate::attention::state::Place;
-use crate::attention::{ATTENTION, is_held, resolve, sending};
+use crate::attention::{ATTENTION, resolve, sending};
 
 /// The lines a long text field starts with, and how many it grows to before it scrolls.
 const LINES: usize = 2;
@@ -308,15 +308,9 @@ impl Ui<'_> {
             .map(|blocked| blocked.about.as_deref().map(|about| self.name(about)));
         pill(&button.label, button.primary)
             .disabled(reply.is_none() || self.is_sending || self.is_closed)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                let now = tx.clock();
-                if is_held(app, now) {
-                    return;
-                }
-                match &blocked {
-                    Some(about) => miss(app, &ask, &id, about.as_deref(), tx),
-                    None => resolve(app, &ask, &project_id, reply.clone(), "Sent", now),
-                }
+            .on_press(move |app: &mut App, tx: &mut Tx| match &blocked {
+                Some(about) => miss(app, &ask, &id, about.as_deref(), tx),
+                None => resolve(app, &ask, &project_id, reply.clone(), "Sent", tx),
             })
             .build(self.k)
             .key(self.name(&button.id))

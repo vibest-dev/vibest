@@ -270,7 +270,7 @@ pub fn automation_actions(automation: &AutomationInfo, now: i64, target_archived
         pause: active && !target_archived,
         resume: paused && !target_archived,
         run_now: !over && !target_archived,
-        remove: over || paused || target_archived,
+        remove: true,
     }
 }
 
@@ -767,5 +767,8 @@ mod tests {
         let actions = automation_actions(&item, 0, true);
         assert!(!actions.pause && !actions.resume && !actions.run_now && actions.remove);
         assert_eq!(automation_now(&item, 0, true), "Never ran");
+
+        let active_actions = automation_actions(&item, 0, false);
+        assert!(active_actions.pause && !active_actions.resume && active_actions.run_now && active_actions.remove);
     }
 }

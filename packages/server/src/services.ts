@@ -68,6 +68,7 @@ import { Load } from "./environment/load.ts"
 import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
 import * as Listing from "./listing.ts"
+import { PushNotifier } from "./push/notifier.ts"
 
 export const services = LayerNode.group([
   Bus.node,
@@ -117,6 +118,7 @@ export const services = LayerNode.group([
   IssueStore.node,
   AttentionStore.node,
   AttentionUi.node,
+  PushNotifier.node,
   RepositoryUrl.node,
   Git.node,
   SessionLocks.node,

@@ -114,7 +114,7 @@ pub(crate) fn question_row(
 ) -> El {
     let p = k.ext::<Palette>();
     let info = row_info(app, waiting);
-    let drafted = app[&ATTENTION].is_drafted(&info.key);
+    let drafted = app[&ATTENTION].is_drafted(&app[&STORE], &info.key);
     let age = relative_time(Some(waiting.at() as i64), now());
     let sub = row()
         .w_full()

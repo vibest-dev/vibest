@@ -1,4 +1,5 @@
 import { Device, DeviceNotFound } from "@vibest/schema/device"
+import { EnvironmentInviteFailed } from "@vibest/schema/environment"
 import { Id } from "@vibest/schema/environment-id"
 import { HttpApiEndpoint } from "effect/http-api"
 
@@ -10,7 +11,7 @@ export const DEVICE_PATH = "/api/device"
 
 export const DeviceGroup = callerGroup(
   "device",
-  "Computers, phones and tablets that an invite code let connect to this one: list, remove",
+  "Computers, phones and tablets that may connect to this one: list, add, remove",
   HttpApiEndpoint.get("device.list", DEVICE_PATH, {
     success: Page("DevicePage", Device.Info),
     error: [Forbidden],
@@ -18,6 +19,16 @@ export const DeviceGroup = callerGroup(
     described("List devices", "user", {
       here: "link",
       description: "A computer has the id of its environment. One that comes in over SSH is not listed.",
+    }),
+  ),
+  HttpApiEndpoint.post("device.add", DEVICE_PATH, {
+    payload: Device.AddInput,
+    success: Device.Added,
+    error: [Forbidden, EnvironmentInviteFailed],
+  }).pipe(
+    described("Allow a device to connect to this environment", "user", {
+      here: "link",
+      description: "Re-adding an existing public key updates its name and keeps the same device id.",
     }),
   ),
   HttpApiEndpoint.delete("device.remove", `${DEVICE_PATH}/:deviceId`, {

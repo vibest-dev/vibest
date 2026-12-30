@@ -8,14 +8,16 @@ import { PIPE_BASE } from "@vibest/client/pipe"
 import { InviteCode } from "@vibest/core/environment/invite-code"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { GENERATION } from "@vibest/protocol/protocol"
+import { Device } from "@vibest/schema/device"
 import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment } from "@vibest/schema/environment"
-import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { AUTHORIZATION_HEADER, bearer, ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Guests } from "@vibest/server/environment/guests"
 import { Iroh } from "@vibest/server/environment/iroh"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { Context, Effect, Fiber, Layer, Logger, Stream } from "effect"
+import { Context, Effect, Fiber, Layer, Logger, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { TestClock } from "effect/testing"
 
@@ -26,26 +28,27 @@ type Stack = Effect.Success<ReturnType<typeof repoStack>>
 const REFUSED = "closed (code 403)"
 const phoneKey = (fill: number) => new Uint8Array(32).fill(fill)
 
-const phoneOn = (net: IrohNet, fill: number) =>
-  Effect.map(net.bind({ secretKey: phoneKey(fill), relays: [] }), (endpoint) => ({
-    dial: (peer: DeviceLink.Peer, protocol: Iroh.Protocol) =>
-      Effect.gen(function* () {
-        const connection = yield* endpoint.connect({ publicKey: peer.publicKey, relay: peer.relays[0]! }, protocol)
-        const socket = yield* connection.socket
-        const reader = yield* Effect.orDie(socket.reader)
-        const writer = yield* socket.writer
-        const context = yield* Effect.context()
-        const run = Effect.runPromiseWith(context)
+const phoneOf = (endpoint: Iroh.Endpoint) => ({
+  publicKey: endpoint.publicKey,
+  dial: (peer: DeviceLink.Peer, protocol: Iroh.Protocol) =>
+    Effect.gen(function* () {
+      const connection = yield* endpoint.connect({ publicKey: peer.publicKey, relay: peer.relays[0]! }, protocol)
+      const socket = yield* connection.socket
+      const reader = yield* Effect.orDie(socket.reader)
+      const writer = yield* socket.writer
+      const context = yield* Effect.context()
+      const run = Effect.runPromiseWith(context)
 
-        return {
-          read: () =>
-            run(Effect.map(reader.pull, ([bytes]) => (bytes instanceof Uint8Array ? bytes : new Uint8Array()))),
-          write: (bytes) => run(writer.write(bytes)),
-          closed: () => run(Effect.map(connection.closed, ({ refused, message }) => (refused ? REFUSED : message))),
-          close: () => undefined,
-        } satisfies Line
-      }).pipe(Effect.mapError(({ message }) => new LineFailed({ message }))),
-  }))
+      return {
+        read: () => run(Effect.map(reader.pull, ([bytes]) => (bytes instanceof Uint8Array ? bytes : new Uint8Array()))),
+        write: (bytes) => run(writer.write(bytes)),
+        closed: () => run(Effect.map(connection.closed, ({ refused, message }) => (refused ? REFUSED : message))),
+        close: () => undefined,
+      } satisfies Line
+    }).pipe(Effect.mapError(({ message }) => new LineFailed({ message }))),
+})
+
+const phoneOn = (net: IrohNet, fill: number) => Effect.map(net.bind({ secretKey: phoneKey(fill), relays: [] }), phoneOf)
 
 type Phone = Effect.Success<ReturnType<typeof phoneOn>>
 
@@ -74,6 +77,14 @@ describe("a phone", () => {
           "Forbidden",
         )
         assert.strictEqual(failureTag(yield* Effect.exit(agent["server.device"]["device.list"]())), "Forbidden")
+        assert.strictEqual(
+          failureTag(
+            yield* Effect.exit(
+              agent["server.device"]["device.add"]({ payload: { publicKey: "00".repeat(32), name: "iPad" } }),
+            ),
+          ),
+          "Forbidden",
+        )
         assert.lengthOf(net.bound, 0)
 
         const { url } = yield* user["server.environment"]["environment.invite"]()
@@ -274,4 +285,229 @@ describe("a phone", () => {
       }),
     ).pipe(Effect.provide(servedWithTcp({ iroh: net.bind })))
   })
+
+  it.live(
+    "a connected phone adds a second device, which can then connect, and the same key twice keeps its id and updates its name",
+    () => {
+      const net = new IrohNet()
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const raw = yield* client
+          const repo = yield* makeRepository
+          const user = yield* asCli(raw, repo)
+
+          const { url } = yield* user["server.environment"]["environment.invite"]()
+          const link = DeviceLink.decode(url!)!
+          const phone = yield* phoneOn(net, 5)
+          const tablet = yield* phoneOn(net, 6)
+          const first = yield* redeem(phone, link)
+
+          const http = (from: Phone) =>
+            Effect.map(Layer.build(lineLayer(from.dial(link, "pipe"))), (context) =>
+              Context.get(context, HttpClient.HttpClient),
+            )
+
+          const mine = yield* http(phone)
+
+          const sessions = (from: HttpClient.HttpClient) =>
+            from.execute(
+              HttpClientRequest.get(`${PIPE_BASE}/api/session`).pipe(
+                HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+              ),
+            )
+
+          assert.strictEqual((yield* sessions(yield* http(tablet))).status, 401)
+
+          const postDevice = (
+            body: { readonly publicKey: string; readonly name: string },
+            headers: Readonly<Record<string, string>> = {},
+          ) =>
+            mine.execute(
+              HttpClientRequest.post(`${PIPE_BASE}/api/device`).pipe(
+                HttpClientRequest.setHeaders({ [PROTOCOL_HEADER]: String(PROTOCOL), ...headers }),
+                HttpClientRequest.bodyJsonUnsafe(body),
+              ),
+            )
+
+          const add = (name: string, headers: Readonly<Record<string, string>> = {}) =>
+            postDevice({ publicKey: tablet.publicKey, name }, headers)
+
+          for (const badKey of ["not-a-key", "AA".repeat(32), "06".repeat(31)])
+            assert.strictEqual((yield* postDevice({ publicKey: badKey, name: "iPad" })).status, 400)
+
+          assert.lengthOf((yield* user["server.device"]["device.list"]()).data, 1)
+
+          const forwarded = yield* add("iPad", {
+            [ENVIRONMENT_ID_HEADER]: "99999999-9999-4999-8999-999999999999",
+          })
+
+          assert.strictEqual(forwarded.status, 403)
+
+          const added = yield* add("iPad")
+          assert.strictEqual(added.status, 200)
+          const second = yield* Schema.decodeUnknownEffect(Device.Added)(yield* added.json)
+          assert.strictEqual(second.environmentId, first.environmentId)
+          assert.strictEqual(second.name, first.name)
+          assert.notStrictEqual(second.deviceId, first.deviceId)
+
+          const theirs = yield* http(tablet)
+          assert.strictEqual((yield* sessions(theirs)).status, 200)
+
+          const renamed = yield* add("Work iPad")
+          assert.strictEqual(renamed.status, 200)
+          assert.deepStrictEqual(yield* renamed.json, second)
+
+          const { data } = yield* user["server.device"]["device.list"]()
+          assert.lengthOf(data, 2)
+          assert.deepInclude(
+            data.find((device) => device.deviceId === second.deviceId),
+            { deviceId: second.deviceId, name: "Work iPad", connected: true },
+          )
+          assert.strictEqual((yield* sessions(theirs)).status, 200)
+        }),
+      ).pipe(Effect.provide(servedWithTcp({ iroh: net.bind })))
+    },
+  )
+
+  it.live("the first phone added without an invite starts listening, and fails cleanly when iroh cannot bind", () =>
+    Effect.gen(function* () {
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const raw = yield* client
+          const repo = yield* makeRepository
+          const user = yield* asCli(raw, repo)
+
+          assert.strictEqual(
+            failureTag(
+              yield* Effect.exit(
+                user["server.device"]["device.add"]({ payload: { publicKey: "05".repeat(32), name: "Phone" } }),
+              ),
+            ),
+            "EnvironmentInviteFailed",
+          )
+          assert.lengthOf((yield* user["server.device"]["device.list"]()).data, 0)
+        }),
+      ).pipe(Effect.provide(servedWithTcp()))
+
+      const net = new IrohNet()
+      const servers: Array<Iroh.Endpoint> = []
+
+      const capture: Iroh.Bind["Service"] = (options) =>
+        Effect.tap(net.bind(options), (endpoint) => Effect.sync(() => void servers.push(endpoint)))
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const raw = yield* client
+          const repo = yield* makeRepository
+          const user = yield* asCli(raw, repo)
+          assert.lengthOf(servers, 0)
+
+          const phone = yield* phoneOn(net, 5)
+
+          const added = yield* user["server.device"]["device.add"]({
+            payload: { publicKey: phone.publicKey, name: "Phone" },
+          })
+
+          assert.lengthOf(servers, 1)
+          const server = servers[0]!
+          const peer: DeviceLink.Peer = { publicKey: server.publicKey, relays: [yield* server.relay] }
+
+          const http = yield* Effect.map(Layer.build(lineLayer(phone.dial(peer, "pipe"))), (context) =>
+            Context.get(context, HttpClient.HttpClient),
+          )
+
+          const response = yield* http.execute(
+            HttpClientRequest.get(`${PIPE_BASE}/api/session`).pipe(
+              HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+            ),
+          )
+
+          assert.strictEqual(response.status, 200)
+          assert.deepInclude((yield* user["server.device"]["device.list"]()).data[0], {
+            deviceId: added.deviceId,
+            name: "Phone",
+            connected: true,
+          })
+        }),
+      ).pipe(Effect.provide(servedWithTcp({ iroh: capture })))
+    }),
+  )
+
+  it.effect(
+    "a linked computer's key cannot become a phone, a phone's key cannot link a computer, and ending the link leaves no access",
+    () =>
+      Effect.gen(function* () {
+        const net = new IrohNet()
+        const aEndpoints: Array<Iroh.Endpoint> = []
+
+        const captureA: Iroh.Bind["Service"] = (options) =>
+          Effect.tap(net.bind(options), (endpoint) => Effect.sync(() => void aEndpoints.push(endpoint)))
+
+        const a = yield* repoStack(undefined, { iroh: captureA })
+        const b = yield* repoStack(undefined, { iroh: net.bind })
+
+        const invited = yield* invite(b)
+
+        yield* a.cli(
+          a.raw["server.environment"]["environment.add"]({
+            payload: { name: Environment.Name.make("mb"), target: { type: "iroh", code: invited.code } },
+          }),
+        )
+
+        const aEndpoint = aEndpoints[0]!
+
+        assert.strictEqual(
+          failureTag(
+            yield* Effect.exit(
+              b.cli(
+                b.raw["server.device"]["device.add"]({ payload: { publicKey: aEndpoint.publicKey, name: "Phone" } }),
+              ),
+            ),
+          ),
+          "Forbidden",
+        )
+
+        const fresh = yield* linkFrom(b)
+        assert.strictEqual((yield* Effect.flip(redeem(phoneOf(aEndpoint), fresh)))._tag, "LineRefused")
+        assert.lengthOf(yield* listed(b), 1)
+
+        yield* b.cli(b.raw["server.environment"]["environment.revoke"]({ params: { environmentId: a.id } }))
+        assert.deepStrictEqual(yield* listed(b), [])
+
+        const refused = yield* aEndpoint.connect({ publicKey: fresh.publicKey, relay: fresh.relays[0]! }, "pipe")
+        assert.isTrue((yield* refused.closed).refused)
+
+        const phoneEndpoint = yield* net.bind({ secretKey: phoneKey(5), relays: [] })
+
+        yield* b.cli(
+          b.raw["server.device"]["device.add"]({ payload: { publicKey: phoneEndpoint.publicKey, name: "Phone" } }),
+        )
+
+        const code = InviteCode.decode((yield* invite(b)).code)!
+        const conn = yield* phoneEndpoint.connect({ publicKey: code.publicKey, relay: code.relay }, "redeem")
+        const socket = yield* conn.socket
+        const reader = yield* Effect.orDie(socket.reader)
+        const writer = yield* socket.writer
+
+        const line = yield* Schema.encodeEffect(Iroh.RedeemInput)({
+          secret: code.secret,
+          environmentId: a.id,
+          name: "a",
+          generation: GENERATION,
+        })
+
+        yield* writer.write(`${line}\n`)
+        const answer = yield* Effect.flatMap(Iroh.readLine(reader), Schema.decodeUnknownEffect(Iroh.Redeemed))
+        assert.strictEqual(answer.type, "refused")
+        assert.isUndefined(
+          yield* b.db.remote.addEnvironment({
+            environmentId: a.id,
+            name: Environment.Name.make("a"),
+            target: { type: "iroh", publicKey: phoneEndpoint.publicKey, relay: RELAY },
+          }),
+        )
+        assert.lengthOf((yield* b.cli(b.raw["server.environment"]["environment.list"]({}))).guests, 0)
+      }).pipe(Effect.provide(services)),
+  )
 })

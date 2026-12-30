@@ -1,10 +1,10 @@
 import type { Waiting } from "@vibest/state/asked"
-import { projectFinder } from "@vibest/state/attention"
+import { groupByProject, projectFinder } from "@vibest/state/attention"
 import { type AttentionLink, sameAttentionLink } from "@vibest/state/attention-links"
 import type { FileIssue } from "@vibest/state/panel-file"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 
-import { askKey } from "./attention-selection.ts"
+import { askKey, chosenOf } from "./attention-selection.ts"
 
 export const HOLD_MS = 500
 export const SAID_MS = 3000
@@ -38,9 +38,6 @@ export const matchesTargetLink = (target: OpenTarget, link: AttentionLink): bool
 
   return link.kind === "issue" && (link.number === target.issue.number || link.target === target.issue.issueId)
 }
-
-export const openTargetName = (target: OpenTarget): string =>
-  target.kind === "link" ? target.link.name : `I-${target.issue.number}`
 
 export const neighborAfterRemoval = (
   prev: readonly string[],
@@ -84,21 +81,7 @@ export const listedForScope = (
 
   if (scopeProjectKey !== null) return filtered
 
-  const projectOrder: string[] = []
-  const byProject = new Map<string, Waiting[]>()
-
-  for (const item of filtered) {
-    const key = projectOf(item)?.key ?? `${item.environmentId}:${item.projectId}`
-    const bucket = byProject.get(key)
-
-    if (bucket) bucket.push(item)
-    else {
-      projectOrder.push(key)
-      byProject.set(key, [item])
-    }
-  }
-
-  return projectOrder.flatMap((key) => byProject.get(key) ?? [])
+  return groupByProject(filtered, groups).flatMap((section) => section.items)
 }
 
 const emptyScope = (): ScopeState => ({
@@ -113,6 +96,7 @@ export class AttentionState {
   private readonly scopes = new Map<string, ScopeState>()
   said: SaidNote | null = null
   holdUntil = 0
+  seenClosed: string | null = null
 
   scopeOf(scopeKey: string): ScopeState {
     let scope = this.scopes.get(scopeKey)
@@ -144,15 +128,19 @@ export class AttentionState {
     }
 
     const prev = scope.selected
-    const hasSelected = prev !== null && keys.includes(prev)
+    const kept = chosenOf(items, prev)
+    const promoted = kept !== null && prev !== null && askKey(kept) !== prev
 
-    const nextKey = hasSelected
-      ? prev
-      : prev !== null
-        ? neighborAfterRemoval(scope.lastOrder, keys, prev)
-        : (keys[0] ?? null)
+    const nextKey =
+      kept !== null
+        ? askKey(kept)
+        : prev !== null
+          ? neighborAfterRemoval(scope.lastOrder, keys, prev)
+          : (keys[0] ?? null)
 
-    if (nextKey !== prev) scope.open = null
+    if (nextKey !== prev && !promoted) scope.open = null
+
+    if (promoted && this.seenClosed === prev) this.seenClosed = nextKey
 
     scope.selected = nextKey
     scope.lastOrder = keys
@@ -164,7 +152,7 @@ export class AttentionState {
       return null
     }
 
-    return items.find((item) => askKey(item) === nextKey) ?? items[0] ?? null
+    return kept ?? items.find((item) => askKey(item) === nextKey) ?? items[0] ?? null
   }
 
   enterQuestion(scopeKey: string, key: string): void {
@@ -318,8 +306,41 @@ export class AttentionState {
     return null
   }
 
+  isBodyVisible(scopeKey: string): boolean {
+    const open = this.scopes.get(scopeKey)?.open
+
+    return open == null || open.unfolded
+  }
+
+  trackClosed(scopeKey: string, key: string, closed: boolean): string | null {
+    const dropped = this.forgetSeenClosed(key)
+
+    if (closed && this.isBodyVisible(scopeKey)) this.seenClosed = key
+    else if (!closed && this.seenClosed === key) this.seenClosed = null
+
+    return dropped
+  }
+
+  forgetSeenClosed(keeping: string | null): string | null {
+    if (this.seenClosed === null || this.seenClosed === keeping) return null
+
+    const dropped = this.seenClosed
+
+    this.seenClosed = null
+
+    return dropped
+  }
+
   isHeld(now: number): boolean {
     return now < this.holdUntil
+  }
+
+  beginAnswer(now: number): boolean {
+    if (this.isHeld(now)) return false
+
+    this.startHold(now)
+
+    return true
   }
 
   startHold(now: number): void {
