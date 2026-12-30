@@ -20,27 +20,6 @@ const antigravitySilhouette =
 
 export const Sprite = () => (
   <svg className="sprite" width="0" height="0" aria-hidden="true">
-    <symbol id="claude" viewBox="0 0 24 24">
-      <path
-        fillRule="evenodd"
-        d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z"
-      />
-    </symbol>
-    <symbol id="grok" viewBox="0 0 24 24">
-      <path d={grokPath} />
-    </symbol>
-    <symbol id="pi" viewBox="100 100 600 600">
-      <path
-        fillRule="evenodd"
-        d="M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65ZM517.36 400H634.72V634.72H517.36Z"
-      />
-    </symbol>
-    <symbol id="opencode" viewBox="0 0 24 24">
-      <path fillRule="evenodd" d="M16 6H8v12h8V6zm4 16H4V2h16v20z" />
-    </symbol>
-    <symbol id="antigravity" viewBox="0 0 24 24">
-      <path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" />
-    </symbol>
     <symbol id="send" viewBox="0 0 24 24">
       <path d="M12 19V5M6 11l6-6 6 6" />
     </symbol>
@@ -57,11 +36,11 @@ const AntigravityMakerSvg = ({ className }: { readonly className?: string }) => 
 
   return (
     <svg className={className} viewBox="0 0 207 207" fill="none" aria-hidden="true">
-      <path d={antigravitySilhouette} fill="white" />
+      <path className="mark-body" d={antigravitySilhouette} fill="white" />
       <mask id={maskId} style={{ maskType: "alpha" }} maskUnits="userSpaceOnUse" x="14" y="21" width="178" height="165">
         <path d={antigravitySilhouette} fill="white" />
       </mask>
-      <g mask={`url(#${maskId})`}>
+      <g className="ag-color" mask={`url(#${maskId})`}>
         <g filter={`url(#${f(0)})`}>
           <ellipse
             cx="48.4073"
@@ -276,7 +255,7 @@ export const MakerMark = ({ who }: { readonly who: HarnessId }) => {
     case "claude":
       return (
         <svg className="m-64" viewBox="0 0 24 24" aria-hidden="true">
-          <g fill="#FFFFFF">
+          <g className="mark-body" fill="#FFFFFF">
             <rect x="4.487" y="15" width="1.513" height="5" />
             <rect x="7.488" y="15" width="1.513" height="5" />
             <rect x="15" y="15" width="1.513" height="5" />
@@ -294,14 +273,19 @@ export const MakerMark = ({ who }: { readonly who: HarnessId }) => {
     case "grok":
       return (
         <svg className="m-62" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="#FFFFFF" d={grokPath} />
+          <path className="mark-body" fill="#FFFFFF" d={grokPath} />
         </svg>
       )
     case "pi":
       return (
         <svg className="m-54" viewBox="0 0 560 560" aria-hidden="true">
-          <path fill="#FFFFFF" fillRule="evenodd" d="M0 0H420V280H280V420H140V560H0ZM140 140V280H280V140Z" />
-          <path className="pi-foot" fill="#FFFFFF" d="M420 280H560V560H420Z" />
+          <path
+            className="mark-body"
+            fill="#FFFFFF"
+            fillRule="evenodd"
+            d="M0 0H420V280H280V420H140V560H0ZM140 140V280H280V140Z"
+          />
+          <path className="mark-body pi-foot" fill="#FFFFFF" d="M420 280H560V560H420Z" />
         </svg>
       )
     case "antigravity":
@@ -311,24 +295,22 @@ export const MakerMark = ({ who }: { readonly who: HarnessId }) => {
         <svg className="m-58" viewBox="0 0 300 300" fill="none" aria-hidden="true">
           <g transform="translate(30, 0)">
             <path className="shutter" d="M180 240H60V120H180V240Z" fill="#4B4B4B" />
-            <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="#EEEEEE" />
+            <path className="mark-body" d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="#EEEEEE" />
           </g>
         </svg>
       )
   }
 }
 
-export const MakerTile = ({ who }: { readonly who: HarnessId }) => (
-  <span className="tile" data-who={who}>
+export const MakerTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => (
+  <span className="tile maker" data-who={who} style={size ? { "--s": size } : undefined}>
     <MakerMark who={who} />
   </span>
 )
 
 export const HarnessTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => (
   <span className="tile" data-who={who} style={size ? { "--s": size } : undefined}>
-    <svg aria-hidden="true">
-      <use href={`#${who}`} />
-    </svg>
+    <MakerMark who={who} />
   </span>
 )
 

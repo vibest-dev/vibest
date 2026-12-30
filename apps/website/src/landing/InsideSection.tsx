@@ -1,3 +1,5 @@
+import { MakerMark } from "./Sprite"
+
 export const InsideSection = () => (
   <section className="wrap inside">
     <div className="shape">
@@ -32,9 +34,7 @@ export const InsideSection = () => (
             <b>Find what is slow</b>
             <em className="idle">Done</em>
             <span className="block" data-who="pi" data-state="rest">
-              <svg aria-hidden="true">
-                <use href="#pi" />
-              </svg>
+              <MakerMark who="pi" />
             </span>
           </li>
           <li className="issue">
@@ -42,9 +42,7 @@ export const InsideSection = () => (
             <b>One stock request</b>
             <em className="idle">In review</em>
             <span className="block" data-who="grok" data-state="on">
-              <svg aria-hidden="true">
-                <use href="#grok" />
-              </svg>
+              <MakerMark who="grok" />
             </span>
           </li>
           <li className="issue">
@@ -52,9 +50,7 @@ export const InsideSection = () => (
             <b>Show the page first</b>
             <em className="idle">In progress</em>
             <span className="block" data-who="opencode" data-state="on">
-              <svg aria-hidden="true">
-                <use href="#opencode" />
-              </svg>
+              <MakerMark who="opencode" />
             </span>
           </li>
           <li className="issue">
@@ -71,14 +67,10 @@ export const InsideSection = () => (
           Handing over
           <span className="bits">
             <span className="block" data-who="claude" data-state="rest">
-              <svg aria-hidden="true">
-                <use href="#claude" />
-              </svg>
+              <MakerMark who="claude" />
             </span>
             <span className="block" data-who="grok" data-state="on">
-              <svg aria-hidden="true">
-                <use href="#grok" />
-              </svg>
+              <MakerMark who="grok" />
             </span>
           </span>
         </h3>
@@ -127,22 +119,16 @@ export const InsideSection = () => (
           <li className="issue">
             <b>This Mac</b>
             <span className="block" data-who="claude" data-state="on">
-              <svg aria-hidden="true">
-                <use href="#claude" />
-              </svg>
+              <MakerMark who="claude" />
             </span>
             <span className="block" data-who="opencode" data-state="on">
-              <svg aria-hidden="true">
-                <use href="#opencode" />
-              </svg>
+              <MakerMark who="opencode" />
             </span>
           </li>
           <li className="issue">
             <b>linux-box</b>
             <span className="block" data-who="pi" data-state="on">
-              <svg aria-hidden="true">
-                <use href="#pi" />
-              </svg>
+              <MakerMark who="pi" />
             </span>
           </li>
         </ul>

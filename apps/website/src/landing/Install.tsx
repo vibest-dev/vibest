@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { useHydrated } from "./scene"
-import { HarnessTile, harnessNames, harnessOrder } from "./Sprite"
+import { MakerTile, harnessNames, harnessOrder } from "./Sprite"
 
 type CopyStatus = "Copy" | "Copied" | "Selected"
 
@@ -101,7 +101,7 @@ export const GetStarted = () => (
       <ul className="pane">
         {harnessOrder.map((who) => (
           <li key={who}>
-            <HarnessTile who={who} size="36px" />
+            <MakerTile who={who} size="36px" />
             {harnessNames[who]}
           </li>
         ))}
