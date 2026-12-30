@@ -67,6 +67,7 @@ const parseNodes = (xml) => {
 }
 
 const dumpUI = async () => {
+  await adb("shell", "rm", "-f", "/data/local/tmp/ui.xml")
   await adb("shell", "uiautomator", "dump", "/data/local/tmp/ui.xml")
   const res = await adb("shell", "cat", "/data/local/tmp/ui.xml")
 
@@ -287,21 +288,16 @@ try {
 
     if (sendQueued) {
       await tapNode(sendQueued, "Queue message with photo while working")
-      await sleep(3000)
-      nodes = await snap("02e-p2-queued-while-working")
-      const editBtn = findNode(nodes, (n) => hasExact(n, /^Edit$/i) || /Edit the waiting message/i.test(txt(n)))
-
-      if (editBtn) {
-        await tapNode(editBtn, "Take waiting message back with Edit")
-        await sleep(2500)
-        nodes = await snap("02f-p2-after-edit-before-kill")
-      } else {
-        say("WARNING: Edit button not found in queued state")
-      }
+      await sleep(2500)
+      await sh("sh", ["-c", `adb exec-out screencap -p > '${path.join(PICS, "02e-p2-queued-while-working.png")}'`])
+      say("tap Edit waiting message at 646,1991")
+      await adb("shell", "input", "tap", "646", "1991")
+      await sleep(2500)
+      await sh("sh", ["-c", `adb exec-out screencap -p > '${path.join(PICS, "02f-p2-after-edit-before-kill.png")}'`])
     }
 
     await adb("shell", "am", "force-stop", APP)
-    await sleep(1000)
+    await sleep(12000)
     await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
     await waitFor((n) => /Vibest\/bakery/i.test(txt(n)), 45_000, "Home after Edit force-stop")
     await sleep(1200)

@@ -191,7 +191,7 @@ const ASKS = [
   [/lock the back door/i, [{ say: "Noted, we will lock the back door before 17:00." }]],
   [
     /Count the oven trays slowly/i,
-    [{ shell: "sleep 60", words: "Count oven trays slowly" }, { say: "Counted 6 oven trays ready for Saturday." }],
+    [{ shell: "sleep 18", words: "Count oven trays slowly" }, { say: "Counted 6 oven trays ready for Saturday." }],
   ],
 ]
 
