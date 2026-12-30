@@ -28504,6 +28504,360 @@
         "x-vibest-here": "link"
       }
     },
+    "/api/device/{deviceId}/push": {
+      "put": {
+        "tags": [
+          "device"
+        ],
+        "operationId": "device.push.set",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DeviceRemoved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRemoved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DeviceNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DeviceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Register a device's push notification address and encryption key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevicePushInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "user",
+        "x-vibest-here": "link"
+      },
+      "delete": {
+        "tags": [
+          "device"
+        ],
+        "operationId": "device.push.remove",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DeviceRemoved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRemoved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DeviceNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DeviceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stop sending push notifications to a device",
+        "x-vibest-access": "user",
+        "x-vibest-here": "link"
+      }
+    },
     "/api/remote/hello": {
       "post": {
         "tags": [
@@ -42895,6 +43249,32 @@
           "name"
         ],
         "additionalProperties": false
+      },
+      "DevicePushInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "apns"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1
+          },
+          "publicKey": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "type",
+          "token",
+          "publicKey"
+        ],
+        "additionalProperties": false,
+        "description": "Where and with which public key to send encrypted push notifications for this device"
       },
       "DevicePage": {
         "type": "object",

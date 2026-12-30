@@ -23,5 +23,11 @@ export const DeviceHandler = HttpApiBuilder.group(VibestApi, "server.device", (h
       .handle("device.remove", ({ params: { deviceId } }) =>
         userOnly("device.remove", CONTROL).pipe(Effect.andThen(guests.remove(deviceId))),
       )
+      .handle("device.push.set", ({ params: { deviceId }, payload }) =>
+        userOnly("device.push.set", CONTROL).pipe(Effect.andThen(guests.setPush(deviceId, payload))),
+      )
+      .handle("device.push.remove", ({ params: { deviceId } }) =>
+        userOnly("device.push.remove", CONTROL).pipe(Effect.andThen(guests.removePush(deviceId))),
+      )
   }),
 )

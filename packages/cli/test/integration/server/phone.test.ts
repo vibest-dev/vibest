@@ -214,4 +214,38 @@ describe("a phone", () => {
       assert.strictEqual(yield* Effect.promise(() => line.closed()), REFUSED)
     }).pipe(Effect.provide(services)),
   )
+
+  it.effect("a phone registers and removes its push address without changing device.list", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const b = yield* repoStack(undefined, { iroh: net.bind })
+      const link = yield* linkFrom(b)
+      const phone = yield* phoneOn(net, 5)
+      const { deviceId } = yield* redeem(phone, link)
+      const missing = Environment.Id.make("99999999-9999-4999-8999-999999999999")
+
+      const push = {
+        type: "apns" as const,
+        token: "a3f90123456789abcdef0123456789abcdef0123456789abcdef0123456789ab",
+        publicKey: "Qw9LmFlmUUWmsbonQCRIe9ZvA6LdV313U8aNfX0AwAw=",
+      }
+
+      const set = (id: Environment.Id) =>
+        b.cli(b.raw["server.device"]["device.push.set"]({ params: { deviceId: id }, payload: push }))
+
+      const remove = (id: Environment.Id) =>
+        b.cli(b.raw["server.device"]["device.push.remove"]({ params: { deviceId: id } }))
+
+      assert.strictEqual(failureTag(yield* Effect.exit(set(missing))), "DeviceNotFound")
+      assert.strictEqual(failureTag(yield* Effect.exit(remove(missing))), "DeviceNotFound")
+      assert.deepStrictEqual(yield* set(deviceId), { deviceId, name: "Phone" })
+
+      const [shown] = yield* listed(b)
+      assert.deepInclude(shown, { deviceId, name: "Phone" })
+      assert.notProperty(shown, "pushToken")
+      assert.notProperty(shown, "pushPublicKey")
+
+      assert.deepStrictEqual(yield* remove(deviceId), { deviceId, name: "Phone" })
+    }).pipe(Effect.provide(services)),
+  )
 })

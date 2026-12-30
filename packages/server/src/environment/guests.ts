@@ -5,7 +5,7 @@ import { InviteCode } from "@vibest/core/environment/invite-code"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { GENERATION } from "@vibest/protocol/protocol"
-import { DeviceNotFound } from "@vibest/schema/device"
+import { Device, DeviceNotFound } from "@vibest/schema/device"
 import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment, EnvironmentInviteFailed, GuestNotFound } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
@@ -92,7 +92,13 @@ const make = Effect.gen(function* () {
 
   const devices = Effect.map(Effect.all([list, phones]), ([computers, rows]) => [
     ...computers.map(({ environmentId, ...computer }) => ({ deviceId: environmentId, ...computer })),
-    ...rows.map(({ id, publicKey, ...phone }) => ({ deviceId: id, ...phone, connected: live.has(publicKey) })),
+    ...rows.map(({ id, publicKey, name, createdAt, usedAt }) => ({
+      deviceId: id,
+      name,
+      createdAt,
+      usedAt,
+      connected: live.has(publicKey),
+    })),
   ])
 
   const access = Effect.fnUntraced(function* (publicKey: string) {
@@ -270,6 +276,32 @@ const make = Effect.gen(function* () {
     remove: Effect.fn("Guests.remove")(function* (deviceId: Environment.Id) {
       const device =
         (yield* removing(remoteStore.removeDevice(deviceId))) ?? (yield* removing(remoteStore.removeGuest(deviceId)))
+
+      if (device === undefined)
+        return yield* DeviceNotFound.of(
+          deviceId,
+          (yield* devices).map((row) => row.deviceId),
+        )
+
+      return { deviceId, name: device.name }
+    }),
+
+    setPush: Effect.fn("Guests.setPush")(function* (deviceId: Environment.Id, push: Device.PushInput) {
+      yield* phones
+      const device = yield* remoteStore.setDevicePush(deviceId, push)
+
+      if (device === undefined)
+        return yield* DeviceNotFound.of(
+          deviceId,
+          (yield* devices).map((row) => row.deviceId),
+        )
+
+      return { deviceId, name: device.name }
+    }),
+
+    removePush: Effect.fn("Guests.removePush")(function* (deviceId: Environment.Id) {
+      yield* phones
+      const device = yield* remoteStore.removeDevicePush(deviceId)
 
       if (device === undefined)
         return yield* DeviceNotFound.of(

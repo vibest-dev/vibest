@@ -139,6 +139,37 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
+    setDevicePush: Effect.fn("RemoteStore.setDevicePush")(
+      (deviceId: Environment.Id, push: { readonly type: "apns"; readonly token: string; readonly publicKey: string }) =>
+        tx(
+          Effect.gen(function* () {
+            const row = (yield* readDevices(sql)).find((device) => device.id === deviceId)
+
+            if (row === undefined) return undefined
+
+            if (row.pushToken !== push.token || row.pushPublicKey !== push.publicKey)
+              yield* publish(EnvironmentEvent.DevicePushSet, { deviceId, ...push })
+
+            return row
+          }),
+        ).pipe(Effect.orDie),
+    ),
+
+    removeDevicePush: Effect.fn("RemoteStore.removeDevicePush")((deviceId: Environment.Id) =>
+      tx(
+        Effect.gen(function* () {
+          const row = (yield* readDevices(sql)).find((device) => device.id === deviceId)
+
+          if (row === undefined) return undefined
+
+          if (row.pushToken !== null || row.pushPublicKey !== null)
+            yield* publish(EnvironmentEvent.DevicePushRemoved, { deviceId })
+
+          return row
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>
       tx(
         Effect.gen(function* () {
