@@ -1,0 +1,163 @@
+name: Round 35 repairs · phone before and after (light)
+on:
+  push:
+    branches: ["walk/phone-round-35-repairs"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    name: Phone app (Android repaired) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: bash walk35/app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-after-apk
+          path: app/vibest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  walk-before:
+    name: Android walk before (main APK, light) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg zbar-tools python3-pil lsof fonts-dejavu-core
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 52667171029
+          github-token: ${{ github.token }}
+          name: android-main-apk
+          path: kit
+      - name: Start agents at computer
+        run: |
+          export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 walk35/setup-computer.py
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            export PATH="$HOME/.local/bin:$HOME/existing-tools:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+            export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+            adb shell settings put system show_touches 1
+            LABEL=before OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" node walk35/walk-phone.mjs
+      - if: always()
+        name: Resize screenshots & stop services
+        run: |
+          export PATH="$HOME/.local/bin:$HOME/existing-tools:$(dirname "$(mise which node)"):$PATH"
+          mkdir -p walk-out/sheets
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          rm -f walk-out/invite-secret.txt
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: round-35-repairs-before
+          path: |
+            walk-out/pics/
+            walk-out/sheets/
+            walk-out/*.txt
+            walk-out/*.json
+            walk-out/model.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  walk-after:
+    name: Android walk after (repaired APK, light) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg zbar-tools python3-pil lsof fonts-dejavu-core
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-after-apk
+          path: kit
+      - name: Start agents at computer
+        run: |
+          export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 walk35/setup-computer.py
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            export PATH="$HOME/.local/bin:$HOME/existing-tools:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+            export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+            adb shell settings put system show_touches 1
+            LABEL=after OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" node walk35/walk-phone.mjs
+      - if: always()
+        name: Resize screenshots & stop services
+        run: |
+          export PATH="$HOME/.local/bin:$HOME/existing-tools:$(dirname "$(mise which node)"):$PATH"
+          mkdir -p walk-out/sheets
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          rm -f walk-out/invite-secret.txt
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: round-35-repairs-after
+          path: |
+            walk-out/pics/
+            walk-out/sheets/
+            walk-out/*.txt
+            walk-out/*.json
+            walk-out/model.log
+          if-no-files-found: ignore
+          retention-days: 7
