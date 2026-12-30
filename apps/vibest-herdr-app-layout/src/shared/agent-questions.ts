@@ -113,12 +113,13 @@ export interface AgentBodyOptions {
   readonly isBeside: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
+  readonly isHeld: () => boolean
   readonly onLinkClick?: (url: string, cx: Context) => void
   answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void
 }
 
 export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
-  const { group, item, draft, isClosed, status, isBeside, bodies, inputs, onLinkClick, answer } = options
+  const { group, item, draft, isClosed, status, isBeside, bodies, inputs, isHeld, onLinkClick, answer } = options
   const { agent, facts } = item
   const { session } = agent
   const key = askKey(item)
@@ -155,7 +156,11 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element =>
   const actions = h_flex().flex_wrap().gap(INLINE_GAP).items_center()
 
   if (draft) {
-    const send = (payload: SessionAnswer, cx: Context) => answer(draft, payload, cx)
+    const send = (payload: SessionAnswer, cx: Context) => {
+      if (isHeld()) return
+
+      answer(draft, payload, cx)
+    }
 
     const { answer: reply, fields, missing } = draft.form
 
@@ -186,6 +191,8 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element =>
             .gap(INLINE_GAP)
             .when(!disabled, (el) =>
               el.cursor_pointer().on_click((_, cx) => {
+                if (isHeld()) return
+
                 draft.choose(field, option.value)
                 cx.notify()
               }),
@@ -305,7 +312,11 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element =>
         "Open session",
         false,
         !group || !agent.address,
-        (cx) => openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx),
+        (cx) => {
+          if (isHeld()) return
+
+          openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx)
+        },
       ),
     )
 

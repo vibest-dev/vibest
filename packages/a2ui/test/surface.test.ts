@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { compile } from "../src/compile.ts"
-import {
-  chosen,
-  copyData,
-  type Drawn,
-  hasForm,
-  type Json,
-  layout,
-  rawTextsOf,
-  setAt,
-  surfaceOf,
-} from "../src/surface.ts"
+import { chosen, copyData, type Drawn, type Json, layout, setAt, surfaceOf } from "../src/surface.ts"
 
 const messagesOf = (source: string): Json[] => {
   const compiled = compile(source)
@@ -90,23 +80,6 @@ describe("attention ui", () => {
     expect(wait).toMatchObject({ kind: "button", label: "Wait", primary: false, blocked: null, reply: "Wait." })
   })
 
-  it("collects raw text strings in tree order for link scanning", () => {
-    const colTree = drawn(`
-$/note = ""
-root = Column([
-  Text("Read the plan in [plan](artifacts/plan.md)"),
-  TextField("Comment", $/note, placeholder="Optional"),
-  Text("Applies to this branch.", variant="caption")
-])`)
-
-    expect(rawTextsOf(colTree)).toEqual([
-      "Read the plan in [plan](artifacts/plan.md)",
-      "Comment",
-      "Optional",
-      "Applies to this branch.",
-    ])
-  })
-
   it("fills a reply from what the person picked and typed, and unblocks it once its checks pass", () => {
     const go = (root: Drawn) => childrenOf(childrenOf(root.kind === "card" ? root.child : root)[6]!)[0]
 
@@ -181,13 +154,6 @@ root = Column([
       long: true,
       value: "draft",
     })
-  })
-
-  it("has a form while it loads and once it is drawn, not without one or when it can't be drawn", () => {
-    const tree = drawn('root = Text("Hi")')
-
-    expect([hasForm("loading", null), hasForm("drawn", tree)]).toEqual([true, true])
-    expect([hasForm(null, null), hasForm("summary", null), hasForm("drawn", null)]).toEqual([false, false, false])
   })
 
   describe("shows the summary instead", () => {

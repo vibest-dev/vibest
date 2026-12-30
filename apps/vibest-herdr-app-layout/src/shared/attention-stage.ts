@@ -9,7 +9,7 @@ import type { FileIssue } from "@vibest/state/panel-file"
 import { issueLabel, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { PullDetail, PullRow } from "@vibest/state/pulls"
-import { type IssueUpdate, relativeTime, type VibestState } from "@vibest/state/vibest-model"
+import { isDisconnected, type IssueUpdate, relativeTime, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Color, type Context, div, type Element, image, svg } from "gpui-kit"
 import { appHome, checking, exec, notify, settings } from "herdr"
@@ -115,7 +115,8 @@ export class AttentionStageViewer {
   private readonly thumbCache = new Map<string, string | null>()
   private readonly thumbLoading = new Set<string>()
   private fileLookup: FileLookupState | null = null
-  private pendingLineJump: { readonly fileKey: string; readonly line: number } | null = null
+  private pendingLineJump: { readonly fileKey: string; readonly line: number; readonly jumpKey: string } | null = null
+  private jumpedTo: string | null = null
   private pullWidth = 640
   private docFocused = false
   private reviewFocused = false
@@ -146,6 +147,7 @@ export class AttentionStageViewer {
   clearLookup(): void {
     this.fileLookup = null
     this.pendingLineJump = null
+    this.jumpedTo = null
   }
 
   reset(): void {
@@ -254,28 +256,27 @@ export class AttentionStageViewer {
     item: Waiting,
     sessionDir: string | null,
     target: string,
-    readFolder: FolderReader,
+    knownFolder: { readonly folder: Project.Folder | null; readonly memberKey: string | null } | undefined,
     cx: Context,
   ): void {
     const projectId = waitingProjectId(item)
 
-    const plan = attentionFilePlan(state, group, item.environmentId, projectId, sessionDir, target, () =>
-      readFolder(item.environmentId, projectId),
-    )
-
-    if (plan.kind === "loading") {
-      notify({ title: "Loading project folder, try again in a moment", level: "info" })
-
-      return
-    }
-
-    if (plan.kind !== "probe") {
-      notify({ title: plan.why, level: "error" })
-
-      return
-    }
-
     this.cx.spawn(async () => {
+      const folder = isDisconnected(state, item.environmentId)
+        ? null
+        : await asks.loadFolder(this.cx, item.environmentId, projectId, knownFolder)
+
+      const plan = attentionFilePlan(state, group, item.environmentId, projectId, sessionDir, target, () => ({
+        loading: false,
+        value: folder,
+      }))
+
+      if (plan.kind !== "probe") {
+        notify({ title: plan.kind === "loading" ? "Loading project folder" : plan.why, level: "error" })
+
+        return
+      }
+
       const resolved = await this.probeFile(plan, "attention-page", target, false)
 
       if (resolved.kind !== "ready") {
@@ -311,17 +312,18 @@ export class AttentionStageViewer {
     if (link.kind !== "picture" || checking()) return null
 
     const projectId = waitingProjectId(item)
-    const cacheKey = `${item.environmentId}:${projectId}:${link.target}`
-
-    if (this.thumbCache.has(cacheKey)) return this.thumbCache.get(cacheKey) ?? null
-
-    if (this.thumbLoading.has(cacheKey)) return null
 
     const plan = attentionFilePlan(state, group, item.environmentId, projectId, sessionDir, link.target, () =>
       readFolder(item.environmentId, projectId),
     )
 
     if (plan.kind !== "probe") return null
+
+    const cacheKey = `${plan.on ?? ""}|${plan.roots.join("\n")}|${link.target}`
+
+    if (this.thumbCache.has(cacheKey)) return this.thumbCache.get(cacheKey) ?? null
+
+    if (this.thumbLoading.has(cacheKey)) return null
 
     this.thumbLoading.add(cacheKey)
     this.cx.spawn(async (task) => {
@@ -545,8 +547,39 @@ export class AttentionStageViewer {
       if (resolved.kind === "unavailable") return stageMessage(resolved.why, opts.disconnected ? t.blocked : t.muted)
 
       const fileKey = `${resolved.file.on ?? ""}:${resolved.file.path}`
+      const jumpKey = resolved.lineStart === null ? null : `${fileKey}:${resolved.lineStart}`
 
-      if (resolved.lineStart !== null) this.pendingLineJump = { fileKey, line: resolved.lineStart }
+      const sameOpenFile =
+        this.doc.page.file !== null &&
+        this.doc.page.file.on === resolved.file.on &&
+        this.doc.page.file.path === resolved.file.path
+
+      if (resolved.lineStart !== null && jumpKey !== null && jumpKey !== this.jumpedTo) {
+        if (sameOpenFile && this.doc.page.loaded.state !== null) {
+          const targetLine = resolved.lineStart
+
+          this.jumpedTo = jumpKey
+          this.pendingLineJump = null
+
+          if (!checking()) {
+            this.cx.spawn(async (task) => {
+              await task.sleep(0)
+
+              const editor = this.doc.page.loaded.state
+
+              if (editor === null || this.jumpedTo !== jumpKey) return
+
+              const offsets = textLineOffsetsForRange(editor.value(), { start: targetLine, end: targetLine })
+
+              if (offsets !== null) this.doc.selectEditorRange(offsets, false)
+
+              task.notify()
+            })
+          }
+        } else {
+          this.pendingLineJump = { fileKey, line: resolved.lineStart, jumpKey }
+        }
+      }
 
       const onFocus = (focused: boolean): void => {
         this.docFocused = focused
@@ -565,6 +598,7 @@ export class AttentionStageViewer {
 
             if (offsets !== null) this.doc.selectEditorRange(offsets, false)
 
+            this.jumpedTo = jump.jumpKey
             this.pendingLineJump = null
           }
         },

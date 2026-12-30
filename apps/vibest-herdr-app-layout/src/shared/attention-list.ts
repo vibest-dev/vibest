@@ -31,6 +31,7 @@ export interface RowInfo {
   readonly title: string
   readonly asker: AskContext | null
   readonly askerName: string
+  readonly subagent: string | null
   readonly sessionDir: string | null
   readonly disconnected: boolean
   readonly closed: boolean
@@ -66,6 +67,9 @@ export const questionRow = (
     .gap(6)
     .items_center()
     .child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.askerName))
+    .when(info.subagent !== null, (el) =>
+      el.child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.subagent!)),
+    )
     .child(div().flex_none().text_size(META).text_color(t.muted).child(relativeTime(item.updatedAt, now)))
     .when(info.status !== null, (el) =>
       el.child(
@@ -342,7 +346,8 @@ export interface QuestionHeadProps {
 export const questionHead = (t: Theme, props: QuestionHeadProps): Element => {
   const { state, item, info, isPair, open, linkedIssue, openSession } = props
   const dismiss = isPair ? dismissButton(t, item, info, props.onDismiss) : null
-  const machine = environmentName(environmentPlace(state, item.environmentId))
+  const place = environmentPlace(state, item.environmentId)
+  const machine = place.label === null ? "this computer" : environmentName(place)
 
   const who =
     openSession !== null
@@ -450,6 +455,11 @@ export const questionHead = (t: Theme, props: QuestionHeadProps): Element => {
                 .gap(6)
                 .child(leadGlyph(t, info, HEAD_TILE))
                 .child(who),
+            )
+            .when(info.subagent !== null, (el) =>
+              el.child(
+                div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.subagent!),
+              ),
             )
             .child(div().flex_none().text_size(META).text_color(t.muted).child(`on ${machine}`))
             .when(issueButton !== null, (el) => el.child(issueButton!))

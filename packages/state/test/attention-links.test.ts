@@ -93,5 +93,8 @@ describe("plainPreview", () => {
       ),
     ).toBe("Review Check the design and src/app.ts. Second item")
     expect(plainPreview("One two three four", 7)).toBe("One two")
+    expect(
+      plainPreview("Check [README.md](README.md) and _emphasis_ for v2_stock_cache", Number.POSITIVE_INFINITY),
+    ).toBe("Check README.md and emphasis for v2_stock_cache")
   })
 })

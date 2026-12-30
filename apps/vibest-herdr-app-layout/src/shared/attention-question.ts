@@ -11,7 +11,7 @@ import { type Context, div, type Element } from "gpui-kit"
 
 import { agentInlineBody } from "./agent-questions.ts"
 import { drawnForm, type ShownUi } from "./attention-card.ts"
-import { askKey, asksForm } from "./attention-selection.ts"
+import { askKey, asksForm, shouldShowPlainSummary } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import { controlName, environmentName } from "./control-name.ts"
 import type { Inputs } from "./inputs.ts"
@@ -70,6 +70,7 @@ export interface QuestionBodyProps {
   readonly state: VibestState
   readonly group: ProjectGroup | null
   readonly item: Waiting
+  readonly title: string
   readonly closed: boolean
   readonly target: SessionOrStart | null
   readonly shown: ShownUi | null | undefined
@@ -81,6 +82,7 @@ export interface QuestionBodyProps {
   readonly isBeside: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
+  readonly isHeld: () => boolean
   onLinkClick(url: string, cx: Context): void
   retryForm(cx: Context): void
   sendForm(message: string, cx: Context): void
@@ -115,7 +117,11 @@ const ownFieldView = (t: Theme, item: VibestAttention, props: QuestionBodyProps)
           "Open session",
           false,
           false,
-          (cx) => openSessionOrStart(props.group!, props.target!, cx),
+          (cx) => {
+            if (props.isHeld()) return
+
+            openSessionOrStart(props.group!, props.target!, cx)
+          },
         )
       : null
 
@@ -175,20 +181,24 @@ const ownFieldView = (t: Theme, item: VibestAttention, props: QuestionBodyProps)
 }
 
 const withoutFormView = (t: Theme, item: VibestAttention, away: string | null, props: QuestionBodyProps): Element => {
-  const summary = div()
-    .w_full()
-    .text_size(BODY)
-    .text_color(t.foreground)
-    .child(
-      markdown(
-        t,
-        props.bodies,
-        item.attentionId,
-        `attention-summary-${item.attentionId}`,
-        item.summary,
-        props.onLinkClick,
-      ),
-    )
+  const showSummary = shouldShowPlainSummary(item.summary, props.title)
+
+  const summary = showSummary
+    ? div()
+        .w_full()
+        .text_size(BODY)
+        .text_color(t.foreground)
+        .child(
+          markdown(
+            t,
+            props.bodies,
+            item.attentionId,
+            `attention-summary-${item.attentionId}`,
+            item.summary,
+            props.onLinkClick,
+          ),
+        )
+    : null
 
   const answer = ((): Element => {
     if (away !== null) {
@@ -205,7 +215,11 @@ const withoutFormView = (t: Theme, item: VibestAttention, away: string | null, p
               "Open session",
               false,
               false,
-              (cx) => openSessionOrStart(props.group!, props.target!, cx),
+              (cx) => {
+                if (props.isHeld()) return
+
+                openSessionOrStart(props.group!, props.target!, cx)
+              },
             )
           : null
 
@@ -222,7 +236,7 @@ const withoutFormView = (t: Theme, item: VibestAttention, away: string | null, p
   return v_flex()
     .w_full()
     .gap(INLINE_GAP * 2)
-    .child(summary)
+    .when(summary !== null, (el) => el.child(summary!))
     .child(answer)
 }
 
@@ -239,6 +253,7 @@ export const questionBodyView = (t: Theme, props: QuestionBodyProps): Element =>
       isBeside: props.isBeside,
       bodies: props.bodies,
       inputs: props.inputs,
+      isHeld: props.isHeld,
       onLinkClick: props.onLinkClick,
       answer: props.answerAgent,
     })
@@ -278,9 +293,11 @@ export const questionBodyView = (t: Theme, props: QuestionBodyProps): Element =>
             .child(plain(`attention-failed-${key}`, `Couldn't load the form: ${shown.why}`)),
         )
         .child(
-          actionPill(t, `attention-retry-${item.attentionId}`, "Try again", "Try again", false, false, (cx) =>
-            props.retryForm(cx),
-          ),
+          actionPill(t, `attention-retry-${item.attentionId}`, "Try again", "Try again", false, false, (cx) => {
+            if (props.isHeld()) return
+
+            props.retryForm(cx)
+          }),
         )
     }
 
@@ -291,6 +308,7 @@ export const questionBodyView = (t: Theme, props: QuestionBodyProps): Element =>
         away: !closed && disconnected,
         bodies: props.bodies,
         inputs: props.inputs,
+        isHeld: props.isHeld,
         onLinkClick: props.onLinkClick,
         answer: (message, cx) => props.sendForm(message, cx),
       })

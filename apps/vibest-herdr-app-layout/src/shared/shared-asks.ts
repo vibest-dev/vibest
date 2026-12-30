@@ -35,6 +35,7 @@ class SharedAsks {
   readonly issues = new KeyedLookup<VibestIssue>()
   readonly askers = new KeyedLookup<AskContext>()
   readonly folders = new KeyedLookup<Project.Folder>()
+  private readonly folderRequests = new Map<string, Promise<Project.Folder | null>>()
   private readonly drafts = new KeptDrafts((key) => this.filled(key))
   private waiters: (() => void)[] = []
 
@@ -103,14 +104,48 @@ class SharedAsks {
     if (checking()) return { loading: false, value: null }
 
     return this.folders.read(key, (finish) => {
+      const pending = projectFolder(projectId, environmentId).catch((): null => null)
+
+      this.folderRequests.set(key, pending)
       cx.spawn(
         async () => {
-          finish(await projectFolder(projectId, environmentId).catch((): null => null))
+          const folder = await pending
+
+          if (this.folderRequests.get(key) === pending) this.folderRequests.delete(key)
+
+          finish(folder)
           this.redraw()
         },
         { owner: null },
       )
     })
+  }
+
+  retryFolder(environmentId: string, projectId: string): void {
+    const key = `${environmentId}:${projectId}`
+    const known = this.folders.peek(key)
+
+    if (known !== undefined && !known.loading && known.value === null) this.folders.forget(key)
+  }
+
+  async loadFolder(
+    cx: AsyncContext,
+    environmentId: string,
+    projectId: string,
+    known?: { readonly folder: Project.Folder | null; readonly memberKey: string | null },
+  ): Promise<Project.Folder | null> {
+    const key = `${environmentId}:${projectId}`
+
+    if (known?.folder && known.memberKey === key) return known.folder
+
+    if (checking()) return null
+
+    this.retryFolder(environmentId, projectId)
+    const entry = this.readFolder(cx, environmentId, projectId, known)
+
+    if (!entry.loading) return entry.value
+
+    return (await this.folderRequests.get(key)) ?? this.folders.peek(key)?.value ?? null
   }
 
   readUi(cx: AsyncContext, item: VibestAttention): ShownUi | null {

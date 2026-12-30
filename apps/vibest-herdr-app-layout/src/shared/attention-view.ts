@@ -24,7 +24,7 @@ import {
   type RowInfo,
 } from "./attention-list.ts"
 import { firstWordsOf, questionBodyView, questionTexts } from "./attention-question.ts"
-import { answerFor, askKey } from "./attention-selection.ts"
+import { answerFor, askKey, plainTitleOf, subagentOf } from "./attention-selection.ts"
 import { AttentionStageViewer, headerStatus, stageView } from "./attention-stage.ts"
 import { AttentionState, listedForScope, type OpenTarget, SAID_MS } from "./attention-state.ts"
 import { emptyState, sectionLabel } from "./card.ts"
@@ -91,7 +91,6 @@ export class AttentionView {
   private lastOrder: readonly string[] = []
   private lastLinks: readonly AttentionLink[] = []
   private lastItems = new Map<string, Waiting>()
-  private seenClosed: string | null = null
 
   constructor(
     private readonly cx: AsyncContext,
@@ -200,6 +199,11 @@ export class AttentionView {
     if (e.key === "left" || e.key === "right") {
       if (this.state.stepLink(scope, this.lastLinks, e.key === "left" ? -1 : 1) === null) return false
 
+      const selectedKey = this.state.peek(scope)?.selected
+      const activeItem = selectedKey ? this.lastItems.get(selectedKey) : undefined
+
+      if (activeItem) asks.retryFolder(activeItem.environmentId, waitingProjectId(activeItem))
+
       this.stage.clearLookup()
       cx.stop_propagation()
       cx.notify()
@@ -225,10 +229,9 @@ export class AttentionView {
   }
 
   private forgetSeenClosed(keeping: string | null): void {
-    if (this.seenClosed !== null && this.seenClosed !== keeping) {
-      asks.forget(this.seenClosed)
-      this.seenClosed = null
-    }
+    const dropped = this.state.forgetSeenClosed(keeping)
+
+    if (dropped !== null) asks.forget(dropped)
   }
 
   private afterQuestionSwitch(key: string): void {
@@ -259,9 +262,8 @@ export class AttentionView {
     const key = askKey(item)
     const now = Date.now()
 
-    if (asks.busy.has(key) || this.state.isHeld(now)) return
+    if (asks.busy.has(key) || !this.state.beginAnswer(now)) return
 
-    this.state.startHold(now)
     asks.busy.add(key)
     cx.notify()
 
@@ -314,6 +316,9 @@ export class AttentionView {
 
   private answerAgent(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void {
     const key = askKey(draft.ref)
+    const now = Date.now()
+
+    if (asks.sending(key) || !this.state.beginAnswer(now)) return
 
     this.cx.spawn(
       async () => {
@@ -322,7 +327,10 @@ export class AttentionView {
         if (draft.status === "sent") {
           asks.forget(key)
           this.state.setSaid("Sent", Date.now())
+          this.state.startHold(Date.now())
           this.cx.timer.after(SAID_MS, (later) => later.notify())
+        } else if (draft.status === "open") {
+          this.state.clearHold()
         }
 
         asks.redraw()
@@ -355,14 +363,14 @@ export class AttentionView {
         item,
         sessionDir,
         link.target,
-        (env, proj) =>
-          asks.readFolder(this.cx, env, proj, ctx && { folder: ctx.folder, memberKey: ctx.folderMemberKey }),
+        ctx && { folder: ctx.folder, memberKey: ctx.folderMemberKey },
         cx,
       )
 
       return
     }
 
+    asks.retryFolder(item.environmentId, waitingProjectId(item))
     this.openTarget(scopeKey, askKey(item), { kind: "link", link }, cx)
   }
 
@@ -384,12 +392,15 @@ export class AttentionView {
     const asker =
       liveAsker ?? (!("agent" in item) && info?.canAnswer ? asks.readAsker(this.cx, item, disconnected) : null)
 
+    const request = "agent" in item ? asks.questions.drafts.get(key)?.request : undefined
+
     return {
       key,
       id,
-      title: oneLine(item.summary) || "Attention",
+      title: plainTitleOf(item),
       asker,
       askerName: asker?.title.trim() ? asker.title : "Attention",
+      subagent: subagentOf(item, request),
       sessionDir: asker?.directory ?? null,
       disconnected,
       closed,
@@ -485,9 +496,9 @@ export class AttentionView {
 
     const group = findGroup(shown)
     const closed = closedKeys.has(selectedKey)
+    const droppedClosed = this.state.trackClosed(scopeKey, selectedKey, closed)
 
-    if (closed) this.seenClosed = selectedKey
-    else this.forgetSeenClosed(selectedKey)
+    if (droppedClosed !== null) asks.forget(droppedClosed)
 
     const info = this.rowInfo(state, group, shown, closed)
     const draft = "agent" in shown ? asks.questions.drafts.get(selectedKey) : undefined
@@ -515,6 +526,7 @@ export class AttentionView {
       state,
       group,
       item: shown,
+      title: info.title,
       closed,
       target: info.target,
       shown: shownUi,
@@ -529,6 +541,7 @@ export class AttentionView {
           : Boolean(info.target?.session && this.isBeside(info.target.session.session)),
       bodies: this.bodies,
       inputs: this.inputs,
+      isHeld: () => this.state.isHeld(Date.now()),
       onLinkClick: (url, cx) => {
         const parsed = attentionLink(url)
 
@@ -632,7 +645,10 @@ export class AttentionView {
             drafted: info.drafted,
             questionBody: body,
             thumbPath: (link) => this.stage.thumbPathFor(state, group, shown, info.sessionDir, link, readFolder),
-            onSelectLink: (link, cx) => this.openTarget(scopeKey, selectedKey, { kind: "link", link }, cx),
+            onSelectLink: (link, cx) => {
+              asks.retryFolder(shown.environmentId, projectId)
+              this.openTarget(scopeKey, selectedKey, { kind: "link", link }, cx)
+            },
             onToggleCard: (cx) => {
               this.state.toggleCard(scopeKey)
               cx.notify()

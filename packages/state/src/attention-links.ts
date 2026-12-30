@@ -450,7 +450,17 @@ const stripInlineMarkdown = (text: string): string => {
       }
     }
 
-    if (ch === "*" || ch === "_" || ch === "~") {
+    if (ch === "*" || ch === "~") {
+      i++
+      continue
+    }
+
+    if (ch === "_") {
+      const prev = i > 0 ? text[i - 1]! : ""
+      const next = i + 1 < text.length ? text[i + 1]! : ""
+
+      if (/[a-zA-Z0-9]/.test(prev) && /[a-zA-Z0-9]/.test(next)) out += ch
+
       i++
       continue
     }
