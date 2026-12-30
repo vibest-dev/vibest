@@ -16,14 +16,14 @@
     "0.5": [
       "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 0 and .rect[1] == 0)",
       "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 6 and .[1] == 50",
-      "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"settings\") | .rect) | (.[0] - $face[0]) == 12 and (.[0] - $face[0]) == (($face[1] + $face[3]) - (.[1] + .[3]))",
+      "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"settings\") | .rect) as $settings | first(.elements[] | select(((.path // \"\") | contains(\"/settings/\")) and .role == \"icon\") | .rect) as $gear | first(.elements[] | select(((.path // \"\") | contains(\"/attention/\")) and .role == \"icon\") | .rect) as $bell | ($settings[0] - $face[0]) == 9 and ($settings[0] - $face[0]) == (($face[1] + $face[3]) - ($settings[1] + $settings[3])) and ($gear[0] + $gear[2] / 2) == ($bell[0] + $bell[2] / 2)",
       "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
     ],
     "2.1": [
       "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)",
       "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 12 and .[1] == 50",
       "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"attention\") | .rect) | (.[0] - $face[0]) == 6 and (($face[0] + $face[2]) - (.[0] + .[2])) == 6",
-      "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"settings\") | .rect) | (.[0] - $face[0]) == 12 and (.[0] - $face[0]) == (($face[1] + $face[3]) - (.[1] + .[3]))",
+      "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"settings\") | .rect) as $settings | first(.elements[] | select(((.path // \"\") | contains(\"/settings/\")) and .role == \"icon\") | .rect) as $gear | first(.elements[] | select(((.path // \"\") | contains(\"/attention/\")) and .role == \"icon\") | .rect) as $bell | ($settings[0] - $face[0]) == 9 and ($settings[0] - $face[0]) == (($face[1] + $face[3]) - ($settings[1] + $settings[3])) and ($gear[0] + $gear[2] / 2) == ($bell[0] + $bell[2] / 2)",
       "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
     ]
   },
@@ -31,7 +31,7 @@
     "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)",
     "first(.elements[] | select(.key == \"attention\") | .rect) | .[0] == 12 and .[1] == 50",
     "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"attention\") | .rect) | (.[0] - $face[0]) == 6 and (($face[0] + $face[2]) - (.[0] + .[2])) == 6",
-    "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"settings\") | .rect) | (.[0] - $face[0]) == 12 and (.[0] - $face[0]) == (($face[1] + $face[3]) - (.[1] + .[3]))",
+    "first(.elements[] | select(.key == \"sidebar-face\") | .rect) as $face | first(.elements[] | select(.key == \"settings\") | .rect) as $settings | first(.elements[] | select(((.path // \"\") | contains(\"/settings/\")) and .role == \"icon\") | .rect) as $gear | first(.elements[] | select(((.path // \"\") | contains(\"/attention/\")) and .role == \"icon\") | .rect) as $bell | ($settings[0] - $face[0]) == 9 and ($settings[0] - $face[0]) == (($face[1] + $face[3]) - ($settings[1] + $settings[3])) and ($gear[0] + $gear[2] / 2) == ($bell[0] + $bell[2] / 2)",
     "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
     "any(.elements[]; .key == \"panel\" and .rect[2] == 466)",
     "any(.elements[]; .key == \"main\" and .rect[0] == 6 and (.rect[2] - 722 | fabs) < 1)",
