@@ -3,7 +3,7 @@ import * as Notifications from "expo-notifications"
 import { useMemo } from "react"
 import { Linking } from "react-native"
 
-import { readPushPublicKey } from "./push-key.ts"
+import { readPushPublicKey } from "./push-key"
 
 export type PermissionState = "undetermined" | "granted" | "denied"
 
