@@ -19,10 +19,8 @@ mod tree;
 mod web;
 
 use std::collections::HashMap;
-use std::ops::Range;
 
 use rune::{Color, Cx, El, KeyEvent, Tx, col, icon, row, text};
-use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
@@ -35,7 +33,6 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
 use vibest_ui::comments::CommentBox;
-use vibest_ui::comments::code::RoomKey;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
@@ -50,8 +47,9 @@ use self::menu::MenuOf;
 use self::preview::Target;
 pub use self::standalone::{
     captures_keys as standalone_captures_keys, comment_button as standalone_comment_button,
-    drawing_ask as standalone_drawing_ask, escape as escape_standalone, flush_comments as flush_standalone_comments,
-    is_mark_gone as is_standalone_mark_gone, loaded_html as standalone_loaded_html, on_key as standalone_on_key,
+    comment_place as standalone_comment_place, drawing_ask as standalone_drawing_ask, escape as escape_standalone,
+    flush_comments as flush_standalone_comments, is_mark_gone as is_standalone_mark_gone,
+    loaded_text as standalone_loaded_text, on_key as standalone_on_key,
     reconcile_comments as reconcile_standalone_comments, reveal_comment as reveal_standalone_comment,
     sync as sync_standalone, sync_comment_words as sync_standalone_comment_words,
     take_navigated as standalone_take_navigated, view as view_standalone,
@@ -75,11 +73,7 @@ pub(crate) struct Files {
     comments: CommentBox,
     places: HashMap<u64, Place>,
     data_version: u64,
-    selection: Option<comments::SavedSelection>,
-    suppressed_selection: Option<(String, Range<usize>)>,
-    hovered_line: Option<usize>,
-    line_selection: LineSelection<u32>,
-    room_heights: HashMap<RoomKey, f32>,
+    doc: target::DocCommentUi,
     tree_width: ListWidth,
     tree_alone: bool,
 }
@@ -101,11 +95,7 @@ impl Frame<Sheet> for Files {
         self.preview = shown;
         self.tree_alone = false;
         self.data_version += 1;
-        self.selection = None;
-        self.suppressed_selection = None;
-        self.hovered_line = None;
-        self.line_selection = LineSelection::default();
-        self.room_heights.clear();
+        self.doc = target::DocCommentUi::default();
     }
 }
 
@@ -147,11 +137,11 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     if is_behind {
         let files = &mut app[&PAGE][id];
         files.data_version += 1;
-        files.selection = None;
-        files.line_selection = LineSelection::default();
+        files.doc.selection = None;
+        files.doc.line_selection = Default::default();
         if file_changed {
-            files.hovered_line = None;
-            files.room_heights.clear();
+            files.doc.hovered_line = None;
+            files.doc.room_heights.clear();
         }
         comments::sync(app, id);
     }

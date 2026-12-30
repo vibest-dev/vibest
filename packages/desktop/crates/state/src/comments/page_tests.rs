@@ -1,5 +1,7 @@
 use super::*;
-use crate::comments::{Comment, Place, Review, document_message};
+use crate::comments::{
+    Comment, Place, Review, append_attention_comments, attention_file_comments_message, document_message,
+};
 use crate::identity::RowId;
 
 const PAGE: &str = "<!doctype html>
@@ -442,4 +444,65 @@ fn sent_page_comments_leave_the_store_unless_edited_meanwhile() {
     let source = review.comments.iter().find(|c| c.text_lines().is_some()).unwrap();
     assert!(!source.is_unsent());
     assert_eq!(review.message_number(source), None);
+}
+
+#[test]
+fn attention_drawn_comments_name_shape_and_relative_path_without_picture_filename() {
+    let html = "<!doctype html>\n<html>\n<body>\n<h1 id=\"hero\">Pricing</h1>\n<button id=\"cta\">Start</button>\n<p id=\"lead\">No card needed.</p>\n</body>\n</html>\n";
+    let mut boxed = Comment::on_page_shape("index.html".into(), 1, PageShape::Box, [20.0, 20.0]);
+    boxed.text = "More space here.".into();
+    boxed.page_mut().unwrap().about = Some(PageElement {
+        kind: "Heading".into(),
+        tag: "h1".into(),
+        path: "#hero".into(),
+        text: "Pricing".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut arrow = Comment::on_page_shape("index.html".into(), 2, PageShape::Arrow, [40.0, 40.0]);
+    arrow.text = "Make primary.".into();
+    arrow.page_mut().unwrap().about = Some(PageElement {
+        kind: "Button".into(),
+        tag: "button".into(),
+        path: "#cta".into(),
+        text: "Start".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut pen = Comment::on_page_shape("index.html".into(), 3, PageShape::Pen, [60.0, 60.0]);
+    pen.text = "Shorten this.".into();
+    pen.page_mut().unwrap().about = Some(PageElement {
+        kind: "Text".into(),
+        tag: "p".into(),
+        path: "#lead".into(),
+        text: "No card needed.".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+
+    let block = attention_file_comments_message(
+        "artifacts/v1/index.html",
+        html,
+        None,
+        &[(&boxed, false), (&arrow, false), (&pen, false)],
+    );
+    let message = append_attention_comments(Some("Build it.".into()), &block).unwrap();
+    assert_eq!(
+        message,
+        "Build it.\n\n\
+         artifacts/v1/index.html, line 4, box around #hero:\n\
+         > Pricing\n\
+         More space here.\n\n\
+         artifacts/v1/index.html, line 5, arrow to #cta:\n\
+         > Start\n\
+         Make primary.\n\n\
+         artifacts/v1/index.html, line 6, free line at #lead:\n\
+         > No card needed.\n\
+         Shorten this."
+    );
+    assert!(!message.contains(".png"));
+    assert!(!message.to_ascii_lowercase().contains("picture"));
 }

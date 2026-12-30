@@ -192,15 +192,22 @@ impl Shown {
         &self.folds
     }
 
-    /// Expands any collapsed fold that hides a line in 1-based inclusive `lines`.
-    pub(crate) fn unfold_lines(&mut self, lines: &RangeInclusive<usize>) {
+    pub(crate) fn has_layout(&self) -> bool {
+        self.layout.snapshot().is_some()
+    }
+
+    /// Expands any collapsed fold that hides a line in 1-based inclusive `lines`. Returns whether any fold changed.
+    pub(crate) fn unfold_lines(&mut self, lines: &RangeInclusive<usize>) -> bool {
         let lo = lines.start().saturating_sub(1);
         let hi = lines.end().saturating_sub(1);
+        let mut changed = false;
         for fold in &mut self.folds {
             if fold.collapsed && (fold.contains_body_line(lo) || fold.contains_body_line(hi)) {
                 fold.collapsed = false;
+                changed = true;
             }
         }
+        changed
     }
 
     pub fn toggle_wrap(&mut self) {
@@ -227,7 +234,7 @@ pub fn editor_line(app: &App, cx: &Cx<App>, id: PageId) -> Option<usize> {
     let snap = shown.layout.snapshot()?;
     let scroll_y = shown.layout.scroll_offset()[1];
     let height = cx.layout_size(&id.key(ROOM))?[1];
-    let rooms = comments::visible_rooms(app, id);
+    let rooms = comments::visible_rooms(app, Target::Page(id));
     let top = line_at_scroll_y(&snap, scroll_y, &rooms);
     let bottom = line_at_scroll_y(&snap, scroll_y + height, &rooms);
     Some(shown.editor_line(top..=bottom))
@@ -261,10 +268,7 @@ pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
     if unfolded {
         return true;
     }
-    let rooms = match target {
-        Target::Page(id) => comments::visible_rooms(app, id),
-        Target::Slot => vec![],
-    };
+    let rooms = comments::visible_rooms(app, target);
     let shown = target.shown_mut(app);
     let Some(snap) = shown.layout.snapshot() else {
         return true;
@@ -375,57 +379,51 @@ fn content(
                 revision: format!("file:{path}#{}", preview.pictures_version()),
                 is_live: false,
             };
-            let (doc_el, scroll) = match target {
-                Target::Page(id) => {
-                    let files = &app[&PAGE][id];
-                    let md_key = id.key(&format!("md-{}", files.preview.sheet()));
-                    // Keep the document reader unwindowed: inline comments splice cards directly beneath top-level
-                    // blocks and list items (`insert_doc_notes`), Find centers highlights by key, and
-                    // `on_selection_change` needs untruncated cross-block selections for comments and copying; Rune's
-                    // windowed Markdown wraps >32 blocks in an opaque virtual list with no per-block hook.
-                    let drawn = markdown(app, &md_key, document, k).windowed(false);
-                    let mut words = files.preview.find.prepare_markdown(document, |search| {
-                        markdown_files::attach_with_search(app, drawn, &md_key, document, scope, layout, k, search)
-                    });
-                    let review = files.page.review_key().and_then(|key| app[&STORE].review(&key));
-                    let mut highlights: Vec<(Vec<Range<usize>>, Highlight)> = doc_highlights(review, &files.places, p)
-                        .into_iter()
-                        .map(|(range, look)| (vec![range], look))
-                        .collect();
-                    if files.preview.find.is_open {
-                        highlights.extend(files.preview.find.markdown_highlights(p));
-                    }
-                    if !highlights.is_empty() {
-                        words = words.highlights(highlights);
-                    }
-                    let mut built = collect_math(&md_key, document, || words.build(k));
-                    let (notes, _) = comments::notes(app, id, document, k);
-                    insert_doc_notes(&mut built, notes);
-                    let md_key_sel = md_key.clone();
-                    let doc_el = selectable(built).on_selection_change(
-                        move |app: &mut App, change: &SelectionChange, tx: &mut Tx| {
-                            comments::on_selection(app, id, &md_key_sel, change, tx);
-                        },
-                    );
-                    (doc_el, files.preview.document_scroll())
-                }
-                Target::Slot => {
-                    let sheet_key = target.sheet_key(shown);
-                    let md_key = format!("md-{sheet_key}");
-                    let drawn = markdown(app, &md_key, document, k);
-                    let built = collect_math(&md_key, document, || {
-                        markdown_files::attach(app, drawn, &md_key, document, scope, layout, k).build(k)
-                    });
-                    (selectable(built), format!("{sheet_key}-scroll"))
-                }
+            let md_key = match target {
+                Target::Page(id) => id.key(&format!("md-{}", shown.sheet())),
+                Target::Slot => format!("md-{}", target.sheet_key(shown)),
             };
-            let page = col()
+            // Keep the document reader unwindowed: inline comments splice cards directly beneath top-level blocks and
+            // list items (`insert_doc_notes`), Find centers highlights by key, and `on_selection_change` needs
+            // untruncated cross-block selections for comments and copying; Rune's windowed Markdown wraps >32 blocks in
+            // an opaque virtual list with no per-block hook.
+            let drawn = markdown(app, &md_key, document, k).windowed(false);
+            let mut words = shown.find.prepare_markdown(document, |search| {
+                markdown_files::attach_with_search(app, drawn, &md_key, document, scope, layout, k, search)
+            });
+            let review = target.review_key(app).and_then(|key| app[&STORE].review(&key));
+            let mut highlights: Vec<(Vec<Range<usize>>, Highlight)> = doc_highlights(review, target.places(app), p)
+                .into_iter()
+                .map(|(range, look)| (vec![range], look))
+                .collect();
+            if matches!(target, Target::Page(_)) && shown.find.is_open {
+                highlights.extend(shown.find.markdown_highlights(p));
+            }
+            if !highlights.is_empty() {
+                words = words.highlights(highlights);
+            }
+            let mut built = collect_math(&md_key, document, || words.build(k));
+            let (notes, _) = comments::notes(app, target, document, k);
+            insert_doc_notes(&mut built, notes);
+            let md_key_sel = md_key.clone();
+            let doc_el =
+                selectable(built).on_selection_change(move |app: &mut App, change: &SelectionChange, tx: &mut Tx| {
+                    comments::on_selection(app, target, &md_key_sel, change, tx);
+                });
+            let scroll = match target {
+                Target::Page(_) => shown.document_scroll(),
+                Target::Slot => format!("{}-scroll", target.sheet_key(shown)),
+            };
+            let mut page = col()
                 .w_full()
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(doc_el)
                 .children((bottom_inset > 0.0).then(|| el().h(bottom_inset)));
+            if bottom_inset > 0.0 {
+                page = page.scroll_padding_sides([0.0, 0.0, bottom_inset, 0.0]);
+            }
             k.scroll_bar(vibest_ui::reading::remember(page, "files", &scroll))
                 .key("file-document")
         }
@@ -447,7 +445,12 @@ fn code(app: &App, target: Target, bottom_inset: f32, cx: &mut Cx<App>, k: &Kit,
                 Some(FileMark::Hit(hit)) => format!("{name}, line {}", hit.line),
                 _ => name.into(),
             };
-            let marked = shown.marked.as_ref().map(|mark| shown.lines.byte_range(&mark.lines()));
+            let marked = shown.marked.as_ref().map(|mark| {
+                let range = shown.lines.byte_range(&mark.lines());
+                LineFill::new(range.start, range.end)
+                    .bg(p.terminal_selection)
+                    .radius(0.0)
+            });
             let style = code_font(&settings.terminal_font, settings.terminal_font_size as f32);
             let gutter = gutter_width(line_digits(shown.lines.gutter_line_count()), style);
             let mut code = CodeEditor::new(&shown.code)
@@ -464,28 +467,16 @@ fn code(app: &App, target: Target, bottom_inset: f32, cx: &mut Cx<App>, k: &Kit,
                 .scroll_bar(true)
                 .highlight_active_line(false)
                 .layout_handle(&shown.layout)
-                .line_fills(marked.map(|range| {
-                    LineFill::new(range.start, range.end)
-                        .bg(p.terminal_selection)
-                        .radius(0.0)
-                }))
                 .text_highlights(shown.find.code_highlights(p))
                 .folds(&shown.folds)
                 .on_fold_toggle(move |app: &mut App, line, _| {
                     toggle_fold(&mut target.shown_mut(app).folds, line);
                 })
                 .on_edit(move |app: &mut App| &mut target.shown_mut(app).code);
-            if let Target::Page(id) = target {
-                code = comments::attach_code(app, id, code, room_w, gutter, k, p);
-            }
+            code = comments::attach_code(app, target, code, marked, room_w, gutter, k, p);
             let (layout, scroll) = (shown.layout.clone(), target.code_scroll(shown));
             let mut built = code.build(k);
-            narrow_gutter(
-                &mut built,
-                gutter,
-                p.background.alpha(0.0),
-                matches!(target, Target::Page(_)),
-            );
+            narrow_gutter(&mut built, gutter, p.background.alpha(0.0), true);
             if bottom_inset > 0.0 {
                 pad_scroll_bottom(&mut built, bottom_inset);
             }
@@ -613,6 +604,7 @@ fn narrow_gutter(part: &mut El, gutter: f32, clear: Color, drag_lines: bool) {
 
 fn pad_scroll_bottom(part: &mut El, inset: f32) {
     if part.key_ref() == Some("scroll") {
+        part.set_scroll_padding_sides([0.0, 0.0, inset, 0.0]);
         part.children.push(el().key("code-bottom-inset").w_full().h(inset));
         return;
     }

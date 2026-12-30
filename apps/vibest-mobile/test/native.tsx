@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from "react"
+import { createContext, type ReactNode, useContext } from "react"
 import { Image as WebImage, type ImageProps, ScrollView, View } from "react-native"
 
 export const SymbolView = () => null
@@ -19,7 +19,7 @@ const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 }
 
 export const SafeAreaInsetsContext = createContext(NO_INSETS)
 
-export const useSafeAreaInsets = () => NO_INSETS
+export const useSafeAreaInsets = () => useContext(SafeAreaInsetsContext)
 
 export const frame = { x: 0, y: 0, width: 390, height: 844 }
 

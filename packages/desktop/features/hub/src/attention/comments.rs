@@ -10,9 +10,11 @@ use vibest_client::exec::Exec;
 use vibest_client::preview::{Content, read_file};
 use vibest_client::store::{AskKey, STORE, attention_review_key};
 use vibest_kernel::App;
-use vibest_state::attention_links::AttentionLink;
-use vibest_state::comments::{Comment, GONE_PART, attention_page_comments_message, distinct_file_names};
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
+use vibest_state::comments::{
+    Anchor, Comment, GONE_PART, attention_file_comments_message, distinct_file_names, format_line_range, short_quote,
+};
+use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::dialog;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
@@ -24,7 +26,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 use super::ATTENTION;
-use super::state::{OpenTarget, Place};
+use super::state::{Place, clean_link_target, known_roots, relative_in_roots, waiting_key};
 
 const MIN_LIST_W: f32 = 180.0;
 const MIN_LIST_H: f32 = 80.0;
@@ -54,8 +56,9 @@ pub(crate) struct CardComment {
 
 pub(crate) struct CollectedPage {
     pub review_key: String,
+    pub label: String,
     pub file: PanelFile,
-    pub loaded_html: Option<String>,
+    pub loaded_text: Option<(String, Option<String>)>,
     pub comments: Vec<(Comment, bool)>,
 }
 
@@ -76,9 +79,9 @@ pub(crate) fn flush(app: &mut App) {
     }
 }
 
-pub(crate) fn reconcile(app: &mut App) {
+pub(crate) fn reconcile(app: &mut App, ask: &AskKey) {
     if let Some(viewers) = app[&ATTENTION].viewers {
-        (viewers.reconcile_file_comments)(app);
+        (viewers.reconcile_file_comments)(app, ask);
     }
 }
 
@@ -166,7 +169,7 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
     out
 }
 
-/// All unsent page comments across every page opened from `ask`, numbered sequentially `1..=N`.
+/// All unsent comments across every HTML page, Markdown document, and code file opened from `ask`, numbered `1..=N`.
 pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     let reviews: Vec<_> = ordered_reviews(app, ask)
         .into_iter()
@@ -175,19 +178,38 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     let paths: Vec<&str> = reviews.iter().map(|entry| entry.file.path.as_str()).collect();
     let labels = distinct_file_names(&paths);
     let multi_page = reviews.len() > 1;
+    let place_fn = app[&ATTENTION].viewers.map(|viewers| viewers.comment_place);
     let mut out = vec![];
     let mut number = 0usize;
     for (entry, name) in reviews.into_iter().zip(labels) {
+        let is_open_here = app[&ATTENTION]
+            .viewers
+            .and_then(|viewers| (viewers.loaded_text)(app, &entry.review_key))
+            .is_some();
         for comment in entry.review.comments.iter().filter(|comment| comment.is_unsent()) {
             number += 1;
-            let part = match comment.page() {
-                Some(page) if is_gone(app, page.mark_id) => GONE_PART.to_owned(),
-                Some(page) => page
+            let part = match &comment.anchor {
+                Anchor::Page(page) if is_gone(app, page.mark_id) => GONE_PART.to_owned(),
+                Anchor::Page(page) => page
                     .about
                     .as_ref()
                     .map(|about| page.shape.label(about))
                     .unwrap_or_else(|| name.clone()),
-                None => name.clone(),
+                Anchor::TextLines(lines) => match is_open_here {
+                    true => {
+                        let place = place_fn.and_then(|f| f(app, &entry.review_key, comment.id));
+                        comment.location_label(place.as_ref(), false)
+                    }
+                    false => format_line_range(&(lines.start..=lines.end)),
+                },
+                Anchor::Passage(passage) => match is_open_here {
+                    true => {
+                        let place = place_fn.and_then(|f| f(app, &entry.review_key, comment.id));
+                        comment.location_label(place.as_ref(), false)
+                    }
+                    false => format!("“{}”", short_quote(&passage.quote)),
+                },
+                Anchor::Lines(_) => name.clone(),
             };
             let subtitle = if multi_page { format!("{name} · {part}") } else { part };
             out.push(CardComment {
@@ -204,52 +226,142 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     out
 }
 
-/// Snapshots every unsent page comment across all opened pages of `ask` so an async answer job can format them once.
-pub(crate) fn collect_for_answer(app: &mut App, ask: &AskKey) -> Vec<CollectedPage> {
-    flush(app);
-    let loaded = app[&ATTENTION].viewers.map(|viewers| viewers.loaded_html);
-    let mut collected = vec![];
-    for entry in ordered_reviews(app, ask) {
-        let unsent: Vec<(Comment, bool)> = entry
-            .review
-            .comments
-            .iter()
-            .filter(|comment| comment.is_unsent())
-            .map(|comment| {
-                let gone = comment.page().is_some_and(|page| is_gone(app, page.mark_id));
-                (comment.clone(), gone)
+fn answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&AttentionLink>)]) -> Vec<String> {
+    let waiting = app[&STORE].waiting().into_iter().find(|item| waiting_key(item) == *ask);
+    let roots = known_roots(app, ask, waiting.as_ref());
+    let question_targets: Vec<String> = waiting
+        .as_ref()
+        .map(|item| {
+            super::links::in_place_links(app, item)
+                .into_iter()
+                .filter(|link| {
+                    matches!(
+                        link.kind,
+                        AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document
+                    )
+                })
+                .map(|link| clean_link_target(&link.target))
+                .filter(|clean| !clean.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let paths: Vec<&str> = entries.iter().map(|(file, _)| file.path.as_str()).collect();
+    let distinct = distinct_file_names(&paths);
+    let rels: Vec<Option<String>> = entries
+        .iter()
+        .map(|(file, link)| {
+            relative_in_roots(&file.path, &roots).map(str::to_owned).or_else(|| {
+                let clean = clean_link_target(&(*link)?.target);
+                (!clean.is_empty() && !clean.starts_with('/')).then_some(clean)
             })
-            .collect();
-        if unsent.is_empty() {
-            continue;
-        }
-        let html = loaded.and_then(|f| f(app, &entry.review_key));
-        collected.push(CollectedPage {
-            review_key: entry.review_key,
-            file: entry.file,
-            loaded_html: html,
-            comments: unsent,
-        });
-    }
-    collected
+        })
+        .collect();
+
+    entries
+        .iter()
+        .enumerate()
+        .map(|(idx, (file, _))| {
+            let name = file_name(&file.path);
+            let rel = rels[idx].as_deref();
+            let rel_is_unique = rel.is_some_and(|r| {
+                !rels
+                    .iter()
+                    .enumerate()
+                    .any(|(j, other)| j != idx && other.as_deref() == Some(r))
+            });
+            let other_targets: Vec<&str> = question_targets
+                .iter()
+                .map(String::as_str)
+                .filter(|target| {
+                    if file_name(target) != name {
+                        return false;
+                    }
+                    if target.starts_with('/') {
+                        *target != file.path.as_str()
+                    } else {
+                        rel != Some(*target)
+                    }
+                })
+                .collect();
+            let needs_question_disambiguation = !other_targets.is_empty()
+                && (distinct[idx] == name
+                    || other_targets.iter().any(|target| {
+                        *target == distinct[idx]
+                            || target
+                                .strip_suffix(distinct[idx].as_str())
+                                .is_some_and(|prefix| prefix.ends_with('/'))
+                    }));
+            if needs_question_disambiguation {
+                if let Some(rel) = rel.filter(|_| rel_is_unique) {
+                    return rel.to_owned();
+                }
+                let mut all = Vec::with_capacity(1 + other_targets.len());
+                all.push(file.path.as_str());
+                all.extend(other_targets);
+                return distinct_file_names(&all)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| distinct[idx].clone());
+            }
+            distinct[idx].clone()
+        })
+        .collect()
 }
 
-/// Reads any non-open page HTML needed for line numbers one page at a time and formats all collected comments into
-/// plain text blocks.
+/// Snapshots every unsent comment across all opened files of `ask` so an async answer job can format them once.
+pub(crate) fn collect_for_answer(app: &mut App, ask: &AskKey) -> Vec<CollectedPage> {
+    flush(app);
+    let loaded = app[&ATTENTION].viewers.map(|viewers| viewers.loaded_text);
+    let raw: Vec<(OrderedReview<'_>, Vec<(Comment, bool)>)> = ordered_reviews(app, ask)
+        .into_iter()
+        .filter_map(|entry| {
+            let unsent: Vec<(Comment, bool)> = entry
+                .review
+                .comments
+                .iter()
+                .filter(|comment| comment.is_unsent())
+                .map(|comment| {
+                    let gone = comment.page().is_some_and(|page| is_gone(app, page.mark_id));
+                    (comment.clone(), gone)
+                })
+                .collect();
+            (!unsent.is_empty()).then_some((entry, unsent))
+        })
+        .collect();
+    let label_inputs: Vec<(&PanelFile, Option<&AttentionLink>)> = raw
+        .iter()
+        .map(|(entry, _)| (&entry.file, entry.link.as_ref()))
+        .collect();
+    let labels = answer_labels(app, ask, &label_inputs);
+    raw.into_iter()
+        .zip(labels)
+        .map(|((entry, unsent), label)| {
+            let text = loaded.and_then(|f| f(app, &entry.review_key));
+            CollectedPage {
+                review_key: entry.review_key,
+                label,
+                file: entry.file,
+                loaded_text: text,
+                comments: unsent,
+            }
+        })
+        .collect()
+}
+
+/// Reads any non-open file text needed for line numbers or passage matching one file at a time and formats all
+/// collected comments into plain text blocks.
 pub(crate) async fn format_collected(exec: Exec, pages: &[CollectedPage]) -> String {
-    let paths: Vec<&str> = pages.iter().map(|page| page.file.path.as_str()).collect();
-    let labels = distinct_file_names(&paths);
     let mut out = String::new();
-    for (page, label) in pages.iter().zip(&labels) {
-        let html: Cow<'_, str> = match &page.loaded_html {
-            Some(html) => Cow::Borrowed(html.as_str()),
+    for page in pages {
+        let (body, doc): (Cow<'_, str>, Option<Cow<'_, str>>) = match &page.loaded_text {
+            Some((text, document)) => (Cow::Borrowed(text.as_str()), document.as_deref().map(Cow::Borrowed)),
             None => match read_file(&exec, &page.file).await {
-                Content::Text { text, .. } => Cow::Owned(text),
-                _ => Cow::Borrowed(""),
+                Content::Text { text, document } => (Cow::Owned(text), document.map(Cow::Owned)),
+                _ => (Cow::Borrowed(""), None),
             },
         };
         let entries: Vec<(&Comment, bool)> = page.comments.iter().map(|(comment, gone)| (comment, *gone)).collect();
-        out += &attention_page_comments_message(label, &html, &entries);
+        out += &attention_file_comments_message(&page.label, &body, doc.as_deref(), &entries);
     }
     out
 }
@@ -320,18 +432,14 @@ pub(crate) fn open_place(
         super::fold_card_if_open(app, place);
         return;
     }
-    let target = match link {
-        Some(link) => OpenTarget::Link(link),
-        None => OpenTarget::File(file),
-    };
-    super::open_target(app, place, ask, target, None);
+    super::open_file(app, place, ask, file, link);
     app[&ATTENTION].pending_reveal = Some(PendingReveal { review_key, comment_id });
 }
 
 /// Removes one comment from the answer card's list and updates marks on any open page.
 pub(crate) fn remove_item(app: &mut App, place: &Place, ask: &AskKey, review_key: &str, comment_id: u64) {
     app[&STORE].remove_comment(review_key, comment_id);
-    reconcile(app);
+    reconcile(app, ask);
     if count(app, ask) == 0
         && let Some(scope) = app[&ATTENTION].scopes.get_mut(place)
     {

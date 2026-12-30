@@ -319,7 +319,7 @@ impl<'a> Layer<'a> {
         if let Some(mark) = open_mark {
             if let Some(tag) = paint_tag(
                 self.key,
-                mark.anchor_rect(),
+                mark.tag_anchor(),
                 self.placement,
                 &mark.name,
                 Some(mark.number),

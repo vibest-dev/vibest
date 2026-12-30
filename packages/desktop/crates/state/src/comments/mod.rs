@@ -455,13 +455,32 @@ pub fn document_message(path: &str, body: &str, comments: &[(&Comment, Option<&P
     format_message(Subject::Document { path }, body, comments)
 }
 
-/// Formats page comments of one opened Attention page into plain text blocks (`label`, line, element, quoted words,
-/// remark) without screenshot filenames, for appending below an Attention answer.
-pub fn attention_page_comments_message(label: &str, html: &str, comments: &[(&Comment, bool)]) -> String {
+/// Formats unsent comments on one file opened from an Attention question into plain text blocks (`label`, line or
+/// element or passage, quoted words, remark) without screenshot filenames, for appending below the question's answer.
+pub fn attention_file_comments_message(
+    label: &str,
+    body: &str,
+    document: Option<&str>,
+    comments: &[(&Comment, bool)],
+) -> String {
     let mut out = String::new();
     for &(comment, is_gone) in comments {
-        if let Anchor::Page(page) = &comment.anchor {
-            out += &page::format_page_comment(page, label, html, is_gone, None, &comment.text);
+        let said = &comment.text;
+        match &comment.anchor {
+            Anchor::Page(page) => {
+                out += &page::format_page_comment(page, label, body, is_gone, None, said);
+            }
+            Anchor::TextLines(lines) => {
+                let name = if label.is_empty() { lines.file.as_str() } else { label };
+                let place = comment.place_in_text(body, document);
+                out += &format_text_lines_comment(lines, name, place.as_ref(), said);
+            }
+            Anchor::Passage(passage) => {
+                let name = if label.is_empty() { passage.file.as_str() } else { label };
+                let place = comment.place_in_text(body, document);
+                out += &format_passage_comment(passage, name, place.as_ref(), said);
+            }
+            Anchor::Lines(_) => {}
         }
     }
     out
@@ -513,20 +532,10 @@ fn format_message(subject: Subject<'_>, body: &str, comments: &[(&Comment, Optio
                 );
             }
             Anchor::TextLines(lines) => {
-                let quoted = quote_lines(lines.marked.split('\n'));
-                let head = match place.and_then(Place::text_lines) {
-                    Some(range) => format!("{}, {}:", lines.file, format_line_range(range)),
-                    None => format!("{}, {CHANGED_PASSAGE}:", lines.file),
-                };
-                text += &format!("\n{head}\n{quoted}\n{said}\n");
+                text += &format_text_lines_comment(lines, &lines.file, place, said);
             }
             Anchor::Passage(passage) => {
-                let quoted = quote_lines(passage.quote.lines());
-                let head = match place {
-                    Some(_) => format!("{}:", passage.file),
-                    None => format!("{}, {CHANGED_PASSAGE}:", passage.file),
-                };
-                text += &format!("\n{head}\n{quoted}\n{said}\n");
+                text += &format_passage_comment(passage, &passage.file, place, said);
             }
             Anchor::Page(page) => {
                 let is_gone = place.and_then(Place::page).is_none();
@@ -540,6 +549,24 @@ fn format_message(subject: Subject<'_>, body: &str, comments: &[(&Comment, Optio
         }
     }
     text
+}
+
+fn format_text_lines_comment(lines: &TextLines, name: &str, place: Option<&Place>, said: &str) -> String {
+    let quoted = quote_lines(lines.marked.split('\n'));
+    let head = match place.and_then(Place::text_lines) {
+        Some(range) => format!("{name}, {}:", format_line_range(range)),
+        None => format!("{name}, {CHANGED_PASSAGE}:"),
+    };
+    format!("\n{head}\n{quoted}\n{said}\n")
+}
+
+fn format_passage_comment(passage: &Passage, name: &str, place: Option<&Place>, said: &str) -> String {
+    let quoted = quote_lines(passage.quote.lines());
+    let head = match place {
+        Some(_) => format!("{name}:"),
+        None => format!("{name}, {CHANGED_PASSAGE}:"),
+    };
+    format!("\n{head}\n{quoted}\n{said}\n")
 }
 
 fn quote_lines<'a>(lines: impl Iterator<Item = &'a str>) -> String {

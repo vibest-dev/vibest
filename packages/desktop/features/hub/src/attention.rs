@@ -22,7 +22,8 @@ pub use self::nav::on_key;
 use self::nav::step_flyout_timer;
 pub(crate) use self::nav::{
     close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, go_back,
-    on_key_preview, open_target, pick_question, step_question, toggle_card, toggle_comments_list, toggle_flyout,
+    on_key_preview, open_file, open_target, pick_question, step_question, toggle_card, toggle_comments_list,
+    toggle_flyout,
 };
 use self::state::{
     FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
@@ -44,6 +45,8 @@ pub(crate) mod state;
 mod tests;
 #[cfg(test)]
 mod tests_comments;
+#[cfg(test)]
+mod tests_doc_comments;
 mod view;
 
 pub use view::{attention_view, overview_section, project_attention_view};
@@ -548,7 +551,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 } else if !sent_comments.is_empty() {
                     app[&STORE].mark_attention_comments_sent(&sent_comments);
                 }
-                comments::reconcile(app);
+                comments::reconcile(app, &ask);
                 app[&ATTENTION].said = Some((said, now + SAID_DURATION));
                 tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
                 app[&STORE].answered(ask);

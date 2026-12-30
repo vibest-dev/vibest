@@ -866,7 +866,7 @@ describe("phone app", () => {
     })
 
     five.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
-    await screen.findByText("general")
+    await screen.findByText("coordinator")
     await waitFor(() => expect(screen.getByTestId("role").getAttribute("role")).toBe("button"))
     await user.click(screen.getByTestId("role"))
     expect(await button("reviewer")).toBeTruthy()

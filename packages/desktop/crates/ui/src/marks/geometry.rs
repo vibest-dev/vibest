@@ -122,7 +122,7 @@ pub struct Mark {
 }
 
 impl Mark {
-    /// Bounding rectangle used for visibility culling, open tag placement, and comment field anchoring.
+    /// Bounding rectangle used for visibility culling and comment field anchoring.
     pub fn anchor_rect(&self) -> [f32; 4] {
         match &self.shape {
             MarkShape::Point => outline_rect(self.rect),
@@ -130,6 +130,15 @@ impl Mark {
             MarkShape::Arrow { .. } | MarkShape::Pen { .. } => {
                 self.shape.bounds().unwrap_or_else(|| outline_rect(self.rect))
             }
+        }
+    }
+
+    /// Anchor rectangle used to place the open name tag. Arrows place their tag at `from` (the start, where the number
+    /// badge stands afterwards) so the tag never covers the arrowhead tip or the element it points at.
+    pub fn tag_anchor(&self) -> [f32; 4] {
+        match &self.shape {
+            MarkShape::Arrow { from, .. } => [from[0], from[1], 0.0, 0.0],
+            _ => self.anchor_rect(),
         }
     }
 

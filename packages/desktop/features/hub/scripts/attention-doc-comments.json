@@ -1,0 +1,262 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Review the rollout plan and app.rs?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Keep shuffled deck between rounds?",
+          "ui": null,
+          "createdAt": 1799999985000,
+          "updatedAt": 1799999985000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {},
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "Review [rollout plan](artifacts/plan.md) and [app.rs](src/app.rs) before we merge."
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["approve", "later"]
+              },
+              {
+                "id": "approve-label",
+                "component": "Text",
+                "text": "Approve"
+              },
+              {
+                "id": "approve",
+                "component": "Button",
+                "child": "approve-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Approved."
+                  }
+                }
+              },
+              {
+                "id": "later-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "later",
+                "component": "Button",
+                "child": "later-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["markdown-link", "/home/project/artifacts/plan.md"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/plan.md"
+    },
+    {
+      "words": ["markdown-link", "/home/project/src/app.rs"],
+      "stdout": "1\u0000text\u0000/home/project/src/app.rs"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/plan.md"],
+      "stdout": "---\ntitle: Rollout plan\n---\n\n# Rollout plan\n\nA staged rollout for two teams across the release window, verifying each milestone in production with real traffic and clear rollback criteria before widening access to the remaining teams and every downstream environment next week.\n\n- Ship stage one first\n- Enable stage two next week\n"
+    },
+    {
+      "words": ["files", "/home/project/src/app.rs"],
+      "stdout": "pub fn run(items: &[&str]) -> usize {\n    let mut total = 0;\n    for item in items {\n        let trimmed = item.trim();\n        total += trimmed.len();\n    }\n    let count = items.len();\n    total + count\n}"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 240,
+      "dh": 140,
+      "dur": 0.1
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    },
+    {
+      "t": 1.0,
+      "type": "tap",
+      "key": "artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 1.8,
+      "type": "drag",
+      "key": "md-file-sheet--home-project-artifacts-plan.md-s0/b1",
+      "dx": -120,
+      "wait_s": 2
+    },
+    {
+      "t": 2.5,
+      "type": "type",
+      "text": "Mention all three teams."
+    },
+    {
+      "t": 3.5,
+      "type": "tap",
+      "key": "comment-keep",
+      "wait_s": 2
+    },
+    {
+      "t": 4.2,
+      "type": "tap",
+      "key": "attention-thumb-1",
+      "wait_s": 2
+    },
+    {
+      "t": 5.0,
+      "type": "drag",
+      "key": "gutter-numbers",
+      "dy": 20,
+      "wait_s": 2
+    },
+    {
+      "t": 5.7,
+      "type": "tap",
+      "key": "code-plus-6",
+      "wait_s": 2
+    },
+    {
+      "t": 6.2,
+      "type": "type",
+      "text": "Guard empty input."
+    },
+    {
+      "t": 7.2,
+      "type": "tap",
+      "key": "comment-keep",
+      "wait_s": 2
+    },
+    {
+      "t": 7.9,
+      "type": "tap",
+      "key": "attention-card-comments",
+      "wait_s": 2
+    },
+    {
+      "t": 8.7,
+      "type": "tap",
+      "key": "attention-comment-open-1",
+      "wait_s": 2
+    },
+    {
+      "t": 9.6,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 10.3,
+      "type": "tap",
+      "key": "att-att_000000000003FixtureFixture-approve",
+      "wait_s": 2
+    },
+    {
+      "t": 10.7,
+      "type": "wait",
+      "key": "attention-said",
+      "wait_s": 5
+    }
+  ],
+  "frames": {
+    "3.9": [
+      "any(.elements[]; .key == \"shown-comment-1\")",
+      "any(.elements[]; (.text // \"\") == \"Mention all three teams.\")",
+      "all(.elements[]; .key != \"comments-bar\")",
+      "all(.elements[]; .key != \"comments-send\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")"
+    ],
+    "7.6": [
+      "any(.elements[]; .key == \"shown-comment-1\")",
+      "any(.elements[]; (.text // \"\") == \"Guard empty input.\")",
+      "all(.elements[]; .key != \"comments-bar\")",
+      "all(.elements[]; .key != \"comments-send\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"2 comments\")"
+    ],
+    "8.3": [
+      "any(.elements[]; .key == \"attention-comments-list\")",
+      "any(.elements[]; .key == \"attention-comment-open-1\")",
+      "any(.elements[]; .key == \"attention-comment-open-2\")",
+      "any(.elements[]; (.text // \"\") == \"Mention all three teams.\")",
+      "any(.elements[]; (.text // \"\") == \"Guard empty input.\")",
+      "any(.elements[]; .key == \"attention-comment-part-1\" and ((.text // \"\") | startswith(\"plan.md · “\")))",
+      "any(.elements[]; .key == \"attention-comment-part-2\" and ((.text // \"\") | startswith(\"app.rs · line\")))"
+    ],
+    "9.2": [
+      "any(.elements[]; .key == \"attention-thumb-0\" and .itemSelected)",
+      "any(.elements[]; .key == \"shown-comment-1\")",
+      "all(.elements[]; .key != \"attention-comments-list\")"
+    ],
+    "10.0": [
+      "all(.elements[]; .key != \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"2 comments\")",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-approve\")"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"ask-att_000000000003FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-said\")",
+    "all(.elements[]; .key != \"attention-card-comments\")"
+  ]
+}

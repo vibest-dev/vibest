@@ -637,8 +637,8 @@ fn attention_comments_format_and_append_cleanly() {
 
     let labels = distinct_file_names(&["/proj/artifacts/first.html", "/proj/artifacts/second.html"]);
     assert_eq!(labels, ["first.html", "second.html"]);
-    let mut block = attention_page_comments_message(&labels[0], html_a, &[(&c1, false)]);
-    block += &attention_page_comments_message(&labels[1], html_b, &[(&c2, false), (&c3, true)]);
+    let mut block = attention_file_comments_message(&labels[0], html_a, None, &[(&c1, false)]);
+    block += &attention_file_comments_message(&labels[1], html_b, None, &[(&c2, false), (&c3, true)]);
     assert_eq!(
         append_attention_comments(Some("Build it.".into()), &block),
         Some(
@@ -704,8 +704,8 @@ fn distinct_file_names_disambiguates_same_basenames_in_attention_messages() {
         ..PageElement::default()
     });
     let labels = distinct_file_names(&["/work/v1/index.html", "/work/v2/index.html"]);
-    let mut block = attention_page_comments_message(&labels[0], html_a, &[(&c1, false)]);
-    block += &attention_page_comments_message(&labels[1], html_b, &[(&c2, false)]);
+    let mut block = attention_file_comments_message(&labels[0], html_a, None, &[(&c1, false)]);
+    block += &attention_file_comments_message(&labels[1], html_b, None, &[(&c2, false)]);
     assert_eq!(
         block.trim(),
         "v1/index.html, line 4, element h1:\n> V1\nTighter\n\nv2/index.html, line 4, element h1:\n> V2\nBrighter"
@@ -713,57 +713,32 @@ fn distinct_file_names_disambiguates_same_basenames_in_attention_messages() {
 }
 
 #[test]
-fn attention_drawn_comments_name_shape_without_picture_filename() {
-    let html = "<!doctype html>\n<html>\n<body>\n<h1 id=\"hero\">Pricing</h1>\n<button id=\"cta\">Start</button>\n<p id=\"lead\">No card needed.</p>\n</body>\n</html>\n";
-    let mut boxed = Comment::on_page_shape("v1.html".into(), 1, PageShape::Box, [20.0, 20.0]);
-    boxed.text = "More space here.".into();
-    boxed.page_mut().unwrap().about = Some(PageElement {
-        kind: "Heading".into(),
-        tag: "h1".into(),
-        path: "#hero".into(),
-        text: "Pricing".into(),
-        nth: 0,
-        count: 1,
-        ..PageElement::default()
-    });
-    let mut arrow = Comment::on_page_shape("v1.html".into(), 2, PageShape::Arrow, [40.0, 40.0]);
-    arrow.text = "Make primary.".into();
-    arrow.page_mut().unwrap().about = Some(PageElement {
-        kind: "Button".into(),
-        tag: "button".into(),
-        path: "#cta".into(),
-        text: "Start".into(),
-        nth: 0,
-        count: 1,
-        ..PageElement::default()
-    });
-    let mut pen = Comment::on_page_shape("v1.html".into(), 3, PageShape::Pen, [60.0, 60.0]);
-    pen.text = "Shorten this.".into();
-    pen.page_mut().unwrap().about = Some(PageElement {
-        kind: "Text".into(),
-        tag: "p".into(),
-        path: "#lead".into(),
-        text: "No card needed.".into(),
-        nth: 0,
-        count: 1,
-        ..PageElement::default()
-    });
+fn attention_file_comments_format_markdown_passages_and_code_lines() {
+    let md_body = "# Plan\n\nShip stage one first.\n";
+    let raw_md = format!("---\ntitle: Plan\n---\n\n{md_body}");
+    let start = md_body.find("Ship stage one first.").unwrap();
+    let end = start + "Ship stage one first.".len();
+    let mut passage =
+        Comment::on_passage("plan.md".into(), "Ship stage one first.".into(), start..end, md_body).unwrap();
+    passage.text = "Keep stage two behind a flag.".into();
 
-    let block = attention_page_comments_message("v1.html", html, &[(&boxed, false), (&arrow, false), (&pen, false)]);
-    let message = append_attention_comments(Some("Build it.".into()), &block).unwrap();
-    assert_eq!(
-        message,
-        "Build it.\n\n\
-         v1.html, line 4, box around #hero:\n\
-         > Pricing\n\
-         More space here.\n\n\
-         v1.html, line 5, arrow to #cta:\n\
-         > Start\n\
-         Make primary.\n\n\
-         v1.html, line 6, free line at #lead:\n\
-         > No card needed.\n\
-         Shorten this."
+    let code_before = "fn run() {\n    step_one();\n    step_two();\n}\n";
+    let mut lines = Comment::on_text_lines("app.rs".into(), 2..=3, code_before).unwrap();
+    lines.text = "Check error before step_two.".into();
+    let code_shifted = "// header\nfn run() {\n    step_one();\n    step_two();\n}\n";
+
+    let mut block = attention_file_comments_message("v1/plan.md", &raw_md, Some(md_body), &[(&passage, false)]);
+    block += &attention_file_comments_message("app.rs", code_shifted, None, &[(&lines, false)]);
+    block += &attention_file_comments_message(
+        "v2/plan.md",
+        "# Plan\n\nDifferent words.\n",
+        Some("# Plan\n\nDifferent words.\n"),
+        &[(&passage, false)],
     );
-    assert!(!message.contains(".png"));
-    assert!(!message.to_ascii_lowercase().contains("picture"));
+    assert_eq!(
+        block.trim(),
+        "v1/plan.md:\n> Ship stage one first.\nKeep stage two behind a flag.\n\n\
+         app.rs, lines 3-4:\n>     step_one();\n>     step_two();\nCheck error before step_two.\n\n\
+         v2/plan.md, this passage has changed since:\n> Ship stage one first.\nKeep stage two behind a flag."
+    );
 }

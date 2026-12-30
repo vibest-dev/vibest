@@ -3,6 +3,7 @@
 
 #![allow(clippy::disallowed_methods, reason = "tests build fixture runtimes")]
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use rune::{Cx, El, Key, Mods, col, row};
@@ -23,13 +24,15 @@ use super::*;
 use crate::Viewers;
 
 #[derive(Default)]
-struct StubViewerState {
-    synced: Option<crate::StandaloneFile>,
-    sync_log: Vec<Option<PanelFile>>,
-    navigated: Option<(AskKey, PanelFile)>,
-    marking: bool,
-    drawing_ask: Option<AskKey>,
-    revealed: Vec<(String, u64)>,
+pub(super) struct StubViewerState {
+    pub(super) synced: Option<crate::StandaloneFile>,
+    pub(super) sync_log: Vec<Option<PanelFile>>,
+    pub(super) navigated: Option<(AskKey, PanelFile)>,
+    pub(super) marking: bool,
+    pub(super) drawing_ask: Option<AskKey>,
+    pub(super) reconciled: Vec<AskKey>,
+    pub(super) revealed: Vec<(String, u64)>,
+    pub(super) loaded: HashMap<String, (String, Option<String>)>,
 }
 
 static STUB: Slot<Arc<Mutex<StubViewerState>>> = Slot::new();
@@ -87,9 +90,16 @@ fn stub_viewers() -> Viewers {
             s.revealed.push((review_key.to_owned(), comment_id));
             true
         },
-        reconcile_file_comments: |_| {},
+        reconcile_file_comments: |app, ask| {
+            let mut s = app[&STUB].lock().unwrap();
+            s.reconciled.push(ask.clone());
+            if s.drawing_ask.as_ref() == Some(ask) {
+                s.drawing_ask = None;
+            }
+        },
         is_mark_gone: |_, _| false,
-        loaded_html: |_, _| None,
+        comment_place: |_, _, _| None,
+        loaded_text: |app, review_key| app[&STUB].lock().unwrap().loaded.get(review_key).cloned(),
         sync_pull: |_, _| false,
         view_pull: |_, _, _| col(),
         sync_issue: |_, _| {},
@@ -97,14 +107,22 @@ fn stub_viewers() -> Viewers {
     }
 }
 
-fn wire_stub(app: &mut App) -> Arc<Mutex<StubViewerState>> {
+pub(super) fn wire_stub(app: &mut App) -> Arc<Mutex<StubViewerState>> {
     let state = Arc::new(Mutex::new(StubViewerState::default()));
     app.put(&STUB, state.clone());
     app[&ATTENTION].viewers = Some(stub_viewers());
     state
 }
 
-fn make_page_comment(file: &str, mark_id: u64, kind: &str, tag: &str, path: &str, words: &str, said: &str) -> Comment {
+pub(super) fn make_page_comment(
+    file: &str,
+    mark_id: u64,
+    kind: &str,
+    tag: &str,
+    path: &str,
+    words: &str,
+    said: &str,
+) -> Comment {
     let mut comment = Comment::on_page(file.into(), mark_id, [10.0, 10.0]);
     comment.text = said.into();
     comment.page_mut().unwrap().about = Some(PageElement {
@@ -306,14 +324,9 @@ async fn navigated_page_is_recorded_and_reopened_from_comment_list_with_distinct
     assert_eq!(stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f), Some(&file_b));
     assert!(stub.lock().unwrap().revealed.contains(&(key_b.clone(), c2_id)));
 
-    // Open the comment list on the stage and press comment #1 -> reopens v1/index.html and reveals it!
+    // Open the comment list on the stage and press comment #1 -> reopens v1/index.html directly and reveals it!
     tap(&mut rt, "attention-card-comments");
     tap(&mut rt, "attention-comment-open-1");
-    rt.state[&ATTENTION].file_lookup = Some(FileLookup {
-        key: (key.clone(), "artifacts/v1/index.html".into()),
-        job: None,
-        result: Some(FoundFile::Ready(file_a.clone(), None)),
-    });
     step_frames(&mut rt, 2);
     assert_eq!(stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f), Some(&file_a));
     assert!(stub.lock().unwrap().revealed.contains(&(key_a, c1_id)));
@@ -567,20 +580,38 @@ async fn unfinished_drawing_counts_as_unsent_for_closed_elsewhere_and_dismiss() 
     tap(&mut rt, "question-no");
     step_frames(&mut rt, 2);
     assert!(!has_el(&rt, "question-yes"));
+
+    // Resolving k3 while a stroke is being drawn on k2 reconciles for k3 and leaves k2's stroke intact.
+    resolve_dismiss(&mut rt.state, &k3, "prj_00000000000cFixtureFixture", &mut Tx::default());
+    until(&woken2, || {
+        step_frames(&mut rt, 1);
+        stub.lock().unwrap().reconciled.contains(&k3)
+    })
+    .await;
+    assert_eq!(stub.lock().unwrap().drawing_ask, Some(k2));
 }
 
 #[tokio::test]
-async fn drawn_attention_comments_label_and_send_without_pictures() {
+async fn drawn_attention_comments_label_disambiguate_and_send_without_pictures() {
     let id = "att_000000000002FixtureFixture";
     let key = (HERE.to_owned(), id.to_owned());
     let html = "<!doctype html>\n<html>\n<body>\n<h1 id=\"hero\">Hero</h1>\n<button id=\"cta\">Start</button>\n<p id=\"lead\">Details</p>\n</body>\n</html>\n";
+    let form = json!({ "version": "v1.0", "createSurface": { "surfaceId": "attention",
+        "dataModel": {}, "components": [
+            { "id": "root", "component": "Column", "children": ["body", "send"] },
+            { "id": "body", "component": "Text",
+              "text": "Compare [v1](artifacts/v1/index.html) and [v2](artifacts/v2/index.html)." },
+            { "id": "send", "component": "Button", "child": "label",
+              "action": { "event": { "name": "reply", "userMessage": "Build it." } } },
+            { "id": "label", "component": "Text", "text": "Build it" }
+        ] } });
     let file = PanelFile {
-        path: "/home/project/artifacts/v1.html".into(),
+        path: "/home/project/artifacts/v1/index.html".into(),
         ..PanelFile::default()
     };
     let review_key = attention_review_key(&key, &file);
     let vibestd = focus();
-    let (mut store, woken) = asking(&vibestd, &json!([ask(id, 10)])).await;
+    let (mut store, woken) = asking_with_form(&vibestd, &json!([ask(id, 10)]), form, Exec::played(&json!([]))).await;
     for comment in [
         make_drawn_comment(1, PageShape::Box, ("Heading", "h1", "#hero", "Hero"), "More padding"),
         make_drawn_comment(
@@ -596,25 +627,32 @@ async fn drawn_attention_comments_label_and_send_without_pictures() {
     }
 
     let mut rt = make_runtime(store, &woken, page_test_view, (1000.0, 700.0));
+    let stub = wire_stub(&mut rt.state);
+    until(&woken, || {
+        step_frames(&mut rt, 1);
+        matches!(rt.state[&ATTENTION].forms.get(&key), Some(Form::Filled(_)))
+    })
+    .await;
     step_frames(&mut rt, 2);
+    tap(&mut rt, "artifacts/v1/index.html");
+    rt.state[&ATTENTION].file_lookup = Some(FileLookup {
+        key: (key.clone(), "artifacts/v1/index.html".into()),
+        job: None,
+        result: Some(FoundFile::Ready(file, None)),
+    });
+    stub.lock()
+        .unwrap()
+        .loaded
+        .insert(review_key.clone(), (html.into(), None));
+    step_frames(&mut rt, 2);
+
     let list = comments::items(&rt.state, &key);
     assert_eq!(list.len(), 3);
     assert_eq!(list[0].subtitle, "Box around heading");
     assert_eq!(list[1].subtitle, "Arrow to button");
     assert_eq!(list[2].subtitle, "Line at text");
 
-    let collected = vec![comments::CollectedPage {
-        review_key: review_key.clone(),
-        file,
-        loaded_html: Some(html.into()),
-        comments: rt.state[&STORE]
-            .review(&review_key)
-            .unwrap()
-            .unsent()
-            .into_iter()
-            .map(|c| (c, false))
-            .collect(),
-    }];
+    let collected = comments::collect_for_answer(&mut rt.state, &key);
     let mut shown = Attention::default();
     shown.send(
         &rt.state[&STORE],
@@ -632,7 +670,7 @@ async fn drawn_attention_comments_label_and_send_without_pictures() {
         sent,
         [Some(json!({
             "attentionId": id,
-            "message": "Build it.\n\nv1.html, line 4, box around #hero:\n> Hero\nMore padding\n\nv1.html, line 5, arrow to #cta:\n> Start\nMake primary\n\nv1.html, line 6, free line at #lead:\n> Details\nShorten copy"
+            "message": "Build it.\n\nartifacts/v1/index.html, line 4, box around #hero:\n> Hero\nMore padding\n\nartifacts/v1/index.html, line 5, arrow to #cta:\n> Start\nMake primary\n\nartifacts/v1/index.html, line 6, free line at #lead:\n> Details\nShorten copy"
         }))]
     );
 }

@@ -4,6 +4,8 @@ use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
 use rune_kit::headless::{TooltipEffect, TooltipEvent};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, same_attention_link};
+use vibest_state::panel_tabs::PanelFile;
 
 use super::ATTENTION;
 use super::comments;
@@ -78,6 +80,45 @@ pub(crate) fn open_target(
     target: OpenTarget,
     return_to: Option<ReturnLink>,
 ) {
+    let among_link = match &target {
+        OpenTarget::Link(link) => Some(link.clone()),
+        OpenTarget::Issue(at) => app[&ATTENTION]
+            .listed(place, &app[&STORE])
+            .1
+            .filter(|waiting| waiting_key(waiting) == *ask)
+            .and_then(|waiting| {
+                in_place_links(app, &waiting)
+                    .into_iter()
+                    .find(|link| link.kind == AttentionLinkKind::Issue && link.number == Some(at.number))
+            }),
+        OpenTarget::File(_) => app[&ATTENTION]
+            .scopes
+            .get(place)
+            .and_then(|scope| scope.open.as_ref())
+            .and_then(|was| was.among_link.clone()),
+    };
+    open_with_link(app, place, ask, target, among_link, return_to);
+}
+
+/// Opens an exact saved `file` (for jumping to a kept comment) while keeping `among_link` solely for thumbnail place.
+pub(crate) fn open_file(
+    app: &mut App,
+    place: &Place,
+    ask: &AskKey,
+    file: PanelFile,
+    among_link: Option<AttentionLink>,
+) {
+    open_with_link(app, place, ask, OpenTarget::File(file), among_link, None);
+}
+
+fn open_with_link(
+    app: &mut App,
+    place: &Place,
+    ask: &AskKey,
+    target: OpenTarget,
+    among_link: Option<AttentionLink>,
+    return_to: Option<ReturnLink>,
+) {
     app[&ATTENTION].said = None;
     let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
     scope.selected = Some(ask.clone());
@@ -85,6 +126,7 @@ pub(crate) fn open_target(
     scope.close_flyout();
     scope.open = Some(OpenThing {
         target,
+        among_link,
         unfolded: false,
         return_to,
     });
@@ -136,10 +178,13 @@ pub(crate) fn close_open(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
         open.return_to.clone().unwrap_or_else(|| {
             let (_, shown) = app[&ATTENTION].listed(place, &app[&STORE]);
             shown
-                .map(|waiting| fallback_return_link(app, &waiting, &open.target))
+                .map(|waiting| fallback_return_link(app, &waiting, &open.target, open.among_link.as_ref()))
                 .unwrap_or_else(|| match &open.target {
                     OpenTarget::Issue(_) => ReturnLink::key("attention-question", "attention-issue-link"),
-                    OpenTarget::File(_) => ReturnLink::key("attention-question", "attention-card-comments"),
+                    OpenTarget::File(_) => match &open.among_link {
+                        Some(link) => ReturnLink::key("attention-question", link.target.clone()),
+                        None => ReturnLink::key("attention-question", "attention-card-comments"),
+                    },
                     OpenTarget::Link(link) => ReturnLink::key("attention-question", link.target.clone()),
                 })
         })
@@ -251,11 +296,12 @@ fn step_link(app: &mut App, place: &Place, delta: isize) -> bool {
         let (_, shown) = app[&ATTENTION].listed(place, store);
         let shown = shown?;
         let open = app[&ATTENTION].scopes.get(place).and_then(|s| s.open.as_ref())?;
+        let active = open.among_link.as_ref()?;
         let links = in_place_links(app, &shown);
         if links.len() < 2 {
             return None;
         }
-        let at = links.iter().position(|l| open.target.matches_link(l))?;
+        let at = links.iter().position(|l| same_attention_link(active, l))?;
         let target = at.checked_add_signed(delta)?;
         Some((waiting_key(&shown), links.get(target)?.clone()))
     })();

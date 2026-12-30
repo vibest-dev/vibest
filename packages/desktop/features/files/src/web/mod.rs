@@ -81,9 +81,11 @@ pub(crate) fn flush_slot(app: &mut App) {
     field::settle(app, Target::Slot, field::Settle::Keep);
 }
 
-/// Clears any active mid-drag drawing draft on Attention's standalone viewer.
-pub(crate) fn clear_slot_draft(app: &mut App) {
-    field::clear_target_draft(app, Target::Slot);
+/// Clears any active mid-drag drawing draft on Attention's standalone viewer only if it belongs to `ask`.
+pub(crate) fn clear_slot_draft_for(app: &mut App, ask: &AskKey) {
+    if slot_drawing_ask(app).as_ref() == Some(ask) {
+        field::clear_target_draft(app, Target::Slot);
+    }
 }
 
 /// Question whose page in Attention's standalone viewer currently has an active mid-drag drawing.
@@ -134,4 +136,143 @@ pub(crate) fn poll(app: &mut App, ids: &[Target], now: f64, tx: &mut Tx) -> bool
     }
     marks::gc_unused(app);
     changed
+}
+
+#[cfg(all(test, not(target_os = "macos"), feature = "tooling"))]
+mod slot_tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use rune::{Cx, El, Env, Runtime};
+    use serde_json::{Value, json};
+    use tokio::runtime::Handle;
+    use tokio::sync::Notify;
+    use vibest_client::cores::Cores;
+    use vibest_client::exec::Exec;
+    use vibest_client::fake::FakeVibestd;
+    use vibest_client::live::Live as LiveClient;
+    use vibest_client::settings::files::{FILES, Files as FileSettings};
+    use vibest_client::store::{Page as StorePage, STORE, Store};
+    use vibest_client::work::Work;
+
+    use super::*;
+    use crate::standalone;
+
+    const ENV: &str = "00000000-0000-4000-8000-000000000001";
+    const HTML: &str = "<!doctype html>\n<html><head><title>Draft</title></head>\
+<body><h1 id=\"hero\" data-rect=\"20,20,220,80\">Draft</h1></body></html>\n";
+
+    #[tokio::test]
+    async fn reconcile_clears_active_slot_stroke_only_for_its_own_question() {
+        let raw = include_str!("../../../../../state/fixtures/focus.json");
+        let fixture: Value = serde_json::from_str(raw).expect("parse focus fixture");
+        let vibestd = FakeVibestd::from_state_fixture(&fixture);
+        vibestd
+            .data()
+            .answers
+            .insert(format!("GET /api/session/status {ENV}"), json!({}));
+
+        let woken = Arc::new(Notify::new());
+        let wake = woken.clone();
+        let waker: rune::Waker = Arc::new(move || wake.notify_one());
+        let work = Work::new(Handle::current(), waker.clone());
+        let (live_client, snapshots) = LiveClient::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+        tokio::spawn(live_client.run());
+        let files_settings = FileSettings::new(None, &work);
+        let exec = Exec::played(&json!([
+            { "words": ["files", "/work/v1.html"], "stdout": HTML },
+            { "words": ["page", "/work/", "v1.html"], "stdout": HTML },
+            { "words": ["page-sums", "/work/"], "stdout": "12345 120 v1.html\n" }
+        ]));
+        let mut store = Store::new(snapshots, vibestd.client(), Cores::new(|_| None), exec, work);
+        store.set_visible(true);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while {
+            if store.has_news() {
+                store.poll();
+            }
+            store.groups().is_empty()
+        } {
+            tokio::time::timeout_at(deadline, woken.notified())
+                .await
+                .expect("store groups loaded");
+        }
+        store.open(StorePage::Attention);
+
+        let mut app = App::new(&[vibest_ui::register, crate::register]);
+        app.put(&STORE, store);
+        app.put(&FILES, files_settings);
+        app.start(waker);
+
+        let ask_a = (ENV.to_owned(), "att_000000000001FixtureFixture".to_owned());
+        let ask_b = (ENV.to_owned(), "att_000000000002FixtureFixture".to_owned());
+        let file = PanelFile {
+            path: "/work/v1.html".into(),
+            ..PanelFile::default()
+        };
+        standalone::sync(&mut app, Some((ask_a.clone(), file, None)));
+
+        fn test_view(app: &App, cx: &mut Cx<App>) -> El {
+            vibest_ui::look::wear(app, cx, |cx| standalone::view(app, cx, 0.0))
+        }
+        fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+            let mut changed = false;
+            if app[&STORE].has_news() {
+                app[&STORE].poll();
+                changed = true;
+            }
+            changed | crate::poll(app, now, tx)
+        }
+
+        let mut rt = Runtime::new(app, test_view, (800.0, 600.0), Env::new(false, 1.0));
+        rt.core_mut().reduced_motion = true;
+        rt.poll = Some(tick);
+
+        let mut t = 0.0;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            t += 1.0 / 60.0;
+            rt.frame(t);
+            if rt.state[&WEB]
+                .live
+                .get(&Target::Slot)
+                .is_some_and(|live| live.is_settled)
+            {
+                break;
+            }
+            tokio::time::timeout_at(deadline, woken.notified())
+                .await
+                .expect("slot page settled");
+        }
+
+        rt.state[&WEB].live.get_mut(&Target::Slot).expect("slot live").pointing = true;
+        for _ in 0..3 {
+            t += 1.0 / 60.0;
+            rt.frame(t);
+            rt.settle_all();
+        }
+        let capture = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("hub-page-marks-0-capture"))
+            .expect("slot capture")
+            .rect;
+
+        // Start dragging a box on ask_a without releasing.
+        rt.pointer_down(capture[0] + 16.0, capture[1] + 16.0);
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        rt.pointer_move(capture[0] + 140.0, capture[1] + 90.0);
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        assert_eq!(standalone::drawing_ask(&rt.state), Some(ask_a.clone()));
+
+        // Reconciling a different question (ask_b) must leave ask_a's in-progress stroke intact.
+        standalone::reconcile_comments(&mut rt.state, &ask_b);
+        assert_eq!(standalone::drawing_ask(&rt.state), Some(ask_a.clone()));
+
+        // Reconciling ask_a itself clears its active stroke.
+        standalone::reconcile_comments(&mut rt.state, &ask_a);
+        assert_eq!(standalone::drawing_ask(&rt.state), None);
+    }
 }

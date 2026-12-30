@@ -77,6 +77,9 @@ pub type StandaloneFile = (AskKey, PanelFile, Option<FileMark>);
 /// Pull request target passed to Attention's standalone viewer.
 pub type StandalonePull = (ProjectKey, String, String, GitHub, Pull);
 
+/// Reads the currently loaded body (and optional raw Markdown document) for `review_key` from Attention's file viewer.
+pub type LoadedTextFn = fn(&App, &str) -> Option<(String, Option<String>)>;
+
 /// Standalone viewers for files, pull requests and issues shown in place under Attention's header, wired from the real
 /// `files`, `pulls` and `project` features via [`join`].
 #[derive(Clone, Copy)]
@@ -92,9 +95,10 @@ pub struct Viewers {
     pub file_on_key: fn(&mut App, &KeyEvent, &mut Tx) -> bool,
     pub file_captures_keys: fn(&App) -> bool,
     pub reveal_file_comment: fn(&mut App, &str, u64, &mut Tx) -> bool,
-    pub reconcile_file_comments: fn(&mut App),
+    pub reconcile_file_comments: fn(&mut App, &AskKey),
     pub is_mark_gone: fn(&App, u64) -> bool,
-    pub loaded_html: fn(&App, &str) -> Option<String>,
+    pub comment_place: fn(&App, &str, u64) -> Option<vibest_state::comments::Place>,
+    pub loaded_text: LoadedTextFn,
     pub sync_pull: fn(&mut App, Option<StandalonePull>) -> bool,
     pub view_pull: fn(&App, &mut Cx<App>, f32) -> El,
     pub sync_issue: fn(&mut App, Option<&IssueRef>),

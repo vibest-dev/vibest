@@ -7,7 +7,7 @@ use vibest_kernel::App;
 
 use super::{
     Layer, Mark, MarkShape, PenSample, Placement, active_preview, badge_rect_for_mark, build_outline, draw_into_png,
-    is_drawing, outline_bounds,
+    is_drawing, outline_bounds, tag_place,
 };
 use crate::look;
 use crate::theme::{DARK, LIGHT};
@@ -162,6 +162,88 @@ fn arrow_and_pen_badges_anchor_at_start_of_stroke() {
     let badge = badge_rect_for_mark(&arrow, placement, &mut occupied).expect("arrow badge");
     assert!((badge[0] + badge[2] / 2.0 - 60.0).abs() < 1.0);
     assert!((badge[1] + badge[3] / 2.0 - 180.0).abs() < 1.0);
+}
+
+#[test]
+fn open_arrow_tag_stands_at_start_not_tip() {
+    let placement = Placement::viewport([640.0, 420.0]);
+    let right_to_left = Mark {
+        number: 2,
+        rect: [60.0, 200.0, 140.0, 48.0],
+        shape: MarkShape::Arrow {
+            from: [420.0, 224.0],
+            to: [130.0, 224.0],
+        },
+        name: "Arrow to button".into(),
+        text: String::new(),
+        is_open: true,
+        can_widen: false,
+    };
+    let [tx, ty] = tag_place(right_to_left.tag_anchor(), placement, 140.0).expect("right-to-left arrow tag");
+    assert!(
+        (tx - 420.0).abs() < 1.0,
+        "tag should sit at arrow start x=420, not tip x=130: got {tx}"
+    );
+    assert!(ty < 224.0, "tag should stand above arrow start y=224: got {ty}");
+
+    let bottom_to_top = Mark {
+        number: 3,
+        rect: [160.0, 60.0, 140.0, 40.0],
+        shape: MarkShape::Arrow {
+            from: [220.0, 320.0],
+            to: [220.0, 80.0],
+        },
+        name: "Arrow to heading".into(),
+        text: String::new(),
+        is_open: true,
+        can_widen: false,
+    };
+    let [_, up_y] = tag_place(bottom_to_top.tag_anchor(), placement, 140.0).expect("bottom-to-top arrow tag");
+    assert!(
+        up_y > 260.0,
+        "upward arrow tag should sit near arrow start y=320, not tip y=80: got {up_y}"
+    );
+
+    // Rendered Layer places the open tag at the arrow's start rather than over the tip.
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        let mark = Mark {
+            number: 2,
+            rect: [60.0, 200.0, 140.0, 48.0],
+            shape: MarkShape::Arrow {
+                from: [420.0, 224.0],
+                to: [130.0, 224.0],
+            },
+            name: "Arrow to button".into(),
+            text: String::new(),
+            is_open: true,
+            can_widen: false,
+        };
+        let marks = std::slice::from_ref(&mark);
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            el().size(640.0, 420.0).child(
+                Layer::new("page-marks", marks, Placement::viewport([640.0, 420.0]))
+                    .active(true)
+                    .build(&k),
+            )
+        })
+    }
+    let app = App::new(&[crate::register]);
+    let mut rt = Runtime::new(app, view, (640.0, 420.0), Env::new(false, 1.0));
+    rt.core_mut().reduced_motion = true;
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    let tag = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-marks-tag"))
+        .expect("open arrow tag");
+    assert!(
+        tag.rect[0] >= 400.0,
+        "rendered arrow tag should sit at arrow start (420), clear of tip (130): {:?}",
+        tag.rect
+    );
 }
 
 #[test]

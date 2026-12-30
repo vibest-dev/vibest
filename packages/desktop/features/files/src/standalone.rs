@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use rune::{Cx, El, KeyEvent, Tx, col};
+use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::preview::{Content, Preview};
 use vibest_client::store::{AskKey, STORE, attention_review_key, doc_review_key};
@@ -16,6 +17,7 @@ use vibest_ui::motion::at_once;
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
+use crate::target::DocCommentUi;
 use crate::{comments, preview, web};
 
 #[derive(Default)]
@@ -32,6 +34,7 @@ pub(crate) struct Standalone {
     pub comments: CommentBox,
     pub places: HashMap<u64, Place>,
     pub data_version: u64,
+    pub doc: DocCommentUi,
 }
 
 impl Standalone {
@@ -42,13 +45,23 @@ impl Standalone {
 
 pub(crate) static SLOT: Slot<Standalone> = Slot::new();
 
+fn settle_leave_slot(app: &mut App) {
+    let target = preview::Target::Slot;
+    web::settle_leave(app, target);
+    comments::flush_target(app, target);
+    if let Some(key) = target.review_key(app)
+        && app[&STORE].review(&key).is_some_and(|review| review.writing.is_some())
+    {
+        app[&STORE].keep_writing_comment(&key);
+    }
+}
+
 /// Points Attention's standalone file viewer at `(ask, file, mark)`, or clears it on `None` so reopening reads fresh.
 pub fn sync(app: &mut App, file: Option<(AskKey, PanelFile, Option<FileMark>)>) -> bool {
     if app[&SLOT].synced == file {
         return false;
     }
-    web::settle_leave(app, preview::Target::Slot);
-    comments::flush_target(app, preview::Target::Slot);
+    settle_leave_slot(app);
     let Some((ask, file, mark)) = file else {
         app[&SLOT] = Standalone::default();
         return true;
@@ -76,8 +89,7 @@ pub(crate) fn navigate(app: &mut App, file: PanelFile) {
     let Some(ask) = app[&SLOT].ask.clone() else {
         return;
     };
-    web::settle_leave(app, preview::Target::Slot);
-    comments::flush_target(app, preview::Target::Slot);
+    settle_leave_slot(app);
     let mut entry = Standalone {
         synced: Some((ask.clone(), file.clone(), None)),
         ask: Some(ask),
@@ -125,6 +137,8 @@ pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
         entry.preview = preview;
         if is_behind {
             entry.data_version += 1;
+            entry.doc.selection = None;
+            entry.doc.line_selection = LineSelection::default();
             comments::sync_target(app, preview::Target::Slot);
         }
         changed = true;
@@ -198,9 +212,21 @@ pub fn comment_button(app: &App, k: &Kit) -> Option<El> {
     web::button(app, preview::Target::Slot, k)
 }
 
-/// Keeps any in-progress page comment on Attention's open HTML page before answering, dismissing, or listing comments.
+/// Keeps any in-progress page, Markdown, or code comment on Attention's open file before answering, dismissing, or
+/// listing comments.
 pub fn flush_comments(app: &mut App) {
     web::flush_slot(app);
+    let target = preview::Target::Slot;
+    if !target.exists(app) {
+        return;
+    }
+    comments::flush_target(app, target);
+    if let Some(key) = target.review_key(app)
+        && app[&STORE].review(&key).is_some_and(|review| review.writing.is_some())
+    {
+        app[&STORE].keep_writing_comment(&key);
+        comments::sync_target(app, target);
+    }
 }
 
 /// Copies typed words of any open comment on Attention's standalone viewer into `ReviewStore` without closing or
@@ -214,24 +240,73 @@ pub fn drawing_ask(app: &App) -> Option<AskKey> {
     web::slot_drawing_ask(app)
 }
 
-/// Handles Escape for an open page comment list, field, or marking mode inside Attention.
+/// Handles Escape for an open comment list, editor, marking mode, or code line selection inside Attention.
 pub fn escape(app: &mut App, tx: &mut Tx) -> bool {
-    web::escape_slot(app, tx)
+    if web::escape_slot(app, tx) {
+        return true;
+    }
+    let target = preview::Target::Slot;
+    if !target.exists(app) {
+        return false;
+    }
+    if target
+        .review_key(app)
+        .is_some_and(|key| app[&STORE].review(&key).is_some_and(|review| review.writing.is_some()))
+    {
+        comments::cancel_escape_target(app, target, tx);
+        return true;
+    }
+    if target.doc(app).line_selection.selected().is_some() {
+        target.doc_mut(app).line_selection = LineSelection::default();
+        let caret = target.shown(app).code.focus;
+        target.shown_mut(app).code.set_caret(caret);
+        return true;
+    }
+    false
 }
 
-/// Whether Attention's open HTML page is actively capturing keyboard input (marking mode, open field, or list).
+/// Whether Attention's open file is actively capturing keyboard input (marking mode, open comment editor/list, or code
+/// gutter line selection).
 pub fn captures_keys(app: &App) -> bool {
-    web::captures_keys(app, preview::Target::Slot)
+    if web::captures_keys(app, preview::Target::Slot) {
+        return true;
+    }
+    let target = preview::Target::Slot;
+    if !target.exists(app) {
+        return false;
+    }
+    if target.doc(app).line_selection.selected().is_some() {
+        return true;
+    }
+    target
+        .review_key(app)
+        .is_some_and(|key| app[&STORE].review(&key).is_some_and(|review| review.writing.is_some()))
 }
 
-/// Opens and reveals `comment_id` on Attention's open HTML page once it is loaded on `review_key`.
+/// Opens and reveals `comment_id` on Attention's open HTML, Markdown, or code file once it is loaded on `review_key`.
 pub fn reveal_comment(app: &mut App, review_key: &str, comment_id: u64, tx: &mut Tx) -> bool {
-    web::reveal_slot_comment(app, review_key, comment_id, tx)
+    let is_page = app[&STORE]
+        .review(review_key)
+        .and_then(|review| review.get(comment_id))
+        .is_some_and(|comment| comment.page().is_some());
+    if is_page {
+        return web::reveal_slot_comment(app, review_key, comment_id, tx);
+    }
+    let target = preview::Target::Slot;
+    if target.review_key(app).as_deref() != Some(review_key) {
+        return false;
+    }
+    if !matches!(target.preview(app).content(), Content::Text { .. }) {
+        return false;
+    }
+    comments::open_target(app, target, comment_id, tx);
+    true
 }
 
-/// Reconciles page marks after comments are removed or sent from Attention's answer card.
-pub fn reconcile_comments(app: &mut App) {
-    web::clear_slot_draft(app);
+/// Reconciles page marks and inline Markdown/code comments after changes from Attention's answer card, clearing an
+/// active mid-drag stroke only when it belongs to `ask`.
+pub fn reconcile_comments(app: &mut App, ask: &AskKey) {
+    web::clear_slot_draft_for(app, ask);
     web::reconcile(app, preview::Target::Slot);
     comments::sync_target(app, preview::Target::Slot);
 }
@@ -241,14 +316,23 @@ pub fn is_mark_gone(app: &App, mark_id: u64) -> bool {
     web::is_mark_gone(app, mark_id)
 }
 
-/// Loaded HTML source for `review_key` if Attention's standalone viewer currently holds that file.
-pub fn loaded_html(app: &App, review_key: &str) -> Option<String> {
+/// Live resolved place of `comment_id` when Attention's standalone viewer currently holds `review_key`.
+pub fn comment_place(app: &App, review_key: &str, comment_id: u64) -> Option<Place> {
+    let target = preview::Target::Slot;
+    if target.review_key(app).as_deref() != Some(review_key) {
+        return None;
+    }
+    target.places(app).get(&comment_id).cloned()
+}
+
+/// Loaded text and frontmatter-stripped Markdown body (if any) for `review_key` when currently open in Attention.
+pub fn loaded_text(app: &App, review_key: &str) -> Option<(String, Option<String>)> {
     let target = preview::Target::Slot;
     if target.review_key(app).as_deref() != Some(review_key) {
         return None;
     }
     match target.preview(app).content() {
-        Content::Text { text, .. } => Some(text.clone()),
+        Content::Text { text, document } => Some((text.clone(), document.clone())),
         _ => None,
     }
 }
