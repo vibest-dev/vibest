@@ -82,9 +82,8 @@ export function Screen({
   const insets = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   const [footerHeight, setFooterHeight] = useState(0)
-  const [fabHeight, setFabHeight] = useState(FAB_HEIGHT)
   const Scroll = form ? KeyboardAwareScrollView : ScrollView
-  const below = fab === undefined ? space.xxl : space.lg + Math.max(FAB_HEIGHT, fabHeight) + space.xxl
+  const below = fab === undefined ? space.xxl : UNDER_THE_FAB
   const readable = useWide() !== null || reading
 
   const refresh = () => {
@@ -123,9 +122,7 @@ export function Screen({
     return (
       <>
         {scroll}
-        {fab === undefined || IOS ? null : (
-          <Fab {...fab} onHeight={(height) => setFabHeight(Math.max(FAB_HEIGHT, height))} />
-        )}
+        {fab === undefined || IOS ? null : <Fab {...fab} />}
       </>
     )
   }
@@ -151,22 +148,15 @@ interface FabProps {
   readonly disabled?: boolean
 }
 
-const FAB_HEIGHT = 56
+const UNDER_THE_FAB = 96
 
-function Fab({
-  icon,
-  label,
-  onPress,
-  disabled,
-  onHeight,
-}: FabProps & { readonly onHeight?: (height: number) => void }) {
+function Fab({ icon, label, onPress, disabled }: FabProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const text = disabled ? theme.mutedForeground : theme.onTint
 
   return (
     <View
-      onLayout={onHeight === undefined ? undefined : ({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
       style={[
         styles.fab,
         { backgroundColor: disabled ? theme.background : theme.tint, bottom: insets.bottom + space.lg },
@@ -790,7 +780,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
-    minHeight: FAB_HEIGHT,
+    minHeight: 56,
     paddingLeft: space.lg,
     paddingRight: 20,
   },
