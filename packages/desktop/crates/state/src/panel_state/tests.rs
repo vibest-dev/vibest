@@ -76,8 +76,7 @@ fn close_evidence_on_inactive_preview_keeps_current_tab() {
 }
 
 #[test]
-fn list_tab_evidence_reports_visible_and_closes_back_to_overview() {
-    let mut panel = PanelState::default();
+fn open_evidence_uses_other_pane_when_split_and_same_pane_without_split() {
     let artifact = PanelItem::File(PanelFile {
         path: "/proj/artifacts/prices.md".into(),
         project: Some(crate::panel_tabs::FileProject {
@@ -86,15 +85,54 @@ fn list_tab_evidence_reports_visible_and_closes_back_to_overview() {
         }),
         ..PanelFile::default()
     });
-    panel.open_item(artifact.clone(), false);
-    assert!(panel.shows_item(&artifact));
-    assert!(panel.is_front_item(&artifact));
-    assert_eq!(panel.layout.places[FIRST].active(), &PanelItem::Tab(PanelTab::Library));
+    let second = file("/proj/artifacts/after.svg");
 
-    panel.close_evidence(&artifact);
-    assert!(!panel.shows_item(&artifact));
+    // Unsplit: opens beside Overview in the same pane without creating a split.
+    let mut panel = PanelState::default();
+    panel.open_evidence(artifact.clone());
+    assert!(!panel.layout.tree.is_split());
+    assert!(panel.shows_item(&artifact));
+    assert_eq!(panel.layout.place_of(&artifact), Some(FIRST));
+    assert_eq!(panel.layout.places[FIRST].active(), &artifact);
     assert_eq!(panel.lists.open(PanelTab::Library), None);
+
+    panel.open_evidence(second.clone());
+    assert_eq!(panel.layout.place_of(&artifact), None);
+    assert_eq!(panel.layout.place_of(&second), Some(FIRST));
+
+    panel.close_evidence(&second);
+    assert!(!panel.shows_item(&second));
     assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);
+
+    // Split (Overview above, Agents below): opens in the lower pane, keeping two panes and Overview visible.
+    let mut split = PanelState::default();
+    split
+        .layout
+        .move_tab(&PanelItem::Tab(PanelTab::Agents), FIRST, TabDrop::Edge(Side::Down));
+    split.layout.tree.focus(FIRST);
+    let lower = split
+        .layout
+        .place_of(&PanelItem::Tab(PanelTab::Agents))
+        .unwrap()
+        .to_owned();
+    assert_ne!(lower, FIRST);
+
+    split.open_evidence(artifact.clone());
+    assert_eq!(split.layout.tree.panes().len(), 2);
+    assert_eq!(split.layout.places[FIRST].active(), &OVERVIEW);
+    assert_eq!(split.layout.place_of(&artifact), Some(lower.as_str()));
+    assert_eq!(split.layout.places[&lower].active(), &artifact);
+    assert!(split.shows_item(&artifact));
+
+    split.open_evidence(second.clone());
+    assert_eq!(split.layout.tree.panes().len(), 2);
+    assert_eq!(split.layout.place_of(&artifact), None);
+    assert_eq!(split.layout.place_of(&second), Some(lower.as_str()));
+
+    split.close_evidence(&second);
+    assert_eq!(split.layout.tree.panes().len(), 2);
+    assert_eq!(split.layout.places[FIRST].active(), &OVERVIEW);
+    assert_eq!(split.layout.places[&lower].active(), &PanelItem::Tab(PanelTab::Agents));
 }
 
 #[test]
@@ -161,14 +199,13 @@ fn open_item_preview_focuses_existing_kept_tab_for_list_items_without_duplicate(
         assert!(!panel.shows_item(item));
 
         // Plain click (`keep = false`) focuses the kept tab and opens no duplicate inside its list tab.
-        panel.open_item(item.clone(), false);
+        panel.open_evidence(item.clone());
         assert_eq!(panel.lists.open(tab), None);
         assert!(panel.shows_item(item));
-        assert!(panel.is_front_item(item));
         assert_eq!(panel.focused().active(), item);
 
         // Returning to Overview switches away without closing the kept tab.
-        panel.return_to_overview(item);
+        assert!(panel.return_to_overview(item));
         assert!(!panel.shows_item(item));
         assert!(panel.is_kept_tab(item));
         assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);

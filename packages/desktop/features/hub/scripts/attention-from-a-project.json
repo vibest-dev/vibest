@@ -18,7 +18,8 @@
     }
   ],
   "expect": [
-    "[.elements[] | select(.text == \"Which notes layout?\")] | length == 2",
+    "any(.elements[]; .key == \"question-body-att_000000000020FixtureFixture\")",
+    "[.elements[] | select(.text == \"Which notes layout?\")] | length == 1",
     "[.elements[] | select(.text == \"Ship the app?\")] | length == 1"
   ]
 }

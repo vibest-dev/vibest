@@ -1,5 +1,5 @@
 //! The part of Attention that is about an agent which waits in its terminal: what it asks, and the card to answer it
-//! with, shared by the page Attention and a project's question pane.
+//! with, shared by the page Attention and a project's Overview.
 
 use rune::{Cx, El, Tx, col, text};
 use rune_kit::Kit;
@@ -10,11 +10,11 @@ use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::style::{TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::style::{SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use super::item::{answer_bar, answer_key, open_button, pane_size};
-use super::{ATTENTION, Known, TEXT_GAP};
+use super::{ATTENTION, Known};
 use crate::form::{CLOSED, tells_closed};
 use crate::prose_in;
 
@@ -95,14 +95,14 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
     let facts = facts.into_iter();
     let facts = facts.map(|fact| text(fact).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
     let more = [more, why].into_iter().flatten().chain(facts).collect::<Vec<_>>();
-    let more = (!more.is_empty()).then(|| col().w_full().gap(TEXT_GAP).children(more));
+    let more = (!more.is_empty()).then(|| col().w_full().gap(SPACING_3).children(more));
     let lost = known.and_then(|known| known.lost.as_deref()).map(|lost| {
         let told = tells_closed(text(CLOSED), &(session.environment_id().into(), id.into()));
         let told = told.font(TEXT_SM_MEDIUM);
         let lost = text(lost).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
         col()
             .w_full()
-            .gap(TEXT_GAP)
+            .gap(SPACING_3)
             .child(told.color(p.foreground).wrap().w_full())
             .child(lost)
     });

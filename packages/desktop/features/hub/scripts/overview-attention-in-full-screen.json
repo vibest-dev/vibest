@@ -169,9 +169,9 @@
   ],
   "frames": {
     "1.6": [
-      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\" and .rect[2] >= 600)",
+      "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\" and .rect[2] >= 600)",
       "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
-      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-list-column\")"
+      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-list-column\" and .key != \"question-pane\")"
     ]
   },
   "expect": ["any(.elements[]; .key == \"page-iss_000000000004FixtureFixture\")"]

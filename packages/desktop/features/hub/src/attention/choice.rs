@@ -52,15 +52,9 @@ impl Place {
 
 #[derive(Default)]
 pub(super) struct Choice {
-    /// What stands in the question pane.
     pub key: Option<AskKey>,
-    /// The specific question or active agent request that owns opened evidence.
     pub evidence_key: Option<EvidenceKey>,
-    /// Whether the question pane is open.
     pub is_open: bool,
-    /// Where `key` stood in the list, so the next waiting item takes the same place when it closes.
-    pub index: usize,
-    /// Whether the person explicitly put the question pane away on the page Attention.
     pub dismissed: bool,
 }
 

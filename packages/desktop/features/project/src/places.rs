@@ -1,6 +1,6 @@
-//! A project's panel: its upper pane(s) and, when a waiting question is open, the question pane below them.
+//! A project's panel: its pane(s), their tab strips, and dragging or splitting between them.
 
-use rune::{Cx, El, Key, KeyEvent, Mods, PointerButton, PointerEvent, Tx, col, el, spacer};
+use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el, spacer};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::App;
@@ -11,12 +11,11 @@ use vibest_state::split_layout::Side;
 use vibest_ui::parts::{bar, is_on_sidebar, pane};
 use vibest_ui::split;
 use vibest_ui::stories::Story;
-use vibest_ui::style::{PANE_GAP, TAB_HEIGHT};
+use vibest_ui::style::TAB_HEIGHT;
 use vibest_ui::theme::Palette;
 
 use crate::{change_panel, panel};
 
-const COLUMN: &str = "panel-column";
 const ROOM: &str = "panel-places";
 
 pub const SPLIT_CONTENT: Story = ("split-content", |app| {
@@ -93,14 +92,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
         }
     }
 
+    let room = el().key(ROOM).w_full().grow(1.0).shrink().min_w(0.0).min_h(0.0);
     let upper = if let Some(frame) = single_frame {
-        el().key(ROOM)
-            .w_full()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .min_h(0.0)
-            .child(frame.w_full())
+        room.child(frame.w_full())
     } else if let Some(size) = size {
         parts.extend(layout.tree.dividers().into_iter().map(|divider| {
             split::divider("panel-divider", divider, size, |app, divider, to, room| {
@@ -109,48 +103,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
                 });
             })
         }));
-        el().key(ROOM)
-            .w_full()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .min_h(0.0)
-            .children(parts)
+        room.children(parts)
     } else {
-        el().key(ROOM).w_full().grow(1.0).shrink().min_w(0.0).min_h(0.0)
+        room
     };
 
-    let window = cx.window_size();
-    let panel_h = cx
-        .layout_size(COLUMN)
-        .map_or((window.1 - 2.0 * PANE_GAP).max(320.0), |[_, h]| h);
-    let upper_w = cx
-        .layout_size(ROOM)
-        .or_else(|| cx.layout_size(COLUMN))
-        .map_or((window.0 * 0.5).max(320.0), |[w, _]| w);
-    let question = crate::question_pane(app, cx, upper_w, panel_h);
-
-    let column = col()
-        .key(COLUMN)
-        .w_full()
-        .h_full()
-        .min_w(0.0)
-        .min_h(0.0)
-        .gap(PANE_GAP)
-        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            if event.mods != Mods::NONE {
-                return false;
-            }
-            match event.key {
-                Key::Left => crate::step_evidence(app, -1, tx),
-                Key::Right => crate::step_evidence(app, 1, tx),
-                _ => false,
-            }
-        })
-        .child(upper)
-        .children(question);
-    // Keep COLUMN as a child so callers (such as shell/view's `.key("main")`) never overwrite its layout key.
-    col().w_full().h_full().min_w(0.0).min_h(0.0).child(column)
+    // Keep ROOM as a child so callers (such as shell/view's `.key("main")`) never overwrite its layout key.
+    col().w_full().h_full().min_w(0.0).min_h(0.0).child(upper)
 }
 
 fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {

@@ -98,11 +98,6 @@
       "key": "attention-count"
     },
     {
-      "t": 2.6,
-      "type": "tap",
-      "key": "ask-ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
-    },
-    {
       "t": 3.1,
       "type": "tap",
       "key": "attention-answer-open-ses_2ab7c01f4001Kq8ZtW3nXcVbLm"

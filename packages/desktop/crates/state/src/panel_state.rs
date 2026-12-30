@@ -264,6 +264,7 @@ struct SavedPanelState {
     flipped: Vec<String>,
     changes_list_hidden: bool,
     lists: ListPages,
+    open_question: Option<(String, String)>,
 }
 
 impl Default for SavedPanelState {
@@ -277,6 +278,7 @@ impl Default for SavedPanelState {
             flipped: panel.flipped,
             changes_list_hidden: panel.changes_list_hidden,
             lists: panel.lists,
+            open_question: panel.open_question,
         }
     }
 }
@@ -291,6 +293,7 @@ impl From<SavedPanelState> for PanelState {
             flipped: saved.flipped,
             changes_list_hidden: saved.changes_list_hidden,
             lists: saved.lists,
+            open_question: saved.open_question,
         };
         panel.restore_list_preview();
         panel
@@ -310,6 +313,8 @@ pub struct PanelState {
     pub changes_list_hidden: bool,
     #[serde(skip_serializing_if = "ListPages::is_empty")]
     pub lists: ListPages,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_question: Option<(String, String)>,
 }
 
 impl Default for PanelState {
@@ -330,6 +335,7 @@ impl Default for PanelState {
             flipped: vec![],
             changes_list_hidden: false,
             lists: ListPages::default(),
+            open_question: None,
         }
     }
 }
@@ -439,19 +445,13 @@ impl PanelState {
             }
             return;
         }
-        if !keep && let PanelItem::File(file) = &item {
-            let old = self.preview.replace(file.clone()).map(PanelItem::File);
-            if let Some(old) = old
-                && let Some(id) = self.layout.place_of(&old).map(str::to_owned)
-            {
-                self.layout.tree.focus(&id);
-                let place = self.focused_mut();
-                if let Some(at) = place.position(&old) {
-                    place.selected = at;
-                    place.tabs[at] = item;
-                    return;
-                }
-            }
+        if !keep
+            && let PanelItem::File(file) = &item
+            && let Some(old) = self.preview.replace(file.clone()).map(PanelItem::File)
+            && let Some(id) = self.layout.place_of(&old).map(str::to_owned)
+        {
+            self.replace_tab(&id, &old, item);
+            return;
         }
         let place = self.focused_mut();
         place.selected = place.tabs.len();
@@ -460,18 +460,8 @@ impl PanelState {
 
     /// Clicks a tab in the strip: selects it, or goes back to the whole list when that list tab is already active.
     pub fn click_tab(&mut self, item: &PanelItem, visible: bool) {
-        if let Some(id) = self.layout.place_of(item).map(str::to_owned) {
-            let already = visible
-                && self
-                    .layout
-                    .places
-                    .get(&id)
-                    .is_some_and(|place| place.active().same(item));
-            self.layout.tree.focus(&id);
-            let place = self.focused_mut();
-            if let Some(at) = place.position(item) {
-                place.selected = at;
-            }
+        let already = visible && self.layout.visible().any(|each| each.same(item));
+        if self.focus_open(item) {
             if already && let PanelItem::Tab(tab) = item {
                 self.lists.back(*tab);
             }
@@ -547,15 +537,11 @@ impl PanelState {
         self.layout.place_of(item).is_some() && !self.previews(item)
     }
 
-    /// Whether `item` is currently visible in the panel, either as an active tab in a pane or opened inside its list
-    /// tab (Issues, PRs, Library).
+    /// Whether `item` is currently visible in the panel, either as an active tab in a visible pane or opened inside
+    /// its list tab (Issues, PRs, Library).
     pub fn shows_item(&self, item: &PanelItem) -> bool {
-        if let Some(id) = self.layout.place_of(item) {
-            return self
-                .layout
-                .places
-                .get(id)
-                .is_some_and(|place| place.active().same(item));
+        if self.layout.visible().any(|each| each.same(item)) {
+            return true;
         }
         if let Some(file) = item.file()
             && let Some(tab) = file.list_tab()
@@ -566,22 +552,70 @@ impl PanelState {
         false
     }
 
-    /// Whether `item` is currently shown in the main (`FIRST`) pane — directly as its active tab or inside its active
-    /// list tab.
-    pub fn is_front_item(&self, item: &PanelItem) -> bool {
-        let Some(first) = self.layout.places.get(FIRST) else {
+    fn focus_open(&mut self, item: &PanelItem) -> bool {
+        let Some(id) = self.layout.place_of(item).map(str::to_owned) else {
             return false;
         };
-        if first.active().same(item) {
-            return true;
-        }
-        if let Some(file) = item.file()
-            && let Some(tab) = file.list_tab()
-            && self.lists.open(tab).is_some_and(|open| open.same(file))
+        self.layout.tree.focus(&id);
+        if let Some(place) = self.layout.places.get_mut(&id)
+            && let Some(at) = place.position(item)
         {
-            return *first.active() == PanelItem::Tab(tab);
+            place.selected = at;
         }
-        false
+        true
+    }
+
+    fn replace_tab(&mut self, id: &str, old: &PanelItem, item: PanelItem) {
+        if let Some(place) = self.layout.places.get_mut(id)
+            && let Some(at) = place.position(old)
+        {
+            place.tabs[at] = item;
+            place.selected = at;
+        }
+        self.layout.tree.focus(id);
+    }
+
+    fn select_overview(&mut self) {
+        let overview = self.layout.place_of(&OVERVIEW).unwrap_or(FIRST).to_owned();
+        if let Some(place) = self.layout.places.get_mut(&overview)
+            && let Some(at) = place.position(&OVERVIEW)
+        {
+            place.selected = at;
+        }
+        self.layout.tree.focus(&overview);
+    }
+
+    /// Opens an item from a question as an ordinary tab without creating a split: in another visible pane when the
+    /// panel is split, otherwise in Overview's pane.
+    pub fn open_evidence(&mut self, item: PanelItem) {
+        if self.focus_open(&item) {
+            return;
+        }
+        let overview = self.layout.place_of(&OVERVIEW).unwrap_or(FIRST).to_owned();
+        let shown: Vec<&str> = self.layout.tree.shown().into_iter().map(|(id, _)| id).collect();
+        let target = self
+            .layout
+            .tree
+            .recent()
+            .find(|id| *id != overview && shown.contains(id))
+            .map_or(overview, str::to_owned);
+        if let PanelItem::File(file) = &item
+            && let Some(old) = self.preview.replace(file.clone()).map(PanelItem::File)
+            && let Some(old_id) = self.layout.place_of(&old).map(str::to_owned)
+        {
+            if old_id == target {
+                self.replace_tab(&target, &old, item);
+                return;
+            }
+            if let Some(at) = self.layout.places.get(&old_id).and_then(|place| place.position(&old)) {
+                self.layout.take(&old_id, at);
+            }
+        }
+        if let Some(place) = self.layout.places.get_mut(&target) {
+            place.selected = place.tabs.len();
+            place.tabs.push(item);
+            self.layout.tree.focus(&target);
+        }
     }
 
     /// Opens `item` in a right-hand split pane, leaving the main pane on what it shows. Replaces `replacing` in place
@@ -597,16 +631,11 @@ impl PanelState {
             self.layout
                 .place_of(old)
                 .filter(|id| *id != FIRST)
-                .map(|id| (id.to_owned(), old))
+                .map(|id| (id.to_owned(), old.clone()))
         });
         if let Some(id) = self.layout.place_of(&item).map(str::to_owned) {
             if id != FIRST {
-                self.layout.tree.focus(&id);
-                if let Some(place) = self.layout.places.get_mut(&id)
-                    && let Some(at) = place.position(&item)
-                {
-                    place.selected = at;
-                }
+                self.focus_open(&item);
                 return;
             }
             if self.previews(&item) {
@@ -617,16 +646,10 @@ impl PanelState {
                     && let Some(from_at) = self.layout.places[FIRST].position(&item)
                 {
                     let moved = self.layout.take(FIRST, from_at);
-                    if self.previews(old) {
+                    if self.previews(&old) {
                         self.preview = None;
                     }
-                    if let Some(place) = self.layout.places.get_mut(&other)
-                        && let Some(at) = place.position(old)
-                    {
-                        place.tabs[at] = moved;
-                        place.selected = at;
-                    }
-                    self.layout.tree.focus(&other);
+                    self.replace_tab(&other, &old, moved);
                 } else {
                     self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
                 }
@@ -634,16 +657,10 @@ impl PanelState {
             return;
         }
         if let Some((other, old)) = target {
-            if self.previews(old) {
+            if self.previews(&old) {
                 self.preview = None;
             }
-            if let Some(place) = self.layout.places.get_mut(&other)
-                && let Some(at) = place.position(old)
-            {
-                place.tabs[at] = item;
-                place.selected = at;
-            }
-            self.layout.tree.focus(&other);
+            self.replace_tab(&other, &old, item);
             return;
         }
         if let Some(first) = self.layout.places.get_mut(FIRST) {
@@ -652,54 +669,28 @@ impl PanelState {
         self.layout.move_tab(&item, FIRST, TabDrop::Edge(Side::Right));
     }
 
-    /// If `item` is currently the active tab in the main pane, switches the main pane back to Overview without closing
+    /// If `item` is currently the active tab in Overview's pane, switches that pane back to Overview without closing
     /// `item`.
-    pub fn return_to_overview(&mut self, item: &PanelItem) {
-        if self.layout.places.get(FIRST).is_some_and(|p| p.active().same(item)) {
-            if let Some(first) = self.layout.places.get_mut(FIRST)
-                && let Some(at) = first.position(&OVERVIEW)
-            {
-                first.selected = at;
-            }
-            self.layout.tree.focus(FIRST);
+    pub fn return_to_overview(&mut self, item: &PanelItem) -> bool {
+        let overview = self.layout.place_of(&OVERVIEW).unwrap_or(FIRST);
+        if self.layout.places.get(overview).is_some_and(|p| p.active().same(item)) {
+            self.select_overview();
+            return true;
         }
+        false
     }
 
-    /// Closes an evidence item opened from a question; if it stood active in the main pane (directly or inside its
-    /// list tab), returns that pane to Overview.
+    /// Closes an evidence item opened from a question; if it stood active in Overview's pane, returns that pane to
+    /// Overview.
     pub fn close_evidence(&mut self, item: &PanelItem) {
-        if let Some(id) = self.layout.place_of(item).map(str::to_owned) {
-            if id == FIRST {
-                let was_active = self.layout.places[FIRST].active().same(item);
-                if self.previews(item) {
-                    self.close_item(item);
-                }
-                if was_active {
-                    if let Some(first) = self.layout.places.get_mut(FIRST)
-                        && let Some(at) = first.position(&OVERVIEW)
-                    {
-                        first.selected = at;
-                    }
-                    self.layout.tree.focus(FIRST);
-                }
-                return;
-            }
-            self.close_item(item);
+        let Some(id) = self.layout.place_of(item).map(str::to_owned) else {
             return;
-        }
-        if let Some(file) = item.file()
-            && let Some(tab) = file.list_tab()
-            && self.lists.open(tab).is_some_and(|open| open.same(file))
-        {
-            self.lists.back(tab);
-            if self.layout.places[FIRST].active() == &PanelItem::Tab(tab) {
-                if let Some(first) = self.layout.places.get_mut(FIRST)
-                    && let Some(at) = first.position(&OVERVIEW)
-                {
-                    first.selected = at;
-                }
-                self.layout.tree.focus(FIRST);
-            }
+        };
+        let overview = self.layout.place_of(&OVERVIEW).unwrap_or(FIRST);
+        let was_active = id == overview && self.layout.places[overview].active().same(item);
+        self.close_item(item);
+        if was_active {
+            self.select_overview();
         }
     }
 

@@ -194,7 +194,6 @@
     "any(.elements[]; .text == \"2 waiting for you\")",
     "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
     "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"question-pane\")",
-    "all(.elements[]; .key != \"question-pane-att_000000000002FixtureFixture\" and .key != \"attention-back\")"
+    "all(.elements[]; .key != \"question-pane\" and .key != \"attention-back\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
   ]
 }

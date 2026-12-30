@@ -247,18 +247,22 @@ impl Store {
         }
     }
 
+    /// Opens an item from a question as an ordinary tab without creating a split: in another visible pane when split,
+    /// otherwise beside Overview.
+    pub fn open_evidence(&mut self, item: PanelItem) {
+        if let Some(project) = self.group().map(|group| group.key.clone()) {
+            self.update_panel(&project, |panel| panel.open_evidence(item));
+            self.reveal_panel();
+        }
+    }
+
     /// Opens an item in the panel's right-hand split pane, optionally replacing an earlier preview from the same
     /// question in place.
     pub fn open_item_right(&mut self, item: PanelItem, replacing: Option<&PanelItem>) {
-        let Some(project) = self.group().map(|group| group.key.clone()) else {
-            return;
-        };
-        self.update_panel(&project, |panel| panel.open_item_right(item, replacing));
-        self.panel_mode = match self.panel_mode {
-            PanelMode::Chat => PanelMode::Panel,
-            PanelMode::Hidden => PanelMode::Split,
-            mode => mode,
-        };
+        if let Some(project) = self.group().map(|group| group.key.clone()) {
+            self.update_panel(&project, |panel| panel.open_item_right(item, replacing));
+            self.reveal_panel();
+        }
     }
 
     /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
