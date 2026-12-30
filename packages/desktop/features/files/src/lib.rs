@@ -201,7 +201,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         changed |= comments::poll(app, id, tx);
         changed |= tree::sync_reviews(app, id);
     }
-    changed |= standalone::poll(app);
+    changed |= standalone::poll(app, tx);
     let targets: Vec<Target> = ids
         .into_iter()
         .map(Target::Page)
@@ -321,6 +321,7 @@ pub(crate) fn document_view(
         .children(back)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
+        .children(web::button(app, Target::Page(id), k))
         .children(markdown_mode(app, id, k))
         .children(files.page.file().map(|_| actions_button(id, files, k)))
         .children(toggle);
@@ -432,6 +433,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: b
         .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
+        .children(web::button(app, Target::Page(id), k))
         .children(markdown_mode(app, id, k))
         .children(actions)
         .child(search.key("files-search"))

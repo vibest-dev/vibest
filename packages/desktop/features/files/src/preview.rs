@@ -4,6 +4,7 @@
 //! The open file of the Files page: code, formatted Markdown or a picture, or why it cannot be shown.
 
 use std::cell::Ref;
+use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
@@ -16,11 +17,14 @@ use vibest_client::files_page::FilesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::prose_files::scope_document;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
+use vibest_state::comments::Place;
 use vibest_state::content_search::Matches;
+use vibest_state::model::Session;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::comments::CommentBox;
 use vibest_ui::comments::code::{LineIndex, line_at_scroll_y, scroll_y_for_line};
 use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::markdown_files::{self, Layout};
@@ -62,6 +66,54 @@ impl Target {
         match self {
             Self::Page(id) => app[&PAGE][id].page.preview(),
             Self::Slot(slot) => &app[&standalone::SLOTS][slot].preview,
+        }
+    }
+
+    pub(crate) fn file(self, app: &App) -> Option<&PanelFile> {
+        self.preview(app).file()
+    }
+
+    pub(crate) fn review_key(self, app: &App) -> Option<String> {
+        self.file(app).map(doc_review_key)
+    }
+
+    pub(crate) fn agent<'a>(self, app: &'a App) -> Option<&'a Session> {
+        let file = self.file(app)?;
+        app[&STORE].document_comment_agent(&doc_review_key(file), file)
+    }
+
+    pub(crate) fn comments(self, app: &App) -> &CommentBox {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].comments,
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].comments,
+        }
+    }
+
+    pub(crate) fn comments_mut(self, app: &mut App) -> &mut CommentBox {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].comments,
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].comments,
+        }
+    }
+
+    pub(crate) fn places(self, app: &App) -> &HashMap<u64, Place> {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].places,
+            Self::Slot(slot) => &app[&standalone::SLOTS][slot].places,
+        }
+    }
+
+    pub(crate) fn places_mut(self, app: &mut App) -> &mut HashMap<u64, Place> {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].places,
+            Self::Slot(slot) => &mut app[&standalone::SLOTS][slot].places,
+        }
+    }
+
+    pub(crate) fn data_version(self, app: &App) -> u64 {
+        match self {
+            Self::Page(id) => app[&PAGE][id].data_version,
+            Self::Slot(slot) => app[&standalone::SLOTS][slot].data_version,
         }
     }
 

@@ -1,12 +1,16 @@
 //! Standalone per-slot file previews for the page Attention (front and right split), reusing `preview`'s rendering
 //! body with independent Markdown source toggles and fresh disk reads whenever reopened.
 
-use rune::{Cx, El, row, text};
+use std::collections::HashMap;
+
+use rune::{Cx, El, Tx, row, text};
 use rune_kit::{KitCx as _, SegmentedControl};
 use vibest_client::preview::{Content, Preview};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
+use vibest_state::comments::Place;
 use vibest_state::panel_tabs::{PanelFile, file_name};
+use vibest_ui::comments::CommentBox;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{file_glyph, icon_button, segmented};
@@ -16,17 +20,20 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
-use crate::{MACHINE, preview, web};
+use crate::{MACHINE, comments, preview, web};
 
 #[derive(Default)]
 pub(crate) struct Standalone {
     /// The file Attention asked this slot to show, so periodic sync does not undo in-viewer link navigation.
     synced: Option<PanelFile>,
-    wanted: Option<PanelFile>,
+    pub(crate) wanted: Option<PanelFile>,
     pub preview: Preview,
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
     pub md_source: bool,
+    pub comments: CommentBox,
+    pub places: HashMap<u64, Place>,
+    pub data_version: u64,
 }
 
 pub(crate) static SLOTS: Slot<[Standalone; 2]> = Slot::new();
@@ -39,6 +46,7 @@ pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
     if current.synced == file {
         return false;
     }
+    comments::flush_target(app, preview::Target::Slot(slot));
     let Some(file) = file else {
         app[&SLOTS][slot] = Standalone::default();
         return true;
@@ -46,12 +54,14 @@ pub fn sync(app: &mut App, slot: usize, file: Option<PanelFile>) -> bool {
     let mut entry = Standalone {
         synced: Some(file.clone()),
         wanted: Some(file.clone()),
+        data_version: 1,
         ..Standalone::default()
     };
     entry.preview.show(&app[&STORE], Some(&file));
     entry.preview.turn();
     entry.shown.follow_preview(&entry.preview, None);
     app[&SLOTS][slot] = entry;
+    comments::sync_target(app, preview::Target::Slot(slot));
     true
 }
 
@@ -60,18 +70,21 @@ pub(crate) fn navigate(app: &mut App, slot: usize, file: PanelFile) {
     let Some(synced) = app[&SLOTS].get(slot).and_then(|entry| entry.synced.clone()) else {
         return;
     };
+    comments::flush_target(app, preview::Target::Slot(slot));
     let mut entry = Standalone {
         synced: Some(synced),
         wanted: Some(file.clone()),
+        data_version: 1,
         ..Standalone::default()
     };
     entry.preview.show(&app[&STORE], Some(&file));
     entry.preview.turn();
     entry.shown.follow_preview(&entry.preview, None);
     app[&SLOTS][slot] = entry;
+    comments::sync_target(app, preview::Target::Slot(slot));
 }
 
-pub(crate) fn poll(app: &mut App) -> bool {
+pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let mut changed = false;
     for slot in 0..2 {
         if app[&SLOTS][slot].wanted.is_none() {
@@ -93,9 +106,14 @@ pub(crate) fn poll(app: &mut App) -> bool {
                 .shown
                 .follow_preview(&preview, arrived.and_then(|arrived| arrived.image));
             entry.preview = preview;
+            if is_behind {
+                entry.data_version += 1;
+                comments::sync_target(app, preview::Target::Slot(slot));
+            }
             changed = true;
         }
         changed |= decode(app, slot);
+        changed |= comments::poll_target(app, preview::Target::Slot(slot), tx);
     }
     changed
 }
@@ -182,6 +200,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
                 .truncate()
                 .max_w(MACHINE)
         }))
+        .children(web::button(app, target, &k))
         .children(is_document.then(|| segmented(modes, &k)));
     let body = preview::view_target(app, target, cx, &k, &p);
     at_once(
@@ -192,6 +211,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
             .shrink()
             .min_h(0.0)
             .child(toolbar)
-            .child(body),
+            .child(body)
+            .children(comments::bar_target(app, target, &k, &p)),
     )
 }
