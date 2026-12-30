@@ -205,7 +205,11 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let targets: Vec<Target> = ids
         .into_iter()
         .map(Target::Page)
-        .chain([0, 1].map(Target::Slot))
+        .chain(
+            (0..2)
+                .filter(|&slot| app[&standalone::SLOTS][slot].is_open())
+                .map(Target::Slot),
+        )
         .collect();
     changed | web::poll(app, &targets, tx)
 }

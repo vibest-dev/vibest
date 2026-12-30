@@ -38,6 +38,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSError",
   "NSGeometry",
   "NSObject",
+  "NSSet",
   "NSString",
   "NSURL",
   "NSURLRequest",
