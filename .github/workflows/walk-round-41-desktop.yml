@@ -1,0 +1,87 @@
+name: Round 41 · newcomer (README v0.0.12 + desktop main)
+on:
+  push:
+    branches: ["walk/round-41-newcomer-desktop"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop-newcomer:
+    name: Desktop + Linux README newcomer (v0.0.12 + main) · ses_d37463de7ffe53UrNaSIrWakr7
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Install system packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev \
+            ffmpeg zsh lsof procps jq clang libclang-dev pkg-config util-linux zbar-tools python3-pil
+          sudo chmod -R go-w /usr/local/share/zsh /usr/share/zsh 2>/dev/null || true
+      - uses: ./.github/actions/setup
+      - name: Rust and Zig
+        working-directory: packages/desktop
+        run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+      - name: Restore desktop Cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - id: rune-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cargo/bin/rune
+          key: rune-cli-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.toml') }}
+      - name: Install rune-cli if not cached
+        run: |
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "$(dirname "$(mise which node)")" >> "$GITHUB_PATH"
+          echo "$(dirname "$(mise which bun)")" >> "$GITHUB_PATH"
+          if [ ! -x "$HOME/.cargo/bin/rune" ]; then
+            rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' packages/desktop/Cargo.toml | cut -d'"' -f2)
+            cargo install --locked --quiet --git https://github.com/anomalyco/rune --rev "$rune" rune-cli
+          fi
+      - name: Build desktop client from main
+        run: |
+          git log -1 --format='%h %s'
+          (cd packages/desktop && CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 cargo build --locked --quiet -p vibest-desktop)
+      - name: Run Round 41 newcomer desktop + README walk
+        run: |
+          export PATH="$HOME/.cargo/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 -u walk41-desktop/walk-newcomer-desktop.py
+      - if: always()
+        name: Convert screenshots to JPEGs
+        run: |
+          mkdir -p walk-out/pics
+          if [ -d /tmp/r41-pics-root/pictures ]; then
+            for f in /tmp/r41-pics-root/pictures/*.png; do
+              [ -f "$f" ] || continue
+              base=$(basename "$f" .png)
+              ffmpeg -y -nostdin -loglevel error -i "$f" -vf 'scale=1024:-2' -q:v 3 "walk-out/pics/${base}.jpg" || true
+            done
+          fi
+          ls -lh walk-out/ walk-out/pics/ walk-out/terminal/ 2>/dev/null | head -n 120 || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: newcomer-desktop-41
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7
