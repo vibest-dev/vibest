@@ -47,7 +47,7 @@ import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
+import { requestProjectsRefresh, sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { Commenting, seenIn } from "./commenting.ts"
 import { commitRefusal } from "./commit.ts"
@@ -139,6 +139,7 @@ export default class Changes extends View {
   refused: string | null = null
   github = new GitHub(exec)
   asked: Asked | null = null
+  checkedRemote: string | null = null
   errands = new Errands()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -205,6 +206,7 @@ export default class Changes extends View {
     this.error = null
     this.refused = null
     this.at = 0
+    this.checkedRemote = null
   }
 
   setGroups(groups: FileGroup[]): void {
@@ -284,6 +286,19 @@ export default class Changes extends View {
         this.commenting.followSeen(judged, now)
         this.setGroups(groups)
         this.base = base
+
+        const here = this.worktree()
+
+        if (
+          here !== null &&
+          base?.startsWith("origin/") &&
+          this.remote(here.place, here.path) === null &&
+          this.checkedRemote !== here.path
+        ) {
+          this.checkedRemote = here.path
+          requestProjectsRefresh(here.place.environmentId)
+        }
+
         this.findPull()
         this.open = keptFile(this.groups, this.open)
 
@@ -520,6 +535,8 @@ export default class Changes extends View {
   }
 
   findPull(): void {
+    if (!panelShows(CHILD)) return
+
     const where = this.pullPlace()
 
     if (where === null) return
@@ -742,7 +759,17 @@ export default class Changes extends View {
 
       if (this.errands.someEnded(this.feed.state)) this.readAgain()
 
-      if (this.target !== null && panelShows(CHILD) && this.due()) this.refresh()
+      if (panelShows(CHILD)) {
+        if (this.target !== null && this.due()) this.refresh()
+
+        const where = this.pullPlace()
+
+        if (where !== null && (this.asked?.key !== where.key || (!this.asked.answered && this.asked.at === 0))) {
+          this.findPull()
+        }
+      } else {
+        this.checkedRemote = null
+      }
     }
 
     const place = this.target?.place
@@ -807,6 +834,7 @@ export default class Changes extends View {
         cx.notify()
       },
       refresh: (cx) => {
+        if (this.target !== null) requestProjectsRefresh(this.target.place.environmentId)
         this.readAgain()
         this.refresh()
         cx.notify()

@@ -37,6 +37,7 @@ import {
   STATE,
   VibestFeed,
 } from "./vibest-feed.ts"
+import { SIGNAL } from "./view-state-slots.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -372,15 +373,33 @@ export const stepAutomation = async (step: AutomationStep, { automationId, envir
   else await call("automation.runNow", request)
 }
 
+const listProjects = (environmentId: string) =>
+  everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId }))
+
 const rows = async (environmentId: string): Promise<Rows> => {
   const [projects, sessions] = await Promise.all([
-    everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
+    listProjects(environmentId),
     everyPage((cursor) =>
       call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, environmentId }),
     ),
   ])
 
   return { projects, sessions }
+}
+
+export const requestProjectsRefresh = (environmentId: string): void => {
+  setShared(SIGNAL.refreshProjects, `${environmentId}\n${Date.now()}`)
+}
+
+export const takeProjectsRefresh = (): string | null => {
+  const raw = String(shared(SIGNAL.refreshProjects) ?? "")
+
+  if (raw === "") return null
+
+  setShared(SIGNAL.refreshProjects, null)
+  const environmentId = raw.split("\n")[0] ?? ""
+
+  return environmentId === "" ? null : environmentId
 }
 
 const lists: FeedHost["lists"] = async (environmentId, local, known, listed): Promise<FeedLists> => {
@@ -418,6 +437,7 @@ const host: FeedHost = {
 
     return inventory
   },
+  projects: listProjects,
   rows,
   lists,
 }

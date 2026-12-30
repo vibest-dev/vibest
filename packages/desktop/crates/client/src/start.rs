@@ -255,7 +255,7 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
     let mut files = Files::new(folder, &work);
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.follow_news(news);
-    store.asks = asks;
+    store.follow_asks(asks);
     configure(&mut store, &mut files);
     store.restore(saved);
     Started {
