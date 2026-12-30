@@ -35,7 +35,7 @@ pub struct Evidence {
 }
 
 const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg"];
-const DOCUMENTS: &[&str] = &["md", "markdown", "mdx", "txt", "html", "pdf", "json", "csv"];
+const DOCUMENTS: &[&str] = &["md", "markdown", "mdx", "txt", "html", "htm", "pdf", "json", "csv"];
 
 pub fn is_picture_path(path: &str) -> bool {
     extension(path).is_some_and(|ext| PICTURES.contains(&ext.as_str()))

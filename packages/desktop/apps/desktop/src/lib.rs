@@ -208,5 +208,9 @@ mod tests {
     fn developer_tools_follow_the_tooling_feature() {
         assert_eq!(!rune::tooling::flags().is_empty(), cfg!(feature = "tooling"));
         assert_eq!(!scenes().is_empty(), cfg!(feature = "tooling"));
+        assert_eq!(
+            vibest_feature_files::live_pages_available(),
+            cfg!(any(target_os = "macos", feature = "tooling"))
+        );
     }
 }
