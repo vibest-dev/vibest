@@ -18,30 +18,29 @@ interface AgentBlockSpec {
   readonly who: HarnessId
   readonly row: number
   readonly col: number
-  readonly delay: string
 }
 
 type BlockSpec = PlainBlockSpec | AgentBlockSpec
 
 const vBlocks: readonly BlockSpec[] = [
   { kind: "plain", row: 1, col: 1 },
-  { kind: "agent", who: "pi", row: 1, col: 2, delay: "-0.7s" },
-  { kind: "agent", who: "grok", row: 1, col: 5, delay: "-0.4s" },
+  { kind: "agent", who: "pi", row: 1, col: 2 },
+  { kind: "agent", who: "grok", row: 1, col: 5 },
   { kind: "plain", row: 1, col: 6 },
   { kind: "plain", row: 2, col: 1 },
   { kind: "plain", row: 2, col: 2 },
   { kind: "plain", row: 2, col: 5 },
   { kind: "plain", row: 2, col: 6 },
   { kind: "plain", row: 3, col: 2 },
-  { kind: "agent", who: "antigravity", row: 3, col: 3, delay: "-0.3s" },
+  { kind: "agent", who: "antigravity", row: 3, col: 3 },
   { kind: "plain", row: 3, col: 4 },
-  { kind: "agent", who: "opencode", row: 3, col: 5, delay: "-0.7s" },
+  { kind: "agent", who: "opencode", row: 3, col: 5 },
   { kind: "plain", row: 4, col: 2 },
   { kind: "plain", row: 4, col: 3 },
   { kind: "plain", row: 4, col: 4 },
   { kind: "plain", row: 4, col: 5 },
   { kind: "plain", row: 5, col: 3 },
-  { kind: "agent", who: "claude", row: 5, col: 4, delay: "-0.9s" },
+  { kind: "agent", who: "claude", row: 5, col: 4 },
 ]
 
 const promptText = "Checkout takes 5 seconds. Make it fast."
@@ -86,10 +85,6 @@ export const FirstSection = () => {
   }, [])
 
   const buildTimeline = useCallback((): readonly SceneEvent[] => {
-    for (const node of blockRefs.current) {
-      node?.classList.remove("greet", "hop")
-    }
-
     setStates(makeStates("bare"))
     setFieldEmpty(true)
     setTypedText("")
@@ -249,10 +244,10 @@ export const FirstSection = () => {
                   blockRefs.current[index] = node
                 }}
                 type="button"
-                className={spec.who === "antigravity" ? "block agent is-light" : "block agent"}
+                className="block agent"
                 data-who={spec.who}
                 data-state={blockState}
-                style={{ gridArea, "--d": spec.delay }}
+                style={{ gridArea }}
                 tabIndex={focusedIndex === index ? 0 : -1}
                 aria-label={harnessNames[spec.who]}
                 onClick={() => triggerGreet(blockRefs.current[index] ?? null)}
