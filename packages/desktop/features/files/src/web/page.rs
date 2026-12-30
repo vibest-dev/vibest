@@ -6,21 +6,21 @@ use std::collections::{HashSet, VecDeque};
 
 use rune::{Cx, El, NativeView, Tx, col, text};
 use rune_kit::Kit;
-use serde_json::Value;
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page as StorePage, STORE, doc_review_key};
 use vibest_kernel::App;
 use vibest_page::{Event, Page};
-use vibest_state::comments::PageElement;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::marks::HoverTarget;
 use vibest_ui::parts::unread_tone;
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use super::marks::{self, PendingPicture};
+use super::protocol::{MarkSnapshot, Said, parse_said};
 use super::{WEB, key, shown};
 use crate::preview::Target;
 use crate::{PAGE, standalone};
@@ -64,10 +64,10 @@ pub(super) struct Live {
     pub(super) phase: Phase,
     /// Visible page size reported by the script (excluding scrollbars).
     pub(super) view: Option<[f32; 2]>,
-    /// True while Point commenting mode is active on this page.
+    /// True while marking mode is active on this page.
     pub(super) pointing: bool,
-    /// Highlight rectangle of the element currently under the pointer in Point mode.
-    pub(super) over: Option<[f32; 4]>,
+    /// Element currently under the pointer or keyboard focus while marking.
+    pub(super) over: Option<HoverTarget>,
     /// `mark_id`s currently registered in the page script's `kept` map.
     pub(super) tracked: HashSet<u64>,
     /// Pending `page.picture()` snapshots in FIFO order.
@@ -83,106 +83,10 @@ pub(super) struct Worn {
     pub(super) size: [f32; 2],
 }
 
-/// Message posted by `page.js` (or the Linux stand-in) from our isolated content world.
-enum Said {
-    Over {
-        rect: Option<[f32; 4]>,
-    },
-    Kept {
-        number: u64,
-        about: PageElement,
-        rect: [f32; 4],
-    },
-    Places {
-        at: [f32; 2],
-        view: [f32; 2],
-        marks: Vec<Placed>,
-    },
-    Link {
-        href: String,
-    },
-}
-
-struct Placed {
-    number: u64,
-    rect: Option<[f32; 4]>,
-}
-
-struct KeptEvent {
+struct MarkUpdate {
     file: PanelFile,
-    mark_id: u64,
-    about: PageElement,
-    rect: [f32; 4],
-}
-
-fn parse_f32_2(value: &Value) -> Option<[f32; 2]> {
-    let arr = value.as_array()?;
-    let x = arr.first()?.as_f64()? as f32;
-    let y = arr.get(1)?.as_f64()? as f32;
-    (x.is_finite() && y.is_finite()).then_some([x, y])
-}
-
-fn parse_f32_4(value: &Value) -> Option<[f32; 4]> {
-    let arr = value.as_array()?;
-    let [a, b, c, d] = [
-        arr.first()?.as_f64()? as f32,
-        arr.get(1)?.as_f64()? as f32,
-        arr.get(2)?.as_f64()? as f32,
-        arr.get(3)?.as_f64()? as f32,
-    ];
-    (a.is_finite() && b.is_finite() && c.is_finite() && d.is_finite()).then_some([a, b, c, d])
-}
-
-fn parse_said(words: &str) -> Option<Said> {
-    let value: Value = serde_json::from_str(words).ok()?;
-    match value.get("t")?.as_str()? {
-        "over" => Some(Said::Over {
-            rect: match value.get("rect") {
-                Some(Value::Null) | None => None,
-                Some(rect) => parse_f32_4(rect),
-            },
-        }),
-        "kept" => {
-            let about = value.get("about")?;
-            Some(Said::Kept {
-                number: value.get("number")?.as_u64()?,
-                about: PageElement {
-                    path: about.get("path")?.as_str()?.to_owned(),
-                    tag: about.get("tag")?.as_str()?.to_owned(),
-                    nth: usize::try_from(about.get("nth")?.as_u64()?).ok()?,
-                    count: usize::try_from(about.get("count")?.as_u64()?).ok()?,
-                    text: about.get("text")?.as_str()?.to_owned(),
-                    kind: about.get("kind").and_then(Value::as_str).unwrap_or_default().to_owned(),
-                    name: about.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
-                },
-                rect: parse_f32_4(value.get("rect")?)?,
-            })
-        }
-        "places" => {
-            let marks = value
-                .get("marks")?
-                .as_array()?
-                .iter()
-                .filter_map(|item| {
-                    let number = item.get("number")?.as_u64()?;
-                    let rect = match item.get("rect") {
-                        Some(Value::Null) | None => None,
-                        Some(rect) => parse_f32_4(rect),
-                    };
-                    Some(Placed { number, rect })
-                })
-                .collect();
-            Some(Said::Places {
-                at: parse_f32_2(value.get("at")?)?,
-                view: parse_f32_2(value.get("view")?)?,
-                marks,
-            })
-        }
-        "link" => Some(Said::Link {
-            href: value.get("href")?.as_str()?.to_owned(),
-        }),
-        _ => None,
-    }
+    snap: MarkSnapshot,
+    is_change: bool,
 }
 
 /// True only when this target's view is mounted in the live Rune tree, the window is visible, and the target still
@@ -261,6 +165,7 @@ fn drop_live(app: &mut App, id: Target) -> bool {
     };
     marks::fail_pending_pictures(&mut app[&WEB].marks, &mut live);
     app[&WEB].marks.selected.remove(&id);
+    app[&WEB].marks.hovered_badge.remove(&id);
     true
 }
 
@@ -305,9 +210,11 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     let mut links = vec![];
     let mut resolved_links = vec![];
     let mut reloaded_slot = None;
-    let mut kept_events: Vec<KeptEvent> = vec![];
+    let mut mark_updates: Vec<MarkUpdate> = vec![];
+    let mut missed_marks: Vec<(PanelFile, u64)> = vec![];
     let mut places_changed = false;
     let mut loaded_file: Option<PanelFile> = None;
+    let mut animate = false;
 
     {
         let webs = &mut app[&WEB];
@@ -389,16 +296,38 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                     }
                 }
                 Event::Said(words) => match parse_said(&words) {
-                    Some(Said::Over { rect }) => {
-                        live.over = if live.pointing { rect } else { None };
+                    Some(Said::Over { target }) => {
+                        let next = if live.pointing { target } else { None };
+                        if live.over != next {
+                            live.over = next;
+                            animate = true;
+                        }
                     }
-                    Some(Said::Kept { number, about, rect }) => {
-                        kept_events.push(KeptEvent {
+                    Some(Said::Kept(snap)) => {
+                        if let Some(view) = snap.view {
+                            live.view = Some(view);
+                        }
+                        mark_updates.push(MarkUpdate {
                             file: live.file.clone(),
-                            mark_id: number,
-                            about,
-                            rect,
+                            snap,
+                            is_change: false,
                         });
+                        animate = true;
+                    }
+                    Some(Said::Changed(snap)) => {
+                        if let Some(view) = snap.view {
+                            live.view = Some(view);
+                        }
+                        mark_updates.push(MarkUpdate {
+                            file: live.file.clone(),
+                            snap,
+                            is_change: true,
+                        });
+                        animate = true;
+                    }
+                    Some(Said::Missed { number }) => {
+                        missed_marks.push((live.file.clone(), number));
+                        animate = true;
                     }
                     Some(Said::Places { at, view, marks }) => {
                         live.view = Some(view);
@@ -406,7 +335,8 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                             *scroll = at;
                         }
                         for placed in marks {
-                            places_changed |= marks::update_rect(&mut webs.marks, placed.number, placed.rect);
+                            places_changed |=
+                                marks::update_placed(&mut webs.marks, placed.number, placed.rect, placed.can_widen);
                         }
                     }
                     Some(Said::Link { href }) => links.push(href),
@@ -429,15 +359,16 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
         let review_key = doc_review_key(&file);
         marks::find_on_load(app, id, &review_key);
     }
-    for KeptEvent {
-        file,
-        mark_id,
-        about,
-        rect,
-    } in kept_events
-    {
-        marks::on_kept(app, id, &file, mark_id, about, rect);
+    for update in mark_updates {
+        marks::on_mark_snapshot(app, id, &update.file, update.snap, update.is_change);
         places_changed = true;
+    }
+    for (file, mark_id) in missed_marks {
+        marks::on_missed(app, id, &file, mark_id, tx);
+        places_changed = true;
+    }
+    if animate {
+        tx.animated();
     }
     if places_changed {
         crate::comments::sync_places_target(app, id);

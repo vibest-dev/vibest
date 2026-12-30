@@ -1,9 +1,10 @@
-//! Interactive numbered point-mark overlay for surfaces that scroll and zoom (live HTML pages).
+//! Interactive numbered point-mark overlay for live HTML pages.
 //!
-//! Draws numbered point badges and optional hovered-element outlines in Rune using DESIGN.md tokens, culls marks
-//! outside the visible viewport, passes clicks and scrolling through when inactive (except on the round number badges),
-//! computes comment card positions beside marks, and composites a mark into a PNG snapshot.
+//! Draws the marking frame, active and kept element outlines (gliding in `FAST`), human-readable element name tags,
+//! corner number badges (popping in with `MEDIUM`/`POP` and offsetting collisions side by side), and badge hover
+//! tooltips in Rune using DESIGN.md tokens, and composites outline + corner badge into PNG snapshots.
 
+mod paint;
 mod png;
 pub(crate) mod story;
 #[cfg(test)]
@@ -11,26 +12,57 @@ mod tests;
 
 use std::sync::Arc;
 
-use rune::{Cursor, Drag, El, Phase, PointerEvent, Transition, Tx, WheelEvent, el, text};
+use rune::{Cursor, Drag, El, Key, KeyEvent, Mods, Phase, PointerEvent, Transition, Tx, WheelEvent, el};
 use rune_kit::Kit;
 use vibest_kernel::App;
+use vibest_state::comments::{FieldPlace, FieldSide};
 
-use crate::look::tint;
-use crate::style::{BADGE_TYPOGRAPHY, BORDER_FOCUS, BORDER_LINE, RADIUS_XS, SIZE_TILE, SPACING_2, shadow_row};
+use self::paint::{paint_badge, paint_badge_tip, paint_frame, paint_outline, paint_tag};
+use crate::motion::{FAST, glide};
+use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2};
 use crate::theme::Palette;
 
 pub use self::png::{draw_into_png, draw_into_viewport_png};
 
-/// One numbered point mark rendered on the layer, in page coordinates.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Clearance reserved at the bottom of the viewport for the floating bar (`SIZE_BAR + SPACING_3 + SPACING_2`).
+pub const BAR_CLEARANCE: f32 = 60.0;
+
+/// Clearance above an outline reserved for the name tag when a field opens above the part.
+const NAME_TAG_CLEARANCE: f32 = 32.0;
+
+/// One numbered mark rendered on the layer, anchored to an HTML element's bounding rectangle.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     pub number: usize,
-    pub at: [f32; 2],
+    /// Element bounding box `[x, y, width, height]` in page/viewport coordinates.
+    pub rect: [f32; 4],
+    /// Human-readable part name (`Heading “Review surface”`, `Button “Save”`, `Picture`).
+    pub name: String,
+    /// Saved comment text shown when pointing at the badge.
+    pub text: String,
+    /// True while this mark's comment field is open (hides the badge, highlights outline and tag).
+    pub is_open: bool,
+    /// True when the element has a wider parent ("The part around it").
+    pub can_widen: bool,
+}
+
+/// Element currently under the pointer or keyboard focus while marking.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HoverTarget {
+    pub rect: [f32; 4],
+    pub name: String,
+}
+
+/// Direction of keyboard stepping on the marking layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepKey {
+    Next,
+    Prev,
+    Up,
+    Keep,
 }
 
 /// Maps between page coordinates and the overlay viewport.
-///
-/// A page point `p` draws at viewport coordinates `[(p[0] - offset[0]) * scale, (p[1] - offset[1]) * scale]`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
     /// Top-left page coordinate currently visible at viewport `(0, 0)`.
@@ -115,173 +147,134 @@ fn rects_intersect(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] <= b[0] + b[2] && a[0] + a[2] >= b[0] && a[1] <= b[1] + b[3] && a[1] + a[3] >= b[1]
 }
 
-/// Returns the round number badge's bounding rectangle `[x, y, SIZE_TILE, SIZE_TILE]` in viewport coordinates.
-pub fn badge_rect(mark: &Mark, placement: Placement) -> Option<[f32; 4]> {
+/// Expands an element's bounding box by `SPACING_1` on all four sides to form its outline rectangle.
+pub fn outline_rect(box_rect: [f32; 4]) -> [f32; 4] {
+    let [x, y, w, h] = normalize_rect(box_rect);
+    [x - SPACING_1, y - SPACING_1, w + 2.0 * SPACING_1, h + 2.0 * SPACING_1]
+}
+
+/// Computes the round number badge's viewport rectangle `[x, y, SIZE_TILE, SIZE_TILE]`, centred on `outline`'s
+/// upper-left corner, clamped `SPACING_1` inside the page, and offset side by side when another badge stands on the
+/// same spot.
+pub fn badge_rect_at(outline: [f32; 4], placement: Placement, occupied: &mut Vec<[f32; 2]>) -> Option<[f32; 4]> {
     if !placement.is_valid() {
         return None;
     }
-    let [vx, vy] = placement.page_to_view(mark.at);
-    let half = SIZE_TILE / 2.0;
+    let [ox, oy, _, _] = placement.rect_to_view(normalize_rect(outline));
     let [vw, vh] = placement.viewport;
-    let is_inside = (0.0..=vw).contains(&vx) && (0.0..=vh).contains(&vy);
-    let inside = |at: f32, room: f32| match is_inside {
-        true => (at - half).min(room - SIZE_TILE).max(0.0),
-        false => at - half,
-    };
-    Some([inside(vx, vw), inside(vy, vh), SIZE_TILE, SIZE_TILE])
+    let half = SIZE_TILE / 2.0;
+    let max_x = (vw - SIZE_TILE - SPACING_1).max(SPACING_1);
+    let mut px = (ox - half).clamp(SPACING_1, max_x);
+    let mut py = oy - half;
+    if py > -half && py < SPACING_1 {
+        py = SPACING_1;
+    }
+    let step = SIZE_TILE + SPACING_0_5;
+    let near = SIZE_TILE - SPACING_0_5;
+    while occupied
+        .iter()
+        .any(|&[ux, uy]| (ux - px).abs() < near && (uy - py).abs() < near)
+    {
+        px += step;
+    }
+    px = px.min(max_x);
+    let rect = [px, py, SIZE_TILE, SIZE_TILE];
+    let viewport = [0.0, 0.0, vw, vh];
+    if !rects_intersect(rect, viewport) {
+        return None;
+    }
+    occupied.push([px, py]);
+    Some(rect)
 }
 
-/// Whether `mark`'s badge lies inside `placement.viewport`. Offscreen marks are not mounted by [`Layer`].
-pub fn is_visible(mark: &Mark, placement: Placement) -> bool {
+/// Whether `box_rect`'s outline intersects the visible viewport.
+pub fn is_visible(box_rect: [f32; 4], placement: Placement) -> bool {
     if !placement.is_valid() {
         return false;
     }
+    let outline = placement.rect_to_view(outline_rect(box_rect));
     let viewport = [0.0, 0.0, placement.viewport[0], placement.viewport[1]];
-    badge_rect(mark, placement).is_some_and(|badge| rects_intersect(badge, viewport))
+    rects_intersect(outline, viewport)
 }
 
-/// Returns the topmost visible mark number whose round number badge contains `view_point`.
-pub fn hit_badge(marks: &[Mark], placement: Placement, view_point: [f32; 2]) -> Option<usize> {
+/// Computes the top-left viewport position `[x, y]` of the element name tag on `outline`'s upper-left corner, or
+/// inside the outline when there is no room above.
+pub fn tag_place(outline: [f32; 4], placement: Placement, max_width: f32) -> Option<[f32; 2]> {
     if !placement.is_valid() {
         return None;
     }
-    let radius = SIZE_TILE / 2.0;
-    let radius_sq = radius * radius;
-    marks.iter().rev().find_map(|mark| {
-        if !is_visible(mark, placement) {
-            return None;
-        }
-        let [x, y, w, h] = badge_rect(mark, placement)?;
-        let dx = view_point[0] - (x + w / 2.0);
-        let dy = view_point[1] - (y + h / 2.0);
-        (dx * dx + dy * dy <= radius_sq).then_some(mark.number)
-    })
+    let [ox, oy, _, _] = placement.rect_to_view(normalize_rect(outline));
+    let [vw, vh] = placement.viewport;
+    let above = oy - SIZE_TILE - SPACING_1;
+    let y = if above < SPACING_1 {
+        (oy + SPACING_1).max(SPACING_1)
+    } else {
+        above
+    };
+    let y = y.clamp(SPACING_1, (vh - SIZE_TILE - SPACING_1).max(SPACING_1));
+    let x = ox.clamp(
+        SPACING_1,
+        (vw - max_width.min(vw - 2.0 * SPACING_1) - SPACING_1).max(SPACING_1),
+    );
+    Some([x, y])
 }
 
-/// Computes the top-left viewport coordinate `[x, y]` where a comment card of `card_size` should stand beside `mark`.
-///
-/// Prefers placing the card to the right of the badge with `SPACING_2` clearance; flips to the left when the right
-/// side overflows the viewport; if neither side fits, places below or above, always clamped within the viewport with
-/// `SPACING_2` margin.
-pub fn card_place(mark: &Mark, placement: Placement, card_size: [f32; 2]) -> Option<[f32; 2]> {
+/// Computes the clamped viewport top-left `[x, y]` of a floating comment field of `field_size`, following `outline`
+/// with the `place` offset chosen by `page.js` (or centred above the bar when `outline` is `None`, i.e. gone part).
+pub fn field_place(
+    outline: Option<[f32; 4]>,
+    place: Option<FieldPlace>,
+    placement: Placement,
+    field_size: [f32; 2],
+) -> Option<[f32; 2]> {
     if !placement.is_valid() {
         return None;
     }
     let [vw, vh] = placement.viewport;
-    let [cw, ch] = [card_size[0].max(0.0), card_size[1].max(0.0)];
-    let pad = SPACING_2;
-    let [ax, ay, aw, ah] = badge_rect(mark, placement)?;
-
-    let right_x = ax + aw + pad;
-    let left_x = ax - pad - cw;
-    let max_x = (vw - cw - pad).max(pad);
-    let max_y = (vh - ch - pad).max(pad);
-
-    let (x, y) = if right_x + cw <= vw - pad {
-        (right_x, ay.clamp(pad, max_y))
-    } else if left_x >= pad {
-        (left_x, ay.clamp(pad, max_y))
-    } else {
-        let below_y = ay + ah + pad;
-        let above_y = ay - pad - ch;
-        let y = if below_y + ch <= vh - pad {
-            below_y
-        } else if above_y >= pad {
-            above_y
-        } else {
-            ay.clamp(pad, max_y)
-        };
-        (ax.clamp(pad, max_x), y)
+    let [fw, fh] = [field_size[0].max(0.0), field_size[1].max(0.0)];
+    let max_x = (vw - fw - SPACING_2).max(SPACING_2);
+    let max_y = (vh - BAR_CLEARANCE - fh).max(SPACING_2);
+    let Some(outline) = outline else {
+        return Some([((vw - fw) / 2.0).clamp(SPACING_2, max_x), max_y]);
     };
+    let [ox, oy, _, oh] = placement.rect_to_view(normalize_rect(outline));
+    let place = place.unwrap_or(FieldPlace::new(FieldSide::Below, 0.0, oh + SPACING_2));
+    let x = (ox + place.dx * placement.scale).clamp(SPACING_2, max_x);
+    let raw_y = match place.side {
+        FieldSide::Above => oy - NAME_TAG_CLEARANCE - fh,
+        _ => oy + place.dy * placement.scale,
+    };
+    let y = raw_y.clamp(SPACING_2, max_y);
     Some([x, y])
-}
-
-/// Paints the optional element outline (used both on hover and in exported mark screenshots).
-pub(crate) fn paint_outline(rect: [f32; 4], placement: Placement, p: &Palette, dark: bool) -> Option<El> {
-    if !placement.is_valid() {
-        return None;
-    }
-    let [x, y, w, h] = placement.rect_to_view(normalize_rect(rect));
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    Some(
-        el().absolute(x, y)
-            .size(w, h)
-            .radius(RADIUS_XS)
-            .border(BORDER_FOCUS, p.link)
-            .fill(p.link.alpha(tint(dark)))
-            .occludes(false),
-    )
-}
-
-/// Paints the round numbered badge for a point mark.
-pub(crate) fn paint_badge(
-    mark: &Mark,
-    placement: Placement,
-    selected: bool,
-    p: &Palette,
-    interactive: bool,
-    key_prefix: &str,
-    on_press: Option<PressFn>,
-) -> Option<El> {
-    let [x, y, w, h] = badge_rect(mark, placement)?;
-    let s = shadow_row();
-    let mut badge = el()
-        .key(format!("{key_prefix}-mark-{}", mark.number))
-        .absolute(x, y)
-        .size(w, h)
-        .radius(SIZE_TILE / 2.0)
-        .fill(p.link)
-        .border(BORDER_LINE, p.background)
-        .shadow(s.y, s.blur, s.color)
-        .transition(Transition::none())
-        .center()
-        .child(
-            text(mark.number.to_string())
-                .font(BADGE_TYPOGRAPHY)
-                .color(p.link_foreground),
-        );
-    if selected {
-        badge = badge.outline(BORDER_FOCUS, 0.0, p.ring);
-    }
-    if interactive {
-        let label = format!("Mark {}", mark.number);
-        badge = badge
-            .role("button")
-            .label(label.clone())
-            .help(label)
-            .focusable(true)
-            .focus_ring(BORDER_FOCUS, 0.0, p.ring)
-            .hit()
-            .cursor(Cursor::Pointer);
-        if let Some(cb) = on_press {
-            let number = mark.number;
-            badge = badge.on_press(move |app: &mut App, tx: &mut Tx| cb(app, number, tx));
-        }
-    }
-    Some(badge)
 }
 
 type PickFn = Arc<dyn Fn(&mut App, [f32; 2], &mut Tx)>;
 pub(crate) type PressFn = Arc<dyn Fn(&mut App, usize, &mut Tx)>;
-type EscapeFn = Arc<dyn Fn(&mut App, &mut Tx)>;
+pub(crate) type BadgeHoverFn = Arc<dyn Fn(&mut App, usize, bool, &mut Tx)>;
+pub(crate) type VoidFn = Arc<dyn Fn(&mut App, &mut Tx)>;
 type HoverFn = Arc<dyn Fn(&mut App, Option<[f32; 2]>, &mut Tx)>;
 type WheelFn = Arc<dyn Fn(&mut App, WheelEvent, &mut Tx) -> bool>;
+type StepFn = Arc<dyn Fn(&mut App, StepKey, &mut Tx)>;
 
-/// Overlay element that renders visible numbered point marks and captures clicks when pointing mode is active.
+/// Overlay element rendering the marking frame, part outlines, name tag, corner number badges, and badge hover tooltip.
 pub struct Layer<'a> {
     key: &'a str,
     marks: &'a [Mark],
     placement: Placement,
     active: bool,
-    outline: Option<[f32; 4]>,
-    selected: Option<usize>,
+    hover: Option<&'a HoverTarget>,
+    hovered_badge: Option<usize>,
+    /// Optional open comment whose element is gone (shown with its tag above the centred field).
+    gone_open: Option<(usize, String, [f32; 2])>,
     on_pick: Option<PickFn>,
     on_press: Option<PressFn>,
-    on_escape: Option<EscapeFn>,
+    on_badge_hover: Option<BadgeHoverFn>,
+    on_widen: Option<VoidFn>,
+    on_remove: Option<VoidFn>,
+    on_escape: Option<VoidFn>,
     on_hover: Option<HoverFn>,
     on_wheel: Option<WheelFn>,
+    on_step: Option<StepFn>,
 }
 
 impl<'a> Layer<'a> {
@@ -291,62 +284,96 @@ impl<'a> Layer<'a> {
             marks,
             placement,
             active: false,
-            outline: None,
-            selected: None,
+            hover: None,
+            hovered_badge: None,
+            gone_open: None,
             on_pick: None,
             on_press: None,
+            on_badge_hover: None,
+            on_widen: None,
+            on_remove: None,
             on_escape: None,
             on_hover: None,
             on_wheel: None,
+            on_step: None,
         }
     }
 
-    /// Enables pointing mode so clicks pick elements and hover highlights what is under the pointer.
+    /// Enables marking mode: draws the blue frame round the page and captures pointer clicks (arrow cursor).
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
         self
     }
 
-    /// Optional highlight rectangle `[x, y, width, height]` in page coordinates for the element under the pointer.
-    pub fn outline(mut self, rect: Option<[f32; 4]>) -> Self {
-        self.outline = rect;
+    /// Hovered or keyboard-focused part while marking (drawn with an active gliding outline and name tag).
+    pub fn hover(mut self, hover: Option<&'a HoverTarget>) -> Self {
+        self.hover = hover;
         self
     }
 
-    /// Highlights the round number badge of the selected mark with DESIGN.md's focus ring.
-    pub fn selected(mut self, number: Option<usize>) -> Self {
-        self.selected = number;
+    /// Number of the kept badge currently hovered or focused (activates its outline and shows its tooltip).
+    pub fn hovered_badge(mut self, number: Option<usize>) -> Self {
+        self.hovered_badge = number;
         self
     }
 
-    /// Called with the clicked point in page coordinates when pointing mode is active.
+    /// Tag metadata `(number, label, card_top_left)` when an open comment's part is gone after a page reload.
+    pub fn gone_open(mut self, info: Option<(usize, String, [f32; 2])>) -> Self {
+        self.gone_open = info;
+        self
+    }
+
+    /// Called with the starting point of a click/press in page coordinates ("a press that moves counts where it began").
     pub fn on_pick(mut self, f: impl Fn(&mut App, [f32; 2], &mut Tx) + 'static) -> Self {
         self.on_pick = Some(Arc::new(f));
         self
     }
 
-    /// Called with the pressed mark's number when its round badge is clicked.
+    /// Called when a kept number badge is clicked.
     pub fn on_press(mut self, f: impl Fn(&mut App, usize, &mut Tx) + 'static) -> Self {
         self.on_press = Some(Arc::new(f));
         self
     }
 
-    /// Called when Escape leaves pointing mode.
+    /// Called when a badge gains/loses hover or keyboard focus.
+    pub fn on_badge_hover(mut self, f: impl Fn(&mut App, usize, bool, &mut Tx) + 'static) -> Self {
+        self.on_badge_hover = Some(Arc::new(f));
+        self
+    }
+
+    /// Called when `"The part around it"` (`↑`) on the open tag is pressed.
+    pub fn on_widen(mut self, f: impl Fn(&mut App, &mut Tx) + 'static) -> Self {
+        self.on_widen = Some(Arc::new(f));
+        self
+    }
+
+    /// Called when `"Remove"` (`×`) on the open tag is pressed.
+    pub fn on_remove(mut self, f: impl Fn(&mut App, &mut Tx) + 'static) -> Self {
+        self.on_remove = Some(Arc::new(f));
+        self
+    }
+
+    /// Called when Escape is pressed on the marking layer.
     pub fn on_escape(mut self, f: impl Fn(&mut App, &mut Tx) + 'static) -> Self {
         self.on_escape = Some(Arc::new(f));
         self
     }
 
-    /// Called while pointing mode is active with the pointer position in page coordinates, or `None` on leave.
+    /// Called while marking is active with the pointer position in page coordinates, or `None` on leave.
     pub fn on_hover(mut self, f: impl Fn(&mut App, Option<[f32; 2]>, &mut Tx) + 'static) -> Self {
         self.on_hover = Some(Arc::new(f));
         self
     }
 
-    /// Called while pointing mode is active on wheel/trackpad scroll over the layer; return `true` if handled
-    /// (for example forwarded to an inert hosted view) or `false` to let the scroll pass below.
+    /// Called while marking is active on wheel/trackpad scroll over the layer.
     pub fn on_wheel(mut self, f: impl Fn(&mut App, WheelEvent, &mut Tx) -> bool + 'static) -> Self {
         self.on_wheel = Some(Arc::new(f));
+        self
+    }
+
+    /// Called when arrow keys or Enter step through parts on the marking layer without a mouse.
+    pub fn on_step(mut self, f: impl Fn(&mut App, StepKey, &mut Tx) + 'static) -> Self {
+        self.on_step = Some(Arc::new(f));
         self
     }
 
@@ -363,14 +390,46 @@ impl<'a> Layer<'a> {
             .clip_rounded(0.0)
             .occludes(false)
             .child_exit(Transition::none());
+        if let Some(on_escape) = self.on_escape.clone() {
+            root = root.on_escape(move |app: &mut App, tx: &mut Tx| on_escape(app, tx));
+        }
 
-        if let Some(rect) = self.outline
-            && let Some(outline_el) = paint_outline(rect, self.placement, &p, k.dark)
+        if self.active {
+            root = root.child(paint_frame(self.key, [vw, vh], &p));
+        }
+
+        // Kept and open outlines beneath the capture surface.
+        let mut open_mark: Option<&Mark> = None;
+        for mark in self.marks {
+            if mark.is_open {
+                open_mark = Some(mark);
+                if let Some(outline) = paint_outline(mark.rect, self.placement, true, true, &p, k.dark) {
+                    root = root.child(outline.key(format!("{}-open-outline", self.key)));
+                }
+            } else if is_visible(mark.rect, self.placement) {
+                let active = self.hovered_badge == Some(mark.number);
+                if let Some(outline) = paint_outline(mark.rect, self.placement, active, false, &p, k.dark) {
+                    root = root.child(
+                        outline
+                            .key(format!("{}-outline-{}", self.key, mark.number))
+                            .transition(Transition::none()),
+                    );
+                }
+            }
+        }
+
+        // Hover outline glides from part to part in FAST while marking and no field is open.
+        if self.active
+            && open_mark.is_none()
+            && self.gone_open.is_none()
+            && let Some(hover) = self.hover
+            && let Some(outline) = paint_outline(hover.rect, self.placement, true, true, &p, k.dark)
         {
             root = root.child(
-                outline_el
-                    .key(format!("{}-outline", self.key))
-                    .transition(Transition::none()),
+                outline
+                    .key(format!("{}-hover", self.key))
+                    .transition(Transition::opacity())
+                    .transition_motion(glide(FAST), glide(FAST)),
             );
         }
 
@@ -378,19 +437,84 @@ impl<'a> Layer<'a> {
             root = root.child(self.capture_surface());
         }
 
-        for mark in self.marks.iter().filter(|mark| is_visible(mark, self.placement)) {
-            let is_selected = self.selected == Some(mark.number);
-            if let Some(badge) = paint_badge(
+        // Name tag: open mark (with number, widen, remove), gone open mark, or hover target.
+        if let Some(mark) = open_mark {
+            if let Some(tag) = paint_tag(
+                self.key,
+                outline_rect(mark.rect),
+                self.placement,
+                &mark.name,
+                Some(mark.number),
+                mark.can_widen,
+                self.on_widen.clone(),
+                self.on_remove.clone(),
+                &p,
+            ) {
+                root = root.child(tag);
+            }
+        } else if let Some((number, name, [cx, cy])) = &self.gone_open {
+            let anchor = [
+                cx / self.placement.scale + self.placement.offset[0],
+                cy / self.placement.scale + self.placement.offset[1],
+                0.0,
+                0.0,
+            ];
+            if let Some(tag) = paint_tag(
+                self.key,
+                anchor,
+                self.placement,
+                name,
+                Some(*number),
+                false,
+                None,
+                self.on_remove.clone(),
+                &p,
+            ) {
+                root = root.child(tag);
+            }
+        } else if self.active
+            && let Some(hover) = self.hover
+            && let Some(tag) = paint_tag(
+                self.key,
+                outline_rect(hover.rect),
+                self.placement,
+                &hover.name,
+                None,
+                false,
+                None,
+                None,
+                &p,
+            )
+        {
+            root = root.child(tag);
+        }
+
+        // Corner number badges (hidden while their field is open), with collision offset and hover tooltip.
+        let mut occupied = Vec::new();
+        let mut tip_target: Option<(&Mark, [f32; 4])> = None;
+        for mark in self.marks {
+            if mark.is_open {
+                continue;
+            }
+            if let Some((badge, rect)) = paint_badge(
                 mark,
                 self.placement,
-                is_selected,
+                &mut occupied,
                 &p,
                 true,
                 self.key,
                 self.on_press.clone(),
+                self.on_badge_hover.clone(),
             ) {
+                if self.hovered_badge == Some(mark.number) && !mark.text.is_empty() {
+                    tip_target = Some((mark, rect));
+                }
                 root = root.child(badge);
             }
+        }
+
+        if let Some((mark, rect)) = tip_target {
+            root = root.child(paint_badge_tip(self.key, mark, rect, [vw, vh], k, &p));
         }
 
         root
@@ -404,12 +528,15 @@ impl<'a> Layer<'a> {
 
         let mut surface = el()
             .key(format!("{}-capture", self.key))
+            .role("region")
+            .label("Mark a part of the page")
+            .focusable(true)
             .absolute(0.0, 0.0)
             .size(vw, vh)
             .occludes(false)
             .transition(Transition::none())
             .hit()
-            .cursor(Cursor::Crosshair)
+            .cursor(Cursor::Default)
             .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
                 if drag.phase != Phase::Up {
                     return;
@@ -422,7 +549,10 @@ impl<'a> Layer<'a> {
                     }
                     return;
                 }
-                let page_pt = placement.view_to_page([drag.x.clamp(0.0, vw), drag.y.clamp(0.0, vh)]);
+                // A press that moves counts where it began.
+                let start_x = (drag.x - drag.dx).clamp(0.0, vw);
+                let start_y = (drag.y - drag.dy).clamp(0.0, vh);
+                let page_pt = placement.view_to_page([start_x, start_y]);
                 if let Some(cb) = &on_pick {
                     cb(app, page_pt, tx);
                 }
@@ -433,12 +563,22 @@ impl<'a> Layer<'a> {
             None => surface.wheel_passes_below(),
         };
 
-        let on_escape = self.on_escape.clone();
-        surface = surface.on_escape(move |app: &mut App, tx: &mut Tx| {
-            if let Some(cb) = &on_escape {
-                cb(app, tx);
-            }
-        });
+        if let Some(on_step) = self.on_step.clone() {
+            surface = surface.on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                if event.mods != Mods::NONE {
+                    return false;
+                }
+                let step = match event.key {
+                    Key::Down | Key::Right => StepKey::Next,
+                    Key::Left => StepKey::Prev,
+                    Key::Up => StepKey::Up,
+                    Key::Enter => StepKey::Keep,
+                    _ => return false,
+                };
+                on_step(app, step, tx);
+                true
+            });
+        }
 
         if let Some(on_hover) = self.on_hover.clone() {
             let on_leave = on_hover.clone();

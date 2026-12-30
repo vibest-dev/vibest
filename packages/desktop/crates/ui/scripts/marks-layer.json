@@ -15,21 +15,31 @@
     {
       "t": 0.9,
       "type": "tap",
-      "key": "marks-tool-point"
+      "key": "marks-demo-tag-widen"
     },
     {
       "t": 1.2,
-      "type": "tap",
-      "x": 560,
-      "y": 500
+      "type": "key",
+      "name": "Escape"
     },
     {
-      "t": 1.6,
+      "t": 1.5,
+      "type": "tap",
+      "x": 140,
+      "y": 380
+    },
+    {
+      "t": 1.8,
       "type": "key",
       "name": "Escape"
     },
     {
       "t": 2.0,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 2.3,
       "type": "wheel",
       "key": "marks-page-scroll",
       "dx": 0,
@@ -41,22 +51,30 @@
       "any(.elements[]; .key == \"marks-demo-mark-1\")",
       "any(.elements[]; .key == \"marks-demo-mark-2\")",
       "all(.elements[]; .key != \"marks-demo-mark-3\")",
-      "any(.elements[]; .key == \"marks-demo-outline\")",
-      "any(.elements[]; .key == \"marks-comment-card\")",
       "all(.elements[]; .key != \"marks-demo-capture\")"
     ],
     "0.8": [
-      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Page clicks: 1\")) and ((.text // \"\") | contains(\"Selected: 2\")))",
+      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Page clicks: 1\")) and ((.text // \"\") | contains(\"Open: 2\")))",
+      "any(.elements[]; .key == \"marks-demo-frame\")",
+      "any(.elements[]; .key == \"marks-demo-open-outline\")",
+      "any(.elements[]; .key == \"marks-demo-tag-widen\")",
+      "any(.elements[]; .key == \"marks-demo-tag-remove\")",
+      "all(.elements[]; .key != \"marks-demo-mark-2\")",
       "any(.elements[]; (.text // \"\") == \"Comment #2\")"
     ],
-    "1.4": [
-      "any(.elements[]; .key == \"marks-demo-capture\")",
-      "any(.elements[]; .key == \"marks-demo-mark-4\")",
-      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Point\")) and ((.text // \"\") | contains(\"Marks: 4\")))"
+    "1.1": [
+      "any(.elements[]; .key == \"marks-demo-tag-name\" and (.text // \"\") == \"Area “Starter tier Team tier”\")",
+      "all(.elements[]; .key != \"marks-demo-tag-widen\")"
     ],
-    "1.8": [
+    "1.7": [
+      "any(.elements[]; .key == \"marks-demo-capture\")",
+      "any(.elements[]; .key == \"marks-demo-open-outline\")",
+      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Marking\")) and ((.text // \"\") | contains(\"Marks: 4\")))"
+    ],
+    "2.1": [
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Off\")))",
-      "all(.elements[]; .key != \"marks-demo-capture\")"
+      "all(.elements[]; .key != \"marks-demo-capture\")",
+      "all(.elements[]; .key != \"marks-demo-frame\")"
     ]
   },
   "expect": [

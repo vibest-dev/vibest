@@ -3,6 +3,7 @@
 
 mod marks;
 mod page;
+mod protocol;
 mod sending;
 
 use std::collections::HashMap;

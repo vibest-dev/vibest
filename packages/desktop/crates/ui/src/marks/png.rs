@@ -1,16 +1,17 @@
-//! Headless CPU rendering of one numbered point mark onto a PNG snapshot at a given pixel scale.
+//! Headless CPU rendering of one part's active outline and corner number badge onto a PNG snapshot at a given pixel
+//! scale.
 
 use rune::render::cpu_boot::{self, Scene, Target};
 use rune::{Cx, El, Env, ImageLimits, Pixels, Runtime, el, encode_png_rgba8, probe_raster, raster_rgba_contain};
 
-use super::{Mark, Placement, paint_badge, paint_outline};
+use super::paint::{paint_badge, paint_outline};
+use super::{Mark, Placement};
 use crate::theme::Palette;
 
 struct ExportState {
     bg: Pixels,
     logical: (f32, f32),
     mark: Mark,
-    outline: Option<[f32; 4]>,
     placement: Placement,
     palette: Palette,
     dark: bool,
@@ -19,18 +20,25 @@ struct ExportState {
 fn export_view(state: &ExportState, _: &mut Cx<ExportState>) -> El {
     let (w, h) = state.logical;
     let mut overlay = el().absolute(0.0, 0.0).size(w, h).clip_rounded(0.0);
-    if let Some(rect) = state.outline
-        && let Some(outline) = paint_outline(rect, state.placement, &state.palette, state.dark)
-    {
+    if let Some(outline) = paint_outline(
+        state.mark.rect,
+        state.placement,
+        true,
+        false,
+        &state.palette,
+        state.dark,
+    ) {
         overlay = overlay.child(outline);
     }
-    if let Some(badge) = paint_badge(
+    let mut occupied = Vec::new();
+    if let Some((badge, _)) = paint_badge(
         &state.mark,
         state.placement,
-        false,
+        &mut occupied,
         &state.palette,
         false,
         "export",
+        None,
         None,
     ) {
         overlay = overlay.child(badge);
@@ -40,13 +48,12 @@ fn export_view(state: &ExportState, _: &mut Cx<ExportState>) -> El {
         .child(overlay)
 }
 
-/// Draws `mark` and an optional element `outline` (already in viewport points for a surface of `size_points`) onto
-/// `png`, inferring the pixel scale from `png`'s pixel width and `size_points[0]`.
+/// Draws `mark`'s active outline and corner number badge (already in viewport points for a surface of `size_points`)
+/// onto `png`, inferring the pixel scale from `png`'s pixel width and `size_points[0]`.
 pub fn draw_into_viewport_png(
     png: &[u8],
     size_points: [f32; 2],
     mark: &Mark,
-    outline: Option<[f32; 4]>,
     palette: &Palette,
     dark: bool,
 ) -> Result<Vec<u8>, String> {
@@ -59,23 +66,14 @@ pub fn draw_into_viewport_png(
         return Err("empty PNG".into());
     }
     let scale = src_w as f32 / size_points[0];
-    draw_into_png(
-        png,
-        mark,
-        outline,
-        Placement::viewport(size_points),
-        scale,
-        palette,
-        dark,
-    )
+    draw_into_png(png, mark, Placement::viewport(size_points), scale, palette, dark)
 }
 
-/// Draws `mark` and an optional element `outline` onto `png` at pixel scale `scale` (pixels per logical point, e.g.
-/// `1.0` or `2.0`) and returns the composited PNG bytes.
+/// Draws `mark`'s active outline and corner number badge onto `png` at pixel scale `scale` (pixels per logical point)
+/// and returns the composited PNG bytes.
 pub fn draw_into_png(
     png: &[u8],
     mark: &Mark,
-    outline: Option<[f32; 4]>,
     placement: Placement,
     scale: f32,
     palette: &Palette,
@@ -101,8 +99,7 @@ pub fn draw_into_png(
     let state = ExportState {
         bg: Pixels::from_rgba(pw, ph, rgba),
         logical: (logical_w, logical_h),
-        mark: *mark,
-        outline,
+        mark: mark.clone(),
         placement: Placement {
             offset: placement.offset,
             scale: placement.scale,
