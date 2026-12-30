@@ -13,7 +13,8 @@ use std::time::Duration;
 use rune::{NativeView, Waker, encode_png_rgba8};
 
 use self::html::{
-    FixtureElement, elements_of, links_of, local_assets, test_fail, test_picture_delay_ms, test_picture_fail, title_of,
+    FixtureElement, elements_of, links_of, local_assets, test_fail, test_picture_bytes, test_picture_delay_ms,
+    test_picture_fail, title_of,
 };
 use crate::Event;
 
@@ -51,6 +52,7 @@ struct State {
     hovered: Option<String>,
     picture_delay_ms: u64,
     picture_fail: bool,
+    picture_bytes: Option<usize>,
     viewport: [f32; 2],
     loaded: bool,
     failed: bool,
@@ -271,6 +273,7 @@ impl Page {
                 hovered: None,
                 picture_delay_ms: 0,
                 picture_fail: false,
+                picture_bytes: None,
                 viewport: [640.0, 480.0],
                 loaded: false,
                 failed: false,
@@ -294,6 +297,7 @@ impl Page {
         state.hovered = None;
         state.picture_delay_ms = 0;
         state.picture_fail = false;
+        state.picture_bytes = None;
         state.loaded = false;
         state.failed = false;
         state.reloads = 0;
@@ -316,6 +320,7 @@ impl Page {
         state.hovered = None;
         state.picture_delay_ms = 0;
         state.picture_fail = false;
+        state.picture_bytes = None;
         state.loaded = false;
         state.failed = false;
         state.reloads += 1;
@@ -344,6 +349,7 @@ impl Page {
                     state.title = title_of(&html);
                     state.picture_delay_ms = test_picture_delay_ms(&html);
                     state.picture_fail = test_picture_fail(&html);
+                    state.picture_bytes = test_picture_bytes(&html);
                     let base = state.showing.clone();
                     state.links = links_of(&base, &html);
                     state.elements = elements_of(&html);
@@ -513,11 +519,21 @@ impl Page {
         reason = "tooling stand-in simulates WebKit's asynchronous snapshot callback"
     )]
     pub fn picture(&self) {
-        let (delay_ms, fail, viewport) = {
+        let (delay_ms, fail, picture_bytes, viewport) = {
             let state = self.lock();
-            (state.picture_delay_ms, state.picture_fail, state.viewport)
+            (
+                state.picture_delay_ms,
+                state.picture_fail,
+                state.picture_bytes,
+                state.viewport,
+            )
         };
-        let bytes = (!fail).then(|| stand_in_png(viewport)).flatten();
+        let bytes = (!fail)
+            .then(|| match picture_bytes {
+                Some(len) => Some(vec![0u8; len]),
+                None => stand_in_png(viewport),
+            })
+            .flatten();
         if delay_ms == 0 {
             let mut state = self.lock();
             state.pictures += 1;

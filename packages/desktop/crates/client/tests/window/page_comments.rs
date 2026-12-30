@@ -198,6 +198,7 @@ async fn send_comments_with_files_attaches_pngs_and_keeps_comments_on_error() {
     })
     .await;
     assert_eq!(store.unsent_comments_on(&file), 1);
+    assert!(!store.review_send_succeeded(&key));
     assert!(vibestd.asked(&send).is_empty());
     assert!(matches!(
         store.take_events().as_slice(),
@@ -227,6 +228,11 @@ async fn send_comments_with_files_attaches_pngs_and_keeps_comments_on_error() {
     .await;
 
     assert_eq!(store.unsent_comments_on(&file), 0);
+    assert!(store.review_send_succeeded(&key));
+    assert!(
+        store.review(&key).is_none(),
+        "sent page comments should leave the store"
+    );
     let asked = vibestd.asked(&send);
     assert_eq!(asked.len(), 1);
     let body = asked[0].body.as_ref().unwrap();

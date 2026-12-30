@@ -54,6 +54,12 @@ pub(super) fn test_picture_fail(html: &str) -> bool {
     meta_tag(html, "vibest-test-picture-fail").is_some()
 }
 
+pub(super) fn test_picture_bytes(html: &str) -> Option<usize> {
+    meta_tag(html, "vibest-test-picture-bytes")
+        .and_then(|tag| attr_value(tag, "content"))
+        .and_then(|len| len.trim().parse().ok())
+}
+
 fn meta_tag<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
     let lower = html.to_ascii_lowercase();
     let at = lower.find(marker)?;

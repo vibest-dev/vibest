@@ -287,8 +287,9 @@ and both start an agent. Notes shows the project's `notes.md`.
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, HTML pages
 live or as their source, and pictures. On macOS an HTML page (`.html` or `.htm`) opens live wherever a file is shown —
-in Files, from a file name in a conversation, in Library, and as a document of an Attention item — with Preview and
-Source as the two views; you scroll, click and type in it. Its network stays closed (a link to the web opens in your
+in Files, from a file name in a conversation, in Library, and as a document of an Attention item; you scroll, click and
+type in it, switch to Source from its `…` menu (which also holds Search files in Files), and return with Preview in the
+Source header. Its network stays closed (a link to the web opens in your
 browser only after a real press); a page inside the project's `artifacts/` folder may read that whole folder, any other
 page only the folder it stands in, and hidden files and links leading out are refused. When the page or a file beside it
 changes, the page reloads in place and keeps its scroll position; anything typed into fields on the page is lost on
@@ -303,12 +304,20 @@ the Finder or opens it in an installed editor at the line in view. The last edit
 drag puts a file into a terminal or the Finder. Library shows the files that agents and people keep in the project's
 folder of vibest, the newest five on top. Any text file — plain text, logs, JSON, CSV, code, or Markdown source — takes
 comments on one or more lines by pressing the plus beside a line number or dragging across line numbers, while formatted
-Markdown documents take comments on selected words. On a live HTML page, pressing Comment lets you point at an element,
-click it and write a comment; a picture of the visible page with its numbered mark is captured at the moment of the mark
-and sent with the message (or left out if it could not be taken; elements gone after a reload stay in the list without a
-mark). Comments collect in the bar across the bottom of the panel, show their unsent count on the file's row in the tree, stay while switching tabs,
-follow their lines or words as the file changes (or note when a passage has changed since), and go as one ordinary
-message to the session that wrote the file, the project's main agent, or another chosen session.
+Markdown documents take comments on selected words. On a live HTML page, pressing Comment (or C when the panel has the
+keyboard) frames the page so you can point or step with the arrow keys and Enter over its parts, see each part's outline
+and name, and open a floating field beside it (Enter sends, Cmd+Enter or Add keeps and moves on, Up/Down on an empty
+field widens to the surrounding part and back, Escape keeps any words and closes one layer at a time, and clearing a
+kept comment removes it). Kept comments show numbered corner badges and collect in a floating bar over the bottom of the
+page with an expandable list, Send, "Sending…", and a four-second "Sent to …" notice; numbers follow the order in the
+message (page comments first, then source lines; removing one closes the gap). A screenshot of the visible page is
+captured when marking or widening and gets its outline and final number drawn at send time (omitted if capture failed,
+refused above 25 MB, and parts gone after a reload stay in the list as "This part is gone" without a badge). Unsent
+live-page comments stay while switching files, tabs, or Source, leave the page once sent unless edited meanwhile, and go
+when the app ends. Comments on text files and Markdown collect in the bar across the bottom of the panel, show their
+unsent count on the file's row in the tree, stay while switching tabs, follow their lines or words as the file changes
+(or note when a passage has changed since), and go as one ordinary message to the session that wrote the file, the
+project's main agent, or another chosen session.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. Its branch opens a menu of the others, where there is one to choose. The files stand beside the change, as in
