@@ -215,37 +215,63 @@ describe("a phone", () => {
     }).pipe(Effect.provide(services)),
   )
 
-  it.effect("a phone registers and removes its push address without changing device.list", () =>
-    Effect.gen(function* () {
-      const net = new IrohNet()
-      const b = yield* repoStack(undefined, { iroh: net.bind })
-      const link = yield* linkFrom(b)
-      const phone = yield* phoneOn(net, 5)
-      const { deviceId } = yield* redeem(phone, link)
-      const missing = Environment.Id.make("99999999-9999-4999-8999-999999999999")
+  it.live("a phone registers and removes its push address without changing device.list", () => {
+    const net = new IrohNet()
 
-      const push = {
-        type: "apns" as const,
-        token: "a3f90123456789abcdef0123456789abcdef0123456789abcdef0123456789ab",
-        publicKey: "Qw9LmFlmUUWmsbonQCRIe9ZvA6LdV313U8aNfX0AwAw=",
-      }
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const raw = yield* client
+        const repo = yield* makeRepository
+        const user = yield* asCli(raw, repo)
+        const { url } = yield* user["server.environment"]["environment.invite"]()
+        const link = DeviceLink.decode(url!)!
+        const phone = yield* phoneOn(net, 5)
+        const { deviceId } = yield* redeem(phone, link)
 
-      const set = (id: Environment.Id) =>
-        b.cli(b.raw["server.device"]["device.push.set"]({ params: { deviceId: id }, payload: push }))
+        const mine = yield* Effect.map(Layer.build(lineLayer(phone.dial(link, "pipe"))), (context) =>
+          Context.get(context, HttpClient.HttpClient),
+        )
 
-      const remove = (id: Environment.Id) =>
-        b.cli(b.raw["server.device"]["device.push.remove"]({ params: { deviceId: id } }))
+        const missing = Environment.Id.make("99999999-9999-4999-8999-999999999999")
 
-      assert.strictEqual(failureTag(yield* Effect.exit(set(missing))), "DeviceNotFound")
-      assert.strictEqual(failureTag(yield* Effect.exit(remove(missing))), "DeviceNotFound")
-      assert.deepStrictEqual(yield* set(deviceId), { deviceId, name: "Phone" })
+        const push = {
+          type: "apns" as const,
+          token: "a3f90123456789abcdef0123456789abcdef0123456789abcdef0123456789ab",
+          publicKey: "Qw9LmFlmUUWmsbonQCRIe9ZvA6LdV313U8aNfX0AwAw=",
+        }
 
-      const [shown] = yield* listed(b)
-      assert.deepInclude(shown, { deviceId, name: "Phone" })
-      assert.notProperty(shown, "pushToken")
-      assert.notProperty(shown, "pushPublicKey")
+        const set = (id: Environment.Id) =>
+          mine.execute(
+            HttpClientRequest.put(`${PIPE_BASE}/api/device/${id}/push`).pipe(
+              HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+              HttpClientRequest.bodyJsonUnsafe(push),
+            ),
+          )
 
-      assert.deepStrictEqual(yield* remove(deviceId), { deviceId, name: "Phone" })
-    }).pipe(Effect.provide(services)),
-  )
+        const remove = (id: Environment.Id) =>
+          mine.execute(
+            HttpClientRequest.delete(`${PIPE_BASE}/api/device/${id}/push`).pipe(
+              HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+            ),
+          )
+
+        assert.strictEqual((yield* set(missing)).status, 404)
+        assert.strictEqual((yield* remove(missing)).status, 404)
+
+        const registered = yield* set(deviceId)
+        assert.strictEqual(registered.status, 200)
+        assert.deepStrictEqual(yield* registered.json, { deviceId, name: "Phone" })
+
+        const { data } = yield* user["server.device"]["device.list"]()
+        assert.lengthOf(data, 1)
+        assert.deepInclude(data[0], { deviceId, name: "Phone" })
+        assert.notProperty(data[0], "pushToken")
+        assert.notProperty(data[0], "pushPublicKey")
+
+        const removed = yield* remove(deviceId)
+        assert.strictEqual(removed.status, 200)
+        assert.deepStrictEqual(yield* removed.json, { deviceId, name: "Phone" })
+      }),
+    ).pipe(Effect.provide(servedWithTcp({ iroh: net.bind })))
+  })
 })

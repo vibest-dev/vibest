@@ -50,7 +50,7 @@ Total binary size is always **2,096 bytes**, encoded as standard Base64 with pad
 
 ### Shared fixture
 
-`packages/core/fixtures/push-sealed.json` holds one deterministic sealed example with its recipient and ephemeral keys, payload, `sealed` value, and `relayRequest` body. The iOS Notification Service Extension and `apps/push-relay` test against this file.
+`packages/core/fixtures/push-sealed.json` holds one deterministic sealed example with its recipient and ephemeral keys, payload, `sealed` value, and `relayRequest` body as a fixture for the iOS Notification Service Extension and `apps/push-relay`.
 
 ## Device registration
 
