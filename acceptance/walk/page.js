@@ -22,7 +22,6 @@ const start = () => {
   let dot = "pending"
   let auto = "pending"
   let said = "none"
-  let wasUsed = false
 
   const token = (value) => {
     const cleaned = String(value ?? "")
@@ -41,13 +40,17 @@ const start = () => {
     const rect = nameEl.getBoundingClientRect()
     const nx = Math.round(rect.left + rect.width / 2)
     const ny = Math.round(rect.top + rect.height / 2)
+    const linkRect = autoLink.getBoundingClientRect()
+    const lx = Math.round(linkRect.left + linkRect.width / 2)
+    const ly = Math.round(linkRect.top + linkRect.height / 2)
 
     const lines = [
       `STATE page=pricing script=ok theme=${theme}`,
       `net=${net} up=${up} sym=${sym} dot=${dot}`,
       `rtc=${rtc} ours=${ours} auto=${auto}`,
-      `y=${Math.round(scrollY)} vw=${Math.round(innerWidth)} team=${team} nx=${nx} ny=${ny}`,
-      `focus=${token(focus)} name=${token(nameEl.value)} mail=${token(mailEl.value)} said=${token(said)}`,
+      `y=${Math.round(scrollY)} vw=${Math.round(innerWidth)} team=${team} focus=${token(focus)}`,
+      `nx=${nx} ny=${ny} lx=${lx} ly=${ly}`,
+      `name=${token(nameEl.value)} mail=${token(mailEl.value)} said=${token(said)}`,
     ]
 
     document.title = lines.join(" ")
@@ -82,7 +85,6 @@ const start = () => {
     addEventListener(
       name,
       () => {
-        if (name === "mousedown" || name === "keydown") wasUsed = true
         setTimeout(tell, 0)
       },
       true,
@@ -110,20 +112,15 @@ const start = () => {
     dot = value
   })
 
-  setTimeout(() => {
-    if (wasUsed) {
-      auto = "skipped"
-      tell()
-
-      return
-    }
+  nameEl.addEventListener("input", () => {
+    if (auto !== "pending") return
 
     autoLink.click()
     autoExt.click()
     const popup = window.open("https://example.com/", "_blank")
     auto = popup === null ? "blocked" : "OPEN"
     tell()
-  }, 1500)
+  })
 
   formEl.addEventListener("submit", (event) => {
     event.preventDefault()

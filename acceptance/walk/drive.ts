@@ -253,7 +253,7 @@ const go = async (theme: string): Promise<number> => {
         return { via: "ax", raw: fromAx, values: parseState(fromAx) }
       }
 
-      const barHeight = Math.min(112, Math.max(40, rect[3] ?? 112))
+      const barHeight = Math.min(128, Math.max(40, rect[3] ?? 128))
       const barRect = [rect[0] ?? 0, (rect[1] ?? 0) + (rect[3] ?? 0) - barHeight, rect[2] ?? 0, barHeight]
       const shot = path.join(dir, "state.png")
       await run(["screencapture", "-x", "-R", barRect.join(","), shot])
@@ -378,21 +378,6 @@ const go = async (theme: string): Promise<number> => {
       return `[${state.via}] net=${state.values.get("net")} up=${state.values.get("up")} sym=${state.values.get("sym")} dot=${state.values.get("dot")} rtc=${state.values.get("rtc")} ours=${state.values.get("ours")}`
     })
 
-    await step("link without press", async () => {
-      const state = await waitState((v) => v.get("auto") !== "pending", "unpressed link check", 10)
-      await Bun.sleep(600)
-      const after = await readState()
-
-      if (state.values.get("auto") !== "blocked") throw new Error(`unexpected auto=${state.raw}`)
-
-      if (after.values.get("page") !== "pricing") throw new Error(`navigated away: ${after.raw}`)
-      const openedMore = (await nodes()).some((n) => n.key?.includes("more.html") === true)
-
-      if (openedMore) throw new Error("more.html tab opened without a press")
-
-      return `[${after.via}] auto=${state.values.get("auto")} page=${after.values.get("page")}`
-    })
-
     await step("files", async () => {
       await tap("panel-add-button")
       await press(await find((n) => n.name === "Files" && /item/i.test(n.role ?? ""), "Files in the menu"))
@@ -424,7 +409,22 @@ const go = async (theme: string): Promise<number> => {
       await act("type", "Ann")
       const state = await waitState((v) => v.get("focus") === "name" && v.get("name") === "Ann", "name typed", 10)
 
-      return `[${state.via}] focus=${state.values.get("focus")} name=${state.values.get("name")}`
+      return `[${state.via}] focus=${state.values.get("focus")} name=${state.values.get("name")} auto=${state.values.get("auto")}`
+    })
+
+    await step("link without press", async () => {
+      const state = await waitState((v) => v.get("auto") !== "pending", "unpressed link right after key", 10)
+      await Bun.sleep(600)
+      const after = await readState()
+
+      if (state.values.get("auto") !== "blocked") throw new Error(`unexpected auto=${state.raw}`)
+
+      if (after.values.get("page") !== "pricing") throw new Error(`navigated away: ${after.raw}`)
+      const openedMore = (await nodes()).some((n) => n.key?.includes("more.html") === true)
+
+      if (openedMore) throw new Error("more.html tab opened without a press")
+
+      return `[${after.via}] auto=${state.values.get("auto")} page=${after.values.get("page")}`
     })
 
     await step("tab to mail", async () => {
@@ -620,6 +620,24 @@ const go = async (theme: string): Promise<number> => {
       )
 
       return `[${reloaded.via}] team=${reloaded.values.get("team")} y=${reloaded.values.get("y")} (was ${beforeEdit})`
+    })
+
+    await step("real link press", async () => {
+      const box = await pageBounds()
+      const before = await readState()
+      const lx = num(before.values, "lx")
+      const ly = num(before.values, "ly")
+      await act("click", ...inPage(box, lx, ly))
+
+      const moreTab = await find(
+        (n) => (n.key?.startsWith("tab-file-") ?? false) && (n.key?.endsWith("more.html") ?? false),
+        "more.html tab opened by real press",
+        15,
+      )
+
+      const state = await waitState((v) => v.get("page") === "more", "more.html live page", 15)
+
+      return `[${state.via}] ${moreTab.key ?? ""} page=${state.values.get("page")}`
     })
 
     await fs.copyFile(path.join(work, "asked.txt"), path.join(dir, "asked.txt")).catch(() => {})
