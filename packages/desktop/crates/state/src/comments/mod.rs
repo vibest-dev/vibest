@@ -19,13 +19,13 @@ use crate::groups::{ProjectGroup, main_session};
 use crate::identity::RowId;
 use crate::model::Session;
 use crate::panel_data::artifact_rel_path;
-use crate::panel_tabs::PanelFile;
+use crate::panel_tabs::{PanelFile, file_name};
 use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
 pub use self::page::{
     CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageElement, PagePoint, PageRect, cut_quote,
-    kind_for_tag, line_of, short_name,
+    distinct_file_names, kind_for_tag, line_of, short_name,
 };
 pub use self::passage::{CHANGED_PASSAGE, Passage, short_quote};
 pub use self::text_lines::{TextLines, format_line_range};
@@ -450,13 +450,13 @@ pub fn document_message(path: &str, body: &str, comments: &[(&Comment, Option<&P
     format_message(Subject::Document { path }, body, comments)
 }
 
-/// Formats page comments across one or more opened Attention pages into plain text blocks (file, line, element,
-/// quoted words, remark) without screenshot filenames, for appending below an Attention answer.
-pub fn attention_comments_message(entries: &[(&Comment, &str, &str, bool)]) -> String {
+/// Formats page comments of one opened Attention page into plain text blocks (`label`, line, element, quoted words,
+/// remark) without screenshot filenames, for appending below an Attention answer.
+pub fn attention_page_comments_message(label: &str, html: &str, comments: &[(&Comment, bool)]) -> String {
     let mut out = String::new();
-    for &(comment, path, html, is_gone) in entries {
+    for &(comment, is_gone) in comments {
         if let Anchor::Page(page) = &comment.anchor {
-            out += &page::format_page_comment(page, path, html, is_gone, None, &comment.text);
+            out += &page::format_page_comment(page, label, html, is_gone, None, &comment.text);
         }
     }
     out
@@ -525,7 +525,12 @@ fn format_message(subject: Subject<'_>, body: &str, comments: &[(&Comment, Optio
             }
             Anchor::Page(page) => {
                 let is_gone = place.and_then(Place::page).is_none();
-                text += &page::format_page_comment(page, doc_path, body, is_gone, picture, said);
+                let label = if page.file.is_empty() {
+                    file_name(doc_path)
+                } else {
+                    page.file.as_str()
+                };
+                text += &page::format_page_comment(page, label, body, is_gone, picture, said);
             }
         }
     }

@@ -240,5 +240,5 @@ fn send_own(app: &mut App, ask: &AskKey, project_id: &str, field_key: &str, tx: 
     } else {
         format!("Sent: {trimmed}")
     };
-    resolve(app, ask, project_id, Some(trimmed), said);
+    resolve(app, ask, project_id, Some(trimmed), said, tx);
 }

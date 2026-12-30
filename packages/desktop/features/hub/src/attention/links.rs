@@ -116,6 +116,7 @@ fn open_href(app: &mut App, place: &Place, ask: &AskKey, md_key: &str, url: &str
 pub(crate) fn fallback_return_link(app: &App, waiting: &Waiting, target: &OpenTarget) -> ReturnLink {
     let key = match target {
         OpenTarget::Issue(_) => "attention-issue-link".into(),
+        OpenTarget::File(_) => "attention-card-comments".into(),
         OpenTarget::Link(link) => {
             let texts = question_texts(app, waiting);
             raw_link_href(texts.iter().map(String::as_str), link).unwrap_or_else(|| link.target.clone())

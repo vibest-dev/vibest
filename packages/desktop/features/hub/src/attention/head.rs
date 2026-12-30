@@ -8,10 +8,10 @@ use vibest_client::live::now;
 use vibest_client::model::issue_of;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
-use vibest_state::attention_links::AttentionLinkKind;
+use vibest_state::attention_links::{AttentionLinkKind, attention_link};
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::{HERE_WITHIN, environment_place, relative_time};
-use vibest_state::panel_tabs::IssueRef;
+use vibest_state::panel_tabs::{IssueRef, file_name};
 use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, status_icon};
@@ -359,6 +359,11 @@ fn open_or_said(
                     .unwrap_or_else(|| icon(&icons::CIRCLE_CHECK, SIZE_ICON_SM).color(p.muted_foreground));
                 (glyph, format!("I-{}", at.number), None)
             }
+            OpenTarget::File(file) => {
+                let kind = attention_link(&file.path).map_or(AttentionLinkKind::Document, |link| link.kind);
+                let glyph = icon(kind_icon(kind), SIZE_ICON_SM).color(p.muted_foreground);
+                (glyph, file_name(&file.path).to_owned(), None)
+            }
             OpenTarget::Link(link) => {
                 let glyph = open_link_icon(app, waiting, link, p);
                 let name = display_name(app, link);
@@ -398,6 +403,10 @@ fn open_or_said(
             .children(ext_btn)
             .child(close_btn);
     }
+    let ask = waiting_key(waiting);
+    if let Some(pill) = comments::pill_button(place, comments::count(app, &ask), comments_open, false, p) {
+        return right.child(pill);
+    }
     if let Some((said, _)) = &app[&ATTENTION].said {
         return right.child(
             row()
@@ -410,13 +419,7 @@ fn open_or_said(
                 .child(text(said.as_str()).font(TEXT_XS).color(p.done).truncate()),
         );
     }
-    let ask = waiting_key(waiting);
-    right.children(comments::pill_button(
-        place,
-        comments::count(app, &ask),
-        comments_open,
-        p,
-    ))
+    right
 }
 
 fn open_link_icon(
@@ -472,6 +475,8 @@ fn dismiss_button(app: &App, info: &RowInfo<'_>, p: &Palette) -> Option<El> {
                     .color(p.muted_foreground)
                     .group_color(p.foreground),
             )
-            .on_press(move |app: &mut App| comments::dismiss_with_check(app, key.clone(), project_id.clone())),
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                comments::dismiss_with_check(app, key.clone(), project_id.clone(), tx)
+            }),
     )
 }

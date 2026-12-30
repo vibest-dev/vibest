@@ -137,10 +137,12 @@ pub(crate) fn build(started: Started) -> App {
     };
     let viewers = vibest_feature_hub::Viewers {
         sync_file: vibest_feature_files::sync_standalone,
+        take_navigated_file: vibest_feature_files::standalone_take_navigated,
         view_file: vibest_feature_files::view_standalone,
         file_comment_button: vibest_feature_files::standalone_comment_button,
         flush_file_comments: vibest_feature_files::flush_standalone_comments,
         escape_file: vibest_feature_files::escape_standalone,
+        file_on_key: vibest_feature_files::standalone_on_key,
         file_captures_keys: vibest_feature_files::standalone_captures_keys,
         reveal_file_comment: vibest_feature_files::reveal_standalone_comment,
         reconcile_file_comments: vibest_feature_files::reconcile_standalone_comments,

@@ -310,7 +310,7 @@ impl Ui<'_> {
             .disabled(reply.is_none() || self.is_sending || self.is_closed)
             .on_press(move |app: &mut App, tx: &mut Tx| match &blocked {
                 Some(about) => miss(app, &ask, &id, about.as_deref(), tx),
-                None => resolve(app, &ask, &project_id, reply.clone(), "Sent"),
+                None => resolve(app, &ask, &project_id, reply.clone(), "Sent", tx),
             })
             .build(self.k)
             .key(self.name(&button.id))

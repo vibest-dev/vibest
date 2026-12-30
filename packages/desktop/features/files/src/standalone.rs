@@ -20,10 +20,12 @@ use crate::{comments, preview, web};
 
 #[derive(Default)]
 pub(crate) struct Standalone {
-    /// The question and file Attention asked this slot to show, so periodic sync does not undo in-viewer navigation.
+    /// The question and file currently synced into this slot so periodic sync does not reload the same file.
     synced: Option<(AskKey, PanelFile, Option<FileMark>)>,
     pub ask: Option<AskKey>,
     wanted: Option<PanelFile>,
+    /// Set when in-viewer link navigation moves to another file so Attention records it and updates its open target.
+    navigated: bool,
     pub preview: Preview,
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
@@ -69,18 +71,18 @@ pub fn sync(app: &mut App, file: Option<(AskKey, PanelFile, Option<FileMark>)>) 
     true
 }
 
-/// Navigates Attention's open standalone viewer to another confined file while keeping Attention's synced anchor.
+/// Navigates Attention's open standalone viewer to another confined file and notifies Attention on the next sync.
 pub(crate) fn navigate(app: &mut App, file: PanelFile) {
-    let Some(synced) = app[&SLOT].synced.clone() else {
+    let Some(ask) = app[&SLOT].ask.clone() else {
         return;
     };
-    let ask = app[&SLOT].ask.clone();
     web::settle_leave(app, preview::Target::Slot);
     comments::flush_target(app, preview::Target::Slot);
     let mut entry = Standalone {
-        synced: Some(synced),
-        ask,
+        synced: Some((ask.clone(), file.clone(), None)),
+        ask: Some(ask),
         wanted: Some(file.clone()),
+        navigated: true,
         data_version: 1,
         ..Standalone::default()
     };
@@ -89,6 +91,15 @@ pub(crate) fn navigate(app: &mut App, file: PanelFile) {
     entry.shown.follow_preview(&entry.preview, None);
     app[&SLOT] = entry;
     comments::sync_target(app, preview::Target::Slot);
+}
+
+/// Takes the file navigated to inside Attention's standalone viewer since the last check.
+pub fn take_navigated(app: &mut App) -> Option<(AskKey, PanelFile)> {
+    if !app[&SLOT].navigated {
+        return None;
+    }
+    app[&SLOT].navigated = false;
+    Some((app[&SLOT].ask.clone()?, app[&SLOT].wanted.clone()?))
 }
 
 pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
@@ -165,9 +176,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, bottom_inset: f32) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| web::on_key(app, target, event, tx))
             .child(body),
     )
+}
+
+/// Handles page-level shortcuts (such as `C` to start/stop commenting) for Attention's standalone viewer.
+pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    web::on_key(app, preview::Target::Slot, event, tx)
 }
 
 /// Review key for `file` inside Attention's standalone viewer, scoped to the active question when set.

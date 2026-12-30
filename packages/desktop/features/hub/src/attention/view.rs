@@ -313,11 +313,10 @@ fn shared_view(
         })
         .flatten()
         .map(|list| {
-            let top = if is_pair {
-                SIZE_BAR + SPACING_6
-            } else {
-                SIZE_BAR + SIZE_BAR + SPACING_6
-            };
+            let head_h = cx
+                .layout_size("attention-head")
+                .map_or(SIZE_BAR + SPACING_6, |[_, h]| h);
+            let top = if is_pair { head_h } else { SIZE_BAR + head_h };
             list.pin(None, Some(top), Some(SPACING_4), None).paint_order(4)
         });
     let content_area = match open {

@@ -569,7 +569,7 @@ pub(super) fn layer(
 
     let key = layer_key(id);
     let hovered_badge = app[&WEB].marks.hovered_badge.get(&id).copied();
-    Layer::new(&key, &drawn, placement)
+    let mut layer = Layer::new(&key, &drawn, placement)
         .active(live.pointing)
         .round_bottom_right(round_bottom_right)
         .hover(live.over.as_ref())
@@ -588,7 +588,6 @@ pub(super) fn layer(
         .on_widen(move |app, tx| widen_open(app, id, tx))
         .on_remove(move |app, tx| remove_open(app, id, tx))
         .on_step(move |app, step, tx| step_layer(app, id, step, tx))
-        .on_escape(move |app, tx| escape_layer(app, id, tx))
         .on_hover(move |app, at, tx| {
             let Some(live) = app[&WEB].live.get(&id) else { return };
             match at {
@@ -618,6 +617,9 @@ pub(super) fn layer(
                 tx.live_only();
             }
             true
-        })
-        .build(k)
+        });
+    if id != Target::Slot {
+        layer = layer.on_escape(move |app, tx| escape_layer(app, id, tx));
+    }
+    layer.build(k)
 }

@@ -319,11 +319,14 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
         .fill(p.popover)
         .border(BORDER_LINE, p.border)
         .preserve_focus_on_press(false)
-        .on_escape(move |app: &mut App, tx: &mut Tx| (on_escape_card)(app, tx))
         .transition(Transition::asymmetric(enter, close))
         .transition_motion(glide(BASE), glide(FAST))
         .child(area)
         .child(foot_wrap);
+    let card = match view.mode {
+        FieldMode::Send => card.on_escape(move |app: &mut App, tx: &mut Tx| (on_escape_card)(app, tx)),
+        FieldMode::KeepOnly => card,
+    };
 
     k.elevate(card, &shadow_float())
 }

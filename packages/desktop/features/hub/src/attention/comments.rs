@@ -2,6 +2,8 @@
 //! floating answer card (and closed agent line), jumping to a comment's page and element, Dismiss confirmation when
 //! comments are kept, and text formatting appended below the question's answer.
 
+use std::borrow::Cow;
+
 use rune::{Cursor, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, popover};
 use vibest_client::exec::Exec;
@@ -9,10 +11,11 @@ use vibest_client::preview::{Content, read_file};
 use vibest_client::store::{AskKey, STORE, attention_review_key};
 use vibest_kernel::App;
 use vibest_state::attention_links::AttentionLink;
-use vibest_state::comments::{Comment, GONE_PART, PageElement, attention_comments_message};
-use vibest_state::panel_tabs::{PanelFile, file_name};
+use vibest_state::comments::{Comment, GONE_PART, PageElement, attention_page_comments_message, distinct_file_names};
+use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::dialog;
 use vibest_ui::icons;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::inline_icon_button;
 use vibest_ui::style::{
     BADGE_TYPOGRAPHY, BORDER_FOCUS, BUTTON_XS_HEIGHT, BUTTON_XS_ROUNDED, RADIUS_LG, RADIUS_MD, SIZE_ICON_SM,
@@ -30,7 +33,7 @@ const MIN_LIST_H: f32 = 80.0;
 pub(crate) struct OpenedPage {
     pub review_key: String,
     pub file: PanelFile,
-    pub link: AttentionLink,
+    pub link: Option<AttentionLink>,
 }
 
 #[derive(Clone, Debug)]
@@ -45,6 +48,7 @@ pub(crate) struct CardComment {
     pub number: usize,
     pub text: String,
     pub subtitle: String,
+    pub file: PanelFile,
     pub link: Option<AttentionLink>,
 }
 
@@ -90,14 +94,31 @@ pub(crate) fn record_opened_page(app: &mut App, ask: &AskKey, file: &PanelFile, 
     let pages = app[&ATTENTION].opened_pages.entry(ask.clone()).or_default();
     if let Some(existing) = pages.iter_mut().find(|page| page.review_key == review_key) {
         existing.file = file.clone();
-        existing.link = link.clone();
+        existing.link = Some(link.clone());
     } else {
         pages.push(OpenedPage {
             review_key,
             file: file.clone(),
-            link: link.clone(),
+            link: Some(link.clone()),
         });
     }
+}
+
+/// Records a file reached by following an in-page link inside Attention's viewer, preserving any original question
+/// link if that file was previously opened from the question.
+pub(crate) fn record_navigated_page(app: &mut App, ask: &AskKey, file: &PanelFile) -> Option<AttentionLink> {
+    let review_key = attention_review_key(ask, file);
+    let pages = app[&ATTENTION].opened_pages.entry(ask.clone()).or_default();
+    if let Some(existing) = pages.iter_mut().find(|page| page.review_key == review_key) {
+        existing.file = file.clone();
+        return existing.link.clone();
+    }
+    pages.push(OpenedPage {
+        review_key,
+        file: file.clone(),
+        link: None,
+    });
+    None
 }
 
 struct OrderedReview<'a> {
@@ -120,7 +141,7 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
                 out.push(OrderedReview {
                     review_key: page.review_key.clone(),
                     file: page.file.clone(),
-                    link: Some(page.link.clone()),
+                    link: page.link.clone(),
                     review,
                 });
             }
@@ -147,16 +168,16 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
 
 /// All unsent page comments across every page opened from `ask`, numbered sequentially `1..=N`.
 pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
-    let reviews = ordered_reviews(app, ask);
-    let pages_with_comments = reviews
-        .iter()
+    let reviews: Vec<_> = ordered_reviews(app, ask)
+        .into_iter()
         .filter(|entry| entry.review.comments.iter().any(Comment::is_unsent))
-        .count();
-    let multi_page = pages_with_comments > 1;
+        .collect();
+    let paths: Vec<&str> = reviews.iter().map(|entry| entry.file.path.as_str()).collect();
+    let labels = distinct_file_names(&paths);
+    let multi_page = reviews.len() > 1;
     let mut out = vec![];
     let mut number = 0usize;
-    for entry in reviews {
-        let name = file_name(&entry.file.path);
+    for (entry, name) in reviews.into_iter().zip(labels) {
         for comment in entry.review.comments.iter().filter(|comment| comment.is_unsent()) {
             number += 1;
             let part = match comment.page() {
@@ -165,8 +186,8 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
                     .about
                     .as_ref()
                     .map(PageElement::display_name)
-                    .unwrap_or_else(|| page.file.clone()),
-                None => name.to_owned(),
+                    .unwrap_or_else(|| name.clone()),
+                None => name.clone(),
             };
             let subtitle = if multi_page { format!("{name} · {part}") } else { part };
             out.push(CardComment {
@@ -175,6 +196,7 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
                 number,
                 text: comment.text.clone(),
                 subtitle,
+                file: entry.file.clone(),
                 link: entry.link.clone(),
             });
         }
@@ -212,26 +234,24 @@ pub(crate) fn collect_for_answer(app: &mut App, ask: &AskKey) -> Vec<CollectedPa
     collected
 }
 
-/// Reads any non-open page HTML needed for line numbers and formats all collected comments into plain text blocks.
+/// Reads any non-open page HTML needed for line numbers one page at a time and formats all collected comments into
+/// plain text blocks.
 pub(crate) async fn format_collected(exec: Exec, pages: &[CollectedPage]) -> String {
-    let mut bodies = Vec::with_capacity(pages.len());
-    for page in pages {
-        let html = match &page.loaded_html {
-            Some(html) => html.clone(),
+    let paths: Vec<&str> = pages.iter().map(|page| page.file.path.as_str()).collect();
+    let labels = distinct_file_names(&paths);
+    let mut out = String::new();
+    for (page, label) in pages.iter().zip(&labels) {
+        let html: Cow<'_, str> = match &page.loaded_html {
+            Some(html) => Cow::Borrowed(html.as_str()),
             None => match read_file(&exec, &page.file).await {
-                Content::Text { text, .. } => text,
-                _ => String::new(),
+                Content::Text { text, .. } => Cow::Owned(text),
+                _ => Cow::Borrowed(""),
             },
         };
-        bodies.push(html);
+        let entries: Vec<(&Comment, bool)> = page.comments.iter().map(|(comment, gone)| (comment, *gone)).collect();
+        out += &attention_page_comments_message(label, &html, &entries);
     }
-    let mut entries = vec![];
-    for (page, html) in pages.iter().zip(&bodies) {
-        for (comment, gone) in &page.comments {
-            entries.push((comment, page.file.path.as_str(), html.as_str(), *gone));
-        }
-    }
-    attention_comments_message(&entries)
+    out
 }
 
 /// Polls any pending jump to a comment's mark once its page finishes loading.
@@ -251,29 +271,35 @@ pub(crate) fn poll_reveal(app: &mut App, tx: &mut Tx) -> bool {
 }
 
 /// Dismisses `ask` directly when no page comments are kept, or asks once before dropping kept comments.
-pub(crate) fn dismiss_with_check(app: &mut App, ask: AskKey, project_id: String) {
+pub(crate) fn dismiss_with_check(app: &mut App, ask: AskKey, project_id: String, tx: &mut Tx) {
     flush(app);
     let kept = count(app, &ask);
     if kept == 0 {
-        super::resolve_dismiss(app, &ask, &project_id);
+        super::resolve_dismiss(app, &ask, &project_id, tx);
         return;
     }
     let words = match kept {
         1 => "You have 1 comment on this question that has not been sent. Dismissing drops it.".to_owned(),
-        n => format!("You have {n} comments on this question that has not been sent. Dismissing drops them."),
+        n => format!("You have {n} comments on this question that have not been sent. Dismissing drops them."),
     };
-    dialog::confirm(app, "Dismiss with unsent comments?", words, "Dismiss", move |app, _| {
-        super::resolve_dismiss(app, &ask, &project_id)
-    });
+    dialog::confirm(
+        app,
+        "Dismiss with unsent comments?",
+        words,
+        "Dismiss",
+        move |app, tx| super::resolve_dismiss(app, &ask, &project_id, tx),
+    );
 }
 
 /// Jumps from a row in the answer card's comment list to that comment's page and element mark.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn open_place(
     app: &mut App,
     place: &Place,
     ask: &AskKey,
     review_key: String,
     comment_id: u64,
+    file: PanelFile,
     link: Option<AttentionLink>,
     tx: &mut Tx,
 ) {
@@ -287,10 +313,12 @@ pub(crate) fn open_place(
         super::fold_card_if_open(app, place);
         return;
     }
-    if let Some(link) = link {
-        super::open_target(app, place, ask, OpenTarget::Link(link), None);
-        app[&ATTENTION].pending_reveal = Some(PendingReveal { review_key, comment_id });
-    }
+    let target = match link {
+        Some(link) => OpenTarget::Link(link),
+        None => OpenTarget::File(file),
+    };
+    super::open_target(app, place, ask, target, None);
+    app[&ATTENTION].pending_reveal = Some(PendingReveal { review_key, comment_id });
 }
 
 /// Removes one comment from the answer card's list and updates marks on any open page.
@@ -306,12 +334,17 @@ pub(crate) fn remove_item(app: &mut App, place: &Place, ask: &AskKey, review_key
 
 /// Compact `"2 comments"` button shown on the floating answer card handle (folded and unfolded) and on the closed
 /// agent line when comments are kept.
-pub(crate) fn pill_button(place: &Place, kept: usize, is_open: bool, p: &Palette) -> Option<El> {
+pub(crate) fn pill_button(place: &Place, kept: usize, is_open: bool, opens_up: bool, p: &Palette) -> Option<El> {
     if kept == 0 {
         return None;
     }
     let label = plural(kept);
     let target = place.clone();
+    let chevron = if opens_up == is_open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON_UP
+    };
     let btn = row()
         .key("attention-card-comments")
         .role("button")
@@ -331,16 +364,9 @@ pub(crate) fn pill_button(place: &Place, kept: usize, is_open: bool, p: &Palette
                 .group_color(p.foreground),
         )
         .child(
-            icon(
-                if is_open {
-                    &icons::CHEVRON_DOWN
-                } else {
-                    &icons::CHEVRON_UP
-                },
-                SIZE_ICON_SM,
-            )
-            .color(if is_open { p.foreground } else { p.muted_foreground })
-            .group_color(p.foreground),
+            icon(chevron, SIZE_ICON_SM)
+                .color(if is_open { p.foreground } else { p.muted_foreground })
+                .group_color(p.foreground),
         )
         .on_press(move |app: &mut App| super::toggle_comments_list(app, &target));
     Some(match is_open {
@@ -370,6 +396,7 @@ pub(crate) fn list_popover(
         let open_ask = ask.clone();
         let open_key = item.review_key.clone();
         let open_id = item.comment_id;
+        let open_file = item.file.clone();
         let open_link = item.link.clone();
         let rem_place = place.clone();
         let rem_ask = ask.clone();
@@ -425,6 +452,7 @@ pub(crate) fn list_popover(
                     &open_ask,
                     open_key.clone(),
                     open_id,
+                    open_file.clone(),
                     open_link.clone(),
                     tx,
                 );
@@ -436,13 +464,15 @@ pub(crate) fn list_popover(
             .build(k)
             .key(format!("attention-comment-remove-{num}"))
             .mt(SPACING_1);
-        row()
-            .key(format!("attention-comment-item-{num}"))
-            .w_full()
-            .items_start()
-            .gap(SPACING_0_5)
-            .child(open_row)
-            .child(remove)
+        at_once(
+            row()
+                .key(format!("attention-comment-item-{num}"))
+                .w_full()
+                .items_start()
+                .gap(SPACING_0_5)
+                .child(open_row)
+                .child(remove),
+        )
     });
 
     let inner = col()

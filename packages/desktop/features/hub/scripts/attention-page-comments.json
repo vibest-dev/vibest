@@ -188,9 +188,8 @@
     },
     {
       "t": 5.6,
-      "type": "tap",
-      "key": "hub-page-comment-0",
-      "wait_s": 2
+      "type": "key",
+      "name": "c"
     },
     {
       "t": 6.1,
@@ -271,13 +270,23 @@
       "name": "Escape"
     },
     {
-      "t": 14.8,
+      "t": 14.7,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 15.1,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 15.8,
       "type": "tap",
       "key": "att-att_000000000003FixtureFixture-build",
       "wait_s": 2
     },
     {
-      "t": 15.2,
+      "t": 16.2,
       "type": "wait",
       "key": "attention-said",
       "wait_s": 5
@@ -334,6 +343,11 @@
       "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")",
       "any(.elements[]; .key == \"attention-comment-open-1\")",
       "all(.elements[]; .key != \"attention-comment-open-2\")"
+    ],
+    "15.5": [
+      "all(.elements[]; .key != \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-build\")"
     ]
   },
   "expect": [

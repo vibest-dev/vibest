@@ -139,6 +139,7 @@ pub(crate) fn close_open(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
                 .map(|waiting| fallback_return_link(app, &waiting, &open.target))
                 .unwrap_or_else(|| match &open.target {
                     OpenTarget::Issue(_) => ReturnLink::key("attention-question", "attention-issue-link"),
+                    OpenTarget::File(_) => ReturnLink::key("attention-question", "attention-card-comments"),
                     OpenTarget::Link(link) => ReturnLink::key("attention-question", link.target.clone()),
                 })
         })
@@ -263,8 +264,24 @@ fn step_link(app: &mut App, place: &Place, delta: isize) -> bool {
     true
 }
 
-/// Preview-phase keys inside an Attention view: `Alt+Up`/`Alt+Down` step questions and `Escape` closes the flyout,
-/// comment list, floating card, page comment mode, open thing, or returns to Overview, keeping keyboard focus in panel.
+fn handle_file_key(app: &mut App, place: &Place, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(viewers) = app[&ATTENTION].viewers else {
+        return false;
+    };
+    if !(viewers.file_on_key)(app, event, tx) {
+        return false;
+    }
+    if (viewers.file_captures_keys)(app) {
+        fold_card_if_open(app, place);
+        close_comments_list(app, place);
+        close_flyout(app, place);
+    }
+    true
+}
+
+/// Preview-phase keys inside an Attention view: `Alt+Up`/`Alt+Down` step questions, `Escape` closes the flyout,
+/// comment list, floating card, page comment mode, open thing, or returns to Overview, and page shortcuts (`C`) work
+/// from anywhere in the view outside text fields.
 pub(crate) fn on_key_preview(app: &mut App, place: &Place, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods == Mods::ALT {
         return match event.key {
@@ -275,6 +292,9 @@ pub(crate) fn on_key_preview(app: &mut App, place: &Place, event: &KeyEvent, tx:
     }
     if event.mods == Mods::default() && event.key == Key::Escape {
         return handle_escape(app, place, tx);
+    }
+    if event.mods == Mods::default() && handle_file_key(app, place, event, tx) {
+        return true;
     }
     false
 }
@@ -335,6 +355,9 @@ pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if event.mods != Mods::default() {
         return false;
+    }
+    if handle_file_key(app, &place, event, tx) {
+        return true;
     }
     if event.key != Key::Escape
         && app[&ATTENTION]

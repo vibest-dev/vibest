@@ -66,22 +66,32 @@ pub(crate) fn stage_view(
         .fill(p.background)
         .child(open_content(app, cx, waiting, &key, &open.target, bottom_inset, &p));
 
-    let switcher = (among && !open.unfolded)
-        .then(|| thumbnail_strip(app, place, waiting, &key, &links, &open.target, stage_w, k, &p));
-
     let comments_open = app[&ATTENTION]
         .scopes
         .get(place)
         .is_some_and(|scope| scope.comments_list_open);
+    let switcher = (among && !open.unfolded && !comments_open)
+        .then(|| thumbnail_strip(app, place, waiting, &key, &links, &open.target, stage_w, k, &p));
+
+    let card_w = (stage_w - 2.0 * SPACING_4).clamp(160.0, CARD_MAX_W);
+    let card_h = cx.layout_size("attention-card").map_or(HANDLE_H, |[_, h]| h);
     let comments_pop = comments_open
-        .then(|| comments::list_popover(app, place, &key, stage_w - 2.0 * SPACING_4, stage_h * 0.5, k, &p))
+        .then(|| {
+            let max_h = (stage_h - card_h - 2.0 * SPACING_4 - SPACING_2)
+                .min(stage_h * 0.5)
+                .max(80.0);
+            comments::list_popover(app, place, &key, card_w, max_h, k, &p)
+        })
         .flatten()
         .map(|list| {
-            let dock = row().w_full().justify_center().paint_order(4).child(list);
-            match open.unfolded {
-                true => dock.pin(Some(0.0), Some(SPACING_4), Some(0.0), None),
-                false => dock.pin(Some(0.0), None, Some(0.0), Some(SWITCH_BOTTOM)),
-            }
+            let bottom = (SPACING_4 + card_h + SPACING_2).min((stage_h - 100.0 - SPACING_2).max(SPACING_4));
+            row()
+                .key("attention-comments-dock")
+                .w_full()
+                .justify_center()
+                .paint_order(4)
+                .pin(Some(0.0), None, Some(0.0), Some(bottom))
+                .child(row().w(card_w).justify_end().child(list))
         });
 
     let card = floating_card(
@@ -92,7 +102,7 @@ pub(crate) fn stage_view(
         &key,
         open.unfolded,
         comments_open,
-        stage_w,
+        card_w,
         stage_h,
         k,
         &p,
@@ -136,6 +146,7 @@ fn open_content(
 
     match target {
         OpenTarget::Issue(at) => (viewers.view_issue)(app, cx, at, bottom_inset),
+        OpenTarget::File(_) => (viewers.view_file)(app, cx, bottom_inset),
         OpenTarget::Link(link) => match link.kind {
             AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
                 let lookup = app[&ATTENTION]
@@ -252,6 +263,7 @@ fn thumbnail_strip(
     .hit();
 
     row()
+        .key("attention-switch-dock")
         .w_full()
         .justify_center()
         .pin(Some(0.0), None, Some(0.0), Some(SWITCH_BOTTOM))
@@ -310,7 +322,7 @@ fn floating_card(
     ask: &AskKey,
     unfolded: bool,
     comments_open: bool,
-    stage_w: f32,
+    card_w: f32,
     stage_h: f32,
     k: &Kit,
     p: &Palette,
@@ -329,7 +341,6 @@ fn floating_card(
         &icons::CHEVRON_UP
     };
     let fold_left = place.clone();
-    let fold_right = place.clone();
     let handle_label = if unfolded {
         format!("Fold {}", info.asker_name())
     } else if preview.is_empty() {
@@ -337,45 +348,76 @@ fn floating_card(
     } else {
         preview
     };
-    let comments_btn = comments::pill_button(place, kept_comments, comments_open, p);
-    let lead_trigger = row()
-        .key("attention-card-handle")
-        .role("button")
-        .label(handle_label)
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .h_full()
-        .gap(SPACING_2)
-        .center_y()
-        .focusable(true)
-        .expanded(unfolded)
-        .child(info.lead(SIZE_TILE_SM, k))
-        .child(handle_text.color(p.foreground).truncate().grow(1.0).shrink().min_w(0.0))
-        .on_press(move |app: &mut App| super::toggle_card(app, &fold_left));
-    let tail_trigger = row()
-        .h_full()
-        .gap(SPACING_2)
-        .center_y()
-        .hover_group()
-        .children(drafted.then(|| text("Draft").font(TEXT_XS).color(p.muted_foreground)))
-        .child(
-            icon(chevron, SIZE_ICON_SM)
-                .color(p.muted_foreground)
-                .group_color(p.foreground),
-        )
-        .on_press(move |app: &mut App| super::toggle_card(app, &fold_right));
-    let handle = row()
-        .w_full()
-        .h(HANDLE_H)
-        .px(SPACING_4)
-        .gap(SPACING_2)
-        .center_y()
-        .child(lead_trigger)
-        .children(comments_btn)
-        .child(tail_trigger);
+    let comments_btn = comments::pill_button(place, kept_comments, comments_open, true, p);
+    let handle = match comments_btn {
+        None => row()
+            .key("attention-card-handle")
+            .role("button")
+            .label(handle_label)
+            .w_full()
+            .h(HANDLE_H)
+            .px(SPACING_4)
+            .gap(SPACING_2)
+            .center_y()
+            .hover_group()
+            .focusable(true)
+            .expanded(unfolded)
+            .child(info.lead(SIZE_TILE_SM, k))
+            .child(handle_text.color(p.foreground).truncate().grow(1.0).shrink().min_w(0.0))
+            .children(drafted.then(|| text("Draft").font(TEXT_XS).color(p.muted_foreground)))
+            .child(
+                icon(chevron, SIZE_ICON_SM)
+                    .color(p.muted_foreground)
+                    .group_color(p.foreground),
+            )
+            .on_press(move |app: &mut App| super::toggle_card(app, &fold_left)),
+        Some(btn) => {
+            let fold_right = place.clone();
+            let toggle_label = if unfolded { "Fold question" } else { "Unfold question" };
+            let lead_trigger = row()
+                .key("attention-card-handle")
+                .role("button")
+                .label(handle_label)
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .h_full()
+                .gap(SPACING_2)
+                .center_y()
+                .focusable(true)
+                .expanded(unfolded)
+                .child(info.lead(SIZE_TILE_SM, k))
+                .child(handle_text.color(p.foreground).truncate().grow(1.0).shrink().min_w(0.0))
+                .on_press(move |app: &mut App| super::toggle_card(app, &fold_left));
+            let tail_trigger = row()
+                .key("attention-card-toggle")
+                .role("button")
+                .label(toggle_label)
+                .h_full()
+                .gap(SPACING_2)
+                .center_y()
+                .hover_group()
+                .focusable(true)
+                .expanded(unfolded)
+                .children(drafted.then(|| text("Draft").font(TEXT_XS).color(p.muted_foreground)))
+                .child(
+                    icon(chevron, SIZE_ICON_SM)
+                        .color(p.muted_foreground)
+                        .group_color(p.foreground),
+                )
+                .on_press(move |app: &mut App| super::toggle_card(app, &fold_right));
+            row()
+                .w_full()
+                .h(HANDLE_H)
+                .px(SPACING_4)
+                .gap(SPACING_2)
+                .center_y()
+                .child(lead_trigger)
+                .child(btn)
+                .child(tail_trigger)
+        }
+    };
 
-    let card_w = (stage_w - 2.0 * SPACING_4).clamp(160.0, CARD_MAX_W);
     let card_max_h = (stage_h * 0.8).max(HANDLE_H);
     let body = unfolded.then(|| {
         let body_max_h = (card_max_h - HANDLE_H).max(80.0);
@@ -412,6 +454,7 @@ fn floating_card(
     .hit();
 
     row()
+        .key("attention-card-dock")
         .w_full()
         .justify_center()
         .pin(Some(0.0), None, Some(0.0), Some(SPACING_4))

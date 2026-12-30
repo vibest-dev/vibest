@@ -26,11 +26,11 @@ use vibest_ui::style::SIZE_BAR;
 use super::state::Place;
 use super::*;
 
-const HERE: &str = "00000000-0000-4000-8000-000000000001";
-const RESOLVE: &str = "POST /api/attention/resolve";
+pub(super) const HERE: &str = "00000000-0000-4000-8000-000000000001";
+pub(super) const RESOLVE: &str = "POST /api/attention/resolve";
 const DT: f64 = 1.0 / 60.0;
 
-async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
+pub(super) async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
     let ticks = async {
         while !tick() {
             woken.notified().await;
@@ -41,11 +41,16 @@ async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
         .expect("it never came");
 }
 
-async fn asking(vibestd: &FakeVibestd, asks: &Value) -> (Store, Arc<Notify>) {
+pub(super) async fn asking(vibestd: &FakeVibestd, asks: &Value) -> (Store, Arc<Notify>) {
     asking_with_exec(vibestd, asks, Exec::played(&json!([]))).await
 }
 
-async fn asking_with_form(vibestd: &FakeVibestd, asks: &Value, form: Value, exec: Exec) -> (Store, Arc<Notify>) {
+pub(super) async fn asking_with_form(
+    vibestd: &FakeVibestd,
+    asks: &Value,
+    form: Value,
+    exec: Exec,
+) -> (Store, Arc<Notify>) {
     for ask in asks.as_array().unwrap() {
         let id = ask["attentionId"].as_str().unwrap();
         let read = format!("GET /api/experimental/attention/{id}/ui");
@@ -108,7 +113,7 @@ fn wear_test_view(app: &App, cx: &mut Cx<App>, build: impl FnOnce(&mut Cx<App>) 
     })
 }
 
-fn page_test_view(app: &App, cx: &mut Cx<App>) -> El {
+pub(super) fn page_test_view(app: &App, cx: &mut Cx<App>) -> El {
     wear_test_view(app, cx, |cx| attention_view(app, cx, row().w_full().h(SIZE_BAR)))
 }
 
@@ -118,7 +123,7 @@ fn overview_test_view(app: &App, cx: &mut Cx<App>) -> El {
     })
 }
 
-fn make_runtime(
+pub(super) fn make_runtime(
     store: Store,
     woken: &Arc<Notify>,
     view: fn(&App, &mut Cx<App>) -> El,
@@ -135,7 +140,7 @@ fn make_runtime(
     rt
 }
 
-fn step_frames(rt: &mut Runtime<App>, count: usize) {
+pub(super) fn step_frames(rt: &mut Runtime<App>, count: usize) {
     for _ in 0..count {
         rt.step_headless(DT);
         rt.settle_all();
@@ -149,7 +154,7 @@ fn tap_rect(rt: &mut Runtime<App>, rect: [f32; 4]) {
     step_frames(rt, 2);
 }
 
-fn tap(rt: &mut Runtime<App>, key: &str) {
+pub(super) fn tap(rt: &mut Runtime<App>, key: &str) {
     let rect = rt
         .elements()
         .into_iter()
@@ -166,7 +171,7 @@ fn focused_path(rt: &Runtime<App>) -> Option<String> {
         .map(|el| el.path)
 }
 
-fn check_on(node: &Drawn, id: &str) -> Option<bool> {
+pub(super) fn check_on(node: &Drawn, id: &str) -> Option<bool> {
     match node {
         Drawn::Check { id: cid, on, .. } if cid == id => Some(*on),
         Drawn::Card { child, .. } => check_on(child, id),
@@ -175,25 +180,25 @@ fn check_on(node: &Drawn, id: &str) -> Option<bool> {
     }
 }
 
-fn press_key(rt: &mut Runtime<App>, key: Key) {
+pub(super) fn press_key(rt: &mut Runtime<App>, key: Key) {
     rt.key(KeyEvent { key, mods: Mods::NONE });
     step_frames(rt, 4);
 }
 
-fn has_el(rt: &Runtime<App>, key: &str) -> bool {
+pub(super) fn has_el(rt: &Runtime<App>, key: &str) -> bool {
     rt.elements()
         .into_iter()
         .any(|el| !el.exiting && el.key.as_deref() == Some(key))
 }
 
-fn focused_key(rt: &Runtime<App>) -> Option<String> {
+pub(super) fn focused_key(rt: &Runtime<App>) -> Option<String> {
     rt.elements()
         .into_iter()
         .find(|el| !el.exiting && el.focused)
         .and_then(|el| el.key)
 }
 
-fn focus() -> FakeVibestd {
+pub(super) fn focus() -> FakeVibestd {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../state/fixtures/focus.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let vibestd = FakeVibestd::from_state_fixture(&fixture);
@@ -202,7 +207,7 @@ fn focus() -> FakeVibestd {
     vibestd
 }
 
-fn ask(id: &str, at: i64) -> Value {
+pub(super) fn ask(id: &str, at: i64) -> Value {
     json!({
         "attentionId": id, "projectId": "prj_00000000000cFixtureFixture",
         "sessionId": "ses_00000000001fFixtureFixture", "issueId": null, "summary": "Which branch?",
@@ -210,7 +215,7 @@ fn ask(id: &str, at: i64) -> Value {
     })
 }
 
-async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &AskKey) -> String {
+pub(super) async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &AskKey) -> String {
     until(woken, || {
         shown.follow(store);
         matches!(shown.forms.get(key), Some(Form::Filled(_)))
@@ -222,7 +227,7 @@ async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &Ask
     }
 }
 
-fn drawn(shown: &Attention, key: &AskKey) -> Drawn {
+pub(super) fn drawn(shown: &Attention, key: &AskKey) -> Drawn {
     match shown.forms.get(key) {
         Some(Form::Filled(filled)) => filled.drawn(),
         _ => panic!("the form is not there"),
@@ -242,11 +247,11 @@ fn reply(shown: &Attention, key: &AskKey) -> String {
     first_reply(&drawn(shown, key)).expect("form has a reply button")
 }
 
-fn selected<'a>(shown: &'a Attention, place: &Place) -> Option<&'a AskKey> {
+pub(super) fn selected<'a>(shown: &'a Attention, place: &Place) -> Option<&'a AskKey> {
     shown.scopes.get(place).and_then(|s| s.selected.as_ref())
 }
 
-fn is_closed_known(shown: &Attention, key: &AskKey) -> bool {
+pub(super) fn is_closed_known(shown: &Attention, key: &AskKey) -> bool {
     shown.known.get(key).is_some_and(|known| known.is_closed)
 }
 
@@ -270,6 +275,7 @@ async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
             vec![],
             false,
             "Sent".into(),
+            None,
         );
         until(&woken, || shown.sent[0].job.is_ready()).await;
         let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
@@ -743,6 +749,7 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         collected,
         false,
         "Sent".into(),
+        None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;
     let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
@@ -775,6 +782,7 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         vec![],
         true,
         "Dismissed".into(),
+        None,
     );
     until(&woken2, || shown2.sent[0].job.is_ready()).await;
     let dismissed: Vec<_> = vibestd2.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();

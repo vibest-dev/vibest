@@ -652,11 +652,48 @@ const boot = () => {
       const entry = kept.get(number)
 
       if (entry?.el?.isConnected) {
-        const [, vh] = viewportSize()
+        for (
+          let box = entry.el.parentElement;
+          box && box !== D.documentElement && box !== D.scrollingElement;
+          box = box.parentElement
+        ) {
+          const style = getComputedStyle(box)
+
+          if (/auto|scroll/.test(style.overflowY) && box.scrollHeight > box.clientHeight + 1) {
+            const br = box.getBoundingClientRect()
+            const r = entry.el.getBoundingClientRect()
+            const topEdge = br.top + box.clientTop
+            const botEdge = topEdge + box.clientHeight
+            const padTop = Math.min(40, box.clientHeight / 4)
+            const padBot = Math.min(80, box.clientHeight / 4)
+
+            if (r.top < topEdge + padTop || r.bottom > botEdge - padBot) {
+              box.scrollTop += r.top - topEdge - Math.max(16, (box.clientHeight - r.height) / 2.5)
+            }
+          }
+
+          if (/auto|scroll/.test(style.overflowX) && box.scrollWidth > box.clientWidth + 1) {
+            const br = box.getBoundingClientRect()
+            const r = entry.el.getBoundingClientRect()
+            const leftEdge = br.left + box.clientLeft
+            const rightEdge = leftEdge + box.clientWidth
+            const padX = Math.min(24, box.clientWidth / 4)
+
+            if (r.left < leftEdge + padX || r.right > rightEdge - padX) {
+              box.scrollLeft += r.left - leftEdge - Math.max(16, (box.clientWidth - r.width) / 2.5)
+            }
+          }
+        }
+
+        const [vw, vh] = viewportSize()
         const b = entry.el.getBoundingClientRect()
 
         if (b.top < 40 || b.bottom > vh - 80) {
           scrollTo({ top: scrollY + b.top - Math.max(48, (vh - b.height) / 2.5), behavior: "instant" })
+        }
+
+        if (b.left < 24 || b.right > vw - 24) {
+          scrollTo({ left: scrollX + b.left - Math.max(24, (vw - b.width) / 2.5), behavior: "instant" })
         }
 
         soon()

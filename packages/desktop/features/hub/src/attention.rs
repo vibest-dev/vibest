@@ -42,6 +42,8 @@ mod stage;
 pub(crate) mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_comments;
 mod view;
 
 pub use view::{attention_view, overview_section, project_attention_view};
@@ -112,7 +114,7 @@ impl Attention {
     }
 
     pub(crate) fn is_drafted(&self, store: &Store, ask: &AskKey) -> bool {
-        self.is_text_drafted(ask) || store.attention_comment_count(ask) > 0
+        self.is_text_drafted(ask) || store.has_unsent_attention_comments(ask)
     }
 
     pub(crate) fn open_story(&mut self, project: ProjectKey, ask: AskKey) {
@@ -184,7 +186,7 @@ impl Attention {
                     && !known.has_unsent(
                         self.forms.get(key),
                         self.drafts.get(key),
-                        store.attention_comment_count(key) > 0,
+                        store.has_unsent_attention_comments(key),
                     )
             })
     }
@@ -211,7 +213,11 @@ impl Attention {
         let drafts = &self.drafts;
         self.known.retain(|key, known| {
             !known.is_closed
-                || known.has_unsent(forms.get(key), drafts.get(key), store.attention_comment_count(key) > 0)
+                || known.has_unsent(
+                    forms.get(key),
+                    drafts.get(key),
+                    store.has_unsent_attention_comments(key),
+                )
         });
         let known = &self.known;
         self.forms
@@ -287,9 +293,15 @@ impl Attention {
         collected: Vec<comments::CollectedPage>,
         clear_all_comments: bool,
         said: String,
+        tx: Option<&mut Tx>,
     ) {
         if self.is_sent(ask) || self.is_holding() {
             return;
+        }
+        if let Some(tx) = tx {
+            let until = tx.clock() + HOLD_DURATION;
+            self.hold_until = Some(until);
+            tx.wake_at_key(HOLD_WAKE, until);
         }
         let what = if clear_all_comments { "resolve" } else { "answer" };
         let sent_comments: Vec<(String, Vec<Comment>)> = collected
@@ -386,16 +398,41 @@ pub(crate) fn is_closed(app: &App, ask: &AskKey) -> bool {
     app[&ATTENTION].known.get(ask).is_some_and(|known| known.is_closed) && !sending(app, ask)
 }
 
-pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Option<String>, said: impl Into<String>) {
+pub(crate) fn resolve(
+    app: &mut App,
+    ask: &AskKey,
+    project_id: &str,
+    message: Option<String>,
+    said: impl Into<String>,
+    tx: &mut Tx,
+) {
     let collected = comments::collect_for_answer(app, ask);
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(&app[&STORE], ask, project_id, message, collected, false, said.into());
+    page.send(
+        &app[&STORE],
+        ask,
+        project_id,
+        message,
+        collected,
+        false,
+        said.into(),
+        Some(tx),
+    );
     app[&ATTENTION] = page;
 }
 
-pub(crate) fn resolve_dismiss(app: &mut App, ask: &AskKey, project_id: &str) {
+pub(crate) fn resolve_dismiss(app: &mut App, ask: &AskKey, project_id: &str, tx: &mut Tx) {
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(&app[&STORE], ask, project_id, None, vec![], true, "Dismissed".into());
+    page.send(
+        &app[&STORE],
+        ask,
+        project_id,
+        None,
+        vec![],
+        true,
+        "Dismissed".into(),
+        Some(tx),
+    );
     app[&ATTENTION] = page;
 }
 
@@ -506,10 +543,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 }
                 comments::reconcile(app);
                 app[&ATTENTION].said = Some((said, now + SAID_DURATION));
-                let until = now + HOLD_DURATION;
-                app[&ATTENTION].hold_until = Some(until);
                 tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
-                tx.wake_at_key(HOLD_WAKE, until);
                 app[&STORE].answered(ask);
             }
             Some(Err(error)) => {
