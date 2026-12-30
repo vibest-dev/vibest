@@ -2,11 +2,16 @@
 //! scale.
 
 use rune::render::cpu_boot::{self, Scene, Target};
-use rune::{Cx, El, Env, ImageLimits, Pixels, Runtime, el, encode_png_rgba8, probe_raster, raster_rgba_contain};
+use rune::text::TextSystem;
+use rune::{
+    Cx, El, Env, ImageLimits, Pixels, RendererKind, Runtime, el, encode_png_rgba8, probe_raster, raster_rgba_contain,
+};
 
 use super::paint::{paint_badge, paint_outline};
 use super::{Mark, Placement};
 use crate::theme::Palette;
+
+const GEIST_MEDIUM: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
 
 struct ExportState {
     bg: Pixels,
@@ -109,8 +114,15 @@ pub fn draw_into_png(
         dark,
     };
 
-    let mut rt = Runtime::new(state, export_view, (logical_w, logical_h), Env::new(dark, scale));
+    let mut rt = Runtime::with_text(
+        state,
+        export_view,
+        (logical_w, logical_h),
+        Env::new(dark, scale),
+        TextSystem::new(&[GEIST_MEDIUM], ("Geist", "Geist")),
+    );
     rt.core_mut().reduced_motion = true;
+    rt.core_mut().set_renderer_kind(RendererKind::Cpu);
     cpu_boot::attach_text(&mut rt.core_mut().text.atlas);
     rt.frame(0.0);
     cpu_boot::fill_masks(&mut rt.core_mut().text.atlas, 1);

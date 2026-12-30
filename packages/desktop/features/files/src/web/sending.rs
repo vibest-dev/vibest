@@ -275,11 +275,11 @@ mod tests {
         let settled = vec![
             Some(SettledPage {
                 about: None,
-                picture: PictureState::Ready(BarePicture {
+                picture: PictureState::Ready(Arc::new(BarePicture {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
                     worn: Some(worn.clone()),
-                }),
+                })),
                 is_gone: false,
             }),
             Some(SettledPage {
@@ -289,11 +289,11 @@ mod tests {
             }),
             Some(SettledPage {
                 about: None,
-                picture: PictureState::Ready(BarePicture {
+                picture: PictureState::Ready(Arc::new(BarePicture {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
                     worn: Some(worn),
-                }),
+                })),
                 is_gone: false,
             }),
         ];

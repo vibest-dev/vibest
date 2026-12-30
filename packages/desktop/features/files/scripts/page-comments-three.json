@@ -15,11 +15,11 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,180,140\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,180,180,140\">No card needed to start.</p>\n  <button id=\"cta\" data-rect=\"20,340,180,140\">Start now</button>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n  <button id=\"cta\" data-rect=\"20,420,200,60\">Start now</button>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,180,140\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,180,180,140\">No card needed to start.</p>\n  <button id=\"cta\" data-rect=\"20,340,180,140\">Start now</button>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n  <button id=\"cta\" data-rect=\"20,420,200,60\">Start now</button>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
@@ -89,8 +89,8 @@
     {
       "t": 3.4,
       "type": "tap",
-      "x": 850,
-      "y": 160
+      "x": 840,
+      "y": 132
     },
     {
       "t": 3.8,
@@ -100,8 +100,8 @@
     {
       "t": 4.7,
       "type": "tap",
-      "x": 850,
-      "y": 320
+      "x": 840,
+      "y": 332
     },
     {
       "t": 5.1,
@@ -111,8 +111,8 @@
     {
       "t": 5.9,
       "type": "tap",
-      "x": 850,
-      "y": 480
+      "x": 840,
+      "y": 532
     },
     {
       "t": 6.3,

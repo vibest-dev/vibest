@@ -40,7 +40,7 @@ pub(super) struct BarePicture {
 #[derive(Clone, Debug)]
 pub(super) enum PictureState {
     Pending,
-    Ready(BarePicture),
+    Ready(Arc<BarePicture>),
     Failed,
 }
 
@@ -263,11 +263,11 @@ pub(super) fn on_pictured(marks: &mut PageMarks, live: &mut Live, bytes: Option<
         return;
     }
     let state = match bytes {
-        Some(raw) => PictureState::Ready(BarePicture {
+        Some(raw) => PictureState::Ready(Arc::new(BarePicture {
             bytes: Arc::from(raw),
             rect: pending.rect,
             worn: live.worn.borrow().clone(),
-        }),
+        })),
         None => PictureState::Failed,
     };
     if let Some(tx) = marks.pictures.get(&pending.mark_id) {

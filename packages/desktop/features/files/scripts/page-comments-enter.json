@@ -15,11 +15,11 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,260\">The open source alternative to everything</h1>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,420\">The open source alternative to everything</h1>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,260\">The open source alternative to everything</h1>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,420\">The open source alternative to everything</h1>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],

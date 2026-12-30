@@ -94,7 +94,7 @@ fn show_preview(app: &mut App, id: Target) {
 
 /// Handles `C` when the panel (not the page or any text field) has the keyboard.
 pub(crate) fn on_key(app: &mut App, id: Target, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.mods != Mods::NONE {
+    if event.mods != Mods::NONE || tx.text_focused() {
         return false;
     }
     let Key::Text(ch) = &event.key else {

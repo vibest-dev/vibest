@@ -15,11 +15,11 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,320\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,420,420\">No card needed to start.</p>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,320\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,420,420\">No card needed to start.</p>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],

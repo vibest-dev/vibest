@@ -274,7 +274,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| web::on_key(app, Target::Page(id), event, tx))
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                web::on_key(app, Target::Page(id), event, tx)
+            })
             .child(toolbar(app, id, has_tree, narrow, has_diff_link, &k, &p))
             .child(page)
             .children(comments::bar(app, id, &k, &p)),
@@ -339,7 +341,9 @@ pub(crate) fn document_view(
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| web::on_key(app, Target::Page(id), event, tx))
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                web::on_key(app, Target::Page(id), event, tx)
+            })
             .child(bar)
             .child(preview::view(app, id, cx, k, p))
             .children(comment_bar),
