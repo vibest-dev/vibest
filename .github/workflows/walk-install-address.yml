@@ -1,0 +1,42 @@
+name: Walk install address
+
+on:
+  push:
+    branches: [walk/install-address]
+
+permissions:
+  contents: read
+
+jobs:
+  macos-install:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - name: Check redirect headers
+        run: |
+          set -euo pipefail
+          uname -sm
+          HEADERS="$(curl -sSI https://vibest.dev/install.sh)"
+          printf '%s\n' "$HEADERS"
+          STATUS="$(printf '%s\n' "$HEADERS" | head -n 1 | awk '{print $2}')"
+          LOCATION="$(printf '%s\n' "$HEADERS" | tr -d '\r' | awk 'tolower($1)=="location:" {print $2}')"
+          test "$STATUS" = "302"
+          test "$LOCATION" = "https://github.com/vibest-dev/vibest/releases/latest/download/install.sh"
+      - name: Stable install from https://vibest.dev/install.sh
+        run: |
+          set -euo pipefail
+          CLEAN_HOME="$(mktemp -d)"
+          trap 'rm -rf "$CLEAN_HOME"' EXIT
+          export HOME="$CLEAN_HOME"
+          ! command -v vibest
+          curl -fsSL https://vibest.dev/install.sh | sh
+          PATH="$HOME/.local/bin:$PATH" vibest --version
+      - name: Beta install from https://vibest.dev/install.sh
+        run: |
+          set -euo pipefail
+          CLEAN_HOME="$(mktemp -d)"
+          trap 'rm -rf "$CLEAN_HOME"' EXIT
+          export HOME="$CLEAN_HOME"
+          ! command -v vibest
+          curl -fsSL https://vibest.dev/install.sh | sh -s -- --beta
+          PATH="$HOME/.local/bin:$PATH" vibest --version
