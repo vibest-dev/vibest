@@ -24,12 +24,12 @@ pub(super) type Key = (Option<String>, String);
 
 #[derive(Default)]
 pub(crate) struct Webs {
-    pub(super) waker: Option<Waker>,
-    pub(super) live: HashMap<Target, page::Live>,
+    waker: Option<Waker>,
+    live: HashMap<Target, page::Live>,
     /// Live mount counts for drawn `file-page` elements; paired with `Store::visible()` as the single drawn test.
-    pub(super) mounted: HashMap<Target, usize>,
-    pub(super) scroll: HashMap<Key, [f32; 2]>,
-    pub(super) marks: marks::PageMarks,
+    mounted: HashMap<Target, usize>,
+    scroll: HashMap<Key, [f32; 2]>,
+    marks: marks::PageMarks,
 }
 
 pub(crate) static WEB: Slot<Webs> = Slot::new();

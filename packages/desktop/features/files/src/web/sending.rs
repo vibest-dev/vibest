@@ -7,7 +7,7 @@ use vibest_client::preview::{Content, read_file};
 use vibest_client::store::{STORE, doc_review_key};
 use vibest_client::work::Watcher;
 use vibest_kernel::App;
-use vibest_state::comments::{Comment, PageRect, Place, document_message};
+use vibest_state::comments::{Comment, PageElement, PageRect, Place, document_message};
 use vibest_state::composer::{Attached, FILES_LIMIT, Letter, attach};
 
 use super::marks::{self, PictureSnapshot, PictureState};
@@ -16,6 +16,12 @@ use crate::preview::Target;
 struct PageSendInfo {
     is_gone: bool,
     rx: Option<Watcher<PictureSnapshot>>,
+}
+
+struct SettledPage {
+    about: Option<PageElement>,
+    picture: PictureState,
+    is_gone: bool,
 }
 
 /// Sends all unsent comments for `target`'s open file to the resolved/chosen agent as one ordinary message.
@@ -56,8 +62,7 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
     let exec = app[&STORE].exec().clone();
 
     app[&STORE].send_comments_with_files(key, &agent, async move {
-        let mut settled: Vec<Option<(Option<vibest_state::comments::PageElement>, PictureState, bool)>> =
-            Vec::with_capacity(went.len());
+        let mut settled: Vec<Option<SettledPage>> = Vec::with_capacity(went.len());
         for info in page_infos {
             match info {
                 None => settled.push(None),
@@ -70,8 +75,16 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
                         None => None,
                     };
                     match snap {
-                        Some(snap) => settled.push(Some((snap.about, snap.picture, is_gone))),
-                        None => settled.push(Some((None, PictureState::Failed, is_gone))),
+                        Some(snap) => settled.push(Some(SettledPage {
+                            about: snap.about,
+                            picture: snap.picture,
+                            is_gone,
+                        })),
+                        None => settled.push(Some(SettledPage {
+                            about: None,
+                            picture: PictureState::Failed,
+                            is_gone,
+                        })),
                     }
                 }
             }
@@ -90,8 +103,8 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
             .iter()
             .zip(&settled)
             .map(|(comment, info)| match info {
-                Some((_, _, false)) => Some(Place::Page(PageRect::default())),
-                Some((_, _, true)) => None,
+                Some(SettledPage { is_gone: false, .. }) => Some(Place::Page(PageRect::default())),
+                Some(SettledPage { is_gone: true, .. }) => None,
                 None => comment.place_in_text(&body, doc.as_deref()),
             })
             .collect();
@@ -109,12 +122,12 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
 
 fn collect_pictures(
     comments: &mut [Comment],
-    settled: &[Option<(Option<vibest_state::comments::PageElement>, PictureState, bool)>],
+    settled: &[Option<SettledPage>],
 ) -> Result<(Vec<Attached>, Vec<Option<String>>), String> {
     let mut files = Vec::new();
     let mut names = Vec::with_capacity(comments.len());
     for (comment, info) in comments.iter_mut().zip(settled) {
-        let Some((about, picture, _)) = info else {
+        let Some(SettledPage { about, picture, .. }) = info else {
             names.push(None);
             continue;
         };

@@ -108,6 +108,13 @@ struct Placed {
     rect: Option<[f32; 4]>,
 }
 
+struct KeptEvent {
+    file: PanelFile,
+    mark_id: u64,
+    about: PageElement,
+    rect: [f32; 4],
+}
+
 fn parse_f32_2(value: &Value) -> Option<[f32; 2]> {
     let arr = value.as_array()?;
     let x = arr.first()?.as_f64()? as f32;
@@ -293,7 +300,7 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     let mut links = vec![];
     let mut resolved_links = vec![];
     let mut reloaded_slot = None;
-    let mut kept_events: Vec<(PanelFile, u64, PageElement, [f32; 4])> = vec![];
+    let mut kept_events: Vec<KeptEvent> = vec![];
     let mut places_changed = false;
     let mut loaded_file: Option<PanelFile> = None;
 
@@ -381,7 +388,12 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                         live.over = live.pointing.then_some(rect);
                     }
                     Some(Said::Kept { number, about, rect }) => {
-                        kept_events.push((live.file.clone(), number, about, rect));
+                        kept_events.push(KeptEvent {
+                            file: live.file.clone(),
+                            mark_id: number,
+                            about,
+                            rect,
+                        });
                     }
                     Some(Said::Places { at, view, marks }) => {
                         live.view = Some(view);
@@ -412,7 +424,13 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
         let review_key = doc_review_key(&file);
         marks::find_on_load(app, id, &review_key);
     }
-    for (file, mark_id, about, rect) in kept_events {
+    for KeptEvent {
+        file,
+        mark_id,
+        about,
+        rect,
+    } in kept_events
+    {
         marks::on_kept(app, id, &file, mark_id, about, rect);
         places_changed = true;
     }

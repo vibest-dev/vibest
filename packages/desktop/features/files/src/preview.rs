@@ -77,7 +77,7 @@ impl Target {
         self.file(app).map(doc_review_key)
     }
 
-    pub(crate) fn agent<'a>(self, app: &'a App) -> Option<&'a Session> {
+    pub(crate) fn agent(self, app: &App) -> Option<&Session> {
         let file = self.file(app)?;
         app[&STORE].document_comment_agent(&doc_review_key(file), file)
     }

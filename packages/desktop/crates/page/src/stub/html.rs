@@ -60,11 +60,19 @@ fn meta_tag<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
     Some(&html[tag_start..=tag_end])
 }
 
+struct ParsedElement {
+    tag: String,
+    id: Option<String>,
+    nth: usize,
+    text: String,
+    explicit_rect: Option<[f32; 4]>,
+}
+
 /// Extracts interactive fixture elements in document order, preserving exact tag indices for `line_of` calculation.
 pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
     let lower = html.to_ascii_lowercase();
     let mut counts: HashMap<String, usize> = HashMap::new();
-    let mut parsed: Vec<(String, Option<String>, usize, String, Option<[f32; 4]>)> = Vec::new();
+    let mut parsed: Vec<ParsedElement> = Vec::new();
     let mut in_body = !lower.contains("<body");
     let mut at = 0;
 
@@ -131,7 +139,13 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                 } else {
                     inner_text_of(html, &lower, after_open, &name)
                 };
-                parsed.push((name, id, nth, text, explicit_rect));
+                parsed.push(ParsedElement {
+                    tag: name,
+                    id,
+                    nth,
+                    text,
+                    explicit_rect,
+                });
             }
         }
         at = after_open;
@@ -140,7 +154,14 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
     parsed
         .into_iter()
         .enumerate()
-        .map(|(idx, (tag, id, nth, text, explicit_rect))| {
+        .map(|(idx, elem)| {
+            let ParsedElement {
+                tag,
+                id,
+                nth,
+                text,
+                explicit_rect,
+            } = elem;
             let count = *counts.get(&tag).unwrap_or(&1);
             let path = match id {
                 Some(id) => format!("#{id}"),

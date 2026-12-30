@@ -187,6 +187,7 @@ async fn send_comments_with_files_attaches_pngs_and_keeps_comments_on_error() {
     assert_eq!(store.unsent_comments_on(&file), 1);
 
     // Simulated over-limit refusal keeps the comment unsent and sends nothing to vibestd.
+    let _ = store.take_events();
     store.send_comments_with_files(key.clone(), &agent, async {
         Err("With comment-1.png the files are larger than 25 MB together".into())
     });
@@ -199,7 +200,7 @@ async fn send_comments_with_files_attaches_pngs_and_keeps_comments_on_error() {
     assert!(vibestd.asked(&send).is_empty());
     assert!(matches!(
         store.take_events().as_slice(),
-        [Event::Failed { title, body }] if title == "Couldn't send the comments" && body.contains("25 MB")
+        [Event::Failed { title, refusal }] if title == "Couldn't send the comments" && refusal.why.contains("25 MB")
     ));
 
     // Sending with a PNG attachment forwards base64 file content and marks the comment sent.
