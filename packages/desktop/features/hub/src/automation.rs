@@ -448,6 +448,7 @@ fn actions(
             .key(format!("automation-open-{}", key.1))
     });
     let remove = shown.remove.then(|| {
+        let id = format!("automation-remove-{}", key.1);
         let (key, project_id, name) = (key.clone(), info.project_id.to_string(), info.name.to_string());
         pill("Remove", false)
             .disabled(is_blocked)
@@ -463,7 +464,7 @@ fn actions(
                 );
             })
             .build(k)
-            .key(format!("automation-remove-{}", key.1))
+            .key(id)
     });
     row()
         .w_full()
