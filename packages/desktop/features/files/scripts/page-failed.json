@@ -1,0 +1,129 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work/site"],
+      "stdout": "f\u0000huge.html\u0000f\u0000broken.html\u0000"
+    },
+    {
+      "words": ["files", "/work/site/huge.html"],
+      "stdout": "<!doctype html>\n<html><body><p>Oversized page source</p></body></html>\n"
+    },
+    {
+      "words": ["page", "/work/site/", "huge.html"],
+      "stdout": "<html>",
+      "truncated": true,
+      "afterMs": 800
+    },
+    {
+      "words": ["files", "/work/site/broken.html"],
+      "stdout": "<!doctype html>\n<html><head><meta name=\"vibest-test-fail\" content=\"The page stopped working. Open it again.\"></head></html>\n"
+    },
+    {
+      "words": ["page", "/work/site/", "broken.html"],
+      "stdout": "<!doctype html>\n<html><head><meta name=\"vibest-test-fail\" content=\"The page stopped working. Open it again.\"></head></html>\n"
+    },
+    {
+      "words": ["page-sums", "/work/site/"],
+      "stdout": "101 8388608 huge.html\n2073426087 124 broken.html\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "site/huge.html\u0000site/broken.html\u0000"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "site",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "site/huge.html",
+      "wait_s": 2
+    },
+    {
+      "t": 2.7,
+      "type": "wait",
+      "key": "page-problem",
+      "wait_s": 5
+    },
+    {
+      "t": 3.5,
+      "type": "tap",
+      "key": "files-md-Source",
+      "wait_s": 2
+    },
+    {
+      "t": 4.1,
+      "type": "tap",
+      "key": "files-md-Preview",
+      "wait_s": 2
+    },
+    {
+      "t": 4.7,
+      "type": "tap",
+      "key": "site/broken.html",
+      "wait_s": 2
+    },
+    {
+      "t": 5.0,
+      "type": "wait",
+      "key": "page-problem",
+      "wait_s": 5
+    }
+  ],
+  "frames": {
+    "2.4": ["any(.elements[]; .key == \"file-message\")", "any(.elements[]; (.text // \"\") == \"Loading file…\")"],
+    "3.2": [
+      "any(.elements[]; .key == \"file-message\")",
+      "any(.elements[]; (.text // \"\") == \"This page is too large to preview (8 MB or more)\")",
+      "all(.elements[]; .key != \"page-standin\")"
+    ],
+    "3.8": [
+      "any(.elements[]; .key == \"file-code\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Oversized page source\"))"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"file-message\")",
+    "any(.elements[]; (.text // \"\") == \"The page stopped working. Open it again.\")",
+    "all(.elements[]; .key != \"page-standin\")"
+  ]
+}
