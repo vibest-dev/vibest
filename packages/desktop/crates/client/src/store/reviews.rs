@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde_json::json;
 use vibest_api::Target as At;
-use vibest_api::types::SessionSendInput;
-use vibest_state::comments::{Comment, Review, chosen_agent, document_agent, pull_agent};
+use vibest_api::types::{SessionSendInput, SessionSendInputFilesItem};
+use vibest_state::comments::{Comment, PageElement, PagePoint, Review, chosen_agent, document_agent, pull_agent};
+use vibest_state::composer::Letter;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::identity::RowId;
 use vibest_state::model::{Session, Watched};
@@ -53,8 +54,16 @@ impl Reviews {
     }
 
     pub(super) fn save(&self, saved: &mut Saved) {
-        if !self.by_key.is_empty() {
-            saved.insert("reviews".into(), json!(self.by_key));
+        let persisted: BTreeMap<&String, Review> = self
+            .by_key
+            .iter()
+            .filter_map(|(key, review)| {
+                let kept = review.without_page_comments();
+                (!kept.is_empty()).then_some((key, kept))
+            })
+            .collect();
+        if !persisted.is_empty() {
+            saved.insert("reviews".into(), json!(persisted));
         }
     }
 }
@@ -189,6 +198,29 @@ impl Store {
         self.reviews.structure_turn += 1;
     }
 
+    /// Fills in a page comment's element details and element-relative offset once the page script answers `kept`,
+    /// without bumping `turn` so any words already typed in the editor stay untouched.
+    pub fn set_page_anchor(&mut self, key: &str, mark_id: u64, offset: PagePoint, about: PageElement) -> bool {
+        let has_mark = self.review(key).is_some_and(|review| {
+            review
+                .all()
+                .any(|comment| comment.page().is_some_and(|page| page.mark_id == mark_id))
+        });
+        if !has_mark {
+            return false;
+        }
+        self.change_review(key, |review| {
+            for comment in review.comments.iter_mut().chain(&mut review.writing) {
+                if let Some(page) = comment.page_mut().filter(|page| page.mark_id == mark_id) {
+                    page.offset = offset;
+                    page.about = Some(about.clone());
+                }
+            }
+        });
+        self.reviews.structure_turn += 1;
+        true
+    }
+
     /// The chosen recipient for `key` if one was picked (None when that session is gone), else `fallback`.
     pub fn comment_agent<'a>(&'a self, key: &str, fallback: Option<&'a Session>) -> Option<&'a Session> {
         if let Some(chosen) = self.review(key).and_then(|review| review.agent.as_ref()) {
@@ -224,18 +256,31 @@ impl Store {
             }
             return None;
         }
-        let env = match file.on.as_deref() {
-            None => self.snapshot.state.local_environment_id.as_deref(),
-            Some(machine) => match self.environment_for(Some(machine)) {
-                Some(id) => Some(id),
-                None => return self.group().and_then(|group| document_agent(group, &[], file, None)),
-            },
+        let env = self.document_env(file);
+        let Some((owner_group, owner_member)) = self.document_owner(file, env) else {
+            return self.group().and_then(|group| document_agent(group, &[], file, None));
         };
-        let (owner_group, owner_member) = self.document_owner(file, env)?;
         let issues = owner_member
             .map(|member| project::issues_of(&self.snapshot, member))
             .unwrap_or_default();
         document_agent(owner_group, &issues, file, env)
+    }
+
+    /// Live sessions of the project that owns `file`, including when viewing a document from Attention where no
+    /// project is currently active in the sidebar.
+    pub fn document_sessions(&self, file: &PanelFile) -> &[Session] {
+        let env = self.document_env(file);
+        if let Some((owner_group, _)) = self.document_owner(file, env) {
+            return owner_group.sessions.as_slice();
+        }
+        self.group().map_or(&[][..], |group| group.sessions.as_slice())
+    }
+
+    fn document_env(&self, file: &PanelFile) -> Option<&str> {
+        match file.on.as_deref() {
+            None => self.snapshot.state.local_environment_id.as_deref(),
+            Some(machine) => self.environment_for(Some(machine)),
+        }
     }
 
     /// Finds the `(ProjectGroup, Option<ProjectMember>)` that owns `file` on `env`.
@@ -301,6 +346,18 @@ impl Store {
     where
         F: Future<Output = Result<(Vec<Comment>, String), String>> + Send + 'static,
     {
+        self.send_comments_with_files(key, agent, async move {
+            let (went, text) = build.await?;
+            Ok((went, Letter { text, files: vec![] }))
+        });
+    }
+
+    /// Builds and sends one ordinary message (with optional attached files, such as page screenshots) for `key` to
+    /// `agent`. Refuses to send while a comment is still open in the editor.
+    pub fn send_comments_with_files<F>(&mut self, key: String, agent: &Session, build: F)
+    where
+        F: Future<Output = Result<(Vec<Comment>, Letter), String>> + Send + 'static,
+    {
         if key.is_empty()
             || self.reviews.sending.contains(&key)
             || self.review(&key).is_some_and(|review| review.writing.is_some())
@@ -315,15 +372,15 @@ impl Store {
             agent.id().to_string(),
         );
         let work = async move {
-            let (went, text) = build.await?;
+            let (went, letter) = build.await?;
             if went.is_empty() {
                 return Ok(went);
             }
             let input = SessionSendInput {
-                text,
+                text: letter.text.clone(),
                 actor: None,
                 delivery: None,
-                files: None,
+                files: super::chat::files(letter, |name, content| SessionSendInputFilesItem { name, content }),
                 request_id: None,
             };
             client
@@ -391,6 +448,14 @@ impl ReviewStore for Store {
 
     fn sessions(&self) -> &[Session] {
         self.group().map_or(&[][..], |group| group.sessions.as_slice())
+    }
+
+    fn sessions_for_session(&self, session: &Session) -> &[Session] {
+        let key = session.key();
+        self.groups
+            .iter()
+            .find(|group| group.sessions.iter().any(|each| each.key() == key))
+            .map_or_else(|| self.sessions(), |group| group.sessions.as_slice())
     }
 
     fn watched(&self) -> &Watched {
