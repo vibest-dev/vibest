@@ -57,7 +57,7 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
     if id.md_source(app) {
         return Some(preview_button(
             &preview_button_key(id),
-            move |app: &mut App, _| show_preview(app, id),
+            move |app: &mut App, _| id.set_md_source(app, false),
             k,
         ));
     }
@@ -71,10 +71,6 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
         move |app: &mut App, tx: &mut Tx| toggle(app, id, tx),
         k,
     ))
-}
-
-fn show_preview(app: &mut App, id: Target) {
-    id.set_md_source(app, false);
 }
 
 /// Handles `C` when the panel (not the page or any text field) has the keyboard.

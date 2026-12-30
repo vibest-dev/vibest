@@ -162,21 +162,30 @@ fn read_missing(app: &mut App) {
         for info in list {
             let is_selected = selected.is_some_and(|(at, id)| at == env && id == info.automation_id.as_str());
             if is_selected {
-                if let AutomationActor::Session(actor) = &info.actor {
+                if let AutomationActor::Session(actor) = &info.actor
+                    && resolve_session(&snapshot.state, env, actor.session_id.as_str())
+                        .name
+                        .is_none()
+                {
                     wanted.push((env.clone(), actor.session_id.to_string()));
                 }
-                if let Some(AutomationTarget::Send(send)) = &info.target {
+                if let Some(AutomationTarget::Send(send)) = &info.target
+                    && resolve_session(&snapshot.state, env, send.session_id.as_str())
+                        .name
+                        .is_none()
+                {
                     wanted.push((env.clone(), send.session_id.to_string()));
                 }
             } else if info.status == AutomationStatus::Active
                 && let Some(target) = automation_target_id(info)
-                && !resolve_session(&snapshot.state, env, target).is_archived
             {
-                wanted.push((env.clone(), target.to_string()));
+                let resolved = resolve_session(&snapshot.state, env, target);
+                if resolved.name.is_none() && !resolved.is_archived {
+                    wanted.push((env.clone(), target.to_string()));
+                }
             }
         }
     }
-    wanted.retain(|(env, id)| resolve_session(&snapshot.state, env, id).name.is_none());
     for key in wanted {
         if !app[&AUTOMATION].asked.insert(key.clone()) {
             continue;
@@ -184,7 +193,8 @@ fn read_missing(app: &mut App) {
         let (client, target, selector) = (app[&STORE].client().clone(), Target::environment(&key.0), key.1.clone());
         let job = app[&STORE].work().start(async move {
             let session = client.session_get(&target, &selector).await.ok()?.session;
-            Some((key, resolved_session(&session)))
+            let resolved = resolved_session(&session);
+            resolved.is_archived.then_some((key, resolved))
         });
         app[&AUTOMATION].reading.push(job);
     }

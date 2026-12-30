@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use vibest_state::identity::{ProjectKey, RowId};
 
 use serde_json::{Value, json};
-use vibest_client::changes_page::ChangesPage;
+use vibest_client::changes_page::{ChangesPage, News};
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section, watch_for};
@@ -763,8 +763,23 @@ async fn refreshing_changes_picks_up_a_remote_added_while_open() {
     assert_eq!(errand.label, "Commit, push and open a pull request");
 
     let queries_while_shown = pull_queries.load(Ordering::Relaxed);
+    changes.commit(&store, "Ship fix");
     store.show_tab(PanelTab::Overview);
-    changes.poll(&mut store);
+    let mut committed = vec![];
+    until(&woken, || {
+        store.poll();
+        committed.extend(changes.poll(&mut store));
+        !changes.is_committing()
+    })
+    .await;
+    assert!(
+        committed
+            .iter()
+            .any(|news| matches!(news, News::Committed(m) if m == "Ship fix"))
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    store.poll();
+    assert!(changes.poll(&mut store).is_empty());
     assert!(!changes.has_news(&store));
     assert_eq!(pull_queries.load(Ordering::Relaxed), queries_while_shown);
 }

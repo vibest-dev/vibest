@@ -422,10 +422,6 @@ pub fn resolve_automation_sessions(
     AutomationSessions { creator, recipient }
 }
 
-pub fn automation_sessions(state: &Watched, environment_id: &str, automation: &AutomationInfo) -> AutomationSessions {
-    resolve_automation_sessions(automation, |id| resolve_session(state, environment_id, id))
-}
-
 /// The session that created an automation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Creator<'a> {
@@ -570,7 +566,7 @@ mod tests {
     use serde_json::{Value, json};
     use vibest_api::types::AutomationInfo;
 
-    use super::automation_sessions;
+    use super::{resolve_automation_sessions, resolve_session};
     use crate::groups::project_groups;
     use crate::model::{Session, Watched};
     use crate::watch::{earlier_read, empty_state, projects_read, sessions_read, with_inventory};
@@ -636,7 +632,7 @@ mod tests {
         let groups = project_groups(&state);
         let open = |actor, target| {
             let item = automation(actor, target);
-            automation_sessions(&state, HERE, &item)
+            resolve_automation_sessions(&item, |id| resolve_session(&state, HERE, id))
                 .open(&item, HERE, Some(&groups[0]))
                 .map(Session::id)
         };
@@ -700,7 +696,7 @@ mod tests {
 
     #[test]
     fn resolve_session_matches_unique_prefix_and_keeps_ambiguous_or_unloaded_unknown() {
-        use super::{ANOTHER_AGENT, ARCHIVED_AGENT, ResolvedSession, resolve_session};
+        use super::{ANOTHER_AGENT, ARCHIVED_AGENT, ResolvedSession};
         use crate::watch::{List, read_ended};
 
         let mut state = state_with_sessions();
@@ -729,7 +725,7 @@ mod tests {
             Some(json!({ "type": "send", "sessionId": "ses_000000000002" })),
         );
         assert_eq!(
-            automation_sessions(&state, HERE, &item)
+            resolve_automation_sessions(&item, |id| resolve_session(&state, HERE, id))
                 .open(&item, HERE, Some(&groups[0]))
                 .map(Session::id),
             Some(TARGET)
@@ -747,10 +743,7 @@ mod tests {
 
     #[test]
     fn archived_target_uses_target_archived_status_and_hides_pause_and_next_run() {
-        use super::{
-            automation_actions, automation_now, automation_sections, resolve_automation_sessions, resolved_session,
-            status_text,
-        };
+        use super::{automation_actions, automation_now, automation_sections, resolved_session, status_text};
         use vibest_api::types::SessionInfo;
 
         let archived: SessionInfo = serde_json::from_value(session_json(TARGET, "Target", "archived")).unwrap();

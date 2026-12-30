@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
 import type { VibestAutomation } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
-import { automationsKey } from "@vibest/app-api/queries"
+import { automationsKey, sessionKey as sessionQueryKey } from "@vibest/app-api/queries"
 import { projectFinder } from "@vibest/state/attention"
 import {
   ago,
@@ -85,15 +85,13 @@ const useSessionLookups = (refs: readonly SessionRef[], state: WatchedState) => 
 
   const found = useQueries({
     queries: asked.map((ref) => ({
-      queryKey: ["automation-session", ref.environmentId, ref.sessionId] as const,
-      queryFn: () =>
-        api.session(ref.sessionId, ref.environmentId).then(
-          ({ session }) => session,
-          () => null,
-        ),
+      queryKey: sessionQueryKey(ref.environmentId, ref.sessionId),
+      queryFn: () => api.session(ref.sessionId, ref.environmentId),
+      staleTime: 0,
+      refetchOnMount: "always" as const,
       retry: false,
     })),
-    combine: (results) => new Map(asked.map((ref, i) => [sessionKey(ref), results[i]?.data])),
+    combine: (results) => new Map(asked.map((ref, i) => [sessionKey(ref), results[i]?.data?.session])),
   })
 
   return (ref: SessionRef): ResolvedSession => {
@@ -107,7 +105,7 @@ const useSessionLookups = (refs: readonly SessionRef[], state: WatchedState) => 
 
     if (session) return { id: session.sessionId, name: titleOf(session), archived: session.state === "archived" }
 
-    return { id: null, name: null, archived: session === null }
+    return UNKNOWN_SESSION
   }
 }
 

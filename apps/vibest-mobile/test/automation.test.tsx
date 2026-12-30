@@ -1,6 +1,6 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Api, VibestAutomation } from "@vibest/app-api/api"
+import type { Api, SessionDetail, VibestAutomation } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { demoAutomations } from "@vibest/app-api/demo-data"
 import { Alert } from "react-native"
@@ -11,6 +11,35 @@ import { went } from "./expo-router.tsx"
 import { button, closeMounted, inOrder, open } from "./harness.tsx"
 
 afterEach(closeMounted)
+
+const sessionDetail = (
+  sessionId: string,
+  environmentId: string,
+  state: "stopped" | "archived",
+  title: string,
+): SessionDetail => ({
+  session: {
+    environmentId,
+    sessionId,
+    projectId: DEMO.vibest,
+    parentSessionId: null,
+    title,
+    agent: "general",
+    harness: "pi",
+    provider: null,
+    model: null,
+    runtime: "hc",
+    directory: "/work",
+    terminal: null,
+    to: [],
+    task: null,
+    execution: null,
+    state,
+    createdAt: 1,
+    activeAt: 1,
+  },
+  reply: null,
+})
 
 const show = async (
   change: Partial<VibestAutomation>,
@@ -112,8 +141,9 @@ describe("phone automations", () => {
           removeAutomation: async ({ automationId }) => {
             removed.push(automationId)
           },
+          session: async (sessionId, environmentId) => sessionDetail(sessionId, environmentId, "archived", "Old kiln"),
         },
-        "an archived agent",
+        "Old kiln",
       )
 
       expect(screen.getByText("The agent it sends to was archived.")).toBeTruthy()
@@ -154,48 +184,47 @@ describe("phone automations", () => {
     expect(await button("Remove")).toBeTruthy()
   })
 
-  it("offers Remove without Pause or Next run for an active archived target and shows its title when known", async () => {
-    const archivedId = "ses_000000000098FixtureFixture"
+  it("updates to Target archived when a stopped target is archived while open, and keeps failed lookups unknown", async () => {
+    const targetId = "ses_000000000098FixtureFixture"
     const [gate] = demoAutomations(Date.now())
-
     const { lastRunAt: _lastRunAt, lastOutcome: _lastOutcome, ...rest } = gate!
 
-    const archivedItem: VibestAutomation = {
+    const item: VibestAutomation = {
       ...rest,
       environmentId: DEMO_MACHINE,
       status: "active",
       nextDueAt: Date.now() + 5 * 60_000,
-      actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: archivedId },
-      target: { type: "send", sessionId: archivedId },
+      actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: targetId },
+      target: { type: "send", sessionId: targetId },
     }
 
+    let state: "stopped" | "archived" = "stopped"
+
     const app = open({
-      automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [archivedItem] : []),
-      ended: async () => [],
-      session: async (sessionId, environmentId) => ({
-        session: {
-          environmentId,
-          sessionId,
-          projectId: DEMO.vibest,
-          parentSessionId: null,
-          title: "Kiln monitor",
-          agent: "general",
-          harness: "pi",
-          provider: null,
-          model: null,
-          runtime: "hc",
-          directory: "/work",
-          terminal: null,
-          to: [],
-          task: null,
-          execution: null,
-          state: "archived",
-          createdAt: 1,
-          activeAt: 1,
-        },
-        reply: null,
-      }),
+      automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [item] : []),
+      session: async (sessionId, environmentId) => sessionDetail(sessionId, environmentId, state, "Kiln monitor"),
     })
+
+    const detail = app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
+
+    expect(await screen.findByText("Kiln monitor")).toBeTruthy()
+    expect(screen.getByText("Active")).toBeTruthy()
+    expect(screen.getByText(/^Next run /)).toBeTruthy()
+    expect(await button("Pause")).toBeTruthy()
+    expect(await button("Run now")).toBeTruthy()
+
+    state = "archived"
+    act(() => {
+      app.push(DEMO_MACHINE, { type: "session.removed", data: { sessionId: targetId, projectId: DEMO.vibest } })
+    })
+
+    expect(await screen.findByText("Target archived")).toBeTruthy()
+    expect(screen.queryByText("Active")).toBeNull()
+    expect(screen.queryByText(/Next run/)).toBeNull()
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
+    expect(await button("Remove")).toBeTruthy()
+    detail.unmount()
 
     const list = app.show(<AutomationList />)
 
@@ -207,13 +236,25 @@ describe("phone automations", () => {
     expect(within(row).queryByText(/Next run/)).toBeNull()
     list.unmount()
 
-    app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
-    expect(await screen.findByText("Kiln monitor")).toBeTruthy()
-    expect(screen.getByText("Target archived")).toBeTruthy()
-    expect(screen.queryByText("Active")).toBeNull()
-    expect(screen.queryByText(/Next run/)).toBeNull()
-    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
-    expect(await button("Remove")).toBeTruthy()
+    let failed = false
+
+    await show(
+      {
+        status: "active",
+        actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: targetId },
+        target: { type: "send", sessionId: targetId },
+      },
+      {
+        session: async () => {
+          failed = true
+          throw new Error("offline")
+        },
+      },
+      "another agent",
+    )
+    await waitFor(() => expect(failed).toBe(true))
+    expect(screen.getByText("Active")).toBeTruthy()
+    expect(await button("Pause")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
   })
 })

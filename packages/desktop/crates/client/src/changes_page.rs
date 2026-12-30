@@ -185,7 +185,10 @@ impl ChangesPage {
         let mut news = vec![];
         if let Some(done) = self.committing.as_mut().and_then(Job::take) {
             self.committing = None;
-            self.reload(store);
+            self.pull.1.at = None;
+            if self.following.is_some() {
+                self.reload(store);
+            }
             match done {
                 Ok(message) => news.push(News::Committed(message)),
                 Err(why) => self.refused = Some(why),
