@@ -487,25 +487,46 @@ try:
             time.sleep(0.2)
             type_text("Check README.md")
             time.sleep(0.3)
+            t_start_no_hc = time.monotonic()
             send_events([{"type": "key", "name": "Enter"}])
-            time.sleep(2.5)
+            # Wait for "Starting Pi…" to settle (up to 18s)
+            end_wait = time.monotonic() + 18
+            while time.monotonic() < end_wait:
+                ns = page()
+                says = next((n.get("name") or "" for n in ns if n.get("key") == "start-says"), "")
+                has_install = find_node(ns, name_contains="Install")
+                has_chat = find_node(ns, name="Show terminal") or find_node(ns, name="Show chat")
+                if has_install or has_chat or (says and "Starting" not in says):
+                    break
+                time.sleep(0.3)
+            timings["part_a_start_no_hc_settle_ms"] = int(round((time.monotonic() - t_start_no_hc) * 1000))
+            time.sleep(0.5)
             snap("04b-sample-start-no-hc")
 
-            # If F205 Install button appears right here, click it!
+            # If F205 Install button appears right here, click it and wait for install to complete!
             nodes_after = page()
             install_btn = find_node(nodes_after, name_contains="Install")
             if install_btn:
                 log(f"F205: Found Install button on New session: {install_btn.get('name')} [{install_btn.get('key')}]")
                 t_inst = time.monotonic()
                 tap_node(install_btn)
-                time.sleep(6.0)
+                end_inst = time.monotonic() + 45
+                while time.monotonic() < end_inst:
+                    ns = page()
+                    if (EMPTY_HOME / ".local/bin/hc").exists():
+                        # Wait a couple extra seconds for UI to settle after install
+                        says = next((n.get("name") or "" for n in ns if n.get("key") == "start-says"), "")
+                        if "Installing" not in says:
+                            break
+                    time.sleep(0.5)
                 timings["part_a_install_hc_click_ms"] = int(round((time.monotonic() - t_inst) * 1000))
+                time.sleep(2.0)
                 snap("04c-after-install-hc")
             else:
                 log("F205: No Install button found on New session")
 
         # Check Settings -> Environments in empty home
-        gear = find_node(page(), key="open-settings") or find_node(page(), name_contains="Settings")
+        gear = find_node(page(), key="settings") or find_node(page(), name_contains="Settings")
         if gear:
             tap_node(gear)
             time.sleep(0.6)
@@ -518,8 +539,10 @@ try:
     safe("part_a", part_a_steps)
 finally:
     stop_desktop(proc_a)
-    sh(["vibest", "server", "stop"], env=empty_env)
-    sh([str(EMPTY_HOME / ".local/bin/hc"), "server", "stop"], env=empty_env)
+    if (EMPTY_HOME / ".local/bin/vibest").exists():
+        sh(["vibest", "server", "stop"], env=empty_env)
+    if (EMPTY_HOME / ".local/bin/hc").exists():
+        sh([str(EMPTY_HOME / ".local/bin/hc"), "server", "stop"], env=empty_env)
 
 # ---------------------------------------------------------------------------
 # PART B: Real Linux README v0.0.12 newcomer flow in /tmp/r41-noah
@@ -806,8 +829,10 @@ no_agent_env = make_home_env(EXTRA_HOME, None, include_local_bin=True)
 rc_na, out_na = run_pty_quick(plain_dir, no_agent_env, inputs=(b"\r",), wait_s=4.0)
 (TERM_OUT / "14-no-harness.txt").write_text(f"exit={rc_na}\n{out_na}\n")
 
-sh(["vibest", "server", "stop"], env=extra_env)
-sh([str(EXTRA_HOME / ".local/bin/hc"), "server", "stop"], env=extra_env)
+if (EXTRA_HOME / ".local/bin/vibest").exists():
+    sh(["vibest", "server", "stop"], env=extra_env)
+if (EXTRA_HOME / ".local/bin/hc").exists():
+    sh([str(EXTRA_HOME / ".local/bin/hc"), "server", "stop"], env=extra_env)
 
 # ---------------------------------------------------------------------------
 # PART C: Open origin/main desktop client against Noah's public v0.0.12 home!
@@ -948,7 +973,7 @@ try:
     safe("add_project_one", step_add_project_one)
 
     def step_settings_and_phone_qr():
-        gear = find_node(page(), key="open-settings") or find_node(page(), name_contains="Settings")
+        gear = find_node(page(), key="settings") or find_node(page(), name_contains="Settings")
         if gear:
             tap_node(gear)
             time.sleep(0.7)
@@ -1043,8 +1068,10 @@ finally:
     (TERM_OUT / "15-final-git-diff.txt").write_text(diff_out)
     rc, ls_out, _ = sh(["vibest", "ls", "--stopped"], env=noah_env, cwd=NOAH_REPO)
     (TERM_OUT / "16-final-vibest-ls.txt").write_text(ls_out)
-    sh(["vibest", "server", "stop"], env=noah_env)
-    sh([str(NOAH_HOME / ".local/bin/hc"), "server", "stop"], env=noah_env)
+    if (NOAH_HOME / ".local/bin/vibest").exists():
+        sh(["vibest", "server", "stop"], env=noah_env)
+    if (NOAH_HOME / ".local/bin/hc").exists():
+        sh([str(NOAH_HOME / ".local/bin/hc"), "server", "stop"], env=noah_env)
 
 (OUT / "timings.json").write_text(json.dumps(timings, indent=2) + "\n")
 (OUT / "walk-log.txt").write_text("\n".join(notes) + "\n")
