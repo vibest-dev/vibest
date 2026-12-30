@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Acme Pricing</title>
+    <link rel="stylesheet" href="look.css" />
+  </head>
+  <body>
+    <header class="top">
+      <span class="brand">Acme</span>
+      <nav aria-label="Primary">
+        <a href="about.html">About</a>
+      </nav>
+      <span class="spacer"></span>
+      <input id="filter-plans" type="text" placeholder="Filter plans" aria-label="Filter plans" />
+    </header>
+
+    <p id="filter-note" role="status"></p>
+
+    <main>
+      <h1>Plans for growing teams</h1>
+      <p class="lead">Simple monthly billing with no surprise overages.</p>
+
+      <section id="plans" aria-label="Plans">
+        <article class="card">
+          <h2>Solo</h2>
+          <div class="price">$0</div>
+          <p>One project with 7 days of history.</p>
+          <button type="button">Start free</button>
+        </article>
+        <article class="card featured" id="team-plan">
+          <h2>Team</h2>
+          <div class="price">$12</div>
+          <p>Shared workspaces for up to 10 people.</p>
+          <button type="button">Choose Team</button>
+        </article>
+        <article class="card">
+          <h2>Scale</h2>
+          <div class="price">$39</div>
+          <p>Unlimited workspaces and audit logs.</p>
+          <button type="button">Contact sales</button>
+        </article>
+      </section>
+
+      <div class="extras">
+        <plan-badge></plan-badge>
+        <iframe class="estimator" src="widget.html" title="Monthly seat estimate"></iframe>
+      </div>
+
+      <h2 class="section-title">Feature comparison</h2>
+      <table class="compare">
+        <thead>
+          <tr>
+            <th>Feature</th>
+            <th>Solo</th>
+            <th>Team</th>
+            <th>Scale</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Projects</td>
+            <td>1</td>
+            <td>20</td>
+            <td>Unlimited</td>
+          </tr>
+          <tr>
+            <td>Team members</td>
+            <td>1</td>
+            <td>10</td>
+            <td>Unlimited</td>
+          </tr>
+          <tr>
+            <td>Audit log</td>
+            <td>No</td>
+            <td>30 days</td>
+            <td>1 year</td>
+          </tr>
+          <tr>
+            <td>SSO and SAML</td>
+            <td>No</td>
+            <td>Add-on</td>
+            <td>Included</td>
+          </tr>
+          <tr>
+            <td>API rate limit</td>
+            <td>60/min</td>
+            <td>600/min</td>
+            <td>6,000/min</td>
+          </tr>
+          <tr>
+            <td>Build minutes</td>
+            <td>200/mo</td>
+            <td>2,000/mo</td>
+            <td>20,000/mo</td>
+          </tr>
+          <tr>
+            <td>Artifact storage</td>
+            <td>2 GB</td>
+            <td>50 GB</td>
+            <td>1 TB</td>
+          </tr>
+          <tr>
+            <td>History retention</td>
+            <td>7 days</td>
+            <td>1 year</td>
+            <td>Forever</td>
+          </tr>
+          <tr>
+            <td>Nightly backups</td>
+            <td>No</td>
+            <td>Included</td>
+            <td>Included</td>
+          </tr>
+          <tr>
+            <td>Custom domains</td>
+            <td>1</td>
+            <td>5</td>
+            <td>Unlimited</td>
+          </tr>
+          <tr>
+            <td>Outgoing webhooks</td>
+            <td>2</td>
+            <td>20</td>
+            <td>Unlimited</td>
+          </tr>
+          <tr>
+            <td>Usage alerts</td>
+            <td>Email</td>
+            <td>Email + Slack</td>
+            <td>Custom</td>
+          </tr>
+          <tr>
+            <td>Role permissions</td>
+            <td>Basic</td>
+            <td>Standard</td>
+            <td>Granular</td>
+          </tr>
+          <tr>
+            <td>Priority support</td>
+            <td>Community</td>
+            <td>Next day</td>
+            <td>Same day</td>
+          </tr>
+          <tr>
+            <td>Uptime guarantee</td>
+            <td>99.5%</td>
+            <td>99.9%</td>
+            <td>99.99%</td>
+          </tr>
+          <tr>
+            <td>IP allowlist</td>
+            <td>No</td>
+            <td>No</td>
+            <td>Included</td>
+          </tr>
+          <tr>
+            <td>Private runners</td>
+            <td>No</td>
+            <td>2</td>
+            <td>Unlimited</td>
+          </tr>
+          <tr>
+            <td>Account manager</td>
+            <td>No</td>
+            <td>No</td>
+            <td>Dedicated</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+
+    <script>
+      class PlanBadge extends HTMLElement {
+        constructor() {
+          super()
+          const root = this.attachShadow({ mode: "open" })
+          root.innerHTML =
+            "<style>" +
+            ".pill{padding:10px 14px;border-radius:10px;border:1px solid light-dark(#c7d2fe,#3730a3);" +
+            "background:light-dark(#eef2ff,#1e1b4b);color:light-dark(#312e81,#e0e7ff);font-size:13px;}" +
+            "</style>" +
+            '<div class="pill"><strong>Annual billing</strong> saves 20% on every paid plan.</div>'
+        }
+      }
+      customElements.define("plan-badge", PlanBadge)
+
+      const input = document.getElementById("filter-plans")
+      const note = document.getElementById("filter-note")
+      const rows = [...document.querySelectorAll("table.compare tbody tr")]
+      input.addEventListener("input", () => {
+        const q = input.value.trim().toLowerCase()
+        let shown = 0
+        for (const row of rows) {
+          const match = !q || row.textContent.toLowerCase().includes(q)
+          row.classList.toggle("hidden", !match)
+          if (match) shown += 1
+        }
+        note.textContent = q ? `Filter: ${input.value.trim()} (${shown} rows)` : ""
+      })
+    </script>
+  </body>
+</html>
