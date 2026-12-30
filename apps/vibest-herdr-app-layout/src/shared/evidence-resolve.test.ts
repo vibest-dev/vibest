@@ -1,8 +1,10 @@
+import type { Project } from "@vibest/schema/project"
 import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import { evidencePullFile, resolveEvidenceFile } from "./evidence-resolve.ts"
+import type { LookupEntry } from "./keyed-lookup.ts"
 
 const member = (
   environmentId: string,
@@ -43,7 +45,7 @@ const group: ProjectGroup = {
   tops: [],
 }
 
-const noFolder = () => ({ loading: false, value: null })
+const noFolder = (): LookupEntry<Project.Folder> => ({ loading: false, value: null })
 
 describe("evidence-resolve", () => {
   it("resolves workspace and artifact files against the exact project member", () => {

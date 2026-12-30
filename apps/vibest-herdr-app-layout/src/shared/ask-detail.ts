@@ -1,4 +1,4 @@
-import { hasForm, layout } from "@vibest/a2ui/surface"
+import { type Drawn, hasForm } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -32,6 +32,7 @@ export interface AskDetailView {
   readonly context: AskContext | null
   readonly target: SessionOrStart | null
   readonly shown: ShownUi | null | undefined
+  readonly tree: Drawn | null
   readonly sending: boolean
   readonly isBeside: boolean
   readonly widthPx: number
@@ -161,11 +162,10 @@ export const askFacts = (t: Theme, props: AskFactsProps): Element => {
 }
 
 export const askInlineBody = (t: Theme, state: VibestState, view: AskDetailView): Element => {
-  const { group, item, closed, context, target, shown, sending, isBeside } = view
+  const { group, item, closed, context, target, shown, tree, sending, isBeside } = view
   const machine = environmentName(environmentPlace(state, item.environmentId))
   const disconnected = isDisconnected(state, item.environmentId)
   const key = askKey(item)
-  const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
   const withForm = hasForm(shown?.state ?? null, tree)
 
   const away = disconnected

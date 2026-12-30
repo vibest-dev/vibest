@@ -250,9 +250,10 @@ export default class PullRequests extends View {
 
     if (!doc.pull || !ref) return null
 
-    const page = this.pages.get(doc.path) ?? new PullPage()
+    const pageKey = `${place.project}:${doc.path}`
+    const page = this.pages.get(pageKey) ?? new PullPage()
 
-    this.pages.set(doc.path, page)
+    this.pages.set(pageKey, page)
     const before = page.feed.value
 
     if (page.section === "changes" && page.patch === null)
@@ -342,6 +343,31 @@ export default class PullRequests extends View {
       .child(content)
   }
 
+  private renderUnavailablePull(t: Theme, now: number, doc: PanelFile, edge: PageEdge | null): Element {
+    const envId = doc.pull?.environmentId
+
+    return pullView(t, {
+      now,
+      url: doc.path,
+      number: doc.pull?.number ?? 0,
+      state: doc.pull?.state ?? "open",
+      detail: null,
+      notice: unavailableFolderReason(this.feed.state, envId),
+      step: null,
+      follow: null,
+      refused: null,
+      startAgent: null,
+      section: "description",
+      patch: READING_PATCH,
+      comments: null,
+      width: this.width,
+      edge,
+      resize: () => undefined,
+      select: () => undefined,
+      refresh: () => undefined,
+    })
+  }
+
   private pullTargetPlace(
     fallback: Place | null,
     file: PanelFile,
@@ -353,11 +379,11 @@ export default class PullRequests extends View {
       const group = panelProject(this.feed.state).chosen?.group
       const exact = group ? memberWorktreePlace(group, envId, projId) : null
 
-      if (exact && exact.github.length > 0) {
-        return {
-          place: exact,
-          github: { on: exact.on, cwd: exact.root, owners: exact.owners, repositories: exact.github },
-        }
+      if (!exact || exact.github.length === 0) return null
+
+      return {
+        place: exact,
+        github: { on: exact.on, cwd: exact.root, owners: exact.owners, repositories: exact.github },
       }
     }
 
@@ -385,6 +411,10 @@ export default class PullRequests extends View {
         const shown = this.renderPull(t, now, target.place, target.github, keptDoc, null)
 
         if (shown !== null) return this.wrap(t, shown)
+      }
+
+      if (keptDoc.pull.environmentId !== undefined && keptDoc.pull.projectId !== undefined) {
+        return this.wrap(t, this.renderUnavailablePull(t, now, keptDoc, null))
       }
     }
 
@@ -442,30 +472,40 @@ export default class PullRequests extends View {
 
     if (!openPull?.pull) return this.wrap(t, makeList(null, false), true)
 
-    const openTarget = this.pullTargetPlace(place, openPull) ?? { place, github }
+    const openTarget = this.pullTargetPlace(place, openPull)
 
     if (isNarrowList(this.pageWidth)) {
-      const narrow = this.renderPull(t, now, openTarget.place, openTarget.github, openPull, {
+      const backEdge: PageEdge = {
         kind: "back",
         onBack: (cx) => {
           listBackPanel("prs")
           cx.notify()
         },
-      })
+      }
+
+      const narrow =
+        openTarget === null
+          ? this.renderUnavailablePull(t, now, openPull, backEdge)
+          : this.renderPull(t, now, openTarget.place, openTarget.github, openPull, backEdge)
 
       return this.wrap(t, narrow ?? makeList(null, false), true)
     }
 
     const shownList = listShown(panel, "prs")
 
-    const detail = this.renderPull(t, now, openTarget.place, openTarget.github, openPull, {
+    const toggleEdge: PageEdge = {
       kind: "toggle",
       shown: shownList,
       onToggle: (cx) => {
         toggleListPanel("prs")
         cx.notify()
       },
-    })
+    }
+
+    const detail =
+      openTarget === null
+        ? this.renderUnavailablePull(t, now, openPull, toggleEdge)
+        : this.renderPull(t, now, openTarget.place, openTarget.github, openPull, toggleEdge)
 
     if (detail === null) return this.wrap(t, makeList(null, false), true)
 

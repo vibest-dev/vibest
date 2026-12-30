@@ -1,4 +1,4 @@
-import { hasForm, layout, rawTextsOf } from "@vibest/a2ui/surface"
+import { type Drawn, hasForm, rawTextsOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import { type Evidence, extractEvidence } from "@vibest/state/evidence"
 import type { VibestIssue } from "@vibest/state/project-focus"
@@ -23,6 +23,7 @@ const CHIP_MAX_W = 300
 export interface WaitingEvidenceInput {
   readonly item: Waiting
   readonly shown: ShownUi | null | undefined
+  readonly tree: Drawn | null
   readonly draft: QuestionAnswer | undefined
   readonly asker: AskContext | null
   readonly issue: VibestIssue | null
@@ -34,6 +35,7 @@ export interface WaitingEvidenceInput {
 export const waitingEvidence = ({
   item,
   shown,
+  tree,
   draft,
   asker,
   issue,
@@ -63,7 +65,6 @@ export const waitingEvidence = ({
     return extractEvidence(texts, linkedIssues, pulls)
   }
 
-  const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
   const withForm = hasForm(shown?.state ?? null, tree)
 
   const texts = [

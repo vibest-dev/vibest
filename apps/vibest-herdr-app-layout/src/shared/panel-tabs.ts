@@ -172,25 +172,10 @@ export const takePanelIssue = (): string | null => {
   return String(issueId)
 }
 
-export const showPanelPull = (
-  url: string,
-  on: PanelFile["on"],
-  target?: { readonly environmentId?: string; readonly projectId?: string },
-): void => {
+export const showPanelPull = (url: string, on: PanelFile["on"]): void => {
   const ref = githubPull(url)
 
-  if (ref) {
-    showPanelFile({
-      path: url,
-      on,
-      pull: {
-        number: Number(ref.number),
-        state: "open",
-        ...(target?.environmentId !== undefined && { environmentId: target.environmentId }),
-        ...(target?.projectId !== undefined && { projectId: target.projectId }),
-      },
-    })
-  }
+  if (ref) showPanelFile({ path: url, on, pull: { number: Number(ref.number), state: "open" } })
 }
 
 export const openEvidencePanelItem = (item: PanelItem, key?: string): void => {

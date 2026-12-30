@@ -126,30 +126,25 @@ export class OverviewEvidence {
 
     if (pending === null) return
 
-    if (openKey !== pending.ownerKey || group === null || pending.evidence.kind.kind === "pull") {
+    const { evidence, environmentId, projectId, panelKey, ownerKey } = pending
+    const kind = evidence.kind
+
+    if (openKey !== ownerKey || group === null || kind.kind === "pull") {
       this.pending = null
 
       return
     }
 
-    const { evidence, environmentId, projectId, panelKey, ownerKey } = pending
-
-    const resolved = resolveEvidenceFile(
-      state,
-      group,
-      environmentId,
-      projectId,
-      evidence.kind.path,
-      evidence.kind.artifact,
-      () => readFolder(environmentId, projectId),
+    const resolved = resolveEvidenceFile(state, group, environmentId, projectId, kind.path, kind.artifact, () =>
+      readFolder(environmentId, projectId),
     )
 
     if (resolved.kind === "loading") return
 
     this.pending = null
 
-    if (resolved.kind === "ready") this.openItem(ownerKey, panelKey, evidence.kind, resolved.file)
-    else this.host.error(`Couldn't open ${evidence.kind.path}: ${resolved.why}`)
+    if (resolved.kind === "ready") this.openItem(ownerKey, panelKey, kind, resolved.file)
+    else this.host.error(`Couldn't open ${kind.path}: ${resolved.why}`)
   }
 
   closeOwner(ownerKey: string): void {

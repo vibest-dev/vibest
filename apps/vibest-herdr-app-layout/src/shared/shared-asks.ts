@@ -11,8 +11,6 @@ import { KeyedLookup } from "./keyed-lookup.ts"
 
 export type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
 
-export type AskIssue = VibestIssue
-
 class SharedAsks {
   readonly uis = new Map<string, ShownUi>()
   readonly busy = new Set<string>()
