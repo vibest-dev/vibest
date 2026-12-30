@@ -18,7 +18,7 @@ use vibest_state::comments::{Anchor, Comment, Line, Place, Review, Side};
 use vibest_state::identity::RowId;
 use vibest_state::model::{HERE, Session, Watched, environment_place};
 
-pub use self::host::{CommentBox, CommentHooks, PollOutcome, ReviewStore, agents_overlay};
+pub use self::host::{CommentBox, CommentHooks, PollOutcome, ReviewStore, agents_overlay, agents_overlay_in};
 
 use crate::apps::{row_of, tile};
 use crate::icons;
@@ -192,6 +192,18 @@ fn changed_quote(comment: &Comment, place: Option<&Place>, code_font: TextStyle,
                     .wrap()
                     .w_full(),
             ),
+        Anchor::Page(page) => {
+            let about = page.about.as_ref()?;
+            let words = about.text.trim();
+            if words.is_empty() || ["html", "body"].contains(&about.tag.as_str()) {
+                return None;
+            }
+            col()
+                .w_full()
+                .pl(INLINE_GAP)
+                .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
+                .child(text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full())
+        }
     };
     Some(
         col()

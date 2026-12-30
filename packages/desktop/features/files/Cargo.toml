@@ -20,5 +20,8 @@ vibest-page.workspace = true
 vibest-state.workspace = true
 vibest-ui.workspace = true
 
+[dev-dependencies]
+tokio.workspace = true
+
 [lints]
 workspace = true

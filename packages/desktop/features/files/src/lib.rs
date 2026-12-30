@@ -20,7 +20,7 @@ mod web;
 use std::collections::HashMap;
 use std::ops::Range;
 
-use rune::{Color, Cx, El, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, KeyEvent, Tx, col, icon, row, text};
 use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
@@ -168,8 +168,9 @@ fn decode(app: &mut App, id: PageId) -> bool {
     arriving.is_ready()
 }
 
-fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    web::flush_live(app);
     let ids = Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]);
     for id in ids.iter().copied() {
         let item = app[&PAGE].shown(id);
@@ -201,13 +202,13 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         changed |= comments::poll(app, id, tx);
         changed |= tree::sync_reviews(app, id);
     }
-    changed |= standalone::poll(app);
+    changed |= standalone::poll(app, tx);
     let targets: Vec<Target> = ids
         .into_iter()
         .map(Target::Page)
         .chain(app[&standalone::SLOT].is_open().then_some(Target::Slot))
         .collect();
-    changed | web::poll(app, &targets, tx)
+    changed | web::poll(app, &targets, now, tx)
 }
 
 fn focused(app: &App) -> Option<PageId> {
@@ -246,7 +247,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         )
     } else {
         let (shown, has_diff_link) = match is_open {
-            true => (preview::view(app, id, cx, &k, &p), false),
+            true => (preview::view(app, id, !has_tree, cx, &k, &p), false),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
@@ -269,6 +270,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                web::on_key(app, Target::Page(id), event, tx)
+            })
             .child(toolbar(app, id, has_tree, narrow, has_diff_link, &k, &p))
             .child(page)
             .children(comments::bar(app, id, &k, &p)),
@@ -321,10 +325,12 @@ pub(crate) fn document_view(
         .children(back)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
+        .children(web::button(app, Target::Page(id), k))
         .children(markdown_mode(app, id, k))
         .children(files.page.file().map(|_| actions_button(id, files, k)))
         .children(toggle);
     let comment_bar = edge.is_none().then(|| comments::bar(app, id, k, p)).flatten();
+    let round_bottom_right = !matches!(edge, Some(PageEdge::ListToggle(true)));
     at_once(
         col()
             .key(id.key("files"))
@@ -332,8 +338,11 @@ pub(crate) fn document_view(
             .grow(1.0)
             .shrink()
             .min_h(0.0)
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                web::on_key(app, Target::Page(id), event, tx)
+            })
             .child(bar)
-            .child(preview::view(app, id, cx, k, p))
+            .child(preview::view(app, id, round_bottom_right, cx, k, p))
             .children(comment_bar),
     )
 }
@@ -373,7 +382,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
         .on_pick(|app: &mut App, at, _: &mut Tx| {
             app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
         });
-    (is_document || web::has_page(app, Target::Page(id))).then(|| segmented(modes, k))
+    is_document.then(|| segmented(modes, k))
 }
 
 fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: bool, k: &Kit, p: &Palette) -> El {
@@ -407,9 +416,13 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: b
                 .key("files-show-changes")
         }),
     };
-    let search = icon_button(&icons::SEARCH, "Search files", false)
-        .on_press(move |app: &mut App, tx: &mut Tx| tree::search(app, id, tx))
-        .build(k);
+    let is_page = web::has_page(app, Target::Page(id));
+    let search = (!is_page).then(|| {
+        icon_button(&icons::SEARCH, "Search files", false)
+            .on_press(move |app: &mut App, tx: &mut Tx| tree::search(app, id, tx))
+            .build(k)
+            .key("files-search")
+    });
     let toggle = file.map(|_| {
         list_button(has_tree, "files")
             .on_press(move |app: &mut App| {
@@ -432,9 +445,10 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: b
         .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
+        .children(web::button(app, Target::Page(id), k))
         .children(markdown_mode(app, id, k))
         .children(actions)
-        .child(search.key("files-search"))
+        .children(search)
         .children(toggle)
 }
 

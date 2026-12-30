@@ -87,23 +87,29 @@
     {
       "t": 3.5,
       "type": "tap",
-      "key": "files-md-Source",
+      "key": "files-more-actions",
       "wait_s": 2
     },
     {
-      "t": 4.1,
+      "t": 3.8,
       "type": "tap",
-      "key": "files-md-Preview",
+      "key": "files-view-source",
       "wait_s": 2
     },
     {
-      "t": 4.7,
+      "t": 4.4,
+      "type": "tap",
+      "key": "page-preview",
+      "wait_s": 2
+    },
+    {
+      "t": 5.0,
       "type": "tap",
       "key": "site/broken.html",
       "wait_s": 2
     },
     {
-      "t": 5.0,
+      "t": 5.3,
       "type": "wait",
       "key": "page-problem",
       "wait_s": 5
@@ -116,8 +122,9 @@
       "any(.elements[]; (.text // \"\") == \"This page is too large to preview (8 MB or more)\")",
       "all(.elements[]; .key != \"page-standin\")"
     ],
-    "3.8": [
+    "4.1": [
       "any(.elements[]; .key == \"file-code\")",
+      "any(.elements[]; .key == \"page-preview\")",
       "any(.elements[]; (.text // \"\") | contains(\"Oversized page source\"))"
     ]
   },

@@ -84,15 +84,21 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
     };
     let is_document = is_markdown || is_page;
     if is_document {
-        let label = match (is_source, is_page) {
-            (true, true) => "Preview page",
-            (true, false) => "Preview Markdown",
-            (false, _) => "View source",
+        let (label, key, glyph) = match (is_source, is_page) {
+            (true, true) => ("Preview page", "files-preview-page", &icons::EYE),
+            (true, false) => ("Preview Markdown", "files-preview-md", &icons::EYE),
+            (false, _) => ("View source", "files-view-source", &icons::FILE_TEXT),
         };
-        let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
+        let item = MenuItem::new(label).key(key).icon(glyph);
         menu = menu.item(item.on_select(move |app: &mut App| {
             app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = !is_source)
         }));
+    }
+    if is_page && files.page.folder().is_some() {
+        let item = MenuItem::new("Search files")
+            .key("files-menu-search")
+            .icon(&icons::SEARCH);
+        menu = menu.item(item.on_select_tx(move |app: &mut App, tx| crate::tree::search(app, id, tx)));
     }
     if is_text && (is_source || !is_document) {
         let label = match files.preview.wraps() {

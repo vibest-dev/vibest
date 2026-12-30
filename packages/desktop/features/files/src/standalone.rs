@@ -1,17 +1,21 @@
 //! Standalone file preview for Attention: reuses `preview`'s rendering body (Markdown, code, pictures, live HTML
 //! pages) with fresh disk reads whenever reopened and bottom padding to clear the floating question card.
 
-use rune::{Cx, El, col};
+use std::collections::HashMap;
+
+use rune::{Cx, El, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
+use vibest_state::comments::Place;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
+use vibest_ui::comments::CommentBox;
 use vibest_ui::motion::at_once;
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
-use crate::preview;
+use crate::{comments, preview};
 
 #[derive(Default)]
 pub(crate) struct Standalone {
@@ -22,6 +26,9 @@ pub(crate) struct Standalone {
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
     pub md_source: bool,
+    pub comments: CommentBox,
+    pub places: HashMap<u64, Place>,
+    pub data_version: u64,
 }
 
 impl Standalone {
@@ -37,6 +44,7 @@ pub fn sync(app: &mut App, file: Option<(PanelFile, Option<FileMark>)>) -> bool 
     if app[&SLOT].synced == file {
         return false;
     }
+    comments::flush_target(app, preview::Target::Slot);
     let Some((file, mark)) = file else {
         app[&SLOT] = Standalone::default();
         return true;
@@ -47,6 +55,7 @@ pub fn sync(app: &mut App, file: Option<(PanelFile, Option<FileMark>)>) -> bool 
         synced: Some((file.clone(), mark.clone())),
         wanted: Some(file.clone()),
         md_source: as_source,
+        data_version: 1,
         ..Standalone::default()
     };
     entry.preview.show(&app[&STORE], Some(&file));
@@ -56,6 +65,7 @@ pub fn sync(app: &mut App, file: Option<(PanelFile, Option<FileMark>)>) -> bool 
         entry.shown.mark(mark);
     }
     app[&SLOT] = entry;
+    comments::sync_target(app, preview::Target::Slot);
     true
 }
 
@@ -64,18 +74,21 @@ pub(crate) fn navigate(app: &mut App, file: PanelFile) {
     let Some(synced) = app[&SLOT].synced.clone() else {
         return;
     };
+    comments::flush_target(app, preview::Target::Slot);
     let mut entry = Standalone {
         synced: Some(synced),
         wanted: Some(file.clone()),
+        data_version: 1,
         ..Standalone::default()
     };
     entry.preview.show(&app[&STORE], Some(&file));
     entry.preview.turn();
     entry.shown.follow_preview(&entry.preview, None);
     app[&SLOT] = entry;
+    comments::sync_target(app, preview::Target::Slot);
 }
 
-pub(crate) fn poll(app: &mut App) -> bool {
+pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
     if app[&SLOT].wanted.is_none() {
         return false;
     }
@@ -96,9 +109,14 @@ pub(crate) fn poll(app: &mut App) -> bool {
             .shown
             .follow_preview(&preview, arrived.and_then(|arrived| arrived.image));
         entry.preview = preview;
+        if is_behind {
+            entry.data_version += 1;
+            comments::sync_target(app, preview::Target::Slot);
+        }
         changed = true;
     }
-    changed | decode(app)
+    changed |= decode(app);
+    changed | comments::poll_target(app, preview::Target::Slot, tx)
 }
 
 fn decode(app: &mut App) -> bool {
@@ -134,7 +152,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, bottom_inset: f32) -> El {
     }
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let body = preview::view_target(app, preview::Target::Slot, cx, bottom_inset, &k, &p);
+    let target = preview::Target::Slot;
+    let body = preview::view_target(app, target, true, cx, bottom_inset, &k, &p);
     at_once(
         col()
             .key("attention-file-view")
