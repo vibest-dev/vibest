@@ -117,6 +117,10 @@ pub fn run() {
         .tab_visits_controls(true)
         // While an agent writes, new words fade in without a pause, which would draw the window at the full rate.
         .reveal_fps(30.0)
+        // A Retina window on Apple silicon is over 8 MiB; keep the last picture so small updates redraw only what changed.
+        .retain_large_damage(true)
+        // Cap the frame rate while another program is in front, our common case while agents write.
+        .unfocused_fps(30.0)
         .on_ime(terminal::on_ime)
         .on_focus(shell::on_focus)
         .keep_running();
