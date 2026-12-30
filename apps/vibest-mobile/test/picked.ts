@@ -19,6 +19,8 @@ export const previewed: string[] = []
 
 const written = new Map<string, string>()
 
+export const existing = new Set<string>(["file:///photo.jpg", "file:///notes.txt"])
+
 export class File {
   constructor(
     readonly place: string,
@@ -28,7 +30,7 @@ export class File {
   readonly bytes = async () => new Uint8Array([1, 2, 3])
 
   get exists() {
-    return written.has(this.name)
+    return this.name === "" ? existing.has(this.place) : written.has(this.name)
   }
 
   textSync() {

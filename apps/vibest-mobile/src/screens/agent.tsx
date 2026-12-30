@@ -22,7 +22,7 @@ import { SessionAsks } from "../attention-form.tsx"
 import { AboutSheet } from "../chat/about.tsx"
 import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
 import { Dock, useAsked } from "../chat/dock.tsx"
-import { DRAFTS } from "../chat/drafts.ts"
+import { DRAFTS, useDraftFiles } from "../chat/drafts.ts"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
@@ -129,6 +129,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const needs = tooOld === null ? null : `Chat needs Vibest ${CHAT_SINCE} or newer on ${old}.`
 
   const chat = useChat(detail?.session ?? session, conversation, DRAFTS)
+
+  useDraftFiles(sessionId, chat.draft.files, chat.attach)
 
   const { say } = chat
   const asked = useAsked(conversation, chat.draft.text !== "")
