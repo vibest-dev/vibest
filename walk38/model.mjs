@@ -75,7 +75,27 @@ const decide = (messages) => {
   const u = textOf(lastUser)
 
   if (last?.role === "tool") {
+    const t = textOf(last)
     if (/Split the January open-studio prep/i.test(u)) {
+      if (/issues_ready/.test(t)) {
+        return {
+          shell: 'vibest run --harness pi --title Kiln --issue 1 -- "Prepare the weekend stoneware firing schedule and ask which cone to load." | tee /tmp/shop-kiln.json',
+          words: "Start Kiln agent",
+        }
+      }
+      if (/Prepare the weekend stoneware firing|"sessionId":/.test(t) && !/Display Desk/.test(t) && !/display_done/.test(t)) {
+        return {
+          shell:
+            'vibest run --harness pi --title "Display Desk" --issue 2 --with "$(grep -oE \'ses_[0-9A-Za-z]{26}\' /tmp/shop-kiln.json | head -n1)" -- "Prepare shelf price cards for the stoneware bowls and ask which table layout to use." | tee /tmp/shop-display.json && ' +
+            'KILN_ID=$(grep -oE "ses_[0-9A-Za-z]{26}" /tmp/shop-kiln.json | head -n1) && ' +
+            'DISP_ID=$(grep -oE "ses_[0-9A-Za-z]{26}" /tmp/shop-display.json | head -n1) && ' +
+            'echo "$KILN_ID" > /tmp/shop-kiln && echo "$DISP_ID" > /tmp/shop-display && ' +
+            'vibest issue update 3 --add-session "$KILN_ID" --add-session "$DISP_ID" > /dev/null && ' +
+            'vibest automation create "Kiln temp check" "Check cone 6 soak temperature." --at "in 18 minutes" --send-to "$KILN_ID" > /dev/null && ' +
+            'echo "display_done kiln=$KILN_ID display=$DISP_ID"',
+          words: "Start Display Desk agent and schedule Kiln temp check",
+        }
+      }
       return { say: "Created I-1, I-2, and I-3, started Kiln and Display Desk with direct peer link, and scheduled Kiln temp check." }
     }
     if (/Prepare the weekend stoneware firing/i.test(u)) {
@@ -102,22 +122,13 @@ const decide = (messages) => {
   // 1. Studio Lead splits work into Kiln (unquoted --title Kiln) + Display Desk (quoted --title "Display Desk" --with)
   if (/Split the January open-studio prep/i.test(u)) {
     const shell = [
-      "set -euo pipefail",
       'vibest issue create "Confirm stoneware glaze cone and firing curve" --status in_progress > /dev/null',
       'vibest issue create "Prepare open-studio shelf price cards" --status in_progress > /dev/null',
       'vibest issue create "Sign off January open-studio checklist" --status todo > /dev/null',
       'vibest issue update 3 --add-session "$VIBEST_SESSION_ID" > /dev/null',
-      'KILN_OUT=$(vibest run --harness pi --title Kiln --issue 1 -- "Prepare the weekend stoneware firing schedule and ask which cone to load.")',
-      'KILN_ID=$(printf "%s" "$KILN_OUT" | grep -oE "ses_[0-9A-Za-z]{26}" | head -n1)',
-      'echo "$KILN_ID" > /tmp/shop-kiln',
-      'DISP_OUT=$(vibest run --harness pi --title "Display Desk" --issue 2 --with "$KILN_ID" -- "Prepare shelf price cards for the stoneware bowls and ask which table layout to use.")',
-      'DISP_ID=$(printf "%s" "$DISP_OUT" | grep -oE "ses_[0-9A-Za-z]{26}" | head -n1)',
-      'echo "$DISP_ID" > /tmp/shop-display',
-      'vibest issue update 3 --add-session "$KILN_ID" --add-session "$DISP_ID" > /dev/null',
-      'vibest automation create "Kiln temp check" "Check cone 6 soak temperature." --at "in 18 minutes" --send-to "$KILN_ID" > /dev/null',
-      'echo "started kiln=$KILN_ID display=$DISP_ID"',
-    ].join("\n")
-    return { shell, words: "Create issues, launch Kiln and Display Desk, schedule Kiln temp check" }
+      'echo "issues_ready"',
+    ].join(" && ")
+    return { shell, words: "Create issues I-1, I-2, and I-3" }
   }
 
   // 2. Kiln opens Attention form

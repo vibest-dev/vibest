@@ -321,7 +321,7 @@ try {
     await tapNode(gear, "Settings")
     await sleep(900)
     nodes = await snap("15a-settings-after-restart")
-    const envRow = findNode(nodes, (n) => /connected|environment|computer|machine/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 1200)
+    const envRow = findNode(nodes, (n) => n.clickable && /Connected|Connecting|Offline/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 1000)
     if (envRow) {
       await tapNode(envRow, "Environment detail")
       await sleep(900)
@@ -380,12 +380,12 @@ try {
     nodes = await snap("18b-kiln-form-typed")
   }
 
-  const cone6 = findNode(nodes, (n) => /Cone 6/i.test(txt(n)))
+  const cone6 = findNode(nodes, (n) => n.clickable && hasExact(n, /^Cone 6 \(1222 C\)$/i))
   const tAns1 = Date.now()
   await tapNode(cone6, "Cone 6 (1222 C)")
-  await waitUntilGone((n) => /Cone 6/i.test(txt(n)), 20_000, "Kiln form closed")
+  await waitUntilGone((n) => n.clickable && hasExact(n, /^Cone 6 \(1222 C\)$/i), 20_000, "Kiln form closed")
   timings.answer_kiln_ms = Date.now() - tAns1
-  await sleep(1200)
+  await sleep(1500)
   nodes = await snap("19-after-kiln-answer")
 
   // Answer Display Desk's open question too so Attention clears cleanly!
@@ -394,13 +394,13 @@ try {
     await tapNode(dispAsk, "Display Desk question")
     await sleep(900)
     nodes = await snap("19b-display-form-after-restart")
-    const twoTables = findNode(nodes, (n) => /Two long tables/i.test(txt(n)))
+    const twoTables = findNode(nodes, (n) => n.clickable && hasExact(n, /^Two long tables$/i))
     if (twoTables) {
       const tAns2 = Date.now()
       await tapNode(twoTables, "Two long tables")
-      await waitUntilGone((n) => /Two long tables/i.test(txt(n)), 20_000, "Display form closed")
+      await waitUntilGone((n) => n.clickable && hasExact(n, /^Two long tables$/i), 20_000, "Display form closed")
       timings.answer_display_ms = Date.now() - tAns2
-      await sleep(1200)
+      await sleep(1500)
       nodes = await snap("19c-attention-cleared")
     }
   }
@@ -476,7 +476,21 @@ try {
       await tapNode(issuesBtn2, "Issues final")
       await sleep(900)
       nodes = await snap("25-issues-final")
+      nodes = await navUp(nodes)
     }
+    nodes = await navUp(nodes)
+  }
+
+  // Archive Kiln in terminal and check how Phone Automation displays an active automation targeting an archived agent!
+  await vcmd(["archive", kilnId, "--yes"])
+  await sleep(1500)
+  nodes = await tapTab(await dumpUI(), "Automation")
+  await sleep(900)
+  const kilnAutoArch = findNode(nodes, (n) => /Kiln temp check/i.test(txt(n)))
+  if (kilnAutoArch) {
+    await tapNode(kilnAutoArch, "Kiln temp check (target archived)")
+    await sleep(900)
+    nodes = await snap("26-automation-archived-target-phone")
   }
 } finally {
   try { rec2.kill("SIGINT") } catch {}
