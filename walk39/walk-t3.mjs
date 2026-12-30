@@ -320,36 +320,29 @@ try {
   note("opened-settings", openedSettings);
   await shot(page, "12-settings-home");
 
-  // Use "Search settings" to find "git actions" / "commit" toggle, plus check Appearance, Chat, Labs
-  const searchBox = page.getByRole("combobox", { name: /Search settings/i }).first();
-  if (await searchBox.isVisible().catch(() => false)) {
-    await searchBox.click();
-    await searchBox.fill("git");
-    await sleep(600);
-    await shot(page, "12a-settings-search-git");
-    await searchBox.fill("");
-    await sleep(300);
-  }
-  for (const label of ["Appearance", "Chat", "Labs"]) {
-    const navBtn = page.getByRole("button", { name: label, exact: true }).first();
-    if (await navBtn.isVisible().catch(() => false)) {
-      await navBtn.click();
+  // Open Appearance -> Thread details: 11 of 16 on -> enable Git actions!
+  const appBtn = page.getByRole("button", { name: "Appearance", exact: true }).first();
+  if (await appBtn.isVisible().catch(() => false)) {
+    await appBtn.click();
+    await sleep(500);
+    const tdBtn = page.getByRole("button", { name: /Thread details:/i }).first();
+    if (await tdBtn.isVisible().catch(() => false)) {
+      await tdBtn.scrollIntoViewIfNeeded();
+      await tdBtn.click();
       await sleep(500);
-      const slug = label.toLowerCase();
-      await shot(page, `12b-settings-${slug}`);
-      const switches = page.getByRole("switch");
-      const sc = await switches.count();
-      for (let i = 0; i < sc; i++) {
-        const sw = switches.nth(i);
-        const name = (await sw.getAttribute("aria-label")) || (await sw.locator("xpath=ancestor::*[self::div][2]").innerText().catch(() => ""));
-        const checked = await sw.getAttribute("aria-checked");
-        note("settings-switch", slug, checked, name.replace(/\s+/g, " ").slice(0, 80));
-        if (/git|commit|action|toolbar/i.test(name) && checked !== "true") {
-          await sw.click();
-          await sleep(400);
-          await shot(page, `12c-settings-${slug}-toggled`);
-        }
+      await shot(page, "12b-thread-details-customize");
+      // Click Git actions switch/checkbox/item in the popover
+      const gitItem = page.locator("label, button, [role=menuitemcheckbox], [role=checkbox], [role=switch], li").filter({ hasText: /Git actions/i }).first();
+      if (await gitItem.isVisible().catch(() => false)) {
+        await gitItem.click();
+        await sleep(400);
+        await shot(page, "12c-thread-details-git-enabled");
+        note("enabled-thread-details-git-actions", true);
+      } else {
+        note("enabled-thread-details-git-actions", false);
       }
+      await page.keyboard.press("Escape");
+      await sleep(250);
     }
   }
 
