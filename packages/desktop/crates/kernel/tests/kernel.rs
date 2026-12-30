@@ -1,6 +1,7 @@
 //! The table of commands, their keys, and what is open over the page.
 
-use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, el};
+use rune::{Cx, El, Key, KeyEvent, Mods, el};
+use vibest_kernel::testing::Window as TestWindow;
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 
 #[derive(Default)]
@@ -43,41 +44,38 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(app.layers(cx))
 }
 
-fn open() -> Runtime<App> {
+fn open() -> TestWindow<App> {
     let app = App::new(&[window]);
     let keymap = app.keymap();
-    let mut window = Runtime::new(app, view, (300., 200.), Env::new(true, 1.)).with_keymap(keymap);
-    window.frame(0.);
+    let mut window = TestWindow::new(app, view, (300., 200.)).with_keymap(keymap);
     window.click("program");
-    window.frame(0.);
     window
 }
 
-fn press(window: &mut Runtime<App>, key: Key, cmd: bool) {
-    window.key(KeyEvent {
-        key,
-        mods: Mods {
-            logo: cmd,
+fn cmd(window: &mut TestWindow<App>, key: char) {
+    window.press_with(
+        Key::Command(key),
+        Mods {
+            logo: true,
             ..Mods::NONE
         },
-    });
-    window.frame(0.);
+    );
 }
 
 #[test]
 fn a_key_runs_its_command_or_goes_on_to_the_program() {
     let mut window = open();
-    press(&mut window, Key::Command('b'), true);
+    cmd(&mut window, 'b');
     assert!(window.state[&WINDOW].sidebar);
     // This one cannot run yet, and no command has the other.
-    press(&mut window, Key::Function(2), false);
-    press(&mut window, Key::Command('t'), true);
+    window.press(Key::Function(2));
+    cmd(&mut window, 't');
     assert_eq!(
         (window.state[&WINDOW].renaming, window.state[&WINDOW].typed),
         (false, 2)
     );
     window.state[&WINDOW].has_tab = true;
-    press(&mut window, Key::Function(2), false);
+    window.press(Key::Function(2));
     assert!(window.state[&WINDOW].renaming);
 }
 
@@ -85,12 +83,12 @@ fn a_key_runs_its_command_or_goes_on_to_the_program() {
 fn a_dialog_keeps_the_keys_from_the_window_until_escape_closes_it() {
     let mut window = open();
     window.state[&WINDOW].has_tab = true;
-    press(&mut window, Key::Function(2), false);
-    press(&mut window, Key::Command('b'), true);
+    window.press(Key::Function(2));
+    cmd(&mut window, 'b');
     assert!(!window.state[&WINDOW].sidebar);
-    press(&mut window, Key::Escape, false);
+    window.press(Key::Escape);
     assert!(!window.state[&WINDOW].renaming);
-    press(&mut window, Key::Command('b'), true);
+    cmd(&mut window, 'b');
     assert!(window.state[&WINDOW].sidebar);
 }
 

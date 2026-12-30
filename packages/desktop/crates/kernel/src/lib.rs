@@ -11,6 +11,7 @@
 mod commands;
 mod keys;
 mod slots;
+pub mod testing;
 
 use std::ops::{Index, IndexMut};
 use std::rc::Rc;

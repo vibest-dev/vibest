@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
-use rune::{Env, Runtime, el};
+use rune::el;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
@@ -11,6 +11,7 @@ use vibest_client::fake::{FakeVibestd, page};
 use vibest_client::live::Snapshot;
 use vibest_client::store::Store;
 use vibest_client::work::Work;
+use vibest_kernel::testing::Window;
 
 use super::*;
 
@@ -41,7 +42,7 @@ async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
         .expect("condition never settled");
 }
 
-fn harness(vibestd: &FakeVibestd, base_ms: i64) -> (Runtime<App>, Arc<Notify>, watch::Sender<Arc<Snapshot>>) {
+fn harness(vibestd: &FakeVibestd, base_ms: i64) -> (Window<App>, Arc<Notify>, watch::Sender<Arc<Snapshot>>) {
     let woken = Arc::new(Notify::new());
     let wake = woken.clone();
     let (snapshots_tx, snapshots) = watch::channel(Arc::new(Snapshot::default()));
@@ -55,9 +56,9 @@ fn harness(vibestd: &FakeVibestd, base_ms: i64) -> (Runtime<App>, Arc<Notify>, w
     );
     let mut app = App::new(&[vibest_ui::register, crate::register]);
     app.put(&STORE, store);
-    let mut rt = Runtime::new(app, |_, _| el(), (1200.0, 760.0), Env::default());
-    rt.poll = Some(App::poll);
-    rt.set_wall_time(UNIX_EPOCH + Duration::from_millis(base_ms as u64));
+    let rt = Window::new(app, |_, _| el(), (1200.0, 760.0))
+        .with_poll(App::poll)
+        .with_wall_time(UNIX_EPOCH + Duration::from_millis(base_ms as u64));
     (rt, woken, snapshots_tx)
 }
 

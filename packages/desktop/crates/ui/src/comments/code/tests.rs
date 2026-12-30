@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
-use rune::{Cx, Env, Key, KeyEvent, Mods, PhysicalInput, Runtime, el};
+use rune::{Cx, Key, KeyEvent, Mods, PhysicalInput, el};
 use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, GutterEvent, GutterPhase};
 use rune_kit::line_selection::{Column, LineEvent};
+use vibest_kernel::testing::Window;
 use vibest_kernel::{Builder, Slot};
 use vibest_state::comments::Comment;
 
@@ -319,38 +320,23 @@ fn gutter_drag_and_plus_claim_keep_editor_focus_and_text_selection() {
     app[&STATE].code = TextEdit::new(src);
     app[&STATE].lines = LineIndex::new(src);
 
-    let mut rt = Runtime::new(app, view, (360.0, 280.0), Env::new(true, 1.0));
-    let settle = |rt: &mut Runtime<App>| {
-        rt.frame(0.0);
-        rt.settle_all();
-        rt.frame(1.0 / 60.0);
-    };
-    settle(&mut rt);
+    let mut rt = Window::new(app, view, (360.0, 280.0));
+    rt.settle();
 
     // Hover line 2 (0-based 1) so code-plus-2 mounts, then drag vertically from code-plus-2 onto line 3.
     let line_h = Kit::neutral(false).ty.mono.line_px();
-    let gutter = rt
-        .elements()
-        .into_iter()
-        .find(|el| el.key.as_deref() == Some("gutter"))
-        .unwrap()
-        .rect;
+    let gutter = rt.element("gutter").unwrap().rect;
     rt.pointer_move(gutter[0] + 10.0, gutter[1] + 8.0 + line_h * 1.5);
-    settle(&mut rt);
-    let plus2 = rt
-        .elements()
-        .into_iter()
-        .find(|el| el.key.as_deref() == Some("code-plus-2"))
-        .unwrap()
-        .rect;
+    rt.settle();
+    let plus2 = rt.element("code-plus-2").unwrap().rect;
     let start = (plus2[0] + plus2[2] * 0.5, plus2[1] + plus2[3] * 0.5);
     let end = (start.0, start.1 + line_h);
     rt.pointer_down(start.0, start.1);
-    rt.frame(1.0 / 60.0);
+    rt.advance(1.0 / 60.0);
     rt.pointer_move(end.0, end.1);
-    rt.frame(1.0 / 60.0);
+    rt.advance(1.0 / 60.0);
     rt.pointer_up(end.0, end.1);
-    settle(&mut rt);
+    rt.settle();
 
     assert!(rt.state[&STATE].commented.is_empty(), "drag must not fire plus click");
     assert!(
@@ -362,46 +348,40 @@ fn gutter_drag_and_plus_claim_keep_editor_focus_and_text_selection() {
 
     // Dragging 5..=6 then Shift+clicking line 3 keeps editor and comment selection on the same 3..=5 range.
     rt.pointer_down(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 4.5);
-    rt.frame(1.0 / 60.0);
+    rt.advance(1.0 / 60.0);
     rt.pointer_move(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 5.5);
-    rt.frame(1.0 / 60.0);
+    rt.advance(1.0 / 60.0);
     rt.pointer_up(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 5.5);
-    settle(&mut rt);
+    rt.settle();
     assert_eq!(rt.state[&STATE].code.selected(), "five\nsix\n");
     assert_eq!(selected_line_range(&rt.state[&STATE].selection, 6), Some(5..=6));
 
     rt.physical_input(PhysicalInput::Modifiers(Mods::SHIFT));
     rt.pointer_down(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 2.5);
-    rt.frame(1.0 / 60.0);
+    rt.advance(1.0 / 60.0);
     rt.pointer_up(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 2.5);
     rt.physical_input(PhysicalInput::Modifiers(Mods::NONE));
-    settle(&mut rt);
+    rt.settle();
     assert_eq!(rt.state[&STATE].code.selected(), "three\nfour\nfive\n");
     assert_eq!(selected_line_range(&rt.state[&STATE].selection, 6), Some(3..=5));
 
     // Escape clears both line_selection and editor selection.
-    rt.key(KeyEvent {
-        key: Key::Escape,
-        mods: Mods::NONE,
-    });
-    settle(&mut rt);
+    rt.press(Key::Escape);
+    rt.settle();
     assert_eq!(selected_line_range(&rt.state[&STATE].selection, 6), None);
     assert_eq!(rt.state[&STATE].code.selected(), "");
 
     // Drag again and press Enter to comment on lines 2..=3 directly from the keyboard.
     rt.pointer_down(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 1.5);
-    rt.frame(1.0 / 60.0);
+    rt.advance(1.0 / 60.0);
     rt.pointer_move(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 2.5);
-    rt.frame(1.0 / 60.0);
+    rt.advance(1.0 / 60.0);
     rt.pointer_up(gutter[0] + 8.0, gutter[1] + 8.0 + line_h * 2.5);
-    settle(&mut rt);
+    rt.settle();
     assert_eq!(rt.state[&STATE].code.selected(), "two\nthree\n");
 
-    rt.key(KeyEvent {
-        key: Key::Enter,
-        mods: Mods::NONE,
-    });
-    settle(&mut rt);
+    rt.press(Key::Enter);
+    rt.settle();
     let expected = 2..=3;
     assert_eq!(rt.state[&STATE].commented, [expected]);
 }

@@ -132,6 +132,11 @@ A story is a name and a function that puts the `App` in the state to look at. Ea
 which `apps/desktop` gives to Rune. `cargo run -- --scene buttons --theme dark` opens one, `--list-scenes` names all, and
 `bash scripts/play.sh` draws every one light and dark into `captures/`.
 
+## Tests
+
+Test new behaviour in `cargo test` through `vibest_kernel::testing::Window` and `apps/desktop/src/testing.rs` (`Client`).
+Keep played checks (`scripts/play.sh`) for what only a picture or the real program can show, and do not rewrite existing scripts.
+
 ## Scripts
 
 What a person can do on a page has a script beside the feature, `features/<name>/scripts/<what>.json`, which plays without a

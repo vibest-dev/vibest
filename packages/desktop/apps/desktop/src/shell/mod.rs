@@ -64,13 +64,9 @@ pub fn register(app: &mut Builder) {
     commands::register(app);
 }
 
-/// The window with all that is in it, not yet opened.
-pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
-    let place = started.place.clone();
-    let window = match &place {
-        Some(place) => window.window_placement(place::restored(place)),
-        None => window.centered(),
-    };
+/// Builds the wired application state for a window or a headless test runtime.
+pub(crate) fn build(started: Started) -> App {
+    let place = started.place;
     let mut app = App::new(crate::PARTS);
     vibest_feature_project::join(
         &mut app,
@@ -165,6 +161,16 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         vibest_feature_panes::close_look,
         vibest_feature_hub::show_session_ask,
     );
+    app
+}
+
+/// The window with all that is in it, not yet opened.
+pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
+    let window = match &started.place {
+        Some(place) => window.window_placement(place::restored(place)),
+        None => window.centered(),
+    };
+    let app = build(started);
     let window = reveal::hear_wheel(window, &app);
     window
         .keymap(app.keymap())
@@ -370,7 +376,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::time::{Duration, UNIX_EPOCH};
 
-    use rune::{Cx, El, Env, Runtime, col, text};
+    use rune::{Cx, El, col, text};
     use serde_json::json;
     use tokio::sync::watch;
     use vibest_client::cores::Cores;
@@ -379,6 +385,7 @@ mod tests {
     use vibest_client::live::{Snapshot, now as live_now};
     use vibest_client::settings::files::Files;
     use vibest_client::work::Work;
+    use vibest_kernel::testing::Window;
     use vibest_state::handoff::AtReset;
     use vibest_state::model::{Session, relative_time};
     use vibest_state::watch::{apply_event, empty_state, sessions_read, with_inventory};
@@ -483,9 +490,9 @@ mod tests {
         let start_secs: u64 = 1_768_435_200;
         let start_ms = (start_secs * 1_000) as i64;
         let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
-        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
-        rt.poll = Some(poll);
-        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+        let mut rt = Window::new(app, age_view, (100., 40.))
+            .with_poll(poll)
+            .with_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         // At 0s: "now", wakes in 60s.
         rt.frame(0.0);
@@ -566,9 +573,9 @@ mod tests {
     fn quiet_window_without_shown_ages_sets_no_wake() {
         let start_secs: u64 = 1_768_435_200;
         let (app, _tokio, _snapshots) = quiet_app(None);
-        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
-        rt.poll = Some(poll);
-        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+        let mut rt = Window::new(app, age_view, (100., 40.))
+            .with_poll(poll)
+            .with_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         rt.frame(0.0);
         assert_eq!(rt.state[&DRAWS].get(), 1);
@@ -584,9 +591,9 @@ mod tests {
         let start_secs: u64 = 1_768_435_200;
         let start_ms = (start_secs * 1_000) as i64;
         let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
-        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
-        rt.poll = Some(poll);
-        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+        let mut rt = Window::new(app, age_view, (100., 40.))
+            .with_poll(poll)
+            .with_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         rt.frame(0.0);
         assert_eq!(rt.state[&DRAWS].get(), 1);
@@ -631,10 +638,10 @@ mod tests {
         let start_secs: u64 = 1_768_435_200;
         let start_ms = (start_secs * 1_000) as i64;
         let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
-        let mut rt = Runtime::new(app, clock_view, (100., 40.), Env::default());
-        rt.poll = Some(poll);
+        let mut rt = Window::new(app, clock_view, (100., 40.))
+            .with_poll(poll)
+            .with_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
         rt.check_live_only(true);
-        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         rt.frame(0.0);
         // Advance past Rune's 0.25s live-only check window (still within the first minute) and
@@ -681,9 +688,9 @@ mod tests {
 
         let (mut app, _tokio, _snapshots) = quiet_app(None);
         app[&LIMITED] = Some(watched.sessions.remove(0));
-        let mut rt = Runtime::new(app, reset_view, (100., 40.), Env::default());
-        rt.poll = Some(poll);
-        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+        let mut rt = Window::new(app, reset_view, (100., 40.))
+            .with_poll(poll)
+            .with_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         // Offer stays until resetAt + 1 minute (180 s).
         rt.frame(0.0);
