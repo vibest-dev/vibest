@@ -1,4 +1,4 @@
-name: Walk · iOS push extension, fixture test, and light/dark screenshots
+name: Walk · iOS push extension, double prebuild, and light/dark screenshots
 
 on:
   push:
@@ -16,10 +16,10 @@ defaults:
     shell: bash
 
 jobs:
-  ios:
-    name: iOS · ses_d37ce61ffffezGkW0Cv2S7Zdli
+  swift-and-prebuild:
+    name: Swift + double prebuild · ses_d37ce61ffffezGkW0Cv2S7Zdli
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       CI: "1"
       LANG: en_US.UTF-8
@@ -32,8 +32,6 @@ jobs:
       - name: Compile and run Swift HPKE fixture test
         run: |
           mkdir -p walk-out
-          xcodebuild -version | tee walk-out/xcode.txt
-          xcrun simctl list runtimes | tee -a walk-out/xcode.txt
           swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" \
             apps/vibest-mobile/modules/vibest-push/ios/PushKeychain.swift \
             apps/vibest-mobile/modules/vibest-push/extension/PushSealing.swift \
@@ -41,8 +39,67 @@ jobs:
             -o "$RUNNER_TEMP/push-sealing-test"
           "$RUNNER_TEMP/push-sealing-test" packages/core/fixtures/push-sealed.json | tee walk-out/swift-test.txt
 
+      - name: Run expo prebuild twice and verify idempotency and Info.plists
+        working-directory: apps/vibest-mobile
+        run: |
+          jq --arg build "98" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+          pnpm exec expo prebuild --platform ios --no-install
+
+          jq --arg build "99" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+          pnpm exec expo prebuild --platform ios --no-install
+
+          node -e '
+            const { IOSConfig } = require("expo/config-plugins")
+            const project = IOSConfig.XcodeUtils.getPbxproj(".")
+            const targets = IOSConfig.Target.getNativeTargets(project)
+            const names = targets.map(([, t]) => IOSConfig.XcodeUtils.unquote(t.name))
+            const extTargets = targets.filter(([, t]) => IOSConfig.XcodeUtils.unquote(t.name) === "NotificationService")
+            if (extTargets.length !== 1) throw new Error("Expected 1 NotificationService target, got " + extTargets.length)
+            const configs = IOSConfig.XcodeUtils.getBuildConfigurationsForListId(project, extTargets[0][1].buildConfigurationList)
+            const builds = configs.map(([, c]) => [IOSConfig.XcodeUtils.unquote(c.name), c.buildSettings.CURRENT_PROJECT_VERSION])
+            console.log(JSON.stringify({ names, builds }, null, 2))
+            for (const [, ver] of builds) {
+              if (IOSConfig.XcodeUtils.unquote(String(ver)) !== "99") throw new Error("Expected build 99, got " + ver)
+            }
+          ' | tee ../../walk-out/double-prebuild.txt
+
+          {
+            echo "=== Main app Info.plist VibestPushKeychainGroup ==="
+            plutil -extract VibestPushKeychainGroup raw ios/Vibest/Info.plist
+            echo "=== Extension Info.plist VibestPushKeychainGroup ==="
+            plutil -extract VibestPushKeychainGroup raw ios/NotificationService/Info.plist
+            echo "=== Main app entitlements ==="
+            cat ios/Vibest/Vibest.entitlements
+            echo "=== Extension entitlements ==="
+            cat ios/NotificationService/NotificationService.entitlements
+          } | tee ../../walk-out/prebuild-inspect.txt
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-push-swift-prebuild
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  simulator-screenshots:
+    name: Simulator screenshots · ses_d37ce61ffffezGkW0Cv2S7Zdli
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    env:
+      CI: "1"
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+
       - name: Enable notifications constant for simulator screenshots
         run: |
+          mkdir -p walk-out
           sed -i '' 's/export const NOTIFICATIONS_OFFERED = false/export const NOTIFICATIONS_OFFERED = true/' apps/vibest-mobile/src/notifications.tsx
           grep -n 'export const NOTIFICATIONS_OFFERED = true' apps/vibest-mobile/src/notifications.tsx
 
@@ -53,65 +110,6 @@ jobs:
           mv "$RUNNER_TEMP/app.json" app.json
           pnpm exec expo prebuild --platform ios --no-install
           pod install --project-directory=ios
-          {
-            echo "=== Main app entitlements ==="
-            cat ios/Vibest/Vibest.entitlements
-            echo "=== Extension entitlements ==="
-            cat ios/NotificationService/NotificationService.entitlements
-            echo "=== Extension Info.plist ==="
-            cat ios/NotificationService/Info.plist
-            echo "=== Extension files ==="
-            ls -la ios/NotificationService/
-          } > ../../walk-out/prebuild-inspect.txt
-
-      - name: Archive unsigned (ios-testflight.yml path) and check ad-hoc entitlements
-        working-directory: apps/vibest-mobile
-        run: |
-          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
-          scheme=$(basename "$workspace" .xcworkspace)
-
-          unsigned="$RUNNER_TEMP/Vibest-unsigned.xcarchive"
-          xcodebuild archive -quiet -workspace "$workspace" -scheme "$scheme" \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/derived-unsigned" -archivePath "$unsigned" \
-            CODE_SIGNING_ALLOWED=NO
-
-          app=$(find "$unsigned/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
-          appex="$app/PlugIns/NotificationService.appex"
-          test -d "$appex"
-          {
-            echo "=== Unsigned archive (CODE_SIGNING_ALLOWED=NO) ==="
-            echo "App CFBundleVersion: $(plutil -extract CFBundleVersion raw "$app/Info.plist")"
-            echo "App CFBundleShortVersionString: $(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")"
-            echo "Ext CFBundleIdentifier: $(plutil -extract CFBundleIdentifier raw "$appex/Info.plist")"
-            echo "Ext CFBundleVersion: $(plutil -extract CFBundleVersion raw "$appex/Info.plist")"
-            echo "Ext CFBundleShortVersionString: $(plutil -extract CFBundleShortVersionString raw "$appex/Info.plist")"
-            echo "Ext NSExtensionPointIdentifier: $(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$appex/Info.plist")"
-            echo "--- codesign main app (unsigned) ---"
-            codesign -d --entitlements - "$app" 2>&1 || true
-            echo "--- codesign extension (unsigned) ---"
-            codesign -d --entitlements - "$appex" 2>&1 || true
-          } > ../../walk-out/entitlements-check.txt
-
-          adhoc="$RUNNER_TEMP/Vibest-adhoc.xcarchive"
-          {
-            echo ""
-            echo "=== Ad-hoc signed archive experiment ==="
-            if xcodebuild archive -quiet -workspace "$workspace" -scheme "$scheme" \
-              -configuration Release -destination 'generic/platform=iOS' \
-              -derivedDataPath "$RUNNER_TEMP/derived-adhoc" -archivePath "$adhoc" \
-              CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES 2>&1; then
-              adhoc_app=$(find "$adhoc/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
-              adhoc_appex="$adhoc_app/PlugIns/NotificationService.appex"
-              echo "Ad-hoc archive succeeded!"
-              echo "--- codesign main app (ad-hoc) ---"
-              codesign -d --entitlements - "$adhoc_app" 2>&1 || true
-              echo "--- codesign extension (ad-hoc) ---"
-              codesign -d --entitlements - "$adhoc_appex" 2>&1 || true
-            else
-              echo "Ad-hoc archive exited non-zero"
-            fi
-          } >> ../../walk-out/entitlements-check.txt
 
       - name: Build for iOS Simulator and capture light and dark screenshots
         working-directory: apps/vibest-mobile
@@ -130,7 +128,7 @@ jobs:
 
           xcodebuild -quiet -workspace "$workspace" -scheme "$scheme" \
             -configuration Release -sdk iphonesimulator \
-            -destination "id=$udid" \
+            -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/derived-sim" \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
 
@@ -138,13 +136,14 @@ jobs:
           sim_appex="$sim_app/PlugIns/NotificationService.appex"
           test -d "$sim_appex"
           {
-            echo ""
             echo "=== Simulator Release build (CODE_SIGN_IDENTITY=-) ==="
+            echo "App VibestPushKeychainGroup: $(plutil -extract VibestPushKeychainGroup raw "$sim_app/Info.plist")"
+            echo "Ext VibestPushKeychainGroup: $(plutil -extract VibestPushKeychainGroup raw "$sim_appex/Info.plist")"
             echo "--- codesign simulator app ---"
             codesign -d --entitlements - "$sim_app" 2>&1 || true
             echo "--- codesign simulator extension ---"
             codesign -d --entitlements - "$sim_appex" 2>&1 || true
-          } >> ../../walk-out/entitlements-check.txt
+          } | tee ../../walk-out/simulator-entitlements.txt
 
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
@@ -157,7 +156,7 @@ jobs:
           sleep 6
           xcrun simctl io "$udid" screenshot ../../walk-out/attention-card-light.png
 
-          xcrun simctl openurl "$udid" "vibest://demo?to=/settings"
+          xcrun simctl openurl "$udid" "vibest://settings"
           sleep 5
           xcrun simctl io "$udid" screenshot ../../walk-out/settings-switch-light.png
 
@@ -165,7 +164,7 @@ jobs:
           sleep 3
           xcrun simctl io "$udid" screenshot ../../walk-out/settings-switch-dark.png
 
-          xcrun simctl openurl "$udid" "vibest://demo?to=/attention"
+          xcrun simctl openurl "$udid" "vibest://attention"
           sleep 5
           xcrun simctl io "$udid" screenshot ../../walk-out/attention-card-dark.png
 
@@ -174,7 +173,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ios-push-walk
+          name: ios-push-simulator
           path: walk-out/
           if-no-files-found: ignore
           retention-days: 7
