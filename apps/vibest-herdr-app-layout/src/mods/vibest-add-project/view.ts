@@ -51,7 +51,6 @@ const HOST_MAX_W = 240
 const HOST_MENU_WIDTH = 280
 const HOST_MENU_MAX_H = 260
 const GO_MAX_W = 300
-const STATUS_LINE_MIN_H = 16 + 8 + DIALOG_PAD
 const NOTE_PAD_L = ROW_PAD_X + CHEVRON_BOX + INLINE_GAP_TIGHT
 
 const noteLeft = (depth: number): number => NOTE_PAD_L + depth * TREE_INDENT
@@ -520,16 +519,16 @@ export const buildBody = (t: Theme, ui: AddProjectViewUi): BuiltBody => {
   return { children, childIndex }
 }
 
-const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null): Element => {
-  if (ui.cloning !== null) return div().flex_none().w_full().h(DIALOG_PAD)
+const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null): Element | null => {
+  if (ui.cloning !== null) return null
 
   if (ui.cloneError !== null) {
     return v_flex()
       .flex_none()
       .w_full()
-      .px(DIALOG_PAD + 4)
+      .px(DIALOG_PAD)
       .pt(8)
-      .pb(DIALOG_PAD)
+      .pb(12)
       .gap(2)
       .when(action !== null && action.path !== "", (el) =>
         el.child(
@@ -540,34 +539,30 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
   }
 
   if (action === null) {
+    if (ui.say === null) return null
+
     return h_flex()
       .flex_none()
       .w_full()
-      .min_h(STATUS_LINE_MIN_H)
-      .px(DIALOG_PAD + 4)
+      .px(DIALOG_PAD)
       .pt(8)
-      .pb(DIALOG_PAD)
+      .pb(12)
       .items_center()
-      .child(
-        div()
-          .min_w(0)
-          .truncate()
-          .text_size(META)
-          .text_color(ui.say !== null ? destructiveColor(t) : t.muted)
-          .child(ui.say ?? ""),
-      )
+      .child(div().min_w(0).truncate().text_size(META).text_color(destructiveColor(t)).child(ui.say))
   }
 
   const note = ui.say ?? action.note
+
+  if (action.path === "" && note === null) return null
+
   const tone = action.refused || ui.say !== null ? destructiveColor(t) : t.muted
 
   return h_flex()
     .flex_none()
     .w_full()
-    .min_h(STATUS_LINE_MIN_H)
-    .px(DIALOG_PAD + 4)
+    .px(DIALOG_PAD)
     .pt(8)
-    .pb(DIALOG_PAD)
+    .pb(12)
     .gap(12)
     .items_center()
     .when(action.path !== "", (el) =>
@@ -650,6 +645,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
     .when(go.cap !== null, (el) => el.child(keycapBadge(t, go.cap!, go.solid)))
 
   const cloneBtn = button("folder-chooser-clone-url", "Clone from a URL")
+    .ml(-CONTROL_INSET_X)
     .h(BUTTON_HEIGHT)
     .px(CONTROL_INSET_X)
     .gap(INLINE_GAP_TIGHT)
@@ -674,6 +670,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
 
 export const addProjectView = (t: Theme, ui: AddProjectViewUi, body: BuiltBody): Element => {
   const { kind, action } = ui.listed
+  const status = statusLine(t, ui, action)
 
   return v_flex()
     .id("add-project-dialog")
@@ -698,7 +695,7 @@ export const addProjectView = (t: Theme, ui: AddProjectViewUi, body: BuiltBody):
         .track_scroll(ui.scroll)
         .children(body.children),
     )
-    .child(statusLine(t, ui, action))
+    .when(status !== null, (el) => el.child(status!))
     .child(footer(t, ui, kind, action))
 }
 
