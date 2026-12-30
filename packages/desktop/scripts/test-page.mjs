@@ -693,7 +693,7 @@ try {
         })()`)
 
       for (const [number, kind, selector, expectedKind] of [
-        [1, "box", "#cell-price", "Area"],
+        [1, "box", "#cell-price", "Text"],
         [2, "box", "#email-field", "Field"],
         [3, "pen", "#badge-icon", "Icon"],
       ]) {

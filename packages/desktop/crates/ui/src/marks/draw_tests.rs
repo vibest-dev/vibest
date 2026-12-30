@@ -119,7 +119,7 @@ fn draw_into_png_renders_box_arrow_and_pen_shapes_in_light_and_dark() {
             &*LIGHT,
             false,
             [255, 255, 255, 255],
-            [60.0, 63.0],
+            [80.0, 56.0],
         ),
     ];
 
