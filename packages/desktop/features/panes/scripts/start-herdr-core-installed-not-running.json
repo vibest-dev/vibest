@@ -2,7 +2,7 @@
   "fixture": "../state/fixtures/machines.json",
   "answers": {
     "herdr-core.fix.install": {
-      "error": "herdr-core is not running on this computer.",
+      "afterMs": 200,
       "next": "start"
     },
     "herdr-core.fix.start": {
@@ -46,7 +46,7 @@
     {
       "t": 3.0,
       "type": "wait",
-      "key": "message-1",
+      "key": "start-fix-core",
       "wait_s": 5
     },
     {
@@ -57,7 +57,7 @@
     {
       "t": 4.1,
       "type": "wait",
-      "key": "message-2",
+      "key": "message-1",
       "wait_s": 5
     }
   ],
@@ -65,8 +65,8 @@
     "3.4": [
       "any(.elements[]; .text == \"herdr-core is not running.\")",
       "any(.elements[]; .key == \"start-fix-core\" and .label == \"Start\")",
-      "any(.elements[]; .text == \"herdr-core is not running on this computer.\")",
-      "all(.elements[]; ((.text // \"\") | contains(\".sock\") | not))",
+      "all(.elements[]; .key != \"messages\")",
+      "all(.elements[]; ((.text // \"\") | contains(\"Couldn't install\") | not))",
       "any(.elements[]; .text == \"Check README.md\")"
     ],
     "4.5": [

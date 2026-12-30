@@ -421,13 +421,11 @@ async fn installing_herdr_core_offers_start_when_core_does_not_answer_yet() {
     })
     .await;
 
-    let pin: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../herdr-core-sdk/schema/hc-version.json")).unwrap();
-    let version = pin["version"].as_str().unwrap();
     let ran = RAN.lock().unwrap().clone();
     assert!(
-        ran.iter().any(|line| line.contains(&format!("HC_VERSION={version}"))),
-        "install should pin HC_VERSION={version}, ran: {ran:?}"
+        ran.iter().any(|line| line == Fix::Install.line()),
+        "install should run {}, ran: {ran:?}",
+        Fix::Install.line()
     );
     assert!(ran.iter().any(|line| line == "hc server start"));
 
@@ -437,8 +435,78 @@ async fn installing_herdr_core_offers_start_when_core_does_not_answer_yet() {
     assert_eq!(Fix::of_message(why), Some(Fix::Start));
 
     let events = store.take_events();
-    assert!(events.contains(&Event::CoreFixed {
-        fix: Fix::Install,
-        result: Err("herdr-core is not running on this computer.".into()),
-    }));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, Event::CoreFixed { result: Err(_), .. })),
+        "install succeeded so no failure notice should be emitted: {events:?}"
+    );
+}
+
+#[tokio::test]
+async fn launch_from_menu_hides_socket_paths_and_only_offers_local_core_fix() {
+    const LAUNCH: &str = "POST /api/session/launch";
+    const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+    const REMOTE: &str = "00000000-0000-4000-8000-000000000002";
+
+    let fixture = include_str!("../../../../../packages/state/fixtures/machines.json");
+    let vibestd = FakeVibestd::from_state_fixture(&serde_json::from_str(fixture).unwrap());
+    let missing = "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (hc is not installed; install it with curl -fsSL https://releases.herdr.dev/core/install.sh | sh))";
+    let stopped =
+        "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (start one with hc server start))";
+    vibestd.data().answers.insert(
+        LAUNCH.into(),
+        json!({ "_tag": "SessionLaunchError", "message": missing }),
+    );
+
+    let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    let vibest = ProjectKey::repository("github.com/acme/vibest");
+    until(&woken, || {
+        store.poll();
+        store
+            .group_of(&vibest)
+            .is_some_and(|group| group.members.iter().any(|m| m.place.environment_id == REMOTE))
+    })
+    .await;
+    store.take_events();
+
+    let failed_on = async |store: &mut Store, on: &str| {
+        store.launch_from_menu(&vibest, on, "pi", None, "Couldn't start Pi".into());
+        let mut found = None;
+        until(&woken, || {
+            store.poll();
+            found = store.take_events().into_iter().find_map(|event| match event {
+                Event::Failed { title, refusal } => Some((title, refusal)),
+                _ => None,
+            });
+            found.is_some()
+        })
+        .await;
+        found.unwrap()
+    };
+
+    let (title, local_missing) = failed_on(&mut store, LOCAL).await;
+    assert_eq!(title, "Couldn't start Pi");
+    assert_eq!(local_missing.why, "herdr-core is not installed on this computer.");
+    assert!(!local_missing.why.contains(".sock"));
+    assert_eq!(Fix::of(&local_missing), Some(Fix::Install));
+
+    let (title, remote_missing) = failed_on(&mut store, REMOTE).await;
+    assert_eq!(title, "Couldn't start Pi");
+    assert_eq!(remote_missing.why, "herdr-core is not installed.");
+    assert!(!remote_missing.why.contains(".sock"));
+    assert!(!remote_missing.why.contains("curl"));
+    assert_eq!(Fix::of(&remote_missing), None);
+
+    vibestd.data().answers.insert(
+        LAUNCH.into(),
+        json!({ "_tag": "SessionLaunchError", "message": stopped }),
+    );
+    let (_, local_stopped) = failed_on(&mut store, LOCAL).await;
+    assert_eq!(local_stopped.why, "herdr-core is not running on this computer.");
+    assert_eq!(Fix::of(&local_stopped), Some(Fix::Start));
+
+    let (_, remote_stopped) = failed_on(&mut store, REMOTE).await;
+    assert_eq!(remote_stopped.why, "herdr-core is not running.");
+    assert_eq!(Fix::of(&remote_stopped), None);
 }

@@ -337,7 +337,7 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     if app[&MACHINES].reading.as_ref().is_some_and(Job::is_ready) {
         let core = app[&MACHINES].reading.take().and_then(|mut job| job.take());
         if let Some((version, _)) = &core {
-            app[&STORE].sync_core_refusals(version);
+            app[&STORE].sync_core_refusals(version.as_deref());
         }
         app[&MACHINES].core = core;
         has_changed = true;

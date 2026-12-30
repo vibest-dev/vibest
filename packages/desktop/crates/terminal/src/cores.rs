@@ -11,6 +11,8 @@ use crate::place::{Place, default_socket};
 pub const INSTALL_URL: &str = "https://releases.herdr.dev/core/install.sh";
 pub const START: &str = "hc server start";
 pub const UPDATE: &str = "hc update";
+pub const NOT_INSTALLED: &str = "herdr-core is not installed on this computer.";
+pub const NOT_RUNNING: &str = "herdr-core is not running on this computer.";
 
 /// The shell command that installs the herdr-core release Vibest is pinned to.
 pub fn install() -> &'static str {
@@ -111,12 +113,12 @@ impl Cores {
         let is_installed = self.installed.as_ref().is_none_or(|installed| installed());
         if is_installed {
             Refusal {
-                why: "herdr-core is not running on this computer.".into(),
+                why: NOT_RUNNING.into(),
                 fix: Some(START),
             }
         } else {
             Refusal {
-                why: "herdr-core is not installed on this computer.".into(),
+                why: NOT_INSTALLED.into(),
                 fix: Some(install()),
             }
         }

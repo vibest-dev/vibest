@@ -61,10 +61,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     let chosen = store.start_harness(&group.key);
     let is_local = store.snapshot().state.local_environment_id.as_deref() == Some(at.environment_id.as_str());
     let refusal = store.start_refusal(&group.key, &at.environment_id);
-    let core_fix = refusal.filter(|_| is_local).and_then(|(_, why)| Fix::of_message(why));
-    let refused = refusal
+    let resolved = refusal.map(|(harness, why)| (harness, Fix::refusal_of_message(why, is_local)));
+    let core_fix = resolved.as_ref().and_then(|(_, refusal)| Fix::of(refusal));
+    let refused = resolved
         .filter(|_| core_fix.is_none())
-        .map(|(harness, why)| format!("Couldn't start {}: {why}", harness_label(harness)));
+        .map(|(harness, refusal)| format!("Couldn't start {}: {}", harness_label(harness), refusal.why));
     let failed = view.failed.then(|| {
         let state = &store.snapshot().state;
         let away = is_disconnected(state, &at.environment_id);

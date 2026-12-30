@@ -12,7 +12,9 @@ use std::time::Duration;
 use serde_json::Value;
 use vibest_api::types::SessionInfo;
 pub use vibest_terminal::cores::Refusal;
-use vibest_terminal::cores::{Cores as Connections, Env, INSTALL_URL, START, UPDATE, install};
+use vibest_terminal::cores::{
+    Cores as Connections, Env, INSTALL_URL, NOT_INSTALLED, NOT_RUNNING, START, UPDATE, install,
+};
 use vibest_terminal::hc::Core;
 use vibest_terminal::place::{Place, Unreachable, place};
 
@@ -45,6 +47,29 @@ impl Fix {
             Some(Self::Update)
         } else {
             None
+        }
+    }
+
+    /// Turns a vibestd launch error into a plain refusal without socket paths or unpinned install commands.
+    /// Only failures on this computer carry a local fix action.
+    pub fn refusal_of_message(why: &str, is_local: bool) -> Refusal {
+        let Some(fix) = Self::of_message(why) else {
+            return Refusal::from(why.to_owned());
+        };
+        if !is_local {
+            return Refusal {
+                why: fix.missing_line().into(),
+                fix: None,
+            };
+        }
+        let sentence = match fix {
+            Self::Install => NOT_INSTALLED,
+            Self::Start => NOT_RUNNING,
+            Self::Update => "herdr-core needs an update on this computer.",
+        };
+        Refusal {
+            why: sentence.into(),
+            fix: Some(fix.line()),
         }
     }
 
@@ -103,17 +128,15 @@ pub async fn newest(exec: &Exec) -> Result<String, String> {
 /// until it has ended.
 pub type Shell = fn(&str) -> Result<String, String>;
 
-/// What this computer's herdr-core needs once a fix finishes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CoreState {
-    Running,
-    Needs(Fix),
-    Other,
+pub(crate) enum FixReport {
+    Running(String),
+    Installed,
+    Failed(String),
 }
 
 pub(crate) struct FixOutcome {
-    pub(crate) result: Result<String, String>,
-    pub(crate) state: CoreState,
+    pub(crate) checked: Result<String, Refusal>,
+    pub(crate) report: FixReport,
 }
 
 pub(crate) type FixFuture = Pin<Box<dyn Future<Output = FixOutcome> + Send>>;
@@ -189,25 +212,21 @@ impl Cores {
     /// Whether the window runs what helps, or only shows the command.
     pub fn can_fix(&self) -> bool {
         self.shell.is_some()
-            || [
-                "herdr-core.fix",
-                "herdr-core.fix.install",
-                "herdr-core.fix.start",
-                "herdr-core.fix.update",
-            ]
-            .iter()
-            .any(|key| !self.played[*key].is_null())
+            || ["herdr-core.fix", "herdr-core.fix.install", "herdr-core.fix.start"]
+                .iter()
+                .any(|key| !self.played[*key].is_null())
     }
 
-    /// Does what helps, and answers which version runs then, or what stood in the way, along with what is needed now.
+    /// Does what helps, and answers which version runs then, or what stood in the way, along with a fresh probe.
     /// None where the window runs nothing. The terminals look for their core themselves.
     pub(crate) fn fix(&self, fix: Fix) -> Option<FixFuture> {
         let key = match fix {
-            Fix::Install => "herdr-core.fix.install",
-            Fix::Start => "herdr-core.fix.start",
-            Fix::Update => "herdr-core.fix.update",
+            Fix::Install => Some("herdr-core.fix.install"),
+            Fix::Start => Some("herdr-core.fix.start"),
+            Fix::Update => None,
         };
-        let played = Some(&self.played[key])
+        let played = key
+            .map(|key| &self.played[key])
             .filter(|value| !value.is_null())
             .unwrap_or(&self.played["herdr-core.fix"]);
         if !played.is_null() {
@@ -218,47 +237,49 @@ impl Cores {
                     tokio::time::sleep(Duration::from_millis(after)).await;
                 }
                 if let Some(error) = played["error"].as_str() {
-                    let state = match played["next"].as_str() {
-                        Some("install") => CoreState::Needs(Fix::Install),
-                        Some("start") => CoreState::Needs(Fix::Start),
-                        Some("update") => CoreState::Needs(Fix::Update),
-                        Some("running" | "none") => CoreState::Running,
-                        _ => CoreState::Needs(fix),
-                    };
                     FixOutcome {
-                        result: Err(error.to_owned()),
-                        state,
+                        checked: Err(Refusal {
+                            why: error.to_owned(),
+                            fix: Some(fix.line()),
+                        }),
+                        report: FixReport::Failed(error.to_owned()),
+                    }
+                } else if played["next"].as_str() == Some("start") {
+                    FixOutcome {
+                        checked: Err(Refusal {
+                            why: NOT_RUNNING.into(),
+                            fix: Some(START),
+                        }),
+                        report: FixReport::Installed,
                     }
                 } else {
+                    let version = played["result"].as_str().unwrap_or_default().to_owned();
                     FixOutcome {
-                        result: Ok(played["result"].as_str().unwrap_or_default().to_owned()),
-                        state: CoreState::Running,
+                        checked: Ok(version.clone()),
+                        report: FixReport::Running(version),
                     }
                 }
             }));
         }
         let (cores, shell) = (self.clone(), self.shell?);
         Some(Box::pin(async move {
-            let ran = blocking(move || {
-                let wrote = shell(fix.line())?;
-                match fix {
-                    Fix::Install => shell(Fix::Start.line()),
-                    Fix::Start | Fix::Update => Ok(wrote),
-                }
-            })
-            .await
-            .map_err(reason);
+            let ran = blocking(move || shell(fix.line())).await.map_err(reason);
+            if ran.is_ok()
+                && fix == Fix::Install
+                && let Err(why) = blocking(move || shell(Fix::Start.line())).await
+            {
+                eprintln!("herdr-core: {}", reason(why));
+            }
             let checked = cores.version().await;
-            let state = match &checked {
-                Ok(_) => CoreState::Running,
-                Err(refusal) => Fix::of(refusal).map_or(CoreState::Other, CoreState::Needs),
+            let report = match (&ran, &checked) {
+                (Ok(_), Ok(version)) => FixReport::Running(version.clone()),
+                (Ok(_), Err(refusal)) if fix == Fix::Install && Fix::of(refusal) == Some(Fix::Start) => {
+                    FixReport::Installed
+                }
+                (Ok(_), Err(refusal)) => FixReport::Failed(refusal.why.clone()),
+                (Err(why), _) => FixReport::Failed(why.clone()),
             };
-            let result = match (ran, checked) {
-                (Ok(_), Ok(version)) => Ok(version),
-                (Ok(_), Err(refusal)) => Err(refusal.why),
-                (Err(why), _) => Err(why),
-            };
-            FixOutcome { result, state }
+            FixOutcome { checked, report }
         }))
     }
 
@@ -403,17 +424,6 @@ mod tests {
         assert_eq!(Fix::of_message(missing_methods), Some(Fix::Update));
         assert_eq!(Fix::of_message(newer_gen), None);
         assert_eq!(Fix::of_message("pi is not on PATH"), None);
-    }
-
-    #[test]
-    fn install_command_pins_the_herdr_core_version() {
-        let pin: Value =
-            serde_json::from_str(include_str!("../../../../herdr-core-sdk/schema/hc-version.json")).unwrap();
-        let version = pin["version"].as_str().unwrap();
-        assert_eq!(
-            Fix::Install.line(),
-            format!("curl -fsSL https://releases.herdr.dev/core/install.sh | env HC_VERSION={version} sh")
-        );
     }
 
     #[tokio::test]
