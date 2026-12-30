@@ -1,0 +1,88 @@
+name: Round 40 · Android less-is-more walk (every screen, menu, setting, text)
+on:
+  push:
+    branches: ["walk/round-40-phone"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    name: Android walk (less is more) · ses_d37eb08f4fferHW95Uig4tDQWS
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg zbar-tools python3-pil lsof jq procps util-linux fonts-dejavu-core
+      - name: Build vibest CLI and server from main
+        run: |
+          git log -1 --format='%h %s'
+          pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 52776028908
+          github-token: ${{ github.token }}
+          name: android-main-apk-39
+          path: kit
+      - name: Set up bike workshop, docs, issues, attention, automations & QR invite
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 -u walk40phone/setup-computer.py
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk40phone/walk-phone.mjs'
+      - if: always()
+        name: Resize screenshots and capture final terminal state
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          mkdir -p walk-out/sheets
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          {
+            echo "=== vibest ls --stopped ==="
+            (cd "$HOME/shop" && vibest ls --stopped) || true
+            echo "=== vibest attention ls ==="
+            (cd "$HOME/shop" && vibest attention ls) || true
+            echo "=== vibest automation ls ==="
+            (cd "$HOME/shop" && vibest automation ls) || true
+          } > walk-out/terminal-final.txt 2>&1 || true
+          rm -f walk-out/invite-secret.txt
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: round40-phone
+          path: |
+            walk-out/sheets/
+            walk-out/*.txt
+            walk-out/*.json
+            walk-out/model.log
+            walk-out/phone-r40.mp4
+          if-no-files-found: ignore
+          retention-days: 7
