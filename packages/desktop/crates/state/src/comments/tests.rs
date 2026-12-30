@@ -593,3 +593,121 @@ fn resolves_default_agent_for_pull_and_document() {
         Some(S1)
     );
 }
+
+#[test]
+fn attention_comments_format_and_append_cleanly() {
+    let html_a = "<!doctype html>\n<html>\n<body>\n<h1>Hello world</h1>\n</body>\n</html>\n";
+    let html_b = "<!doctype html>\n<html>\n<body>\n<button id=\"go\">Ship</button>\n</body>\n</html>\n";
+    let mut c1 = Comment::on_page("first.html".into(), 1, [10.0, 10.0]);
+    c1.id = 1;
+    c1.text = "Make shorter".into();
+    c1.page_mut().unwrap().about = Some(PageElement {
+        kind: "Heading".into(),
+        tag: "h1".into(),
+        path: "h1".into(),
+        text: "Hello world".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut c2 = Comment::on_page("second.html".into(), 2, [10.0, 10.0]);
+    c2.id = 2;
+    c2.text = "Keep solid".into();
+    c2.page_mut().unwrap().about = Some(PageElement {
+        kind: "Button".into(),
+        tag: "button".into(),
+        path: "#go".into(),
+        text: "Ship".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut c3 = Comment::on_page("second.html".into(), 3, [10.0, 10.0]);
+    c3.id = 3;
+    c3.text = "Bring back".into();
+    c3.page_mut().unwrap().about = Some(PageElement {
+        kind: "Card".into(),
+        tag: "article".into(),
+        path: "#team".into(),
+        text: "Team".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+
+    let labels = distinct_file_names(&["/proj/artifacts/first.html", "/proj/artifacts/second.html"]);
+    assert_eq!(labels, ["first.html", "second.html"]);
+    let mut block = attention_page_comments_message(&labels[0], html_a, &[(&c1, false)]);
+    block += &attention_page_comments_message(&labels[1], html_b, &[(&c2, false), (&c3, true)]);
+    assert_eq!(
+        append_attention_comments(Some("Build it.".into()), &block),
+        Some(
+            "Build it.\n\n\
+             first.html, line 4, element h1:\n\
+             > Hello world\n\
+             Make shorter\n\n\
+             second.html, line 4, element #go:\n\
+             > Ship\n\
+             Keep solid\n\n\
+             second.html, this part has changed since:\n\
+             > Team\n\
+             Bring back"
+                .into()
+        )
+    );
+    assert_eq!(
+        append_attention_comments(Some(String::new()), &block),
+        Some(block.trim().to_owned())
+    );
+    assert_eq!(
+        append_attention_comments(Some("Build it.".into()), ""),
+        Some("Build it.".into())
+    );
+}
+
+#[test]
+fn distinct_file_names_disambiguates_same_basenames_in_attention_messages() {
+    assert_eq!(
+        distinct_file_names(&["/work/artifacts/v1/index.html", "/work/artifacts/v2/index.html"]),
+        ["v1/index.html", "v2/index.html"]
+    );
+    assert_eq!(
+        distinct_file_names(&[
+            "/a/v1/index.html",
+            "/b/v1/index.html",
+            "/a/v2/index.html",
+            "/a/about.html",
+        ]),
+        ["a/v1/index.html", "b/v1/index.html", "v2/index.html", "about.html"]
+    );
+
+    let html_a = "<!doctype html>\n<html>\n<body>\n<h1>V1</h1>\n</body>\n</html>\n";
+    let html_b = "<!doctype html>\n<html>\n<body>\n<h1>V2</h1>\n</body>\n</html>\n";
+    let mut c1 = Comment::on_page("index.html".into(), 1, [10.0, 10.0]);
+    c1.text = "Tighter".into();
+    c1.page_mut().unwrap().about = Some(PageElement {
+        tag: "h1".into(),
+        path: "h1".into(),
+        text: "V1".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let mut c2 = Comment::on_page("index.html".into(), 2, [10.0, 10.0]);
+    c2.text = "Brighter".into();
+    c2.page_mut().unwrap().about = Some(PageElement {
+        tag: "h1".into(),
+        path: "h1".into(),
+        text: "V2".into(),
+        nth: 0,
+        count: 1,
+        ..PageElement::default()
+    });
+    let labels = distinct_file_names(&["/work/v1/index.html", "/work/v2/index.html"]);
+    let mut block = attention_page_comments_message(&labels[0], html_a, &[(&c1, false)]);
+    block += &attention_page_comments_message(&labels[1], html_b, &[(&c2, false)]);
+    assert_eq!(
+        block.trim(),
+        "v1/index.html, line 4, element h1:\n> V1\nTighter\n\nv2/index.html, line 4, element h1:\n> V2\nBrighter"
+    );
+}

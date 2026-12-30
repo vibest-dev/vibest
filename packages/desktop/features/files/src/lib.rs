@@ -14,6 +14,7 @@ mod menu;
 mod path;
 mod preview;
 mod standalone;
+mod target;
 mod tree;
 mod web;
 
@@ -47,7 +48,13 @@ use vibest_ui::tile::Arriving;
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
 use self::preview::Target;
-pub use self::standalone::{sync as sync_standalone, view as view_standalone};
+pub use self::standalone::{
+    captures_keys as standalone_captures_keys, comment_button as standalone_comment_button,
+    escape as escape_standalone, flush_comments as flush_standalone_comments, is_mark_gone as is_standalone_mark_gone,
+    loaded_html as standalone_loaded_html, on_key as standalone_on_key,
+    reconcile_comments as reconcile_standalone_comments, reveal_comment as reveal_standalone_comment,
+    sync as sync_standalone, take_navigated as standalone_take_navigated, view as view_standalone,
+};
 
 /// Whether live HTML page previews are available in this build (macOS web view, or Linux developer-tools stand-in).
 pub const fn live_pages_available() -> bool {

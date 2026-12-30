@@ -1,0 +1,359 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Check the two draft screens?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Keep shuffled deck between rounds?",
+          "ui": null,
+          "createdAt": 1799999985000,
+          "updatedAt": 1799999985000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {},
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "Review [first screen](artifacts/v1.html) and [second screen](artifacts/v2.html) before we build."
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["build", "skip"]
+              },
+              {
+                "id": "build-label",
+                "component": "Text",
+                "text": "Build it"
+              },
+              {
+                "id": "build",
+                "component": "Button",
+                "child": "build-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Build the screens."
+                  }
+                }
+              },
+              {
+                "id": "skip-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "skip",
+                "component": "Button",
+                "child": "skip-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["markdown-link", "/home/project/artifacts/v1.html"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/v1.html"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/v2.html"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/v2.html"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/v1.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>First screen</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,860,640\">The open source alternative to everything</h1>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/v2.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Second screen</title>\n</head>\n<body>\n  <button id=\"cta\" data-rect=\"20,20,860,640\">Start now</button>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/home/project/artifacts/", "v1.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>First screen</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,860,640\">The open source alternative to everything</h1>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/home/project/artifacts/", "v2.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Second screen</title>\n</head>\n<body>\n  <button id=\"cta\" data-rect=\"20,20,860,640\">Start now</button>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page-sums", "/home/project/artifacts/"],
+      "stdout": "1745045572 180 v1.html\n1501613648 156 v2.html\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 240,
+      "dh": 140,
+      "dur": 0.1
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    },
+    {
+      "t": 1.0,
+      "type": "tap",
+      "key": "artifacts/v1.html",
+      "wait_s": 2
+    },
+    {
+      "t": 1.8,
+      "type": "tap",
+      "key": "hub-page-comment-0",
+      "wait_s": 2
+    },
+    {
+      "t": 2.3,
+      "type": "tap",
+      "key": "hub-page-marks-0-capture",
+      "wait_s": 2
+    },
+    {
+      "t": 2.7,
+      "type": "type",
+      "text": "Tighter heading"
+    },
+    {
+      "t": 3.5,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 4.3,
+      "type": "tap",
+      "key": "hub-page-bar-0-stop",
+      "wait_s": 2
+    },
+    {
+      "t": 4.8,
+      "type": "tap",
+      "key": "attention-thumb-1",
+      "wait_s": 2
+    },
+    {
+      "t": 5.6,
+      "type": "key",
+      "name": "c"
+    },
+    {
+      "t": 6.1,
+      "type": "tap",
+      "key": "hub-page-marks-0-capture",
+      "wait_s": 2
+    },
+    {
+      "t": 6.5,
+      "type": "type",
+      "text": "Keep solid"
+    },
+    {
+      "t": 7.2,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 7.7,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 8.4,
+      "type": "tap",
+      "key": "attention-card-comments",
+      "wait_s": 2
+    },
+    {
+      "t": 9.1,
+      "type": "tap",
+      "key": "attention-comment-open-1",
+      "wait_s": 2
+    },
+    {
+      "t": 10.4,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 10.8,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 11.2,
+      "type": "tap",
+      "key": "attention-dismiss",
+      "wait_s": 2
+    },
+    {
+      "t": 11.9,
+      "type": "tap",
+      "key": "question-no",
+      "wait_s": 2
+    },
+    {
+      "t": 12.4,
+      "type": "tap",
+      "key": "attention-card-handle",
+      "wait_s": 2
+    },
+    {
+      "t": 13.1,
+      "type": "tap",
+      "key": "attention-card-comments",
+      "wait_s": 2
+    },
+    {
+      "t": 13.7,
+      "type": "tap",
+      "key": "attention-comment-remove-2",
+      "wait_s": 2
+    },
+    {
+      "t": 14.3,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 14.7,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 15.1,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 15.8,
+      "type": "tap",
+      "key": "att-att_000000000003FixtureFixture-build",
+      "wait_s": 2
+    },
+    {
+      "t": 16.2,
+      "type": "wait",
+      "key": "attention-said",
+      "wait_s": 5
+    }
+  ],
+  "frames": {
+    "3.3": [
+      "any(.elements[]; .key == \"hub-page-marks-0-open-outline\")",
+      "any(.elements[]; .key == \"page-field-add\")",
+      "all(.elements[]; .key != \"page-field-send\")",
+      "all(.elements[]; .key != \"page-field-agent\")",
+      "all(.elements[]; .key != \"hub-page-bar-0-send\")"
+    ],
+    "4.0": [
+      "any(.elements[]; .key == \"hub-page-marks-0-mark-1\")",
+      "any(.elements[]; .key == \"hub-page-bar-0-count\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"hub-page-bar-0-stop\")",
+      "all(.elements[]; .key != \"hub-page-bar-0-send\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")"
+    ],
+    "8.1": [
+      "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-thumb-1\" and .itemSelected)",
+      "all(.elements[]; .key != \"hub-page-bar-0\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"2 comments\")"
+    ],
+    "8.8": [
+      "any(.elements[]; .key == \"attention-comments-list\")",
+      "any(.elements[]; .key == \"attention-comment-open-1\")",
+      "any(.elements[]; .key == \"attention-comment-open-2\")",
+      "any(.elements[]; .key == \"attention-comment-remove-1\")",
+      "any(.elements[]; .key == \"attention-comment-remove-2\")",
+      "any(.elements[]; (.text // \"\") == \"Tighter heading\")",
+      "any(.elements[]; (.text // \"\") == \"Keep solid\")"
+    ],
+    "10.1": [
+      "any(.elements[]; .key == \"attention-thumb-0\" and .itemSelected)",
+      "any(.elements[]; .key == \"hub-page-marks-0-open-outline\")",
+      "any(.elements[]; .key == \"page-field-add\")",
+      "all(.elements[]; .key != \"attention-comments-list\")"
+    ],
+    "11.6": [
+      "any(.elements[]; .key == \"question-yes\" and .label == \"Dismiss\")",
+      "any(.elements[]; .key == \"question-no\" and .label == \"Cancel\")",
+      "any(.elements[]; (.text // \"\") | contains(\"2 comments\"))"
+    ],
+    "12.8": [
+      "any(.elements[]; .key == \"attention-card-body-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"2 comments\")",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-build\")"
+    ],
+    "14.0": [
+      "any(.elements[]; .key == \"attention-comments-list\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"attention-comment-open-1\")",
+      "all(.elements[]; .key != \"attention-comment-open-2\")"
+    ],
+    "15.5": [
+      "all(.elements[]; .key != \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-build\")"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"ask-att_000000000003FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-said\")",
+    "all(.elements[]; .key != \"attention-card-comments\")"
+  ]
+}

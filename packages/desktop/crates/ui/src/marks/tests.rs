@@ -12,8 +12,8 @@ use vibest_kernel::{App, Builder, Slot};
 use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
-    BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldView, HoverTarget, Layer, Mark,
-    Placement, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host, field_place, field_width,
+    BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldMode, FieldView, HoverTarget, Layer,
+    Mark, Placement, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host, field_place, field_width,
     floating_bar, is_visible, outline_rect, tag_place,
 };
 use crate::look;
@@ -288,6 +288,7 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
                     menu_key: "test-agents",
                     part_name: "Heading “Hero”",
                     words: &state.words,
+                    mode: FieldMode::Send,
                     agent,
                     agents_open: false,
                     is_sending: state.is_sending,
@@ -516,6 +517,7 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
                     },
                     menu_key: None,
                     items: &[],
+                    hide_send: false,
                 },
                 &actions,
                 &k,
@@ -657,4 +659,139 @@ fn hover_on_kept_mark_shows_outline_without_tag() {
     assert!(rt.elements().iter().any(
         |el| el.key.as_deref() == Some("test-marks-tag-name") && el.text.as_deref() == Some("Text “Sample 1”")
     ));
+}
+
+#[test]
+fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
+    #[derive(Default)]
+    struct State {
+        words: TextEdit,
+        added: usize,
+        sent: usize,
+    }
+    static STATE: Slot<State> = Slot::new();
+    fn register(app: &mut Builder) {
+        crate::register(app);
+        app.slot(&STATE);
+    }
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let state = &app[&STATE];
+            let field_actions = FieldActions {
+                edit_words: Rc::new(|app: &mut App| &mut app[&STATE].words),
+                on_add: Rc::new(|app: &mut App, _| app[&STATE].added += 1),
+                on_send: Rc::new(|app: &mut App, _| app[&STATE].sent += 1),
+                on_escape: Rc::new(|_, _| {}),
+                on_widen: Rc::new(|_, _| {}),
+                on_narrow: Rc::new(|_, _| {}),
+                on_toggle_agents: Rc::new(|_| {}),
+            };
+            let bar_actions = BarActions {
+                on_toggle_list: Rc::new(|_, _| {}),
+                on_send: Rc::new(|app: &mut App, _| app[&STATE].sent += 1),
+                on_toggle_agents: Rc::new(|_| {}),
+                on_stop_marking: Rc::new(|_, _| {}),
+                on_open_item: Rc::new(|_, _, _| {}),
+                on_remove_item: Rc::new(|_, _, _| {}),
+            };
+            let f = field(
+                &FieldView {
+                    key: "keep-field",
+                    words_key: "keep-words",
+                    menu_key: "keep-agents",
+                    part_name: "Heading “Hero”",
+                    words: &state.words,
+                    mode: FieldMode::KeepOnly,
+                    agent: FieldAgent::None,
+                    agents_open: false,
+                    is_sending: false,
+                    send_count: 1,
+                    at: [20.0, 20.0],
+                    width: field_width([480.0, 320.0]),
+                    side: FieldSide::Below,
+                },
+                &field_actions,
+                &k,
+            );
+            let bar = floating_bar(
+                &BarView {
+                    key: "keep-bar",
+                    viewport: [480.0, 320.0],
+                    state: BarState::MarkingWithKept {
+                        count: 2,
+                        list_open: false,
+                        can_send: false,
+                        agents_open: false,
+                    },
+                    menu_key: None,
+                    items: &[],
+                    hide_send: true,
+                },
+                &bar_actions,
+                &k,
+            );
+            el().size(480.0, 320.0)
+                .child(field_host("keep-host", [480.0, 320.0], false, Some(f)))
+                .child(bar)
+        })
+    }
+
+    let mut app = App::new(&[register]);
+    app[&STATE].words = TextEdit::new("Tighter heading");
+    let mut rt = Runtime::new(app, view, (480.0, 320.0), Env::new(false, 1.0));
+    rt.core_mut().reduced_motion = true;
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+
+    // KeepOnly field has Add and no Send or agent chooser; hide_send bar has count and stop and no Send.
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-field-add"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("page-field-send"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("page-field-agent"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("keep-bar-count"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("keep-bar-stop"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("keep-bar-send"))
+    );
+
+    // Bare Enter keeps via on_add and never calls on_send.
+    let words_rect = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("keep-words"))
+        .expect("keep words")
+        .rect;
+    rt.pointer_down(words_rect[0] + 10.0, words_rect[1] + 10.0);
+    rt.pointer_up(words_rect[0] + 10.0, words_rect[1] + 10.0);
+    rt.frame(1.0 / 60.0);
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::NONE,
+    });
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state[&STATE].added, 1);
+    assert_eq!(rt.state[&STATE].sent, 0);
 }

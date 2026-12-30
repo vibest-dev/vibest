@@ -15,7 +15,7 @@ use vibest_ui::prose::{self, markdown};
 use vibest_ui::style::{RADIUS_SM, SPACING_0_5, SPACING_1_5, TEXT_XS, markdown_look};
 use vibest_ui::theme::Palette;
 
-use super::state::{OpenTarget, Place, waiting_key};
+use super::state::{OpenTarget, Place, ReturnLink, waiting_key};
 use super::{ATTENTION, agent};
 use crate::form::Form;
 
@@ -54,6 +54,7 @@ pub(crate) fn attention_markdown(
         style = (1..=6).fold(style, |style, level| style.heading_font(level, TEXT_XS));
         drawn = drawn.style(style);
     }
+    let md_key = name.to_owned();
     drawn
         .link_pill(move |url| {
             let link = attention_link(url)?;
@@ -67,11 +68,11 @@ pub(crate) fn attention_markdown(
             Some((style, None))
         })
         .link_pill_key(k.dark)
-        .on_link_tx(move |app, url, tx| open_href(app, &place, &ask, url, tx))
+        .on_link_tx(move |app, url, tx| open_href(app, &place, &ask, &md_key, url, tx))
         .build(k)
 }
 
-fn open_href(app: &mut App, place: &Place, ask: &AskKey, url: &str, tx: &mut Tx) {
+fn open_href(app: &mut App, place: &Place, ask: &AskKey, md_key: &str, url: &str, tx: &mut Tx) {
     let Some(link) = attention_link(url) else {
         if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
             prose::open_url(app, url, tx);
@@ -82,18 +83,46 @@ fn open_href(app: &mut App, place: &Place, ask: &AskKey, url: &str, tx: &mut Tx)
         prose::open_url(app, &link.target, tx);
         return;
     }
-    super::open_target(app, place, ask, OpenTarget::Link(link));
+    let from_question = app[&ATTENTION].scopes.get(place).is_none_or(|s| s.open.is_none());
+    let block_path = (from_question && tx.by_keys())
+        .then(|| tx.focused_path().map(str::to_owned))
+        .flatten();
+    let needs_pick = from_question && block_path.is_none();
+    let return_to = ReturnLink {
+        scope: md_key.to_owned(),
+        key: url.to_owned(),
+        block_path,
+    };
+    super::open_target(app, place, ask, OpenTarget::Link(link), Some(return_to));
+    if needs_pick && let Some([x, y, w, h]) = tx.link_rect() {
+        let pick_place = place.clone();
+        tx.text_at_in(md_key, x + w * 0.5, y + h * 0.5, true, move |app: &mut App, hit, tx| {
+            if let Some(hit) = hit
+                && let Some(ret) = app[&ATTENTION]
+                    .scopes
+                    .get_mut(&pick_place)
+                    .and_then(|s| s.open.as_mut())
+                    .and_then(|o| o.return_to.as_mut())
+            {
+                ret.block_path = Some(hit.path().to_owned());
+            }
+            tx.live_only();
+        });
+    }
 }
 
-/// Element key of the link or issue chip in the question that opened `target`, for restoring focus and scroll on close.
-pub(crate) fn link_focus_key(app: &App, waiting: &Waiting, target: &OpenTarget) -> String {
-    match target {
+/// First matching link or issue chip in the question for `target`, used only when an open thing was chosen via the
+/// thumbnail switcher or arrow keys rather than by pressing a specific link in the question.
+pub(crate) fn fallback_return_link(app: &App, waiting: &Waiting, target: &OpenTarget) -> ReturnLink {
+    let key = match target {
         OpenTarget::Issue(_) => "attention-issue-link".into(),
+        OpenTarget::File(_) => "attention-card-comments".into(),
         OpenTarget::Link(link) => {
             let texts = question_texts(app, waiting);
             raw_link_href(texts.iter().map(String::as_str), link).unwrap_or_else(|| link.target.clone())
         }
-    }
+    };
+    ReturnLink::key("attention-question", key)
 }
 
 /// Raw Markdown texts belonging to a question, in the order they appear.

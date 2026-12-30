@@ -17,9 +17,10 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
+use super::comments;
 use super::links::attention_markdown;
 use super::state::{Place, key_of, waiting_key};
-use super::{ATTENTION, agent, asks_form, is_away, is_closed, is_held, resolve, sending, why_away};
+use super::{ATTENTION, agent, asks_form, is_away, is_closed, resolve, sending, why_away};
 use crate::form::{self, CLOSED, tells_closed, writing};
 
 const FIELD_MIN: f32 = 200.0;
@@ -223,20 +224,21 @@ fn own_field(app: &App, cx: &Cx<App>, ask: &OpenAsk, kept: bool, k: &Kit) -> El 
 }
 
 fn send_own(app: &mut App, ask: &AskKey, project_id: &str, field_key: &str, tx: &mut Tx) {
-    let now = tx.clock();
-    if is_held(app, now) {
-        return;
-    }
+    comments::flush(app);
     let trimmed = app[&ATTENTION]
         .drafts
         .get(ask)
         .map(|d| d.text.text.trim().to_owned())
         .unwrap_or_default();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() && comments::count(app, ask) == 0 {
         app[&ATTENTION].drafts.entry(ask.clone()).or_default().error = Some("Write an answer first.");
         tx.focus(field_key, tx.by_keys());
         return;
     }
-    let said = format!("Sent: {trimmed}");
-    resolve(app, ask, project_id, Some(trimmed), said, now);
+    let said = if trimmed.is_empty() {
+        "Sent".to_owned()
+    } else {
+        format!("Sent: {trimmed}")
+    };
+    resolve(app, ask, project_id, Some(trimmed), said, tx);
 }

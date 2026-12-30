@@ -4,11 +4,11 @@
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 
-use rune::{Cx, El, NativeView, Tx, col, text};
+use rune::{Cx, El, NativeView, Tx, col, el, text};
 use rune_kit::Kit;
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{Page as StorePage, STORE, doc_review_key};
+use vibest_client::store::{Page as StorePage, STORE};
 use vibest_kernel::App;
 use vibest_page::{Event, Page};
 use vibest_state::panel_state::PanelItem;
@@ -55,6 +55,7 @@ pub(super) enum Phase {
 /// A live page currently mounted for one preview target.
 pub(super) struct Live {
     pub(super) file: PanelFile,
+    pub(super) review_key: String,
     entry: String,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) slot: NativeView,
@@ -88,7 +89,6 @@ pub(super) struct Worn {
     pub(super) is_dark: bool,
     pub(super) zoom: f32,
     pub(super) size: [f32; 2],
-    pub(super) bottom_inset: f32,
 }
 
 struct MarkUpdate {
@@ -143,14 +143,16 @@ pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
     changed
 }
 
-fn create_live(app: &App, file: PanelFile) -> Option<Live> {
+fn create_live(app: &App, id: Target, file: PanelFile) -> Option<Live> {
     let slot = NativeView::new();
     let page = Page::new(&slot, PAGE_SCRIPT, app[&WEB].waker.clone()?)?;
+    let review_key = id.review_key_for(app, &file);
     let entry = folder_of(&file).1.to_owned();
     page.open(&entry);
     Some(Live {
         files: PageFiles::new(&app[&STORE], &file),
         file,
+        review_key,
         entry,
         slot,
         page,
@@ -190,13 +192,17 @@ fn sync_target(app: &mut App, id: Target) -> bool {
     }
     let wanted = shown(app, id);
     let matches_current = match (&wanted, app[&WEB].live.get(&id)) {
-        (Some(wanted), Some(live)) => wanted.same(&live.file) && wanted.project == live.file.project,
+        (Some(wanted), Some(live)) => {
+            wanted.same(&live.file)
+                && wanted.project == live.file.project
+                && live.review_key == id.review_key_for(app, wanted)
+        }
         (None, None) => true,
         _ => false,
     };
     let mut changed = false;
     if !matches_current {
-        let next = wanted.and_then(|file| create_live(app, file));
+        let next = wanted.and_then(|file| create_live(app, id, file));
         let had = drop_live(app, id);
         changed = match next {
             Some(live) => {
@@ -321,10 +327,6 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
                     live.over = None;
                     live.files.loaded();
                     loaded_file = Some(live.file.clone());
-                    let inset = live.worn.borrow().as_ref().map_or(0.0, |worn| worn.bottom_inset);
-                    if inset > 0.0 {
-                        live.page.run(&format!("vibest.inset({inset})"));
-                    }
                     let [x, y] = *scroll;
                     if (x, y) != (0.0, 0.0) {
                         live.page.run(&format!("vibest.restore({x}, {y})"));
@@ -384,8 +386,9 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
         }
     }
 
-    if let Some(file) = loaded_file {
-        let review_key = doc_review_key(&file);
+    if loaded_file.is_some()
+        && let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone())
+    {
         marks::find_on_load(app, id, &review_key);
     }
     for update in mark_updates {
@@ -473,26 +476,18 @@ pub(crate) fn view(
                     is_dark: k.dark,
                     zoom: app[&FILES].settings().zoom as f32,
                     size,
-                    bottom_inset,
                 };
                 if live.worn.borrow().as_ref() != Some(&worn) {
-                    let inset_changed = live
-                        .worn
-                        .borrow()
-                        .as_ref()
-                        .is_none_or(|prev| (prev.bottom_inset - worn.bottom_inset).abs() > 0.5);
                     live.page.wear(worn.is_dark, worn.zoom);
                     #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
                     live.page.set_size(worn.size);
-                    if inset_changed && (worn.bottom_inset > 0.0 || live.is_settled) {
-                        live.page.run(&format!("vibest.inset({})", worn.bottom_inset));
-                    }
                     live.worn.replace(Some(worn));
                 }
-                let allows_comments = id != Target::Slot && live.is_settled;
-                let overlay = allows_comments.then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
-                let floating_bar = allows_comments.then(|| bar::view(app, id, live, size, k));
-                let field = allows_comments.then(|| field::view(app, id, live, size, cx, k));
+                let overlay = live
+                    .is_settled
+                    .then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
+                let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, k));
+                let field = live.is_settled.then(|| field::view(app, id, live, size, cx, k));
                 let mut room = col()
                     .key(id.key(ROOM))
                     .role("group")
@@ -501,7 +496,7 @@ pub(crate) fn view(
                     .grow(1.0)
                     .shrink()
                     .min_h(0.0)
-                    .child(body(id, live, size, bottom_inset, p))
+                    .child(body(id, live, size, p))
                     .children(overlay)
                     .children(floating_bar)
                     .children(field);
@@ -519,18 +514,26 @@ pub(crate) fn view(
             .h_full()
             .on_mount(move |app: &mut App, _| mount(app, id))
             .on_unmount(move |app: &mut App, _| unmount(app, id))
-            .child(inner),
+            .child(inner)
+            .children((bottom_inset > 0.0).then(|| el().key("page-bottom-inset").w_full().h(bottom_inset))),
     )
 }
 
 fn loading_message(p: &Palette) -> El {
-    col().key("file-message").w_full().padding(EDGE).child(selectable(
-        text("Loading file…")
-            .font(TEXT_SM)
-            .color(p.muted_foreground)
-            .wrap()
-            .w_full(),
-    ))
+    col()
+        .key("file-message")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .padding(EDGE)
+        .child(selectable(
+            text("Loading file…")
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full(),
+        ))
 }
 
 fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El {
@@ -542,11 +545,18 @@ fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El
         Problem::Message(words) | Problem::Unread(words) => words.as_str(),
     };
     let line = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()).key("page-problem");
-    col().key("file-message").w_full().padding(EDGE).child(line)
+    col()
+        .key("file-message")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .padding(EDGE)
+        .child(line)
 }
 
 #[cfg(target_os = "macos")]
-fn body(id: Target, live: &Live, size: [f32; 2], _bottom_inset: f32, p: &Palette) -> El {
+fn body(id: Target, live: &Live, size: [f32; 2], p: &Palette) -> El {
     // Work around Rune's `rune-shell/src/native_view/apple_mask.rs` (`install_shape_layer`): on a newly mounted flipped
     // `ClipView`, `CALayer.contentsAreFlipped` can still be false until AppKit lays out the view, flipping the rounded
     // bottom-corner mask to the top until `clip_frame` changes size and triggers `mask_changed`. Remove this 1 pt height
@@ -577,8 +587,8 @@ fn body(id: Target, live: &Live, size: [f32; 2], _bottom_inset: f32, p: &Palette
 }
 
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
-fn body(id: Target, live: &Live, _size: [f32; 2], _bottom_inset: f32, p: &Palette) -> El {
-    use rune::{WheelEvent, el, row};
+fn body(id: Target, live: &Live, _size: [f32; 2], p: &Palette) -> El {
+    use rune::{WheelEvent, row};
     use vibest_ui::parts::card;
     use vibest_ui::style::{INLINE_GAP, TEXT_XS};
 
@@ -645,15 +655,10 @@ fn body(id: Target, live: &Live, _size: [f32; 2], _bottom_inset: f32, p: &Palett
             text(scroll).font(TEXT_XS).color(p.muted_foreground).wrap().w_full(),
         ))
         .children(links);
-    col()
-        .w_full()
-        .h_full()
-        .padding(EDGE)
-        .child(box_el)
-        .children((snap.inset > 0.0).then(|| el().key("page-bottom-inset").w_full().h(snap.inset)))
+    col().w_full().h_full().padding(EDGE).child(box_el)
 }
 
 #[cfg(all(not(target_os = "macos"), not(feature = "tooling")))]
-fn body(_id: Target, _live: &Live, _size: [f32; 2], _bottom_inset: f32, _p: &Palette) -> El {
+fn body(_id: Target, _live: &Live, _size: [f32; 2], _p: &Palette) -> El {
     col()
 }
