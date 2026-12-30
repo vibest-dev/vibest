@@ -474,3 +474,17 @@ fn older_vibest_shows_update_note_and_accepts_typed_path_or_url() {
         Some(format!("Update Vibest on {HERE_WITHIN} to browse its folders."))
     );
 }
+
+#[test]
+fn hides_near_section_while_host_has_no_projects() {
+    let mut chooser = ChooserState::default();
+    let empty = HashSet::new();
+    let one = HashSet::from(["/Users/mira/code/atlas".into()]);
+    chooser.begin_host(&local_host(), None, "");
+    chooser.on_home_loaded("env-local", home_page(vec![dir("code")]), None, &empty, "");
+    chooser.on_suggestions("env-local", SuggestionsState::Loaded(vec![]));
+
+    assert!(!chooser.list("", &empty, &[]).shows_near);
+    assert!(chooser.list("https://github.com/org/repo.git", &empty, &[]).shows_near);
+    assert!(chooser.list("", &one, &[]).shows_near);
+}

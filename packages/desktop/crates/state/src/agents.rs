@@ -50,24 +50,34 @@ pub fn has_ended(state: &Watched, pane: &RowId) -> bool {
     read && environment_down(state, environment_id).is_none() && ended
 }
 
-/// What every agent does, and the helpers that wait for the person by the conversation at their head. Gathered once for
-/// each change of the data, since the sidebar asks for all of its rows.
+/// What every agent does, and the helpers that wait for the person or work by the conversation at their head. Gathered
+/// once for each change of the data, since the sidebar asks for all of its rows.
 #[derive(Debug, Default)]
 pub struct Doing {
     agents: HashMap<RowId, AgentStatus>,
     waiting: HashMap<RowId, Vec<RowId>>,
+    working: HashMap<RowId, Vec<RowId>>,
 }
 
 impl Doing {
-    pub fn of(state: &Watched) -> Self {
+    pub fn of(state: &Watched, groups: &[ProjectGroup]) -> Self {
         let mut doing = Self::default();
         for session in &state.sessions {
-            let status = shown_status(session);
-            doing.agents.insert(session.key(), status);
-            if status == AgentStatus::Blocked
-                && let Some(root) = state.root_of(session)
-            {
-                doing.waiting.entry(root.key()).or_default().push(session.key());
+            doing.agents.insert(session.key(), shown_status(session));
+        }
+        for group in groups {
+            for session in &group.sessions {
+                let status = shown_status(session);
+                if !matches!(status, AgentStatus::Blocked | AgentStatus::Working) {
+                    continue;
+                }
+                if let Some(root) = group.root_of(state, session) {
+                    match status {
+                        AgentStatus::Blocked => doing.waiting.entry(root.key()).or_default().push(session.key()),
+                        AgentStatus::Working => doing.working.entry(root.key()).or_default().push(session.key()),
+                        _ => {}
+                    }
+                }
             }
         }
         doing
@@ -79,6 +89,10 @@ impl Doing {
 
     pub fn waiting_under(&self, root: &RowId) -> &[RowId] {
         self.waiting.get(root).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn working_under(&self, root: &RowId) -> &[RowId] {
+        self.working.get(root).map_or(&[], Vec::as_slice)
     }
 }
 

@@ -1,12 +1,12 @@
 //! Shared comment field ownership, loading/flushing, recipient caching, actions, and menu overlay used across
-//! Changes, Pull Requests, and Markdown documents.
+//! Changes, Pull Requests, text files, and Markdown documents.
 
 use std::rc::Rc;
 
 use rune::{Cx, El, TextEdit, Tx};
 use rune_kit::MenuState;
 use vibest_kernel::{App, Slot};
-use vibest_state::comments::Review;
+use vibest_state::comments::{Comment, Review};
 use vibest_state::identity::RowId;
 use vibest_state::model::{Session, Watched};
 
@@ -37,11 +37,44 @@ struct FieldOwner {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct AgentCacheKey {
-    store_version: u64,
-    key: String,
-    structure_turn: u64,
-    data_version: u64,
+enum AgentCache {
+    NoneUnsent {
+        key: String,
+        structure_turn: u64,
+        sent_turn: u64,
+    },
+    Resolved {
+        store_version: u64,
+        key: String,
+        structure_turn: u64,
+        sent_turn: u64,
+        data_version: u64,
+    },
+}
+
+impl AgentCache {
+    fn matches(&self, store_version: u64, key: &str, structure_turn: u64, sent_turn: u64, data_version: u64) -> bool {
+        match self {
+            Self::NoneUnsent {
+                key: cached_key,
+                structure_turn: cached_structure,
+                sent_turn: cached_sent,
+            } => cached_key == key && *cached_structure == structure_turn && *cached_sent == sent_turn,
+            Self::Resolved {
+                store_version: cached_store,
+                key: cached_key,
+                structure_turn: cached_structure,
+                sent_turn: cached_sent,
+                data_version: cached_data,
+            } => {
+                *cached_store == store_version
+                    && cached_key == key
+                    && *cached_structure == structure_turn
+                    && *cached_sent == sent_turn
+                    && *cached_data == data_version
+            }
+        }
+    }
 }
 
 /// Outcome of polling `CommentBox` against the store.
@@ -76,7 +109,7 @@ pub struct CommentBox {
     pub unfolded: bool,
     pub agents: MenuState,
     pub reveal: Option<u64>,
-    agent_cache_key: Option<AgentCacheKey>,
+    agent_cache: Option<AgentCache>,
     cached_agent: Option<(String, Option<String>)>,
 }
 
@@ -161,6 +194,7 @@ impl CommentBox {
         }
         if self.was_sending && !sending && self.loaded_sent != sent_turn {
             self.unfolded = false;
+            self.agents = MenuState::default();
         }
         let structure_changed = switched
             || self.loaded_structure != structure
@@ -294,22 +328,31 @@ impl CommentBox {
     ) {
         let store_version = app.version(store_slot);
         let store = &app[store_slot];
-        let shows_foot = store.review(key).is_some_and(|review| !review.comments.is_empty());
-        if !shows_foot {
-            if box_ref(app).agent_cache_key.is_some() || box_ref(app).cached_agent.is_some() {
+        let structure_turn = store.review_structure_turn();
+        let sent_turn = store.review_sent_turn();
+        if box_ref(app)
+            .agent_cache
+            .as_ref()
+            .is_some_and(|cache| cache.matches(store_version, key, structure_turn, sent_turn, data_version))
+        {
+            return;
+        }
+        let Some(review) = store.review(key) else {
+            if box_ref(app).agent_cache.is_some() || box_ref(app).cached_agent.is_some() {
                 let box_state = box_mut(app);
-                box_state.agent_cache_key = None;
+                box_state.agent_cache = None;
                 box_state.cached_agent = None;
             }
             return;
-        }
-        let cache_key = AgentCacheKey {
-            store_version,
-            key: key.into(),
-            structure_turn: store.review_structure_turn(),
-            data_version,
         };
-        if box_ref(app).agent_cache_key.as_ref() == Some(&cache_key) {
+        if !review.comments.iter().any(Comment::is_unsent) {
+            let box_state = box_mut(app);
+            box_state.cached_agent = None;
+            box_state.agent_cache = Some(AgentCache::NoneUnsent {
+                key: key.into(),
+                structure_turn,
+                sent_turn,
+            });
             return;
         }
         let resolved = resolve(app).map(|session| {
@@ -318,7 +361,13 @@ impl CommentBox {
         });
         let box_state = box_mut(app);
         box_state.cached_agent = resolved;
-        box_state.agent_cache_key = Some(cache_key);
+        box_state.agent_cache = Some(AgentCache::Resolved {
+            store_version,
+            key: key.into(),
+            structure_turn,
+            sent_turn,
+            data_version,
+        });
     }
 
     /// Updates the cached bottom-bar recipient only when the bar shows comments and the underlying data changed.
@@ -330,23 +379,37 @@ impl CommentBox {
         data_version: u64,
         resolve: impl FnOnce() -> Option<&'a Session>,
     ) {
-        let shows_foot = store.review(key).is_some_and(|review| !review.comments.is_empty());
-        if !shows_foot {
-            self.agent_cache_key = None;
-            self.cached_agent = None;
+        let structure_turn = store.review_structure_turn();
+        let sent_turn = store.review_sent_turn();
+        if self
+            .agent_cache
+            .as_ref()
+            .is_some_and(|cache| cache.matches(store_version, key, structure_turn, sent_turn, data_version))
+        {
             return;
         }
-        let cache_key = AgentCacheKey {
-            store_version,
-            key: key.into(),
-            structure_turn: store.review_structure_turn(),
-            data_version,
+        let Some(review) = store.review(key) else {
+            self.agent_cache = None;
+            self.cached_agent = None;
+            return;
         };
-        if self.agent_cache_key.as_ref() == Some(&cache_key) {
+        if !review.comments.iter().any(Comment::is_unsent) {
+            self.cached_agent = None;
+            self.agent_cache = Some(AgentCache::NoneUnsent {
+                key: key.into(),
+                structure_turn,
+                sent_turn,
+            });
             return;
         }
         self.cached_agent = resolve().map(|session| agent_name(store.sessions(), store.watched(), session));
-        self.agent_cache_key = Some(cache_key);
+        self.agent_cache = Some(AgentCache::Resolved {
+            store_version,
+            key: key.into(),
+            structure_turn,
+            sent_turn,
+            data_version,
+        });
     }
 }
 

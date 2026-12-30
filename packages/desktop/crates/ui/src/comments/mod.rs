@@ -1,6 +1,8 @@
-//! Shared inline comments UI used by Changes, Pull Requests, and Markdown documents: the inline editor, comment cards,
-//! bottom bar with agent picker, diff annotation helpers, and Markdown document highlight/note placement.
+//! Shared inline comments UI used by Changes, Pull Requests, text files, and Markdown documents: the inline editor,
+//! comment cards, bottom bar with agent picker, diff annotation helpers, code-editor rooms, and Markdown highlight/note
+//! placement.
 
+pub mod code;
 pub mod host;
 pub mod markdown;
 
@@ -21,7 +23,7 @@ pub use self::host::{CommentBox, CommentHooks, PollOutcome, ReviewStore, agents_
 use crate::apps::{row_of, tile};
 use crate::icons;
 use crate::look::for_menu;
-use crate::parts::{card, icon_button, pill};
+use crate::parts::{card, inline_icon_button, pill};
 use crate::prose::readable;
 use crate::style::{
     BORDER_FOCUS, BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM,
@@ -35,6 +37,7 @@ pub const BAR: &str = "comments-bar";
 const ROWS: (usize, usize) = (2, 12);
 const MAX_LIST: f32 = 240.0;
 const MAX_AGENT: f32 = 240.0;
+const MAX_CHANGED_QUOTE: f32 = 100.0;
 
 type EditWords = Rc<dyn Fn(&mut App) -> &mut TextEdit>;
 pub(super) type Action = Rc<dyn Fn(&mut App)>;
@@ -166,28 +169,38 @@ fn changed_quote(comment: &Comment, place: Option<&Place>, code_font: TextStyle,
     if place.is_some() {
         return None;
     }
-    match &comment.anchor {
-        Anchor::Lines(line) => Some(
-            col().w_full().children(
-                line.marked
-                    .lines()
-                    .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
+    let inner = match &comment.anchor {
+        Anchor::Lines(line) => col().w_full().children(
+            line.marked
+                .lines()
+                .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
+        ),
+        Anchor::TextLines(lines) => col().w_full().children(lines.marked.split('\n').map(|line| {
+            text(if line.is_empty() { " " } else { line })
+                .font(code_font)
+                .color(p.muted_foreground)
+                .truncate()
+        })),
+        Anchor::Passage(passage) => col()
+            .w_full()
+            .pl(INLINE_GAP)
+            .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
+            .child(
+                text(passage.quote.as_str())
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .wrap()
+                    .w_full(),
             ),
-        ),
-        Anchor::Passage(passage) => Some(
-            col()
-                .w_full()
-                .pl(INLINE_GAP)
-                .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
-                .child(
-                    text(passage.quote.as_str())
-                        .font(TEXT_XS)
-                        .color(p.muted_foreground)
-                        .wrap()
-                        .w_full(),
-                ),
-        ),
-    }
+    };
+    Some(
+        col()
+            .key("changed-quote")
+            .w_full()
+            .max_h(MAX_CHANGED_QUOTE)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .child(inner),
+    )
 }
 
 /// The inline comment editor card. When `copy_on_empty` is `Some`, Cmd+C copies those selected words while the new
@@ -269,10 +282,11 @@ pub fn comment_card(
     let location = comment.location_label(place, listed);
     let sent = (!comment.is_unsent()).then(|| text("Sent").font(TEXT_XS).color(p.muted_foreground).key(name("sent")));
     let edit_fn = actions.edit.clone();
-    let edits = icon_button(&icons::SQUARE_PEN, "Edit", false)
+    let edits = inline_icon_button(&icons::SQUARE_PEN, "Edit", false)
         .on_press(move |app: &mut App, tx: &mut Tx| (edit_fn)(app, number, tx));
     let remove_fn = actions.remove.clone();
-    let removes = icon_button(&icons::X, "Remove", false).on_press(move |app: &mut App| (remove_fn)(app, number));
+    let removes =
+        inline_icon_button(&icons::X, "Remove", false).on_press(move |app: &mut App| (remove_fn)(app, number));
     let about = text(location.as_str())
         .font(TEXT_XS)
         .color(p.muted_foreground)
@@ -320,7 +334,7 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
     }
     let unsent = comments.iter().filter(|comment| comment.is_unsent()).count();
     let is_writing = view.review.is_some_and(|review| review.writing.is_some());
-    let idle = unsent == 0 || is_writing || view.is_sending || view.agent.is_none();
+    let idle = is_writing || view.is_sending || view.agent.is_none();
     let list = view.state.unfolded.then(|| {
         col()
             .key("comments-list")
@@ -355,24 +369,26 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
             .key("comments")
             .shrink()
             .min_w(0.0);
-        let send_fn = view.actions.send.clone();
-        let send = pill("Send", true)
-            .disabled(idle)
-            .on_press(move |app: &mut App| (send_fn)(app));
-        let right = row()
-            .shrink()
-            .min_w(0.0)
-            .gap(INLINE_GAP)
-            .center_y()
-            .child(agent_button(view, k))
-            .child(send.build(k).key("comments-send"));
+        let right = (unsent > 0).then(|| {
+            let send_fn = view.actions.send.clone();
+            let send = pill("Send", true)
+                .disabled(idle)
+                .on_press(move |app: &mut App| (send_fn)(app));
+            row()
+                .shrink()
+                .min_w(0.0)
+                .gap(INLINE_GAP)
+                .center_y()
+                .child(agent_button(view, k))
+                .child(send.build(k).key("comments-send"))
+        });
         row()
             .w_full()
             .gap(INLINE_GAP)
             .justify_between()
             .center_y()
             .child(folds)
-            .child(right)
+            .children(right)
     });
     Some(
         col()
@@ -499,6 +515,17 @@ pub fn agents_menu(
     menu.open_state(state, open_mut).build_overlay(&for_menu(&k), over);
 }
 
+/// Unsent comment count shown on a file row in Changes, Files, and Library.
+pub fn count_badge(count: usize, p: &Palette) -> Option<El> {
+    (count > 0).then(|| {
+        row()
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .child(icon(&icons::SQUARE_PEN, SIZE_ICON_SM).color(p.muted_foreground))
+            .child(text(count.to_string()).font(TEXT_XS).color(p.muted_foreground))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use rune::El;
@@ -604,5 +631,108 @@ mod tests {
         .unwrap();
         let send = find_key(&el, "comments-send").unwrap();
         assert!(!send.cold.a11y.disabled, "Send enables once the editor is closed");
+    }
+
+    #[test]
+    fn send_controls_disappear_once_every_comment_is_sent() {
+        let patch = "@@ -1,1 +1,1 @@\n-old\n+new\n";
+        let mut comment = Comment::on_diff(
+            "a.rs".into(),
+            Lines {
+                start: Line {
+                    side: Side::New,
+                    number: 1,
+                },
+                end: Line {
+                    side: Side::New,
+                    number: 1,
+                },
+            },
+            patch,
+        )
+        .unwrap();
+        comment.text = "Check this line".into();
+        let mut review = Review {
+            writing: Some(comment),
+            ..Default::default()
+        };
+        review.keep_writing();
+        let went = review.unsent();
+        review.sent(&went);
+
+        let kit = Kit::neutral(false);
+        let p = kit.ext::<Palette>();
+        let state = CommentBox::default();
+        let places = HashMap::new();
+        let actions = dummy_actions();
+        let el = bar(
+            &CommentBar {
+                review: Some(&review),
+                places: &places,
+                state: &state,
+                code_font: TEXT_SM,
+                agent: Some(("Helper".into(), None)),
+                is_sending: false,
+                menu_key: "agents",
+                away_writing: false,
+                actions: &actions,
+            },
+            &kit,
+            &p,
+        )
+        .unwrap();
+        assert!(find_key(&el, "comments").is_some());
+        assert!(find_key(&el, "comments-agent").is_none());
+        assert!(find_key(&el, "comments-send").is_none());
+    }
+
+    #[test]
+    fn long_changed_quote_is_capped_and_keeps_editor_buttons_in_view() {
+        fn view((comment, words): &(Comment, TextEdit), _: &mut Cx<(Comment, TextEdit)>) -> El {
+            let kit = Kit::neutral(false);
+            let actions = dummy_actions();
+            col()
+                .w_full()
+                .child(editor(comment, None, words, TEXT_SM, None, &actions, &kit))
+        }
+
+        let long_log = (1..=30).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+        let comment = Comment::on_text_lines("build.log".into(), 1..=30, &long_log).unwrap();
+        let mut rt = rune::Runtime::new(
+            (comment, TextEdit::new("")),
+            view,
+            (400.0, 360.0),
+            rune::Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+
+        let quote = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("changed-quote"))
+            .unwrap()
+            .rect;
+        let keep = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("comment-keep"))
+            .unwrap()
+            .rect;
+        let cancel = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("comment-cancel"))
+            .unwrap()
+            .rect;
+        assert!(
+            quote[3] <= MAX_CHANGED_QUOTE + 0.5,
+            "changed quote must stay bounded: {quote:?}"
+        );
+        assert!(
+            keep[1] + keep[3] < 360.0 && cancel[1] + cancel[3] < 360.0,
+            "Comment and Cancel must stay inside the viewport: keep={keep:?} cancel={cancel:?}"
+        );
     }
 }

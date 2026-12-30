@@ -2,7 +2,13 @@ import { type AgentQuestion, type OpenRequest, waiting } from "@vibest/state/ask
 import { ago } from "@vibest/state/automations"
 import { isAsking, waitingAgents } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
+import {
+  environmentPlace,
+  isDisconnected,
+  sessionKey,
+  type SessionRef,
+  type VibestState,
+} from "@vibest/state/vibest-model"
 import { h_flex, Scrollbar, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { checking, window } from "herdr"
@@ -10,6 +16,7 @@ import { checking, window } from "herdr"
 import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
+import { environmentName } from "./control-name.ts"
 import { button } from "./controls.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { type HubView, readRequests } from "./hub-data.ts"
@@ -19,10 +26,14 @@ import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart } from "./session-ui.ts"
 import { BODY, BODY_LINE, META, META_LINE, TITLE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "./tokens.ts"
+import { BUTTON_SM_PAD_X, CARD_RADIUS, CONTROL_INSET_X, INLINE_GAP, SECTION_GAP } from "./tokens.ts"
+import { toolTile } from "./tool-tile.ts"
 import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
 
 export const NOTIFICATION_SPACE = 96
+const TEXT_X = 24
+const READ_MAX = 760
+const ASKER_TILE = 22
 
 export interface ProjectPlace {
   readonly environmentId: string
@@ -130,7 +141,7 @@ export interface AgentBodyOptions {
 }
 
 export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
-  const { group, item, draft, isClosed, status, isBeside, inline, bodies, inputs, answer } = options
+  const { group, item, draft, isClosed, status, isBeside, bodies, inputs, answer } = options
   const { agent, facts } = item
   const { session } = agent
   const key = askKey(item)
@@ -213,7 +224,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
         const words = draft.words.get(field.key)
 
         const frame = div()
-          .rounded(RADIUS)
+          .rounded(CARD_RADIUS)
           .border(1)
           .border_color(t.input)
           .bg(t.background)
@@ -274,9 +285,9 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
               button(`${key}-${decision}`, label)
                 .disabled(disabled)
                 .min_w(0)
-                .px(CONTROL_INSET_X)
+                .px(BUTTON_SM_PAD_X)
                 .py(4)
-                .rounded(RADIUS)
+                .rounded(CARD_RADIUS)
                 .border(1)
                 .border_color(t.border)
                 .bg(t.background)
@@ -303,7 +314,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
     )
   else if (status === "loading") dock.child(quiet("Reading the request…"))
 
-  if (!isBeside && (!inline || !draft))
+  if (!isBeside && !draft)
     actions.child(
       actionPill(
         t,
@@ -325,8 +336,14 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element =>
   return v_flex().w_full().gap(12).child(fieldsCol).child(dock)
 }
 
+export interface AgentDetailResult {
+  readonly open: Element | null
+  readonly content: Element
+}
+
 export const agentDetail = (
   t: Theme,
+  state: VibestState,
   group: ProjectGroup | null,
   item: AgentQuestion,
   draft: QuestionAnswer | undefined,
@@ -336,18 +353,15 @@ export const agentDetail = (
   bodies: ShownBodies,
   inputs: Inputs,
   answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
-): Element => {
+): AgentDetailResult => {
   const { agent, summary, updatedAt } = item
   const { session } = agent
   const key = askKey(item)
   const request = draft?.request
   const form = request && "fields" in request ? request : null
   const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
+  const machine = environmentName(environmentPlace(state, item.environmentId))
   const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
-
-  const who = [session.title, subagent, harnessVisual(session.harness, []).label, ago(updatedAt, Date.now())].filter(
-    Boolean,
-  )
 
   const { fieldsCol, dock } = agentBodyParts(t, {
     group,
@@ -362,20 +376,47 @@ export const agentDetail = (
     answer,
   })
 
-  const content = v_flex()
-    .flex_none()
-    .gap(SECTION_GAP * 2)
-    .child(small(who.join(" · ")))
+  const open =
+    !isBeside && draft !== undefined && group !== null && agent.address !== null
+      ? actionPill(t, "attention-answer-open-" + key, "Open session", "Open session", false, false, (cx) =>
+          openSessionOrStart(group, { session: agent, environmentId: session.environmentId, fresh: false }, cx),
+        )
+      : null
+
+  const meta = h_flex()
+    .w_full()
+    .flex_wrap()
+    .gap(INLINE_GAP)
+    .items_center()
+    .child(toolTile(harnessVisual(session.harness, []).icon, ASKER_TILE))
+    .child(small(session.title).flex_initial().min_w(0).truncate())
+    .when(subagent !== null && subagent !== "", (el) => el.child(small(subagent!)))
+    .child(small(ago(updatedAt, Date.now())))
+    .child(small(`on ${machine}`))
+
+  const head = v_flex()
+    .w_full()
+    .gap(12)
     .child(
       div()
+        .w_full()
         .text_size(TITLE)
         .font_semibold()
         .text_color(t.foreground)
         .child(plain("attention-title-" + key, form?.title ?? summary)),
     )
-    .child(fieldsCol)
+    .child(meta)
 
-  return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
-    .p(CARD_INSET_X * 2)
-    .child(scrolledDetail("attention-detail-" + key, content.child(dock).pb(NOTIFICATION_SPACE)))
+  const content = v_flex().flex_none().w_full().max_w(READ_MAX).gap(20).child(head).child(fieldsCol)
+
+  return {
+    open,
+    content: v_flex()
+      .flex_1()
+      .min_w(0)
+      .h_full()
+      .px(TEXT_X)
+      .pb(16)
+      .child(scrolledDetail("attention-detail-" + key, content.child(dock).pb(NOTIFICATION_SPACE))),
+  }
 }

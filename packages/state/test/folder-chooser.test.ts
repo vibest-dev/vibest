@@ -266,4 +266,24 @@ describe("ChooserState", () => {
       target: { kind: "default_clone" },
     })
   })
+
+  it("hides the near-projects section when a host has no projects yet", () => {
+    const chooser = new ChooserState(true)
+    const empty = new Set<string>()
+    const one = new Set(["/Users/sam/code/shop"])
+
+    chooser.beginHost(localHost(), null)
+    chooser.onHomeLoaded(
+      LOCAL,
+      { directory: "/Users/sam", userHome: "/Users/sam", data: [{ name: "code", repository: false }] },
+      null,
+      empty,
+      "",
+    )
+    chooser.onSuggestions(LOCAL, { kind: "loaded", dirs: [] })
+
+    expect(chooser.list("", empty, []).showsNear).toBe(false)
+    expect(chooser.list("https://github.com/org/repo.git", empty, []).showsNear).toBe(true)
+    expect(chooser.list("", one, []).showsNear).toBe(true)
+  })
 })

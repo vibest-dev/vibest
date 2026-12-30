@@ -5,6 +5,7 @@ export const PROJECT_TABS_MAX = 12
 export interface SessionTabEntry extends SessionRef {
   readonly kind: "session"
   readonly title: string
+  readonly name?: string
   readonly topLevel: boolean
   readonly running: boolean
 }
@@ -46,6 +47,7 @@ interface StoredTabEntry {
   readonly environmentId?: string
   readonly sessionId?: string
   readonly title?: string
+  readonly name?: string
   readonly topLevel?: boolean
   readonly running?: boolean
 }
@@ -73,13 +75,22 @@ export const sessionTabKey = (ref: SessionRef): string => `session:${sessionKey(
 
 export const entryTabKey = (entry: ProjectTabEntry): string => sessionTabKey(entry)
 
+export const sessionTabLabel = (
+  entry: Pick<SessionTabEntry, "sessionId" | "title" | "name">,
+  liveTitle?: string | null,
+): string => entry.name || liveTitle || entry.title || entry.sessionId
+
 export const isClosableEntry = (entry: ProjectTabEntry): boolean => !(entry.topLevel && entry.running)
 
 export const projectTabList = (state: ProjectTabsState, projectKey: string): ProjectTabList =>
   state.byProject[projectKey] ?? EMPTY_PROJECT_TAB_LIST
 
 const sameEntry = (a: ProjectTabEntry, b: ProjectTabEntry): boolean =>
-  sameSession(a, b) && a.title === b.title && a.topLevel === b.topLevel && a.running === b.running
+  sameSession(a, b) &&
+  a.title === b.title &&
+  (a.name ?? "") === (b.name ?? "") &&
+  a.topLevel === b.topLevel &&
+  a.running === b.running
 
 const sameList = (a: ProjectTabList, b: ProjectTabList): boolean => {
   if (a.activeKey !== b.activeKey || a.entries.length !== b.entries.length || a.mru.length !== b.mru.length) {
@@ -177,14 +188,55 @@ const orderTopsFirst = (entries: readonly ProjectTabEntry[]): ProjectTabEntry[] 
   ...entries.filter((entry) => !isTopLevelSession(entry)),
 ]
 
-const mergeEntry = (prev: ProjectTabEntry, next: ProjectTabEntry): ProjectTabEntry => ({
-  kind: "session",
-  environmentId: prev.environmentId,
-  sessionId: prev.sessionId,
-  title: next.title || prev.title,
-  topLevel: next.topLevel,
-  running: next.running,
-})
+const withOptionalName = (entry: Omit<SessionTabEntry, "name">, name: string | undefined): SessionTabEntry => {
+  const clean = name?.trim() ?? ""
+
+  return clean === "" ? entry : { ...entry, name: clean }
+}
+
+const mergeEntry = (prev: ProjectTabEntry, next: ProjectTabEntry): ProjectTabEntry =>
+  withOptionalName(
+    {
+      kind: "session",
+      environmentId: prev.environmentId,
+      sessionId: prev.sessionId,
+      title: next.title || prev.title,
+      topLevel: next.topLevel,
+      running: next.running,
+    },
+    next.name ?? prev.name,
+  )
+
+export const renameProjectTab = (
+  state: ProjectTabsState,
+  projectKey: string,
+  key: string,
+  name: string | null,
+): ProjectTabsState => {
+  const list = projectTabList(state, projectKey)
+  const index = list.entries.findIndex((item) => entryTabKey(item) === key)
+  const current = index === -1 ? undefined : list.entries[index]
+
+  if (!current) return state
+
+  const nextEntry = withOptionalName(
+    {
+      kind: current.kind,
+      environmentId: current.environmentId,
+      sessionId: current.sessionId,
+      title: current.title,
+      topLevel: current.topLevel,
+      running: current.running,
+    },
+    name ?? undefined,
+  )
+
+  if (sameEntry(current, nextEntry)) return state
+
+  const entries = list.entries.map((item, i) => (i === index ? nextEntry : item))
+
+  return withProjectList(state, projectKey, { ...list, entries })
+}
 
 const withProjectList = (state: ProjectTabsState, projectKey: string, list: ProjectTabList): ProjectTabsState => {
   if (list.entries.length === 0) {
@@ -362,14 +414,17 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
 
         seen.add(key)
 
-        const refreshed: SessionTabEntry = {
-          kind: "session",
-          environmentId: entry.environmentId,
-          sessionId: entry.sessionId,
-          title: match.title || entry.title,
-          topLevel: match.isTop,
-          running: match.running,
-        }
+        const refreshed: SessionTabEntry = withOptionalName(
+          {
+            kind: "session",
+            environmentId: entry.environmentId,
+            sessionId: entry.sessionId,
+            title: match.title || entry.title,
+            topLevel: match.isTop,
+            running: match.running,
+          },
+          entry.name,
+        )
 
         if (refreshed.topLevel) topEntries.push(refreshed)
         else if (entry.topLevel) {
@@ -385,20 +440,33 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
       }
     }
 
-    for (const top of topsByProject.get(projectKey) ?? []) {
+    const tops = topsByProject.get(projectKey) ?? []
+    const order = new Map(tops.map((top, index) => [sessionTabKey(top), index]))
+
+    for (const [at, top] of tops.entries()) {
       const key = sessionTabKey(top)
 
       if (seen.has(key)) continue
 
       seen.add(key)
-      topEntries.push({
+
+      const entry: SessionTabEntry = {
         kind: "session",
         environmentId: top.environmentId,
         sessionId: top.sessionId,
         title: top.title,
         topLevel: true,
         running: true,
+      }
+
+      const before = topEntries.findIndex((tab) => {
+        const other = order.get(entryTabKey(tab))
+
+        return other !== undefined && other > at
       })
+
+      if (before === -1) topEntries.push(entry)
+      else topEntries.splice(before, 0, entry)
     }
 
     const entries = [...topEntries, ...extraEntries]
@@ -444,14 +512,17 @@ const normalizeList = (raw: StoredProjectTabList | undefined, max: number): Proj
       continue
     }
 
-    const entry: SessionTabEntry = {
-      kind: "session",
-      environmentId: String(item.environmentId),
-      sessionId: String(item.sessionId),
-      title: String(item.title ?? ""),
-      topLevel: item.topLevel,
-      running: item.running,
-    }
+    const entry: SessionTabEntry = withOptionalName(
+      {
+        kind: "session",
+        environmentId: String(item.environmentId),
+        sessionId: String(item.sessionId),
+        title: String(item.title ?? ""),
+        topLevel: item.topLevel,
+        running: item.running,
+      },
+      item.name === undefined ? undefined : String(item.name),
+    )
 
     const key = entryTabKey(entry)
 

@@ -21,7 +21,7 @@ use crate::rows::{count, notice_title};
 use crate::turns::Sender;
 
 /// With less room than this for the words of a message, what can be done with it goes below them.
-const WORDS_MIN: f32 = 112.0;
+const WORDS_MIN: f32 = 96.0;
 /// The most of a row that is for whose message it is.
 const FROM_MAX: f32 = 0.4;
 /// So many of the person's own have a row over the field, the last ones. The rest is with those of others.
@@ -46,6 +46,7 @@ pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, 
             .w_full()
             .shrink()
             .min_h(0.0)
+            .gap(INLINE_GAP_TIGHT)
             .scroll(ScrollSpec::default());
         (!messages.is_empty()).then(|| list.children(rows))
     };
@@ -73,7 +74,7 @@ pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, 
             }
         })
     });
-    let highest = IN_SIGHT * LIST_ROW_HEIGHT + 2.0 * SPACING_2;
+    let highest = IN_SIGHT * LIST_ROW_HEIGHT + (IN_SIGHT - 1.0) * INLINE_GAP_TIGHT + 2.0 * SPACING_2;
     let opened = is_open.then(|| rows("opened", &others)).flatten();
     let all = col().w_full().shrink().min_h(0.0).gap(INLINE_GAP_TIGHT);
     let all = all.children(line).children(opened.map(|opened| opened.max_h(highest)));

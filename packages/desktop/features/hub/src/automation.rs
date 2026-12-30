@@ -18,8 +18,8 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
     AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
-    has_failed, next_run, output_of, recipient_of, run_counts, session_to_open, status_text, target_text,
-    trigger_label, trigger_with_zone,
+    has_failed, last_run_text, next_run, output_of, recipient_of, run_counts, session_to_open, status_text,
+    target_text, trigger_label, trigger_with_zone,
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
@@ -42,7 +42,7 @@ const ROW_GAP: f32 = SPACING_0_5;
 const ROW_PAD: f32 = SPACING_2;
 
 const TITLE: &str = "Automation";
-const ABOUT: &str = "Scheduled and event-driven runs your agents set up, in every project.";
+const ABOUT: &str = "Scheduled and event-driven runs in every project.";
 
 /// (environment id, automation id)
 type Key = (String, String);
@@ -150,7 +150,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
         true => empty(
             app,
             &List::Automations,
-            ("No automations yet.", "Agents create them with vibest automation."),
+            ("No automations yet.", "Create one with vibest automation."),
             &k.ext::<Palette>(),
         ),
         false => {
@@ -323,16 +323,12 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
             part("Code", code, &p)
         }
     };
-    let last = match (&info.last_run_at, info.last_outcome) {
-        (None, _) => "Hasn't run yet".into(),
-        (Some(at), None) => ago(millis(at) as i64, now),
-        (Some(at), Some(outcome)) => format!("{} · {outcome}", ago(millis(at) as i64, now)),
-    };
+    let counts = (info.run_count > 0 || info.failures > 0).then(|| note(run_counts(info), &p).wrap().w_full());
     let last = col()
         .w_full()
         .gap(INLINE_GAP)
-        .child(line(last, &p).wrap().w_full())
-        .child(note(run_counts(info), &p).wrap().w_full())
+        .child(line(last_run_text(info, now), &p).wrap().w_full())
+        .children(counts)
         .children(output_of(info).map(|output| block("output", output, "")));
     let status = if is_away {
         "disconnected"

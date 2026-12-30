@@ -1,0 +1,224 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "idle:5",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999990000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999970000,
+                "endedAt": 1799999990000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c42:1",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999980000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Looks good."
+            }
+          ]
+        },
+        {
+          "id": "c42:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999970000,
+            "executionId": 5,
+            "delivered": [
+              {
+                "messageId": 8,
+                "text": "```rust\nfn tally_orders(orders: &[u64]) -> u64 {\n    let mut total = 0;\n    let mut count = 0;\n    for &order in orders {\n        if order == 0 {\n            continue;\n        }\n        total += order;\n        count += 1;\n    }\n    if count == 0 {\n        return 0;\n    }\n    let average = total / count;\n    let bonus = if average > 10 { 5 } else { 0 };\n    let adjusted = total + bonus;\n    // line 18\n    // line 19\n    adjusted // line 20: final return\n}\n```",
+                "sender": {
+                  "type": "user"
+                }
+              }
+            ]
+          },
+          "parts": []
+        },
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999960000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999900000,
+                "endedAt": 1799999960000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:1",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Updated both files."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999900000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Please go through these comments for #1993 (*keep* raw text).\n\nallergens.txt, line 2:\n```diff\n+Nut-free kitchen: no almonds used in any loaf.\n```\nWe still bake almond croissants.\n\ndocs/menu.md:\n> Country sourdough is baked at dawn.\nShorten this.",
+                "sender": {
+                  "type": "user"
+                }
+              }
+            ]
+          },
+          "parts": []
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c42:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "move",
+      "key": "chat-own-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-message-8-f0-code-0-frame"
+    },
+    {
+      "t": 2.0,
+      "type": "tap",
+      "key": "chat-own-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-message-8-f0-code-0"
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 2.7,
+      "type": "key",
+      "name": "v",
+      "cmd": true
+    },
+    {
+      "t": 3.2,
+      "type": "key",
+      "name": "a",
+      "cmd": true
+    },
+    {
+      "t": 3.4,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 3.7,
+      "type": "tap",
+      "key": "chat-message-8"
+    },
+    {
+      "t": 4.2,
+      "type": "move",
+      "key": "chat-own-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-message-8-f0-code-0-frame"
+    },
+    {
+      "t": 4.6,
+      "type": "tap",
+      "key": "chat-own-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-message-8-f0-code-0"
+    },
+    {
+      "t": 5.0,
+      "type": "tap",
+      "key": "chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 5.3,
+      "type": "key",
+      "name": "v",
+      "cmd": true
+    }
+  ],
+  "frames": {
+    "1.5": [
+      "any(.elements[]; .role == \"code\")",
+      "any(.elements[]; (.key // \"\") | endswith(\"-diff-0-frame\"))",
+      "any(.elements[]; .role == \"blockquote\")",
+      "all(.elements[]; ((.text // \"\") | contains(\"```\")) | not)",
+      "all(.elements[]; ((.text // \"\") | startswith(\"> \")) | not)",
+      "any(.elements[]; (.text // \"\") | contains(\"for #1993 (*keep* raw text)\"))",
+      "any(.elements[]; (.text // \"\") | contains(\"+Nut-free kitchen: no almonds used in any loaf.\"))",
+      "any(.elements[]; (.text // \"\") | contains(\"Country sourdough is baked at dawn.\"))"
+    ],
+    "3.0": [
+      "any(.elements[]; .key == \"chat-message-8\" and .label == \"Show all\")",
+      "any(.elements[]; .key == \"chat-own-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-message-8-f0-code-0\" and .help == \"Copied\")",
+      "any(.elements[]; (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")) and ((.text // \"\") | contains(\"adjusted // line 20: final return\")))"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"chat-message-8\" and .label == \"Show less\")",
+    "any(.elements[]; (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")) and ((.text // \"\") | contains(\"adjusted // line 20: final return\")))"
+  ]
+}

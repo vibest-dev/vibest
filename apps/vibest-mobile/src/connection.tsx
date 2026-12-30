@@ -66,7 +66,7 @@ function Connected({
   opened: Opened
   queryClient: QueryClient
   store: ComputerStore
-  onChanged: () => Promise<void>
+  onChanged: () => Promise<readonly Computer[]>
   children: ReactNode
 }) {
   const toast = useToast()
@@ -107,11 +107,13 @@ function Connected({
   }, [fleet, toast])
 
   const shared = useMemo<Computers>(() => {
-    const refresh = () => {
+    const reload = () => {
       save()
 
       return onChanged()
     }
+
+    const refresh = () => reload().then(() => undefined)
 
     return {
       list: demo ? DEMO_COMPUTERS : computers,
@@ -121,7 +123,11 @@ function Connected({
       readLists: () => fleet.refresh(),
       remove: (id) => store.remove(id).then(refresh),
       showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(refresh),
-      leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(refresh),
+      leaveDemo: () =>
+        store
+          .remove(DEMO_COMPUTERS[0]!.id)
+          .then(reload)
+          .then((left) => left.length > 0),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
       hostName: (environmentId) => fleet.hostName(environmentId),
       way: (environmentId) => fleet.way(environmentId),
@@ -145,6 +151,8 @@ export function Connection({ store, children }: { store: ComputerStore; children
     const computers = await store.read()
 
     setOpened({ computers, fleet: openFleet(computers, queryClient, store) })
+
+    return computers
   }, [queryClient, store])
 
   useEffect(() => void refresh(), [refresh])

@@ -675,6 +675,7 @@ mod tests {
         let picture = Attached {
             name: "a.png".into(),
             bytes: Arc::default(),
+            path: None,
         };
         let with_picture = Letter {
             files: vec![picture],

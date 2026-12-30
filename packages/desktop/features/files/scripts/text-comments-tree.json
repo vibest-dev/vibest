@@ -1,0 +1,147 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "f\u0000README.md\u0000f\u0000build.log\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "f\u0000README.md\u0000f\u0000build.log\u0000"
+    },
+    {
+      "words": ["files", "/work/build.log"],
+      "stdout": "09:41:10 info start\n09:41:10 info read\n09:41:11 info home\n09:41:11 info docs\n09:41:12 error missing\n09:41:12 error skipped\n09:41:12 info sitemap\n09:41:12 info assets\n09:41:12 info done"
+    },
+    {
+      "words": ["files", "/work/README.md"],
+      "stdout": "# Cards\n\nA deck of cards.\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "README.md\u0000build.log\u0000"
+    }
+  ],
+  "answers": {
+    "POST /api/session/ses_000000000015FixtureFixture/send": {
+      "sessionId": "ses_000000000015FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "build.log",
+      "wait_s": 2
+    },
+    {
+      "t": 2.2,
+      "type": "drag",
+      "key": "gutter-numbers",
+      "dy": 20,
+      "wait_s": 2
+    },
+    {
+      "t": 2.9,
+      "type": "tap",
+      "key": "code-plus-6",
+      "wait_s": 2
+    },
+    {
+      "t": 3.4,
+      "type": "type",
+      "text": "Why did this not stop?"
+    },
+    {
+      "t": 4.8,
+      "type": "tap",
+      "key": "comment-keep",
+      "wait_s": 2
+    },
+    {
+      "t": 5.6,
+      "type": "tap",
+      "key": "README.md",
+      "wait_s": 2
+    },
+    {
+      "t": 6.4,
+      "type": "tap",
+      "key": "files-more-actions",
+      "wait_s": 2
+    },
+    {
+      "t": 7.2,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 7.7,
+      "type": "tap",
+      "key": "build.log",
+      "wait_s": 2
+    },
+    {
+      "t": 8.3,
+      "type": "tap",
+      "key": "comments-agent",
+      "wait_s": 2
+    },
+    {
+      "t": 8.8,
+      "type": "tap",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 9.3,
+      "type": "tap",
+      "key": "comments-send",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "5.3": [
+      "first(.elements[] | select(.key == \"files-tree\") | .rect) as $tree | first(.elements[] | select(.key == \"file-code\") | .rect) as $code | any(.elements[]; .key == \"comments-bar\" and .rect[0] <= $code[0] + 2 and (.rect[0] + .rect[2]) >= ($tree[0] + $tree[2] - 2) and .rect[2] > $code[2] + 50)",
+      "any(.elements[]; .key == \"file-comments-build.log\")",
+      "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"comments-send\" and (.disabled | not))"
+    ],
+    "6.1": ["any(.elements[]; .key == \"file-comments-build.log\")", "all(.elements[]; .key != \"comments-bar\")"],
+    "6.9": [
+      "any(.elements[]; (.text // \"\") == \"View source\")",
+      "all(.elements[]; (.text // \"\") != \"Show changes\" and (.label // \"\") != \"Show changes\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"comments\" and .label == \"1 comment sent\")",
+    "all(.elements[]; .key != \"file-comments-build.log\")",
+    "all(.elements[]; .key != \"comments-send\")"
+  ]
+}

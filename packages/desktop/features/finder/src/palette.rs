@@ -6,6 +6,7 @@
 
 use rune_kit::Keybind;
 use vibest_client::settings::files::FILES;
+use vibest_client::settings::theme_label;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Command};
 use vibest_ui::choose::{Choice, Choices, Section};
@@ -21,7 +22,7 @@ fn use_theme(theme: &str) -> Command {
     let name = theme.to_string();
     Command::new(
         format!("theme.use:{theme}"),
-        format!("Theme: {theme}"),
+        format!("Theme: {}", theme_label(theme)),
         move |app, _| {
             let is_dark = app[&IS_DARK].get();
             app[&FILES].use_theme(name.clone(), is_dark);

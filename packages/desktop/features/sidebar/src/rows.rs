@@ -14,11 +14,14 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{environment_place, loudest};
 use vibest_state::splits::Item;
-use vibest_ui::parts::{sidebar_group_fill, sidebar_row, sidebar_selected, sidebar_selected_ink, status_word};
+use vibest_ui::parts::{
+    sidebar_group_fill, sidebar_row, sidebar_selected, sidebar_selected_ink, sidebar_sub_row, status_word,
+};
 use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
-    SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
+    SIDEBAR_MENU_SUB_BUTTON_HEIGHT as SUB_ROW, SIDEBAR_MENU_SUB_BUTTON_PADDING, SIZE_ICON_SM, SIZE_TILE_SM,
+    SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, hover, icons};
@@ -118,11 +121,28 @@ pub fn panes(store: &Store, item: &Item, k: &Rc<Kit>) -> El {
     )
 }
 
+pub(super) fn row_height(line: &Line) -> f32 {
+    match line {
+        Line::Member(..) => SUB_ROW,
+        _ => ROW,
+    }
+}
+
+fn row_extent(line: &Line) -> Option<f32> {
+    match line {
+        Line::Member(_, true) => Some(SUB_ROW + INSET + SPACING_1_5),
+        Line::Member(_, false) => Some(SUB_ROW + ROW_GAP),
+        Line::Pane(_) | Line::Beside(_) => None,
+        _ => Some(ROW + ROW_GAP),
+    }
+}
+
 /// With the size of the window its lines take what is dragged.
 fn list(id: &str, lines: Vec<Line>, window: Option<(f32, f32)>, k: &Rc<Kit>) -> El {
     let k = k.clone();
     let rows = Rc::new(lines);
     let keys = rows.clone();
+    let heights = rows.clone();
     col()
         .key(id)
         .w_full()
@@ -139,6 +159,7 @@ fn list(id: &str, lines: Vec<Line>, window: Option<(f32, f32)>, k: &Rc<Kit>) -> 
                 }
             },
         )
+        .virtual_row_heights(move |_: &App, i| row_extent(&heights[i]))
         .virtual_overscan(0., 0.)
         .whole_rows()
 }
@@ -403,6 +424,8 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
             .cursor(rune::Cursor::Pointer)
             .hover_fill(p.accent)
             .press_fill(p.selected)
+    } else if matches!(kind, Line::Member(..)) {
+        sidebar_sub_row(k)
     } else {
         sidebar_row(k)
     }
@@ -410,7 +433,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     .child(icons);
     if matches!(kind, Line::Member(..)) {
         // The frame around it ends before those of the other rows; what ends the rows is on one line.
-        line = line.pr(SIDEBAR_MENU_BUTTON_PADDING - INSET);
+        line = line.pr(SIDEBAR_MENU_SUB_BUTTON_PADDING - INSET);
     }
     if !preview
         && !member

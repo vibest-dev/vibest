@@ -43,7 +43,8 @@ export const shows = (h: Runtime, terminal: Terminal, mark: (screen: string) => 
 export const oncePainted = (shown: Effect.Effect<boolean>) =>
   shown.pipe(Effect.repeat({ until: (now) => now, schedule: STARTUP_DIALOG_POLL, times: PAINT_TRIES }))
 
-export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
+export const confirmLeft = (since: number, now: number, timeout: Duration.Duration = CONFIRM_TIMEOUT) =>
+  Duration.toMillis(timeout) - (now - since)
 
 export const notReadyMessage = (definition: HarnessDefinition) =>
   `did not become ready in ${Duration.format(READY_TIMEOUT)} (${definition.binary} may be signed out: sign in with ${definition.binary}; or a startup dialog vibest could not answer: open ${definition.binary} once in the repository and accept it)`

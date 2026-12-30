@@ -73,7 +73,7 @@ export function SettingsScreen() {
           />
         )}
       </Section>
-      <Section bare footer="The size of the text follows the system." title="Appearance">
+      <Section bare title="Appearance">
         <Segment
           onChange={(id) => {
             const next = APPEARANCES.find((each) => each.id === id)?.id ?? "system"
@@ -88,7 +88,20 @@ export function SettingsScreen() {
       <Section inset={ICON_ROW_INSET} title="Demo">
         <ListRow
           leading={<RowIcon name={demo ? ICONS.leave : ICONS.demo} />}
-          onPress={() => void (demo ? leaveDemo() : showDemo())}
+          onPress={() => {
+            if (!demo) {
+              void showDemo()
+
+              return
+            }
+
+            void leaveDemo().then((paired) => {
+              if (paired) return
+
+              if (router.canDismiss()) router.dismissAll()
+              router.replace(CONNECT)
+            })
+          }}
           subtitle={demo ? undefined : "Made-up environments and agents. Yours come back when you leave it."}
           testID="demo"
           title={demo ? "Leave the demo" : "Show the demo"}

@@ -166,7 +166,6 @@ export default class ImageView extends View {
 
     return v_flex()
       .size_full()
-      .bg(themeColors().background)
       .child(this.toolbar(title, overlay))
       .child(
         div()

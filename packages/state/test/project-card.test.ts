@@ -63,6 +63,12 @@ describe("projectCard", () => {
   it("names the project status, telling a session that needs the person from one that failed", () => {
     expect(projectCard(group([session({ status: "blocked" })]), "/Users/me").status).toBe("Needs you")
     expect(projectCard(group([session({ status: "error" })]), "/Users/me").status).toBe("Error")
+    expect(projectCard(group([session({ status: "working" }), session({ status: "done" })]), "/Users/me").status).toBe(
+      "Working",
+    )
+    expect(projectCard(group([session({ status: "done" }), session({ status: "idle" })]), "/Users/me").status).toBe(
+      "Done",
+    )
     expect(projectCard(group([]), "/Users/me").status).toBeNull()
   })
 

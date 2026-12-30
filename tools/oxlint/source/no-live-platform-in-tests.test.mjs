@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintFindingsOf } from "../findings.mjs"
 
 describe("no-live-platform-in-tests", () => {
   it("refuses live platform services in package tests and fakes, and allows the file system, the contract tests and src", () => {
@@ -10,11 +10,22 @@ describe("no-live-platform-in-tests", () => {
     const files = `import { BunFileSystem, BunPath } from "@effect/platform-bun"\nexport const layers = [BunFileSystem.layer, BunPath.layer]\n`
     const found = ["1 vibest(no-live-platform-in-tests)"]
 
-    expect(oxlintFindings(services, "packages/core/test/harness.test.ts")).toEqual(found)
-    expect(oxlintFindings(spawner, "packages/mcp/test/support.ts")).toEqual(found)
-    expect(oxlintFindings(namespace, "packages/core/fakes/host.ts")).toEqual(found)
-    expect(oxlintFindings(files, "packages/core/test/git.test.ts")).toEqual([])
-    expect(oxlintFindings(services, "packages/herdr-sdk/test/client.test.ts")).toEqual([])
-    expect(oxlintFindings(services, "packages/cli/src/vibestd/bun.ts")).toEqual([])
+    expect(
+      oxlintFindingsOf({
+        "packages/core/test/harness.test.ts": services,
+        "packages/mcp/test/support.ts": spawner,
+        "packages/core/fakes/host.ts": namespace,
+        "packages/core/test/git.test.ts": files,
+        "packages/herdr-sdk/test/client.test.ts": services,
+        "packages/cli/src/vibestd/bun.ts": services,
+      }),
+    ).toEqual({
+      "packages/core/test/harness.test.ts": found,
+      "packages/mcp/test/support.ts": found,
+      "packages/core/fakes/host.ts": found,
+      "packages/core/test/git.test.ts": [],
+      "packages/herdr-sdk/test/client.test.ts": [],
+      "packages/cli/src/vibestd/bun.ts": [],
+    })
   })
 })

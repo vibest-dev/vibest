@@ -1,3 +1,4 @@
+import { useGroups } from "@vibest/app-api/project-data"
 import { usePathname, useRouter } from "expo-router"
 import { useMemo, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
@@ -21,7 +22,7 @@ import { useHome } from "./use-home.ts"
 import { useWide } from "./wide.ts"
 
 const TABS = [
-  { route: "(home)", label: "Agents", icon: ICONS.chats, search: "Search agents", List: HomeScreen },
+  { route: "(home)", label: "Agents", icon: ICONS.chats, search: "Search by name", List: HomeScreen },
   { route: "attention", label: "Attention", icon: ICONS.attention, search: null, List: AttentionScreen },
   { route: "projects", label: "Projects", icon: ICONS.projects, search: "Search projects", List: ProjectsScreen },
   { route: "automation", label: "Automation", icon: ICONS.automation, search: null, List: AutomationList },
@@ -93,6 +94,7 @@ export function ListPane() {
   const insets = useSafeAreaInsets()
   const besideWindowButtons = useSafeAreaInsets({ cornerAdaptation: "horizontal" })
   const { home } = useHome()
+  const groups = useGroups()
   const { demo } = useComputers()
   const chosen = useChosen()
   const { open: route, show } = useListTab()
@@ -113,6 +115,11 @@ export function ListPane() {
 
   const tab = TABS.find((each) => each.route === route) ?? TABS[0]
   const { List } = tab
+
+  const showSearch =
+    tab.search !== null &&
+    (tab.route !== "(home)" || home.all.length > 1) &&
+    (tab.route !== "projects" || groups.length > 1)
 
   return (
     <View
@@ -138,14 +145,14 @@ export function ListPane() {
         {IOS ? <IconButton label="New agent" name={ICONS.add} onPress={() => router.push(newAgentHref())} /> : null}
         <IconButton label="Hide the list" name={ICONS.hideList} onPress={wide.toggle} />
       </View>
-      {tab.search === null ? null : (
+      {showSearch && tab.search !== null ? (
         <View style={[styles.search, { backgroundColor: theme.fill }]}>
           <Icon color={theme.mutedForeground} name={ICONS.search} size={18} />
           <View style={styles.field}>
             <Field label={tab.search} onChange={setQuery} value={query} />
           </View>
         </View>
-      )}
+      ) : null}
       <View style={styles.list}>
         <ListPlaceContext value={place}>
           <SafeAreaInsetsContext value={NO_INSETS}>

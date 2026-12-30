@@ -256,7 +256,7 @@ impl FilesPage {
         store.document_comment_agent(&doc_review_key(file), file)
     }
 
-    /// Sends all unsent comments on the open Markdown document to the chosen agent.
+    /// Sends all unsent comments on the open text file or Markdown document to the chosen agent.
     /// Refuses to send while another comment is still open in the editor.
     pub fn send_comments(&self, store: &mut Store) {
         let Some(file) = self.file().cloned() else { return };
@@ -272,21 +272,20 @@ impl FilesPage {
             return;
         }
         let loaded = match self.preview.content() {
-            Content::Text {
-                document: Some(doc), ..
-            } => Some(doc.clone()),
+            Content::Text { text, document } => Some((text.clone(), document.clone())),
             _ => None,
         };
         let exec = store.exec().clone();
         store.send_comments(key, &agent, async move {
-            let doc = match read_file(&exec, &file).await {
-                Content::Text {
-                    document: Some(doc), ..
-                } => doc,
+            let (body, doc) = match read_file(&exec, &file).await {
+                Content::Text { text, document } => (text, document),
                 Content::Unread(why) => return Err(why),
                 _ => loaded.unwrap_or_default(),
             };
-            let placed: Vec<_> = went.iter().map(|comment| comment.place_in_document(&doc)).collect();
+            let placed: Vec<_> = went
+                .iter()
+                .map(|comment| comment.place_in_text(&body, doc.as_deref()))
+                .collect();
             let refs: Vec<_> = went.iter().zip(placed.iter().map(Option::as_ref)).collect();
             let text = message(Subject::Document { path: &file.path }, &refs);
             Ok((went, text))

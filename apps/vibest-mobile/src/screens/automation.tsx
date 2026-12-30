@@ -12,6 +12,7 @@ import {
   fenced,
   hasFailed,
   type HubAutomation,
+  nextRun,
   outputOf,
   recipientOf,
   runCounts,
@@ -22,6 +23,8 @@ import {
   triggerWithZone,
 } from "@vibest/state/automations"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
+import type { VibestSession } from "@vibest/state/vibest-model"
+import { useRouter } from "expo-router"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
@@ -34,8 +37,8 @@ import { ProjectMark, StatusPill } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
-import { automationHref } from "../routes.ts"
-import { space, type ToneName } from "../theme.ts"
+import { agentHref, automationHref } from "../routes.ts"
+import { space, type ToneName, useTheme } from "../theme.ts"
 import { Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner, Title, Txt } from "../ui.tsx"
 
 const FEW = 3
@@ -83,7 +86,7 @@ export function AutomationList() {
         <Nothing icon={ICONS.automation} loading={loading} missing={missing || unknown} what="Automations">
           <EmptyState
             icon={ICONS.automation}
-            text="Scheduled and event automations agents create show up here."
+            text="Scheduled and event automations show up here."
             title="No automations yet"
           />
         </Nothing>
@@ -114,12 +117,22 @@ export function AutomationList() {
   )
 }
 
-function Actions({ item }: { item: VibestAutomation }) {
+function Actions({
+  item,
+  away,
+  openTarget,
+}: {
+  item: VibestAutomation
+  away: boolean
+  openTarget: VibestSession | null
+}) {
   const { api, notify } = useApp()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const pause = usePause()
   const { automationId, environmentId, status } = item
   const active = status === "active"
+  const canRun = status !== "done" && !away
 
   const run = useMutation({
     mutationFn: () => api.runAutomation({ automationId, environmentId }),
@@ -130,28 +143,49 @@ function Actions({ item }: { item: VibestAutomation }) {
     onError: (error) => notify.failed("Couldn't run the automation", error),
   })
 
+  if (!canRun && openTarget === null) return null
+
   return (
-    <View style={styles.actions}>
-      <View style={styles.action}>
-        <Button busy={run.isPending} icon={ICONS.play} onPress={() => run.mutate()} testID="run-now">
-          Run now
-        </Button>
-      </View>
-      <View style={styles.action}>
+    <View style={styles.actionsWrap}>
+      {canRun ? (
+        <View style={styles.actions}>
+          <View style={styles.action}>
+            <Button
+              busy={pause.isPending}
+              icon={active ? ICONS.pause : ICONS.play}
+              kind="secondary"
+              onPress={() => pause.mutate({ automationId, environmentId, paused: active })}
+            >
+              {active ? "Pause" : "Resume"}
+            </Button>
+          </View>
+          <View style={styles.action}>
+            <Button busy={run.isPending} icon={ICONS.play} onPress={() => run.mutate()} testID="run-now">
+              Run now
+            </Button>
+          </View>
+        </View>
+      ) : null}
+      {openTarget === null ? null : (
         <Button
-          busy={pause.isPending}
-          icon={active ? ICONS.pause : ICONS.play}
+          icon={ICONS.chats}
           kind="secondary"
-          onPress={() => pause.mutate({ automationId, environmentId, paused: active })}
+          onPress={() =>
+            router.push(
+              agentHref(openTarget.session.environmentId, openTarget.session.projectId, openTarget.session.sessionId),
+            )
+          }
+          testID="open-session"
         >
-          {active ? "Pause" : "Resume"}
+          Open session
         </Button>
-      </View>
+      )}
     </View>
   )
 }
 
 export function AutomationDetail({ automationId, environmentId }: { automationId: string; environmentId: string }) {
+  const theme = useTheme()
   const { loading, missing, automations } = useAutomations()
   const groups = useGroups()
   const away = useDisconnected(environmentId)
@@ -181,22 +215,56 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const target = targetText(item, recipient && runningName(group, recipient), creatorOf(item, group))
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
   const output = outputOf(item)
-  const ran = item.status !== "active" && item.lastRunAt !== undefined && !hasFailed(item, now)
+  const failed = !away && hasFailed(item, now)
+
+  const nextLine =
+    !away && item.status === "active"
+      ? item.trigger.type === "event"
+        ? "Waiting for the event"
+        : `${item.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(item, now)}`
+      : null
+
+  const counts = item.runCount > 0 || item.failures > 0 ? runCounts(item) : null
+
+  const openSessionId =
+    recipient !== null ? recipient.sessionId : item.actor.type === "session" ? item.actor.sessionId : null
+
+  const openTarget =
+    openSessionId === null
+      ? null
+      : (group?.sessions.find(
+          ({ session }) => session.environmentId === item.environmentId && session.sessionId === openSessionId,
+        ) ?? null)
 
   return (
     <Screen onRefresh={refresh} reading>
       <StaleBanner environmentId={environmentId} />
       <Title>{item.name}</Title>
-      {item.status === "done" || away ? null : <Actions item={item} />}
+      <Actions away={away} item={item} openTarget={openTarget} />
       <Section>
         <ListRow
           title="Status"
           trailing={<StatusPill tone={toneOf(item, now)}>{STATUS_TEXT.get(item.status) ?? item.status}</StatusPill>}
         />
-        <ListRow subtitle={triggerWithZone(item)} title="Runs" />
-        {away || ran ? null : <ListRow subtitle={automationNow(item, now)} title="Now" />}
+        <ListRow subtitle={triggerWithZone(item)} title="Runs">
+          {nextLine === null ? null : <Txt kind="small">{nextLine}</Txt>}
+          {failed && item.lastRunAt === undefined ? (
+            <Txt color={theme.tones.error.text} kind="small">
+              Last run failed
+            </Txt>
+          ) : null}
+        </ListRow>
         {item.lastRunAt === undefined ? null : (
-          <ListRow subtitle={`${ago(item.lastRunAt, now)} · ${runCounts(item)}`} title="Last run" />
+          <ListRow
+            subtitle={counts === null ? ago(item.lastRunAt, now) : `${ago(item.lastRunAt, now)} · ${counts}`}
+            title="Last run"
+          >
+            {failed ? (
+              <Txt color={theme.tones.error.text} kind="small">
+                Last run failed
+              </Txt>
+            ) : null}
+          </ListRow>
         )}
         {target === null ? null : (
           <ListRow subtitle={receiver ?? target} title={receiver === null ? "Sends" : SENDS_TO.trim()} />
@@ -221,6 +289,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
 
 const styles = StyleSheet.create({
   block: { paddingHorizontal: space.lg, paddingVertical: space.md },
+  actionsWrap: { gap: space.sm },
   actions: { flexDirection: "row", gap: space.sm },
   action: { flex: 1 },
 })

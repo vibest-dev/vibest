@@ -13,12 +13,14 @@ pub mod library;
 mod menu;
 mod path;
 mod preview;
+mod standalone;
 mod tree;
 
 use std::collections::HashMap;
 use std::ops::Range;
 
 use rune::{Color, Cx, El, Tx, col, icon, row, text};
+use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
@@ -31,6 +33,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
 use vibest_ui::comments::CommentBox;
+use vibest_ui::comments::code::RoomKey;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
@@ -42,8 +45,9 @@ use vibest_ui::tile::Arriving;
 
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
+pub use self::standalone::{sync as sync_standalone, view as view_standalone};
 
-const MACHINE: f32 = 80.0;
+pub(crate) const MACHINE: f32 = 80.0;
 
 #[derive(Default)]
 pub(crate) struct Files {
@@ -58,6 +62,9 @@ pub(crate) struct Files {
     data_version: u64,
     selection: Option<comments::SavedSelection>,
     suppressed_selection: Option<(String, Range<usize>)>,
+    hovered_line: Option<usize>,
+    line_selection: LineSelection<u32>,
+    room_heights: HashMap<RoomKey, f32>,
     tree_width: ListWidth,
     tree_alone: bool,
 }
@@ -81,6 +88,9 @@ impl Frame<Sheet> for Files {
         self.data_version += 1;
         self.selection = None;
         self.suppressed_selection = None;
+        self.hovered_line = None;
+        self.line_selection = LineSelection::default();
+        self.room_heights.clear();
     }
 }
 
@@ -88,6 +98,7 @@ pub(crate) static PAGE: Slot<Pages<Files, Sheet>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
+        .slot(&standalone::SLOTS)
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
@@ -103,7 +114,8 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     let said = change(&mut page, &app[&STORE]);
     let files = &mut app[&PAGE][id];
     let is_behind = files.preview.is_behind(&page);
-    if is_behind && files.preview.file.as_ref() != page.file() {
+    let file_changed = is_behind && files.preview.file.as_ref() != page.file();
+    if file_changed {
         files.tree_alone = false;
     }
     let arrived = match page.preview().content() {
@@ -111,11 +123,19 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
         _ => None,
     };
     files.preview.follow(&page, arrived.and_then(|arrived| arrived.image));
-    files.tree.follow(&page);
     files.page = page;
+    let mut tree = std::mem::take(&mut app[&PAGE][id].tree);
+    tree.follow(&app[&PAGE][id].page, &app[&STORE]);
+    app[&PAGE][id].tree = tree;
     if is_behind {
+        let files = &mut app[&PAGE][id];
         files.data_version += 1;
         files.selection = None;
+        files.line_selection = LineSelection::default();
+        if file_changed {
+            files.hovered_line = None;
+            files.room_heights.clear();
+        }
         comments::sync(app, id);
     }
     said
@@ -169,7 +189,9 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         changed |= preview::poll(app, id, tx);
         changed |= comments::poll(app, id, tx);
+        changed |= tree::sync_reviews(app, id);
     }
+    changed |= standalone::poll(app);
     changed
 }
 
@@ -186,6 +208,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let files = &app[&PAGE][id];
+    if files.page.file().is_some_and(|file| file.project.is_some()) {
+        return document_view(app, id, cx, None, &k, &p);
+    }
     let is_open = files.page.file().is_some();
     let narrow = narrow(cx, &id.key("files"), is_open);
     let has_tree = !is_open
@@ -194,20 +219,23 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         } else {
             app[&PAGE].place(&app[&STORE], id).options.files_tree_open
         };
-    let page = if narrow && has_tree {
-        col()
-            .w_full()
-            .grow(1.)
-            .shrink()
-            .min_h(0.)
-            .child(tree::view(app, id, &k, &p))
+    let (page, has_diff_link) = if narrow && has_tree {
+        (
+            col()
+                .w_full()
+                .grow(1.)
+                .shrink()
+                .min_h(0.)
+                .child(tree::view(app, id, &k, &p)),
+            false,
+        )
     } else {
-        let shown = match is_open {
-            true => preview::view(app, id, cx, &k, &p),
+        let (shown, has_diff_link) = match is_open {
+            true => (preview::view(app, id, cx, &k, &p), false),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
-        beside(
+        let page = beside(
             cx,
             Side::Right,
             shown,
@@ -215,7 +243,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             "files-tree-edge",
             files.tree_width,
             move |app| &mut app[&PAGE][id].tree_width,
-        )
+        );
+        (page, has_diff_link)
     };
     // Another page of the panel is there at once.
     at_once(
@@ -225,8 +254,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .child(toolbar(app, id, has_tree, narrow, &k, &p))
-            .child(page),
+            .child(toolbar(app, id, has_tree, narrow, has_diff_link, &k, &p))
+            .child(page)
+            .children(comments::bar(app, id, &k, &p)),
     )
 }
 
@@ -279,6 +309,7 @@ pub(crate) fn document_view(
         .children(markdown_mode(app, id, k))
         .children(files.page.file().map(|_| actions_button(id, files, k)))
         .children(toggle);
+    let comment_bar = edge.is_none().then(|| comments::bar(app, id, k, p)).flatten();
     at_once(
         col()
             .key(id.key("files"))
@@ -287,7 +318,8 @@ pub(crate) fn document_view(
             .shrink()
             .min_h(0.0)
             .child(bar)
-            .child(preview::view(app, id, cx, k, p)),
+            .child(preview::view(app, id, cx, k, p))
+            .children(comment_bar),
     )
 }
 
@@ -329,7 +361,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
     is_document.then(|| segmented(modes, k))
 }
 
-fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {
+fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: bool, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     let root = files.page.folder().map(|folder| folder.root());
     let file = files.page.file();
@@ -353,7 +385,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
     };
     let actions = match file {
         Some(_) => Some(actions_button(id, files, k)),
-        None => app[&STORE].has_repositories().then(|| {
+        None => (app[&STORE].has_repositories() && !has_diff_link).then(|| {
             icon_button(&icons::GIT_COMPARE, "Show changes", false)
                 .on_press(|app: &mut App| app[&STORE].show_changes())
                 .build(k)

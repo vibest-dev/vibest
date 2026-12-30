@@ -1,5 +1,5 @@
 import type { ChangeTotals } from "@vibest/state/branch"
-import { PULL_LABELS, pullColor } from "@vibest/state/github-pull"
+import { PULL_LABELS } from "@vibest/state/github-pull"
 import { type IssuePull, issuePulls, pullStateOf } from "@vibest/state/issues"
 import { fileName } from "@vibest/state/panel-file"
 import type { VibestIssue } from "@vibest/state/project-focus"
@@ -21,12 +21,12 @@ import { button } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import type { ReviewWorkSummary } from "../../shared/git-read.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, icon, INLINE_HIT_BOX, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { pullToneColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_PART_GAP,
   CARD_STACK_GAP,
@@ -63,7 +63,7 @@ const many = (count: number, singular: string): string => (count === 1 ? `1 ${si
 
 const part = (t: Theme, id: string, label: string) =>
   button(id, label)
-    .h(HIT_BOX)
+    .h(INLINE_HIT_BOX)
     .px(6)
     .rounded(MENU_ITEM_RADIUS)
     .gap(INLINE_GAP_TIGHT)
@@ -76,7 +76,7 @@ const part = (t: Theme, id: string, label: string) =>
 const pullMark = (t: Theme, pull: IssuePull): Element => {
   const state = pullStateOf(pull)
   const name = state ? PULL_ICONS[state] : "pull-request"
-  const color = state ? pullColor(t, state) : t.muted
+  const color = state ? pullToneColor(t, state) : t.muted
 
   return svg(icon(name)).size(INLINE_ICON).flex_none().text_color(color)
 }
@@ -232,7 +232,7 @@ const agentRow = (t: Theme, agent: ReadyAgent, ui: ReadyUi): Element => {
   const words = wordsBox
     .w_full()
     .pl(6)
-    .pr(HIT_BOX + INLINE_GAP)
+    .pr(INLINE_HIT_BOX + INLINE_GAP)
     .rounded(MENU_ITEM_RADIUS)
     .child(head)
     .when(agent.reply !== null, (el) =>
@@ -317,7 +317,7 @@ const agentRow = (t: Theme, agent: ReadyAgent, ui: ReadyUi): Element => {
           .top(CARD_PART_GAP)
           .right(6)
           .child(
-            iconButton(t, `ready-seen-${key}`, "check", "Mark as seen", (cx) => ui.dismiss(group, cx)).tooltip(
+            inlineIconButton(t, `ready-seen-${key}`, "check", "Mark as seen", (cx) => ui.dismiss(group, cx)).tooltip(
               "Mark as seen",
             ),
           ),

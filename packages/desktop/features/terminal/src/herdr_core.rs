@@ -8,8 +8,7 @@ use rune::{El, Tx, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::cores::{Fix, Refusal};
 use vibest_client::store::STORE;
-use vibest_client::work::Job;
-use vibest_kernel::{App, Builder, Command, Slot};
+use vibest_kernel::{App, Builder, Command};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::parts::pill;
@@ -20,37 +19,22 @@ use vibest_ui::theme::Palette;
 const DOING: &str = "herdr-core-doing";
 const REFUSED: &str = "herdr-core-refused";
 
-type Running = Option<(Fix, Job<Result<String, String>>)>;
-
-static RUNNING: Slot<Running> = Slot::new();
-
 pub(crate) fn register(app: &mut Builder) {
     let update = Command::new("herdr-core.update", "Update herdr-core", |app, tx| {
         apply(app, Fix::Update, tx);
     });
-    app.slot(&RUNNING).on_poll(poll).command(update);
+    app.command(update);
 }
 
 /// Does it, and says which herdr-core runs then, or what stood in the way. The terminals look for their core themselves.
 fn apply(app: &mut App, fix: Fix, tx: &mut Tx) {
-    if app[&RUNNING].is_some() {
-        return;
-    }
-    let store = &app[&STORE];
-    if let Some(job) = store.cores().fix(fix, store.work()) {
-        app[&RUNNING] = Some((fix, job));
+    if app[&STORE].fix_core(fix) {
         messages::show(app, Message::new(Kind::Info, fix.doing()).key(DOING).stays(), tx);
     }
 }
 
-fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    if !app[&RUNNING].as_ref().is_some_and(|(_, job)| job.is_ready()) {
-        return false;
-    }
-    let done = app[&RUNNING].take();
-    let Some((fix, Some(answer))) = done.map(|(fix, mut job)| (fix, job.take())) else {
-        return false;
-    };
+/// Reports the outcome once a herdr-core install, start or update finishes.
+pub fn finished(app: &mut App, fix: Fix, answer: Result<String, String>, tx: &mut Tx) {
     messages::close(app, DOING, tx);
     match answer {
         Ok(version) => {
@@ -62,7 +46,6 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             messages::failed(app, failed, why, tx);
         }
     }
-    true
 }
 
 /// The command, the button that runs it and one that copies it.

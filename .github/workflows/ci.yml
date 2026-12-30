@@ -131,6 +131,7 @@ jobs:
             packages/herdr-core-sdk/schema/hc-version.json \
             packages/plugin-harnesses/test/fixtures/harness-tools.json \
             packages/state/fixtures \
+            .github/actions/apt-install \
             .github/workflows/ci.yml)
           echo "Desktop files changed since $(git rev-parse "$base"):"
           echo "${files:-none}"
@@ -160,9 +161,10 @@ jobs:
           persist-credentials: false
           submodules: true
       - &desktop-apt
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 5
+        with:
+          packages: libxkbcommon-dev libwayland-dev
       - &desktop-rustup
         run: rustup toolchain install
       - &desktop-zig
@@ -259,9 +261,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon0 libwayland-client0 fonts-noto-cjk
+      - uses: ./.github/actions/apt-install
+        timeout-minutes: 5
+        with:
+          packages: mesa-vulkan-drivers libvulkan1 libxkbcommon0 libwayland-client0 fonts-noto-cjk
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: desktop-bin

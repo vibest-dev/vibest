@@ -16,7 +16,7 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
 - **first message**: agy runs no hook before its feature flags have arrived from Google. It waits 3 seconds for them (a new
   conversation twice), then sends a first message from its arguments without them, and that turn runs unseen and
   unguarded. So Vibest starts agy without the message, new or resumed, and types it once agy shows its input box and its
-  log (`--log-file`, in Vibest's scratch folder) says `Experiments refreshed after login`, or after 20 seconds. A root
+  log (`--log-file`, in Vibest's scratch folder) says `Experiments refreshed after login`, or after 45 seconds. A root
   session's first input is still `agy --prompt-interactive <message>`.
 - **typed messages**: Vibest types later messages without clearing the box. A draft may be sent with the message.
   After an observed stop, `Ctrl+E` and 40 `Ctrl+U` presses can erase a draft. See [typed delivery](../../docs/features/inbox.md#s80-a-typed-message-does-not-clear-the-box-first).

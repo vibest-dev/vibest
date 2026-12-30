@@ -11,7 +11,7 @@ export interface Computers {
   readonly readLists: () => Promise<void>
   readonly remove: (id: string) => Promise<void>
   readonly showDemo: () => Promise<void>
-  readonly leaveDemo: () => Promise<void>
+  readonly leaveDemo: () => Promise<boolean>
   readonly lastAnswer: (environmentId: string) => number | null
   readonly hostName: (environmentId: string) => string
   readonly way: (environmentId: string) => Way

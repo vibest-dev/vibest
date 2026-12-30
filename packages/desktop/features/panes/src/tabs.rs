@@ -14,7 +14,7 @@ use vibest_ui::motion::at_once;
 use vibest_ui::parts::{Bar, icon_button};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM,
+    BUTTON_ICON_SM_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM,
     TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
@@ -74,7 +74,7 @@ pub fn view(
         Some(row) => movable(part, Moved::Pane(row.clone()), "Move panel"),
         None => part,
     };
-    let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
+    let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP).clip_x();
     let title = if let Some(tab) = tab {
         let key = tab.key();
         let title = title.key(format!("panel-title-{key}"));
@@ -155,7 +155,7 @@ pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut A
         .help(format!("Back to {title}"))
         .label_with(move |font, ink| text(title).font(font).color(ink).truncate().shrink().min_w(0.0))
         .on_press(move |app: &mut App| go(app));
-    button.build(k).shrink().min_w(BUTTON_ICON_XS_SIZE).max_w(BACK_WIDTH)
+    button.build(k).shrink().min_w(BUTTON_ICON_SM_SIZE).max_w(BACK_WIDTH)
 }
 
 /// What a tab is, for its hint and a screen reader: the harness, the title, the machine, and why it does not go on.

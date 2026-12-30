@@ -9,16 +9,17 @@ use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, row, 
 use rune_kit::{Kit, SegmentedControl, TextInput, TreeItem, TreeModel, TreeSelectCause};
 use vibest_client::files_page::{FilesPage, no_folder};
 use vibest_client::folder::{Folder, PER_FOLDER};
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{dirty_folder_marks, filter_repo_files, is_muted_tree_entry};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::FileMark;
 use vibest_ui::changed::{status_color, status_letter};
+use vibest_ui::comments::count_badge;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, file_words, icon_button, list_row, segmented};
+use vibest_ui::parts::{file_glyph, file_words, icon_button, inline_icon_button, list_row, segmented};
 use vibest_ui::style::{
     BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_TOOLBAR,
     TEXT_XS_MEDIUM,
@@ -45,6 +46,7 @@ enum Mark {
 struct Entry {
     name: String,
     mark: Option<Mark>,
+    comments: usize,
 }
 
 #[derive(Default)]
@@ -54,6 +56,7 @@ pub struct FileTree {
     open: Option<String>,
     /// Its row was not brought into view yet.
     hides_open: bool,
+    review_turn: u64,
     query: TextEdit,
     searching: bool,
     contents: bool,
@@ -63,7 +66,8 @@ pub struct FileTree {
 }
 
 impl FileTree {
-    pub fn follow(&mut self, page: &FilesPage) {
+    pub fn follow(&mut self, page: &FilesPage, store: &Store) {
+        self.review_turn = store.review_structure_turn();
         let Some(folder) = page.folder() else { return };
         let open = page.open_path();
         let mut kept = self.model.cursor().map(String::from);
@@ -74,7 +78,7 @@ impl FileTree {
         }
         let dirty = dirty_folder_marks(&folder.marks().marks, folder.root().cwd.as_deref().unwrap_or_default());
         self.model = TreeModel::new().key(TREE);
-        add(&mut self.model, folder, "", &dirty);
+        add(&mut self.model, folder, "", &dirty, store);
         if let Some(path) = kept.as_deref().or(open) {
             self.model.select(path);
         }
@@ -107,18 +111,42 @@ impl FileTree {
     }
 }
 
-fn add(model: &mut TreeModel<Entry>, folder: &Folder, parent: &str, dirty: &HashMap<String, FileStatus>) {
+/// Refreshes per-file unsent comment counts when reviews change without a folder reload.
+pub(crate) fn sync_reviews(app: &mut App, id: PageId) -> bool {
+    if app[&PAGE][id].tree.review_turn == app[&STORE].review_structure_turn() {
+        return false;
+    }
+    let mut tree = std::mem::take(&mut app[&PAGE][id].tree);
+    tree.follow(&app[&PAGE][id].page, &app[&STORE]);
+    app[&PAGE][id].tree = tree;
+    true
+}
+
+fn add(
+    model: &mut TreeModel<Entry>,
+    folder: &Folder,
+    parent: &str,
+    dirty: &HashMap<String, FileStatus>,
+    store: &Store,
+) {
     let over = (!parent.is_empty()).then_some(parent);
     let entries = folder.entries(parent).unwrap_or_default();
+    let has_reviews = !store.reviews().is_empty();
     for entry in entries.iter().take(PER_FOLDER) {
         let path = match over {
             Some(parent) => format!("{parent}/{}", entry.name),
             None => entry.name.clone(),
         };
         let inside = || dirty.get(&path).copied().map(Mark::Folder);
+        let comments = if !entry.dir && has_reviews {
+            store.unsent_comments_on(&folder.root().file(&path))
+        } else {
+            0
+        };
         let item = Entry {
             name: entry.name.clone(),
             mark: folder.mark(&path).map(Mark::File).or_else(inside),
+            comments,
         };
         if !entry.dir {
             model.insert(over, path, item);
@@ -127,7 +155,7 @@ fn add(model: &mut TreeModel<Entry>, folder: &Folder, parent: &str, dirty: &Hash
         model.insert_branch(over, path.as_str(), item);
         if folder.is_open(&path) {
             model.set_expanded(&path, true);
-            add(model, folder, &path, dirty);
+            add(model, folder, &path, dirty, store);
         }
     }
 }
@@ -238,7 +266,7 @@ pub fn view(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         if files.tree.contents {
             return page.child(contents::view(app, id, folder, k, p));
         }
-        return page.child(found(id, &files.tree, folder, k, p));
+        return page.child(found(id, &files.tree, folder, &app[&STORE], k, p));
     }
     let alone = |note: El| col().w_full().px(EDGE).child(note);
     if let Some(why) = folder.problem().filter(|_| folder.root().cwd.is_some()) {
@@ -288,7 +316,7 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
         ),
         true => {
             let close =
-                icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));
+                inline_icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));
             TextInput::new(&tree.query)
                 .placeholder(if tree.contents {
                     "Find text…"
@@ -356,6 +384,10 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
             true => item.label_color(p.muted_foreground),
             false => item,
         };
+        let item = match count_badge(entry.comments, p) {
+            Some(badge) => item.trailing(badge.key(format!("file-comments-{}", row.id))),
+            None => item,
+        };
         match entry.mark {
             Some(Mark::File(status)) => item.trailing(status_letter(status, p)),
             Some(Mark::Folder(status)) => item.dot(status_color(status, p)),
@@ -412,13 +444,18 @@ fn found_key(path: &str) -> String {
     format!("filter-{path}")
 }
 
-fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> El {
+fn found(id: PageId, tree: &FileTree, folder: &Folder, store: &Store, k: &Kit, p: &Palette) -> El {
     let Some(files) = folder.files() else {
         return note("Indexing files…", p);
     };
+    let has_reviews = !store.reviews().is_empty();
     let rows = tree.found.iter().take(MATCHES).enumerate();
     let rows = rows.map(|(at, path)| {
         let (shown, kept, clicked) = (path.clone(), path.clone(), path.clone());
+        let comments = has_reviews
+            .then(|| count_badge(store.unsent_comments_on(&folder.root().file(path)), p))
+            .flatten()
+            .map(|badge| badge.key(format!("file-comments-{path}")));
         let row = list_row(tree.open.as_ref() == Some(path), p)
             .key(found_key(path))
             .label(path.as_str())
@@ -426,6 +463,7 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
             .focus_selected(at == tree.chosen)
             .child(file_glyph(path, p))
             .children(file_words(path, p))
+            .children(comments)
             .on_press(move |app: &mut App| open(app, id, &shown, false))
             .on_double_press(move |app: &mut App| open(app, id, &kept, true))
             .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {

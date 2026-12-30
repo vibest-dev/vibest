@@ -36,7 +36,7 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
     readLists: () => fleet.refresh(),
     remove: nothing,
     showDemo: nothing,
-    leaveDemo: nothing,
+    leaveDemo: async () => false,
     lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
     hostName: (environmentId) => fleet.hostName(environmentId),
     way: (environmentId) => fleet.way(environmentId),

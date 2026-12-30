@@ -22,7 +22,6 @@ export const runFixAbovePopup = async (harness: VibestHarness): Promise<void> =>
       height: 360,
       layout: {
         type: "column",
-        background: "background",
         children: [
           {
             type: "block",

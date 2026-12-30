@@ -18,13 +18,14 @@ use vibest_state::library::{
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, keeps_on_double, narrow_list, open_list_item};
+use vibest_ui::comments::count_badge;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{chevron, file_badge, file_glyph, icon_button, icon_place, list_row, unread_tone};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SPACING_3,
-    SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
+    SPACING_3, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -149,22 +150,32 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             |app| &mut app[&LIBRARY].list_width,
         )
     };
-    at_once(outer.child(at_once(shown)))
+    at_once(
+        outer
+            .child(at_once(shown))
+            .children(crate::comments::bar(app, id, &k, &p)),
+    )
 }
 
 fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>, k: &Kit, p: &Palette) -> El {
     let library = &app[&LIBRARY];
     let entries = library.page.entries();
+    let recent = if small { Vec::new() } else { recent_files(entries) };
     let title = (!small).then(|| {
         let refresh = icon_button(&icons::REFRESH_CW, "Refresh library", false)
-            .on_press(|app: &mut App| with_page(app, LibraryPage::refresh));
-        row()
-            .w_full()
-            .pl(LIST_ROW_PADDING)
-            .center_y()
-            .justify_between()
-            .child(text("Recent files").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-            .child(refresh.build(k).key("library-refresh"))
+            .on_press(|app: &mut App| with_page(app, LibraryPage::refresh))
+            .build(k)
+            .key("library-refresh");
+        match recent.is_empty() {
+            true => row().w_full().center_y().justify_end().child(refresh),
+            false => row()
+                .w_full()
+                .pl(LIST_ROW_PADDING)
+                .center_y()
+                .justify_between()
+                .child(text("Recent files").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
+                .child(refresh),
+        }
     });
     let message = library.page.message();
     let tone = match library.page.has_failed() {
@@ -176,25 +187,21 @@ fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>,
         let words = vibest_ui::prose::selectable(words).key("library-message");
         col().w_full().px(LIST_ROW_PADDING).child(words)
     });
-    let cards = (!small).then(|| {
-        let cards: Vec<El> = recent_files(entries)
-            .into_iter()
-            .map(|entry| card(&library.page, entry, k))
-            .collect();
-        (!cards.is_empty()).then(|| {
-            row()
-                .key("library-recent")
-                .w_full()
-                .gap(GAP)
-                .pb(INLINE_GAP)
-                .scroll_x()
-                .children(cards)
-        })
+    let cards = (!recent.is_empty()).then(|| {
+        let cards: Vec<El> = recent.into_iter().map(|entry| card(&library.page, entry, k)).collect();
+        row()
+            .key("library-recent")
+            .w_full()
+            .gap(GAP)
+            .pb(INLINE_GAP)
+            .scroll_x()
+            .children(cards)
     });
     let with_size = !small || drawn_width(cx, "library-list-edge", library.list_width) >= 380.0;
+    let store = &app[&STORE];
     let rows: Vec<El> = library_rows(entries, &library.open, library.sort)
         .into_iter()
-        .map(|entry| listed(library, entry, open_doc, with_size, k))
+        .map(|entry| listed(library, store, entry, open_doc, with_size, k))
         .collect();
     let list = (!rows.is_empty()).then(|| {
         let head = row()
@@ -220,7 +227,7 @@ fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>,
         .scroll(ScrollSpec { stick_bottom: false })
         .children(title)
         .children(message)
-        .children(cards.flatten())
+        .children(cards)
         .children(list);
     let project = app[&STORE].group().map(|group| group.key.clone());
     // Another page of the panel is there at once.
@@ -251,9 +258,9 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
         .focusable(true)
         .help(entry.path.as_str())
         .w(CARD)
-        .padding(CARD_PADDING)
+        .padding(PANEL_CARD_PADDING)
         .gap(INLINE_GAP)
-        .radius(CARD_ROUNDED)
+        .radius(PANEL_CARD_ROUNDED)
         .border(BORDER_LINE, p.border)
         .fill(p.card)
         .hover_fill(p.accent)
@@ -290,7 +297,14 @@ fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
         })
 }
 
-fn listed(library: &Library, entry: &LibraryEntry, open_doc: Option<&PanelFile>, with_size: bool, k: &Kit) -> El {
+fn listed(
+    library: &Library,
+    store: &Store,
+    entry: &LibraryEntry,
+    open_doc: Option<&PanelFile>,
+    with_size: bool,
+    k: &Kit,
+) -> El {
     let p = k.ext::<Palette>();
     let key = folder_key(&entry.path);
     let depth = entry.path.matches('/').count() as f32;
@@ -317,8 +331,14 @@ fn listed(library: &Library, entry: &LibraryEntry, open_doc: Option<&PanelFile>,
         // As in the files: its kind stands where a folder has its chevron.
         false => row.child(file_glyph(&entry.path, &p)),
     };
+    let comments = (!is_folder && !store.reviews().is_empty())
+        .then(|| library.page.file(&entry.path))
+        .flatten()
+        .and_then(|file| count_badge(store.unsent_comments_on(&file), &p))
+        .map(|badge| badge.key(format!("file-comments-{}", entry.path)));
     let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
     row.child(name.truncate().grow(1.0).shrink().min_w(0.0))
+        .children(comments)
         .child(columns(
             with_size.then(|| words(size)),
             words(modified_date(entry.modified)),

@@ -312,6 +312,9 @@
   ],
   "expect": [
     "[.elements[] | select(.path | endswith(\"/chat-picture-c41:1/#0\") or endswith(\"/chat-picture-c41:2/#0\") or endswith(\"/chat-picture-c41:9/#0\")) | .rect[2] > 0] == [true, true, true]",
+    "any(.elements[]; .key == \"chat-picture-c41:1\" and (.rect[2] - 240 | fabs) < 1 and (.rect[3] - 75 | fabs) < 1)",
+    "any(.elements[]; .key == \"chat-picture-c41:2\" and (.rect[2] - 64 | fabs) < 1 and (.rect[3] - 160 | fabs) < 1)",
+    "any(.elements[]; .key == \"chat-picture-c41:9\" and (.rect[2] - 48 | fabs) < 1 and (.rect[3] - 48 | fabs) < 1)",
     "any(.elements[]; .key == \"chat-file-c41:3\")"
   ]
 }

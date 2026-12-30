@@ -1,21 +1,30 @@
 import type { Diff } from "@vibest/state/changes"
-import { PULL_LABELS, pullColor, type PullState } from "@vibest/state/github-pull"
+import { PULL_LABELS, type PullState } from "@vibest/state/github-pull"
 import { countsDropped, type PullDetail, shownOf } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { backButton, listToggleButton, type PageEdge } from "../../shared/beside.ts"
-import { actionPill, iconPlace } from "../../shared/card.ts"
-import { fileLine } from "../../shared/changed-file.ts"
+import { actionPill, iconPlace, tintedBadge } from "../../shared/card.ts"
+import { lineCounts as rowLineCounts } from "../../shared/changed-file.ts"
+import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
-import { diffView } from "../../shared/diff-view.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { type DiffLines, diffView } from "../../shared/diff-view.ts"
+import { BADGE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import {
+  destructiveColor,
+  destructiveFill,
+  pullToneColor,
+  successIconColor,
+  type Theme,
+  warningIconColor,
+} from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
+  cardTab,
   CONTROL_INSET_X,
   HEADING_HEIGHT,
   INLINE_GAP,
@@ -24,10 +33,6 @@ import {
   RADIUS,
   SECTION_GAP,
   TOOLBAR_HEIGHT,
-  cardTab,
-  MENU_ITEM_RADIUS,
-  TAG_HEIGHT,
-  TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import { lineCounts, pullIcon } from "./view.ts"
 
@@ -57,6 +62,8 @@ export interface PullUi {
   readonly startAgent: () => void
   readonly section: PullSection
   readonly patch: PullPatch
+  readonly lines?: DiffLines
+  readonly comments: CommentsUi | null
   readonly width: number
   readonly edge: PageEdge | null
   readonly resize: (width: number, cx: Context) => void
@@ -65,6 +72,7 @@ export interface PullUi {
 }
 
 const CARD_DELAY = 300
+const HEADER_START_MIN = 420
 
 const copy = (t: Theme, id: string, label: string, text: string, color = t.muted): Element =>
   button(id, controlName("Copy", label))
@@ -86,17 +94,19 @@ const partial =
 
 const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
   detail.files.map((file) =>
-    fileLine(
+    rowLineCounts(
       t,
       h_flex()
         .id(`${id}-${file.path}`)
+        .w_full()
         .min_w(0)
         .h(HEADING_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .items_center()
-        .child(iconPlace(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted))),
-      file.path,
+        .tooltip(file.path)
+        .child(iconPlace(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted)))
+        .child(div().flex_1().min_w(0).truncate().text_size(BODY).text_color(t.foreground).child(file.path)),
       file.additions,
       file.deletions,
     ),
@@ -183,7 +193,7 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
   const dropped = DROPPED_FIRST.slice(
     0,
     countsDropped(
-      ui.width,
+      Math.max(0, ui.width - 2 * PANEL_INSET),
       wide,
       DROPPED_FIRST.map((section) => countWidth(section, detail)),
     ),
@@ -220,7 +230,6 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .overflow_x_scroll()
-    .on_size_change((size, cx) => ui.resize(size.width, cx))
     .children(SECTIONS.map(tab))
 }
 
@@ -234,10 +243,13 @@ const listRow = (t: Theme, id: string) =>
 
 const empty = (t: Theme, text: string): Element => readable("pull-empty", text).px(CONTROL_INSET_X).text_color(t.muted)
 
-const CHECK_MARKS = {
-  pass: { name: "check", tone: "done" },
-  fail: { name: "x", tone: "ansi1" },
-  pending: { name: "minus", tone: "blocked" },
+const checkTone = (t: Theme, state: "pass" | "fail" | "pending") =>
+  ({ pass: successIconColor(), fail: destructiveFill(t), pending: warningIconColor() })[state]
+
+const CHECK_ICONS = {
+  pass: "check",
+  fail: "x",
+  pending: "minus",
 } as const
 
 const sectionNote = (section: PullSection, detail: PullDetail): string => {
@@ -253,7 +265,11 @@ const sectionNote = (section: PullSection, detail: PullDetail): string => {
 const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
   switch (ui.section) {
     case "description":
-      return [detail.body.trim() ? markdown("pull-body", detail.body) : empty(t, "No description provided.")]
+      return [
+        detail.body.trim()
+          ? div().w_full().px(CONTROL_INSET_X).child(markdown("pull-body", detail.body))
+          : empty(t, "No description provided."),
+      ]
     case "changes":
       if (ui.patch.reading) return [empty(t, "Loading changes…")]
 
@@ -286,10 +302,10 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
             listRow(t, "pull-check-" + i)
               .child(
                 iconPlace(
-                  svg(icon(CHECK_MARKS[check.state].name))
+                  svg(icon(CHECK_ICONS[check.state]))
                     .size(INLINE_ICON)
                     .flex_none()
-                    .text_color(t[CHECK_MARKS[check.state].tone]),
+                    .text_color(checkTone(t, check.state)),
                 ),
               )
               .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(check.name)),
@@ -324,12 +340,11 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
 
 const sectionPart = (t: Theme, ui: PullUi, detail: PullDetail): Element =>
   ui.section === "changes" && ui.patch.diff !== null
-    ? diffView(t, `pull-diff-${ui.url}`, ui.patch.diff)
+    ? diffView(t, `pull-diff-${ui.url}`, ui.patch.diff, ui.lines)
     : v_flex()
         .id("pull-section-body")
         .flex_1()
         .min_h(0)
-        .px(CONTROL_INSET_X)
         .overflow_y_scrollbar()
         .children(sectionBody(t, ui, detail))
         .map(partial(t, "pull-more", sectionNote(ui.section, detail)))
@@ -339,7 +354,7 @@ const stepPart = (t: Theme, id: string, step: PullStep, primary: boolean): Eleme
     ? readable(id, step.label).text_color(t.muted)
     : actionPill(t, id, step.label, step.label, primary, !step.press, (cx) => step.press?.(cx))
 
-const stepLine = (t: Theme, ui: PullUi): Element =>
+const stepLine = (t: Theme, ui: PullUi, startButton: Element | null): Element =>
   v_flex()
     .flex_none()
     .px(CONTROL_INSET_X)
@@ -351,73 +366,81 @@ const stepLine = (t: Theme, ui: PullUi): Element =>
         .gap(INLINE_GAP)
         .items_center()
         .when(ui.step !== null, (el) => el.child(stepPart(t, "pull-next", ui.step!, true)))
-        .when(ui.follow !== null, (el) => el.child(stepPart(t, "pull-follow", ui.follow!, false))),
+        .when(ui.follow !== null, (el) => el.child(stepPart(t, "pull-follow", ui.follow!, false)))
+        .when(startButton !== null, (el) => el.child(startButton!)),
     )
     .when(ui.refused !== null, (el) =>
       el.child(
-        div().id("pull-refused").w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.refused!),
+        div()
+          .id("pull-refused")
+          .w_full()
+          .whitespace_normal()
+          .text_size(META)
+          .text_color(destructiveColor(t))
+          .child(ui.refused!),
       ),
     )
 
 export const pullView = (t: Theme, ui: PullUi): Element => {
   const { detail } = ui
   const state = detail?.state ?? ui.state
-  const color = pullColor(t, state)
+  const color = pullToneColor(t, state)
+  const startInHeader = Boolean(detail) && ui.width >= HEADER_START_MIN
+  const startInSteps = Boolean(detail) && !startInHeader
+  const startButton = actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)
 
   const header = h_flex()
     .flex_none()
-    .h(TOOLBAR_HEIGHT)
+    .w_full()
+    .min_h(TOOLBAR_HEIGHT)
     .pl(ui.edge?.kind === "back" ? 0 : CONTROL_INSET_X)
+    .flex_wrap()
+    .justify_between()
     .gap(INLINE_GAP)
     .items_center()
-    .when(ui.edge?.kind === "back", (el) =>
-      el.child(backButton(t, "pull-back", (cx) => ui.edge?.kind === "back" && ui.edge.onBack(cx))),
+    .child(
+      h_flex()
+        .flex_none()
+        .gap(INLINE_GAP)
+        .items_center()
+        .when(ui.edge?.kind === "back", (el) =>
+          el.child(backButton(t, "pull-back", (cx) => ui.edge?.kind === "back" && ui.edge.onBack(cx))),
+        )
+        .child(tintedBadge(t, color, readable("pull-state", PULL_LABELS[state]), pullIcon(t, state, BADGE_ICON)))
+        .child(readable("pull-number", `#${ui.number}`).text_size(META).text_color(t.muted)),
     )
     .child(
       h_flex()
         .flex_none()
-        .h(TAG_HEIGHT)
-        .px(TAG_INSET_X)
-        .gap(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP)
         .items_center()
-        .rounded(MENU_ITEM_RADIUS)
-        .bg(`${color}26`)
-        .text_size(META)
-        .font_medium()
-        .text_color(color)
-        .child(pullIcon(t, state))
-        .child(readable("pull-state", PULL_LABELS[state])),
-    )
-    .child(readable("pull-number", `#${ui.number}`).text_size(META).text_color(t.muted))
-    .child(div().flex_1())
-    .when(!!detail, (el) =>
-      el.child(actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)),
-    )
-    .child(
-      h_flex()
-        .flex_none()
-        .gap(INLINE_GAP_TIGHT)
-        .items_center()
+        .when(startInHeader, (el) => el.child(startButton))
         .child(
-          iconButton(t, "pull-copy-link", "files", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
-            "Copy link",
-          ),
-        )
-        .child(
-          iconButton(t, "pull-open", "external-link", "Open on GitHub", (cx) => cx.open_url(ui.url)).tooltip(
-            "Open on GitHub",
-          ),
-        )
-        .child(iconButton(t, "pull-refresh", "refresh-cw", "Refresh", ui.refresh).tooltip("Refresh"))
-        .when(ui.edge?.kind === "toggle", (el) =>
-          el.child(
-            listToggleButton(
-              t,
-              "prs-toggle-list",
-              ui.edge?.kind === "toggle" && ui.edge.shown,
-              (cx) => ui.edge?.kind === "toggle" && ui.edge.onToggle(cx),
+          h_flex()
+            .flex_none()
+            .gap(INLINE_GAP_TIGHT)
+            .items_center()
+            .child(
+              iconButton(t, "pull-copy-link", "files", "Copy link", (cx) => cx.write_to_clipboard(ui.url)).tooltip(
+                "Copy link",
+              ),
+            )
+            .child(
+              iconButton(t, "pull-open", "external-link", "Open on GitHub", (cx) => cx.open_url(ui.url)).tooltip(
+                "Open on GitHub",
+              ),
+            )
+            .child(iconButton(t, "pull-refresh", "refresh-cw", "Refresh", ui.refresh).tooltip("Refresh"))
+            .when(ui.edge?.kind === "toggle", (el) =>
+              el.child(
+                listToggleButton(
+                  t,
+                  "prs-toggle-list",
+                  ui.edge?.kind === "toggle" && ui.edge.shown,
+                  (cx) => ui.edge?.kind === "toggle" && ui.edge.onToggle(cx),
+                ),
+              ),
             ),
-          ),
         ),
     )
 
@@ -430,6 +453,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .gap(SECTION_GAP)
     .text_size(BODY)
     .text_color(t.foreground)
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
 
   if (!detail)
     return page.child(header).child(
@@ -454,7 +478,9 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .child(
       h_flex()
         .flex_none()
+        .w_full()
         .min_w(0)
+        .flex_wrap()
         .px(CONTROL_INSET_X - INLINE_GAP_TIGHT)
         .gap(INLINE_GAP_TIGHT)
         .items_center()
@@ -467,10 +493,23 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
 
   return page
     .child(head)
-    .when(ui.step !== null || ui.follow !== null, (el) => el.child(stepLine(t, ui)))
+    .when(ui.step !== null || ui.follow !== null || startInSteps, (el) =>
+      el.child(stepLine(t, ui, startInSteps ? startButton : null)),
+    )
     .when(!!ui.notice, (el) =>
       el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(BODY).text_color(t.muted)),
     )
     .child(sections(t, ui, detail))
     .child(sectionPart(t, ui, detail))
+    .when(ui.comments !== null && hasComments(ui.comments), (el) =>
+      el.child(
+        div()
+          .flex_none()
+          .w_full()
+          .pt(INLINE_GAP_TIGHT)
+          .border_t(1)
+          .border_color(t.border)
+          .child(commentsView(t, ui.comments!)),
+      ),
+    )
 }

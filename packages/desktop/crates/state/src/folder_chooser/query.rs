@@ -370,7 +370,7 @@ impl ChooserState {
     /// Builds the visible sections and the current row's action in a single pass.
     pub fn list(&self, text: &str, projects: &HashSet<String>, project_parents: &[String]) -> ChooserList {
         let kind = self.kind(text);
-        let shows_near = self.shows_near(text);
+        let shows_near = self.shows_near(text, projects);
         let near = if shows_near {
             self.near_rows(text, projects, project_parents)
         } else {
@@ -456,12 +456,15 @@ impl ChooserState {
     }
 
     /// Whether the top `near` section should be shown at all.
-    pub fn shows_near(&self, text: &str) -> bool {
+    pub fn shows_near(&self, text: &str, projects: &HashSet<String>) -> bool {
         match self.kind(text) {
-            InputKind::Pick => !matches!(
-                self.cache().map(|c| &c.suggestions),
-                Some(SuggestionsState::Unsupported)
-            ),
+            InputKind::Pick => {
+                !projects.is_empty()
+                    && !matches!(
+                        self.cache().map(|c| &c.suggestions),
+                        Some(SuggestionsState::Unsupported)
+                    )
+            }
             InputKind::Url => true,
             InputKind::Dir | InputKind::Find => false,
         }

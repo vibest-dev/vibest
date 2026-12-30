@@ -197,13 +197,17 @@ const upwards = (path: Path.Path, directory: string): ReadonlyArray<string> => {
   return parent === directory ? [directory] : [directory, ...upwards(path, parent)]
 }
 
-export const folderToAskGitAbout = Effect.fn("Project.folderToAskGitAbout")(function* (directory: string) {
+export const folderToAskGitAbout = Effect.fn("Project.folderToAskGitAbout")(function* (
+  directory: string,
+  searchChildren = true,
+) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => undefined))
 
   if (names === undefined) return directory
-  const children = names.filter(safeRepositoryDirectory).map((name) => path.join(directory, name))
+
+  const children = searchChildren ? names.filter(safeRepositoryDirectory).map((name) => path.join(directory, name)) : []
 
   const [nearest] = yield* Effect.filter(
     [...upwards(path, directory), ...children],
@@ -318,6 +322,40 @@ export const inspectLiveRepositories = (directory: string) =>
     )
   })
 
+const locatedFrom = (
+  root: string,
+  entries: ReadonlyArray<{ readonly path: string; readonly inspection: Git.GitInspection }>,
+) =>
+  Effect.gen(function* () {
+    const places = yield* Effect.forEach(
+      entries,
+      ({ path: repoPath, inspection }) =>
+        Effect.all({
+          path: Effect.succeed(repoPath),
+          url: inspection.remoteUrl("ranked"),
+          projectUrl: Effect.map(inspection.remoteUrl("project"), (url) => url ?? null),
+        }),
+      { concurrency: REPO_CONCURRENCY },
+    )
+
+    return {
+      root,
+      repositories: places.map(({ path, url }): RepositoryPlace => ({ path, url })),
+      projectRepositories: places
+        .map(({ path, projectUrl }) => ({ path, url: projectUrl }))
+        .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    }
+  })
+
+export const inspectSingleCheckout = Effect.fn("Project.inspectSingleCheckout")(function* (directory: string) {
+  const fs = yield* FileSystem.FileSystem
+  const git = yield* Git.Service
+  const single = yield* git.inspect(directory)
+  const root = yield* fs.realPath(single.mainCheckout)
+
+  return yield* locatedFrom(root, yield* toEntries([single]))
+})
+
 export const inspectProject = Effect.fn("Project.inspectProject")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem
   const resolved = yield* resolveProjectRoot(directory)
@@ -328,24 +366,7 @@ export const inspectProject = Effect.fn("Project.inspectProject")(function* (dir
       ? yield* toEntries(resolved.inspections)
       : ((yield* inspectLiveRepositories(root)) ?? [])
 
-  const places = yield* Effect.forEach(
-    entries,
-    ({ path: repoPath, inspection }) =>
-      Effect.all({
-        path: Effect.succeed(repoPath),
-        url: inspection.remoteUrl("ranked"),
-        projectUrl: Effect.map(inspection.remoteUrl("project"), (url) => url ?? null),
-      }),
-    { concurrency: REPO_CONCURRENCY },
-  )
-
-  return {
-    root,
-    repositories: places.map(({ path, url }): RepositoryPlace => ({ path, url })),
-    projectRepositories: places
-      .map(({ path, projectUrl }) => ({ path, url: projectUrl }))
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-  }
+  return yield* locatedFrom(root, entries)
 })
 
 export const projectRepositories = Effect.fn("Project.projectRepositories")(function* (root: string) {

@@ -1,7 +1,7 @@
 //! The bar over the open file that finds words in it. The present client has it from the editor of its kit; Rune's kit has
 //! the search and the text field, not the bar.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::ops::Range;
 
 use rune::{El, Key, KeyEvent, TextEdit, TextHighlight, Tx, row, text};
@@ -12,7 +12,7 @@ use vibest_client::preview::Content;
 use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::markdown_files::DocumentSearch;
-use vibest_ui::parts::icon_button;
+use vibest_ui::parts::inline_icon_button;
 use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -53,8 +53,8 @@ impl Find {
         self.at.get()
     }
 
-    pub fn rendered(&self) -> Rendered {
-        self.cache.borrow().doc.rendered().clone()
+    pub fn rendered(&self) -> Ref<'_, Rendered> {
+        Ref::map(self.cache.borrow(), |cache| cache.doc.rendered())
     }
 
     /// Keeps code-view matches aligned with the currently shown code text and version.
@@ -214,7 +214,7 @@ fn step(app: &mut App, id: PageId, by: isize, tx: &mut Tx) {
     shown.find.at.set(next);
     if is_code {
         if let Some(start) = shown.find.code_start(next) {
-            let line = shown.code.text[..start].matches('\n').count();
+            let line = shown.lines.byte_to_line(start);
             shown.go_to(line);
         }
     } else {
@@ -248,11 +248,11 @@ pub fn view(id: PageId, find: &Find, is_code: bool, k: &Kit, p: &Palette) -> El 
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, id, event, tx))
         .build(k)
         .key(FIELD);
-    let back = icon_button(&icons::CHEVRON_LEFT, "Previous match", false)
+    let back = inline_icon_button(&icons::CHEVRON_LEFT, "Previous match", false)
         .on_press(move |app: &mut App, tx: &mut Tx| step(app, id, -1, tx));
-    let on = icon_button(&icons::CHEVRON_RIGHT, "Next match", false)
+    let on = inline_icon_button(&icons::CHEVRON_RIGHT, "Next match", false)
         .on_press(move |app: &mut App, tx: &mut Tx| step(app, id, 1, tx));
-    let away = icon_button(&icons::X, "Close", false).on_press(move |app: &mut App| close(app, id));
+    let away = inline_icon_button(&icons::X, "Close", false).on_press(move |app: &mut App| close(app, id));
     row()
         .w_full()
         .h(SIZE_TOOLBAR)

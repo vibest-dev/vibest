@@ -5,20 +5,18 @@ use std::path::PathBuf;
 use vibest_state::identity::Field;
 
 use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, Tx, row};
-use rune_kit::{IconButton, IconButtonVariant, Kit};
+use rune_kit::Kit;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::composer::Attached;
 use vibest_state::panel_tabs::PanelFile;
-use vibest_ui::parts::file_glyph;
-use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TAB_CLOSE_SIZE, TEXT_SM,
-};
+use vibest_ui::parts::{file_glyph, icon_button, inline_icon_button};
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, tile};
 
-use crate::field::{DRAFTS, choose, name};
-use crate::file::{SMALL, place};
+use crate::field::{DRAFTS, choose, editor, mark_dirty, name};
+use crate::file::thumbnail;
 use crate::line::single_line;
 
 const CHIP: f32 = 32.0;
@@ -42,13 +40,10 @@ pub fn button(pane: &Field, k: &Kit) -> El {
             choose(&to, tx);
         });
     };
-    let button = IconButton::new(&icons::PLUS)
-        .variant(IconButtonVariant::GhostMuted)
-        .help("Add files")
-        .side(BUTTON_SM_HEIGHT)
-        .on_press(press);
-    let button = button.build(k).radius(RADIUS_MD);
-    button.key(name("add", pane))
+    icon_button(&icons::PLUS, "Add files", false)
+        .on_press(press)
+        .build(k)
+        .key(name("add", pane))
 }
 
 /// Takes the files that are dropped on a conversation. One from the Files page is where the agent works, so that its path
@@ -61,7 +56,10 @@ pub fn drops(page: El, pane: &Field) -> El {
     })
     .on_drop_hover(move |app: &mut App, is_over, _: &mut Tx| app[&DRAFTS].of(&over).is_over = is_over)
     .on_payload_drop_as(move |app: &mut App, file: &PanelFile, _: PointerEvent, tx: &mut Tx| {
-        app[&DRAFTS].of(&takes).edit.insert(&format!("{} ", file.path));
+        let draft = editor(app, &takes);
+        draft.edit.insert(&format!("{} ", file.path));
+        draft.changed();
+        mark_dirty(app, &takes);
         choose(&takes, tx);
     })
 }
@@ -74,23 +72,35 @@ pub fn paste(app: &mut App, pane: &Field, content: &ClipboardContent, tx: &mut T
     }
     let picture = content.image().filter(|_| content.text().is_empty());
     let Some(picture) = picture else { return false };
-    app[&DRAFTS].of(pane).adding.picture(picture.png().into());
+    editor(app, pane).adding.picture(picture.png().into());
     poll(app, tx);
     true
 }
 
 fn add(app: &mut App, pane: &Field, files: Vec<PathBuf>) {
     let work = app[&STORE].work().clone();
-    app[&DRAFTS].of(pane).adding.files(files, &work);
+    editor(app, pane).adding.files(files, &work);
+    mark_dirty(app, pane);
 }
 
 /// Puts what was added and is read with its message, and says what could not go there; false when there was nothing.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    if !app[&DRAFTS].by_pane.values().any(|draft| draft.adding.is_ready()) {
+    let ready: Vec<Field> = app[&DRAFTS]
+        .by_pane
+        .iter()
+        .filter(|(_, draft)| draft.adding.is_ready())
+        .map(|(pane, _)| pane.clone())
+        .collect();
+    if ready.is_empty() {
         return false;
     }
-    let drafts = app[&DRAFTS].by_pane.values_mut();
-    let refusals: Vec<String> = drafts.flat_map(|draft| draft.adding.put(&mut draft.files)).collect();
+    let mut refusals = vec![];
+    for pane in ready {
+        if let Some(draft) = app[&DRAFTS].by_pane.get_mut(&pane) {
+            refusals.extend(draft.adding.put(&mut draft.files));
+        }
+        mark_dirty(app, &pane);
+    }
     if !refusals.is_empty() {
         messages::failed(app, "Couldn't add all files", refusals.join("\n"), tx);
     }
@@ -112,22 +122,21 @@ fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palett
     let mark = match picture {
         Some(picture) => {
             let key = format!("chat-attached-{pane}-{at}");
-            place(key, &file.name, Some(&picture), SMALL, p)
+            thumbnail(key, &file.name, Some(&picture), p)
         }
         None => file_glyph(&file.name, p),
     };
     let from = pane.clone();
-    let remove = IconButton::new(&icons::X)
-        .variant(IconButtonVariant::GhostMuted)
-        .side(TAB_CLOSE_SIZE)
-        .help(format!("Remove {}", file.name))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            let files = &mut app[&DRAFTS].of(&from).files;
+    let remove = inline_icon_button(&icons::X, &format!("Remove {}", file.name), false).on_press(
+        move |app: &mut App, tx: &mut Tx| {
+            let files = &mut editor(app, &from).files;
             if at < files.len() {
                 files.remove(at);
+                mark_dirty(app, &from);
             }
             choose(&from, tx);
-        });
+        },
+    );
     let name = single_line(file.name.as_str()).font(TEXT_SM).color(p.foreground);
     row()
         .key(format!("chat-chip-{pane}-{at}"))

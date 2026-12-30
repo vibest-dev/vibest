@@ -39,7 +39,17 @@ const NAMES_IN_A_THEME_FILE = new Map([
   ["terminal_cursor", "cursor"],
 ])
 
-const NOT_IN_A_THEME_FILE = ["pane_border", "ring", "destructive", "destructive_foreground"]
+const NOT_IN_A_THEME_FILE = [
+  "pane_border",
+  "pressed",
+  "ring",
+  "control_border",
+  "destructive",
+  "destructive_foreground",
+  "warning",
+  "success",
+]
+
 const ANSI = /^terminal_(?:bright_)?(?:black|red|green|yellow|blue|magenta|cyan|white)$/
 
 export const frontMatter = (design: string) => {
@@ -156,17 +166,39 @@ const float = (text: string) => {
 const textStyle = ({ fontFamily, fontSize = "", fontWeight = "", lineHeight = "" }: Token["fields"]) =>
   `TextStyle::new(${float(fontSize)}, ${float(fontWeight)}).lh(${float(lineHeight)})${fontFamily?.endsWith("Mono") ? ".mono()" : ""}`
 
-const shadow = (name: string, text: string) => {
-  const [, x = "", y = "", blur = "", color = ""] = /^(\S+) (\S+) (\S+) #([\da-f]{8})$/.exec(text) ?? []
+const shadowLayer = (text: string, indent: string) => {
+  const match = /^(\S+) (\S+) (\S+)(?: (\S+))? #([\da-f]{8})$/.exec(text.trim())
 
-  return `pub fn shadow_${name}() -> Shadow {
-    Shadow {
-        x: ${float(x)},
-        y: ${float(y)},
-        blur: ${float(blur)},
-        color: Color::srgba(0x${color}),
-        ..Shadow::default()
-    }
+  if (!match) throw new Error(`invalid shadow layer: ${text}`)
+
+  const [, x = "", y = "", blur = "", spread, color = ""] = match
+
+  const spreadLine =
+    spread !== undefined && Number.parseFloat(spread) !== 0 ? `\n${indent}    spread: ${float(spread)},` : ""
+
+  return `${indent}Shadow {
+${indent}    x: ${float(x)},
+${indent}    y: ${float(y)},
+${indent}    blur: ${float(blur)},${spreadLine}
+${indent}    color: Color::srgba(0x${color}),
+${indent}    ..Shadow::default()
+${indent}}`
+}
+
+const shadow = (name: string, text: string) => {
+  const layers = text.split(",")
+
+  if (layers.length === 1) {
+    return `pub fn shadow_${name}() -> Shadow {
+${shadowLayer(layers[0] ?? "", "    ")}
+}
+`
+  }
+
+  return `pub fn shadow_${name}() -> [Shadow; ${layers.length}] {
+    [
+${layers.map((layer) => `${shadowLayer(layer, "        ")},`).join("\n")}
+    ]
 }
 `
 }

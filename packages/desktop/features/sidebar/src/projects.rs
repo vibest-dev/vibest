@@ -23,10 +23,11 @@ use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
+use vibest_ui::look::for_tooltip;
 use vibest_ui::parts::{machine_icon, pill, status_word};
 use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON_SM, SIZE_TILE_SM,
-    SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON_SM, SIZE_POPOVER,
+    SIZE_TILE_SM, SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -34,7 +35,7 @@ use vibest_ui::{hover, icons, messages};
 
 use super::{SIDEBAR, chooser, name, pins, placed, rows};
 
-const CARD_WIDTH: f32 = 280.;
+const CARD_WIDTH: f32 = SIZE_POPOVER;
 const ROW_WIDTH: f32 = 240.;
 const CARD_LIMIT: f32 = 424.;
 /// From a row to its card, which leaves the edge free that sets the sidebar's width. That ends up to 12 points past a row.
@@ -249,6 +250,9 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .separator();
         (vec![], vec![])
     };
+    if !changes.is_empty() {
+        menu = of_row(menu, changes).separator();
+    }
     let colors = MenuItem::new("Color")
         .key("project-menu-color")
         .icon(&icons::SQUARE)
@@ -258,7 +262,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 menu.shows_colors = shows;
             }
         });
-    menu = of_row(menu, changes).item(colors);
+    menu = menu.item(colors);
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
         menu = menu.item(action("finder", &icons::FOLDER, "Open in Finder", move |app, _, tx| {
@@ -267,7 +271,11 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    let anchor = of_row(menu.separator(), ends)
+    menu = menu.separator();
+    if !ends.is_empty() {
+        menu = of_row(menu, ends).separator();
+    }
+    let anchor = menu
         .item(action(
             "archive",
             &icons::CIRCLE_X,
@@ -434,7 +442,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .open(true)
         .on_hover_tx(hover::content)
         .child(col().w_full().max_h(room).child(body).children(starts))
-        .build_overlay(&k, over);
+        .build_overlay(&for_tooltip(&k), over);
 }
 
 fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {

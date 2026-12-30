@@ -8,7 +8,8 @@ use std::f32::consts::FRAC_PI_2;
 use rune::text::advance;
 use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, LiveRegion, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Badge, Button, ButtonSkin, ButtonVariant, Field, IconButton, IconButtonVariant, Kit, MenuItem, SegmentedControl,
+    Badge, Button, ButtonSkin, ButtonVariant, ControlSize, Field, IconButton, IconButtonVariant, Kit, MenuItem,
+    SegmentedControl, SegmentedMetrics,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
@@ -23,12 +24,17 @@ use crate::look::tint;
 use crate::motion;
 use crate::prose::selectable;
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
-    BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT,
-    OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT,
-    SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
+    ALERT_PADDING_X, ALERT_PADDING_Y, ALERT_ROUNDED, BADGE_HEIGHT, BADGE_ICON, BADGE_PADDING, BADGE_TYPOGRAPHY,
+    BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, BUTTON_ICON_SM_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_BUBBLE_PADDING_Y,
+    CHAT_BUBBLE_ROUNDED, CHAT_BUBBLE_TAIL, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
+    LIST_ROW_ROUNDED, OPACITY_ALERT_BORDER, OPACITY_ALERT_DEFAULT_DARK, OPACITY_ALERT_FILL, OPACITY_BUBBLE_INCOMING,
+    OPACITY_BUBBLE_OWN, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT,
+    OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP, PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
+    SEGMENTED_CONTROL_FORM_ITEM_HEIGHT, SEGMENTED_CONTROL_FORM_ITEM_PADDING, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
+    SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIDEBAR_MENU_SUB_BUTTON_HEIGHT, SIDEBAR_MENU_SUB_BUTTON_PADDING,
+    SIDEBAR_MENU_SUB_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
+    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
 
@@ -47,6 +53,14 @@ pub fn sidebar_row(k: &Kit) -> El {
         row.hover_fill(p.background.alpha(OPACITY_SIDEBAR_HOVER_LIGHT))
             .press_fill(p.background)
     }
+}
+
+/// A session row inside an open project group in the sidebar.
+pub fn sidebar_sub_row(k: &Kit) -> El {
+    sidebar_row(k)
+        .h(SIDEBAR_MENU_SUB_BUTTON_HEIGHT)
+        .px(SIDEBAR_MENU_SUB_BUTTON_PADDING)
+        .radius(SIDEBAR_MENU_SUB_BUTTON_ROUNDED)
 }
 
 /// The name on the current row.
@@ -98,6 +112,28 @@ pub fn pane(k: &Kit, contents: El) -> El {
         .outline(BORDER_PANE, 0., p.pane_border)
         .shadow(shadow.y, shadow.blur, shadow.color)
         .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_ROUNDED))
+}
+
+/// A rounded pane sized to its contents rather than filling the height around it.
+pub fn auto_pane(k: &Kit, contents: El) -> El {
+    let p = k.ext::<Palette>();
+    let shadow = shadow_pane();
+    col()
+        .w_full()
+        .min_w(0.0)
+        .min_h(0.0)
+        .fill(p.background)
+        .radius(PANE_ROUNDED)
+        .outline(BORDER_PANE, 0., p.pane_border)
+        .shadow(shadow.y, shadow.blur, shadow.color)
+        .child(
+            contents
+                .w_full()
+                .shrink()
+                .min_w(0.0)
+                .min_h(0.0)
+                .clip_rounded(PANE_ROUNDED),
+        )
 }
 
 /// A bar at the top of a pane or sheet, padded with `EDGE` at its sides for a button. When it starts at its own left
@@ -204,7 +240,7 @@ pub fn beside_lights(cx: &Cx<App>) -> f32 {
 
 /// How far from its pane's edge what stands after that button begins.
 pub fn beside_toggle(cx: &Cx<App>) -> f32 {
-    beside_lights(cx) + BUTTON_ICON_XS_SIZE + TOGGLE_GAP
+    beside_lights(cx) + BUTTON_ICON_SM_SIZE + TOGGLE_GAP
 }
 
 /// The skin of a button of Rune's kit, which fades each kind that is off in its own way, with the one that ours have. A
@@ -225,6 +261,11 @@ pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
         .skin_with(faded)
 }
 
+/// A smaller square icon button that sits inline inside a card, field, or find bar.
+pub fn inline_icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
+    icon_button(glyph, label, on).control_size(ControlSize::Small)
+}
+
 /// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
 pub fn pill(label: impl Into<String>, primary: bool) -> Button {
     let button = Button::new(label);
@@ -239,6 +280,20 @@ pub fn pill(label: impl Into<String>, primary: bool) -> Button {
 pub fn segmented(control: SegmentedControl, k: &Kit) -> El {
     let mut k = k.clone();
     k.ty.ui = SEGMENTED_CONTROL_ITEM_TYPOGRAPHY;
+    control.build(&k)
+}
+
+/// A segmented control inside a form or dialog, taller than one in a bar.
+pub fn segmented_form(control: SegmentedControl, k: &Kit) -> El {
+    let mut k = k.clone();
+    k.ty.ui = SEGMENTED_CONTROL_ITEM_TYPOGRAPHY;
+    k.metrics.segmented = Some(SegmentedMetrics {
+        height: SEGMENTED_CONTROL_FORM_ITEM_HEIGHT + 2.0 * SEGMENTED_CONTROL_PADDING,
+        padding_x: SEGMENTED_CONTROL_FORM_ITEM_PADDING,
+        radius: SEGMENTED_CONTROL_ROUNDED,
+        inset: SEGMENTED_CONTROL_PADDING,
+        gap: SEGMENTED_CONTROL_PADDING,
+    });
     control.build(&k)
 }
 
@@ -257,7 +312,7 @@ pub fn solid(button: Button) -> Button {
 /// Makes a button the one that ends or deletes something.
 pub fn danger(button: Button, k: &Kit) -> Button {
     let p = k.ext::<Palette>();
-    let (fill, ink) = (p.destructive, p.background);
+    let (fill, ink) = (p.destructive, Color::WHITE);
     button
         .variant(ButtonVariant::Contrast)
         .skin_with(move |skin| ButtonSkin {
@@ -326,13 +381,25 @@ pub fn working_mark_in(ink: Color) -> El {
     el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
 }
 
-/// The colour a status is drawn in.
+/// The colour a status word is drawn in.
 pub fn tone(status: AgentStatus, p: &Palette) -> Color {
     match status {
         AgentStatus::Working => p.working,
         AgentStatus::Blocked => p.blocked,
         AgentStatus::Error => p.destructive_foreground,
         AgentStatus::Done => p.done,
+        AgentStatus::Idle => p.idle,
+        AgentStatus::Unknown => p.unknown,
+    }
+}
+
+/// The colour of a status icon or dot: brighter than status words.
+pub fn status_mark_tone(status: AgentStatus, p: &Palette) -> Color {
+    match status {
+        AgentStatus::Working => p.working,
+        AgentStatus::Blocked => p.warning,
+        AgentStatus::Error => p.destructive,
+        AgentStatus::Done => p.success,
         AgentStatus::Idle => p.idle,
         AgentStatus::Unknown => p.unknown,
     }
@@ -361,7 +428,15 @@ pub fn step_mark(state: StepState, p: &Palette) -> El {
         StepState::Stopped => &icons::MINUS,
         StepState::Waiting | StepState::Away => &icons::STATUS_TODO,
     };
-    icon_place(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
+    icon_place(icon(glyph, SIZE_ICON_SM).color(step_mark_tone(state, p)))
+}
+
+fn step_mark_tone(state: StepState, p: &Palette) -> Color {
+    match state.agent() {
+        Some(status) => status_mark_tone(status, p),
+        None if state == StepState::Failed => p.destructive,
+        None => p.muted_foreground,
+    }
 }
 
 pub fn step_tone(state: StepState, p: &Palette) -> Color {
@@ -425,11 +500,76 @@ pub fn counted_label(label: &str, count: &str, p: &Palette) -> El {
 
 /// A surface that stands out from its pane.
 pub fn raised(el: El, p: &Palette) -> El {
-    el.radius(CARD_ROUNDED).border(BORDER_LINE, p.border).fill(p.card)
+    el.radius(PANEL_CARD_ROUNDED).border(BORDER_LINE, p.border).fill(p.card)
 }
 
 pub fn card(p: &Palette) -> El {
-    raised(col(), p).padding(CARD_PADDING)
+    raised(col(), p).padding(PANEL_CARD_PADDING)
+}
+
+/// A chat message bubble: borderless, softly filled from `foreground`, with one tighter corner on the sender's side.
+pub fn chat_bubble(el: El, is_own: bool, p: &Palette) -> El {
+    let (fill, corners) = match is_own {
+        true => (
+            p.foreground.alpha(OPACITY_BUBBLE_OWN),
+            [
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_TAIL,
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_ROUNDED,
+            ],
+        ),
+        false => (
+            p.foreground.alpha(OPACITY_BUBBLE_INCOMING),
+            [
+                CHAT_BUBBLE_TAIL,
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_ROUNDED,
+                CHAT_BUBBLE_ROUNDED,
+            ],
+        ),
+    };
+    el.corners(corners)
+        .px(CHAT_BUBBLE_PADDING_X)
+        .py(CHAT_BUBBLE_PADDING_Y)
+        .fill(fill)
+}
+
+/// Tone of an alert container.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlertTone {
+    Default,
+    Warning,
+    Error,
+}
+
+/// An alert surface without inner padding, for alerts whose sections supply their own padding.
+pub fn alert_frame(el: El, tone: AlertTone, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let (border, fill) = match tone {
+        AlertTone::Default => (
+            p.border,
+            if k.dark {
+                p.input.alpha(p.input.a * OPACITY_ALERT_DEFAULT_DARK)
+            } else {
+                Color::TRANSPARENT
+            },
+        ),
+        AlertTone::Warning => (
+            p.warning.alpha(OPACITY_ALERT_BORDER),
+            p.warning.alpha(OPACITY_ALERT_FILL),
+        ),
+        AlertTone::Error => (
+            p.destructive.alpha(OPACITY_ALERT_BORDER),
+            p.destructive.alpha(OPACITY_ALERT_FILL),
+        ),
+    };
+    el.radius(ALERT_ROUNDED).border(BORDER_LINE, border).fill(fill)
+}
+
+/// An alert box for failures, warnings and notices.
+pub fn alert(el: El, tone: AlertTone, k: &Kit) -> El {
+    alert_frame(el, tone, k).px(ALERT_PADDING_X).py(ALERT_PADDING_Y)
 }
 
 /// A row of a list with the ring of the keyboard inside its edge. Rune draws none of its own in a list.
@@ -491,7 +631,7 @@ pub fn badge(mark: El, label: &str, tone: Color, k: &Kit) -> El {
 pub fn issue_badge(status: IssueStatus, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let (glyph, tone) = status_look(status, &p);
-    badge(icon(glyph, SIZE_ICON_SM).color(tone), issue_label(status), tone, k)
+    badge(icon(glyph, BADGE_ICON).color(tone), issue_label(status), tone, k)
 }
 
 fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
@@ -594,11 +734,12 @@ pub fn pane_text(words: &str, tone: Color) -> El {
 #[cfg(test)]
 mod tests {
     use super::bar_lead;
-    use crate::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM};
+    use crate::style::{BAR_PAD, BUTTON_ICON_SM_SIZE, BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM};
 
     #[test]
     fn bar_lead_matches_vertical_centring() {
         assert_eq!(bar_lead(TAB_HEIGHT), BAR_PAD);
+        assert_eq!(bar_lead(BUTTON_ICON_SM_SIZE), BAR_PAD);
         assert_eq!(bar_lead(BUTTON_ICON_XS_SIZE), EDGE);
         assert_eq!(bar_lead(SIZE_TILE_SM), 11.0);
         assert_eq!(bar_lead(TEXT_SM.line_height), 10.0);

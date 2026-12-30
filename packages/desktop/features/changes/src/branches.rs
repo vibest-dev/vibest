@@ -12,7 +12,7 @@ use vibest_ui::icons;
 use vibest_ui::look::for_menu;
 use vibest_ui::parts::{icon_place, menu_note};
 use vibest_ui::style::{
-    BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER,
+    BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER,
     TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
@@ -36,10 +36,10 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
     let title_text = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
     let line = row()
         .key("changes-branch")
-        .h(BUTTON_XS_HEIGHT)
+        .h(BUTTON_SM_HEIGHT)
         .shrink()
         .min_w(0.0)
-        .px(BUTTON_XS_PADDING)
+        .px(BUTTON_SM_PADDING)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
         .child(icon_place(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground)).mr(INLINE_GAP_TIGHT))
@@ -52,7 +52,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
     let button = line
         .label(format!("Choose branch: {title}"))
         .focusable(true)
-        .radius(BUTTON_XS_ROUNDED)
+        .radius(BUTTON_SM_ROUNDED)
         .hover_fill(p.accent)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
     Menu::new(MENU)
@@ -86,7 +86,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let (project, key) = (target.place.project.clone(), option.key.clone());
         let item = MenuItem::new(option.title.as_deref().unwrap_or(&option.name))
             .key(format!("changes-branch-{}", option.key))
-            .selected(shown == Some(&option.key))
+            .checked(shown == Some(&option.key))
             .on_select(move |app: &mut App| app[&STORE].pick_branch(project.clone(), key.clone()));
         menu = menu.item(match option.title {
             Some(_) => item.description(option.name),

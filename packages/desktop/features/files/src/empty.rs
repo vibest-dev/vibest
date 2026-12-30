@@ -20,18 +20,22 @@ use crate::{Files, open_file};
 /// How many changed files are listed.
 const CHANGED: usize = 60;
 
-pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
+pub fn view(files: &Files, k: &Kit, p: &Palette) -> (El, bool) {
     let Some(folder) = files.page.folder() else {
-        return col();
+        return (col(), false);
     };
     let (root, marks) = (folder.root(), folder.marks());
     let inside = format!("{}/", root.cwd.as_deref().unwrap_or_default().trim_end_matches('/'));
-    let changed = marks.marks.iter();
-    let mut changed: Vec<_> = changed
+    let mut changed: Vec<_> = marks
+        .marks
+        .iter()
         .filter_map(|(path, status)| Some((path.strip_prefix(&inside)?, *status)))
         .collect();
     if changed.is_empty() {
-        return empty_state("No file open", "Pick or filter a file on the right", p);
+        return (
+            empty_state("No file open", "Pick or filter a file on the right", p),
+            false,
+        );
     }
     changed.sort_by(|(a, _), (b, _)| locale_compare(a, b));
     let total = match marks.more {
@@ -100,5 +104,5 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
                 .children(rows),
         )
         .children(more);
-    k.scroll_bar(page)
+    (k.scroll_bar(page), true)
 }

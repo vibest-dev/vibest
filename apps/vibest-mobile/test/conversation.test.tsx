@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api, SendRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE } from "@vibest/app-api/demo"
@@ -657,6 +657,34 @@ describe("the conversation of an agent", () => {
     expect(screen.queryByRole("button", { name: PUBLISH })).toBeNull()
   })
 
+  it("hides Commit, push and open a pull request when the project has no remote", async () => {
+    const app = open(DEMO.chats.long)
+
+    await button(PUBLISH)
+
+    const [mini] = app.fleet.members
+    const state = mini!.live.getSnapshot()
+
+    act(() => {
+      mini!.live.set({
+        ...state,
+        projects: state.projects.map((each) =>
+          each.project.projectId === DEMO.shop
+            ? {
+                ...each,
+                project: {
+                  ...each.project,
+                  repositories: each.project.repositories.map((repo) => ({ ...repo, identity: null })),
+                },
+              }
+            : each,
+        ),
+      })
+    })
+
+    expect(screen.queryByRole("button", { name: PUBLISH })).toBeNull()
+  })
+
   it("sends only the words of that button, also while the field has the same words with a photo", async () => {
     const user = userEvent.setup()
     const sent: SendRequest[] = []
@@ -777,5 +805,56 @@ describe("the conversation of an agent", () => {
     open(DEMO.chats.writing)
     await user.click(await button("Stop"))
     expect(await screen.findByText(/^Stopped after/)).toBeTruthy()
+  })
+
+  it("hides an empty context ring, keeps the ring alone at 75 %, and adjusts the settings sheet to its choices", async () => {
+    const user = userEvent.setup()
+    let readUsage = false
+
+    open(DEMO.chats.markdown, {
+      contextUsage: async () => {
+        readUsage = true
+
+        return { window: { measured: 0, limit: 200_000 } }
+      },
+      models: async () => [{ modelId: "glm-5.4", name: "GLM 5.4", default: true, provider: "zai" }],
+    })
+    await screen.findByText(/^GLM 5\.4/)
+    await waitFor(() => expect(readUsage).toBe(true))
+    expect(screen.queryByLabelText(/^Context /)).toBeNull()
+    expect(screen.queryByTestId("settings")).toBeNull()
+    cleanup()
+
+    open(DEMO.chats.markdown, {
+      models: async () => [{ modelId: "gpt-6.3", name: "GPT-6.3", default: false, provider: "openai" }],
+    })
+    await user.click(await screen.findByTestId("settings"))
+    expect(await button("GPT-6.3")).toBeTruthy()
+    await user.click(await button("Close"))
+    expect(screen.getByTestId("settings")).toBeTruthy()
+    cleanup()
+
+    const fiveEfforts = ["minimal", "low", "medium", "high", "max"].map((id) => ({ id }))
+
+    open(DEMO.chats.markdown, {
+      contextUsage: async () => ({ window: { measured: 150_000, limit: 200_000 } }),
+      models: async () => [
+        { modelId: "glm-5.4", name: "GLM 5.4", default: true, provider: "zai", variants: fiveEfforts },
+        ...Array.from({ length: 7 }, (_, index) => ({
+          modelId: `model-${index}`,
+          name: `Model ${index}`,
+          default: false,
+          provider: "zai",
+          variants: fiveEfforts,
+        })),
+      ],
+    })
+    expect(await screen.findByLabelText("Context 75 percent full")).toBeTruthy()
+    expect(screen.queryByText("75%")).toBeNull()
+    await screen.findByText("GLM 5.4 · high")
+    await user.click(await screen.findByTestId("settings"))
+    expect(await button("Model 6")).toBeTruthy()
+    expect(await button("minimal")).toBeTruthy()
+    expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
   })
 })

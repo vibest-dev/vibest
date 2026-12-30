@@ -81,6 +81,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
+            question_pane: vibest_feature_hub::question_pane,
+            step_evidence: vibest_feature_hub::step_evidence,
             show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
             show_last_reply: vibest_feature_chat::show_last_reply,
@@ -143,7 +145,15 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         view: vibest_feature_chat::asked_card,
         follow: vibest_feature_chat::follow_asked,
     };
-    vibest_feature_hub::join(&mut app, asking);
+    let viewers = vibest_feature_hub::Viewers {
+        sync_file: vibest_feature_files::sync_standalone,
+        view_file: vibest_feature_files::view_standalone,
+        sync_pull: vibest_feature_pulls::sync_standalone,
+        view_pull: vibest_feature_pulls::view_standalone,
+        sync_issue: vibest_feature_project::sync_issue_standalone,
+        view_issue: vibest_feature_project::view_issue_standalone,
+    };
+    vibest_feature_hub::join(&mut app, asking, vibest_feature_pulls::known, viewers);
     vibest_feature_sidebar::join(
         &mut app,
         vibest_feature_sidebar::Rows {
@@ -199,7 +209,7 @@ pub fn on_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
 }
 
 /// Takes what came from other threads and from the person's files, and has the window follow it.
-fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&FILES].has_news() {
         app[&FILES].poll();
     }
@@ -214,9 +224,19 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
     let is_new = follow_files(app, tx);
     let is_new_minute = follow_minute(app, tx);
+    vibest_feature_chat::follow_unsent(app, now, tx);
     keep(app);
     count_in_dock(app);
     has_news || is_new || is_new_minute || prose_news
+}
+
+#[cfg(feature = "tooling")]
+pub fn ready(app: &App) -> bool {
+    let frame = &app[&FRAME];
+    frame
+        .keeper
+        .as_ref()
+        .is_none_or(|keeper| keeper.is_settled() && frame.store == app.version(&STORE) && !frame.has_moved)
 }
 
 /// Wakes the window at the next wall-clock minute and asks for one redraw when the minute changes.
@@ -237,6 +257,7 @@ fn hear(app: &mut App, tx: &mut Tx) {
         match event {
             Event::Failed { title, refusal } => herdr_core::refused(app, title, refusal, tx),
             Event::CoreAnswers => herdr_core::answers(app, tx),
+            Event::CoreFixed { fix, result } => herdr_core::finished(app, fix, result, tx),
             Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
             Event::LinkOpened => vibest_feature_panes::close_look(app),
             Event::TerminalOpened(key) => panes::opened(app, key),
@@ -333,7 +354,7 @@ mod tests {
             Exec::played(&json!([])),
             work,
         );
-        let mut app = App::new(&[vibest_ui::register, register]);
+        let mut app = App::new(&[vibest_ui::register, register, vibest_feature_chat::register]);
         app.put(&DRAWS, Cell::new(0));
         app.put(&STORE, store);
         app.put(&FILES, files);

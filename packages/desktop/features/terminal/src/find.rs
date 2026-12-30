@@ -7,12 +7,12 @@
 use std::f32::consts::PI;
 
 use rune::{El, Key, KeyEvent, TextEdit, Tx, icon, row, text, text_input};
-use rune_kit::{IconButton, IconButtonVariant, Kit, popover};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, popover};
 use vibest_kernel::App;
 use vibest_terminal::session::Command;
 use vibest_terminal::vt::SearchProgress;
 use vibest_ui::icons;
-use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, RADIUS_LG, SIZE_ICON, SIZE_TOOLBAR, SPACING_2, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, RADIUS_LG, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_2, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{TERMINALS, key, send};
@@ -134,8 +134,9 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
             false => ("Newer match", 0.0, "newer"),
         };
         let id = id.to_owned();
-        IconButton::from_el_with(move |ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON).color(ink).icon_rotation(turn))
+        IconButton::from_el_with(move |ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink).icon_rotation(turn))
             .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
             .help(label)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 send(app, &id, Command::FindStep { older });
@@ -146,6 +147,7 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
     };
     let done = IconButton::new(&icons::X)
         .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
         .help("Close")
         .on_press(move |app: &mut App, tx: &mut Tx| close(app, &closes, tx))
         .build(k)

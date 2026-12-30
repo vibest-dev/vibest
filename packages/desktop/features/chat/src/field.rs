@@ -2,20 +2,24 @@
 //! write in, with the files that go with the words and what the agent runs with. The start page has the same field for an
 //! agent that is still to start.
 
-use std::collections::BTreeMap;
+#[cfg(test)]
+mod tests;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
-use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
-use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, WakeKey, col, el, row};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use vibest_client::attached::Adding;
-use vibest_client::store::STORE;
+use vibest_client::store::{DraftChange, STORE};
+use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::composer::{Attached, Letter, mention};
+use vibest_state::composer::{Attached, Letter, Unsent, mention};
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::parts::{faded, working_mark_in};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
-    RADIUS_MD, SPACING_1,
+    BORDER_LINE, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, SPACING_1,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, lines};
@@ -52,51 +56,71 @@ pub struct Draft {
 
 #[derive(Default)]
 pub struct Drafts {
-    /// By the key of the pane, or of a project's start page.
+    /// Editors for fields that have been opened or edited; `Store` owns the list of drafts.
     pub by_pane: BTreeMap<Field, Draft>,
+    dirty: BTreeSet<Field>,
+    edit_version: u64,
 }
 
 pub static DRAFTS: Slot<Drafts> = Slot::new();
 
-/// The words that were not sent, in what the store keeps over a restart.
-const UNSENT: &str = "unsent";
+const DRAFT_SAVE_WAKE: WakeKey = WakeKey::new(0x7669_6265_6472_6166);
+/// Delay before flushing a typed draft into `Store`, which then settles 400 ms before writing `state.json`.
+const SAVE_DELAY: f64 = 0.6;
+/// Minimum interval between consecutive draft flushes while typing continuously.
+const SAVE_INTERVAL: f64 = 1.0;
 
-#[derive(Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-struct Unsent {
-    field: Field,
-    words: String,
+struct PendingSave {
+    due: f64,
+    timer: Job<()>,
 }
+
+#[derive(Default)]
+struct DraftSync {
+    edit_version: u64,
+    pending: Option<PendingSave>,
+    last_flush: Option<f64>,
+}
+
+static DRAFT_SYNC: Slot<DraftSync> = Slot::new();
 
 impl Drafts {
     pub fn of(&mut self, pane: &Field) -> &mut Draft {
         self.by_pane.entry(pane.clone()).or_default()
     }
 
-    /// The words that were not sent, by the key of the pane. The files that go with them are not among them.
-    fn unsent(&self) -> Vec<Unsent> {
-        self.by_pane
-            .iter()
-            .filter_map(|(field, draft)| {
-                let words = draft.edit.text.trim();
-                if words.is_empty() || matches!(field, Field::Answer { .. }) {
-                    return None;
-                }
-                Some(Unsent {
-                    field: field.clone(),
-                    words: words.to_owned(),
-                })
-            })
-            .collect()
-    }
-
-    fn restore(&mut self, unsent: Vec<Unsent>) {
-        for Unsent { field, words } in unsent {
-            self.of(&field).write(words);
+    pub fn mark_dirty(&mut self, pane: &Field) {
+        if !matches!(pane, Field::Answer { .. }) {
+            self.dirty.insert(pane.clone());
+            self.edit_version += 1;
         }
     }
 }
 
 impl Draft {
+    fn unsent(&self, field: &Field) -> Option<Unsent> {
+        if matches!(field, Field::Answer { .. }) {
+            return None;
+        }
+        let words = if self.edit.text.trim().is_empty() {
+            String::new()
+        } else {
+            self.edit.text.clone()
+        };
+        let files: Vec<PathBuf> = self
+            .files
+            .iter()
+            .filter_map(|file| file.path.clone())
+            .chain(self.adding.pending_paths().cloned())
+            .collect();
+        let item = Unsent {
+            field: field.clone(),
+            words,
+            files,
+        };
+        (!item.is_empty()).then_some(item)
+    }
+
     /// Empties the field, which keeps the keyboard.
     fn take(&mut self) -> Letter {
         let letter = Letter {
@@ -134,10 +158,12 @@ impl Draft {
     }
 
     /// Hears that an answer went through with these words. They go when nothing was changed since.
-    pub fn answered(&mut self, said: &str) {
+    pub fn answered(&mut self, said: &str) -> bool {
         if self.edit.text.trim() == said {
             self.write(String::new());
+            return true;
         }
+        false
     }
 
     /// The place of the "@" of the file that is being named, and what of its name is there.
@@ -151,23 +177,186 @@ impl Draft {
 }
 
 pub fn register(app: &mut Builder) {
-    let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
-    drafts.on_start(|app, _| {
-        let unsent = app[&STORE].kept(UNSENT).unwrap_or_default();
-        app[&DRAFTS].restore(unsent);
-    });
-    drafts.on_poll(|app, _, tx| {
+    let drafts = app.slot(&DRAFTS).slot(&DRAFT_SYNC).layer(Layer::Menu, commands::draw);
+    drafts.on_poll(|app, now, tx| {
         let is_new = [attach::poll(app, tx), take_returned(app), take_task(app, tx)];
-        is_new.contains(&true)
+        let changed = is_new.contains(&true);
+        if changed {
+            schedule_unsent(app, now, tx);
+        }
+        changed
     });
 }
 
-/// Has the store keep what was written and not sent. Not at each letter: the whole window would be drawn again for it.
-pub fn keep_unsent(app: &mut App) {
-    let unsent = json!(app[&DRAFTS].unsent());
-    if app[&STORE].kept::<Value>(UNSENT).unwrap_or_else(|| json!([])) != unsent {
-        app[&STORE].keep(UNSENT, unsent);
+pub fn ready(app: &App) -> bool {
+    app[&DRAFTS].by_pane.values().all(|draft| draft.adding.is_empty())
+        && app[&DRAFTS].dirty.is_empty()
+        && app[&DRAFT_SYNC].pending.is_none()
+}
+
+/// Loads `pane`'s saved draft from `Store` into its editor once, without marking it dirty.
+fn hydrate(app: &mut App, pane: &Field) {
+    if app[&DRAFTS].by_pane.contains_key(pane) {
+        return;
     }
+    let Some(saved) = app[&STORE].draft(pane).cloned() else {
+        return;
+    };
+    let work = app[&STORE].work().clone();
+    let draft = app[&DRAFTS].of(pane);
+    if !saved.words.is_empty() {
+        draft.write(saved.words);
+    }
+    if !saved.files.is_empty() {
+        draft.adding.restore(saved.files, &work);
+    }
+}
+
+pub(crate) fn editor<'a>(app: &'a mut App, pane: &Field) -> &'a mut Draft {
+    hydrate(app, pane);
+    app[&DRAFTS].of(pane)
+}
+
+pub(crate) fn mark_dirty(app: &mut App, pane: &Field) {
+    app[&DRAFTS].mark_dirty(pane);
+}
+
+pub(crate) fn write(app: &mut App, pane: &Field, words: String) {
+    editor(app, pane).write(words);
+    mark_dirty(app, pane);
+}
+
+pub(crate) fn answered(app: &mut App, pane: &Field, said: &str) {
+    if app[&DRAFTS]
+        .by_pane
+        .get_mut(pane)
+        .is_some_and(|draft| draft.answered(said))
+    {
+        mark_dirty(app, pane);
+    }
+}
+
+pub(crate) fn asked(app: &mut App, pane: &Field) {
+    if let Some(draft) = app[&DRAFTS].by_pane.get_mut(pane) {
+        draft.asked();
+    }
+}
+
+/// Hands dirty drafts over to `Store` after applying any archive or remote changes from `Store`.
+pub fn keep_unsent(app: &mut App) {
+    reconcile(app);
+    flush_dirty(app);
+}
+
+/// Reconciles `Store` changes, hydrates visible editors, and flushes typed drafts at most about once a second.
+pub fn follow_unsent(app: &mut App, now: f64, tx: &mut Tx) {
+    reconcile(app);
+    hydrate_visible(app);
+    let is_due = app[&DRAFT_SYNC]
+        .pending
+        .as_mut()
+        .is_some_and(|pending| now >= pending.due || pending.timer.take().is_some());
+    if is_due {
+        app[&DRAFT_SYNC].last_flush = Some(now);
+        app[&DRAFT_SYNC].pending = None;
+        flush_dirty(app);
+        return;
+    }
+    schedule_unsent(app, now, tx);
+}
+
+fn reconcile(app: &mut App) {
+    if !app[&STORE].has_draft_changes() {
+        return;
+    }
+    let changes = app[&STORE].take_draft_changes();
+    let drafts = &mut app[&DRAFTS];
+    for change in changes {
+        match change {
+            DraftChange::Removed(field) => {
+                drafts.by_pane.remove(&field);
+                drafts.dirty.remove(&field);
+            }
+            DraftChange::Moved { from, to } => {
+                if let Some(draft) = drafts.by_pane.remove(&from) {
+                    drafts.by_pane.entry(to.clone()).or_insert(draft);
+                }
+                if drafts.dirty.remove(&from) {
+                    drafts.dirty.insert(to);
+                }
+            }
+        }
+    }
+    let version = drafts.edit_version;
+    let is_clean = drafts.dirty.is_empty();
+    let sync = &mut app[&DRAFT_SYNC];
+    sync.edit_version = version;
+    if is_clean {
+        sync.pending = None;
+    }
+}
+
+fn hydrate_visible(app: &mut App) {
+    let store = &app[&STORE];
+    let missing: Vec<Field> = store
+        .shown_chats()
+        .map(|row| Field::Message { row: row.clone() })
+        .chain(store.shown_start_fields())
+        .filter(|pane| !app[&DRAFTS].by_pane.contains_key(pane) && store.draft(pane).is_some())
+        .collect();
+    for pane in missing {
+        hydrate(app, &pane);
+    }
+}
+
+fn flush_dirty(app: &mut App) {
+    if app[&DRAFTS].dirty.is_empty() {
+        let version = app[&DRAFTS].edit_version;
+        let sync = &mut app[&DRAFT_SYNC];
+        sync.edit_version = version;
+        sync.pending = None;
+        return;
+    }
+    for field in std::mem::take(&mut app[&DRAFTS].dirty) {
+        if matches!(field, Field::Answer { .. }) {
+            continue;
+        }
+        let next = app[&DRAFTS].by_pane.get(&field).and_then(|draft| draft.unsent(&field));
+        if app[&STORE].draft(&field) != next.as_ref() {
+            match next {
+                Some(unsent) => app[&STORE].keep_draft(unsent),
+                None => app[&STORE].forget_draft(&field),
+            }
+        }
+    }
+    let version = app[&DRAFTS].edit_version;
+    let sync = &mut app[&DRAFT_SYNC];
+    sync.edit_version = version;
+    sync.pending = None;
+}
+
+fn schedule_unsent(app: &mut App, now: f64, tx: &mut Tx) {
+    let version = app[&DRAFTS].edit_version;
+    let has_dirty = !app[&DRAFTS].dirty.is_empty();
+    let sync = &app[&DRAFT_SYNC];
+    if sync.pending.is_some() || sync.edit_version == version {
+        return;
+    }
+    let sync = &mut app[&DRAFT_SYNC];
+    sync.edit_version = version;
+    if !has_dirty {
+        return;
+    }
+    let work = app[&STORE].work().clone();
+    let sync = &mut app[&DRAFT_SYNC];
+    let due = match sync.last_flush {
+        Some(last) => (now + SAVE_DELAY).max(last + SAVE_INTERVAL),
+        None => now + SAVE_DELAY,
+    };
+    let delay = Duration::from_secs_f64((due - now).max(0.0));
+    let timer = work.after(delay);
+    sync.pending = Some(PendingSave { due, timer });
+    tx.wake_at_key(DRAFT_SAVE_WAKE, due);
 }
 
 /// Puts the messages that came back into their fields. The keyboard stays where it is.
@@ -176,7 +365,8 @@ fn take_returned(app: &mut App) -> bool {
         return false;
     }
     for (pane, letter) in app[&STORE].take_returned() {
-        app[&DRAFTS].of(&pane).put_back(letter);
+        editor(app, &pane).put_back(letter);
+        mark_dirty(app, &pane);
     }
     true
 }
@@ -186,9 +376,10 @@ fn take_task(app: &mut App, tx: &mut Tx) -> bool {
     let Some(pane) = app[&STORE].start_field().filter(|_| app[&STORE].has_task()) else {
         return false;
     };
-    let written = app[&DRAFTS].of(&pane).edit.text.clone();
+    let written = editor(app, &pane).edit.text.clone();
     if let Some(words) = app[&STORE].take_task(&written) {
-        app[&DRAFTS].of(&pane).write(words);
+        editor(app, &pane).write(words);
+        mark_dirty(app, &pane);
         choose(&pane, tx);
     }
     true
@@ -214,7 +405,10 @@ fn can_go(app: &App, pane: &Field) -> bool {
     is_read
         && match pane.project() {
             Some(project) => store.starting_in(project).is_none() && store.start_harness(project).is_some(),
-            None => draft.is_some_and(|draft| !draft.is_empty()),
+            None => match draft {
+                Some(draft) => !draft.is_empty(),
+                None => store.draft(pane).is_some_and(|saved| saved.files.is_empty()),
+            },
         }
 }
 
@@ -259,8 +453,12 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
 
 /// Whether the words need a second line between the buttons. What an input method is still composing counts.
 fn wraps(app: &App, cx: &Cx<App>, pane: &Field) -> bool {
-    let Some(draft) = app[&DRAFTS].by_pane.get(pane) else {
-        return false;
+    let written = match app[&DRAFTS].by_pane.get(pane) {
+        Some(draft) => draft.edit.text_with_preedit(),
+        None => match app[&STORE].draft(pane) {
+            Some(saved) => std::borrow::Cow::Borrowed(saved.words.as_str()),
+            None => return false,
+        },
     };
     let frame = name("frame", pane);
     let between = cx.layout_size(&frame).map(|[wide, _]| {
@@ -269,13 +467,22 @@ fn wraps(app: &App, cx: &Cx<App>, pane: &Field) -> bool {
         let between = inside - ["add", "runs", "go"].into_iter().filter_map(beside).sum::<f32>();
         between.max(inside * WORDS_MIN) - 2.0 * TEXT_INSET
     });
-    lines::wraps(&draft.edit.text_with_preedit(), between, cx.kit().ty.ui)
+    lines::wraps(&written, between, cx.kit().ty.ui)
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
 fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
-    let fresh = Draft::default();
+    let fresh = match app[&DRAFTS].by_pane.get(pane) {
+        Some(_) => Draft::default(),
+        None => store
+            .draft(pane)
+            .map(|saved| Draft {
+                edit: TextEdit::new(saved.words.clone()),
+                ..Draft::default()
+            })
+            .unwrap_or_default(),
+    };
     let draft = app[&DRAFTS].by_pane.get(pane).unwrap_or(&fresh);
     let is_new = pane
         .row()
@@ -296,7 +503,7 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .max_height(highest)
         .plain()
         .width(None)
-        .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
+        .on_edit(move |app: &mut App| &mut editor(app, &edits).edit)
         .on_change(move |app: &mut App, _: &mut Tx| changed(app, &changes))
         .on_input_paste(move |app: &mut App, content: &ClipboardContent, tx: &mut Tx| {
             attach::paste(app, &pastes, content, tx)
@@ -352,10 +559,10 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
     };
     let button = button
         .variant(IconButtonVariant::Contrast)
+        .control_size(ControlSize::ExtraLarge)
         .skin_with(faded)
-        .side(BUTTON_SM_HEIGHT)
-        .build(k);
-    let button = button.radius(RADIUS_MD).key(name("button", pane));
+        .build(k)
+        .key(name("button", pane));
     // With the kit's inset of a text, one line of it is as high as the field.
     let words = el().key("words").py(SPACING_1).child(area);
     let runs = model::button(app, cx, pane, k, p);
@@ -393,9 +600,10 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
 
 /// Hears that the person wrote. The files of the agent's folder are read as soon as one is to be named.
 fn changed(app: &mut App, pane: &Field) {
-    let draft = app[&DRAFTS].of(pane);
+    let draft = editor(app, pane);
     draft.changed();
     let is_first = draft.mention().map(|(_, typed)| typed.is_empty());
+    mark_dirty(app, pane);
     if is_first.is_some_and(|is_first| is_first || app[&STORE].files_beside(pane).is_empty()) {
         app[&STORE].read_files_beside(pane);
     }
@@ -414,7 +622,8 @@ pub fn words(app: &App, pane: &Field) -> Option<String> {
 /// Takes them out of the field.
 pub fn take_words(app: &mut App, pane: &Field) -> Option<String> {
     let words = words(app, pane)?;
-    app[&DRAFTS].of(pane).write(String::new());
+    editor(app, pane).write(String::new());
+    mark_dirty(app, pane);
     Some(words)
 }
 
@@ -429,95 +638,25 @@ fn send(app: &mut App, pane: &Field, tx: &mut Tx) {
         request::answer(app, pane, tx);
         return;
     }
-    let text = app[&DRAFTS].of(pane).edit.text.trim().to_string();
+    let text = editor(app, pane).edit.text.trim().to_string();
     if let Some(row) = pane.row()
         && let Some(command) = app[&STORE].only_in_terminal(row, &text)
     {
         commands::refuse(app, row, command, tx);
         return;
     }
-    let letter = app[&DRAFTS].of(pane).take();
+    let letter = editor(app, pane).take();
+    mark_dirty(app, pane);
     match app[&STORE].send_chat(pane, letter) {
         Ok(()) => {
+            keep_unsent(app);
             if let Some(row) = pane.row() {
                 tx.scroll_to_bottom(list_key(row));
             }
         }
-        Err(letter) => app[&DRAFTS].of(pane).put_back(letter),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn words_that_were_there_before_the_agent_asked_stay_a_message() {
-        let mut draft = Draft::default();
-        draft.write("Then open a pull request".into());
-        draft.asked();
-        assert!(draft.is_message);
-        draft.write("Then open a pull request.".into());
-        assert!(draft.is_message);
-        assert_eq!(draft.take().text, "Then open a pull request.");
-        draft.write("Not that file".into());
-        assert!(!draft.is_message);
-    }
-
-    #[test]
-    fn a_message_that_was_taken_back_while_the_agent_asks_stays_a_message() {
-        let mut draft = Draft::default();
-        draft.asked();
-        let letter = Letter {
-            text: "Then open a pull request".into(),
-            files: vec![],
-        };
-        draft.put_back(letter);
-        assert!(draft.is_message);
-        draft.take();
-        draft.write("Not that file".into());
-        assert!(!draft.is_message);
-    }
-
-    #[test]
-    fn the_words_of_an_answer_go_once_it_went_through_and_other_ones_stay() {
-        let mut draft = Draft::default();
-        draft.write("No ".into());
-        draft.answered("No");
-        assert!(draft.is_empty());
-        draft.write("Now run the tests".into());
-        draft.answered("No");
-        assert_eq!(draft.edit.text, "Now run the tests");
-    }
-
-    #[test]
-    fn the_words_that_were_not_sent_are_in_their_fields_again_after_a_restart() {
-        let mut drafts = Drafts::default();
-        let one = Field::Message {
-            row: RowId::session("here", "one"),
-        };
-        let start = Field::Start {
-            project: vibest_state::identity::ProjectKey::repository("shop"),
-        };
-        drafts.of(&one).write("Look at @src".into());
-        drafts
-            .of(&Field::Message {
-                row: RowId::session("there", "one"),
-            })
-            .write(" ".into());
-        drafts.of(&start).write("Fix the tests".into());
-        drafts
-            .of(&Field::Answer {
-                row: RowId::session("here", "one"),
-            })
-            .write("Only print it".into());
-        let kept = json!(drafts.unsent());
-        assert_eq!(
-            kept,
-            json!([{ "field": one, "words": "Look at @src" }, { "field": start, "words": "Fix the tests" }])
-        );
-        let mut after = Drafts::default();
-        after.restore(serde_json::from_value(kept).unwrap_or_default());
-        assert_eq!(after.unsent(), drafts.unsent());
+        Err(letter) => {
+            editor(app, pane).put_back(letter);
+            mark_dirty(app, pane);
+        }
     }
 }

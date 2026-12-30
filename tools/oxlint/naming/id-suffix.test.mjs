@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintFindingsOf } from "../findings.mjs"
 
 describe("id-suffix", () => {
   it("reports an ID suffix on a field, a type member or a route parameter in the contract, and nowhere else", () => {
@@ -10,13 +10,19 @@ export const c = "/api/credential/:credentialID"
 export const d = "/api/credential/:credentialId"
 `
 
-    expect(oxlintFindings(source, "packages/protocol/src/groups/a.ts")).toEqual([
+    const findings = oxlintFindingsOf({
+      "packages/protocol/src/groups/a.ts": source,
+      "packages/schema/src/a.ts": source,
+      "packages/core/src/a.ts": source,
+    })
+
+    expect(findings["packages/protocol/src/groups/a.ts"]).toEqual([
       "1 vibest(id-suffix)",
       "1 vibest(id-suffix)",
       "2 vibest(id-suffix)",
       "3 vibest(id-suffix)",
     ])
-    expect(oxlintFindings(source, "packages/schema/src/a.ts")).toHaveLength(4)
-    expect(oxlintFindings(source, "packages/core/src/a.ts")).toEqual([])
+    expect(findings["packages/schema/src/a.ts"]).toHaveLength(4)
+    expect(findings["packages/core/src/a.ts"]).toEqual([])
   })
 })

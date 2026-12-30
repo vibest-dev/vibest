@@ -155,15 +155,31 @@ impl Store {
         self.groups.iter().filter(|group| owners.contains(&group.key)).collect()
     }
 
-    /// The loudest of what an item stands for. A helper that waits calls from the row of its starter, unless it has a
-    /// pane of its own to call from.
+    /// Whether `pane` already owns its own row or split pane in the sidebar.
+    fn owns_sidebar_row(&self, pane: &RowId) -> bool {
+        self.split_of(pane).is_some() || self.inventory.find(pane).is_some_and(|(_, tab)| tab.in_sidebar())
+    }
+
+    /// The loudest of what an item stands for. A helper that waits calls from the row of its starter, and a helper that
+    /// works shows Working while its starter rests (Needs you, Error, and the starter's own unread Done stay ahead),
+    /// unless the helper owns a row or pane of its own in the sidebar.
     pub fn item_status(&self, item: &Item) -> AgentStatus {
         loudest(self.item_rows(item).into_iter().filter_map(|row| {
             let mut waiting = self.doing.waiting_under(row).iter();
-            match waiting.any(|helper| self.split_of(helper).is_none()) {
-                true => Some(AgentStatus::Blocked),
-                false => self.status_of(row),
+            if waiting.any(|helper| !self.owns_sidebar_row(helper)) {
+                return Some(AgentStatus::Blocked);
             }
+            let own = self.status_of(row);
+            if matches!(own, None | Some(AgentStatus::Idle | AgentStatus::Unknown))
+                && self
+                    .doing
+                    .working_under(row)
+                    .iter()
+                    .any(|helper| !self.owns_sidebar_row(helper))
+            {
+                return Some(AgentStatus::Working);
+            }
+            own
         }))
     }
 

@@ -1,10 +1,14 @@
 import type { PanelFile } from "@vibest/state/panel-file"
 import type { PanelTab } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { type Hex, PROJECT_COLORS, projectMark } from "@vibest/state/project-mark"
 import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
+import type { ChangesTarget } from "./changes-target.ts"
 import type { StartPlace } from "./session-ui.ts"
 import { MENU_PAD, MENU_ROW_H } from "./tokens.ts"
+
+export const CONTEXT_MENU_WIDTH = 210
 
 export interface ContextPlace extends EnvironmentPlace {
   readonly projectId: string
@@ -14,21 +18,28 @@ export interface ContextPlace extends EnvironmentPlace {
 export type ContextMenuAction =
   | { readonly kind: "start-task"; readonly projectKey: string; readonly environmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
+  | { readonly kind: "peek-session"; readonly terminal: string }
+  | {
+      readonly kind: "open-session"
+      readonly session: SessionRef
+      readonly projectKey: string
+      readonly hasPlace: boolean
+    }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
   | { readonly kind: "handoff-session"; readonly session: SessionRef }
   | { readonly kind: "archive-session"; readonly session: SessionRef }
   | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }
   | { readonly kind: "start-terminal"; readonly projectKey: string; readonly place: StartPlace }
-  | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
-  | { readonly kind: "show-panel-changes" }
+  | { readonly kind: "show-panel-changes"; readonly target?: ChangesTarget }
   | { readonly kind: "files-toggle-md" }
   | { readonly kind: "files-toggle-wrap" }
   | { readonly kind: "archive-project"; readonly projectKey: string }
+  | { readonly kind: "set-project-color"; readonly projectKey: string; readonly color: Hex | null }
+  | { readonly kind: "rename-session"; readonly projectKey: string; readonly tabKey: string; readonly now: string }
   | { readonly kind: "close-project-tab"; readonly projectKey: string; readonly tabKey: string }
-  | { readonly kind: "close-other-project-tabs"; readonly projectKey: string; readonly keepKey: string | null }
   | { readonly kind: "rename-tab"; readonly tabId: string }
   | { readonly kind: "close-space-tab"; readonly tabId: string }
   | { readonly kind: "close-other-space-tabs"; readonly spaceId: string; readonly keepTabId: string }
@@ -37,6 +48,9 @@ export type ContextMenuAction =
   | { readonly kind: "close-panel-file"; readonly file: PanelFile }
   | { readonly kind: "close-other-panel-files"; readonly keepFile: PanelFile }
   | { readonly kind: "hide-right-panel" }
+  | { readonly kind: "terminal-copy"; readonly terminal: string }
+  | { readonly kind: "terminal-paste"; readonly terminal: string }
+  | { readonly kind: "terminal-select-all"; readonly terminal: string }
   | { readonly kind: "terminal-right-click"; readonly terminal: string; readonly to: "program" | "menu" }
   | { readonly kind: "park-terminal"; readonly terminal: string }
 
@@ -45,19 +59,48 @@ export interface ContextMenuActionItem {
   readonly id: string
   readonly label: string
   readonly icon?: string
+  readonly dot?: Hex
+  readonly checked?: boolean
   readonly shortcut?: string
+  readonly disabled?: boolean
   readonly action: ContextMenuAction
+}
+
+export interface ContextMenuSubmenuItem {
+  readonly kind: "submenu"
+  readonly id: string
+  readonly label: string
+  readonly icon?: string
+  readonly dot?: Hex
+  readonly items: readonly ContextMenuItem[]
 }
 
 export interface ContextMenuSeparator {
   readonly kind: "separator"
 }
 
-export type ContextMenuItem = ContextMenuActionItem | ContextMenuSeparator
+export type ContextMenuItem = ContextMenuActionItem | ContextMenuSubmenuItem | ContextMenuSeparator
 
 const CONTEXT_ROW_H = MENU_ROW_H
 const SEPARATOR_H = 9
 const MENU_PAD_Y = 2 * MENU_PAD + 2
+
+const joinGroups = (groups: readonly (readonly ContextMenuItem[])[]): ContextMenuItem[] => {
+  const out: ContextMenuItem[] = []
+
+  for (const group of groups) {
+    if (group.length === 0) continue
+
+    if (out.length > 0) out.push({ kind: "separator" })
+
+    out.push(...group)
+  }
+
+  return out
+}
+
+const isSelectableItem = (item: ContextMenuItem): boolean =>
+  item.kind === "submenu" || (item.kind === "action" && !item.disabled)
 
 export const contextMenuHeight = (items: readonly ContextMenuItem[]): number => {
   let height = MENU_PAD_Y
@@ -70,7 +113,7 @@ export const contextMenuHeight = (items: readonly ContextMenuItem[]): number => 
 }
 
 export const firstActionIndex = (items: readonly ContextMenuItem[]): number | null => {
-  const index = items.findIndex((item) => item.kind === "action")
+  const index = items.findIndex(isSelectableItem)
 
   return index >= 0 ? index : null
 }
@@ -80,7 +123,7 @@ export const nextContextIndex = (
   current: number | null,
   direction: "up" | "down",
 ): number | null => {
-  const actions = items.flatMap((item, index) => (item.kind === "action" ? [index] : []))
+  const actions = items.flatMap((item, index) => (isSelectableItem(item) ? [index] : []))
 
   if (actions.length === 0) return null
 
@@ -93,97 +136,51 @@ export const nextContextIndex = (
   return actions[next] ?? null
 }
 
+export interface SoleSessionInput extends SessionRef {
+  readonly key: string
+  readonly title: string
+  readonly running: boolean
+  readonly closable: boolean
+  readonly terminal: AgentRowInput["terminal"]
+}
+
 export interface ProjectContextInput {
   readonly group: ProjectGroup
-  readonly closableCount: number
   readonly isMac: boolean
-  readonly agent?: readonly ContextMenuItem[]
+  readonly color?: Hex | null
+  readonly soleSession?: SoleSessionInput | null
 }
 
-export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
-  const { group, closableCount, isMac, agent = [] } = input
-  const agentEnd = agent.map((item) => item.kind).lastIndexOf("separator")
-  const agentTop = agent.slice(0, Math.max(0, agentEnd))
-  const primary = group.members[0] ?? null
-  const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
+const renameSessionItem = (
+  projectKey: string,
+  tabKey: string,
+  now: string,
+  inProject: boolean,
+): ContextMenuActionItem => ({
+  kind: "action",
+  id: "ses-rename",
+  label: inProject ? "Rename session…" : "Rename…",
+  icon: "square-pen",
+  action: { kind: "rename-session", projectKey, tabKey, now },
+})
 
-  const top: ContextMenuItem[] = [
-    {
-      kind: "action",
-      id: "project-new-session",
-      label: "Start with a task…",
-      icon: "square-pen",
-      action: { kind: "start-task", projectKey: group.key, environmentId: null },
-    },
-  ]
-
-  if (primary?.project.project.directory && primary.machine !== undefined) {
-    top.push({
-      kind: "action",
-      id: "project-open-space",
-      label: "Open a space here",
-      icon: "terminal",
-      action: { kind: "open-space", directory: primary.project.project.directory, machine: primary.machine ?? "" },
-    })
-  }
-
-  const bottom: ContextMenuItem[] = []
-
-  if (primary?.project.project.directory) {
-    bottom.push({
-      kind: "action",
-      id: "project-copy-path",
-      label: "Copy path",
-      icon: "files",
-      action: { kind: "copy-text", text: primary.project.project.directory },
-    })
-  }
-
-  if (isMac && localDir !== null) {
-    bottom.push({
-      kind: "action",
-      id: "project-open-finder",
-      label: "Open in Finder",
-      icon: "folder",
-      action: { kind: "open-finder", path: localDir },
-    })
-  }
-
-  if (closableCount > 0) {
-    bottom.push({
-      kind: "action",
-      id: "project-close-extra",
-      label: "Close extra tabs",
-      icon: "x",
-      action: { kind: "close-other-project-tabs", projectKey: group.key, keepKey: null },
-    })
-  }
-
-  const archiveItem: ContextMenuItem = {
+export const projectColorItems = (projectKey: string, chosen: Hex | null): ContextMenuItem[] => [
+  ...PROJECT_COLORS.map(({ name, color }): ContextMenuActionItem => ({
     kind: "action",
-    id: "project-archive",
-    label: "Archive project",
-    icon: "archive",
-    action: { kind: "archive-project", projectKey: group.key },
-  }
-
-  return [
-    ...[top, agentTop, bottom].flatMap((part): ContextMenuItem[] =>
-      part.length > 0 ? [...part, { kind: "separator" }] : [],
-    ),
-    ...agent
-      .slice(agentEnd + 1)
-      .map((item) =>
-        item.kind === "action" && item.id === "ses-archive" ? { ...item, label: "Archive session" } : item,
-      ),
-    archiveItem,
-  ]
-}
-
-export interface AgentRowInput extends SessionRef {
-  readonly running: boolean
-  readonly terminal: { readonly address: string; readonly pinned: boolean } | null
-}
+    id: `project-color-${name.toLowerCase()}`,
+    label: name,
+    dot: color,
+    checked: chosen === color,
+    action: { kind: "set-project-color", projectKey, color },
+  })),
+  { kind: "separator" },
+  {
+    kind: "action",
+    id: "project-color-usual",
+    label: "Usual color",
+    action: { kind: "set-project-color", projectKey, color: null },
+  },
+]
 
 const pinItem = ({ address, pinned }: NonNullable<AgentRowInput["terminal"]>): ContextMenuItem => ({
   kind: "action",
@@ -193,49 +190,198 @@ const pinItem = ({ address, pinned }: NonNullable<AgentRowInput["terminal"]>): C
   action: { kind: "pin-terminal", terminal: address, pinned: !pinned },
 })
 
-export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] => {
-  const { environmentId, sessionId, running, terminal } = input
-  const items: ContextMenuItem[] = []
-
-  if (terminal !== null) items.push(pinItem(terminal))
-
-  items.push({
-    kind: "action",
+const sessionMoreItems = (environmentId: string, sessionId: string, running: boolean): ContextMenuItem[] => [
+  ...(running
+    ? [
+        {
+          kind: "action" as const,
+          id: "ses-handoff",
+          label: "Hand off…",
+          icon: "arrow-up",
+          action: { kind: "handoff-session" as const, session: { environmentId, sessionId } },
+        },
+        {
+          kind: "action" as const,
+          id: "ses-stop",
+          label: "Stop session",
+          icon: "square",
+          action: { kind: "stop-session" as const, session: { environmentId, sessionId } },
+        },
+      ]
+    : []),
+  {
+    kind: "action" as const,
     id: "ses-copy-id",
     label: "Copy session ID",
     icon: "files",
-    action: { kind: "copy-text", text: sessionId },
-  })
+    action: { kind: "copy-text" as const, text: sessionId },
+  },
+]
 
-  items.push({ kind: "separator" })
+const archiveSessionItem = (environmentId: string, sessionId: string, inProject: boolean): ContextMenuItem => ({
+  kind: "action",
+  id: "ses-archive",
+  label: inProject ? "Archive session" : "Archive",
+  icon: "archive",
+  action: { kind: "archive-session", session: { environmentId, sessionId } },
+})
 
-  if (running) {
-    items.push({
-      kind: "action",
-      id: "ses-handoff",
-      label: "Hand off…",
-      icon: "arrow-up",
-      action: { kind: "handoff-session", session: { environmentId, sessionId } },
-    })
-    items.push({
-      kind: "action",
-      id: "ses-stop",
-      label: "Stop session",
-      icon: "square",
-      action: { kind: "stop-session", session: { environmentId, sessionId } },
-    })
-    items.push({ kind: "separator" })
+const closeSessionItem = (projectKey: string, tabKey: string): ContextMenuItem => ({
+  kind: "action",
+  id: "ses-close-tab",
+  label: "Close session",
+  icon: "x",
+  action: { kind: "close-project-tab", projectKey, tabKey },
+})
+
+export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
+  const { group, isMac, color = null, soleSession = null } = input
+  const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
+
+  const projectDir =
+    localDir ?? (group.members.find((m) => m.project.project.directory)?.project.project.directory || null)
+
+  const colorItem: ContextMenuSubmenuItem = {
+    kind: "submenu",
+    id: "project-color",
+    label: "Color",
+    dot: color ?? projectMark(group.name).color,
+    items: projectColorItems(group.key, color),
   }
 
-  items.push({
-    kind: "action",
-    id: "ses-archive",
-    label: "Archive",
-    icon: "archive",
-    action: { kind: "archive-session", session: { environmentId, sessionId } },
-  })
+  const location: ContextMenuItem[] =
+    isMac && localDir !== null
+      ? [
+          {
+            kind: "action",
+            id: "project-open-finder",
+            label: "Open in Finder",
+            icon: "folder",
+            action: { kind: "open-finder", path: localDir },
+          },
+        ]
+      : projectDir !== null
+        ? [
+            {
+              kind: "action",
+              id: "project-copy-path",
+              label: "Copy path",
+              icon: "folder",
+              action: { kind: "copy-text", text: projectDir },
+            },
+          ]
+        : []
 
-  return items
+  const archiveProject: ContextMenuItem = {
+    kind: "action",
+    id: "project-archive",
+    label: "Archive project",
+    icon: "circle-x",
+    action: { kind: "archive-project", projectKey: group.key },
+  }
+
+  if (soleSession !== null) {
+    const sessionChanges: ContextMenuItem[] = [
+      renameSessionItem(group.key, soleSession.key, soleSession.title, true),
+      ...(soleSession.terminal === null ? [] : [pinItem(soleSession.terminal)]),
+    ]
+
+    const more = sessionMoreItems(soleSession.environmentId, soleSession.sessionId, soleSession.running)
+
+    const ends: ContextMenuItem[] = [
+      archiveSessionItem(soleSession.environmentId, soleSession.sessionId, true),
+      ...(soleSession.closable ? [closeSessionItem(group.key, soleSession.key)] : []),
+      archiveProject,
+    ]
+
+    return joinGroups([sessionChanges, more, [colorItem, ...location], ends])
+  }
+
+  const start: ContextMenuItem[] = [
+    {
+      kind: "action",
+      id: "project-new-session",
+      label: "Start with a task…",
+      icon: "plus",
+      action: { kind: "start-task", projectKey: group.key, environmentId: null },
+    },
+  ]
+
+  return joinGroups([start, [colorItem, ...location], [archiveProject]])
+}
+
+export interface AgentRowInput extends SessionRef {
+  readonly projectKey: string
+  readonly running: boolean
+  readonly terminal: { readonly address: string; readonly pinned: boolean } | null
+  readonly hasPlace?: boolean
+  readonly changesTarget?: ChangesTarget | null
+  readonly parentName?: string | null
+}
+
+export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] => {
+  const {
+    projectKey,
+    environmentId,
+    sessionId,
+    running,
+    terminal,
+    hasPlace = false,
+    changesTarget = null,
+    parentName = null,
+  } = input
+
+  const places: ContextMenuItem[] = []
+
+  if (terminal !== null) {
+    places.push(
+      {
+        kind: "action",
+        id: "agent-look",
+        label: "Look into it",
+        icon: "search",
+        action: { kind: "peek-session", terminal: terminal.address },
+      },
+      {
+        kind: "action",
+        id: "agent-open",
+        label: hasPlace ? "Go to it" : "Open",
+        icon: "terminal",
+        action: {
+          kind: "open-session",
+          session: { environmentId, sessionId },
+          projectKey,
+          hasPlace,
+        },
+      },
+    )
+  }
+
+  if (changesTarget !== null) {
+    places.push({
+      kind: "action",
+      id: "agent-changes",
+      label: "Changes",
+      icon: "git-compare",
+      action: { kind: "show-panel-changes", target: changesTarget },
+    })
+  }
+
+  if (terminal !== null && hasPlace && parentName !== null) {
+    places.push({
+      kind: "action",
+      id: "agent-send-back",
+      label: `Send back to ${parentName}`,
+      icon: "layers",
+      action: { kind: "park-terminal", terminal: terminal.address },
+    })
+  }
+
+  const changes: ContextMenuItem[] = terminal === null ? [] : [pinItem(terminal)]
+  const more = sessionMoreItems(environmentId, sessionId, running)
+  const ends: ContextMenuItem[] = [archiveSessionItem(environmentId, sessionId, false)]
+
+  return joinGroups([places, changes, more, ends])
 }
 
 export type TopbarContextTab =
@@ -245,6 +391,7 @@ export type TopbarContextTab =
       readonly projectKey: string
       readonly environmentId: string
       readonly sessionId: string
+      readonly title: string
       readonly closable: boolean
       readonly entry: { readonly running: boolean }
     }
@@ -264,52 +411,56 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
   const { tab, spaceTabCount, terminal = null } = input
 
   if (tab.kind === "space-tab") {
-    const items: ContextMenuItem[] = [
+    const changes: ContextMenuItem[] = [
       {
         kind: "action",
         id: "space-rename-tab",
-        label: "Rename tab…",
+        label: "Rename…",
         icon: "square-pen",
         action: { kind: "rename-tab", tabId: tab.tabId },
       },
-      { kind: "separator" },
-      ...(terminal === null ? [] : [pinItem(terminal), { kind: "separator" } as const]),
+      ...(terminal === null ? [] : [pinItem(terminal)]),
+    ]
+
+    const ends: ContextMenuItem[] = [
       {
         kind: "action",
         id: "space-close-tab",
-        label: "Close tab",
+        label: "Close terminal",
         icon: "x",
         action: { kind: "close-space-tab", tabId: tab.tabId },
       },
+      ...(spaceTabCount > 1
+        ? [
+            {
+              kind: "action" as const,
+              id: "space-close-others",
+              label: "Close other terminals",
+              icon: "circle-x",
+              action: { kind: "close-other-space-tabs" as const, spaceId: tab.spaceId, keepTabId: tab.tabId },
+            },
+          ]
+        : []),
     ]
 
-    if (spaceTabCount > 1) {
-      items.push({
-        kind: "action",
-        id: "space-close-others",
-        label: "Close other tabs",
-        icon: "x",
-        action: { kind: "close-other-space-tabs", spaceId: tab.spaceId, keepTabId: tab.tabId },
-      })
-    }
-
-    return items
+    return joinGroups([changes, ends])
   }
 
   const { environmentId, sessionId, entry } = tab
-  const items = agentRowContextItems({ environmentId, sessionId, running: entry.running, terminal })
 
-  if (tab.closable) {
-    items.push({
-      kind: "action",
-      id: "ses-close-tab",
-      label: "Close tab",
-      icon: "x",
-      action: { kind: "close-project-tab", projectKey: tab.projectKey, tabKey: tab.key },
-    })
-  }
+  const changes: ContextMenuItem[] = [
+    renameSessionItem(tab.projectKey, tab.key, tab.title, false),
+    ...(terminal === null ? [] : [pinItem(terminal)]),
+  ]
 
-  return items
+  const more = sessionMoreItems(environmentId, sessionId, entry.running)
+
+  const ends: ContextMenuItem[] = [
+    archiveSessionItem(environmentId, sessionId, false),
+    ...(tab.closable ? [closeSessionItem(tab.projectKey, tab.key)] : []),
+  ]
+
+  return joinGroups([changes, more, ends])
 }
 
 export type PanelTabContextTarget =
@@ -342,7 +493,7 @@ export const panelTabContextItems = (input: PanelTabContextInput): ContextMenuIt
         kind: "action",
         id: "panel-close-others",
         label: "Close other tabs",
-        icon: "x",
+        icon: "circle-x",
         action: { kind: "close-other-panel-tabs", keepTab: target.tab },
       })
     }
@@ -360,7 +511,7 @@ export const panelTabContextItems = (input: PanelTabContextInput): ContextMenuIt
         kind: "action",
         id: "panel-close-other-files",
         label: "Close other tabs",
-        icon: "x",
+        icon: "circle-x",
         action: { kind: "close-other-panel-files", keepFile: target.file },
       })
     }
@@ -374,7 +525,7 @@ export const panelTabContextItems = (input: PanelTabContextInput): ContextMenuIt
     action: { kind: "hide-right-panel" },
   }
 
-  return top.length > 0 ? [...top, { kind: "separator" }, hide] : [hide]
+  return joinGroups([top, [hide]])
 }
 
 export interface FileTreeContextInput {
@@ -513,53 +664,66 @@ export const fileToolbarContextItems = (input: FileToolbarContextInput): Context
 
 export interface TerminalContextInput {
   readonly terminal: string
+  readonly hasSelection: boolean
   readonly toProgram: boolean
   readonly parentName: string | null
-  readonly spaceTabId: string | null
+  readonly isMac?: boolean
 }
 
 export const terminalContextItems = (input: TerminalContextInput): ContextMenuItem[] => {
-  const { terminal, toProgram, parentName, spaceTabId } = input
+  const { terminal, hasSelection, toProgram, parentName, isMac = false } = input
 
-  const items: ContextMenuItem[] = [
+  const edit: ContextMenuItem[] = [
+    {
+      kind: "action",
+      id: "terminal-copy",
+      label: "Copy",
+      shortcut: isMac ? "⌘C" : undefined,
+      disabled: !hasSelection,
+      action: { kind: "terminal-copy", terminal },
+    },
+    {
+      kind: "action",
+      id: "terminal-paste",
+      label: "Paste",
+      shortcut: isMac ? "⌘V" : undefined,
+      action: { kind: "terminal-paste", terminal },
+    },
+    {
+      kind: "action",
+      id: "terminal-select-all",
+      label: "Select All",
+      shortcut: isMac ? "⌘A" : undefined,
+      action: { kind: "terminal-select-all", terminal },
+    },
+  ]
+
+  const extra: ContextMenuItem[] = []
+
+  if (parentName !== null) {
+    extra.push({
+      kind: "action",
+      id: "terminal-park",
+      label: `Send back to ${parentName}`,
+      action: { kind: "park-terminal", terminal },
+    })
+  }
+
+  extra.push(
     toProgram
       ? {
           kind: "action",
           id: "terminal-right-click-menu",
           label: "Use this menu again",
-          icon: "terminal",
           action: { kind: "terminal-right-click", terminal, to: "menu" },
         }
       : {
           kind: "action",
           id: "terminal-right-click-program",
           label: "Send right-clicks to app",
-          icon: "terminal",
           action: { kind: "terminal-right-click", terminal, to: "program" },
         },
-  ]
+  )
 
-  if (parentName !== null) {
-    items.push({
-      kind: "action",
-      id: "terminal-park",
-      label: `Send back to ${parentName}`,
-      icon: "terminal",
-      action: { kind: "park-terminal", terminal },
-    })
-  }
-
-  if (spaceTabId === null) return items
-
-  return [
-    ...items,
-    { kind: "separator" },
-    {
-      kind: "action",
-      id: "terminal-close-tab",
-      label: "Close tab",
-      icon: "x",
-      action: { kind: "close-space-tab", tabId: spaceTabId },
-    },
-  ]
+  return joinGroups([edit, extra])
 }

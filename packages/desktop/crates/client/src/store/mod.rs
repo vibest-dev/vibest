@@ -12,6 +12,8 @@ mod asked;
 mod chat;
 mod chat_controls;
 mod chat_live;
+mod cores;
+mod drafts;
 pub mod drops;
 mod errands;
 mod go_on;
@@ -52,7 +54,7 @@ use vibest_state::chat::Views;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
-    ProjectGroup, ProjectMember, active_project_member, by_creation, folder_key, main_session, project_groups,
+    ProjectGroup, ProjectMember, active_project_member, by_creation, main_session, project_groups,
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::news::News;
@@ -65,16 +67,17 @@ use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::{List, pending_environments, reading, why_unread};
 
-use crate::cores::{Cores, Refusal};
+use crate::cores::{Cores, Fix, Refusal};
 use crate::exec::Exec;
 use crate::live::Snapshot;
 use crate::saved::{self, Saved};
 use crate::work::{Job, Work};
 
+pub use drafts::DraftChange;
 pub use launch::Beside;
 use launch::Task;
 pub use needs::Next;
-pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
+pub use panel::{MAIN_SHARE, PullFile, PullOpen, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 pub use reviews::{doc_review_key, pull_review_key};
 pub use seen::PaneId;
@@ -126,6 +129,8 @@ pub enum Event {
     TerminalOpened(RowId),
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
+    /// Installing, starting or updating herdr-core on this computer finished.
+    CoreFixed { fix: Fix, result: Result<String, String> },
     /// A link led to a file in the panel: a look into a terminal would cover it, and closes.
     LinkOpened,
     /// Something the person asked for did not work.
@@ -152,6 +157,7 @@ pub struct Store {
     events: Vec<Event>,
     client: Client,
     cores: Cores,
+    core_fix: cores::CoreFix,
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
@@ -233,6 +239,7 @@ pub struct Store {
     replies: HashMap<(Field, String), bool>,
     /// What the views keep in state.json, by name.
     kept: Saved,
+    drafts: drafts::Drafts,
     reviews: reviews::Reviews,
     recovery: saved::Recovery,
     /// The conversations that were shown, the last one at the end.
@@ -276,6 +283,7 @@ impl Store {
             events: vec![],
             client,
             cores,
+            core_fix: cores::CoreFix::default(),
             exec,
             page: Page::Home,
             groups: vec![],
@@ -322,6 +330,7 @@ impl Store {
             pictures: HashMap::new(),
             marked_seen: HashMap::new(),
             kept: Saved::new(),
+            drafts: drafts::Drafts::default(),
             reviews: reviews::Reviews::default(),
             recovery: saved::Recovery::default(),
             replies: HashMap::new(),
@@ -436,6 +445,7 @@ impl Store {
         read(&mut saved, "chats", &mut self.views);
         read(&mut saved, "start", &mut self.chosen);
         read(&mut saved, "inventory", &mut self.inventory);
+        self.drafts.restore(&mut saved);
         self.reviews.restore(&mut saved);
         saved.retain(|name, _| {
             !matches!(
@@ -468,6 +478,7 @@ impl Store {
         if let Some(page) = &self.last_work {
             saved.insert("lastWork".into(), json!(page));
         }
+        self.drafts.save(&mut saved);
         self.reviews.save(&mut saved);
         if let Value::Object(own) = own {
             saved.extend(own);
@@ -501,7 +512,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
-        self.doing = Doing::of(&self.snapshot.state);
+        self.doing = Doing::of(&self.snapshot.state, &self.groups);
         self.follow_remotes();
         self.sort_groups();
         for group in &self.groups {
@@ -548,35 +559,6 @@ impl Store {
         self.forget_folds();
         self.offer_start();
         self.derive_project();
-    }
-
-    /// What was kept for a project goes on under its new key, once its repository has a remote.
-    fn follow_remotes(&mut self) {
-        fn carry<T>(kept: &mut BTreeMap<ProjectKey, T>, from: &ProjectKey, to: &ProjectKey) {
-            if let Some(value) = kept.remove(from) {
-                kept.entry(to.clone()).or_insert(value);
-            }
-        }
-        for group in &self.groups {
-            for member in &group.members {
-                let (from, to) = (folder_key(&member.project), &group.key);
-                if from == *to {
-                    continue;
-                }
-                carry(&mut self.inventory.by_project, &from, to);
-                self.numbers.follow(&from, to);
-                self.sidebar.follow(&from, to);
-                carry(&mut self.colors, &from, to);
-                carry(&mut self.panels, &from, to);
-                carry(&mut self.last_agent, &from, to);
-                if self.last_work.as_ref() == Some(&Page::Project(from.clone())) {
-                    self.last_work = Some(Page::Project(to.clone()));
-                }
-                if self.page == Page::Project(from) {
-                    self.page = Page::Project(to.clone());
-                }
-            }
-        }
     }
 
     fn derive_project(&mut self) {

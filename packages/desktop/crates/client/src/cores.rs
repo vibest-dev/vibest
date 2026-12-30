@@ -5,6 +5,7 @@
 //! when there is no core, and calls. They install it, start it or update it.
 
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ use vibest_terminal::place::{Place, Unreachable, place};
 
 use crate::bundled::path_with_local_bin;
 use crate::exec::{Command, Exec};
-use crate::work::{Job, Work, blocking};
+use crate::work::blocking;
 
 /// What helps when no herdr-core answers, or one that is too old.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +33,28 @@ impl Fix {
     pub fn of(refusal: &Refusal) -> Option<Self> {
         let all = [Self::Install, Self::Start, Self::Update];
         all.into_iter().find(|fix| refusal.fix == Some(fix.line()))
+    }
+
+    /// What helps against an error message from vibestd when no local herdr-core answers or it is incompatible.
+    pub fn of_message(why: &str) -> Option<Self> {
+        if why.contains(INSTALL) {
+            Some(Self::Install)
+        } else if why.contains(START) {
+            Some(Self::Start)
+        } else if why.contains("update herdr-core") || why.contains(UPDATE) {
+            Some(Self::Update)
+        } else {
+            None
+        }
+    }
+
+    /// Plain one-line description when herdr-core is missing, stopped or outdated.
+    pub fn missing_line(self) -> &'static str {
+        match self {
+            Self::Install => "herdr-core is not installed.",
+            Self::Start => "herdr-core is not running.",
+            Self::Update => "herdr-core needs an update.",
+        }
     }
 
     /// The command that does it.
@@ -79,6 +102,8 @@ pub async fn newest(exec: &Exec) -> Result<String, String> {
 /// Runs a line in the person's shell on this computer. Answers what it wrote as errors, or what stood in the way. Blocks
 /// until it has ended.
 pub type Shell = fn(&str) -> Result<String, String>;
+
+pub(crate) type FixFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
 
 /// Has the shell say where it looks for programs, marked, for its start files can write too.
 const ASK_FOLDERS: &str = "printf 'vibest-path[%s]' \"$PATH\" >&2";
@@ -145,14 +170,29 @@ impl Cores {
 
     /// Whether the window runs what helps, or only shows the command.
     pub fn can_fix(&self) -> bool {
-        self.shell.is_some()
+        self.shell.is_some() || !self.played["herdr-core.fix"].is_null()
     }
 
     /// Does what helps, and answers which version runs then, or what stood in the way. None where the window runs
     /// nothing. The terminals look for their core themselves.
-    pub fn fix(&self, fix: Fix, work: &Work) -> Option<Job<Result<String, String>>> {
+    pub(crate) fn fix(&self, fix: Fix) -> Option<FixFuture> {
+        let played = &self.played["herdr-core.fix"];
+        if !played.is_null() {
+            let played = played.clone();
+            return Some(Box::pin(async move {
+                let after = played["afterMs"].as_u64().unwrap_or_default();
+                if after > 0 {
+                    tokio::time::sleep(Duration::from_millis(after)).await;
+                }
+                if let Some(error) = played["error"].as_str() {
+                    Err(error.to_owned())
+                } else {
+                    Ok(played["result"].as_str().unwrap_or_default().to_owned())
+                }
+            }));
+        }
         let (cores, shell) = (self.clone(), self.shell?);
-        Some(work.start(async move {
+        Some(Box::pin(async move {
             blocking(move || {
                 let wrote = shell(fix.line())?;
                 match fix {
@@ -285,6 +325,27 @@ mod tests {
         let wrote = r#"{"error":{"hint":"check your connection","kind":"unavailable","message":"cannot download it"}}"#;
         assert_eq!(reason(wrote.into()), "cannot download it\ncheck your connection");
         assert_eq!(reason("sh: hc: not found".into()), "sh: hc: not found");
+    }
+
+    #[test]
+    fn fix_of_message_recognizes_missing_stopped_and_outdated_herdr_core() {
+        let missing = format!(
+            "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (hc is not installed; install it with {INSTALL}))"
+        );
+        let stopped =
+            format!("the runtime hc is offline (no herdr-core answers at /tmp/core.sock (start one with {START}))");
+        let old_gen = "the runtime hc is blocked (herdr-core 0.1.0 speaks protocol generation 0, vibest needs 1: update herdr-core)";
+        let old_ver = "the runtime hc is blocked (herdr-core 0.1.10 is older than the minimum 0.1.20 vibest needs: update herdr-core)";
+        let missing_methods = "the runtime hc is blocked (herdr-core 0.1.18 lacks methods vibest calls (terminal.resize): update herdr-core)";
+        let newer_gen =
+            "the runtime hc is blocked (herdr-core 0.9.0 speaks protocol generation 2, vibest speaks 1: update vibest)";
+        assert_eq!(Fix::of_message(&missing), Some(Fix::Install));
+        assert_eq!(Fix::of_message(&stopped), Some(Fix::Start));
+        assert_eq!(Fix::of_message(old_gen), Some(Fix::Update));
+        assert_eq!(Fix::of_message(old_ver), Some(Fix::Update));
+        assert_eq!(Fix::of_message(missing_methods), Some(Fix::Update));
+        assert_eq!(Fix::of_message(newer_gen), None);
+        assert_eq!(Fix::of_message("pi is not on PATH"), None);
     }
 
     #[tokio::test]
