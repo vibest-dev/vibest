@@ -53,6 +53,11 @@ fn kept(now: &WindowPlacement, before: &Place) -> Place {
 
 /// Hears where the window is, also right after it opened.
 pub fn moved(app: &mut App, now: WindowPlacement, tx: &mut Tx) -> bool {
+    let logical = now.logical_content_size();
+    eprintln!(
+        "trial-placement: phys={}x{} scale={} logical={:.0}x{:.0}",
+        now.content_size.0, now.content_size.1, now.scale, logical.0, logical.1
+    );
     let frame = &mut app[&FRAME];
     frame.place = kept(&now, &frame.place);
     frame.has_moved = true;

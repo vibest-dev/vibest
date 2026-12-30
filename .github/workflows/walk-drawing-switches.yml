@@ -1,0 +1,102 @@
+# Guard measurement for Rune drawing switches (retain_large_damage + unfocused_fps) on macos-15. Never merged.
+name: Walk · drawing switches
+
+on:
+  push:
+    branches: ["walk/drawing-switches"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.16.0
+  TURBO_CONCURRENCY: 100%
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  measure:
+    name: Measure drawing switches (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: test "$(uname -m)" = arm64
+      - uses: ./.github/actions/setup
+      - name: Install Rust toolchain
+        working-directory: packages/desktop
+        run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+      - name: Restore desktop Cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: draw-switches-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml') }}
+          restore-keys: |
+            draw-switches-${{ runner.os }}-${{ runner.arch }}-
+            desktop-app-${{ runner.os }}-
+            rune-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install herdr-core and pi
+        run: |
+          set -euo pipefail
+          bin="$HOME/.local/bin"
+          tools="$RUNNER_TEMP/tools"
+          mkdir -p "$bin" "$tools"
+          curl -fsSL --retry 8 --retry-all-errors -o "$tools/hc.tar.gz" "https://releases.herdr.dev/core/0.1.22/herdr-core-macos-aarch64.tar.gz"
+          echo "90798daadefa8d126b90ef0bcdbe9c7dda9c6cfbf011a247065ab5da348f350e  $tools/hc.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$tools/hc.tar.gz" -C "$tools"
+          npm install --prefix "$tools/npm" --no-audit --no-fund @earendil-works/pi-coding-agent@1.8.0
+          ln -sf "$tools/herdr-core" "$bin/hc"
+          ln -sf "$tools/herdr-core" "$bin/herdr-core"
+          ln -sf "$tools/npm/node_modules/.bin/pi" "$bin/pi"
+          ln -sf "$(command -v node)" "$bin/node"
+          echo "$bin" >> "$GITHUB_PATH"
+          for one in reduceMotion reduceTransparency; do
+            defaults write com.apple.universalaccess "$one" -bool false || sudo defaults write com.apple.universalaccess "$one" -bool false || true
+          done
+          defaults write com.apple.Accessibility ReduceMotionEnabled -bool false || true
+          killall cfprefsd || true
+      - name: Build vibest CLI, layout, and desktop app (release)
+        run: |
+          set -euo pipefail
+          pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
+          bash packages/desktop/scripts/bundle.sh aarch64-apple-darwin
+          xattr -dr com.apple.quarantine packages/desktop/target/bundle/Vibest.app 2>/dev/null || true
+      - name: Save desktop Cargo cache
+        if: success()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target/rune-cli
+          key: draw-switches-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml') }}
+      - name: Run drawing switches guard measurement
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 -u walk/measure.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: drawing-switches
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7

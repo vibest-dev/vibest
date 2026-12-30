@@ -1,6 +1,11 @@
 //! The application: its command line, its window, and the features put together.
 
 #![forbid(unsafe_code)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "trial switches and frame observation on walk/drawing-switches"
+)]
 
 mod fonts;
 mod menu_bar;
@@ -103,6 +108,12 @@ pub fn run() {
         eprintln!("vibest-desktop: {problem}");
         std::process::exit(2);
     });
+    let retain_large = std::env::var("VIBEST_TRIAL_RETAIN_LARGE_DAMAGE").ok().as_deref() == Some("1");
+    let unfocused_fps = std::env::var("VIBEST_TRIAL_UNFOCUSED_FPS")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(0.0);
+    eprintln!("trial-config: retain_large_damage={retain_large} unfocused_fps={unfocused_fps}");
     let window = shell::open(window, started)
         .gpu_backend(GpuBackend::Metal)
         // A key goes to its terminal at once, not with the next picture.
@@ -117,9 +128,12 @@ pub fn run() {
         .tab_visits_controls(true)
         // While an agent writes, new words fade in without a pause, which would draw the window at the full rate.
         .reveal_fps(30.0)
+        .retain_large_damage(retain_large)
+        .unfocused_fps(unfocused_fps)
         .on_ime(terminal::on_ime)
         .on_focus(shell::on_focus)
         .keep_running();
+    let window = attach_trial_observer(window);
     #[cfg(feature = "tooling")]
     let window = window.settle_ready(Duration::from_secs(5), |app| {
         terminal::panes::ready(app)
@@ -152,6 +166,120 @@ fn fixture(args: &[String]) -> Result<Option<&Path>, String> {
     };
     let file = args.get(at + 1).ok_or("--fixture needs a file")?;
     Ok(Some(Path::new(file)))
+}
+
+fn to_unix_ms(origin_inst: std::time::Instant, origin_unix_ms: f64, inst: std::time::Instant) -> f64 {
+    if inst >= origin_inst {
+        origin_unix_ms + inst.duration_since(origin_inst).as_secs_f64() * 1000.0
+    } else {
+        origin_unix_ms - origin_inst.duration_since(inst).as_secs_f64() * 1000.0
+    }
+}
+
+fn attach_trial_observer(window: rune::App<App>) -> rune::App<App> {
+    let Some(path) = std::env::var_os("VIBEST_TRIAL_OBS_LOG") else {
+        return window;
+    };
+    let file = match std::fs::File::create(&path) {
+        Ok(f) => f,
+        Err(err) => {
+            eprintln!("trial-obs: failed to create {:?}: {err}", path);
+            return window;
+        }
+    };
+    eprintln!("trial-obs: logging to {:?}", path);
+    let origin_inst = std::time::Instant::now();
+    let origin_unix_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0);
+    let out = std::rc::Rc::new(std::cell::RefCell::new((std::io::BufWriter::new(file), 0u32)));
+    let out_obs = std::rc::Rc::clone(&out);
+    let out_pres = std::rc::Rc::clone(&out);
+    let gate = rune::FrameGate::new(true);
+    let window = window.on_frame_observation_when(gate, move |obs| {
+        use std::io::Write as _;
+        match obs {
+            rune::FrameObservation::GpuMeta(meta) => {
+                let line = serde_json::json!({
+                    "k": "gpu_meta",
+                    "t": to_unix_ms(origin_inst, origin_unix_ms, std::time::Instant::now()),
+                    "adapter": meta.adapter_name.as_ref(),
+                    "vendor": meta.vendor_id,
+                    "device": meta.device_id,
+                    "backend": meta.backend,
+                    "driver": meta.driver.as_ref(),
+                    "driver_info": meta.driver_info.as_ref(),
+                    "format": meta.surface_format.as_ref(),
+                    "present_mode": meta.present_mode,
+                    "latency": meta.frame_latency,
+                    "forces_whole": meta.forces_whole_frames,
+                });
+                if let Ok(mut guard) = out_obs.try_borrow_mut() {
+                    writeln!(guard.0, "{line}").ok();
+                    guard.0.flush().ok();
+                }
+            }
+            rune::FrameObservation::Encoded(frame) => {
+                let o = match frame.outcome() {
+                    rune::FrameOutcome::Drawn => "D",
+                    rune::FrameOutcome::Unchanged => "U",
+                    rune::FrameOutcome::Skipped => "S",
+                    _ => "?",
+                };
+                let stats = frame.gpu_stats();
+                let line = serde_json::json!({
+                    "k": "enc",
+                    "t": to_unix_ms(origin_inst, origin_unix_ms, frame.at()),
+                    "seq": frame.seq(),
+                    "o": o,
+                    "hz": frame.refresh_hz(),
+                    "upd": frame.update_ms(),
+                    "enc": frame.encode_ms(),
+                    "i2f": frame.input_to_frame().map(|d| d.as_secs_f64() * 1000.0),
+                    "dmg": stats.map(|s| s.damage_pct),
+                    "why": stats.and_then(|s| s.whole_why),
+                    "dc": stats.map(|s| s.draw_calls),
+                    "rp": stats.map(|s| s.render_passes),
+                    "gpu_us": stats.and_then(|s| s.gpu_us),
+                });
+                if let Ok(mut guard) = out_obs.try_borrow_mut() {
+                    writeln!(guard.0, "{line}").ok();
+                    guard.1 = guard.1.wrapping_add(1);
+                    if guard.1 % 8 == 0 || o != "D" {
+                        guard.0.flush().ok();
+                    }
+                }
+            }
+            rune::FrameObservation::GpuTime(gt) => {
+                let line = serde_json::json!({
+                    "k": "gpu",
+                    "t": to_unix_ms(origin_inst, origin_unix_ms, std::time::Instant::now()),
+                    "seq": gt.seq,
+                    "gpu_us": gt.gpu_us,
+                });
+                if let Ok(mut guard) = out_obs.try_borrow_mut() {
+                    writeln!(guard.0, "{line}").ok();
+                }
+            }
+            _ => {}
+        }
+    });
+    window.on_frame_presented(move |p| {
+        use std::io::Write as _;
+        let line = serde_json::json!({
+            "k": "pres",
+            "t": to_unix_ms(origin_inst, origin_unix_ms, std::time::Instant::now()),
+            "seq": p.seq(),
+            "pt": p.presented_at().map(|inst| to_unix_ms(origin_inst, origin_unix_ms, inst)),
+        });
+        if let Ok(mut guard) = out_pres.try_borrow_mut() {
+            writeln!(guard.0, "{line}").ok();
+            guard.1 = guard.1.wrapping_add(1);
+            if guard.1 % 8 == 0 {
+                guard.0.flush().ok();
+            }
+        }
+    })
 }
 
 // AppKit's actual button height depends on the SDK the app was linked against.
