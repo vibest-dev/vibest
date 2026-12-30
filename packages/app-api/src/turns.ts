@@ -128,10 +128,37 @@ const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   },
 })
 
-export const noticeLine = (text: string): string => {
-  const [first = ""] = text.split("\n")
+const inBrackets = (text: string): readonly [string, string] | null => {
+  if (!text.startsWith("(")) return null
 
-  return first.replace(/ses_\w+ \((.+?)\)(?: \([a-z]+\))?(?=[ :])/g, "$1")
+  let depth = 0
+
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "(") depth += 1
+    else if (text[i] === ")") depth -= 1
+
+    if (depth === 0) return [text.slice(1, i), text.slice(i + 1)]
+  }
+
+  return null
+}
+
+export const noticeLine = (text: string): string => {
+  let line = text.split("\n", 1)[0] ?? ""
+
+  for (let at = line.indexOf("ses_"); at !== -1; at = line.indexOf("ses_", at + 1)) {
+    const space = line.indexOf(" ", at)
+    const title = space === -1 || !/^ses_\w+$/.test(line.slice(at, space)) ? null : inBrackets(line.slice(space + 1))
+
+    if (title === null) continue
+
+    const program = title[1].startsWith(" ") ? inBrackets(title[1].slice(1)) : null
+    const rest = program !== null && /^[a-z]+$/.test(program[0]) ? program[1] : title[1]
+
+    line = `${line.slice(0, at)}${title[0]}${rest}`
+  }
+
+  return line
 }
 
 export const shownActor = (sender: InboxItem.Info["sender"] | undefined): ShownActor => {

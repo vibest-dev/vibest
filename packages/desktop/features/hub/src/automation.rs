@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
-use vibest_api::types::{AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTrigger};
+use vibest_api::types::{AutomationStatus, AutomationStoredAction, AutomationTrigger};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_hub;
@@ -17,11 +17,12 @@ use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
-    AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
-    has_failed, last_run_text, next_run, output_of, recipient_of, run_counts, session_to_open, status_text,
-    target_text, trigger_label, trigger_with_zone,
+    AutomationActions, AutomationSection, PlacedAutomation, ago, automation_actions, automation_now,
+    automation_sections, automation_sessions, creator_of, ends, fenced, has_failed, last_run_text, next_run, output_of,
+    run_counts, status_text, target_text, trigger_label, trigger_with_zone,
 };
-use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
+use vibest_state::confirm_text::confirm_title;
+use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::beside::ListWidth;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
@@ -30,7 +31,7 @@ use vibest_ui::style::{
     TEXT_XS,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::{icons, messages};
+use vibest_ui::{dialog, icons, messages};
 
 use crate::{LIST_WIDTH, empty, heading, line, list_and_detail, note, page, part, prose_in, scrolled, sheet, tile};
 
@@ -69,11 +70,12 @@ impl Default for Automation {
 }
 
 /// What a person does with an automation.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Pause,
     Resume,
     RunNow,
+    Remove,
 }
 
 impl Step {
@@ -82,6 +84,7 @@ impl Step {
             Self::Pause => "pause",
             Self::Resume => "resume",
             Self::RunNow => "run",
+            Self::Remove => "remove",
         }
     }
 }
@@ -91,7 +94,7 @@ struct Sent {
     key: Key,
     name: String,
     step: Step,
-    job: Job<Result<AutomationInfo, Error>>,
+    job: Job<Result<(), Error>>,
 }
 
 fn is_sent(app: &App, key: &Key) -> bool {
@@ -110,9 +113,10 @@ fn take(app: &mut App, step: Step, key: Key, project_id: &str, name: String) {
     );
     let job = store.work().start(async move {
         match step {
-            Step::Pause => client.automation_pause(&to, &id).await,
-            Step::Resume => client.automation_resume(&to, &id).await,
-            Step::RunNow => client.automation_run_now(&to, &id).await,
+            Step::Pause => client.automation_pause(&to, &id).await.map(|_| ()),
+            Step::Resume => client.automation_resume(&to, &id).await.map(|_| ()),
+            Step::RunNow => client.automation_run_now(&to, &id).await.map(|_| ()),
+            Step::Remove => client.automation_remove(&to, &id).await,
         }
     });
     app[&AUTOMATION].sent.push(Sent { key, name, step, job });
@@ -122,11 +126,20 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut has_changed = false;
     while let Some(at) = app[&AUTOMATION].sent.iter().position(|sent| sent.job.is_ready()) {
         let Sent {
-            name, step, mut job, ..
+            key,
+            name,
+            step,
+            mut job,
         } = app[&AUTOMATION].sent.remove(at);
-        if let Some(Err(error)) = job.take() {
-            let failed = format!("Couldn't {} {name}", step.verb());
-            messages::failed(app, failed, error.message(), tx);
+        match job.take() {
+            Some(Err(error)) => {
+                let failed = format!("Couldn't {} {name}", step.verb());
+                messages::failed(app, failed, error.message(), tx);
+            }
+            Some(Ok(())) if step == Step::Remove && app[&AUTOMATION].selected.as_ref() == Some(&key) => {
+                app[&AUTOMATION].selected = None;
+            }
+            _ => {}
         }
         has_changed = true;
     }
@@ -269,7 +282,10 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .unwrap_or_else(|| HERE.into());
     let is_away = is_disconnected(state, environment_id);
     let id = info.automation_id.as_str();
-    let creator = creator_of(info, environment_id, group);
+    let sessions = automation_sessions(state, environment_id, info);
+    let target_archived = sessions.target_archived();
+    let open_session = sessions.open(info, environment_id, group);
+    let creator = creator_of(info, environment_id, group, sessions.creator.as_ref());
     let block = |name: &str, words: &str, language: &str| {
         let name = format!("automation-{name}-{id}");
         scrolled(app, name, &fenced(words, language), CODE_MAX, k)
@@ -329,7 +345,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .gap(INLINE_GAP)
         .child(line(last_run_text(info, now), &p).wrap().w_full())
         .children(counts)
-        .children(output_of(info).map(|output| block("output", output, "")));
+        .children(output_of(info).map(|output| block("output", &output, "")));
     let status = if is_away {
         "disconnected"
     } else {
@@ -342,15 +358,15 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
     let name = text(info.name.to_string()).font(TEXT_BASE_SEMIBOLD);
     let name = name.color(if is_away { p.dim } else { p.foreground }).wrap().w_full();
     let head = heading(app, group, &format!("{machine} · {status}"), &p);
+    let shown = automation_actions(info, now, target_archived);
     let head = col()
         .w_full()
         .gap(INLINE_GAP)
         .child(head.child(spacer()).child(close))
         .child(name)
-        .child(actions(app, (environment_id, info), is_away, k));
-    let recipient = recipient_of(info, environment_id, group);
+        .child(actions(app, (environment_id, info), shown, is_away, open_session, k));
     let maker = creator.as_ref().map(|creator| creator.name.as_str());
-    let place = target_text(info, recipient.as_deref(), maker);
+    let place = target_text(info, sessions.recipient.as_ref(), maker);
     let place = place.map(|place| part("Where", line(place, &p).wrap().w_full(), &p));
     let saved = info.state.as_ref();
     let saved = saved.map(|saved| part("Saved state", block("state", &json(saved), "json"), &p));
@@ -371,37 +387,65 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
 }
 
 /// What a person can do with it, and the way to its target or creator session.
-fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k: &Kit) -> El {
+fn actions(
+    app: &App,
+    (environment_id, info): PlacedAutomation,
+    shown: AutomationActions,
+    is_away: bool,
+    open_session: Option<&Session>,
+    k: &Kit,
+) -> El {
     let key: Key = (environment_id.into(), info.automation_id.to_string());
     let is_blocked = is_away || is_sent(app, &key);
-    let action = |name: &str, label: &str, step: Step, is_off: bool| {
+    let action = |name: &str, label: &str, step: Step| {
         let id = format!("automation-{name}-{}", key.1);
         let (key, project_id, title) = (key.clone(), info.project_id.to_string(), info.name.to_string());
         pill(label, false)
-            .disabled(is_off)
+            .disabled(is_blocked)
             .on_press(move |app: &mut App| take(app, step, key.clone(), &project_id, title.clone()))
             .build(k)
             .key(id)
     };
-    let toggle = match info.status {
-        AutomationStatus::Active => Some(action("pause", "Pause", Step::Pause, is_blocked)),
-        AutomationStatus::Paused => Some(action("resume", "Resume", Step::Resume, is_blocked)),
-        AutomationStatus::Done => None,
+    let toggle = if shown.pause {
+        Some(action("pause", "Pause", Step::Pause))
+    } else if shown.resume {
+        Some(action("resume", "Resume", Step::Resume))
+    } else {
+        None
     };
-    let is_done = info.status == AutomationStatus::Done;
-    let group = project_of(app[&STORE].groups(), environment_id, &info.project_id);
-    let open = session_to_open(info, environment_id, group).map(|session| {
+    let run = shown.run_now.then(|| action("run", "Run now", Step::RunNow));
+    let open = open_session.map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
         pill("Open session", false)
             .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
             .build(k)
             .key(format!("automation-open-{}", key.1))
     });
+    let remove = shown.remove.then(|| {
+        let id = format!("automation-remove-{}", key.1);
+        let (key, project_id, name) = (key.clone(), info.project_id.to_string(), info.name.to_string());
+        pill("Remove", false)
+            .disabled(is_blocked)
+            .on_press(move |app: &mut App| {
+                let (key, project_id, name) = (key.clone(), project_id.clone(), name.clone());
+                let title = confirm_title("Remove", &name);
+                dialog::confirm(
+                    app,
+                    title,
+                    "It leaves the list and cannot be restored.",
+                    "Remove",
+                    move |app: &mut App, _| take(app, Step::Remove, key, &project_id, name),
+                );
+            })
+            .build(k)
+            .key(id)
+    });
     row()
         .w_full()
         .flex_wrap()
         .gap(INLINE_GAP)
         .children(toggle)
-        .child(action("run", "Run now", Step::RunNow, is_blocked || is_done))
+        .children(run)
         .children(open)
+        .children(remove)
 }

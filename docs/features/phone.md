@@ -51,7 +51,9 @@ conversation of the new agent opens.
 
 A project that is in several environments is one row. Its page shows the agents, helpers under the agent that started them,
 and the issues by state. An issue shows its agents and files; its state can be changed. An automation shows when it runs,
-what it did last and what it sends; it can be paused, resumed and run now.
+what it did last and what it sends (saying "an archived agent" instead of a raw session ID when that agent is archived);
+it can be paused, resumed and run now while active or paused on a live target, or removed (after confirmation) once
+paused, finished or targeting an archived agent.
 
 ## Environments and settings
 

@@ -212,7 +212,7 @@ one message. A picture in it is there whole, and a click shows it over the windo
 while you write a message, Stop stays on the Working line. What you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
 yet stands over the field: it is sent now, or taken back into the field with its files, as is one that was not delivered.
 The last three stand there; older ones and what agents and Vibest sent are one quiet line above them, "18 messages
-waiting", which opens. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
+waiting", which opens to a scrolling list where messages from others wrap to show their full text. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
 stops its answer for it. A menu in the field changes the model and the effort, and says when the harness keeps that for
 later sessions. The ring under it says how full the context is, from the first message on. What a harness does not say or
 cannot change is not there for it. Words that were not sent and attached files whose path still exists are there again
@@ -357,8 +357,11 @@ lacks something says what when it is pressed. An answer sent there resolves the 
 stopped. One that is closed elsewhere before you sent what you wrote says so on its row and inside the unfolded question.
 It stays with your words until you have seen that and go to another or leave the page. An item of a disconnected machine
 stays, with what you wrote in it, and takes no answer until the machine is back.
-Automation lists every automation with its next run, and one can be paused, resumed or run at once. The chosen one names
-the session that it sends to. Of those that finished it lists the last three, and the rest after a click.
+Automation lists every automation with its next run, and one can be paused, resumed, run at once or removed (after
+confirmation) once paused, finished or targeting an archived agent. A finished automation has no "Run now", and one
+targeting an archived agent hides "Resume" and "Run now". The chosen one names the session that it sends to, or says "an
+archived agent" when that agent is archived, without showing raw session IDs. Of those that finished it lists the last
+three, and the rest after a click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a

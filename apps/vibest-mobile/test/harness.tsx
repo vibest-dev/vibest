@@ -1,10 +1,11 @@
-import { render } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import type { Api } from "@vibest/app-api/api"
 import { AppProvider, newQueryClient } from "@vibest/app-api/context"
 import { DEMO_COMPUTERS, makeDemo } from "@vibest/app-api/demo"
 import { Fleet, type LastSeen } from "@vibest/app-api/fleet"
 import { invalidateFor } from "@vibest/app-api/queries"
 import type { ReactNode } from "react"
+import { expect, vi } from "vitest"
 
 import { type Computers, ComputersContext } from "../src/computers.ts"
 import { ThemeProvider } from "../src/theme.ts"
@@ -62,4 +63,34 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
   }
 
   return { show, pushed, failures, fleet, api: fleet.api, push: demo.push, drop, done: () => fleet.stop() }
+}
+
+const mounted: Array<ReturnType<typeof mount>> = []
+
+export const open = (own?: Partial<Api>, only?: string, lastSeen?: LastSeen) => {
+  const app = mount(own, only, lastSeen)
+
+  mounted.push(app)
+
+  return app
+}
+
+export const button = (name: string | RegExp) => screen.findByRole("button", { name })
+
+export const inOrder = (names: readonly (string | RegExp)[]) => {
+  const found = names.map((name) => screen.getByText(name))
+
+  for (const [i, node] of found.slice(1).entries())
+    expect(found[i]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+}
+
+export const closeMounted = async () => {
+  cleanup()
+  vi.useRealTimers()
+
+  const apps = mounted.splice(0)
+
+  for (const app of apps) await app.done()
+
+  expect(apps.flatMap((app) => app.failures)).toEqual([])
 }

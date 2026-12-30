@@ -301,6 +301,21 @@ export const makeDemo = () => {
         return [200, automation]
       }
 
+      case "DELETE automation/:id": {
+        const at = automations.findIndex((each) => each.automationId === key)
+
+        if (at === -1) return [404, { message: "no such automation" }]
+
+        const [removed] = automations.splice(at, 1)
+
+        push(environmentId, {
+          type: "automation.removed",
+          data: { automationId: removed!.automationId, projectId: removed!.projectId },
+        })
+
+        return [204, {}]
+      }
+
       default:
         return [404, { message: `the demo has no answer for ${method} ${path}` }]
     }

@@ -1,5 +1,6 @@
 import {
   ago,
+  automationActions,
   automationNow,
   automationSections,
   type Creator,
@@ -7,6 +8,8 @@ import {
   fenced,
   type HubAutomation,
   nextRun,
+  outputOf,
+  type ResolvedSession,
   runCounts,
   targetText,
   triggerLabel,
@@ -42,12 +45,20 @@ const trigger = answers("triggerLabel", (i: { trigger: HubAutomation["trigger"] 
 const cron = (rule: string, expression: string) => trigger(rule, { trigger: { type: "cron", cron: expression } })
 const zoned = answers("triggerWithZone", (i: { automation: HubAutomation }) => triggerWithZone(i.automation))
 
-const sections = answers("automationSections", (i: { automations: readonly HubAutomation[]; now: number }) =>
-  automationSections(i.automations, i.now).map(({ title, shown, items }) => ({
-    title,
-    shown,
-    items: items.map((item) => item.name),
-  })),
+const sections = answers(
+  "automationSections",
+  (i: { automations: readonly HubAutomation[]; now: number; archived?: readonly string[] }) => {
+    const archived = new Set(i.archived ?? [])
+
+    return automationSections(i.automations, i.now).map(({ title, shown, items }) => ({
+      title,
+      shown,
+      items: items.map((item) => ({
+        name: item.name,
+        buttons: automationActions(item, i.now, archived.has(item.name)),
+      })),
+    }))
+  },
 )
 
 const state = answers("automationNow", (i: { automation: HubAutomation; now: number }) =>
@@ -58,17 +69,27 @@ const next = answers("nextRun", (i: { automation: HubAutomation; now: number }) 
 const past = answers("ago", (i: { at: number; now: number }) => ago(i.at, i.now))
 const counts = answers("runCounts", (i: { automation: HubAutomation }) => runCounts(i.automation))
 
-const madeBy = answers("creatorOf", (i: { automation: HubAutomation; scenario: Scenario; project: string }) => {
-  const creator = creatorOf(i.automation, groupOf(i.scenario, i.project))
+const madeBy = answers(
+  "creatorOf",
+  (i: { automation: HubAutomation; scenario: Scenario; project: string; resolved?: ResolvedSession }) => {
+    const creator = creatorOf(i.automation, groupOf(i.scenario, i.project), i.resolved)
 
-  return (
-    creator && { name: creator.name, opens: creator.opens?.session ? sessionKey(creator.opens.session.session) : null }
-  )
-})
-
-const target = answers("targetText", (i: { automation: HubAutomation; creator: Creator | null }) =>
-  targetText(i.automation, null, i.creator),
+    return (
+      creator && {
+        name: creator.name,
+        opens: creator.opens?.session ? sessionKey(creator.opens.session.session) : null,
+      }
+    )
+  },
 )
+
+const target = answers(
+  "targetText",
+  (i: { automation: HubAutomation; recipient?: ResolvedSession | null; creator: Creator | null }) =>
+    targetText(i.automation, i.recipient ?? null, i.creator),
+)
+
+const output = answers("outputOf", (i: { automation: HubAutomation }) => outputOf(i.automation))
 
 const block = answers("fenced", (i: { text: string; language: string }) => fenced(i.text, i.language))
 
@@ -108,6 +129,7 @@ export const automations = () => [
       automation({ name: "soon", nextDueAt: NOW + 6 * MINUTE }),
     ],
     now: NOW,
+    archived: ["later", "paused"],
   }),
   sections("a section without automations is left out", { automations: [automation()], now: NOW }),
   state("an active one says when it runs next", { automation: automation({ nextDueAt: NOW + 10 * MINUTE }), now: NOW }),
@@ -149,9 +171,19 @@ export const automations = () => [
     automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(32) } }),
     ...place,
   }),
-  madeBy("a session that is gone is named by its id and cannot be opened", {
+  madeBy("a session that is gone is named as another agent and cannot be opened", {
     automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(99) } }),
     ...place,
+  }),
+  madeBy("an archived creator is named as an archived agent and cannot be opened", {
+    automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(99) } }),
+    ...place,
+    resolved: { id: null, name: null, archived: true },
+  }),
+  madeBy("an archived creator with a known title keeps its title", {
+    automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(99) } }),
+    ...place,
+    resolved: { id: null, name: "Display Desk", archived: true },
   }),
   madeBy("one that a person created names no session", { automation: automation(), ...place }),
   target("a prompt goes to the session that created the automation", { automation: automation(), creator }),
@@ -159,11 +191,37 @@ export const automations = () => [
     automation: automation({ target: { type: "run", agent: "reviewer" } }),
     creator,
   }),
+  target("an unknown send target does not show its id", {
+    automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
+    creator: null,
+  }),
+  target("an archived send target says so", {
+    automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
+    recipient: { id: null, name: null, archived: true },
+    creator: null,
+  }),
+  target("an archived send target with a known title keeps its title", {
+    automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
+    recipient: { id: null, name: "Display Desk", archived: true },
+    creator: null,
+  }),
   target("code sends only when it returns send", { automation: automation({ action: code }), creator }),
   target("a target that is gone is named", {
     automation: automation({ invalidTarget: "session ses_1 is archived" }),
     creator,
   }),
   target("without a target and a creator there is nothing to say", { automation: automation(), creator: null }),
+  output("an archived-session code failure hides the raw id and keeps script lines", {
+    automation: automation({
+      action: code,
+      lastOutput: `Paused: ${id("ses", 98)} was archived; run a new session\nchecked 3 prs`,
+    }),
+  }),
+  output("a delivery receipt is dropped before script lines", {
+    automation: automation({ action: code, lastOutput: `Sent prompt to ${id("ses", 98)}\nchecked 3 prs` }),
+  }),
+  output("a standalone run receipt hides the raw id", {
+    automation: automation({ action: code, lastOutput: `Ran agent session ${id("ses", 98)}` }),
+  }),
   block("code is fenced with more backticks than it holds", { text: "a ``` b", language: "js" }),
 ]

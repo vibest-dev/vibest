@@ -1,12 +1,14 @@
 import {
   ago,
+  automationActions,
   creatorOf,
   fenced,
   type HubAutomation,
   lastRunText,
   nextRun,
   outputOf,
-  recipientOf,
+  resolveAutomationSessions,
+  type ResolvedSession,
   runCounts,
   sessionToOpen,
   STATUS_TEXT,
@@ -36,24 +38,33 @@ export interface AutomationView {
   readonly group: ProjectGroup | null
   readonly tile: Element | null
   readonly busy: boolean
-  nameOf(ref: SessionRef): string | null
+  resolve(ref: SessionRef): ResolvedSession
   step(step: AutomationStep, cx: Context): void
+  remove(cx: Context): void
   close(cx: Context): void
 }
 
-const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | null, disconnected: boolean): Element => {
+const autoActions = (
+  t: Theme,
+  view: AutomationView,
+  now: number,
+  opens: SessionOrStart | null,
+  disconnected: boolean,
+  targetArchived: boolean,
+): Element => {
   const { automation, group } = view
   const blocked = disconnected || view.busy
-  const paused = automation.status === "paused"
+  const buttons = automationActions(automation, now, targetArchived)
+  const showToggle = buttons.pause || buttons.resume
 
-  const toggle: { label: string; step: AutomationStep } = paused
+  const toggle: { label: string; step: AutomationStep } = buttons.resume
     ? { label: "Resume", step: "resume" }
     : { label: "Pause", step: "pause" }
 
   return h_flex()
     .flex_wrap()
     .gap(INLINE_GAP)
-    .when(automation.status !== "done", (el) =>
+    .when(showToggle, (el) =>
       el.child(
         actionPill(
           t,
@@ -66,15 +77,17 @@ const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | nul
         ),
       ),
     )
-    .child(
-      actionPill(
-        t,
-        `automation-run-${automation.automationId}`,
-        controlName("Run now", automation.name),
-        "Run now",
-        false,
-        blocked || automation.status === "done",
-        (cx) => view.step("run", cx),
+    .when(buttons.runNow, (el) =>
+      el.child(
+        actionPill(
+          t,
+          `automation-run-${automation.automationId}`,
+          controlName("Run now", automation.name),
+          "Run now",
+          false,
+          blocked,
+          (cx) => view.step("run", cx),
+        ),
       ),
     )
     .when(group !== null && opens !== null, (el) =>
@@ -90,6 +103,19 @@ const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | nul
         ),
       ),
     )
+    .when(buttons.remove, (el) =>
+      el.child(
+        actionPill(
+          t,
+          `automation-remove-${automation.automationId}`,
+          controlName("Remove", automation.name),
+          "Remove",
+          false,
+          blocked,
+          (cx) => view.remove(cx),
+        ),
+      ),
+    )
 }
 
 export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): Element => {
@@ -100,10 +126,12 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
   const id = automation.automationId
   const action = automation.action
-  const creator = creatorOf(automation, group, (ref) => view.nameOf(ref))
-  const opens = sessionToOpen(automation, group, creator)
-  const recipient = recipientOf(automation)
-  const target = targetText(automation, recipient && view.nameOf(recipient), creator)
+
+  const sessions = resolveAutomationSessions(automation, (ref) => view.resolve(ref))
+  const creator = creatorOf(automation, group, sessions.creator)
+  const opens = sessionToOpen(automation, group, sessions.target)
+  const target = targetText(automation, sessions.recipient, creator)
+  const targetArchived = sessions.target?.archived ?? false
   const output = outputOf(automation)
 
   const prose = (key: string, text: string): Element =>
@@ -176,7 +204,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             .text_color(disconnected ? t.dim : t.foreground)
             .child(automation.name),
         )
-        .child(autoActions(t, view, opens, disconnected)),
+        .child(autoActions(t, view, now, opens, disconnected, targetArchived)),
     )
     .child(part(t, "When", v_flex().gap(2).children(when.map(line))))
     .when(target !== null, (el) => el.child(part(t, "Where", line(target!))))

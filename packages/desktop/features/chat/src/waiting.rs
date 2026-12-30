@@ -10,7 +10,9 @@ use vibest_state::attention::one_line;
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, pill};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_2, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
@@ -103,16 +105,20 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 
 /// One of somebody else says whose it is. One that was not delivered says why.
 fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> El {
-    let words = text(summary(message))
-        .font(TEXT_SM)
-        .color(p.muted_foreground)
-        .truncate();
-    let words = words.grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
+    let words = text(summary(message)).font(TEXT_SM).color(p.muted_foreground);
     let line = match Sender::from(&message.sender) {
-        Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p))),
+        Sender::Person => {
+            let words = words.truncate().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
+            side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p)))
+        }
         Sender::Session { title, .. } | Sender::System(title) => {
             let from = single_line(&title).font(TEXT_SM).color(p.foreground);
-            row().center_y().child(from.max_w_frac(FROM_MAX)).child(words)
+            let words = words.wrap_anywhere().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
+            row()
+                .items_start()
+                .py(SPACING_1)
+                .child(from.max_w_frac(FROM_MAX))
+                .child(words)
         }
     };
     let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
@@ -164,18 +170,27 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     waits.into_iter().chain([buttons]).collect()
 }
 
-/// The words of a message and the names of its files, in one line.
+/// The words of a message and the names of its files, keeping every line so wrapped rows show the whole text.
 fn summary(message: &SessionInboxItem) -> String {
     let payload = &message.payload;
     let files = payload.files.iter().map(|file| file.name.as_str());
     let words = match Sender::from(&message.sender) {
-        Sender::System(_) => notice_title(&payload.text),
+        Sender::System(_) => notice_summary(&payload.text),
         _ => one_line(&payload.text),
     };
     let parts = std::iter::once(words.as_str())
         .chain(files)
         .filter(|part| !part.is_empty());
     parts.collect::<Vec<_>>().join(" · ")
+}
+
+fn notice_summary(notice: &str) -> String {
+    notice
+        .lines()
+        .map(|line| one_line(&notice_title(line)))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -205,13 +220,22 @@ mod tests {
 
     #[test]
     fn only_a_notice_leaves_out_the_id_of_a_session() {
-        let says = |sender| {
-            let text = "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked";
+        let says = |sender, text| {
             let item = json!({ "id": 9, "type": "user", "payload": { "text": text, "files": [] },
                 "delivery": "queue", "sender": sender, "time": { "created": 1 } });
             summary(&serde_json::from_value(item).unwrap())
         };
-        assert_eq!(says(json!({ "type": "vibest" })), "Ask the warehouse is blocked");
-        assert!(says(json!({ "type": "user" })).starts_with("ses_"));
+        let single = "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked";
+        assert_eq!(
+            says(json!({ "type": "vibest" }), single),
+            "Ask the warehouse is blocked"
+        );
+        assert!(says(json!({ "type": "user" }), single).starts_with("ses_"));
+        let multi =
+            "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked\n\nNeeds a decision on shipping.";
+        assert_eq!(
+            says(json!({ "type": "vibest" }), multi),
+            "Ask the warehouse is blocked Needs a decision on shipping."
+        );
     }
 }

@@ -6,30 +6,35 @@ import { automationsKey } from "@vibest/app-api/queries"
 import { projectFinder } from "@vibest/state/attention"
 import {
   ago,
+  automationActions,
   automationNow,
   automationSections,
+  automationSessionRefs,
   creatorOf,
   fenced,
   hasFailed,
   type HubAutomation,
+  matchSession,
   nextRun,
   outputOf,
-  recipientOf,
+  resolveAutomationSessions,
+  resolveSession,
   runCounts,
-  runningName,
   STATUS_TEXT,
   targetText,
   triggerLabel,
   triggerWithZone,
 } from "@vibest/state/automations"
+import { confirmTitle } from "@vibest/state/confirm-text"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 import { useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { Alert, StyleSheet, View } from "react-native"
 
 import { Markdown } from "../chat/markdown.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
+import { useEndedSessions } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { useRowLink } from "../list-place.ts"
@@ -120,19 +125,26 @@ export function AutomationList() {
 function Actions({
   item,
   away,
+  now,
   openTarget,
+  targetArchived,
 }: {
   item: VibestAutomation
   away: boolean
+  now: number
   openTarget: VibestSession | null
+  targetArchived: boolean
 }) {
   const { api, notify } = useApp()
   const router = useRouter()
   const queryClient = useQueryClient()
   const pause = usePause()
-  const { automationId, environmentId, status } = item
-  const active = status === "active"
-  const canRun = status !== "done" && !away
+  const { automationId, environmentId } = item
+  const buttons = automationActions(item, now, targetArchived)
+  const active = buttons.pause
+  const canToggle = !away && (buttons.pause || buttons.resume)
+  const canRun = !away && buttons.runNow
+  const canRemove = !away && buttons.remove
 
   const run = useMutation({
     mutationFn: () => api.runAutomation({ automationId, environmentId }),
@@ -143,27 +155,46 @@ function Actions({
     onError: (error) => notify.failed("Couldn't run the automation", error),
   })
 
-  if (!canRun && openTarget === null) return null
+  const remove = useMutation({
+    mutationFn: () => api.removeAutomation({ automationId, environmentId }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: automationsKey(environmentId) })
+      router.back()
+    },
+    onError: (error) => notify.failed("Couldn't remove the automation", error),
+  })
+
+  const askRemove = () =>
+    Alert.alert(confirmTitle("Remove", item.name), "It leaves the list and cannot be restored.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => remove.mutate() },
+    ])
+
+  if (!canToggle && !canRun && openTarget === null && !canRemove) return null
 
   return (
     <View style={styles.actionsWrap}>
-      {canRun ? (
+      {canToggle || canRun ? (
         <View style={styles.actions}>
-          <View style={styles.action}>
-            <Button
-              busy={pause.isPending}
-              icon={active ? ICONS.pause : ICONS.play}
-              kind="secondary"
-              onPress={() => pause.mutate({ automationId, environmentId, paused: active })}
-            >
-              {active ? "Pause" : "Resume"}
-            </Button>
-          </View>
-          <View style={styles.action}>
-            <Button busy={run.isPending} icon={ICONS.play} onPress={() => run.mutate()} testID="run-now">
-              Run now
-            </Button>
-          </View>
+          {canToggle ? (
+            <View style={styles.action}>
+              <Button
+                busy={pause.isPending}
+                icon={active ? ICONS.pause : ICONS.play}
+                kind="secondary"
+                onPress={() => pause.mutate({ automationId, environmentId, paused: active })}
+              >
+                {active ? "Pause" : "Resume"}
+              </Button>
+            </View>
+          ) : null}
+          {canRun ? (
+            <View style={styles.action}>
+              <Button busy={run.isPending} icon={ICONS.play} onPress={() => run.mutate()} testID="run-now">
+                Run now
+              </Button>
+            </View>
+          ) : null}
         </View>
       ) : null}
       {openTarget === null ? null : (
@@ -180,18 +211,35 @@ function Actions({
           Open session
         </Button>
       )}
+      {canRemove ? (
+        <Button busy={remove.isPending} kind="secondary" onPress={askRemove} testID="remove-automation">
+          Remove
+        </Button>
+      ) : null}
     </View>
   )
 }
 
 export function AutomationDetail({ automationId, environmentId }: { automationId: string; environmentId: string }) {
   const theme = useTheme()
+  const state = useLive((each) => each)
   const { loading, missing, automations } = useAutomations()
   const groups = useGroups()
   const away = useDisconnected(environmentId)
   const refresh = useRefresh("automations")
   const now = useNow()
   const item = automations.find((a) => a.automationId === automationId && a.environmentId === environmentId)
+
+  const group = item === undefined ? null : projectFinder(groups)(item)
+  const refs = item === undefined ? null : automationSessionRefs(item)
+  const liveSessions = state.sessions.map(({ session }) => session)
+
+  const needsEnded =
+    refs !== null &&
+    group !== null &&
+    [refs.creator, refs.recipient].some((ref) => ref !== null && matchSession(liveSessions, ref).kind === "none")
+
+  const ended = useEndedSessions(needsEnded ? [environmentId] : [], state)
 
   if (item === undefined) {
     return (
@@ -210,9 +258,11 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
     )
   }
 
-  const group = projectFinder(groups)(item)
-  const recipient = recipientOf(item)
-  const target = targetText(item, recipient && runningName(group, recipient), creatorOf(item, group))
+  const allSessions = needsEnded ? [...liveSessions, ...ended.sessions] : liveSessions
+  const complete = needsEnded && !away && !ended.missing
+  const sessions = resolveAutomationSessions(item, (ref) => resolveSession(allSessions, ref, complete))
+  const creator = creatorOf(item, group, sessions.creator)
+  const target = targetText(item, sessions.recipient, creator)
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
   const output = outputOf(item)
   const failed = !away && hasFailed(item, now)
@@ -225,22 +275,20 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
       : null
 
   const counts = item.runCount > 0 || item.failures > 0 ? runCounts(item) : null
-
-  const openSessionId =
-    recipient !== null ? recipient.sessionId : item.actor.type === "session" ? item.actor.sessionId : null
+  const targetArchived = sessions.target?.archived ?? false
 
   const openTarget =
-    openSessionId === null
+    sessions.target?.id == null
       ? null
       : (group?.sessions.find(
-          ({ session }) => session.environmentId === item.environmentId && session.sessionId === openSessionId,
+          ({ session }) => session.environmentId === item.environmentId && session.sessionId === sessions.target!.id,
         ) ?? null)
 
   return (
     <Screen onRefresh={refresh} reading>
       <StaleBanner environmentId={environmentId} />
       <Title>{item.name}</Title>
-      <Actions away={away} item={item} openTarget={openTarget} />
+      <Actions away={away} item={item} now={now} openTarget={openTarget} targetArchived={targetArchived} />
       <Section>
         <ListRow
           title="Status"

@@ -1,10 +1,18 @@
 import { projectFinder } from "@vibest/state/attention"
-import { automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
+import {
+  automationSections,
+  type HubAutomation,
+  matchSession,
+  type ResolvedSession,
+  titleOf,
+  UNKNOWN_SESSION,
+} from "@vibest/state/automations"
+import { confirmTitle } from "@vibest/state/confirm-text"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, ScrollHandle, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, View } from "gpui-kit"
-import { checking, notify, run, settings, window } from "herdr"
+import { checking, nextCommand, notify, openOverlay, run, settings, window } from "herdr"
 
 import { NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
 import { emptyState } from "../../shared/card.ts"
@@ -22,8 +30,14 @@ import { asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
-import { type AutomationStep, linkedSession, SharedVibestState, stepAutomation } from "../../shared/vibest-source.ts"
+import { CARD_INSET_X, DIALOG_WIDTH, INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
+import {
+  type AutomationStep,
+  linkedSession,
+  removeAutomation,
+  SharedVibestState,
+  stepAutomation,
+} from "../../shared/vibest-source.ts"
 import { hubData } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection } from "./automation-list.ts"
@@ -52,10 +66,13 @@ const PAGE_COPY = new Map<HubPage, PageCopy>([
   ["automation", { title: "Automation", description: "Scheduled and event-driven runs in every project." }],
 ])
 
-const STEP_VERB = new Map<AutomationStep, string>([
+type HubStep = AutomationStep | "remove"
+
+const STEP_VERB = new Map<HubStep, string>([
   ["pause", "pause"],
   ["resume", "resume"],
   ["run", "run"],
+  ["remove", "remove"],
 ])
 
 interface HubEvidenceEntry {
@@ -78,8 +95,10 @@ export default class Hub extends View {
   cx: AsyncContext
   card: FocusHandle
   selectedAutomation: string | null
+  pendingRemove: HubAutomation | null
   opened: Set<string>
-  names: Map<string, string | null>
+  sessions: Map<string, ResolvedSession>
+  pastEvents: VibestState["pastSessionEvents"]
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
@@ -126,8 +145,24 @@ export default class Hub extends View {
     })
     this.tiles = new ProjectTiles(cx)
     this.selectedAutomation = null
+    this.pendingRemove = null
     this.opened = new Set()
-    this.names = new Map()
+    this.sessions = new Map()
+    this.pastEvents = undefined
+
+    if (!checking()) {
+      cx.spawn(async (task) => {
+        for (;;) {
+          if ((await nextCommand()) === "confirm-remove") {
+            const target = this.pendingRemove
+
+            this.pendingRemove = null
+
+            if (target !== null) this.step("remove", target, task)
+          }
+        }
+      })
+    }
   }
 
   close(): void {
@@ -175,39 +210,91 @@ export default class Hub extends View {
     cx.notify()
   }
 
-  nameOf(group: ProjectGroup | null, ref: SessionRef): string | null {
-    const running = runningName(group, ref)
+  syncPastSessions(state: VibestState): void {
+    if (state.pastSessionEvents === this.pastEvents) return
+
+    for (const [changedKey, event] of Object.entries(state.pastSessionEvents ?? {})) {
+      if (this.pastEvents?.[changedKey] === event) continue
+
+      for (const cachedKey of this.sessions.keys()) {
+        if (changedKey === cachedKey || changedKey.startsWith(cachedKey)) this.sessions.delete(cachedKey)
+      }
+    }
+
+    this.pastEvents = state.pastSessionEvents
+  }
+
+  resolveSession(state: VibestState, ref: SessionRef): ResolvedSession {
+    const live = matchSession(
+      state.sessions.map(({ session }) => session),
+      ref,
+    )
+
+    if (live.kind === "one") return { id: live.value.sessionId, name: titleOf(live.value), archived: false }
+
+    if (live.kind === "ambiguous") return UNKNOWN_SESSION
+
     const key = sessionKey(ref)
+    const cached = this.sessions.get(key)
 
-    if (running !== null || checking() || this.names.has(key)) return running ?? this.names.get(key) ?? null
+    if (checking() || cached !== undefined) return cached ?? UNKNOWN_SESSION
 
-    this.names.set(key, null)
+    this.sessions.set(key, UNKNOWN_SESSION)
     this.cx.spawn(async (task) => {
       const session = await linkedSession(ref).catch((): undefined => undefined)
 
-      if (!session) return
+      if (session === undefined) return
 
-      this.names.set(key, titleOf(session))
+      this.sessions.set(key, {
+        id: session.sessionId,
+        name: titleOf(session),
+        archived: session.state === "archived",
+      })
       task.notify()
     })
 
-    return null
+    return UNKNOWN_SESSION
   }
 
-  step(step: AutomationStep, automation: HubAutomation, cx: Context): void {
-    const key = `${automation.environmentId}:${automation.automationId}`
+  step(step: HubStep, automation: HubAutomation, cx: Context): void {
+    const key = autoKey(automation)
 
     if (this.busy.has(key)) return
 
     this.busy.add(key)
     cx.notify()
     this.cx.spawn(async (task) => {
-      await stepAutomation(step, automation).catch(() => {
-        notify({ title: `Couldn't ${STEP_VERB.get(step)} ${automation.name}`, level: "error" })
-      })
+      const work = step === "remove" ? removeAutomation(automation) : stepAutomation(step, automation)
+
+      await work.then(
+        () => {
+          if (step === "remove" && this.selectedAutomation === key) this.selectedAutomation = null
+        },
+        () => {
+          notify({ title: `Couldn't ${STEP_VERB.get(step)} ${automation.name}`, level: "error" })
+        },
+      )
       this.busy.delete(key)
       task.notify()
     })
+  }
+
+  askRemove(automation: HubAutomation, cx: Context): void {
+    if (this.busy.has(autoKey(automation))) return
+
+    this.pendingRemove = automation
+    openOverlay({
+      mod: "confirm",
+      kind: "dialog",
+      width: DIALOG_WIDTH,
+      height: 185,
+      props: {
+        title: confirmTitle("Remove", automation.name),
+        detail: "It leaves the list and cannot be restored.",
+        command: { name: "vibest-hub.confirm-remove" },
+      },
+    })
+    cx.notify()
   }
 
   quiet(t: Theme, text: string): Element {
@@ -303,6 +390,8 @@ export default class Hub extends View {
   }
 
   automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): readonly Element[] {
+    this.syncPastSessions(state)
+
     if (data.automations.length === 0) {
       return [emptyState(t, "hub-quiet", "No automations yet.", "Create one with vibest automation.")]
     }
@@ -385,8 +474,9 @@ export default class Hub extends View {
                       group: chosenGroup,
                       tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, PROJECT_TILE),
                       busy: this.busy.has(autoKey(chosen!)),
-                      nameOf: (ref) => this.nameOf(chosenGroup, ref),
+                      resolve: (ref) => this.resolveSession(state, ref),
                       step: (step, cx) => this.step(step, chosen!, cx),
+                      remove: (cx) => this.askRemove(chosen!, cx),
                       close: (cx) => {
                         this.selectedAutomation = null
                         cx.notify()
