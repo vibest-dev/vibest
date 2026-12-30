@@ -33,11 +33,11 @@ import {
 } from "gpui-kit"
 import { checking, exec, nextCommand, notify, panes, settings, terminals } from "herdr"
 
+import { AttentionView } from "../../shared/attention-view.ts"
 import { RecentListOpen } from "../../shared/beside.ts"
 import { readReviewWork, readWorkContext } from "../../shared/git-read.ts"
 import type { GitHubPlace } from "../../shared/github.ts"
 import { CHROME_ICON } from "../../shared/icon-button.ts"
-import { InlineAttention } from "../../shared/inline-attention.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -85,7 +85,7 @@ export default class Agents extends View {
   library: Library
   work: WorkContextState
   issues: IssueState
-  overviewAttention: InlineAttention
+  overviewAttention: AttentionView
   overviewScroll: ScrollHandle
   tiles: ProjectTiles
   handle: FocusHandle
@@ -121,10 +121,10 @@ export default class Agents extends View {
     )
     this.work = new WorkContextState(readWorkContext)
     this.issues = new IssueState(cx)
-    this.overviewAttention = new InlineAttention(cx, this.feed, {
+    this.overviewAttention = new AttentionView(cx, this.feed, {
       isPage: false,
-      onInputFocus: (focused) => setPanelFocus("agents", focused),
-      onRowFocus: () => this.handle.focus(),
+      onFocusChange: (focused) => setPanelFocus("agents", focused || this.handle.is_focused()),
+      onFocusContainer: () => this.handle.focus(),
     })
     this.overviewScroll = ScrollHandle.new()
     this.tiles = new ProjectTiles(cx)
@@ -194,7 +194,7 @@ export default class Agents extends View {
       return
     }
 
-    if (this.tab === "overview" && this.overviewAttention.onKeyDown(e, cx, this.handle.is_focused())) return
+    if (this.tab === "overview" && this.overviewAttention.onKeyDown(e, cx)) return
 
     if (e.keystroke !== "cmd-w") return
 
@@ -383,11 +383,7 @@ export default class Agents extends View {
 
     if (!checking()) {
       const focused =
-        this.handle.is_focused() ||
-        this.library.focused ||
-        this.issues.inputFocused ||
-        this.overviewAttention.inputFocused ||
-        this.overviewAttention.cardFocused
+        this.handle.is_focused() || this.library.focused || this.issues.inputFocused || this.overviewAttention.focused
 
       if (showingIssues && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused, keptIssue ?? openIssue)

@@ -5,7 +5,6 @@ import {
   chosen,
   copyData,
   type Drawn,
-  formParts,
   hasForm,
   type Json,
   layout,
@@ -91,53 +90,21 @@ describe("attention ui", () => {
     expect(wait).toMatchObject({ kind: "button", label: "Wait", primary: false, blocked: null, reply: "Wait." })
   })
 
-  it("splits leading words, controls, and the answer dock, keeping captions with the words", () => {
-    const cardTree = drawn(
-      EVERY_COMPONENT.replace('justify="spaceBetween")', 'justify="spaceBetween"), Text("After", variant="caption")'),
-    )
-
-    const cardParts = formParts(cardTree)
-
-    expect(cardParts.words).toMatchObject([{ kind: "text", caption: true, text: "After" }])
-    expect(cardParts.controls).toHaveLength(1)
-    expect(cardParts.dock).toMatchObject({
-      field: { kind: "field", label: "Note" },
-      buttons: [{ label: "Go", blocked: "Write a note first" }, { label: "Wait" }],
-    })
-
+  it("collects raw text strings in tree order for link scanning", () => {
     const colTree = drawn(`
-$/choice = ["a"]
-$/check = false
 $/note = ""
 root = Column([
-  Text("Read the plan in artifacts/plan.md"),
-  ChoicePicker(options=[{label: "Ship", value: "a"}, {label: "Hold", value: "b"}], value=$/choice),
-  CheckBox("Notify team", $/check),
-  Divider(),
+  Text("Read the plan in [plan](artifacts/plan.md)"),
   TextField("Comment", $/note, placeholder="Optional"),
-  Row([
-    Button(Text("Confirm"), "primary", action=Event("reply", userMessage="Confirm")),
-    Button(Text("Later"), action=Event("reply", userMessage="Later"))
-  ]),
   Text("Applies to this branch.", variant="caption")
 ])`)
 
-    const colParts = formParts(colTree)
-
-    expect(colParts.words.map((node) => node.kind)).toEqual(["text", "text"])
-    expect(colParts.controls.map((node) => node.kind)).toEqual(["choice", "check"])
-    expect(colParts.dock?.field?.label).toBe("Comment")
-    expect(colParts.dock?.buttons.map((b) => b.label)).toEqual(["Confirm", "Later"])
-    expect(rawTextsOf(colTree)).toContain("Read the plan in artifacts/plan.md")
-  })
-
-  it("leaves an earlier button with controls when no buttons end the form", () => {
-    const tree = drawn('root = Column([Button(Text("Go"), action=Event("reply", userMessage="Go")), Text("After")])')
-    const parts = formParts(tree)
-
-    expect(parts.dock).toBeNull()
-    expect(parts.words).toEqual([])
-    expect(parts.controls.map((node) => node.kind)).toEqual(["button", "text"])
+    expect(rawTextsOf(colTree)).toEqual([
+      "Read the plan in [plan](artifacts/plan.md)",
+      "Comment",
+      "Optional",
+      "Applies to this branch.",
+    ])
   })
 
   it("fills a reply from what the person picked and typed, and unblocks it once its checks pass", () => {

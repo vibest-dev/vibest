@@ -296,7 +296,7 @@ export default class PanelTabs extends View {
 
     return tabItem(`panel-tab-${tab}`, label, on)
       .flex_none()
-      .on_click(() => (badge > 0 ? showOverviewAttention() : showPanelTab(tab)))
+      .on_click(() => (on ? showOverviewAttention() : showPanelTab(tab)))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openPanelTabContextMenu({ kind: "tab", tab })

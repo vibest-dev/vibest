@@ -1,8 +1,8 @@
 import type { AgentQuestion, OpenRequest, Waiting } from "@vibest/state/asked"
 import { attentionTarget } from "@vibest/state/attention"
 import type { VibestAttention } from "@vibest/state/project-focus"
-import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
-import { sameSession, sessionKey, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { sessionKey } from "@vibest/state/vibest-model"
 
 export const askKey = (
   item: Pick<VibestAttention, "environmentId" | "attentionId"> | AgentQuestion | OpenRequest,
@@ -23,31 +23,6 @@ export const chosenOf = (items: readonly Waiting[], selected: string | null): Wa
     items.find((item) => wasUnread && askKey(item).startsWith(selected)) ??
     null
   )
-}
-
-export const showAttentionIssue = (
-  group: ProjectGroup,
-  { environmentId, projectId, issueId }: VibestAttention,
-  lastShown: SessionRef | null,
-  show: {
-    conversation(group: ProjectGroup, top: VibestSession): void
-    home(group: ProjectGroup, environmentId: string): void
-    issue(issueId: string, memberKey: string): void
-  },
-): void => {
-  if (issueId === null) return
-
-  const running = group.tops.filter(
-    ({ address, session }) =>
-      address !== null && session.environmentId === environmentId && session.projectId === projectId,
-  )
-
-  const top = running.find((s) => lastShown !== null && sameSession(s.session, lastShown)) ?? mainSession(running)
-
-  if (top) show.conversation(group, top)
-  else show.home(group, environmentId)
-
-  show.issue(issueId, `${environmentId}:${projectId}`)
 }
 
 export const asksForm = (item: Pick<VibestAttention, "ui" | "sessionId">): boolean =>

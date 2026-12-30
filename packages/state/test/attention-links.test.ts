@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { attentionLink, attentionLinks, sameAttentionLink } from "../src/attention-links.ts"
+import { attentionLink, attentionLinks, plainPreview, sameAttentionLink } from "../src/attention-links.ts"
 
 describe("attentionLink", () => {
   it("classifies local pages, pictures, and documents", () => {
@@ -82,5 +82,16 @@ describe("attentionLinks", () => {
         attentionLink("https://github.com/Acme/Vibest/pull/7/files")!,
       ),
     ).toBe(true)
+  })
+})
+
+describe("plainPreview", () => {
+  it("strips link destinations, formatting, and block prefixes onto one line", () => {
+    expect(
+      plainPreview(
+        "# Review\n\nCheck **[the design](artifacts/first-screen.html)** and `src/app.ts`.\n\n- Second item",
+      ),
+    ).toBe("Review Check the design and src/app.ts. Second item")
+    expect(plainPreview("One two three four", 7)).toBe("One two")
   })
 })

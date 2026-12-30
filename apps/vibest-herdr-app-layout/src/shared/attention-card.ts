@@ -1,18 +1,15 @@
 import {
-  type AnswerDock,
   type Choice,
   chosen,
   copyData,
   type Drawn,
   type FieldNode,
   fieldsOf,
-  formParts,
   type Json,
   layout,
   setAt,
   type Surface,
 } from "@vibest/a2ui/surface"
-import { cutLeadingWords } from "@vibest/a2ui/words"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
@@ -42,6 +39,7 @@ export interface Answering {
   readonly away?: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
+  readonly onLinkClick?: (url: string, cx: Context) => void
   answer(message: string, cx: Context): void
 }
 
@@ -159,11 +157,14 @@ const renderTreeNode = (
 
       case "text":
         return d.caption
-          ? grown(quiet(d.id, d.text), d.grow)
+          ? grown(div(), d.grow)
+              .text_size(META)
+              .text_color(t.muted)
+              .child(markdown(t, ui.bodies, item.attentionId, at(d.id), d.text, ui.onLinkClick))
           : grown(div(), d.grow)
               .text_size(BODY)
               .text_color(t.foreground)
-              .child(markdown(t, ui.bodies, item.attentionId, at(d.id), d.text))
+              .child(markdown(t, ui.bodies, item.attentionId, at(d.id), d.text, ui.onLinkClick))
 
       case "button": {
         if (ui.away) return div()
@@ -287,42 +288,10 @@ const renderTreeNode = (
   return node
 }
 
-const dockElement = (node: (d: Drawn) => Element, dock: AnswerDock | null, away: boolean): Element | null => {
-  if (dock === null) return null
-
-  const field = dock.field !== null ? node({ ...dock.field, grow: false }) : null
-
-  if (away) return field
-
-  const row = h_flex().flex_wrap().w_full().items_center().justify_end().gap(UI_GAP).children(dock.buttons.map(node))
-
-  return field === null ? row : v_flex().w_full().gap(UI_GAP).child(field).child(row)
-}
-
-export interface DrawnFormParts {
-  readonly words: Element | null
-  readonly wordsCut: boolean
-  readonly controls: readonly Element[]
-  readonly dock: Element | null
-}
-
-export const drawnFormParts = (
+export const drawnForm = (
   t: Theme,
   item: VibestAttention,
   shown: Extract<ShownUi, { state: "drawn" }>,
   tree: Drawn,
   ui: Answering,
-  widthPx: number,
-  expanded: boolean,
-): DrawnFormParts => {
-  const node = renderTreeNode(t, item, shown, ui)
-  const parts = formParts(tree)
-  const cut = cutLeadingWords(parts.words, widthPx)
-  const shownWords = expanded || !cut.isCut ? parts.words : cut.kept
-
-  const words = shownWords.length === 0 ? null : v_flex().w_full().gap(UI_GAP).children(shownWords.map(node))
-  const controls = parts.controls.map(node)
-  const dock = dockElement(node, parts.dock, Boolean(ui.away))
-
-  return { words, wordsCut: cut.isCut, controls, dock }
-}
+): Element => renderTreeNode(t, item, shown, ui)(tree)

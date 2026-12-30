@@ -20,8 +20,6 @@ import type { Theme } from "./theme-colors.ts"
 import { BUTTON_SM_PAD_X, CARD_RADIUS, CONTROL_INSET_X, INLINE_GAP, SECTION_GAP } from "./tokens.ts"
 import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
 
-export const NOTIFICATION_SPACE = 96
-
 export interface ProjectPlace {
   readonly environmentId: string
   readonly projectId: string
@@ -115,11 +113,12 @@ export interface AgentBodyOptions {
   readonly isBeside: boolean
   readonly bodies: ShownBodies
   readonly inputs: Inputs
+  readonly onLinkClick?: (url: string, cx: Context) => void
   answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void
 }
 
-export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: Element | null = null): Element => {
-  const { group, item, draft, isClosed, status, isBeside, bodies, inputs, answer } = options
+export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
+  const { group, item, draft, isClosed, status, isBeside, bodies, inputs, onLinkClick, answer } = options
   const { agent, facts } = item
   const { session } = agent
   const key = askKey(item)
@@ -147,7 +146,7 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: E
         div()
           .text_size(BODY)
           .text_color(t.foreground)
-          .child(markdown(t, bodies, key, "attention-asked-" + key, more!)),
+          .child(markdown(t, bodies, key, "attention-asked-" + key, more!, onLinkClick)),
       ),
     )
     .children(facts.map((fact, i) => explain(plain(`attention-fact-${key}-${i}`, fact))))
@@ -310,10 +309,5 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: E
       ),
     )
 
-  return v_flex()
-    .w_full()
-    .gap(12)
-    .child(fieldsCol)
-    .when(evidence !== null, (el) => el.child(evidence!))
-    .child(dock.child(actions))
+  return v_flex().w_full().gap(12).child(fieldsCol).child(dock.child(actions))
 }

@@ -9,10 +9,16 @@ import { askKey } from "./attention-selection.ts"
 import { KeptDrafts } from "./kept-drafts.ts"
 import { KeyedLookup } from "./keyed-lookup.ts"
 
-export type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
+export type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task" | "directory">
+
+export interface OwnDraft {
+  text: string
+  error: string | null
+}
 
 class SharedAsks {
   readonly uis = new Map<string, ShownUi>()
+  readonly ownDrafts = new Map<string, OwnDraft>()
   readonly busy = new Set<string>()
   readonly questions = new AgentQuestions(() => this.redraw())
   readonly issues = new KeyedLookup<VibestIssue>()
@@ -34,7 +40,11 @@ class SharedAsks {
   }
 
   filled(key: string): boolean {
-    return Boolean(this.questions.drafts.get(key)?.filled) || filledIn(this.uis.get(key))
+    return (
+      Boolean(this.questions.drafts.get(key)?.filled) ||
+      filledIn(this.uis.get(key)) ||
+      (this.ownDrafts.get(key)?.text.trim() ?? "") !== ""
+    )
   }
 
   sending(key: string): boolean {
@@ -58,7 +68,7 @@ class SharedAsks {
   unlisted(open: readonly Waiting[]): Waiting[] {
     const unlisted = this.drafts.unlisted(open)
 
-    for (const drafts of [this.questions.drafts, this.uis]) {
+    for (const drafts of [this.questions.drafts, this.uis, this.ownDrafts]) {
       for (const key of drafts.keys()) if (!this.drafts.has(key)) drafts.delete(key)
     }
 

@@ -28,24 +28,13 @@ const hasUrlScheme = (href: string): boolean => {
 const decodePercent = (value: string): string => {
   if (!value.includes("%")) return value
 
-  const encoded = new TextEncoder().encode(value)
-  const out: number[] = []
-
-  for (let i = 0; i < encoded.length; i++) {
-    if (encoded[i] === 0x25 && i + 2 < encoded.length) {
-      const hex = String.fromCharCode(encoded[i + 1]!, encoded[i + 2]!)
-
-      if (/^[0-9a-fA-F]{2}$/.test(hex)) {
-        out.push(Number.parseInt(hex, 16))
-        i += 2
-        continue
-      }
+  return value.replace(/(?:%[0-9a-fA-F]{2})+/g, (chunk) => {
+    try {
+      return decodeURIComponent(chunk)
+    } catch {
+      return chunk
     }
-
-    out.push(encoded[i]!)
-  }
-
-  return new TextDecoder().decode(new Uint8Array(out))
+  })
 }
 
 const stripDotSlash = (path: string): string => path.replace(/^(?:\.\/)+/, "")
@@ -414,4 +403,99 @@ export const attentionLinks = (texts: readonly string[]): AttentionLink[] => {
   for (const text of texts) scanMarkdownLinks(text, push)
 
   return out
+}
+
+const stripInlineMarkdown = (text: string): string => {
+  let out = ""
+
+  for (let i = 0; i < text.length;) {
+    const ch = text[i]!
+
+    if (ch === "\\" && i + 1 < text.length) {
+      out += text[i + 1]!
+      i += 2
+      continue
+    }
+
+    if (ch === "`") {
+      let ticks = 0
+
+      while (i + ticks < text.length && text[i + ticks] === "`") ticks++
+
+      const end = skipCodeSpan(text, i)
+
+      if (end > i + ticks) {
+        out += text.slice(i + ticks, end - ticks)
+        i = end
+      } else {
+        out += text.slice(i, i + ticks)
+        i += ticks
+      }
+
+      continue
+    }
+
+    if ((ch === "!" && text[i + 1] === "[") || ch === "[") {
+      const open = ch === "!" ? i + 1 : i
+      const close = matchBrackets(text, open)
+
+      if (close > open && text[close + 1] === "(") {
+        const parsed = parseDestination(text, close + 1)
+
+        if (parsed !== null) {
+          out += stripInlineMarkdown(text.slice(open + 1, close))
+          i = parsed.end + 1
+          continue
+        }
+      }
+    }
+
+    if (ch === "*" || ch === "_" || ch === "~") {
+      i++
+      continue
+    }
+
+    out += ch
+    i++
+  }
+
+  return out
+}
+
+export const plainPreview = (markdown: string, maxChars = 200): string => {
+  const lines = markdown.split(/\r?\n/)
+  const parts: string[] = []
+  let fence: { readonly ch: string; readonly len: number } | null = null
+
+  for (const line of lines) {
+    if (fence !== null) {
+      if (isFenceClose(line, fence.ch, fence.len)) {
+        fence = null
+        continue
+      }
+
+      parts.push(line)
+      continue
+    }
+
+    const opened = fenceOpen(line)
+
+    if (opened !== null) {
+      fence = opened
+      continue
+    }
+
+    const cleaned = line
+      .replace(/^ {0,3}(?:>\s*)+/, "")
+      .replace(/^ {0,3}#{1,6}\s+/, "")
+      .replace(/^ {0,3}(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
+
+    parts.push(stripInlineMarkdown(cleaned))
+  }
+
+  const normalized = parts.join(" ").replace(/\s+/g, " ").trim()
+
+  if (normalized.length <= maxChars) return normalized
+
+  return Array.from(normalized).slice(0, maxChars).join("")
 }
