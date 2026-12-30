@@ -262,11 +262,11 @@ ver = subprocess.run(["vibest", "--version"], env=env, capture_output=True, text
 (OUT / "01-version.txt").write_text(ver.stdout + ver.stderr)
 log(f"Installed vibest: {ver.stdout.strip()}")
 
-# 5. First run bare `vibest` in ~/bakery PTY so herdr-core is installed and Weekend Menu lead starts
+# 5. First run bare `vibest` in ~/bakery PTY so herdr-core is installed and vibestd is initialized
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 100, 0, 0))
 proc = subprocess.Popen(
-    ["vibest", "--title", "Weekend Menu"],
+    ["vibest"],
     cwd=BAKERY,
     env=env,
     stdin=slave,
@@ -301,7 +301,7 @@ os.write(master, b"\r")
 read_until(r"coordinator|general|which agent", 45.0)
 os.write(master, b"\r")
 
-lead_id = None
+boot_id = None
 t_open = time.monotonic()
 for _ in range(100):
     r, _, _ = select.select([master], [], [], 0.25)
@@ -315,16 +315,15 @@ for _ in range(100):
         try:
             parsed = json.loads(ls_res.stdout)
             if parsed.get("data"):
-                lead_id = parsed["data"][0]["sessionId"]
+                boot_id = parsed["data"][0]["sessionId"]
                 if "Local" in strip_ansi("".join(buf)) or (time.monotonic() - t_open) > 6:
                     break
         except Exception:
             pass
     time.sleep(0.25)
 
-assert lead_id, f"Lead did not start: {strip_ansi(''.join(buf))[-400:]}"
-Path("/tmp/bakery-lead").write_text(lead_id)
-log(f"Lead Weekend Menu started: {lead_id}")
+assert boot_id, f"Bootstrap session did not start: {strip_ansi(''.join(buf))[-400:]}"
+log(f"Bootstrap session started (herdr-core ready): {boot_id}")
 
 os.close(master)
 try:
@@ -333,7 +332,7 @@ try:
 except Exception:
     pass
 
-# 6. Register second project (events), create issues in bakery, create one stopped Earlier agent, then kick off Weekend Menu team
+# 6. Register second project (events), create issues in bakery, archive bootstrap, create Friday Prep (stopped) and Weekend Menu lead
 def vcmd(args, cwd=BAKERY):
     r = subprocess.run(["vibest", *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
     log(f"vibest {' '.join(args)} -> exit={r.returncode}")
@@ -341,6 +340,7 @@ def vcmd(args, cwd=BAKERY):
         log(f"  stderr: {r.stderr.strip()}")
     return r
 
+vcmd(["archive", boot_id])
 vcmd(["project", "add", str(EVENTS)], cwd=EVENTS)
 vcmd(["issue", "create", "Confirm Saturday pickup cutoff and update chalkboard menu", "--status", "in_progress"])
 vcmd(["issue", "create", "Check almond croissant allergen sign before noon", "--status", "todo"])
@@ -359,8 +359,22 @@ if fp_id:
     vcmd(["stop", fp_id])
     log(f"Stopped Earlier agent Friday Prep: {fp_id}")
 
-# Trigger Weekend Menu lead to spawn Menu (on I-1, opens cutoff form) and Pantry (opens oat milk form)
-vcmd(["send", lead_id, "--", "Lead Saturday bakery prep: have Menu update menu.md and confirm the pickup cutoff on I-1, and Pantry check the oat milk order."])
+# Start Weekend Menu coordinator lead and let it spawn Menu (on I-1, opens cutoff form) and Pantry (opens oat milk form)
+wm = vcmd([
+    "run",
+    "--harness",
+    "pi",
+    "--agent",
+    "coordinator",
+    "--title",
+    "Weekend Menu",
+    "--",
+    "Lead Saturday bakery prep: have Menu update menu.md and confirm the pickup cutoff on I-1, and Pantry check the oat milk order.",
+])
+assert wm.returncode == 0, f"Weekend Menu failed: {wm.stdout} {wm.stderr}"
+lead_id = json.loads(wm.stdout)["sessionId"]
+Path("/tmp/bakery-lead").write_text(lead_id)
+log(f"Lead Weekend Menu started: {lead_id}")
 
 # Wait until both Attention items are open and Menu updated menu.md
 att_ok = False
