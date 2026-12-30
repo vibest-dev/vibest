@@ -265,6 +265,74 @@ describe("the lines of a turn", () => {
 
     expect(line.type === "pictures" && picturesIn(rowsWith(...line.folds))).toEqual([])
   })
+
+  it("hides only a read of the exact photo just sent in the folded strip, keeping other photos of the same name and unfolded steps", () => {
+    const sent: typeof Transcript.FilePart.Type = {
+      type: "file",
+      mediaType: "image/png",
+      filename: "photo.png",
+      url: "",
+      providerMetadata: { vibest: { ref: "file:7/photo.png", size: 9 } },
+    }
+
+    const sentPath = "/home/user/.vibest/projects/prj_1/sessions/ses_1/files/7/photo.png"
+    const otherSessionPath = "/home/user/.vibest/projects/prj_1/sessions/ses_2/files/7/photo.png"
+
+    const [first, second] = turnsOf(
+      [
+        message("m1", "user", [text("<wrapped>")], {
+          executionId: 1,
+          delivered: [{ messageId: 7, text: "Check this", files: [sent] }],
+        }),
+        message(
+          "a1",
+          "assistant",
+          [
+            tool("s1", "read", sentPath),
+            picture("r1"),
+            tool("s2", "read", "assets/photo.png"),
+            picture("r2"),
+            tool("s3", "read", otherSessionPath),
+            picture("r3"),
+            text("Checked."),
+          ],
+          { executionId: 1 },
+        ),
+        ended(20_000),
+        message("m2", "user", [text("Check it again")], { executionId: 2 }),
+        message("a2", "assistant", [tool("s4", "read", sentPath), picture("r4"), text("Still good.")], {
+          executionId: 2,
+        }),
+        message(
+          "idle:2",
+          "system",
+          [
+            {
+              type: "data-vibest-idle",
+              data: {
+                outcome: "completed",
+                allocatedAt: 20_000,
+                endedAt: 30_000,
+                files: [],
+                commands: { total: 0, failed: 0 },
+              },
+            },
+          ],
+          { executionId: 2 },
+        ),
+      ],
+      false,
+    )
+
+    expect(picturesIn(turnRows(first!, NONE, "ses_1"))).toEqual([["turn-1/worked/pictures", "r2r3"]])
+    expect(picturesIn(turnRows(first!, new Set(["turn-1/worked"]), "ses_1"))).toEqual([["s1/group/pictures", "r2r3"]])
+
+    const opened = turnRows(first!, new Set(["turn-1/worked", "s1/group"]), "ses_1")
+    const firstStep = opened.find(({ key }) => key === "s1")
+
+    expect(firstStep?.line).toMatchObject({ type: "item", item: { files: [{ place: { part: "r1" } }] } })
+    expect(picturesIn(turnRows(second!, NONE, "ses_1"))).toEqual([["turn-2/worked/pictures", "r4"]])
+  })
 })
 
 describe("the turns of a conversation", () => {
