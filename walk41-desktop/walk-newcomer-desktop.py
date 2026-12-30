@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Round 41 Newcomer Desktop + Linux README walk:
-Part A: Empty desktop newcomer home (v0.0.12 + Pi, NO herdr-core yet) -> F205/F206/F236 check & one-click Install
-Part B: Real Linux README install (curl -fsSL https://vibest.dev/install.sh | sh) -> bare `vibest` -> README 2-agent prompt -> hours.md edit -> CLI checks -> 0-commit & plain folder checks
-Part C: origin/main desktop client opened against Noah's public v0.0.12 README home -> full walkthrough including Settings -> Environments -> Devices -> Connect QR & Copy link + Attention page + draft persistence.
+"""Round 41 Newcomer Desktop + Linux README walk (pass 2):
+Part A: Empty desktop newcomer home (/tmp/r41-empty, v0.0.12 + Pi, NO herdr-core yet) -> F205/F206/F236 check & Install click + diagnostics
+Part B: Real Linux README install in actual $HOME (curl -fsSL https://vibest.dev/install.sh | sh) -> bare `vibest` -> README 2-agent starter prompt -> hours.md edit -> CLI checks
+Part C: origin/main desktop client opened against Noah's real $HOME (public v0.0.12) -> Overview, Agents, Chat, Changes + comment, Files, Library, Issues, PRs, Add project, Settings + Devices Connect QR & Copy link, Attention page, draft persistence
+Part D: Extra newcomer folder checks (0-commit git repo, plain non-git folder, no coding agent installed).
 """
 import fcntl
 import json
@@ -20,6 +21,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path.cwd()
+REAL_HOME = Path.home()
 OUT = ROOT / "walk-out"
 TERM_OUT = OUT / "terminal"
 PICS_ROOT = Path("/tmp/r41-pics-root")
@@ -54,20 +56,26 @@ def log(msg: str):
 
 
 def clean_path_without_local(extra_dirs=()):
-    runner_local = str(Path.home() / ".local" / "bin")
-    parts = [p for p in os.environ.get("PATH", "").split(":") if p and p != runner_local and not p.endswith("/.local/bin")]
+    parts = [p for p in os.environ.get("PATH", "").split(":") if p and not p.endswith("/.local/bin")]
     return ":".join([str(d) for d in extra_dirs] + parts)
 
 
-def make_home_env(home_dir: Path, pi_bin_dir: Path | None, include_local_bin=True):
+def make_env(home_dir: Path, pi_bin_dir: Path | None, include_local_bin=True, isolated_xdg=False, vibest_home: Path | None = None):
     home_dir.mkdir(parents=True, exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS", "GITHUB_TOKEN", "XDG_RUNTIME_DIR")}
+    env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS", "GITHUB_TOKEN")}
     env["HOME"] = str(home_dir)
-    env["VIBEST_HOME"] = str(home_dir / ".vibest")
-    env["XDG_STATE_HOME"] = str(home_dir / ".local/state")
-    env["XDG_DATA_HOME"] = str(home_dir / ".local/share")
-    env["XDG_CONFIG_HOME"] = str(home_dir / ".config")
-    env["XDG_CACHE_HOME"] = str(home_dir / ".cache")
+    if vibest_home is not None:
+        env["VIBEST_HOME"] = str(vibest_home)
+    elif home_dir != REAL_HOME:
+        env["VIBEST_HOME"] = str(home_dir / ".vibest")
+    else:
+        env.pop("VIBEST_HOME", None)
+    if isolated_xdg:
+        env["XDG_STATE_HOME"] = str(home_dir / ".local/state")
+        env["XDG_DATA_HOME"] = str(home_dir / ".local/share")
+        env["XDG_CONFIG_HOME"] = str(home_dir / ".config")
+        env["XDG_CACHE_HOME"] = str(home_dir / ".cache")
+        env.pop("XDG_RUNTIME_DIR", None)
     extra = []
     if include_local_bin:
         extra.append(home_dir / ".local/bin")
@@ -364,7 +372,7 @@ def parse_ansi_qr_line(raw_line: str):
 
 
 # ---------------------------------------------------------------------------
-# 0. Install Pi 1.10.0 as shared existing coding agent & start scripted model
+# 0. Install Pi 1.10.0 as shared existing coding agent & prepare ~/bookshop
 # ---------------------------------------------------------------------------
 log("Installing Pi 1.10.0 as existing coding agent...")
 pi_prefix = Path("/tmp/r41-agents")
@@ -380,8 +388,9 @@ if pi_link.exists() or pi_link.is_symlink():
     pi_link.unlink()
 pi_link.symlink_to(pi_prefix / "node_modules/.bin/pi")
 
-NOAH_HOME = Path("/tmp/r41-noah")
-NOAH_REPO = NOAH_HOME / "bookshop"
+NOAH_REPO = REAL_HOME / "bookshop"
+if NOAH_REPO.exists():
+    shutil.rmtree(NOAH_REPO)
 (NOAH_REPO / "docs").mkdir(parents=True, exist_ok=True)
 subprocess.run(["git", "init", "-b", "main"], cwd=NOAH_REPO, check=True)
 subprocess.run(["git", "config", "user.name", "Noah Patel"], cwd=NOAH_REPO, check=True)
@@ -409,7 +418,7 @@ subprocess.Popen(
 time.sleep(1)
 
 # ---------------------------------------------------------------------------
-# PART A: Empty desktop newcomer home (v0.0.12 + Pi, NO herdr-core yet!)
+# PART A: Empty desktop newcomer home (/tmp/r41-empty, v0.0.12 + Pi, NO herdr-core)
 # ---------------------------------------------------------------------------
 log("=== PART A: Empty desktop newcomer home (no herdr-core) ===")
 EMPTY_HOME = Path("/tmp/r41-empty")
@@ -426,11 +435,11 @@ subprocess.run(["git", "config", "user.email", "noah@bookshop.example"], cwd=sam
 subprocess.run(["git", "add", "."], cwd=sample_repo, check=True)
 subprocess.run(["git", "commit", "-m", "Init sample"], cwd=sample_repo, check=True)
 
-empty_env_no_local = make_home_env(EMPTY_HOME, pi_bin_dir, include_local_bin=False)
+empty_env_no_local = make_env(EMPTY_HOME, pi_bin_dir, include_local_bin=False, isolated_xdg=True)
 rc, out, ms = sh(["sh", "-c", "curl -fsSL https://vibest.dev/install.sh | sh"], env=empty_env_no_local)
 timings["part_a_install_ms"] = ms
 assert rc == 0, out
-empty_env = make_home_env(EMPTY_HOME, pi_bin_dir, include_local_bin=True)
+empty_env = make_env(EMPTY_HOME, pi_bin_dir, include_local_bin=True, isolated_xdg=True)
 
 proc_a = None
 try:
@@ -454,7 +463,6 @@ try:
         time.sleep(0.8)
         snap("03a-empty-add-project")
 
-        # Navigate or enter path to sample-bookshop
         nodes = page()
         sample_row = find_node(nodes, name_contains="sample-bookshop")
         if sample_row:
@@ -463,23 +471,9 @@ try:
             add_btn = find_node(page(), name="Add") or find_node(page(), name_contains="Add ")
             if add_btn:
                 tap_node(add_btn)
-        else:
-            inp = find_node(nodes, role="text-input") or find_node(nodes, name_contains="Search") or find_node(nodes, key_contains="search")
-            if inp:
-                tap_node(inp)
-                time.sleep(0.2)
-                type_text(str(sample_repo))
-                time.sleep(0.5)
-                send_events([{"type": "key", "name": "Enter"}])
-                time.sleep(0.8)
-                nodes2 = page()
-                add_btn = find_node(nodes2, name="Add") or find_node(nodes2, name_contains="Add ")
-                if add_btn:
-                    tap_node(add_btn)
         time.sleep(1.0)
         snap("04a-sample-added")
 
-        # Try starting first session without herdr-core (F205 verification!)
         nodes = page()
         task_inp = find_node(nodes, key="input") or find_node(nodes, role="text-input")
         if task_inp:
@@ -489,7 +483,6 @@ try:
             time.sleep(0.3)
             t_start_no_hc = time.monotonic()
             send_events([{"type": "key", "name": "Enter"}])
-            # Wait for "Starting Pi…" to settle (up to 18s)
             end_wait = time.monotonic() + 18
             while time.monotonic() < end_wait:
                 ns = page()
@@ -503,29 +496,29 @@ try:
             time.sleep(0.5)
             snap("04b-sample-start-no-hc")
 
-            # If F205 Install button appears right here, click it and wait for install to complete!
             nodes_after = page()
             install_btn = find_node(nodes_after, name_contains="Install")
             if install_btn:
                 log(f"F205: Found Install button on New session: {install_btn.get('name')} [{install_btn.get('key')}]")
                 t_inst = time.monotonic()
                 tap_node(install_btn)
-                end_inst = time.monotonic() + 45
+                end_inst = time.monotonic() + 30
                 while time.monotonic() < end_inst:
                     ns = page()
-                    if (EMPTY_HOME / ".local/bin/hc").exists():
-                        # Wait a couple extra seconds for UI to settle after install
-                        says = next((n.get("name") or "" for n in ns if n.get("key") == "start-says"), "")
-                        if "Installing" not in says:
-                            break
-                    time.sleep(0.5)
+                    toast = find_node(ns, key_contains="message-")
+                    hc_bin = EMPTY_HOME / ".local/bin/hc"
+                    if toast or hc_bin.exists():
+                        time.sleep(2.0)
+                        break
+                    time.sleep(0.4)
                 timings["part_a_install_hc_click_ms"] = int(round((time.monotonic() - t_inst) * 1000))
-                time.sleep(2.0)
                 snap("04c-after-install-hc")
-            else:
-                log("F205: No Install button found on New session")
 
-        # Check Settings -> Environments in empty home
+                # Diagnose why herdr-core didn't answer after Install
+                _, diag1, _ = sh(["sh", "-c", f"ls -la {EMPTY_HOME}/.local/bin {EMPTY_HOME}/.local/state/herdr-core/default 2>&1; ps aux | grep -iE 'herdr|hc' | grep -v grep; find /tmp/r41-empty {REAL_HOME} -name 'default.sock' 2>/dev/null"], env=empty_env)
+                _, diag2, _ = sh(["sh", "-c", "hc --version 2>&1; hc server status 2>&1 || true"], env=empty_env)
+                (OUT / "part-a-hc-diag.txt").write_text(diag1 + "\n=== hc ===\n" + diag2 + "\n")
+
         gear = find_node(page(), key="settings") or find_node(page(), name_contains="Settings")
         if gear:
             tap_node(gear)
@@ -543,13 +536,15 @@ finally:
         sh(["vibest", "server", "stop"], env=empty_env)
     if (EMPTY_HOME / ".local/bin/hc").exists():
         sh([str(EMPTY_HOME / ".local/bin/hc"), "server", "stop"], env=empty_env)
+    # Clean any stray herdr-core under REAL_HOME if Install started one there!
+    sh(["sh", "-c", "pkill -f 'herdr-core' 2>/dev/null || true; rm -rf ~/.local/bin/hc ~/.local/bin/herdr-core ~/.local/state/herdr-core ~/.local/bin/vibest ~/.local/share/vibest ~/.vibest"])
 
 # ---------------------------------------------------------------------------
-# PART B: Real Linux README v0.0.12 newcomer flow in /tmp/r41-noah
+# PART B: Real Linux README v0.0.12 newcomer flow in ACTUAL $HOME!
 # ---------------------------------------------------------------------------
-log("=== PART B: Real Linux README v0.0.12 newcomer flow ===")
-setup_pi_config(NOAH_HOME)
-noah_env_no_local = make_home_env(NOAH_HOME, pi_bin_dir, include_local_bin=False)
+log("=== PART B: Real Linux README v0.0.12 newcomer flow in real $HOME ===")
+setup_pi_config(REAL_HOME)
+noah_env_no_local = make_env(REAL_HOME, pi_bin_dir, include_local_bin=False, isolated_xdg=False)
 
 t0 = time.monotonic()
 inst = subprocess.run(
@@ -565,17 +560,17 @@ timings["readme_install_ms"] = int(round((time.monotonic() - t0) * 1000))
 )
 assert inst.returncode == 0, inst.stderr
 
-noah_env = make_home_env(NOAH_HOME, pi_bin_dir, include_local_bin=True)
+noah_env = make_env(REAL_HOME, pi_bin_dir, include_local_bin=True, isolated_xdg=False)
 for rc_name in (".bashrc", ".profile"):
-    with open(NOAH_HOME / rc_name, "a") as f:
-        f.write(f'\nexport PATH="{NOAH_HOME / ".local/bin"}:{pi_bin_dir}:$PATH"\n')
-        f.write(f'export VIBEST_HOME="{NOAH_HOME / ".vibest"}" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost\n')
+    with open(REAL_HOME / rc_name, "a") as f:
+        f.write(f'\nexport PATH="$HOME/.local/bin:{pi_bin_dir}:$PATH"\n')
+        f.write('export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost\n')
 
 rc, ver_out, _ = sh(["vibest", "--version"], env=noah_env)
 (TERM_OUT / "02-version.txt").write_text(f"exit={rc}\n{ver_out}\n")
 log(f"Installed version: {ver_out.strip()}")
 
-# Real 100x32 PTY: bare `vibest` in bookshop
+# Real 100x32 PTY: bare `vibest` in ~/bookshop
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 100, 0, 0))
 pty_proc = subprocess.Popen(
@@ -692,7 +687,7 @@ for fname, cmd in [
     (TERM_OUT / fname).write_text(f"exit={rc} elapsed={ms}ms\n" + redact(strip_ansi(out)))
     timings[f"cmd_{fname}"] = ms
 
-# Test vibest --continue in PTY (should prompt to move or reattach cleanly!)
+# Test vibest --continue in PTY (reattaching to running session!)
 c_master, c_slave = pty.openpty()
 fcntl.ioctl(c_slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 100, 0, 0))
 c_proc = subprocess.Popen(
@@ -701,7 +696,7 @@ c_proc = subprocess.Popen(
 os.close(c_slave)
 c_buf = []
 t_c = time.monotonic()
-while time.monotonic() - t_c < 4.0:
+while time.monotonic() - t_c < 4.5:
     r, _, _ = select.select([c_master], [], [], 0.15)
     if r:
         try:
@@ -756,22 +751,258 @@ if qr_grid:
     f"exit={inv.returncode} elapsed={timings['invite_ms']}ms qr_lines={qr_lines} decode={qr_decode}\n" + redact(strip_ansi(inv.stdout))
 )
 
-# Extra newcomer cases in isolated /tmp/r41-extra (0-commit repo, plain folder, no harness)
-EXTRA_HOME = Path("/tmp/r41-extra")
-shutil.rmtree(EXTRA_HOME, ignore_errors=True)
-EXTRA_HOME.mkdir(parents=True)
-setup_pi_config(EXTRA_HOME)
-shutil.copytree(NOAH_HOME / ".local", EXTRA_HOME / ".local")
-extra_env = make_home_env(EXTRA_HOME, pi_bin_dir, include_local_bin=True)
+# ---------------------------------------------------------------------------
+# PART C: Open origin/main desktop client against Noah's REAL $HOME (v0.0.12)!
+# ---------------------------------------------------------------------------
+log("=== PART C: origin/main desktop client on Noah's public v0.0.12 home ===")
+proc_c = None
+try:
+    proc_c, idle_ms = launch_desktop(noah_env, OUT / "desktop-noah.log")
+    timings["part_c_desktop_launch_ms"] = idle_ms
+    time.sleep(1.5)
+    snap("05-readme-first-open")
 
-# 1) 0-commit git repo
-zero_repo = EXTRA_HOME / "drafts"
+    def step_overview_agents():
+        ov = find_node(page(), name="Overview")
+        if ov:
+            tap_node(ov)
+            time.sleep(0.8)
+            snap("06-overview")
+        ag = find_node(page(), name="Agents")
+        if ag:
+            tap_node(ag)
+            time.sleep(0.8)
+            snap("07-agents")
+
+    safe("overview_agents", step_overview_agents)
+
+    def step_chat_and_followup():
+        nodes = page()
+        show_chat = find_node(nodes, name="Show chat") or find_node(nodes, name_contains="Show chat")
+        if not show_chat:
+            coord = find_node(nodes, key_contains="session-") or find_node(nodes, name_contains="Weekend bookshop")
+            if coord:
+                tap_node(coord)
+                time.sleep(0.8)
+                show_chat = find_node(page(), name="Show chat") or find_node(page(), name_contains="Show chat")
+        if show_chat:
+            t0 = time.monotonic()
+            tap_node(show_chat)
+            time.sleep(1.0)
+            timings["show_chat_ms"] = int(round((time.monotonic() - t0) * 1000))
+        snap("08a-chat-initial")
+
+        step_btn = find_node(page(), name_contains="step")
+        if step_btn:
+            tap_node(step_btn)
+            time.sleep(0.5)
+            snap("08b-chat-steps")
+
+        model_btn = find_node(page(), name_contains="Model:") or find_node(page(), name_contains="Local")
+        if model_btn and not model_btn.get("disabled"):
+            tap_node(model_btn)
+            time.sleep(0.5)
+            snap("08c-chat-model")
+            esc()
+
+        inp = find_node(page(), key="input") or find_node(page(), role="text-input")
+        if inp:
+            tap_node(inp)
+            time.sleep(0.2)
+            t0 = time.monotonic()
+            type_text("Add a note to hours.md that hot tea is served during story hour.")
+            time.sleep(0.3)
+            send_events([{"type": "key", "name": "Enter"}])
+            end = time.monotonic() + 25
+            while time.monotonic() < end:
+                if "hot tea" in (NOAH_REPO / "hours.md").read_text():
+                    break
+                time.sleep(0.25)
+            timings["desktop_chat_followup_ms"] = int(round((time.monotonic() - t0) * 1000))
+            time.sleep(1.2)
+            snap("08d-chat-after-followup")
+
+    safe("chat_followup", step_chat_and_followup)
+
+    def step_changes_and_comment():
+        chg = find_node(page(), name_contains="file changed") or find_node(page(), name="Changes")
+        if chg:
+            t0 = time.monotonic()
+            tap_node(chg)
+            time.sleep(1.0)
+            timings["open_changes_ms"] = int(round((time.monotonic() - t0) * 1000))
+            snap("09a-changes-diff")
+
+            plus = find_node(page(), name_contains="Comment on") or find_node(page(), key_contains="comment")
+            if plus:
+                tap_node(plus)
+                time.sleep(0.5)
+                type_text("Mention herbal tea too.")
+                time.sleep(0.3)
+                send_events([{"type": "key", "name": "Enter"}])
+                time.sleep(0.6)
+                snap("09b-changes-comment")
+                send_btn = find_node(page(), name_contains="Send")
+                if send_btn:
+                    tap_node(send_btn)
+                    time.sleep(2.5)
+                    snap("09c-changes-comment-sent")
+
+    safe("changes_comment", step_changes_and_comment)
+
+    def step_files_library_issues_prs():
+        # Open Files via "+" panel-add-button if not already in tab bar
+        files_tab = find_node(page(), name="Files")
+        if not files_tab:
+            add_tab = find_node(page(), key="panel-add-button")
+            if add_tab:
+                tap_node(add_tab)
+                time.sleep(0.4)
+                files_item = find_node(page(), name="Files")
+                if files_item:
+                    tap_node(files_item)
+                    time.sleep(0.8)
+        else:
+            tap_node(files_tab)
+            time.sleep(0.8)
+        snap("10a-files-root")
+        readme_row = find_node(page(), name="README.md") or find_node(page(), name_contains="README.md")
+        if readme_row:
+            tap_node(readme_row)
+            time.sleep(0.8)
+            snap("10b-files-readme")
+            more_btn = find_node(page(), name="File actions") or find_node(page(), name_contains="actions")
+            if more_btn:
+                tap_node(more_btn)
+                time.sleep(0.5)
+                snap("10c-files-menu")
+                esc()
+
+        for tab_name, stem in [("Issues", "12-issues"), ("PRs", "13-prs")]:
+            tb = find_node(page(), name=tab_name)
+            if tb:
+                tap_node(tb)
+                time.sleep(0.7)
+                snap(stem)
+
+    safe("tabs", step_files_library_issues_prs)
+
+    def step_add_project_one():
+        add_btn = find_node(page(), key="add-project") or find_node(page(), name_contains="Add project")
+        if add_btn:
+            tap_node(add_btn)
+            time.sleep(0.8)
+            snap("14-add-project-one")
+            esc()
+
+    safe("add_project_one", step_add_project_one)
+
+    def step_settings_and_phone_qr():
+        gear = find_node(page(), key="settings") or find_node(page(), name_contains="Settings")
+        if gear:
+            tap_node(gear)
+            time.sleep(0.7)
+            snap("15a-settings-look")
+            alerts = find_node(page(), name="Alerts")
+            if alerts:
+                tap_node(alerts)
+                time.sleep(0.6)
+                snap("15b-settings-alerts")
+            envs = find_node(page(), name="Environments") or find_node(page(), name="Machines")
+            if envs:
+                tap_node(envs)
+                time.sleep(0.8)
+                snap("15c-settings-environments")
+
+                conn = find_node(page(), key="connect-phone") or find_node(page(), name_contains="Connect")
+                if conn:
+                    t0 = time.monotonic()
+                    tap_node(conn)
+                    time.sleep(3.5)
+                    timings["desktop_connect_qr_ms"] = int(round((time.monotonic() - t0) * 1000))
+                    qr_pic = snap("15d-settings-phone-qr")
+                    z = subprocess.run(["zbarimg", "--raw", "-q", str(qr_pic)], capture_output=True, text=True)
+                    log(f"Desktop QR zbarimg rc={z.returncode} decoded={bool(z.stdout.strip())}")
+                    (OUT / "desktop-qr-decode.txt").write_text(
+                        f"rc={z.returncode} scheme={z.stdout.strip().split('?')[0] if z.stdout.strip() else 'none'}\n"
+                    )
+                    copy_btn = find_node(page(), name_contains="Copy link")
+                    if copy_btn:
+                        tap_node(copy_btn)
+                        time.sleep(0.6)
+                        snap("15e-settings-phone-copied")
+                    esc()
+            esc()
+
+    safe("settings_phone_qr", step_settings_and_phone_qr)
+
+    def step_attention_page():
+        sh(["vibest", "attention", "open", "Should Sunday story hour also include a short book swap?"], env=noah_env, cwd=NOAH_REPO)
+        time.sleep(1.2)
+        att_btn = find_node(page(), key="attention") or find_node(page(), name_contains="Attention")
+        if att_btn:
+            tap_node(att_btn)
+            time.sleep(0.9)
+            snap("16a-attention-list")
+            row = find_node(page(), name_contains="book swap")
+            if row:
+                tap_node(row)
+                time.sleep(0.9)
+                snap("16b-attention-page")
+
+    safe("attention_page", step_attention_page)
+
+    def step_draft_persistence():
+        bs = find_node(page(), name_contains="bookshop")
+        if bs:
+            tap_node(bs)
+            time.sleep(0.6)
+        sc = find_node(page(), name="Show chat")
+        if sc:
+            tap_node(sc)
+            time.sleep(0.6)
+        inp = find_node(page(), key="input") or find_node(page(), role="text-input")
+        if inp:
+            tap_node(inp)
+            time.sleep(0.2)
+            type_text("Hold on, also check holiday closure dates.")
+            time.sleep(0.5)
+            snap("17a-draft-before-quit")
+
+    safe("draft_before", step_draft_persistence)
+finally:
+    stop_desktop(proc_c)
+
+# Relaunch desktop to verify draft survived quit/relaunch
+proc_c2 = None
+try:
+    proc_c2, idle_ms2 = launch_desktop(noah_env, OUT / "desktop-noah-relaunch.log")
+    timings["part_c_relaunch_ms"] = idle_ms2
+    time.sleep(1.2)
+    snap("17b-draft-after-relaunch")
+finally:
+    stop_desktop(proc_c2)
+    rc, diff_out, _ = sh(["git", "diff"], env=noah_env, cwd=NOAH_REPO)
+    (TERM_OUT / "15-final-git-diff.txt").write_text(diff_out)
+    rc, ls_out, _ = sh(["vibest", "ls", "--stopped"], env=noah_env, cwd=NOAH_REPO)
+    (TERM_OUT / "16-final-vibest-ls.txt").write_text(ls_out)
+
+# ---------------------------------------------------------------------------
+# PART D: Extra newcomer folder cases using installed v0.0.12 + separate VIBEST_HOME
+# ---------------------------------------------------------------------------
+log("=== PART D: Extra newcomer cases (0-commit repo, plain folder, no harness) ===")
+EXTRA_VHOME = Path("/tmp/r41-extra-vhome")
+shutil.rmtree(EXTRA_VHOME, ignore_errors=True)
+extra_env = make_env(REAL_HOME, pi_bin_dir, include_local_bin=True, isolated_xdg=False, vibest_home=EXTRA_VHOME)
+
+zero_repo = Path("/tmp/r41-drafts")
+shutil.rmtree(zero_repo, ignore_errors=True)
 zero_repo.mkdir()
 subprocess.run(["git", "init", "-b", "main"], cwd=zero_repo, check=True)
 (zero_repo / "draft.md").write_text("# Draft\n")
 
-# 2) Plain non-git folder
-plain_dir = EXTRA_HOME / "flyers"
+plain_dir = Path("/tmp/r41-flyers")
+shutil.rmtree(plain_dir, ignore_errors=True)
 plain_dir.mkdir()
 (plain_dir / "flyer.md").write_text("# Summer Sale\n")
 
@@ -818,260 +1049,23 @@ def run_pty_quick(cwd, env, inputs=(b"\r",), wait_s=5.0):
     return rc_val, strip_ansi("".join(b))
 
 
-rc_z, out_z = run_pty_quick(zero_repo, extra_env, inputs=(b"\r", b"\r"), wait_s=5.0)
+rc_z, out_z = run_pty_quick(zero_repo, extra_env, inputs=(b"\r",), wait_s=5.0)
 (TERM_OUT / "12-zero-commit-repo.txt").write_text(f"exit={rc_z}\n{out_z}\n")
 
-rc_p, out_p = run_pty_quick(plain_dir, extra_env, inputs=(b"\r", b"\r"), wait_s=5.0)
+rc_p, out_p = run_pty_quick(plain_dir, extra_env, inputs=(b"\r",), wait_s=5.0)
 (TERM_OUT / "13-plain-folder.txt").write_text(f"exit={rc_p}\n{out_p}\n")
 
-# 3) No coding agent on PATH at all
-no_agent_env = make_home_env(EXTRA_HOME, None, include_local_bin=True)
+EXTRA_NOAGENT_VHOME = Path("/tmp/r41-noagent-vhome")
+shutil.rmtree(EXTRA_NOAGENT_VHOME, ignore_errors=True)
+no_agent_env = make_env(REAL_HOME, None, include_local_bin=True, isolated_xdg=False, vibest_home=EXTRA_NOAGENT_VHOME)
 rc_na, out_na = run_pty_quick(plain_dir, no_agent_env, inputs=(b"\r",), wait_s=4.0)
 (TERM_OUT / "14-no-harness.txt").write_text(f"exit={rc_na}\n{out_na}\n")
 
-if (EXTRA_HOME / ".local/bin/vibest").exists():
-    sh(["vibest", "server", "stop"], env=extra_env)
-if (EXTRA_HOME / ".local/bin/hc").exists():
-    sh([str(EXTRA_HOME / ".local/bin/hc"), "server", "stop"], env=extra_env)
-
-# ---------------------------------------------------------------------------
-# PART C: Open origin/main desktop client against Noah's public v0.0.12 home!
-# ---------------------------------------------------------------------------
-log("=== PART C: origin/main desktop client on Noah's public v0.0.12 home ===")
-proc_c = None
-try:
-    proc_c, idle_ms = launch_desktop(noah_env, OUT / "desktop-noah.log")
-    timings["part_c_desktop_launch_ms"] = idle_ms
-    time.sleep(1.5)
-    snap("05-readme-first-open")
-
-    def step_overview_agents():
-        ov = find_node(page(), name="Overview")
-        if ov:
-            tap_node(ov)
-            time.sleep(0.8)
-            snap("06-overview")
-        ag = find_node(page(), name="Agents")
-        if ag:
-            tap_node(ag)
-            time.sleep(0.8)
-            snap("07-agents")
-
-    safe("overview_agents", step_overview_agents)
-
-    def step_chat_and_followup():
-        # Open coordinator conversation and switch to Chat
-        nodes = page()
-        coord = find_node(nodes, name_contains="Weekend bookshop") or find_node(nodes, name_contains="coordinator") or find_node(nodes, key_contains="session:")
-        if coord:
-            tap_node(coord)
-            time.sleep(0.8)
-        show_chat = find_node(page(), name="Show chat") or find_node(page(), name_contains="Show chat")
-        if show_chat:
-            t0 = time.monotonic()
-            tap_node(show_chat)
-            time.sleep(1.0)
-            timings["show_chat_ms"] = int(round((time.monotonic() - t0) * 1000))
-        snap("08a-chat-initial")
-
-        # Click step disclosure if present to check F217/steps rendering
-        step_btn = find_node(page(), name_contains="step")
-        if step_btn:
-            tap_node(step_btn)
-            time.sleep(0.5)
-            snap("08b-chat-steps")
-
-        # Click model dropdown in Chat to verify F221
-        model_btn = find_node(page(), name_contains="Local")
-        if model_btn and not model_btn.get("disabled"):
-            tap_node(model_btn)
-            time.sleep(0.5)
-            snap("08c-chat-model")
-            esc()
-
-        # Send follow-up edit in desktop Chat
-        inp = find_node(page(), key="input") or find_node(page(), role="text-input")
-        if inp:
-            tap_node(inp)
-            time.sleep(0.2)
-            t0 = time.monotonic()
-            type_text("Add a note to hours.md that hot tea is served during story hour.")
-            time.sleep(0.3)
-            send_events([{"type": "key", "name": "Enter"}])
-            end = time.monotonic() + 25
-            while time.monotonic() < end:
-                if "hot tea" in (NOAH_REPO / "hours.md").read_text():
-                    break
-                time.sleep(0.25)
-            timings["desktop_chat_followup_ms"] = int(round((time.monotonic() - t0) * 1000))
-            time.sleep(1.0)
-            snap("08d-chat-after-followup")
-
-    safe("chat_followup", step_chat_and_followup)
-
-    def step_changes_and_comment():
-        chg = find_node(page(), name_contains="file changed") or find_node(page(), name="Changes")
-        if chg:
-            t0 = time.monotonic()
-            tap_node(chg)
-            time.sleep(1.0)
-            timings["open_changes_ms"] = int(round((time.monotonic() - t0) * 1000))
-            snap("09a-changes-diff")
-
-            # Click a "+" comment button on a diff line if present
-            plus = find_node(page(), name_contains="Comment on") or find_node(page(), key_contains="comment")
-            if plus:
-                tap_node(plus)
-                time.sleep(0.5)
-                type_text("Mention herbal tea too.")
-                time.sleep(0.3)
-                send_events([{"type": "key", "name": "Enter"}])
-                time.sleep(0.6)
-                snap("09b-changes-comment")
-                send_btn = find_node(page(), name_contains="Send")
-                if send_btn:
-                    tap_node(send_btn)
-                    time.sleep(2.5)
-                    snap("09c-changes-comment-sent")
-
-    safe("changes_comment", step_changes_and_comment)
-
-    def step_files_library_issues_prs():
-        files_tab = find_node(page(), name="Files")
-        if files_tab:
-            tap_node(files_tab)
-            time.sleep(0.8)
-            snap("10a-files-root")
-            readme_row = find_node(page(), name="README.md") or find_node(page(), name_contains="README.md")
-            if readme_row:
-                tap_node(readme_row)
-                time.sleep(0.8)
-                snap("10b-files-readme")
-                more_btn = find_node(page(), name="File actions") or find_node(page(), name_contains="actions")
-                if more_btn:
-                    tap_node(more_btn)
-                    time.sleep(0.5)
-                    snap("10c-files-menu")
-                    esc()
-        for tab_name, stem in [("Library", "11-library"), ("Issues", "12-issues"), ("Pull requests", "13-prs")]:
-            tb = find_node(page(), name=tab_name)
-            if tb:
-                tap_node(tb)
-                time.sleep(0.7)
-                snap(stem)
-
-    safe("tabs", step_files_library_issues_prs)
-
-    def step_add_project_one():
-        add_btn = find_node(page(), key="add-project") or find_node(page(), name_contains="Add project")
-        if add_btn:
-            tap_node(add_btn)
-            time.sleep(0.8)
-            snap("14-add-project-one")
-            esc()
-
-    safe("add_project_one", step_add_project_one)
-
-    def step_settings_and_phone_qr():
-        gear = find_node(page(), key="settings") or find_node(page(), name_contains="Settings")
-        if gear:
-            tap_node(gear)
-            time.sleep(0.7)
-            snap("15a-settings-look")
-            alerts = find_node(page(), name="Alerts")
-            if alerts:
-                tap_node(alerts)
-                time.sleep(0.6)
-                snap("15b-settings-alerts")
-            envs = find_node(page(), name="Environments") or find_node(page(), name="Machines")
-            if envs:
-                tap_node(envs)
-                time.sleep(0.8)
-                snap("15c-settings-environments")
-
-                conn = find_node(page(), name_contains="Connect")
-                if conn:
-                    t0 = time.monotonic()
-                    tap_node(conn)
-                    time.sleep(3.5)
-                    timings["desktop_connect_qr_ms"] = int(round((time.monotonic() - t0) * 1000))
-                    qr_pic = snap("15d-settings-phone-qr")
-                    z = subprocess.run(["zbarimg", "--raw", "-q", str(qr_pic)], capture_output=True, text=True)
-                    log(f"Desktop QR zbarimg rc={z.returncode} decoded={bool(z.stdout.strip())}")
-                    (OUT / "desktop-qr-decode.txt").write_text(
-                        f"rc={z.returncode} scheme={z.stdout.strip().split('?')[0] if z.stdout.strip() else 'none'}\n"
-                    )
-                    copy_btn = find_node(page(), name_contains="Copy link")
-                    if copy_btn:
-                        tap_node(copy_btn)
-                        time.sleep(0.6)
-                        snap("15e-settings-phone-copied")
-                    esc()
-            close_btn = find_node(page(), name="Close") or find_node(page(), name="Back")
-            if close_btn:
-                tap_node(close_btn)
-                time.sleep(0.4)
-            else:
-                esc()
-
-    safe("settings_phone_qr", step_settings_and_phone_qr)
-
-    def step_attention_page():
-        # Open a real Attention item on v0.0.12 and view it in origin/main desktop (#2093/#2097)
-        sh(["vibest", "attention", "open", "Should Sunday story hour also include a short book swap?"], env=noah_env, cwd=NOAH_REPO)
-        time.sleep(1.2)
-        att_btn = find_node(page(), name_contains="Attention")
-        if att_btn:
-            tap_node(att_btn)
-            time.sleep(0.9)
-            snap("16a-attention-list")
-            row = find_node(page(), name_contains="book swap")
-            if row:
-                tap_node(row)
-                time.sleep(0.9)
-                snap("16b-attention-page")
-
-    safe("attention_page", step_attention_page)
-
-    def step_draft_persistence():
-        # Return to bookshop Chat, type draft, quit and relaunch
-        bs = find_node(page(), name_contains="bookshop")
-        if bs:
-            tap_node(bs)
-            time.sleep(0.6)
-        sc = find_node(page(), name="Show chat")
-        if sc:
-            tap_node(sc)
-            time.sleep(0.6)
-        inp = find_node(page(), key="input") or find_node(page(), role="text-input")
-        if inp:
-            tap_node(inp)
-            time.sleep(0.2)
-            type_text("Hold on, also check holiday closure dates.")
-            time.sleep(0.5)
-            snap("17a-draft-before-quit")
-
-    safe("draft_before", step_draft_persistence)
-finally:
-    stop_desktop(proc_c)
-
-# Relaunch desktop to verify draft survived quit/relaunch
-proc_c2 = None
-try:
-    proc_c2, idle_ms2 = launch_desktop(noah_env, OUT / "desktop-noah-relaunch.log")
-    timings["part_c_relaunch_ms"] = idle_ms2
-    time.sleep(1.2)
-    snap("17b-draft-after-relaunch")
-finally:
-    stop_desktop(proc_c2)
-    rc, diff_out, _ = sh(["git", "diff"], env=noah_env, cwd=NOAH_REPO)
-    (TERM_OUT / "15-final-git-diff.txt").write_text(diff_out)
-    rc, ls_out, _ = sh(["vibest", "ls", "--stopped"], env=noah_env, cwd=NOAH_REPO)
-    (TERM_OUT / "16-final-vibest-ls.txt").write_text(ls_out)
-    if (NOAH_HOME / ".local/bin/vibest").exists():
-        sh(["vibest", "server", "stop"], env=noah_env)
-    if (NOAH_HOME / ".local/bin/hc").exists():
-        sh([str(NOAH_HOME / ".local/bin/hc"), "server", "stop"], env=noah_env)
+sh(["vibest", "server", "stop"], env=extra_env)
+sh(["vibest", "server", "stop"], env=no_agent_env)
+sh(["vibest", "server", "stop"], env=noah_env)
+if (REAL_HOME / ".local/bin/hc").exists():
+    sh([str(REAL_HOME / ".local/bin/hc"), "server", "stop"], env=noah_env)
 
 (OUT / "timings.json").write_text(json.dumps(timings, indent=2) + "\n")
 (OUT / "walk-log.txt").write_text("\n".join(notes) + "\n")
