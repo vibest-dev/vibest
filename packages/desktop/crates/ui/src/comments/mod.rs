@@ -515,6 +515,17 @@ pub fn agents_menu(
     menu.open_state(state, open_mut).build_overlay(&for_menu(&k), over);
 }
 
+/// Unsent comment count shown on a file row in Changes, Files, and Library.
+pub fn count_badge(count: usize, p: &Palette) -> Option<El> {
+    (count > 0).then(|| {
+        row()
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .child(icon(&icons::SQUARE_PEN, SIZE_ICON_SM).color(p.muted_foreground))
+            .child(text(count.to_string()).font(TEXT_XS).color(p.muted_foreground))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use rune::El;

@@ -140,6 +140,7 @@ pub fn sync(app: &mut App, id: PageId) {
     );
     sync_places(app, id);
     sync_agent(app, id);
+    crate::tree::sync_reviews(app, id);
 }
 
 /// Polls shared field ownership and recomputes passage places only on structure changes (never on every typed letter).
