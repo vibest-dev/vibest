@@ -8,6 +8,7 @@
 
 mod add_machine;
 mod alerts;
+mod devices;
 mod look;
 mod machines;
 mod rows;
@@ -78,6 +79,9 @@ pub fn register(app: &mut Builder) {
     app.slot(&add_machine::ADDING)
         .layer(Layer::Dialog, add_machine::draw)
         .on_poll(add_machine::poll);
+    app.slot(&devices::DEVICES)
+        .layer(Layer::Dialog, devices::draw)
+        .on_poll(devices::poll);
     let open = Command::new("settings.open", "Settings", |app, _| app[&STORE].open(Page::Settings));
     app.command(open.keys(&["cmd+,"]));
     for (at, (name, _)) in PAGES.iter().enumerate() {
@@ -86,6 +90,7 @@ pub fn register(app: &mut Builder) {
             show(app, at);
         }));
     }
+    app.command(Command::new("settings.connect-phone", "Connect a phone", devices::open));
 }
 
 /// Opens the settings at one of their pages, by its place in [`PAGES`].

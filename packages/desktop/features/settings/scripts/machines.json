@@ -9,7 +9,7 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "settings-machines"
+      "key": "settings-environments"
     }
   ],
   "expect": [
