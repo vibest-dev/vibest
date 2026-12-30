@@ -76,7 +76,7 @@ export const make = Effect.gen(function* () {
     canonicalParent: string,
     entry: FileSystem.DirectoryEntry,
   ): Effect.Effect<FolderEntry | undefined> => {
-    if (entry.name === ".git") return Effect.succeed(undefined)
+    if (entry.name.startsWith(".")) return Effect.succeed(undefined)
     const child = path.join(parent, entry.name)
 
     if (entry.type === "Directory")

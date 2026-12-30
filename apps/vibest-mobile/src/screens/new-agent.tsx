@@ -9,7 +9,7 @@ import { isPicture } from "@vibest/app-api/turns"
 import type { AgentEntry } from "@vibest/schema/session"
 import { harnessProblem, harnessView } from "@vibest/state/harness-list"
 import type { VibestIssue } from "@vibest/state/project-focus"
-import { chosenHarness, usable } from "@vibest/state/start"
+import { chosenHarness, chosenRole, usable } from "@vibest/state/start"
 import { environmentPlace, isDisconnected } from "@vibest/state/vibest-model"
 import { Predicate } from "effect"
 import { useRouter } from "expo-router"
@@ -46,8 +46,6 @@ import {
   Txt,
 } from "../ui.tsx"
 import { ADD_PROJECT } from "./projects.tsx"
-
-const GENERAL = "general"
 
 interface Place {
   readonly environmentId: string
@@ -159,7 +157,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const preferences = usePreferences()
   const [picked, setPicked] = useState<Place | null>(given)
   const [harnessId, setHarnessId] = useState(preferences.harness)
-  const [roleId, setRoleId] = useState(GENERAL)
+  const [roleId, setRoleId] = useState<string | null>(null)
   const [chosen, setChosen] = useState<{ of: string; model: Model } | null>(null)
   const [task, setTask] = useState(issue === undefined ? "" : `Work on I-${issue.number}: ${issue.title}\n`)
   const [files, setFiles] = useState<readonly Attachment[]>([])
@@ -186,7 +184,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
     enabled: place !== undefined && online,
   })
 
-  const role: AgentEntry | undefined = roles.data?.find(({ agentId }) => agentId === roleId)
+  const role: AgentEntry | null = chosenRole(roles.data ?? [], roleId)
   const harness = chosenHarness(programs, harnessId)
 
   const { models, missing } = useModels(
@@ -199,7 +197,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const usual = models.find((each) => each.default)
 
   const ofRole =
-    role?.model === undefined || role.harness !== harness?.id
+    role === null || role.model === undefined || role.harness !== harness?.id
       ? null
       : { providerId: role.provider ?? null, id: role.model }
 
@@ -286,7 +284,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
                       projectId,
                       environmentId,
                       harness: harness.id,
-                      ...(role && { agent: role.agentId }),
+                      ...(role !== null && { agent: role.agentId }),
                       model,
                       ...(prompt === "" ? { title: titleOf(files[0]!) } : { prompt }),
                       ...(files.length > 0 && { files: files.map(({ name, content }) => ({ name, content })) }),

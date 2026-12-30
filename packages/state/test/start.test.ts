@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { chosenHarness, firstPrompt, nextMenuHover, shortPath, switchDraft } from "../src/start.ts"
+import { chosenHarness, chosenRole, firstPrompt, nextMenuHover, shortPath, switchDraft } from "../src/start.ts"
 import type { VibestHarness } from "../src/vibest-model.ts"
 
 const harnesses: VibestHarness[] = [
@@ -29,6 +29,17 @@ describe("chosenHarness", () => {
     expect(chosenHarness(harnesses, "codex")?.id).toBe("claude")
     expect(chosenHarness(harnesses, null)?.id).toBe("claude")
     expect(chosenHarness([{ id: "codex", availability: "missing" }], null)).toBeNull()
+  })
+})
+
+describe("chosenRole", () => {
+  const roles = [{ agentId: "coordinator" }, { agentId: "general" }, { agentId: "reviewer" }]
+
+  it("picks the first listed role by default and keeps an explicit pick when available", () => {
+    expect(chosenRole(roles, null)?.agentId).toBe("coordinator")
+    expect(chosenRole(roles, "reviewer")?.agentId).toBe("reviewer")
+    expect(chosenRole(roles, "missing")?.agentId).toBe("coordinator")
+    expect(chosenRole([], null)).toBeNull()
   })
 })
 
