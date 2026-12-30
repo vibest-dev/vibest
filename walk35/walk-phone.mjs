@@ -67,8 +67,8 @@ const parseNodes = (xml) => {
 }
 
 const dumpUI = async () => {
-  await adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-  const res = await adb("shell", "cat", "/sdcard/ui.xml")
+  await adb("shell", "uiautomator", "dump", "/data/local/tmp/ui.xml")
+  const res = await adb("shell", "cat", "/data/local/tmp/ui.xml")
 
   return parseNodes(res.stdout)
 }
@@ -269,7 +269,6 @@ await adb("shell", "cmd", "uimode", "night", "no")
 
 for (const name of ["chalkboard-wide.png", "allergen-card.png"]) {
   await adb("push", path.join(PHOTOS, name), `/sdcard/Pictures/${name}`)
-  await adb("push", path.join(PHOTOS, name), `/sdcard/Download/${name}`)
   await adb(
     "shell",
     "am",
@@ -278,15 +277,6 @@ for (const name of ["chalkboard-wide.png", "allergen-card.png"]) {
     "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
     "-d",
     `file:///sdcard/Pictures/${name}`,
-  )
-  await adb(
-    "shell",
-    "am",
-    "broadcast",
-    "-a",
-    "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-    "-d",
-    `file:///sdcard/Download/${name}`,
   )
 }
 
@@ -538,8 +528,6 @@ try {
 
       const leadId = fs.readFileSync("/tmp/bakery-lead", "utf8").trim()
 
-      await sh("vibest", ["send", leadId, "--", "Count the oven trays slowly"])
-      await waitFor((n) => /Working/i.test(txt(n)), 15_000, "Agent working for Edit test")
       nodes = await dumpUI()
       nodes = await attachFile(nodes, "allergen-card.png")
       const miEdit = findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")
@@ -547,11 +535,14 @@ try {
       if (miEdit) {
         await tapNode(miEdit, "Composer queued message with photo")
         await sleep(300)
-        await typeText("Hold this card until after the tray count")
+        await typeText("Hold this card")
         await sleep(400)
         await back()
         await sleep(400)
       }
+
+      await sh("vibest", ["send", leadId, "--", "Count the oven trays slowly"])
+      await waitFor((n) => /Working/i.test(txt(n)), 15_000, "Agent working for Edit test")
 
       nodes = await dumpUI()
       const sendQueued = findNode(nodes, (n) => n.rid === "send-or-stop")
@@ -598,7 +589,11 @@ try {
       await sleep(800)
 
       say("=== POINT 5 (F218): Model line across restart + agent names on stopped open questions + Computer screen ===")
-      await snap("05a-p5-chat-before-restart")
+      nodes = await snap("05a-p5-chat-before-restart")
+      note(
+        "p5_model_clickable_before_restart",
+        nodes.some((n) => n.rid === "settings"),
+      )
       const srvRes = await sh("vibest", ["server", "restart", "--yes"])
 
       fs.writeFileSync(path.join(OUT, "server-restart.txt"), `exit=${srvRes.code}\n${srvRes.out}\n`)
