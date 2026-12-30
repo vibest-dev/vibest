@@ -1,22 +1,26 @@
-import type { HarnessId } from "./Sprite"
+import { MakerMark, type HarnessId } from "./Sprite"
 
-const hoodBlocks: readonly (readonly [HarnessId, string])[] = [
-  ["pi", "1 / 1"],
-  ["claude", "1 / 2"],
-  ["claude", "1 / 5"],
-  ["antigravity", "1 / 6"],
-  ["opencode", "2 / 1"],
-  ["grok", "2 / 2"],
-  ["opencode", "2 / 5"],
-  ["pi", "2 / 6"],
-  ["antigravity", "3 / 2"],
-  ["pi", "3 / 3"],
-  ["grok", "3 / 4"],
-  ["claude", "3 / 5"],
-  ["grok", "4 / 2"],
-  ["opencode", "4 / 3"],
-  ["pi", "4 / 4"],
-  ["antigravity", "4 / 5"],
+type HoodBlockSpec =
+  | { readonly kind: "plain"; readonly gridArea: string }
+  | { readonly kind: "agent"; readonly who: HarnessId; readonly gridArea: string }
+
+const hoodBlocks: readonly HoodBlockSpec[] = [
+  { kind: "plain", gridArea: "1 / 1" },
+  { kind: "agent", who: "pi", gridArea: "1 / 2" },
+  { kind: "agent", who: "claude", gridArea: "1 / 5" },
+  { kind: "plain", gridArea: "1 / 6" },
+  { kind: "plain", gridArea: "2 / 1" },
+  { kind: "agent", who: "antigravity", gridArea: "2 / 2" },
+  { kind: "plain", gridArea: "2 / 5" },
+  { kind: "agent", who: "grok", gridArea: "2 / 6" },
+  { kind: "agent", who: "claude", gridArea: "3 / 2" },
+  { kind: "plain", gridArea: "3 / 3" },
+  { kind: "agent", who: "antigravity", gridArea: "3 / 4" },
+  { kind: "plain", gridArea: "3 / 5" },
+  { kind: "plain", gridArea: "4 / 2" },
+  { kind: "agent", who: "opencode", gridArea: "4 / 3" },
+  { kind: "plain", gridArea: "4 / 4" },
+  { kind: "plain", gridArea: "4 / 5" },
 ]
 
 export const HoodSection = () => (
@@ -47,13 +51,21 @@ export const HoodSection = () => (
           role="img"
           aria-label="A V of blocks. Each block is an agent in a terminal of its own. Between its arms lies your window. vibestd is the tip that holds them."
         >
-          {hoodBlocks.map(([who, gridArea]) => (
-            <div key={gridArea} className="block" data-who={who} data-state="on" style={{ gridArea }}>
-              <svg aria-hidden="true">
-                <use href={`#${who}`} />
-              </svg>
-            </div>
-          ))}
+          {hoodBlocks.map((block) =>
+            block.kind === "plain" ? (
+              <div key={block.gridArea} className="block plain" data-state="on" style={{ gridArea: block.gridArea }} />
+            ) : (
+              <div
+                key={block.gridArea}
+                className="block"
+                data-who={block.who}
+                data-state="on"
+                style={{ gridArea: block.gridArea }}
+              >
+                <MakerMark who={block.who} />
+              </div>
+            ),
+          )}
           <div className="pane yours">
             <b>Your window</b>
             <span>Terminal or Herdr app</span>

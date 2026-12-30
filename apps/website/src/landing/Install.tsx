@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { useHydrated } from "./scene"
-import { HarnessTile, harnessNames, harnessOrder } from "./Sprite"
+import { MakerTile, harnessNames, harnessOrder } from "./Sprite"
 
 type CopyStatus = "Copy" | "Copied" | "Selected"
 
-const curlParts = ["https://github.com/", "vibest-dev/vibest/", "releases/latest/download/", "install.sh | sh"] as const
+const curlParts = ["https://vibest.dev/", "install.sh | sh"] as const
 
 const shellPaths = [
   ["zsh", "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc"],
@@ -101,7 +101,7 @@ export const GetStarted = () => (
       <ul className="pane">
         {harnessOrder.map((who) => (
           <li key={who}>
-            <HarnessTile who={who} size="36px" />
+            <MakerTile who={who} size="36px" />
             {harnessNames[who]}
           </li>
         ))}
