@@ -405,6 +405,73 @@ export const attentionLinks = (texts: readonly string[]): AttentionLink[] => {
   return out
 }
 
+const closingDelimiter = (text: string, start: number, marker: string): number => {
+  const after = start + marker.length
+
+  if (after >= text.length || /\s/.test(text[after]!)) return -1
+
+  let i = after
+
+  while (i < text.length) {
+    if (text[i] === "\\" && i + 1 < text.length) {
+      i += 2
+      continue
+    }
+
+    if (text[i] === "`") {
+      i = skipCodeSpan(text, i)
+      continue
+    }
+
+    if (text.startsWith(marker, i) && i > after && !/\s/.test(text[i - 1]!)) return i
+
+    i++
+  }
+
+  return -1
+}
+
+export const plainLinks = (text: string): string => {
+  let out = ""
+
+  for (let i = 0; i < text.length;) {
+    const ch = text[i]!
+
+    if (ch === "\\" && i + 1 < text.length) {
+      out += text.slice(i, i + 2)
+      i += 2
+      continue
+    }
+
+    if (ch === "`") {
+      const end = skipCodeSpan(text, i)
+
+      out += text.slice(i, end)
+      i = end
+      continue
+    }
+
+    if (ch === "[" && (i === 0 || text[i - 1] !== "!")) {
+      const close = matchBrackets(text, i)
+
+      if (close > i && text[close + 1] === "(") {
+        const parsed = parseDestination(text, close + 1)
+
+        if (parsed !== null) {
+          out += plainLinks(text.slice(i + 1, close))
+          i = parsed.end + 1
+          continue
+        }
+      }
+    }
+
+    out += ch
+    i++
+  }
+
+  return out.replace(/\s+/g, " ").trim()
+}
+
 const stripInlineMarkdown = (text: string): string => {
   let out = ""
 
@@ -450,19 +517,21 @@ const stripInlineMarkdown = (text: string): string => {
       }
     }
 
-    if (ch === "*" || ch === "~") {
-      i++
-      continue
-    }
-
-    if (ch === "_") {
+    if (ch === "*" || ch === "_" || ch === "~") {
       const prev = i > 0 ? text[i - 1]! : ""
-      const next = i + 1 < text.length ? text[i + 1]! : ""
+      const double = text[i + 1] === ch
+      const marker = ch === "~" ? (double ? "~~" : null) : double ? ch + ch : ch
+      const intraword = ch === "_" && /[a-zA-Z0-9]/.test(prev)
 
-      if (/[a-zA-Z0-9]/.test(prev) && /[a-zA-Z0-9]/.test(next)) out += ch
+      if (marker !== null && !intraword) {
+        const end = closingDelimiter(text, i, marker)
 
-      i++
-      continue
+        if (end >= 0) {
+          out += stripInlineMarkdown(text.slice(i + marker.length, end))
+          i = end + marker.length
+          continue
+        }
+      }
     }
 
     out += ch

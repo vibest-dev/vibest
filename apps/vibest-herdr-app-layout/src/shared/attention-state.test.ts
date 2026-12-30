@@ -181,9 +181,12 @@ describe("AttentionState", () => {
     expect(state.isHeld(1750)).toBe(false)
     expect(state.beginAnswer(1750)).toBe(true)
 
-    state.clearHold()
-    expect(state.isHeld(1800)).toBe(false)
-    expect(state.beginAnswer(1800)).toBe(true)
+    expect(state.isHeld(2000)).toBe(true)
+    state.startHold(1000)
+    expect(state.isHeld(2249)).toBe(true)
+    expect(state.beginAnswer(2249)).toBe(false)
+    expect(state.isHeld(2250)).toBe(false)
+    expect(state.beginAnswer(2250)).toBe(true)
   })
 
   it("keeps an agent question chosen before its request was read once the request id arrives", () => {

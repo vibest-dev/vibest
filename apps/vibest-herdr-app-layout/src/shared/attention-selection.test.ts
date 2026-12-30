@@ -54,7 +54,7 @@ it("strips Markdown link destinations from plain titles and hides redundant sing
   const plainOneLine: VibestAttention = {
     ...item,
     ui: null,
-    summary: "Confirm the v2_stock_cache TTL before launch",
+    summary: "Delete ~/Downloads/*.zip?",
   }
 
   const multiLine: VibestAttention = {
@@ -68,7 +68,7 @@ it("strips Markdown link destinations from plain titles and hides redundant sing
   const multiTitle = plainTitleOf(multiLine)
 
   expect(linkTitle).toBe("Should we keep the redirect? Check README.md before deciding.")
-  expect(plainTitle).toBe("Confirm the v2_stock_cache TTL before launch")
+  expect(plainTitle).toBe("Delete ~/Downloads/*.zip?")
   expect(shouldShowPlainSummary(plainOneLine.summary, plainTitle)).toBe(false)
   expect(shouldShowPlainSummary(withLink.summary, linkTitle)).toBe(true)
   expect(shouldShowPlainSummary(multiLine.summary, multiTitle)).toBe(true)

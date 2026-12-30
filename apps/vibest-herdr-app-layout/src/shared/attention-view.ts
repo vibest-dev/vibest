@@ -283,7 +283,6 @@ export class AttentionView {
           asks.redraw()
         } catch {
           asks.busy.delete(key)
-          this.state.clearHold()
           asks.redraw()
           notify({
             title: `Couldn't ${message === null ? "dismiss" : "answer"} ${oneLine(item.summary)}`,
@@ -329,8 +328,6 @@ export class AttentionView {
           this.state.setSaid("Sent", Date.now())
           this.state.startHold(Date.now())
           this.cx.timer.after(SAID_MS, (later) => later.notify())
-        } else if (draft.status === "open") {
-          this.state.clearHold()
         }
 
         asks.redraw()

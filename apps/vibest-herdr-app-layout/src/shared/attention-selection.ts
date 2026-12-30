@@ -1,6 +1,6 @@
 import type { AgentQuestion, OpenRequest, Request, Waiting } from "@vibest/state/asked"
 import { attentionTarget, oneLine } from "@vibest/state/attention"
-import { attentionLinks, plainPreview } from "@vibest/state/attention-links"
+import { attentionLinks, plainLinks } from "@vibest/state/attention-links"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey } from "@vibest/state/vibest-model"
@@ -30,7 +30,7 @@ export const asksForm = (item: Pick<VibestAttention, "ui" | "sessionId">): boole
   item.ui?.type === "a2ui" && item.sessionId !== null
 
 export const plainTitleOf = (item: Waiting): string =>
-  ("agent" in item ? oneLine(item.summary) : plainPreview(item.summary, Number.POSITIVE_INFINITY)) || "Attention"
+  ("agent" in item ? oneLine(item.summary) : plainLinks(item.summary)) || "Attention"
 
 export const shouldShowPlainSummary = (summary: string, title: string): boolean => {
   const trimmed = summary.trim()

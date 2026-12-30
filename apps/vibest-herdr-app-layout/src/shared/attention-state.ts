@@ -347,10 +347,6 @@ export class AttentionState {
     this.holdUntil = Math.max(this.holdUntil, now + HOLD_MS)
   }
 
-  clearHold(): void {
-    this.holdUntil = 0
-  }
-
   setSaid(text: string, now: number): void {
     this.said = { text, until: now + SAID_MS }
   }

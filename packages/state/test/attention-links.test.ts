@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { attentionLink, attentionLinks, plainPreview, sameAttentionLink } from "../src/attention-links.ts"
+import { attentionLink, attentionLinks, plainLinks, plainPreview, sameAttentionLink } from "../src/attention-links.ts"
 
 describe("attentionLink", () => {
   it("classifies local pages, pictures, and documents", () => {
@@ -96,5 +96,19 @@ describe("plainPreview", () => {
     expect(
       plainPreview("Check [README.md](README.md) and _emphasis_ for v2_stock_cache", Number.POSITIVE_INFINITY),
     ).toBe("Check README.md and emphasis for v2_stock_cache")
+    expect(plainPreview("Delete ~/Downloads/*.zip and ~/tmp/*.tar?", Number.POSITIVE_INFINITY)).toBe(
+      "Delete ~/Downloads/*.zip and ~/tmp/*.tar?",
+    )
+  })
+})
+
+describe("plainLinks", () => {
+  it("replaces only Markdown links with their words and leaves paths, globs, and punctuation intact", () => {
+    expect(plainLinks("Delete ~/Downloads/*.zip? Check [README.md](README.md) before deciding.")).toBe(
+      "Delete ~/Downloads/*.zip? Check README.md before deciding.",
+    )
+    expect(plainLinks("Keep **bold**, _v2_stock_cache_, and `[x](y.md)` literal")).toBe(
+      "Keep **bold**, _v2_stock_cache_, and `[x](y.md)` literal",
+    )
   })
 })
