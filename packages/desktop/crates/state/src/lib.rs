@@ -15,6 +15,7 @@ pub mod agent_tree;
 pub mod agents;
 pub mod asked;
 pub mod attention;
+pub mod attention_links;
 pub mod automations;
 pub mod branch;
 pub mod changes;
