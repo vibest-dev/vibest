@@ -48,13 +48,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
-            export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+            export PATH="$HOME/.local/bin:$HOME/existing-tools:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+            export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
             adb shell settings put system show_touches 1
             OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" node walk35/walk-phone.mjs
       - if: always()
         name: Resize screenshots & final terminal verification
         run: |
-          export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$PATH"
+          export PATH="$HOME/.local/bin:$HOME/existing-tools:$(dirname "$(mise which node)"):$PATH"
           mkdir -p walk-out/sheets
           find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
             base=$(basename "$f" .png)
@@ -63,6 +64,8 @@ jobs:
           {
             echo "=== bakery: vibest ls --all ==="
             (cd "$HOME/bakery" && vibest ls --all) || true
+            echo "=== bakery: vibest ls --stopped ==="
+            (cd "$HOME/bakery" && vibest ls --stopped) || true
             echo "=== bakery: vibest attention ls ==="
             (cd "$HOME/bakery" && vibest attention ls) || true
             echo "=== bakery: vibest issue ls ==="
@@ -71,6 +74,8 @@ jobs:
             (cd "$HOME/bakery" && vibest environment ls) || true
             echo "=== bakery: git status & files ==="
             (cd "$HOME/bakery" && git status -s && echo "--- menu.md ---" && cat menu.md && echo "--- cutoff.txt ---" && cat cutoff.txt && echo "--- oat-milk.txt ---" && (cat oat-milk.txt 2>/dev/null || echo missing) && echo "--- allergens.md ---" && (cat allergens.md 2>/dev/null || echo missing)) || true
+            echo "=== bakery worktrees files ==="
+            find "$HOME/.vibest/worktrees/bakery" -maxdepth 3 \( -name "menu.md" -o -name "cutoff.txt" -o -name "oat-milk.txt" -o -name "allergens.md" \) -print -exec cat {} \; 2>/dev/null || true
             echo "=== events: vibest ls --all ==="
             (cd "$HOME/events" && vibest ls --all) || true
             echo "=== events: git status & tasting.md ==="
@@ -82,12 +87,13 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: round-35-away-phone
+          name: round-35-away-phone-2
           path: |
             walk-out/sheets/
             walk-out/qr-rendered.png
             walk-out/phone-part1.mp4
             walk-out/phone-part2.mp4
+            walk-out/phone-part3.mp4
             walk-out/*.txt
             walk-out/*.json
             walk-out/model.log
