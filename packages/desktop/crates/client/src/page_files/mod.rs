@@ -413,7 +413,8 @@ impl PageFiles {
             if !output.ok() {
                 return None;
             }
-            let rel = output.text().trim_end_matches(['\r', '\n']);
+            let text = output.text();
+            let rel = text.trim_end_matches(['\r', '\n']);
             is_inside(rel).then(|| format!("{root}{rel}"))
         });
         self.resolving.push(job);
