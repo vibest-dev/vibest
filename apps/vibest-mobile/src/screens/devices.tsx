@@ -114,7 +114,7 @@ export function PairingCard({
         </View>
         <View style={styles.actions}>
           {onScanInstead === undefined ? null : (
-            <Button disabled={busy} kind="secondary" onPress={onScanInstead} testID="scan-instead">
+            <Button kind="secondary" onPress={onScanInstead} testID="scan-instead">
               Scan a code instead
             </Button>
           )}
@@ -361,7 +361,8 @@ export function DevicesScreen() {
         {phones.map((phone) => {
           const isThis = phone.id === account.phoneId
           const peer = trusted[phone.id]
-          const name = isThis ? ownName : (peer?.name ?? "Another device")
+          const pairingName = pairings.find((each) => each.peerPhoneId === phone.id)?.peerName
+          const name = isThis ? ownName : (peer?.name ?? pairingName ?? "Another device")
           const used = seenOnLabel(phone.seenOn, now)
           const subtitle = isThis || peer !== undefined ? used : `Not allowed yet · ${used}`
 

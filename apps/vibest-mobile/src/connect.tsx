@@ -175,7 +175,6 @@ export function Connect({
                 Check again
               </Button>
               <Button
-                disabled={devicesBusy}
                 kind="plain"
                 onPress={() => {
                   setWaitingForOther(false)
