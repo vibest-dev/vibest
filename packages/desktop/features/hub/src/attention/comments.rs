@@ -241,27 +241,35 @@ fn answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&Attent
                         AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document
                     )
                 })
-                .map(|link| clean_link_target(&link.target).to_owned())
+                .map(|link| clean_link_target(&link.target))
                 .filter(|clean| !clean.is_empty())
                 .collect()
         })
         .unwrap_or_default();
     let paths: Vec<&str> = entries.iter().map(|(file, _)| file.path.as_str()).collect();
     let distinct = distinct_file_names(&paths);
+    let rels: Vec<Option<String>> = entries
+        .iter()
+        .map(|(file, link)| {
+            relative_in_roots(&file.path, &roots).map(str::to_owned).or_else(|| {
+                let clean = clean_link_target(&(*link)?.target);
+                (!clean.is_empty() && !clean.starts_with('/')).then_some(clean)
+            })
+        })
+        .collect();
 
     entries
         .iter()
         .enumerate()
-        .map(|(idx, (file, link))| {
+        .map(|(idx, (file, _))| {
             let name = file_name(&file.path);
-            let rel = relative_in_roots(&file.path, &roots).map(str::to_owned).or_else(|| {
-                let clean = clean_link_target(&(*link)?.target);
-                (!clean.is_empty() && !clean.starts_with('/')).then(|| clean.to_owned())
+            let rel = rels[idx].as_deref();
+            let rel_is_unique = rel.is_some_and(|r| {
+                !rels
+                    .iter()
+                    .enumerate()
+                    .any(|(j, other)| j != idx && other.as_deref() == Some(r))
             });
-            let same_commented = entries
-                .iter()
-                .enumerate()
-                .any(|(j, (other, _))| j != idx && file_name(&other.path) == name);
             let other_targets: Vec<&str> = question_targets
                 .iter()
                 .map(String::as_str)
@@ -272,23 +280,29 @@ fn answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&Attent
                     if target.starts_with('/') {
                         *target != file.path.as_str()
                     } else {
-                        rel.as_deref() != Some(*target)
+                        rel != Some(*target)
                     }
                 })
                 .collect();
-            if same_commented || !other_targets.is_empty() {
-                if let Some(rel) = rel {
-                    return rel;
+            let needs_question_disambiguation = !other_targets.is_empty()
+                && (distinct[idx] == name
+                    || other_targets.iter().any(|target| {
+                        *target == distinct[idx]
+                            || target
+                                .strip_suffix(distinct[idx].as_str())
+                                .is_some_and(|prefix| prefix.ends_with('/'))
+                    }));
+            if needs_question_disambiguation {
+                if let Some(rel) = rel.filter(|_| rel_is_unique) {
+                    return rel.to_owned();
                 }
-                if !other_targets.is_empty() {
-                    let mut all = Vec::with_capacity(1 + other_targets.len());
-                    all.push(file.path.as_str());
-                    all.extend(other_targets);
-                    return distinct_file_names(&all)
-                        .into_iter()
-                        .next()
-                        .unwrap_or_else(|| distinct[idx].clone());
-                }
+                let mut all = Vec::with_capacity(1 + other_targets.len());
+                all.push(file.path.as_str());
+                all.extend(other_targets);
+                return distinct_file_names(&all)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| distinct[idx].clone());
             }
             distinct[idx].clone()
         })

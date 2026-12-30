@@ -192,6 +192,10 @@ impl Shown {
         &self.folds
     }
 
+    pub(crate) fn has_layout(&self) -> bool {
+        self.layout.snapshot().is_some()
+    }
+
     /// Expands any collapsed fold that hides a line in 1-based inclusive `lines`. Returns whether any fold changed.
     pub(crate) fn unfold_lines(&mut self, lines: &RangeInclusive<usize>) -> bool {
         let lo = lines.start().saturating_sub(1);

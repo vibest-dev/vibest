@@ -534,7 +534,7 @@ fn reveal(app: &mut App, target: Target, tx: &mut Tx) -> bool {
     let Some((target_key, focus_editor, unfold)) = wanted else {
         return false;
     };
-    if target == Target::Slot && in_code && target.shown(app).layout.snapshot().is_none() {
+    if target == Target::Slot && in_code && !target.shown(app).has_layout() {
         return false;
     }
     if let Some(range) = unfold

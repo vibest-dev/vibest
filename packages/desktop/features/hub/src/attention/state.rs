@@ -13,6 +13,7 @@ use vibest_client::store::{AskKey, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
+use vibest_state::file_links::meanings;
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_tabs::{FilePull, IssueRef, PanelFile, PanelTab, file_name};
@@ -371,11 +372,13 @@ fn clear_viewers(app: &mut App, viewers: Viewers) -> bool {
     changed
 }
 
-pub(crate) fn clean_link_target(target: &str) -> &str {
-    target
-        .split_once('#')
-        .map_or(target, |(before, _)| before)
-        .trim_start_matches("./")
+pub(crate) fn clean_link_target(target: &str) -> String {
+    let stripped = meanings(target)
+        .into_iter()
+        .last()
+        .map_or_else(|| target.to_owned(), |meaning| meaning.path);
+    let without_frag = stripped.split_once('#').map_or(stripped.as_str(), |(before, _)| before);
+    without_frag.trim_start_matches("./").to_owned()
 }
 
 /// Exact directories known for `ask`: scope roots plus any directory already proven by a link opened from `ask`,
@@ -405,7 +408,7 @@ pub(crate) fn known_roots(app: &App, ask: &AskKey, waiting: Option<&Waiting>) ->
             if let Some(prefix) = page
                 .file
                 .path
-                .strip_suffix(clean)
+                .strip_suffix(clean.as_str())
                 .and_then(|before| before.strip_suffix('/'))
             {
                 push(prefix);
@@ -442,7 +445,7 @@ fn matching_question_link(links: &[AttentionLink], roots: &[String], file: &Pane
             if clean.starts_with('/') {
                 path == clean
             } else {
-                relative_to_roots.contains(&clean)
+                relative_to_roots.contains(&clean.as_str())
             }
         })
         .cloned()

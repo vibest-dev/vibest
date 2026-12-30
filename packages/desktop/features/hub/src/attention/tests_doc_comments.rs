@@ -466,3 +466,65 @@ async fn no_agent_item_hides_open_session_and_omits_plain_repeated_summary() {
     assert!(!has_el(&rt, &format!("attention-open-{multi_id}")));
     assert!(has_el(&rt, &format!("attention-summary-{multi_id}")));
 }
+
+#[tokio::test]
+async fn colon_line_links_disambiguate_answer_and_repo_worktree_labels_stay_distinct() {
+    let id = "att_000000000002FixtureFixture";
+    let key = (HERE.to_owned(), id.to_owned());
+    let form = json!({ "version": "v1.0", "createSurface": { "surfaceId": "attention",
+        "dataModel": {}, "components": [
+            { "id": "root", "component": "Column", "children": ["body", "send"] },
+            { "id": "body", "component": "Text",
+              "text": "Compare [client](client/index.ts:8) and [server](server/index.ts:8)." },
+            { "id": "send", "component": "Button", "child": "label",
+              "action": { "event": { "name": "reply", "userMessage": "Checked." } } },
+            { "id": "label", "component": "Text", "text": "Send" }
+        ] } });
+    let src = "export const port = 3000;\n";
+    let vibestd = focus();
+    let (store, woken) = asking_with_form(&vibestd, &json!([ask(id, 10)]), form, Exec::played(&json!([]))).await;
+    let mut rt = make_runtime(store, &woken, page_test_view, (1000.0, 700.0));
+    let _stub = wire_stub(&mut rt.state);
+    until(&woken, || {
+        step_frames(&mut rt, 1);
+        matches!(rt.state[&ATTENTION].forms.get(&key), Some(Form::Filled(_)))
+    })
+    .await;
+    step_frames(&mut rt, 2);
+
+    // Comment only on client/index.ts while the question links client/index.ts:8 and server/index.ts:8.
+    let client_file = PanelFile {
+        path: "/home/project/client/index.ts".into(),
+        ..PanelFile::default()
+    };
+    let client_link = vibest_state::attention_links::attention_link("client/index.ts:8").unwrap();
+    comments::record_opened_page(&mut rt.state, &key, &client_file, &client_link);
+    let key_client = attention_review_key(&key, &client_file);
+    let mut line = Comment::on_text_lines("index.ts".into(), 1..=1, src).unwrap();
+    line.text = "Use env port.".into();
+    rt.state[&STORE].write_comment(&key_client, line);
+    rt.state[&STORE].keep_writing_comment(&key_client);
+
+    // Also comment on the same relative path in two different roots (repository + worktree):
+    // their already-distinct labels must never be collapsed to the same relative path.
+    let repo_app = PanelFile {
+        path: "/home/project/src/app.rs".into(),
+        ..PanelFile::default()
+    };
+    let wt_app = PanelFile {
+        path: "/work/src/app.rs".into(),
+        ..PanelFile::default()
+    };
+    for (file, note) in [(&repo_app, "In repo"), (&wt_app, "In worktree")] {
+        comments::record_navigated_page(&mut rt.state, &key, file);
+        let rkey = attention_review_key(&key, file);
+        let mut c = Comment::on_text_lines("app.rs".into(), 1..=1, src).unwrap();
+        c.text = note.into();
+        rt.state[&STORE].write_comment(&rkey, c);
+        rt.state[&STORE].keep_writing_comment(&rkey);
+    }
+
+    let collected = comments::collect_for_answer(&mut rt.state, &key);
+    let labels: Vec<&str> = collected.iter().map(|page| page.label.as_str()).collect();
+    assert_eq!(labels, ["client/index.ts", "project/src/app.rs", "work/src/app.rs"]);
+}
