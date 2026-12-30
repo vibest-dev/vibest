@@ -25,4 +25,19 @@ export const DeviceGroup = callerGroup(
     success: Device.Removed,
     error: [Forbidden, DeviceNotFound],
   }).pipe(described("Stop a device from connecting to this one, and close its connection", "user", { here: "link" })),
+  HttpApiEndpoint.put("device.push.set", `${DEVICE_PATH}/:deviceId/push`, {
+    params: { deviceId: Id },
+    payload: Device.PushInput,
+    success: Device.Removed,
+    error: [Forbidden, DeviceNotFound],
+  }).pipe(
+    described("Register a device's push notification address and encryption key", "user", {
+      here: "link",
+    }),
+  ),
+  HttpApiEndpoint.delete("device.push.remove", `${DEVICE_PATH}/:deviceId/push`, {
+    params: { deviceId: Id },
+    success: Device.Removed,
+    error: [Forbidden, DeviceNotFound],
+  }).pipe(described("Stop sending push notifications to a device", "user", { here: "link" })),
 )

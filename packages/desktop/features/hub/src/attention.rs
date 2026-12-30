@@ -22,8 +22,7 @@ pub use self::nav::on_key;
 use self::nav::step_flyout_timer;
 pub(crate) use self::nav::{
     close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, go_back,
-    on_key_preview, pick_question, select_thumb, step_question, toggle_card, toggle_comments_list, toggle_flyout,
-    visit_issue, visit_link,
+    on_key_preview, open_target, pick_question, step_question, toggle_card, toggle_comments_list, toggle_flyout,
 };
 use self::state::{
     FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
@@ -49,7 +48,11 @@ pub use view::{attention_view, overview_section, project_attention_view};
 
 const TITLE: &str = "Attention";
 const SAID_WAKE: WakeKey = WakeKey::new(0x6174_745f_7361_6964);
+const HOLD_WAKE: WakeKey = WakeKey::new(0x6174_745f_686f_6c64);
+pub(crate) const REVEAL_WAKE: WakeKey = WakeKey::new(0x6174_745f_7265_766c);
 const SAID_DURATION: f64 = 3.0;
+/// Guard after dismissing or answering a question so a double click never hits the next question that takes its place.
+const HOLD_DURATION: f64 = 0.5;
 
 pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
@@ -80,6 +83,8 @@ pub(crate) struct Attention {
     pub(crate) thumbnails: RefCell<HashMap<u64, Image>>,
     /// Brief "Sent" / "Dismissed" note shown at the right of the agent line until timeout or next navigation.
     pub(crate) said: Option<(String, f64)>,
+    /// Clock deadline while the next question's pane is held inert after a question resolves.
+    pub(crate) hold_until: Option<f64>,
     /// Last store version followed.
     followed: Option<u64>,
 }
@@ -96,6 +101,10 @@ struct Sent {
 impl Attention {
     pub(crate) fn pulls<'a>(&self, app: &'a App) -> &'a [PullRow] {
         self.pulls_fn.map_or(&[], |f| f(app))
+    }
+
+    pub(crate) fn is_holding(&self) -> bool {
+        self.hold_until.is_some()
     }
 
     pub(crate) fn is_text_drafted(&self, ask: &AskKey) -> bool {
@@ -242,6 +251,7 @@ impl Attention {
         if next_key != prev_selected {
             scope.open = None;
             scope.comments_list_open = false;
+            scope.reveal_link = None;
         }
         scope.selected = next_key.clone();
         scope.last_order = current_keys;
@@ -249,6 +259,7 @@ impl Attention {
         let Some(next) = find(&listed, next_key.as_ref()).copied() else {
             scope.open = None;
             scope.comments_list_open = false;
+            scope.reveal_link = None;
             scope.close_flyout();
             return dropped;
         };
@@ -277,7 +288,7 @@ impl Attention {
         clear_all_comments: bool,
         said: String,
     ) {
-        if self.is_sent(ask) {
+        if self.is_sent(ask) || self.is_holding() {
             return;
         }
         let what = if clear_all_comments { "resolve" } else { "answer" };
@@ -495,10 +506,16 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 }
                 comments::reconcile(app);
                 app[&ATTENTION].said = Some((said, now + SAID_DURATION));
+                let until = now + HOLD_DURATION;
+                app[&ATTENTION].hold_until = Some(until);
                 tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
+                tx.wake_at_key(HOLD_WAKE, until);
                 app[&STORE].answered(ask);
             }
-            Some(Err(error)) => messages::failed(app, format!("Couldn't {what} the request"), error.message(), tx),
+            Some(Err(error)) => {
+                app[&ATTENTION].hold_until = None;
+                messages::failed(app, format!("Couldn't {what} the request"), error.message(), tx);
+            }
             None => {}
         }
         has_changed = true;
@@ -508,6 +525,13 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         && now >= *until
     {
         app[&ATTENTION].said = None;
+        has_changed = true;
+    }
+
+    if let Some(until) = app[&ATTENTION].hold_until
+        && now >= until
+    {
+        app[&ATTENTION].hold_until = None;
         has_changed = true;
     }
 
@@ -521,6 +545,21 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         let before = scope.flyout;
         step_flyout_timer(scope, now, tx);
         if scope.flyout != before {
+            has_changed = true;
+        }
+        if scope.open.is_none()
+            && scope.reveal_link.as_ref().is_some_and(|reveal| reveal.mounted)
+            && let Some(reveal) = scope.reveal_link.take()
+        {
+            match reveal.link.block_path {
+                Some(path) => {
+                    tx.focus_in_path(path.clone(), reveal.link.key, reveal.ring);
+                    tx.scroll_into_view_in("attention-question", path);
+                }
+                None => {
+                    tx.focus_in_and_reveal(reveal.link.scope, reveal.link.key, reveal.ring);
+                }
+            }
             has_changed = true;
         }
     }

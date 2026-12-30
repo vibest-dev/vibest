@@ -157,10 +157,10 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(SessionEvent.Created.durable.version, 4)
   })
 
-  it("PublicEvents has 24 public events and zero process.*, automation.*, or internal events; DurableEvents has 100 versioned entries", () => {
+  it("PublicEvents has 24 public events and zero process.*, automation.*, or internal events; DurableEvents has 102 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 24)
-    assert.strictEqual(AllDurableDefinitions.length, 47)
-    assert.strictEqual(DurableEvents.size, 100)
+    assert.strictEqual(AllDurableDefinitions.length, 49)
+    assert.strictEqual(DurableEvents.size, 102)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))

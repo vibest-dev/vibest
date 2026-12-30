@@ -518,7 +518,6 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
                     menu_key: None,
                     items: &[],
                     hide_send: false,
-                    bottom_offset: 0.0,
                 },
                 &actions,
                 &k,
@@ -672,6 +671,7 @@ fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
     }
     static STATE: Slot<State> = Slot::new();
     fn register(app: &mut Builder) {
+        crate::register(app);
         app.slot(&STATE);
     }
     fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -727,7 +727,6 @@ fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
                     menu_key: None,
                     items: &[],
                     hide_send: true,
-                    bottom_offset: 68.0,
                 },
                 &bar_actions,
                 &k,
@@ -779,10 +778,20 @@ fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
     );
 
     // Bare Enter keeps via on_add and never calls on_send.
-    assert!(rt.focus("keep-words"));
-    rt.frame(2.0 / 60.0);
-    rt.key(KeyEvent::new(Key::Enter, Mods::NONE));
-    rt.frame(3.0 / 60.0);
+    let words_rect = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("keep-words"))
+        .expect("keep words")
+        .rect;
+    rt.pointer_down(words_rect[0] + 10.0, words_rect[1] + 10.0);
+    rt.pointer_up(words_rect[0] + 10.0, words_rect[1] + 10.0);
+    rt.frame(1.0 / 60.0);
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::NONE,
+    });
+    rt.frame(1.0 / 60.0);
     assert_eq!(rt.state[&STATE].added, 1);
     assert_eq!(rt.state[&STATE].sent, 0);
 }

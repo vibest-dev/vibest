@@ -21,7 +21,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 use super::ATTENTION;
-use super::state::Place;
+use super::state::{OpenTarget, Place};
 
 const MIN_LIST_W: f32 = 180.0;
 const MIN_LIST_H: f32 = 80.0;
@@ -133,7 +133,7 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
         let file = PanelFile {
             path: path.to_owned(),
             on: on.map(str::to_owned),
-            project: None,
+            ..PanelFile::default()
         };
         out.push(OrderedReview {
             review_key: key.to_owned(),
@@ -288,7 +288,7 @@ pub(crate) fn open_place(
         return;
     }
     if let Some(link) = link {
-        super::visit_link(app, place, ask, link);
+        super::open_target(app, place, ask, OpenTarget::Link(link), None);
         app[&ATTENTION].pending_reveal = Some(PendingReveal { review_key, comment_id });
     }
 }

@@ -9,7 +9,6 @@ use rune_kit::{Kit, MenuState};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, floating_bar};
-use vibest_ui::style::SPACING_2;
 
 use super::WEB;
 use super::field::{Settle, field_agent_of, focus_layer, send_all, settle, stop_marking};
@@ -104,7 +103,7 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 }
 
 /// Renders the centred floating bar and optional comment list over `live`.
-pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], bottom_inset: f32, k: &Kit) -> El {
+pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
     let viewport = visible_viewport(live, size);
     let review_key = live.review_key.as_str();
     let review = app[&STORE].review(review_key);
@@ -222,11 +221,6 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], bottom_in
     };
 
     let key = bar_key(id);
-    let bottom_offset = if is_slot && bottom_inset > SPACING_2 {
-        bottom_inset - SPACING_2
-    } else {
-        0.0
-    };
     floating_bar(
         &BarView {
             key: &key,
@@ -235,7 +229,6 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], bottom_in
             menu_key: menu_key.as_deref(),
             items: &items,
             hide_send: is_slot,
-            bottom_offset,
         },
         &actions,
         k,

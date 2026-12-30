@@ -121,8 +121,15 @@ impl Target {
 
     pub(crate) fn md_source(self, app: &App) -> bool {
         match self {
-            Self::Page(id) => app[&PAGE].place(&app[&STORE], id).options.md_source,
-            Self::Slot => app[&standalone::SLOT].md_source,
+            Self::Page(id) => app[&PAGE][id].preview.md_source,
+            Self::Slot => app[&standalone::SLOT].shown.md_source,
+        }
+    }
+
+    pub(crate) fn set_md_source(self, app: &mut App, is_source: bool) {
+        match self {
+            Self::Page(id) => app[&PAGE][id].preview.md_source = is_source,
+            Self::Slot => app[&standalone::SLOT].shown.md_source = is_source,
         }
     }
 

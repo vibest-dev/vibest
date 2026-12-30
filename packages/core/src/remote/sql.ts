@@ -31,6 +31,8 @@ export type DeviceRow = {
   readonly name: string
   readonly createdAt: number
   readonly usedAt: number
+  readonly pushToken: string | null
+  readonly pushPublicKey: string | null
 }
 
 export type RemoteStart = {
@@ -193,4 +195,4 @@ export const readGuests = (sql: SqlClient.SqlClient) =>
     WHERE admitted_at IS NOT NULL ORDER BY name, environment_id`
 
 export const readDevices = (sql: SqlClient.SqlClient) =>
-  sql<DeviceRow>`SELECT id, public_key, name, created_at, used_at FROM device ORDER BY name, id`
+  sql<DeviceRow>`SELECT id, public_key, name, created_at, used_at, push_token, push_public_key FROM device ORDER BY name, id`

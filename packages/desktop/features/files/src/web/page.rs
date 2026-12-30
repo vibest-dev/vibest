@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 
-use rune::{Cx, El, NativeView, Tx, col, text};
+use rune::{Cx, El, NativeView, Tx, col, el, text};
 use rune_kit::Kit;
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::settings::files::FILES;
@@ -486,11 +486,9 @@ pub(crate) fn view(
                 let overlay = live
                     .is_settled
                     .then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
-                let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, bottom_inset, k));
-                let field = live
-                    .is_settled
-                    .then(|| field::view(app, id, live, size, bottom_inset, cx, k));
-                col()
+                let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, k));
+                let field = live.is_settled.then(|| field::view(app, id, live, size, cx, k));
+                let mut room = col()
                     .key(id.key(ROOM))
                     .role("group")
                     .label("Page")
@@ -498,11 +496,14 @@ pub(crate) fn view(
                     .grow(1.0)
                     .shrink()
                     .min_h(0.0)
-                    .on_escape(move |app: &mut App, tx: &mut Tx| field::escape_layer(app, id, tx))
                     .child(body(id, live, size, p))
                     .children(overlay)
                     .children(floating_bar)
-                    .children(field)
+                    .children(field);
+                if id != Target::Slot {
+                    room = room.on_escape(move |app: &mut App, tx: &mut Tx| field::escape_layer(app, id, tx));
+                }
+                room
             }
         },
     };
@@ -513,18 +514,26 @@ pub(crate) fn view(
             .h_full()
             .on_mount(move |app: &mut App, _| mount(app, id))
             .on_unmount(move |app: &mut App, _| unmount(app, id))
-            .child(inner),
+            .child(inner)
+            .children((bottom_inset > 0.0).then(|| el().key("page-bottom-inset").w_full().h(bottom_inset))),
     )
 }
 
 fn loading_message(p: &Palette) -> El {
-    col().key("file-message").w_full().padding(EDGE).child(selectable(
-        text("Loading file…")
-            .font(TEXT_SM)
-            .color(p.muted_foreground)
-            .wrap()
-            .w_full(),
-    ))
+    col()
+        .key("file-message")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .padding(EDGE)
+        .child(selectable(
+            text("Loading file…")
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full(),
+        ))
 }
 
 fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El {
@@ -536,7 +545,14 @@ fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El
         Problem::Message(words) | Problem::Unread(words) => words.as_str(),
     };
     let line = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()).key("page-problem");
-    col().key("file-message").w_full().padding(EDGE).child(line)
+    col()
+        .key("file-message")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .padding(EDGE)
+        .child(line)
 }
 
 #[cfg(target_os = "macos")]

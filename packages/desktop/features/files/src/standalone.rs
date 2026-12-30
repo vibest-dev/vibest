@@ -27,7 +27,6 @@ pub(crate) struct Standalone {
     pub preview: Preview,
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
-    pub md_source: bool,
     pub comments: CommentBox,
     pub places: HashMap<u64, Place>,
     pub data_version: u64,
@@ -52,13 +51,10 @@ pub fn sync(app: &mut App, file: Option<(AskKey, PanelFile, Option<FileMark>)>) 
         app[&SLOT] = Standalone::default();
         return true;
     };
-    let as_source = mark.is_some()
-        && (vibest_client::preview::is_markdown(&file.path) || vibest_client::preview::is_html(&file.path));
     let mut entry = Standalone {
         synced: Some((ask.clone(), file.clone(), mark.clone())),
         ask: Some(ask),
         wanted: Some(file.clone()),
-        md_source: as_source,
         data_version: 1,
         ..Standalone::default()
     };
@@ -123,6 +119,7 @@ pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= decode(app);
+    changed |= preview::poll_target(app, preview::Target::Slot, tx);
     changed | comments::poll_target(app, preview::Target::Slot, tx)
 }
 

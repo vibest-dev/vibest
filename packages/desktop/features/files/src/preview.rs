@@ -56,6 +56,7 @@ pub struct Shown {
     folds: Vec<FoldRange>,
     layout: CodeLayoutHandle,
     pub(crate) image: Option<Image>,
+    pub(crate) md_source: bool,
     is_unwrapped: bool,
     marked: Option<FileMark>,
     /// The line to go to as soon as the text is drawn.
@@ -70,11 +71,6 @@ impl Shown {
             (file.on.as_deref().unwrap_or_default(), file.path.as_str())
         });
         format!("file-sheet-{on}{}", path.replace('/', "-"))
-    }
-
-    /// The code scrolls inside what has the scroll bar.
-    fn code_scroll(&self) -> String {
-        format!("{}/{CODE}/scroll-scroll-area/scroll", self.sheet())
     }
 
     /// The drawn Markdown document scrolls inside what has the scroll bar.
@@ -120,16 +116,22 @@ impl Shown {
     }
 
     fn reload_preview(&mut self, preview: &Preview, image: Option<Image>) {
-        if self.file.as_ref() != preview.file() {
+        self.follow_file(preview.file(), preview.version(), preview.content(), image);
+    }
+
+    fn follow_file(&mut self, file: Option<&PanelFile>, version: u64, content: &Content, image: Option<Image>) {
+        if !self.file.as_ref().zip(file).is_some_and(|(was, now)| was.same(now)) {
             *self = Shown {
-                file: preview.file().cloned(),
+                file: file.cloned(),
                 is_unwrapped: self.is_unwrapped,
                 ..Shown::default()
             };
+        } else if self.file.as_ref() != file {
+            self.file = file.cloned();
         }
-        self.version = preview.version();
+        self.version = version;
         self.image = image;
-        if let Content::Text { text, .. } = preview.content() {
+        if let Content::Text { text, .. } = content {
             let mut folds = folds(text);
             for fold in &mut folds {
                 fold.collapsed = self
@@ -164,6 +166,7 @@ impl Shown {
 
     /// Marks these lines and goes to them.
     pub fn mark(&mut self, mark: FileMark) {
+        self.md_source = true;
         self.go_to(mark.lines().start().saturating_sub(1));
         self.marked = Some(mark);
     }
@@ -232,20 +235,22 @@ pub fn editor_line(app: &App, cx: &Cx<App>, id: PageId) -> Option<usize> {
 
 /// Whether the file is shown as code.
 pub(crate) fn is_code(app: &App, id: PageId) -> bool {
-    match app[&PAGE][id].page.preview().content() {
-        Content::Text { document, .. } => document.is_none() || app[&PAGE].place(&app[&STORE], id).options.md_source,
-        _ => false,
-    }
+    Target::Page(id).is_code(app)
 }
 
 /// Goes to the line that waits for the text, once that was drawn. Whether one waits.
 pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
-    let Some(line) = app[&PAGE][id].preview.place.filter(|_| is_code(app, id)) else {
+    poll_target(app, Target::Page(id), tx)
+}
+
+/// Goes to the line that waits for `target`'s code view, once that was drawn. Whether one waits.
+pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
+    let Some(line) = target.shown(app).place.filter(|_| target.is_code(app)) else {
         return false;
     };
     let mut unfolded = false;
-    for fold in app[&PAGE][id]
-        .preview
+    for fold in target
+        .shown_mut(app)
         .folds
         .iter_mut()
         .filter(|fold| fold.collapsed && fold.contains_body_line(line))
@@ -256,8 +261,11 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     if unfolded {
         return true;
     }
-    let rooms = comments::visible_rooms(app, id);
-    let shown = &mut app[&PAGE][id].preview;
+    let rooms = match target {
+        Target::Page(id) => comments::visible_rooms(app, id),
+        Target::Slot => vec![],
+    };
+    let shown = target.shown_mut(app);
     let Some(snap) = shown.layout.snapshot() else {
         return true;
     };
@@ -266,7 +274,7 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     }
     let x = shown.layout.scroll_offset()[0];
     let y = scroll_y_for_line(&snap, line, ABOVE, &rooms);
-    tx.scroll_to_instant(shown.code_scroll(), x, y);
+    tx.scroll_to_instant(target.code_scroll(shown), x, y);
     shown.layout.set_scroll_offset([x, y]);
     shown.code.set_caret(shown.lines.line_start(line));
     shown.place = None;
@@ -421,11 +429,11 @@ fn content(
             k.scroll_bar(vibest_ui::reading::remember(page, "files", &scroll))
                 .key("file-document")
         }
-        Content::Text { .. } => code(app, target, cx, k, p),
+        Content::Text { .. } => code(app, target, bottom_inset, cx, k, p),
     }
 }
 
-fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+fn code(app: &App, target: Target, bottom_inset: f32, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = target.shown(app);
     shown.find.sync_code(shown.version, &shown.code.text);
     let settings = app[&FILES].settings();
@@ -478,6 +486,9 @@ fn code(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
                 p.background.alpha(0.0),
                 matches!(target, Target::Page(_)),
             );
+            if bottom_inset > 0.0 {
+                pad_scroll_bottom(&mut built, bottom_inset);
+            }
             built.on_mount(move |_: &mut App, tx| {
                 let [x, y] = layout.scroll_offset();
                 if x != 0. || y != 0. {
@@ -600,66 +611,18 @@ fn narrow_gutter(part: &mut El, gutter: f32, clear: Color, drag_lines: bool) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refreshed_hit_moves_the_mark_and_editor_line_without_scrolling() {
-        let before = Matches::read("notes\x002\0A deck", "deck", false);
-        let after = Matches::read("notes\x003\0A deck", "deck", false);
-        let mut shown = Shown {
-            marked: Some(FileMark::Hit(before.hits[0].clone())),
-            code: TextEdit::new("Inserted\nTitle\nA deck\n"),
-            lines: LineIndex::new("Inserted\nTitle\nA deck\n"),
-            ..Shown::default()
-        };
-        shown.follow_hit(&before, true);
-        shown.follow_hit(&after, false);
-        assert_eq!(shown.marked.as_ref().map(FileMark::lines), Some(3..=3));
-        assert_eq!(shown.editor_line(0..=3), 3);
-        assert_eq!(shown.editor_line(0..=1), 1);
-        assert_eq!(shown.place, None);
-
-        let longer = "Inserted\nTitle\nA deck\nMore\n";
-        shown.code = TextEdit::new(longer);
-        shown.lines = LineIndex::new(longer);
-        shown.follow_hit(&after, true);
-        assert_eq!(shown.editor_line(0..=4), 3);
-        shown.code.set_caret(9);
-        shown.follow_hit(&after, false);
-        assert_eq!(shown.editor_line(0..=4), 2);
-        shown.follow_hit(&Matches::default(), false);
-        assert_eq!(shown.marked, None);
-        assert_eq!(shown.editor_line(0..=4), 2);
+fn pad_scroll_bottom(part: &mut El, inset: f32) {
+    if part.key_ref() == Some("scroll") {
+        part.children.push(el().key("code-bottom-inset").w_full().h(inset));
+        return;
     }
-
-    #[test]
-    fn lines_are_marked_whole() {
-        let text = "one\ntwo\nthree";
-        let index = LineIndex::new(text);
-        assert_eq!(&text[index.byte_range(&(2..=2))], "two\n");
-        assert_eq!(&text[index.byte_range(&(2..=9))], "two\nthree");
-        assert_eq!(index.byte_range(&(9..=9)), text.len()..text.len());
-    }
-
-    #[test]
-    fn a_line_folds_what_stands_further_right_under_it() {
-        let text = "fn a() {\n    if b {\n        c\n\n    }\n}\nfn d() {\n    e\n}\n";
-        let mut folds: Vec<_> = folds(text)
-            .iter()
-            .map(|fold| (fold.start_line, fold.end_line))
-            .collect();
-        folds.sort_unstable();
-        assert_eq!(folds, [(0, 4), (1, 2), (6, 7)]);
-    }
-
-    #[test]
-    fn line_digits_stays_at_three_through_999_and_grows_above() {
-        assert_eq!(line_digits(LineIndex::new("").gutter_line_count()), 3);
-        assert_eq!(line_digits(LineIndex::new("one\ntwo").gutter_line_count()), 3);
-        assert_eq!(line_digits(LineIndex::new(&"\n".repeat(998)).gutter_line_count()), 3);
-        assert_eq!(line_digits(LineIndex::new(&"\n".repeat(999)).gutter_line_count()), 4);
-        assert_eq!(line_digits(LineIndex::new(&"\n".repeat(9999)).gutter_line_count()), 5);
+    for child in &mut part.children {
+        if matches!(child.key_ref(), Some("scroll-scroll-area" | "scroll")) {
+            pad_scroll_bottom(child, inset);
+            return;
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

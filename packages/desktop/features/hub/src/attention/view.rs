@@ -1,6 +1,8 @@
 //! The shared Attention view for both `Page::Attention` (all projects, grouped by project) and a project's `Overview`
 //! tab (one project, no groups, with `< Overview` back), plus Overview's landing waiting list.
 
+use std::time::Duration;
+
 use rune::{Cx, El, KeyEvent, PointerButton, PointerEvent, ScrollSpec, Transition, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, popover};
 use vibest_client::model::ask_sections;
@@ -17,13 +19,13 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use super::ATTENTION;
 use super::comments;
 use super::head::{list_head, narrow_qbar, question_head};
 use super::list::question_row;
 use super::question;
 use super::stage;
 use super::state::{Flyout, Place, waiting_key};
+use super::{ATTENTION, REVEAL_WAKE};
 use crate::{PAGE_X, empty, unread};
 
 const LIST_W: f32 = 300.0;
@@ -321,6 +323,7 @@ fn shared_view(
     let content_area = match open {
         Some(open) => stage::stage_view(app, cx, &place, &waiting, open, k),
         None => {
+            let mount_place = place.clone();
             let words = readable(
                 col()
                     .key(format!("question-body-{}", selected_key.1))
@@ -329,10 +332,21 @@ fn shared_view(
                     .px(SPACING_4)
                     .pt(SPACING_2)
                     .pb(SPACING_6)
+                    .on_mount(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(reveal) = app[&ATTENTION]
+                            .scopes
+                            .get_mut(&mount_place)
+                            .and_then(|s| s.reveal_link.as_mut())
+                        {
+                            reveal.mounted = true;
+                            tx.wake_after_key(REVEAL_WAKE, Duration::ZERO);
+                        }
+                    })
                     .child(question::body_view(app, cx, &place, &waiting, k)),
             );
+            let body_owner = format!("attention:{}", selected_key.0);
+            let body_key = format!("attention-body-{}", selected_key.1);
             let scroll = col()
-                .key("attention-body")
                 .role("region")
                 .label("Question")
                 .w_full()
@@ -341,7 +355,7 @@ fn shared_view(
                 .min_h(0.0)
                 .child(words)
                 .scroll(ScrollSpec { stick_bottom: false });
-            k.scroll_bar(scroll)
+            k.scroll_bar(vibest_ui::reading::remember(scroll, body_owner.as_str(), &body_key))
         }
     };
 
@@ -356,6 +370,10 @@ fn shared_view(
         .children(narrow_unread)
         .child(head)
         .child(content_area);
+    let right = match app[&ATTENTION].is_holding() {
+        true => right.inert(),
+        false => right,
+    };
 
     let key_place = place.clone();
     let click_place = place.clone();

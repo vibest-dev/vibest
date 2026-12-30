@@ -39,11 +39,12 @@ pub async fn store_running(vibestd: &FakeVibestd, exec: Exec) -> (Store, Arc<Not
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
     let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
-    let news = live.news();
+    let (news, asks) = (live.news(), live.asks());
     tokio::spawn(live.run());
     let cores = Cores::new(|_| None);
     let mut store = Store::new(snapshots, vibestd.client(), cores, exec, work);
     store.follow_news(news);
+    store.follow_asks(asks);
     until(&woken, || {
         if store.has_news() {
             store.poll();

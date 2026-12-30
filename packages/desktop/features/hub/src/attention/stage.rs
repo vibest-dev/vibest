@@ -2,7 +2,7 @@
 //! thumbnail switcher for two or more links, and the floating question card over its foot (folded to one line or
 //! unfolded up to four fifths of the area).
 
-use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
 use rune_kit::{Kit, popover};
 use vibest_client::prose_files::{FoundFile, PROSE_FILES, scope_attention};
 use vibest_client::store::{AskKey, STORE};
@@ -228,7 +228,9 @@ fn thumbnail_strip(
                 .focusable(true)
                 .focus_selected(is_open)
                 .a11y_selected(is_open)
-                .on_press(move |app: &mut App| super::select_thumb(app, &place, &ask, clicked.clone()))
+                .on_press(move |app: &mut App| {
+                    super::open_target(app, &place, &ask, OpenTarget::Link(clicked.clone()), None)
+                })
                 .child(inner)
         })
         .collect();
@@ -385,17 +387,17 @@ fn floating_card(
                 .pb(SPACING_4)
                 .child(question::body_view(app, cx, place, waiting, k)),
         );
+        let card_owner = format!("attention-card:{}", ask.0);
+        let card_key = format!("attention-card-body-{}", ask.1);
         let scroll = content
-            .key(format!("attention-card-body-{}", ask.1))
             .role("region")
             .label("Question")
             .w_full()
             .max_h(body_max_h)
             .scroll(ScrollSpec { stick_bottom: false });
-        k.scroll_bar(scroll)
+        k.scroll_bar(vibest_ui::reading::remember(scroll, card_owner.as_str(), &card_key))
     });
 
-    let esc_place = place.clone();
     let card = popover::raised(
         k,
         col()
@@ -407,13 +409,7 @@ fn floating_card(
         RADIUS_2XL,
     )
     .key("attention-card")
-    .hit()
-    .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-        if event.mods == Mods::default() && event.key == Key::Escape {
-            return super::fold_card_if_open(app, &esc_place);
-        }
-        false
-    });
+    .hit();
 
     row()
         .w_full()

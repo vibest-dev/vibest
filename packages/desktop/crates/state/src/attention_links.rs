@@ -170,6 +170,28 @@ pub fn attention_links<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<Atte
     out
 }
 
+/// Returns the first raw Markdown link URL in `texts` that resolves to `target`, preserving the exact key used by
+/// Rune's rendered Markdown link element.
+pub fn raw_link_href<'a>(texts: impl IntoIterator<Item = &'a str>, target: &AttentionLink) -> Option<String> {
+    for source in texts {
+        for event in Parser::new_ext(source, OPTIONS) {
+            let Event::Start(Tag::Link {
+                link_type, dest_url, ..
+            }) = event
+            else {
+                continue;
+            };
+            if link_type == LinkType::Email {
+                continue;
+            }
+            if attention_link(&dest_url).is_some_and(|link| same_attention_link(&link, target)) {
+                return Some(dest_url.into_owned());
+            }
+        }
+    }
+    None
+}
+
 /// First plain words of a Markdown text, stripped of formatting and link addresses, normalized onto one line.
 pub fn plain_preview(markdown: &str, max_chars: usize) -> String {
     let mut out = String::new();

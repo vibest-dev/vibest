@@ -4,13 +4,13 @@ use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
 use rune_kit::headless::{TooltipEffect, TooltipEvent};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
-use vibest_state::attention_links::AttentionLink;
-use vibest_state::panel_tabs::IssueRef;
 
 use super::ATTENTION;
 use super::comments;
-use super::links::in_place_links;
-use super::state::{Flyout, OpenTarget, OpenThing, Place, ScopeState, sync_viewers, waiting_key};
+use super::links::{fallback_return_link, in_place_links};
+use super::state::{
+    Flyout, OpenTarget, OpenThing, Place, ReturnLink, RevealLink, ScopeState, sync_viewers, waiting_key,
+};
 use super::{clear_dropped_comments, sync_saved_question};
 
 const FLYOUT_WAKE: WakeKey = WakeKey::new(0x6174_745f_666c_796f);
@@ -25,6 +25,7 @@ pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyo
         Place::Page => None,
     };
     app[&ATTENTION].said = None;
+    app[&ATTENTION].hold_until = None;
     app[&ATTENTION].pending_reveal = None;
     let is_another = {
         let scope = app[&ATTENTION].scopes.entry(place).or_default();
@@ -33,6 +34,7 @@ pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyo
         scope.selected = Some(ask);
         scope.open = None;
         scope.comments_list_open = false;
+        scope.reveal_link = None;
         if close_flyout {
             scope.close_flyout();
         }
@@ -56,9 +58,11 @@ pub(crate) fn go_back(app: &mut App, place: &Place) {
         scope.inside = false;
         scope.open = None;
         scope.comments_list_open = false;
+        scope.reveal_link = None;
         scope.close_flyout();
     }
     app[&ATTENTION].said = None;
+    app[&ATTENTION].hold_until = None;
     app[&ATTENTION].pending_reveal = None;
     let dropped = app[&ATTENTION].leave();
     clear_dropped_comments(app, dropped);
@@ -66,41 +70,23 @@ pub(crate) fn go_back(app: &mut App, place: &Place) {
     sync_viewers(app);
 }
 
-/// Opens a Markdown link in place; if the floating card was unfolded, folds it.
-pub(crate) fn visit_link(app: &mut App, place: &Place, ask: &AskKey, link: AttentionLink) {
+/// Opens a Markdown link, thumbnail, or agent-line issue in place; folds the floating card if it was unfolded.
+pub(crate) fn open_target(
+    app: &mut App,
+    place: &Place,
+    ask: &AskKey,
+    target: OpenTarget,
+    return_to: Option<ReturnLink>,
+) {
     app[&ATTENTION].said = None;
     let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
     scope.selected = Some(ask.clone());
+    scope.reveal_link = None;
     scope.close_flyout();
     scope.open = Some(OpenThing {
-        target: OpenTarget::Link(link),
+        target,
         unfolded: false,
-    });
-    sync_viewers(app);
-}
-
-/// Opens an issue from the agent line in place; if the floating card was unfolded, folds it.
-pub(crate) fn visit_issue(app: &mut App, place: &Place, ask: &AskKey, at: IssueRef) {
-    app[&ATTENTION].said = None;
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    scope.selected = Some(ask.clone());
-    scope.close_flyout();
-    scope.open = Some(OpenThing {
-        target: OpenTarget::Issue(at),
-        unfolded: false,
-    });
-    sync_viewers(app);
-}
-
-/// Switches open thing from the thumbnail switcher strip.
-pub(crate) fn select_thumb(app: &mut App, place: &Place, ask: &AskKey, link: AttentionLink) {
-    app[&ATTENTION].said = None;
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    scope.selected = Some(ask.clone());
-    scope.close_flyout();
-    scope.open = Some(OpenThing {
-        target: OpenTarget::Link(link),
-        unfolded: false,
+        return_to,
     });
     sync_viewers(app);
 }
@@ -142,16 +128,34 @@ pub(crate) fn fold_card_if_open(app: &mut App, place: &Place) -> bool {
     false
 }
 
-pub(crate) fn close_open(app: &mut App, place: &Place) -> bool {
-    let closed = app[&ATTENTION]
-        .scopes
-        .get_mut(place)
-        .and_then(|s| s.open.take())
-        .is_some();
-    if closed {
-        sync_viewers(app);
+pub(crate) fn close_open(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
+    let return_link = {
+        let Some(open) = app[&ATTENTION].scopes.get(place).and_then(|s| s.open.as_ref()) else {
+            return false;
+        };
+        open.return_to.clone().unwrap_or_else(|| {
+            let (_, shown) = app[&ATTENTION].listed(place, &app[&STORE]);
+            shown
+                .map(|waiting| fallback_return_link(app, &waiting, &open.target))
+                .unwrap_or_else(|| match &open.target {
+                    OpenTarget::Issue(_) => ReturnLink::key("attention-question", "attention-issue-link"),
+                    OpenTarget::Link(link) => ReturnLink::key("attention-question", link.target.clone()),
+                })
+        })
+    };
+    let ring = tx.by_keys();
+    if let Some(scope) = app[&ATTENTION].scopes.get_mut(place) {
+        scope.open = None;
+        scope.comments_list_open = false;
+        scope.reveal_link = Some(RevealLink {
+            link: return_link,
+            ring,
+            mounted: false,
+        });
     }
-    closed
+    sync_viewers(app);
+    tx.blur();
+    true
 }
 
 pub(crate) fn toggle_flyout(app: &mut App, place: &Place) {
@@ -255,7 +259,7 @@ fn step_link(app: &mut App, place: &Place, delta: isize) -> bool {
         Some((waiting_key(&shown), links.get(target)?.clone()))
     })();
     let Some((ask, link)) = next else { return false };
-    select_thumb(app, place, &ask, link);
+    open_target(app, place, &ask, OpenTarget::Link(link), None);
     true
 }
 
@@ -293,13 +297,7 @@ fn handle_escape(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
     {
         return true;
     }
-    if close_open(app, place) {
-        let fallback = if matches!(place, Place::Overview(_)) {
-            "attention-back"
-        } else {
-            "attention-dismiss"
-        };
-        tx.focus(fallback, tx.by_keys());
+    if close_open(app, place, tx) {
         return true;
     }
     if matches!(place, Place::Overview(_)) {

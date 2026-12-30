@@ -44,6 +44,8 @@ enum Token<'a> {
     Img(Range<usize>),
     Source(bool),
     Table,
+    Details(bool),
+    Summary,
     Open(&'a str, Range<usize>),
     Close(&'a str),
 }
@@ -246,7 +248,7 @@ fn unwrap_html_block<'a>(
 ) -> bool {
     let (mut pos, mut changed) = (0usize, false);
     while pos < block.len() {
-        pos += block[pos..].len() - block[pos..].trim_start_matches(|c: char| c.is_ascii_whitespace()).len();
+        pos = skip_ascii_ws(block, pos);
         let Some((len, tok)) = block.get(pos..).and_then(|s| parse_html_at(s, true)) else {
             break;
         };
@@ -268,6 +270,24 @@ fn unwrap_html_block<'a>(
                 pos = end;
                 changed = true;
                 continue;
+            }
+            Token::Details(true) | Token::Summary if allow_table => {
+                let Some(after) = details_header_end(block, matches!(tok, Token::Details(true)), range.end) else {
+                    break;
+                };
+                let body = skip_ascii_ws(block, after);
+                if body < block.len() && matches!(parse_html_at(&block[body..], true), Some((_, Token::Details(false))))
+                {
+                    pos = body;
+                    continue;
+                }
+                let end = find_matching_close(block, after, "details").map_or(block.len(), |close| close.start);
+                changed |= separate_details_body(block, after, Some(end), edits);
+                break;
+            }
+            Token::Details(false) if allow_table => {
+                changed |= separate_details_body(block, range.end, None, edits);
+                break;
             }
             Token::Open(name, attrs) => {
                 let Some(close) = find_matching_close(block, range.end, name) else {
@@ -307,25 +327,56 @@ fn unwrap_html_block<'a>(
     changed
 }
 
+fn skip_ascii_ws(slice: &str, pos: usize) -> usize {
+    pos + (slice[pos..].len() - slice[pos..].trim_start_matches(|c: char| c.is_ascii_whitespace()).len())
+}
+
+fn details_header_end(block: &str, open_details: bool, after_open: usize) -> Option<usize> {
+    let summary_start = if !open_details {
+        after_open
+    } else {
+        let next = skip_ascii_ws(block, after_open);
+        match block.get(next..).and_then(|s| parse_html_at(s, true)) {
+            Some((sum_len, Token::Summary)) => next + sum_len,
+            _ => return Some(after_open),
+        }
+    };
+    find_matching_close(block, summary_start, "summary").map(|close| close.end)
+}
+
+fn separate_details_body(block: &str, after: usize, inner_end: Option<usize>, edits: &mut Vec<HtmlEdit>) -> bool {
+    let sep = block_sep(&block[after..]);
+    if sep.is_empty() {
+        return false;
+    }
+    edits.push(HtmlEdit::new(after..after, sep));
+    if let Some(end) = inner_end {
+        strip_inner_indent(block, after..end, edits);
+    }
+    true
+}
+
 fn find_matching_close(block: &str, mut i: usize, wanted: &str) -> Option<Range<usize>> {
     let (bytes, mut depth) = (block.as_bytes(), 1usize);
     while i < bytes.len() {
-        if bytes[i] == b'<'
-            && let Some((len, tok)) = parse_html_at(&block[i..], true)
-        {
-            match tok {
-                Token::Open(name, _) if name == wanted => depth += 1,
-                Token::Close(name) if name == wanted => {
-                    depth -= 1;
+        match (bytes[i] == b'<').then(|| scan_raw_tag(&block[i..], false)).flatten() {
+            Some(RawTag::Comment(len)) => i += len,
+            Some(RawTag::Element {
+                len,
+                name,
+                closing,
+                self_closing,
+                ..
+            }) => {
+                if !self_closing && name == wanted {
+                    depth = if closing { depth - 1 } else { depth + 1 };
                     if depth == 0 {
                         return Some(i..i + len);
                     }
                 }
-                _ => {}
+                i += len;
             }
-            i += len;
-        } else {
-            i += 1;
+            None => i += 1,
         }
     }
     None
@@ -624,6 +675,8 @@ fn parse_html_at(slice: &str, in_block: bool) -> Option<(usize, Token<'_>)> {
                 }
                 "source" if !closing => Token::Source(self_closing || !slice[attrs].trim().is_empty()),
                 "table" if in_block && !closing && !self_closing => Token::Table,
+                "details" if in_block && !self_closing => Token::Details(!closing),
+                "summary" if in_block && !closing && !self_closing => Token::Summary,
                 _ if is_pair(name) && !self_closing => {
                     if closing {
                         Token::Close(name)
@@ -716,5 +769,31 @@ mod tests {
         let out = apply_html_edits(fenced, &html_edits(fenced)).0;
         assert!(out.contains("    return \"hi\""), "{out}");
         assert!(out.contains("\nNested\n"), "{out}");
+    }
+
+    #[test]
+    fn normalizes_details_bodies_with_or_without_a_blank_line_after_summary() {
+        let check = |src, want| assert_eq!(apply_html_edits(src, &html_edits(src)).0, want);
+        check(
+            "<details>\n<summary>B</summary>\n<p><strong>T:</strong> £48.<br/>F.</p>\n</details>\n",
+            "<details>\n<summary>B</summary>\n\n**T:** £48.<br/>F.\n\n</details>\n",
+        );
+        check(
+            "<details>\n<summary>B</summary>\n\n<p><b>T</b></p>\n</details>\n",
+            "<details>\n<summary>B</summary>\n\n**T**\n\n</details>\n",
+        );
+        check(
+            "<details>\n<summary>N</summary>\n**Bold**\n</details>\n",
+            "<details>\n<summary>N</summary>\n\n**Bold**\n</details>\n",
+        );
+        check(
+            "<details>\n<p><em>Only</em></p>\n</details>\n",
+            "<details>\n\n*Only*\n\n</details>\n",
+        );
+        check(
+            "<details open>\n<summary>S</summary>\n<table><tr><th>A</th></tr><tr><td><b>3</b></td></tr></table>\n</details>\n",
+            "<details open>\n<summary>S</summary>\n\n| A |\n| --- |\n| **3** |\n\n</details>\n",
+        );
+        assert!(html_edits("<details>\n<summary>Empty</summary>\n</details>\n").is_empty());
     }
 }

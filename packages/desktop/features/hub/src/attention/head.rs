@@ -26,7 +26,7 @@ use vibest_ui::theme::Palette;
 use super::comments;
 use super::links::{display_name, kind_icon};
 use super::list::{RowInfo, row_info};
-use super::state::{Flyout, OpenTarget, OpenThing, Place, context_of, resolve_issue_ref, waiting_key};
+use super::state::{Flyout, OpenTarget, OpenThing, Place, ReturnLink, context_of, resolve_issue_ref, waiting_key};
 use super::{ATTENTION, TITLE, agent, sending};
 
 pub(super) fn list_head(
@@ -278,7 +278,15 @@ pub(super) fn question_head(
                         .color(if is_open { p.foreground } else { p.muted_foreground })
                         .group_color(p.foreground),
                 )
-                .on_press(move |app: &mut App| super::visit_issue(app, &place, &ask_key, at.clone()));
+                .on_press(move |app: &mut App| {
+                    super::open_target(
+                        app,
+                        &place,
+                        &ask_key,
+                        OpenTarget::Issue(at.clone()),
+                        Some(ReturnLink::key("attention-question", "attention-issue-link")),
+                    )
+                });
             match is_open {
                 true => btn.fill(p.selected),
                 false => btn.hover_fill(p.accent),
@@ -371,8 +379,8 @@ fn open_or_said(
         let close_place = place.clone();
         let close_btn = icon_button(&icons::X, "Close  Esc", false)
             .control_size(ControlSize::Small)
-            .on_press(move |app: &mut App| {
-                super::close_open(app, &close_place);
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                super::close_open(app, &close_place, tx);
             })
             .build(k)
             .key("attention-close-thing");

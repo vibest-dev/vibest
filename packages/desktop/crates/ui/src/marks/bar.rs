@@ -87,8 +87,6 @@ pub struct BarView<'a> {
     pub items: &'a [ListItem],
     /// Hide the Send button in the bar (used on pages opened from an Attention question).
     pub hide_send: bool,
-    /// Extra distance from the bottom of the viewport (`0.0` uses `SPACING_3`).
-    pub bottom_offset: f32,
 }
 
 /// Ghost **Comment** button in a live HTML page header: message icon, fill `selected` while marking, tooltip
@@ -156,28 +154,18 @@ pub fn floating_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit) -> El {
     }
     let p = k.ext::<Palette>();
 
-    let bar_bottom = if view.bottom_offset > 0.0 {
-        view.bottom_offset
-    } else {
-        SPACING_3
-    };
-    let clearance = if view.bottom_offset > 0.0 {
-        bar_bottom + SIZE_BAR + SPACING_2
-    } else {
-        BAR_CLEARANCE
-    };
     let list_open = matches!(
         view.state,
         BarState::MarkingWithKept { list_open: true, .. } | BarState::Kept { list_open: true, .. }
     );
-    let list_el = (list_open && !view.items.is_empty()).then(|| build_list(view, clearance, actions, k, &p));
+    let list_el = (list_open && !view.items.is_empty()).then(|| build_list(view, actions, k, &p));
     let bar_el = build_bar(view, actions, k, &p);
 
     let list_exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_1_5));
     let list_dock = col()
         .key(format!("{}-list-dock", view.key))
         .absolute(0.0, SPACING_2)
-        .size(vw, (vh - clearance - SPACING_2).max(0.0))
+        .size(vw, (vh - BAR_CLEARANCE - SPACING_2).max(0.0))
         .justify_end()
         .items_center()
         .occludes(false)
@@ -188,7 +176,7 @@ pub fn floating_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit) -> El {
     let bar_exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_3));
     let bar_dock = row()
         .key(format!("{}-dock", view.key))
-        .absolute(0.0, (vh - SIZE_BAR - bar_bottom).max(SPACING_2))
+        .absolute(0.0, (vh - SIZE_BAR - SPACING_3).max(SPACING_2))
         .size(vw, SIZE_BAR)
         .justify_center()
         .center_y()
@@ -374,10 +362,10 @@ fn send_button(view: &BarView<'_>, can_send: bool, agents_open: bool, actions: &
         .key(format!("{}-send", view.key))
 }
 
-fn build_list(view: &BarView<'_>, clearance: f32, actions: &BarActions, k: &Kit, p: &Palette) -> El {
+fn build_list(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> El {
     let [vw, vh] = view.viewport;
     let width = SIZE_POPOVER.min((vw - 2.0 * SPACING_2).max(MIN_LIST_WIDTH));
-    let max_h = (vh * 0.5).min((vh - clearance - SPACING_2).max(MIN_LIST_HEIGHT));
+    let max_h = (vh * 0.5).min((vh - BAR_CLEARANCE - SPACING_2).max(MIN_LIST_HEIGHT));
     let enter = Transition::opacity()
         .combined(Transition::scale(0.96))
         .combined(Transition::offset(0.0, SPACING_1_5));

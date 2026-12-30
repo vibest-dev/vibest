@@ -76,6 +76,7 @@ fn without_form(app: &App, cx: &Cx<App>, place: &Place, ask: &OpenAsk, kept: boo
         app,
         &format!("attention-summary-{id}"),
         info.summary.as_str(),
+        false,
         place,
         &key,
         k,

@@ -239,14 +239,6 @@ pub(crate) fn writing(k: &Kit) -> Kit {
     k
 }
 
-fn small(words: &str, k: &Kit) -> El {
-    text(words)
-        .font(TEXT_XS)
-        .color(k.ext::<Palette>().muted_foreground)
-        .wrap()
-        .w_full()
-}
-
 /// Sets a value of the form's data.
 fn put(app: &mut App, ask: &AskKey, path: Option<&str>, value: Value) {
     if let (Some(Form::Filled(filled)), Some(path)) = (app[&ATTENTION].forms.get_mut(ask), path) {
@@ -411,13 +403,10 @@ impl Ui<'_> {
                 grow,
                 caption,
                 text,
-            } => match caption {
-                true => grown(small(text, k), *grow),
-                false => grown(
-                    attention_markdown(self.app, &self.name(id), text, self.place, self.ask, k),
-                    *grow,
-                ),
-            },
+            } => grown(
+                attention_markdown(self.app, &self.name(id), text, *caption, self.place, self.ask, k),
+                *grow,
+            ),
             Drawn::Button(_) if self.away.is_some() => el(),
             Drawn::Button(button) => row()
                 .flex_wrap()

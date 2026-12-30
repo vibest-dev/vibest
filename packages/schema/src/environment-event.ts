@@ -183,6 +183,18 @@ export const DeviceRemoved = Event.durable({ type: "device.removed", ...device, 
 
 export type DeviceRemoved = Event.Payload<typeof DeviceRemoved>
 
+export const DevicePushSet = Event.durable({
+  type: "device.push.set",
+  ...device,
+  schema: { ...ofDevice, type: Schema.Literal("apns"), token: Text, publicKey: Text },
+})
+
+export type DevicePushSet = Event.Payload<typeof DevicePushSet>
+
+export const DevicePushRemoved = Event.durable({ type: "device.push.removed", ...device, schema: ofDevice })
+
+export type DevicePushRemoved = Event.Payload<typeof DevicePushRemoved>
+
 export const RemoteSeen = Event.durable({
   type: "remote.seen",
   ...remote,
@@ -228,6 +240,8 @@ export const Internal = Event.inventory(
   DeviceAdded,
   DeviceUsed,
   DeviceRemoved,
+  DevicePushSet,
+  DevicePushRemoved,
   RemoteSeen,
   OutboxQueued,
   OutboxAcked,

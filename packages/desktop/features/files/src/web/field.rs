@@ -20,7 +20,6 @@ use super::bar;
 use super::marks::{capture_key, is_gone, part_name, reconcile, rest_key, visible_viewport};
 use super::page::{Live, Phase};
 use crate::preview::Target;
-use crate::{PAGE, standalone};
 
 fn button_key(id: Target) -> String {
     match id {
@@ -61,7 +60,7 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
         }
         return Some(preview_button(
             &preview_button_key(id),
-            move |app: &mut App, _| show_preview(app, id),
+            move |app: &mut App, _| id.set_md_source(app, false),
             k,
         ));
     }
@@ -82,24 +81,6 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
             move |app: &mut App, tx: &mut Tx| toggle(app, id, tx),
             k,
         )),
-    }
-}
-
-fn show_preview(app: &mut App, id: Target) {
-    match id {
-        Target::Page(page_id) => {
-            let Some(item) = app[&PAGE].shown(page_id).cloned() else {
-                return;
-            };
-            app[&STORE].change_panel(|panel| {
-                if let Some(key) = panel.layout.place_of(&item).map(str::to_string)
-                    && let Some(place) = panel.layout.places.get_mut(&key)
-                {
-                    place.options.md_source = false;
-                }
-            });
-        }
-        Target::Slot => app[&standalone::SLOT].md_source = false,
     }
 }
 
@@ -400,15 +381,10 @@ pub(super) fn field_agent_of(app: &App, id: Target, file: &PanelFile) -> FieldAg
 }
 
 /// The floating comment field host over the live page (always mounted once settled so field exit transitions play).
-pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], bottom_inset: f32, cx: &Cx<App>, k: &Kit) -> El {
+pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], cx: &Cx<App>, k: &Kit) -> El {
     let viewport = visible_viewport(live, size);
-    let safe_viewport = if bottom_inset > 0.0 {
-        [viewport[0], (viewport[1] - bottom_inset).max(120.0)]
-    } else {
-        viewport
-    };
     let exit_sent = app[&WEB].marks.exit_sent.get(&id).copied().unwrap_or(false);
-    let active = build_open_field(app, id, live, safe_viewport, cx, k);
+    let active = build_open_field(app, id, live, viewport, cx, k);
     field_host(&field_host_key(id), viewport, exit_sent, active)
 }
 

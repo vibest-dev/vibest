@@ -119,9 +119,39 @@ impl OpenTarget {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReturnLink {
+    /// Keyed ancestor (`attention-question`, a Markdown block key, etc.) used when no exact `block_path` is stored.
+    pub scope: String,
+    /// Element key or raw Markdown link href to focus.
+    pub key: String,
+    /// Exact canonical path of the Markdown text block pressed in the question body, so duplicate links return to the
+    /// pressed occurrence rather than the first match.
+    pub block_path: Option<String>,
+}
+
+impl ReturnLink {
+    pub fn key(scope: impl Into<String>, key: impl Into<String>) -> Self {
+        Self {
+            scope: scope.into(),
+            key: key.into(),
+            block_path: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenThing {
     pub target: OpenTarget,
     pub unfolded: bool,
+    /// Pressed link or issue chip that opened this view; `None` when switched from thumbnails or arrow keys.
+    pub return_to: Option<ReturnLink>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RevealLink {
+    pub link: ReturnLink,
+    pub ring: bool,
+    pub mounted: bool,
 }
 
 /// State per scope (`Page::Attention` or one project's `Overview`).
@@ -131,6 +161,8 @@ pub(crate) struct ScopeState {
     pub inside: bool,
     pub open: Option<OpenThing>,
     pub comments_list_open: bool,
+    /// Link to focus and reveal after an open thing closes and `reading::remember` restores scroll on mount.
+    pub reveal_link: Option<RevealLink>,
     pub flyout: Flyout,
     pub flyout_timer: TooltipState,
     pub trigger_hovered: bool,
@@ -146,6 +178,7 @@ impl Default for ScopeState {
             inside: false,
             open: None,
             comments_list_open: false,
+            reveal_link: None,
             flyout: Flyout::Closed,
             flyout_timer: TooltipState::new(REST, GRACE),
             trigger_hovered: false,

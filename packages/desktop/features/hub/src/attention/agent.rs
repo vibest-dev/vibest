@@ -73,7 +73,7 @@ pub(super) fn body(app: &App, cx: &Cx<App>, place: &Place, session: &Session, kn
         Some(_) => Default::default(),
         None => (asked.facts, asked.why, asked.more),
     };
-    let more = more.map(|more| attention_markdown(app, &format!("attention-asked-{id}"), &more, place, &key, k));
+    let more = more.map(|more| attention_markdown(app, &format!("attention-asked-{id}"), &more, false, place, &key, k));
     let why = why.map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate().w_full());
     let facts = facts
         .into_iter()

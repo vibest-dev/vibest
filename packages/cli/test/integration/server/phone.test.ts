@@ -214,4 +214,64 @@ describe("a phone", () => {
       assert.strictEqual(yield* Effect.promise(() => line.closed()), REFUSED)
     }).pipe(Effect.provide(services)),
   )
+
+  it.live("a phone registers and removes its push address without changing device.list", () => {
+    const net = new IrohNet()
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const raw = yield* client
+        const repo = yield* makeRepository
+        const user = yield* asCli(raw, repo)
+        const { url } = yield* user["server.environment"]["environment.invite"]()
+        const link = DeviceLink.decode(url!)!
+        const phone = yield* phoneOn(net, 5)
+        const { deviceId } = yield* redeem(phone, link)
+
+        const mine = yield* Effect.map(Layer.build(lineLayer(phone.dial(link, "pipe"))), (context) =>
+          Context.get(context, HttpClient.HttpClient),
+        )
+
+        const missing = Environment.Id.make("99999999-9999-4999-8999-999999999999")
+
+        const push = {
+          type: "apns" as const,
+          token: "a3f90123456789abcdef0123456789abcdef0123456789abcdef0123456789ab",
+          publicKey: "Qw9LmFlmUUWmsbonQCRIe9ZvA6LdV313U8aNfX0AwAw=",
+        }
+
+        const set = (id: Environment.Id) =>
+          mine.execute(
+            HttpClientRequest.put(`${PIPE_BASE}/api/device/${id}/push`).pipe(
+              HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+              HttpClientRequest.bodyJsonUnsafe(push),
+            ),
+          )
+
+        const remove = (id: Environment.Id) =>
+          mine.execute(
+            HttpClientRequest.delete(`${PIPE_BASE}/api/device/${id}/push`).pipe(
+              HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+            ),
+          )
+
+        assert.strictEqual((yield* set(missing)).status, 404)
+        assert.strictEqual((yield* remove(missing)).status, 404)
+
+        const registered = yield* set(deviceId)
+        assert.strictEqual(registered.status, 200)
+        assert.deepStrictEqual(yield* registered.json, { deviceId, name: "Phone" })
+
+        const { data } = yield* user["server.device"]["device.list"]()
+        assert.lengthOf(data, 1)
+        assert.deepInclude(data[0], { deviceId, name: "Phone" })
+        assert.notProperty(data[0], "pushToken")
+        assert.notProperty(data[0], "pushPublicKey")
+
+        const removed = yield* remove(deviceId)
+        assert.strictEqual(removed.status, 200)
+        assert.deepStrictEqual(yield* removed.json, { deviceId, name: "Phone" })
+      }),
+    ).pipe(Effect.provide(servedWithTcp({ iroh: net.bind })))
+  })
 })

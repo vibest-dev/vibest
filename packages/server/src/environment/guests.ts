@@ -5,7 +5,7 @@ import { InviteCode } from "@vibest/core/environment/invite-code"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { GENERATION } from "@vibest/protocol/protocol"
-import { DeviceNotFound } from "@vibest/schema/device"
+import { Device, DeviceNotFound } from "@vibest/schema/device"
 import { DeviceLink } from "@vibest/schema/device-link"
 import { Environment, EnvironmentInviteFailed, GuestNotFound } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
@@ -92,7 +92,13 @@ const make = Effect.gen(function* () {
 
   const devices = Effect.map(Effect.all([list, phones]), ([computers, rows]) => [
     ...computers.map(({ environmentId, ...computer }) => ({ deviceId: environmentId, ...computer })),
-    ...rows.map(({ id, publicKey, ...phone }) => ({ deviceId: id, ...phone, connected: live.has(publicKey) })),
+    ...rows.map(({ id, publicKey, name, createdAt, usedAt }) => ({
+      deviceId: id,
+      name,
+      createdAt,
+      usedAt,
+      connected: live.has(publicKey),
+    })),
   ])
 
   const access = Effect.fnUntraced(function* (publicKey: string) {
@@ -211,6 +217,22 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   )
 
+  const changePush = (deviceId: Environment.Id, push: Device.PushInput | null) =>
+    Effect.gen(function* () {
+      yield* phones
+
+      const device =
+        push === null ? yield* remoteStore.removeDevicePush(deviceId) : yield* remoteStore.setDevicePush(deviceId, push)
+
+      if (device === undefined)
+        return yield* DeviceNotFound.of(
+          deviceId,
+          (yield* devices).map((row) => row.deviceId),
+        )
+
+      return { deviceId, name: device.name }
+    })
+
   return {
     listen: Effect.fn("Guests.listen")(({ port, token }: { readonly port: number; readonly token: string }) =>
       Deferred.succeed(
@@ -279,6 +301,12 @@ const make = Effect.gen(function* () {
 
       return { deviceId, name: device.name }
     }),
+
+    setPush: Effect.fn("Guests.setPush")((deviceId: Environment.Id, push: Device.PushInput) =>
+      changePush(deviceId, push),
+    ),
+
+    removePush: Effect.fn("Guests.removePush")((deviceId: Environment.Id) => changePush(deviceId, null)),
   }
 })
 
