@@ -29,14 +29,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
 
-      - name: Run TS format, lint, typecheck, and tests for app-api and vibest-mobile
-        run: |
-          mkdir -p walk-out
-          pnpm format:check
-          pnpm --filter @vibest/app-api --filter @vibest/mobile lint
-          pnpm --filter @vibest/app-api --filter @vibest/mobile typecheck
-          pnpm --filter @vibest/app-api --filter @vibest/mobile test | tee walk-out/ts-test.txt
-
       - name: Compile and run Swift fixture tests (push-sealed.json and your-devices.json)
         run: |
           mkdir -p walk-out
@@ -75,6 +67,15 @@ jobs:
           grep -q "com.apple.developer.applesignin" ios/Vibest/Vibest.entitlements
           grep -q "keychain-access-groups" ios/Vibest/Vibest.entitlements
           grep -q "keychain-access-groups" ios/NotificationService/NotificationService.entitlements
+
+      - name: Run TS format, lint, typecheck, and tests for app-api and vibest-mobile
+        run: |
+          git checkout -- apps/vibest-mobile/app.json
+          rm -rf apps/vibest-mobile/ios
+          pnpm format:check
+          pnpm --filter @vibest/app-api --filter @vibest/mobile lint
+          pnpm --filter @vibest/app-api --filter @vibest/mobile typecheck
+          pnpm --filter @vibest/app-api --filter @vibest/mobile test | tee walk-out/ts-test.txt
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -183,7 +184,7 @@ jobs:
             device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPhone"))] | last | .identifier')
           fi
           echo "Using simulator: $device_type / $runtime"
-          udid=$(xcrun simctl create vibest-devices "$device_type" "$runtime")
+          udid=$(xcrun simctl create "iPhone" "$device_type" "$runtime")
           trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
 
           xcodebuild -quiet -workspace "$workspace" -scheme "$scheme" \
@@ -205,27 +206,41 @@ jobs:
             local route="$1"
             local state="$2"
             local name="$3"
-            local wait_s="${4:-7}"
+            local out_light="../../walk-out/${name}-light.png"
+            local out_dark="../../walk-out/${name}-dark.png"
             xcrun simctl terminate "$udid" dev.vibest.mobile || true
             sleep 1
             xcrun simctl ui "$udid" appearance light
             xcrun simctl launch "$udid" dev.vibest.mobile -walkRoute "$route" -walkState "$state"
-            sleep "$wait_s"
-            xcrun simctl io "$udid" screenshot "../../walk-out/${name}-light.png"
+            sleep 2
+            xcrun simctl io "$udid" screenshot /tmp/splash-ref.png
+            sleep 18
+            for attempt in 1 2 3 4 5; do
+              xcrun simctl io "$udid" screenshot "$out_light"
+              local size
+              size=$(wc -c < "$out_light")
+              echo "${name}-light attempt ${attempt}: ${size} bytes"
+              if [ "$size" -gt 95000 ] && ! cmp -s /tmp/splash-ref.png "$out_light"; then
+                break
+              fi
+              sleep 6
+            done
+            sleep 2
+            xcrun simctl io "$udid" screenshot "$out_light"
             xcrun simctl ui "$udid" appearance dark
-            sleep 3
-            xcrun simctl io "$udid" screenshot "../../walk-out/${name}-dark.png"
+            sleep 5
+            xcrun simctl io "$udid" screenshot "$out_dark"
           }
 
-          capture_pair "/settings" "signed-out" "settings" 9
-          capture_pair "/devices" "signed-out" "signed-out" 7
-          capture_pair "/connect" "signed-out" "connect-offer" 7
-          capture_pair "/connect" "waiting" "waiting" 7
-          capture_pair "/connect" "digits-new" "digits-new" 7
-          capture_pair "/devices" "digits-existing" "digits-existing" 7
-          capture_pair "/devices" "list" "list" 7
-          capture_pair "/devices" "unreachable" "unreachable" 7
-          capture_pair "/devices" "remove" "remove" 8
+          capture_pair "/settings" "signed-out" "settings"
+          capture_pair "/devices" "signed-out" "signed-out"
+          capture_pair "/connect" "signed-out" "connect-offer"
+          capture_pair "/connect" "waiting" "waiting"
+          capture_pair "/connect" "digits-new" "digits-new"
+          capture_pair "/devices" "digits-existing" "digits-existing"
+          capture_pair "/devices" "list" "list"
+          capture_pair "/devices" "unreachable" "unreachable"
+          capture_pair "/devices" "remove" "remove"
 
           ls -la ../../walk-out/
 
