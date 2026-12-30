@@ -1,7 +1,7 @@
-import { layout, surfaceOf } from "@vibest/a2ui/surface"
+import { layout } from "@vibest/a2ui/surface"
 import type { Project } from "@vibest/schema/project"
 import type { Waiting } from "@vibest/state/asked"
-import { issueUpdate, oneLine } from "@vibest/state/attention"
+import { oneLine } from "@vibest/state/attention"
 import { type AttentionLink, attentionLink } from "@vibest/state/attention-links"
 import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -11,7 +11,6 @@ import { h_flex, ScrollHandle, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type KeyEvent } from "gpui-kit"
 import { checking, notify, panes, settings } from "herdr"
 
-import { mountUi, type ShownUi } from "./attention-card.ts"
 import { inPlaceAttentionLinks } from "./attention-links-resolve.ts"
 import {
   dismissButton,
@@ -31,7 +30,6 @@ import { AttentionState, listedForScope, type OpenTarget, SAID_MS } from "./atte
 import { emptyState, sectionLabel } from "./card.ts"
 import type { HubView } from "./hub-data.ts"
 import { Inputs } from "./inputs.ts"
-import type { LookupEntry } from "./keyed-lookup.ts"
 import { panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { projectPageKey } from "./project-selection.ts"
@@ -39,15 +37,11 @@ import { heldConversation, sessionInFront } from "./project-tabs-store.ts"
 import type { QuestionAnswer } from "./question-answer.ts"
 import { ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart, takeOverviewAttention } from "./session-ui.ts"
-import { type AskContext, asks } from "./shared-asks.ts"
+import { asks } from "./shared-asks.ts"
 import { BAR_HEIGHT, barInset } from "./sidebar-toggle.ts"
 import type { Theme } from "./theme-colors.ts"
 import {
   answerSession,
-  attentionUi,
-  issueOf,
-  linkedSession,
-  projectFolder,
   replyAttention,
   resolveAttention,
   type SessionAnswer,
@@ -97,6 +91,7 @@ export class AttentionView {
   private lastOrder: readonly string[] = []
   private lastLinks: readonly AttentionLink[] = []
   private lastItems = new Map<string, Waiting>()
+  private seenClosed: string | null = null
 
   constructor(
     private readonly cx: AsyncContext,
@@ -139,6 +134,7 @@ export class AttentionView {
     if (!this.on) return
 
     this.on = false
+    this.forgetSeenClosed(null)
     this.lastScope = null
     this.lastOrder = []
     this.lastLinks = []
@@ -228,7 +224,15 @@ export class AttentionView {
     return true
   }
 
+  private forgetSeenClosed(keeping: string | null): void {
+    if (this.seenClosed !== null && this.seenClosed !== keeping) {
+      asks.forget(this.seenClosed)
+      this.seenClosed = null
+    }
+  }
+
   private afterQuestionSwitch(key: string): void {
+    this.forgetSeenClosed(key)
     this.stage.reset()
     const item = this.lastItems.get(key)
 
@@ -249,129 +253,6 @@ export class AttentionView {
 
   private isBeside(ref: SessionRef): boolean {
     return this.beside !== null && sameSession(this.beside, ref)
-  }
-
-  private readFolderEntry(
-    environmentId: string,
-    projectId: string,
-    ctx?: OverviewRenderContext,
-  ): LookupEntry<Project.Folder> {
-    const key = `${environmentId}:${projectId}`
-
-    if (ctx?.folder && ctx.folderMemberKey === key) return { loading: false, value: ctx.folder }
-
-    if (checking()) return { loading: false, value: null }
-
-    return asks.folders.read(key, (finish) => {
-      this.cx.spawn(
-        async () => {
-          finish(await projectFolder(projectId, environmentId).catch((): null => null))
-          asks.redraw()
-        },
-        { owner: null },
-      )
-    })
-  }
-
-  private uiOf(item: VibestAttention): ShownUi | null {
-    if (item.ui?.type !== "a2ui" || checking()) return null
-
-    const key = askKey(item)
-    const known = asks.uis.get(key)
-
-    if (known) return known
-
-    const loading: ShownUi = { state: "loading" }
-
-    asks.uis.set(key, loading)
-    this.cx.spawn(
-      async () => {
-        const result = await attentionUi(item.projectId, item.environmentId, item.attentionId).then(
-          (answer): ShownUi => {
-            if (answer === null) return { state: "failed", why: "No response from vibest." }
-
-            const surface = surfaceOf(answer.messages)
-
-            return surface === null ? { state: "summary" } : mountUi(surface)
-          },
-          (cause: unknown): ShownUi => ({
-            state: "failed",
-            why: cause instanceof Error ? cause.message : String(cause),
-          }),
-        )
-
-        if (asks.uis.get(key) !== loading) return
-
-        asks.uis.set(key, result)
-        asks.redraw()
-      },
-      { owner: null },
-    )
-
-    return loading
-  }
-
-  private linkedAsker({ environmentId, sessionId }: VibestAttention, disconnected: boolean): AskContext | null {
-    if (sessionId === null || checking()) return null
-
-    const ref = { environmentId, sessionId }
-    const key = sessionKey(ref)
-
-    if (disconnected) {
-      const known = asks.askers.peek(key)
-
-      return known && !known.loading ? known.value : null
-    }
-
-    const entry = asks.askers.read(key, (finish) => {
-      this.cx.spawn(
-        async () => {
-          finish(await linkedSession(ref).catch((): null => null))
-          asks.redraw()
-        },
-        { owner: null },
-      )
-    })
-
-    return entry.loading ? null : entry.value
-  }
-
-  private issueOfItem(
-    item: VibestAttention,
-    disconnected: boolean,
-    projectIssuesList: readonly VibestIssue[],
-  ): VibestIssue | null {
-    if (item.issueId === null || checking()) return null
-
-    const update = issueUpdate(this.feed.issues, item)
-
-    if (update !== null) return update
-
-    const inProject = projectIssuesList.find(
-      (issue) => issue.issueId === item.issueId && issue.projectId === item.projectId,
-    )
-
-    if (inProject !== undefined) return inProject
-
-    const key = `${item.environmentId}:${item.issueId}`
-
-    if (disconnected) {
-      const known = asks.issues.peek(key)
-
-      return known && !known.loading ? known.value : null
-    }
-
-    const entry = asks.issues.read(key, (finish) => {
-      this.cx.spawn(
-        async () => {
-          finish(await issueOf(item.projectId, item.environmentId, item.issueId!).catch((): null => null))
-          asks.redraw()
-        },
-        { owner: null },
-      )
-    })
-
-    return entry.loading ? null : entry.value
   }
 
   private resolveItem(item: VibestAttention, message: string | null, saidText: string, cx: Context): void {
@@ -474,7 +355,8 @@ export class AttentionView {
         item,
         sessionDir,
         link.target,
-        (env, proj) => this.readFolderEntry(env, proj, ctx),
+        (env, proj) =>
+          asks.readFolder(this.cx, env, proj, ctx && { folder: ctx.folder, memberKey: ctx.folderMemberKey }),
         cx,
       )
 
@@ -498,7 +380,9 @@ export class AttentionView {
     const busy = asks.busy.has(key)
     const info = "agent" in item ? null : answerFor(group, item, disconnected)
     const liveAsker = "agent" in item ? item.agent.session : (info?.context ?? null)
-    const asker = liveAsker ?? (!("agent" in item) && info?.canAnswer ? this.linkedAsker(item, disconnected) : null)
+
+    const asker =
+      liveAsker ?? (!("agent" in item) && info?.canAnswer ? asks.readAsker(this.cx, item, disconnected) : null)
 
     return {
       key,
@@ -541,6 +425,7 @@ export class AttentionView {
     const inset = isPage ? barInset(sidebarHidden) : 0
 
     const goBack = (cx: Context): void => {
+      this.forgetSeenClosed(null)
       this.state.goBack(scopeKey)
       this.stage.reset()
       this.options.onFocusContainer?.()
@@ -600,6 +485,10 @@ export class AttentionView {
 
     const group = findGroup(shown)
     const closed = closedKeys.has(selectedKey)
+
+    if (closed) this.seenClosed = selectedKey
+    else this.forgetSeenClosed(selectedKey)
+
     const info = this.rowInfo(state, group, shown, closed)
     const draft = "agent" in shown ? asks.questions.drafts.get(selectedKey) : undefined
 
@@ -609,14 +498,16 @@ export class AttentionView {
         : closed || info.disconnected
           ? asks.uis.get(selectedKey)
           : info.canAnswer
-            ? this.uiOf(shown)
+            ? asks.readUi(this.cx, shown)
             : null
 
     const tree = shownUi?.state === "drawn" ? layout(shownUi.surface, shownUi.data) : null
     const links = inPlaceAttentionLinks(questionTexts(shown, tree, draft))
     const pulls = ctx?.pulls ?? []
     const knownIssues = this.stage.allKnownIssues(shown.environmentId, projectId, ctx?.issues ?? [], this.feed.issues)
-    const readFolder = (env: string, proj: string) => this.readFolderEntry(env, proj, ctx)
+
+    const readFolder = (env: string, proj: string) =>
+      asks.readFolder(this.cx, env, proj, ctx && { folder: ctx.folder, memberKey: ctx.folderMemberKey })
 
     this.lastLinks = links
 
@@ -683,7 +574,8 @@ export class AttentionView {
       info,
       isPair,
       open,
-      linkedIssue: "agent" in shown ? null : this.issueOfItem(shown, info.disconnected, knownIssues),
+      linkedIssue:
+        "agent" in shown ? null : asks.readIssue(this.cx, shown, info.disconnected, this.feed.issues, knownIssues),
       openSession,
       statusRight: headerStatus(t, {
         open,
