@@ -174,6 +174,7 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         return None;
     }
     let [vw, _] = view.viewport;
+    let narrow = vw < NARROW_BAR_VIEWPORT;
     let max_w = (vw - 2.0 * SPACING_2).max(MIN_BAR_WIDTH);
     let enter = Transition::opacity().combined(Transition::offset(0.0, SPACING_4));
     let exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_3));
@@ -184,7 +185,7 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         .label("Comments on this page")
         .h(SIZE_BAR)
         .max_w(max_w)
-        .px(SPACING_1_5)
+        .px(if narrow { SPACING_1 } else { SPACING_1_5 })
         .gap(SPACING_1)
         .center_y()
         .radius(RADIUS_XL)
@@ -220,9 +221,9 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             agents_open,
         } => {
             bar = bar
-                .child(count_button(view.key, count, list_open, actions, k))
+                .child(count_button(view.key, count, list_open, narrow, actions, k))
                 .child(send_button(view, can_send, agents_open, actions, k));
-            if vw >= NARROW_BAR_VIEWPORT {
+            if !narrow {
                 bar = bar.child(divider(p));
             }
             bar = bar.child(stop_button(view.key, actions, k));
@@ -234,7 +235,7 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             agents_open,
         } => {
             bar = bar
-                .child(count_button(view.key, count, list_open, actions, k))
+                .child(count_button(view.key, count, list_open, narrow, actions, k))
                 .child(send_button(view, can_send, agents_open, actions, k));
         }
         BarState::Sending => {
@@ -287,10 +288,10 @@ fn stop_button(key_prefix: &str, actions: &BarActions, k: &Kit) -> El {
         .key(format!("{key_prefix}-stop"))
 }
 
-fn count_button(key_prefix: &str, count: usize, list_open: bool, actions: &BarActions, k: &Kit) -> El {
+fn count_button(key_prefix: &str, count: usize, list_open: bool, narrow: bool, actions: &BarActions, k: &Kit) -> El {
     let label = plural_comments(count);
     let on_toggle = actions.on_toggle_list.clone();
-    Button::new(label.clone())
+    let mut btn = Button::new(label.clone())
         .variant(ButtonVariant::Ghost)
         .expanded(list_open)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
@@ -307,7 +308,11 @@ fn count_button(key_prefix: &str, count: usize, list_open: bool, actions: &BarAc
         .build(k)
         .key(format!("{key_prefix}-count"))
         .shrink()
-        .min_w(0.0)
+        .min_w(0.0);
+    if narrow {
+        btn = btn.px(SPACING_1_5);
+    }
+    btn
 }
 
 fn send_button(view: &BarView<'_>, can_send: bool, agents_open: bool, actions: &BarActions, k: &Kit) -> El {
