@@ -52,6 +52,12 @@ impl ProjectGroup {
         }
     }
 
+    /// The head session this session stands under in this project group, if any.
+    /// One started from another machine stands under its starter only where the two share the project.
+    pub fn root_of<'a>(&self, state: &'a Watched, session: &Session) -> Option<&'a Session> {
+        root_in_members(&self.members, state, session)
+    }
+
     /// The label with the machine, for a line of text.
     pub fn full_name(&self) -> String {
         match &self.machine {
@@ -109,6 +115,17 @@ pub fn agents_under(group: &ProjectGroup, parent: &Session) -> (Vec<Session>, Ve
     gather(group, parent, &mut live, &mut ended);
     ended.sort_by(|a, b| by_recent(a, b));
     (live, ended)
+}
+
+fn root_in_members<'a>(members: &[ProjectMember], state: &'a Watched, session: &Session) -> Option<&'a Session> {
+    let starter = |s: &Session| {
+        let by = state.starter(s)?;
+        let is_here = by.environment_id() == s.environment_id() || members.iter().any(|m| m.holds(by));
+        is_here.then_some(by)
+    };
+    std::iter::successors(starter(session), |by| starter(by))
+        .filter(|by| by.is_head())
+        .last()
 }
 
 fn last_segment(path: &str) -> &str {
@@ -221,13 +238,11 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                 .collect();
             earlier.sort_by(|a, b| by_recent(a, b));
             // One started from another machine stands under its starter only where the two share the project.
-            let starter = |s: &Session| {
-                let by = state.starter(s)?;
-                let is_here = by.environment_id() == s.environment_id() || members.iter().any(|m| m.holds(by));
-                is_here.then_some(by)
-            };
-            let is_under = |s: &Session| std::iter::successors(starter(s), |by| starter(by)).any(Session::is_head);
-            let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
+            let mut tops: Vec<Session> = sessions
+                .iter()
+                .filter(|s| root_in_members(&members, state, s).is_none())
+                .cloned()
+                .collect();
             tops.sort_by(by_creation);
             sessions.sort_by(by_recent);
             let label = label_of(&members[0].project);

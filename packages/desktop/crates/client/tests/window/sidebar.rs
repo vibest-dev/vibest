@@ -3,7 +3,9 @@
 use super::*;
 use vibest_state::groups::group_agents;
 use vibest_state::identity::{Field, RowId};
+use vibest_state::model::AgentStatus;
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::splits::Item;
 
 #[tokio::test]
 async fn row_commands_follow_the_sidebar_order_across_panels() {
@@ -466,9 +468,7 @@ async fn a_working_helper_shows_working_while_its_starter_rests_behind_needs_err
     use vibest_api::types::SessionNeeds;
     use vibest_client::cores::Cores;
     use vibest_client::live::Snapshot;
-    use vibest_state::model::AgentStatus;
     use vibest_state::split_layout::Side;
-    use vibest_state::splits::Item;
 
     let service = FakeVibestd::from_state_fixture(&fixture("focus"));
     let base = store_over(&service, &json!([])).await.0.snapshot().as_ref().clone();
@@ -546,4 +546,94 @@ async fn a_working_helper_shows_working_while_its_starter_rests_behind_needs_err
         AgentStatus::Blocked,
     ));
     assert_eq!(store.item_status(&starter), AgentStatus::Blocked);
+}
+
+#[tokio::test]
+async fn a_helper_with_a_sidebar_row_of_its_own_does_not_light_up_its_starter() {
+    let local = "00000000-0000-4000-8000-000000000001";
+    let remote = "00000000-0000-4000-8000-000000000002";
+    let starter_id = "ses_000000000001FixtureFixture";
+    let same_group_helper_id = "ses_000000000005FixtureFixture";
+    let other_group_helper_id = "ses_000000000099FixtureFixture";
+
+    let build = |same_group_status: &str, other_group_status: &str| {
+        let mut data = fixture("machines");
+        for step in data["steps"].as_array_mut().unwrap() {
+            let Some(lists) = step.get_mut("lists") else { continue };
+            if let Some(statuses) = lists.get_mut("statuses").and_then(|v| v.as_array_mut()) {
+                for entry in statuses {
+                    entry["status"] = json!("idle");
+                }
+            }
+            if lists["environmentId"].as_str() == Some(remote) {
+                let sessions = lists["sessions"].as_array_mut().unwrap();
+                let helper = sessions
+                    .iter_mut()
+                    .find(|s| s["sessionId"].as_str() == Some(same_group_helper_id))
+                    .unwrap();
+                helper["parentSessionId"] = json!(null);
+                helper["remoteParent"] = json!({ "environmentId": local, "sessionId": starter_id });
+
+                let mut other = helper.clone();
+                other["sessionId"] = json!(other_group_helper_id);
+                other["projectId"] = json!("prj_000000000006FixtureFixture");
+                other["title"] = json!("Remote tool worker");
+                sessions.push(other);
+
+                let statuses = lists["statuses"].as_array_mut().unwrap();
+                for entry in statuses.iter_mut() {
+                    if entry["sessionId"].as_str() == Some(same_group_helper_id) {
+                        entry["status"] = json!(same_group_status);
+                    }
+                }
+                statuses.push(json!({
+                    "environmentId": remote,
+                    "sessionId": other_group_helper_id,
+                    "status": other_group_status,
+                    "git": { "type": "known", "branch": "main", "pushed": true, "saved": true, "why": "" }
+                }));
+            }
+        }
+        data
+    };
+
+    let starter_row = RowId::session(local, starter_id);
+    let same_helper_row = RowId::session(remote, same_group_helper_id);
+    let other_helper_row = RowId::session(remote, other_group_helper_id);
+    let starter = Item::Row(starter_row.clone());
+    let other_helper = Item::Row(other_helper_row.clone());
+    let tool = ProjectKey::repository("h/tool");
+
+    async fn wait_remote(store: &mut Store, woken: &Arc<Notify>, tool: &ProjectKey, rows: &[&RowId]) {
+        until(woken, || {
+            if store.has_news() {
+                store.poll();
+            }
+            store.group_rows(tool).len() == 1
+                && rows
+                    .iter()
+                    .all(|row| store.session_at(row).is_some_and(|s| s.status != AgentStatus::Unknown))
+        })
+        .await;
+    }
+
+    let watched = [&starter_row, &same_helper_row, &other_helper_row];
+
+    // Helper on another computer in a different project owns its own row and must not light up its starter.
+    for (word, expected) in [("working", AgentStatus::Working), ("blocked", AgentStatus::Blocked)] {
+        let vibestd = FakeVibestd::from_state_fixture(&build("idle", word));
+        let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+        wait_remote(&mut store, &woken, &tool, &watched).await;
+        assert_eq!(store.group_rows(&tool).len(), 1);
+        assert_eq!(store.item_status(&other_helper), expected);
+        assert_eq!(store.item_status(&starter), AgentStatus::Idle);
+    }
+
+    // Helper on another computer in the same project has no row of its own and still rolls up to its starter.
+    for (word, expected) in [("working", AgentStatus::Working), ("blocked", AgentStatus::Blocked)] {
+        let vibestd = FakeVibestd::from_state_fixture(&build(word, "idle"));
+        let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+        wait_remote(&mut store, &woken, &tool, &watched).await;
+        assert_eq!(store.item_status(&starter), expected);
+    }
 }

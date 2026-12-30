@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use super::html::{HtmlEdit, attr_span, block_sep};
+use super::html::{HtmlEdit, RawTag, attr_span, block_sep, scan_raw_tag};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Align {
@@ -35,20 +35,9 @@ struct Row {
     cells: Vec<Cell>,
 }
 
-enum RawTag<'a> {
-    Comment(usize),
-    Element {
-        len: usize,
-        name: &'a str,
-        closing: bool,
-        self_closing: bool,
-        attrs: Range<usize>,
-    },
-}
-
-/// If `block[open.start..]` holds a simple `<table>...</table>` without `rowspan`, `colspan`, nested tables, or block
-/// elements inside cells, appends fine-grained [`HtmlEdit`]s turning it into a GFM pipe table and returns the byte
-/// offset right after `</table>`. Returns `None` without modifying `edits` otherwise.
+/// If `block[open.start..]` holds a simple `<table>...</table>` without `rowspan`, `colspan`, nested tables, or
+/// multi-block cells, appends fine-grained [`HtmlEdit`]s turning it into a GFM pipe table and returns the byte offset
+/// right after `</table>`. Returns `None` without modifying `edits` otherwise.
 pub(super) fn rewrite_table(block: &str, open: Range<usize>, edits: &mut Vec<HtmlEdit>) -> Option<usize> {
     let close = find_table_close(block, open.end)?;
     let rows = parse_rows(block, open.end, close.start)?;
@@ -109,65 +98,12 @@ fn skip_ws(block: &str, mut pos: usize, limit: usize) -> usize {
     pos
 }
 
-fn scan_raw_tag(slice: &str) -> Option<RawTag<'_>> {
-    let bytes = slice.as_bytes();
-    if bytes.first() != Some(&b'<') {
-        return None;
-    }
-    if bytes.starts_with(b"<!--") {
-        let len = if bytes.starts_with(b"<!-->") {
-            5
-        } else if bytes.starts_with(b"<!--->") {
-            6
-        } else {
-            4 + slice[4..].find("-->")? + 3
-        };
-        return Some(RawTag::Comment(len));
-    }
-    let closing = bytes.get(1) == Some(&b'/');
-    let start = if closing { 2 } else { 1 };
-    if !bytes.get(start).is_some_and(u8::is_ascii_alphabetic) {
-        return None;
-    }
-    let mut i = start + 1;
-    while bytes.get(i).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'-') {
-        i += 1;
-    }
-    let name = &slice[start..i];
-    if !matches!(bytes.get(i), Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r')) {
-        return None;
-    }
-    let (mut quote, mut end) = (None::<u8>, i);
-    while end < bytes.len() {
-        match (quote, bytes[end]) {
-            (Some(q), b) if b == q => quote = None,
-            (None, b @ (b'"' | b'\'')) => quote = Some(b),
-            (None, b'>') => break,
-            _ => {}
-        }
-        end += 1;
-    }
-    if end == bytes.len() {
-        return None;
-    }
-    let trimmed_end = slice[i..end].trim_end().len() + i;
-    let self_closing = !closing && trimmed_end > i && bytes[trimmed_end - 1] == b'/';
-    let attrs = i..if self_closing { trimmed_end - 1 } else { trimmed_end };
-    Some(RawTag::Element {
-        len: end + 1,
-        name,
-        closing,
-        self_closing,
-        attrs,
-    })
-}
-
 /// Finds the closing `</table>` without allowing any nested `<table>` inside it.
 fn find_table_close(block: &str, mut pos: usize) -> Option<Range<usize>> {
     let bytes = block.as_bytes();
     while pos < bytes.len() {
         if bytes[pos] == b'<'
-            && let Some(tag) = scan_raw_tag(&block[pos..])
+            && let Some(tag) = scan_raw_tag(&block[pos..], false)
         {
             match tag {
                 RawTag::Comment(len) => pos += len,
@@ -185,26 +121,61 @@ fn find_table_close(block: &str, mut pos: usize) -> Option<Range<usize>> {
     None
 }
 
+fn find_matching_raw_close(slice: &str, mut pos: usize, wanted: &str) -> Option<Range<usize>> {
+    let (bytes, mut depth) = (slice.as_bytes(), 1usize);
+    while pos < bytes.len() {
+        if bytes[pos] == b'<'
+            && let Some(tag) = scan_raw_tag(&slice[pos..], false)
+        {
+            match tag {
+                RawTag::Comment(len) => pos += len,
+                RawTag::Element {
+                    len,
+                    name,
+                    closing,
+                    self_closing,
+                    ..
+                } => {
+                    if name.eq_ignore_ascii_case(wanted) && !self_closing {
+                        if closing {
+                            depth -= 1;
+                            if depth == 0 {
+                                return Some(pos..pos + len);
+                            }
+                        } else {
+                            depth += 1;
+                        }
+                    }
+                    pos += len;
+                }
+            }
+        } else {
+            pos += 1;
+        }
+    }
+    None
+}
+
 fn skip_colgroup(block: &str, mut pos: usize, limit: usize) -> Option<usize> {
     while pos < limit {
         pos = skip_ws(block, pos, limit);
         if pos >= limit {
             return None;
         }
-        match scan_raw_tag(&block[pos..limit])? {
+        match scan_raw_tag(&block[pos..limit], false)? {
             RawTag::Comment(len) => pos += len,
             RawTag::Element {
                 len,
-                name,
+                name: "colgroup",
                 closing: true,
                 ..
-            } if name == "colgroup" => return Some(pos + len),
+            } => return Some(pos + len),
             RawTag::Element {
                 len,
-                name,
+                name: "col",
                 closing: false,
                 ..
-            } if name == "col" => pos += len,
+            } => pos += len,
             _ => return None,
         }
     }
@@ -219,15 +190,15 @@ fn parse_rows(block: &str, mut pos: usize, limit: usize) -> Option<Vec<Row>> {
         if pos >= limit {
             break;
         }
-        match scan_raw_tag(&block[pos..limit])? {
+        match scan_raw_tag(&block[pos..limit], false)? {
             RawTag::Comment(len) => pos += len,
             RawTag::Element {
                 len,
-                name,
+                name: "colgroup",
                 closing: false,
                 self_closing,
                 ..
-            } if name == "colgroup" => {
+            } => {
                 pos = if self_closing {
                     pos + len
                 } else {
@@ -236,17 +207,17 @@ fn parse_rows(block: &str, mut pos: usize, limit: usize) -> Option<Vec<Row>> {
             }
             RawTag::Element {
                 len,
-                name,
+                name: "col",
                 closing: false,
                 ..
-            } if name == "col" => pos += len,
+            } => pos += len,
             RawTag::Element {
                 len,
-                name,
+                name: name @ ("thead" | "tbody" | "tfoot"),
                 closing: false,
                 self_closing: false,
                 ..
-            } if matches!(name, "thead" | "tbody" | "tfoot") && section.is_none() => {
+            } if section.is_none() => {
                 section = Some(name);
                 pos += len;
             }
@@ -261,11 +232,11 @@ fn parse_rows(block: &str, mut pos: usize, limit: usize) -> Option<Vec<Row>> {
             }
             RawTag::Element {
                 len,
-                name,
+                name: "tr",
                 closing: false,
                 self_closing: false,
                 ..
-            } if name == "tr" => {
+            } => {
                 let (cells, next) = parse_row(block, pos + len, limit)?;
                 rows.push(Row { cells });
                 pos = next;
@@ -286,21 +257,21 @@ fn parse_row(block: &str, mut pos: usize, limit: usize) -> Option<(Vec<Cell>, us
         if pos >= limit {
             return None;
         }
-        match scan_raw_tag(&block[pos..limit])? {
+        match scan_raw_tag(&block[pos..limit], false)? {
             RawTag::Comment(len) => pos += len,
             RawTag::Element {
                 len,
-                name,
+                name: "tr",
                 closing: true,
                 ..
-            } if name == "tr" => return Some((cells, pos + len)),
+            } => return Some((cells, pos + len)),
             RawTag::Element {
                 len,
-                name,
+                name: name @ ("th" | "td"),
                 closing: false,
                 self_closing,
                 attrs,
-            } if matches!(name, "th" | "td") => {
+            } => {
                 let abs_attrs = (pos + attrs.start)..(pos + attrs.end);
                 if attr_span(block, abs_attrs.clone(), "rowspan").is_some()
                     || attr_span(block, abs_attrs.clone(), "colspan").is_some()
@@ -385,6 +356,58 @@ fn is_block_in_cell(name: &str) -> bool {
     BLOCKS.iter().any(|tag| name.eq_ignore_ascii_case(tag))
 }
 
+fn is_block_wrapper(name: &str) -> bool {
+    name.eq_ignore_ascii_case("p") || name.eq_ignore_ascii_case("div") || name.eq_ignore_ascii_case("center")
+}
+
+/// Allows a single lowercase `<p>`, `<div>`, or `<center>` around the whole cell, but rejects cells with more than
+/// one block part (such as `<p>Before</p><p>After</p>` or `Before<div>After</div>`).
+fn has_multiple_block_parts(raw: &str) -> bool {
+    let mut cur = raw.trim_matches(|c: char| c.is_ascii_whitespace());
+    loop {
+        let Some(RawTag::Element {
+            len,
+            name: name @ ("p" | "div" | "center"),
+            closing: false,
+            self_closing: false,
+            ..
+        }) = scan_raw_tag(cur, false)
+        else {
+            break;
+        };
+        let Some(close) = find_matching_raw_close(cur, len, name) else {
+            return true;
+        };
+        if !cur[close.end..]
+            .trim_matches(|c: char| c.is_ascii_whitespace())
+            .is_empty()
+        {
+            return true;
+        }
+        cur = cur[len..close.start].trim_matches(|c: char| c.is_ascii_whitespace());
+    }
+    let bytes = cur.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<'
+            && let Some(tag) = scan_raw_tag(&cur[i..], false)
+        {
+            match tag {
+                RawTag::Comment(len) => i += len,
+                RawTag::Element { len, name, .. } => {
+                    if is_block_wrapper(name) {
+                        return true;
+                    }
+                    i += len;
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 fn has_cell_block_markdown(raw: &str) -> bool {
     let trimmed = raw.trim_matches(|c: char| c.is_ascii_whitespace());
     trimmed.lines().any(|line| {
@@ -398,14 +421,14 @@ fn scan_cell(block: &str, start: usize, limit: usize, tag_name: &str) -> Option<
     let mut pos = start;
     while pos < limit {
         if bytes[pos] == b'<'
-            && let Some(tag) = scan_raw_tag(&block[pos..limit])
+            && let Some(tag) = scan_raw_tag(&block[pos..limit], false)
         {
             match tag {
                 RawTag::Comment(len) => pos += len,
                 RawTag::Element { len, name, closing, .. } => {
                     if closing && name == tag_name {
                         let raw = &block[start..pos];
-                        if has_cell_block_markdown(raw) {
+                        if has_cell_block_markdown(raw) || has_multiple_block_parts(raw) {
                             return None;
                         }
                         let trim_start = raw.len() - raw.trim_start_matches(|c: char| c.is_ascii_whitespace()).len();
@@ -518,6 +541,31 @@ mod tests {
             out.contains("| Before | After |\n| :---: | --- |\n| Line 1 Line 2 |  |\n| Only one |  |"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn accepts_one_block_wrapper_around_a_cell_and_leaves_multi_block_cells_raw() {
+        let single_wrap = concat!(
+            "<table>\n",
+            "  <tr><th>Col</th><th>Note</th></tr>\n",
+            "  <tr><td><p>Plain</p></td><td><div><b>Wrapped</b> text</div></td></tr>\n",
+            "</table>\n",
+        );
+        assert_eq!(
+            normalized(single_wrap),
+            "| Col | Note |\n| --- | --- |\n| Plain | **Wrapped** text |\n"
+        );
+
+        let multi_block_cases = [
+            "<table><tr><td><p>Before</p><p>After</p></td></tr></table>\n",
+            "<table><tr><td><div>Before</div><div>After</div></td></tr></table>\n",
+            "<table><tr><td><div><p>Before</p><p>After</p></div></td></tr></table>\n",
+            "<table><tr><td>Before<div>After</div></td></tr></table>\n",
+            "<table><tr><td><p>Before</p>After</td></tr></table>\n",
+        ];
+        for src in multi_block_cases {
+            assert!(html_edits(src).is_empty(), "expected untouched: {src:?}");
+        }
     }
 
     #[test]

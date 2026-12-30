@@ -60,16 +60,23 @@ pub struct Doing {
 }
 
 impl Doing {
-    pub fn of(state: &Watched) -> Self {
+    pub fn of(state: &Watched, groups: &[ProjectGroup]) -> Self {
         let mut doing = Self::default();
         for session in &state.sessions {
-            let status = shown_status(session);
-            doing.agents.insert(session.key(), status);
-            if let Some(root) = state.root_of(session) {
-                match status {
-                    AgentStatus::Blocked => doing.waiting.entry(root.key()).or_default().push(session.key()),
-                    AgentStatus::Working => doing.working.entry(root.key()).or_default().push(session.key()),
-                    _ => {}
+            doing.agents.insert(session.key(), shown_status(session));
+        }
+        for group in groups {
+            for session in &group.sessions {
+                let status = shown_status(session);
+                if !matches!(status, AgentStatus::Blocked | AgentStatus::Working) {
+                    continue;
+                }
+                if let Some(root) = group.root_of(state, session) {
+                    match status {
+                        AgentStatus::Blocked => doing.waiting.entry(root.key()).or_default().push(session.key()),
+                        AgentStatus::Working => doing.working.entry(root.key()).or_default().push(session.key()),
+                        _ => {}
+                    }
                 }
             }
         }
