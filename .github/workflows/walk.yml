@@ -1,0 +1,176 @@
+name: Walk · iOS Your devices Swift tests, prebuild, and light/dark screenshots
+
+on:
+  push:
+    branches: ["walk/ios-your-devices"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  swift-and-prebuild:
+    name: Swift + prebuild · ses_d373a99bfffeE4Ln76xyK6OM3K
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    env:
+      CI: "1"
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+
+      - name: Compile and run Swift fixture tests (push-sealed.json and your-devices.json)
+        run: |
+          mkdir -p walk-out
+          swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" \
+            apps/vibest-mobile/modules/vibest-push/ios/PushKeychain.swift \
+            apps/vibest-mobile/modules/vibest-push/ios/DevicesCrypto.swift \
+            apps/vibest-mobile/modules/vibest-push/extension/PushSealing.swift \
+            apps/vibest-mobile/modules/vibest-push/test/PushSealingTest.swift \
+            -o "$RUNNER_TEMP/push-sealing-test"
+          "$RUNNER_TEMP/push-sealing-test" \
+            packages/core/fixtures/push-sealed.json \
+            packages/core/fixtures/your-devices.json | tee walk-out/swift-test.txt
+
+      - name: Verify double expo prebuild and Apple Sign In + keychain entitlements
+        working-directory: apps/vibest-mobile
+        run: |
+          jq --arg build "98" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+          pnpm exec expo prebuild --platform ios --no-install
+
+          jq --arg build "99" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+          pnpm exec expo prebuild --platform ios --no-install
+
+          {
+            echo "=== Main app entitlements ==="
+            cat ios/Vibest/Vibest.entitlements
+            echo "=== Extension entitlements ==="
+            cat ios/NotificationService/NotificationService.entitlements
+          } | tee ../../walk-out/prebuild-inspect.txt
+
+          grep -q "com.apple.developer.applesignin" ios/Vibest/Vibest.entitlements
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-your-devices-swift-prebuild
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  simulator-screenshots:
+    name: Simulator screenshots · ses_d373a99bfffeE4Ln76xyK6OM3K
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    env:
+      CI: "1"
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+
+      - name: Expo prebuild and CocoaPods
+        working-directory: apps/vibest-mobile
+        run: |
+          mkdir -p ../../walk-out
+          jq --arg build "99" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+          pnpm exec expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+
+      - name: Build for iOS Simulator and capture light and dark screenshots
+        working-directory: apps/vibest-mobile
+        run: |
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
+          scheme=$(basename "$workspace" .xcworkspace)
+
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | contains("iOS")))] | last | .identifier')
+          device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone (17|16|15)( Pro)?$"))] | last | .identifier // empty')
+          if [ -z "$device_type" ]; then
+            device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPhone"))] | last | .identifier')
+          fi
+          echo "Using simulator: $device_type / $runtime"
+          udid=$(xcrun simctl create vibest-devices "$device_type" "$runtime")
+          trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
+
+          xcodebuild -quiet -workspace "$workspace" -scheme "$scheme" \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived-sim" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+
+          sim_app=$(find "$RUNNER_TEMP/derived-sim/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
+          sim_appex="$sim_app/PlugIns/NotificationService.appex"
+          test -d "$sim_appex"
+          codesign -d --entitlements - "$sim_app" 2>&1 | tee ../../walk-out/simulator-entitlements.txt || true
+
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time "9:41"
+          xcrun simctl install "$udid" "$sim_app"
+
+          shot() {
+            local url="$1"
+            local out="$2"
+            local wait_s="${3:-3}"
+            xcrun simctl openurl "$udid" "$url"
+            sleep "$wait_s"
+            xcrun simctl io "$udid" screenshot "../../walk-out/$out"
+          }
+
+          xcrun simctl ui "$udid" appearance light
+          xcrun simctl launch "$udid" dev.vibest.mobile
+          sleep 5
+
+          shot "vibest://demo?to=/settings" "settings-light.png" 6
+          shot "vibest://devices?state=signed-out" "signed-out-light.png" 3
+          shot "vibest://connect?state=offer" "connect-offer-light.png" 3
+          shot "vibest://connect?state=waiting" "waiting-light.png" 3
+          shot "vibest://connect?state=digits-new" "digits-new-light.png" 3
+          shot "vibest://devices?state=digits-existing" "digits-existing-light.png" 3
+          shot "vibest://devices?state=list" "list-light.png" 3
+          shot "vibest://devices?state=unreachable" "unreachable-light.png" 3
+
+          xcrun simctl ui "$udid" appearance dark
+          sleep 2
+          xcrun simctl io "$udid" screenshot "../../walk-out/unreachable-dark.png"
+
+          shot "vibest://devices?state=list" "list-dark.png" 3
+          shot "vibest://devices?state=digits-existing" "digits-existing-dark.png" 3
+          shot "vibest://connect?state=digits-new" "digits-new-dark.png" 3
+          shot "vibest://connect?state=waiting" "waiting-dark.png" 3
+          shot "vibest://connect?state=offer" "connect-offer-dark.png" 3
+          shot "vibest://devices?state=signed-out" "signed-out-dark.png" 3
+          shot "vibest://settings" "settings-dark.png" 3
+
+          xcrun simctl ui "$udid" appearance light
+          sleep 2
+          shot "vibest://devices?state=remove" "remove-light.png" 3
+
+          xcrun simctl ui "$udid" appearance dark
+          sleep 2
+          xcrun simctl io "$udid" screenshot "../../walk-out/remove-dark.png"
+
+          ls -la ../../walk-out/
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-your-devices-simulator
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7
