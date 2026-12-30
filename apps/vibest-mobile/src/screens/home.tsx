@@ -20,7 +20,7 @@ import { ADD_PROJECT } from "./projects.tsx"
 
 const FEW = 5
 
-function Overview({ now, onStart }: { now: number; onStart: () => void }) {
+function Overview({ now, onStart, connected }: { now: number; onStart: () => void; connected: boolean }) {
   const { state, home, loading } = useHome()
   const [earlier, moreEarlier] = useSome(home.earlier, FEW)
 
@@ -43,7 +43,7 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
           title={state.projects.length === 0 ? "No projects yet" : "No agents yet"}
         >
           {state.projects.length === 0 ? null : (
-            <Button icon={ICONS.add} onPress={onStart}>
+            <Button disabled={!connected} icon={ICONS.add} onPress={onStart}>
               New agent
             </Button>
           )}
@@ -86,8 +86,9 @@ export function HomeScreen() {
   const router = useRouter()
   const refresh = useRefresh("lists", "attention")
   const now = useNow()
-  const { home } = useHome()
+  const { state, home } = useHome()
   const query = useSearch("Search by name", home.all.length > 1)
+  const connected = state.environments.some(({ status }) => status === "connected")
   const start = () => router.push(newAgentHref())
 
   return (
@@ -95,12 +96,16 @@ export function HomeScreen() {
       <HeaderActions
         demo={useDemoExit()}
         left={{ label: "Settings", icon: ICONS.settings, onPress: () => router.push(SETTINGS) }}
-        right={IOS ? { label: "New agent", icon: ICONS.add, onPress: start } : undefined}
+        right={IOS ? { label: "New agent", icon: ICONS.add, onPress: start, disabled: !connected } : undefined}
       />
-      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
+      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start, disabled: !connected }} onRefresh={refresh}>
         {query === "" ? <ComputerStrip /> : null}
         <StaleBanner />
-        {query === "" ? <Overview now={now} onStart={start} /> : <AgentSearch now={now} query={query} />}
+        {query === "" ? (
+          <Overview connected={connected} now={now} onStart={start} />
+        ) : (
+          <AgentSearch now={now} query={query} />
+        )}
       </Screen>
     </>
   )

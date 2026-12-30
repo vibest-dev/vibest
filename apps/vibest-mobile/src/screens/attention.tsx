@@ -1,9 +1,11 @@
+import type { Session } from "@vibest/schema/session"
 import type { OpenAsk } from "@vibest/state/project-focus"
 import { statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 
 import { AgentRow, LineRow } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
+import { askKey } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { LastSeen } from "../last-seen-section.tsx"
 import { useRowLink } from "../list-place.ts"
@@ -14,10 +16,13 @@ import { askHref } from "../routes.ts"
 import { EmptyState, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 
-export const askerOf = ({ ask, group }: OpenAsk): VibestSession | undefined =>
+export const askerOf = (
+  { ask, group }: OpenAsk,
+  ended?: ReadonlyMap<string, Session.Info>,
+): VibestSession["session"] | undefined =>
   group.sessions.find(
     ({ session }) => session.sessionId === ask.sessionId && session.environmentId === ask.environmentId,
-  )
+  )?.session ?? (ask.sessionId === null ? undefined : ended?.get(askKey(ask)))
 
 const computerOf = ({ ask, group }: OpenAsk): string | null =>
   group.members.find((member) => member.environmentId === ask.environmentId)?.label ?? null
@@ -26,8 +31,9 @@ export const placeOf = (item: OpenAsk): string => [item.group.label, computerOf(
 
 export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number; old?: boolean }) {
   const { ask, group } = item
+  const { askers } = useHome()
   const link = useRowLink(askHref(ask.environmentId, ask.projectId, ask.attentionId))
-  const asker = askerOf(item)
+  const asker = askerOf(item, askers)
 
   return (
     <LineRow
@@ -38,7 +44,7 @@ export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number;
         asker === undefined ? (
           <ProjectMark name={group.label} />
         ) : (
-          <HarnessIcon harness={asker.session.harness} tone={old ? "idle" : "needs-you"} />
+          <HarnessIcon harness={asker.harness} tone={old ? "idle" : "needs-you"} />
         )
       }
       label={ask.summary}
@@ -46,7 +52,7 @@ export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number;
       state={old ? undefined : statusLabel("blocked")}
       testID={`ask-${ask.attentionId}`}
       text={ask.summary}
-      title={asker?.session.title ?? group.label}
+      title={asker?.title ?? group.label}
       tone={old ? null : "needs-you"}
     />
   )

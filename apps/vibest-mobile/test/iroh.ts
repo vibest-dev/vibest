@@ -12,10 +12,23 @@ export const COMPUTER_THERE = {
   offline: false,
 }
 
+const listeners = new Map<string, Set<() => void>>()
+
+export const emitNetwork = (event: "networkBack" | "networkLost"): void => {
+  for (const listener of listeners.get(event) ?? []) listener()
+}
+
 export const VibestIroh = {
   newKey: () => new Uint8Array(32),
   shut: async () => undefined,
-  addListener: () => ({ remove: () => undefined }),
+  addListener: (event: "networkBack" | "networkLost", listener: () => void) => {
+    const group = listeners.get(event) ?? new Set<() => void>()
+
+    group.add(listener)
+    listeners.set(event, group)
+
+    return { remove: () => void group.delete(listener) }
+  },
   dial: async (
     _key: Uint8Array,
     _relays: readonly string[],

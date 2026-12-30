@@ -18,8 +18,8 @@ export function HeaderActions({ left, right, demo }: HeaderActionsProps) {
         headerRight: () => (
           <View style={styles.actions}>
             {demo === undefined ? null : <DemoMark onPress={demo} />}
-            {actions.map(({ label, icon, onPress }) => (
-              <IconButton key={label} label={label} name={icon} onPress={onPress} />
+            {actions.map(({ label, icon, onPress, disabled }) => (
+              <IconButton disabled={disabled} key={label} label={label} name={icon} onPress={onPress} />
             ))}
           </View>
         ),

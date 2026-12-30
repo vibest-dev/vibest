@@ -73,12 +73,12 @@ export const useConversation = (
 
   const said = useMemo(() => {
     before.current = kept(before.current, written.current, [
-      ...turns.flatMap((turn) => turnRows(turn, open)),
+      ...turns.flatMap((turn) => turnRows(turn, open, session.sessionId)),
       ...(transcript === null ? [] : saidNow(transcript)),
     ])
 
     return before.current
-  }, [open, transcript, turns])
+  }, [open, session.sessionId, transcript, turns])
 
   const writes = useMemo(() => {
     written.current = transcript === null ? [] : writingRows(notRecorded(writing, transcript.messages), said)

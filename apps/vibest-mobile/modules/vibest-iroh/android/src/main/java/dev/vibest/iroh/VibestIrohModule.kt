@@ -38,6 +38,7 @@ class Line(connection: Connection, val stream: BiStream) : SharedRef<Connection>
 class VibestIrohModule : Module() {
   private val lock = Mutex()
   private var endpoint: Endpoint? = null
+  @Volatile private var offline = false
 
   private val context: Context
     get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
@@ -48,10 +49,18 @@ class VibestIrohModule : Module() {
   // Android tells the native part of iroh nothing about the network.
   private val changes = object : ConnectivityManager.NetworkCallback() {
     override fun onAvailable(network: Network) {
+      offline = false
       changed()
       sendEvent("networkBack")
     }
-    override fun onLost(network: Network) = changed()
+    override fun onLost(network: Network) {
+      changed()
+      val active = runCatching { this@VibestIrohModule.network.activeNetwork }.getOrNull()
+      if (active == null || active == network) {
+        offline = true
+        sendEvent("networkLost")
+      }
+    }
     override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = changed()
   }
 
@@ -73,7 +82,7 @@ class VibestIrohModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VibestIroh")
 
-    Events("networkBack")
+    Events("networkBack", "networkLost")
 
     OnCreate {
       IrohAndroid.installAndroidContext(context)
@@ -87,7 +96,7 @@ class VibestIrohModule : Module() {
     Function("newKey") { SecretKey.generate().toBytes() }
 
     AsyncFunction("dial") Coroutine { key: ByteArray, relays: List<String>, peer: String, relay: String, addresses: List<String>, protocol: String ->
-      if (network.activeNetwork == null) throw CodedException("network is unreachable")
+      if (offline || network.activeNetwork == null) throw CodedException("network is unreachable")
       val connection = open(key, relays).connect(
         EndpointAddr(EndpointId.fromString(peer), relay, addresses),
         protocol.toByteArray(),

@@ -1,16 +1,18 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { remoteLayer } from "@vibest/app-api/api"
+import { problemOf } from "@vibest/app-api/connection-problem"
 import { AppProvider, newQueryClient, type Notify } from "@vibest/app-api/context"
 import { DEMO_COMPUTERS, DEMO_URL, makeDemo } from "@vibest/app-api/demo"
 import { Fleet } from "@vibest/app-api/fleet"
 import { type Computer, httpTo } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
+import { RECONNECTING } from "@vibest/state/watch-state"
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { useAppOpen } from "./app-open.ts"
 import { type Computers, ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
-import { phone } from "./iroh.ts"
+import { onNetworkLost, phone } from "./iroh.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
 import { useToast } from "./toast.tsx"
 import { Loading, Screen } from "./ui.tsx"
@@ -71,6 +73,10 @@ function Connected({
 }) {
   const toast = useToast()
   const open = useAppOpen()
+  const openRef = useRef(open)
+
+  openRef.current = open
+
   const demo = isDemo(computers)
 
   const save = useCallback(() => {
@@ -84,7 +90,28 @@ function Connected({
     return () => void fleet.stop()
   }, [fleet, save])
 
-  useEffect(() => phone.networkBack?.(() => fleet.retry()), [fleet])
+  useEffect(() => {
+    if (demo) return
+
+    return phone.networkBack?.(() => {
+      if (!openRef.current) return
+      fleet.resume()
+      fleet.retry()
+    })
+  }, [demo, fleet])
+
+  useEffect(() => {
+    if (demo) return
+
+    return onNetworkLost(() => {
+      for (const { computer, live } of fleet.members) {
+        if (live.abort.signal.aborted) continue
+        live.pause()
+        live.problem = problemOf(new Error("network is unreachable"), computer)
+        live.set({ ...live.getSnapshot(), note: RECONNECTING })
+      }
+    })
+  }, [demo, fleet])
 
   useEffect(() => {
     if (open) {

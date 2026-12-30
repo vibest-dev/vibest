@@ -35,7 +35,11 @@ export const useKeyboardState = () => 0
 
 export const useKeyboardHandler = () => undefined
 
-export const KeyboardController = { state: () => ({ height: 0 }) }
+export const KeyboardController = {
+  state: () => ({ height: 0 }),
+  isVisible: () => false,
+  dismiss: async () => undefined,
+}
 
 export const GlassView = View
 

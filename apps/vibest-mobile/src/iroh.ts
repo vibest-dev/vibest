@@ -48,6 +48,10 @@ class Lines {
     return line
   }
 
+  lost() {
+    for (const renew of this.renewals) renew()
+  }
+
   moved(state: string) {
     if (state === "background") this.leftAt = Date.now()
 
@@ -78,4 +82,13 @@ export const phone: Phone = {
 
     return () => heard.remove()
   },
+}
+
+export const onNetworkLost = (listener: () => void): (() => void) => {
+  const heard = VibestIroh.addListener("networkLost", () => {
+    lines.lost()
+    listener()
+  })
+
+  return () => heard.remove()
 }
