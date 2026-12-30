@@ -10,35 +10,22 @@ permissions:
 jobs:
   walk:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 20
       - uses: ./.github/actions/setup
-      - name: Check design tokens, lint, typecheck, and build after and before (main)
+      - name: Check lint, typecheck, and build website
         run: |
-          pnpm --filter @vibest/ui test
           pnpm --filter @vibest/website lint
           pnpm --filter @vibest/website typecheck
           pnpm --filter @vibest/website build
-          rm -rf /tmp/dist-after /tmp/dist-before
-          cp -r apps/website/dist/client /tmp/dist-after
-
-          git checkout f424095bb -- apps/website/src
-          pnpm --filter @vibest/website build
-          cp -r apps/website/dist/client /tmp/dist-before
-          git checkout HEAD -- apps/website/src
-      - name: Install Playwright Chromium and Pillow
+      - name: Capture final HoodSection pictures at 1440 and 390 (light & dark)
         run: |
-          mkdir -p /tmp/pw
+          mkdir -p /tmp/pw /tmp/hood-final-shots
           npm --prefix /tmp/pw install --no-save playwright
-          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
-          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
-      - name: Capture whole-page and section comparisons before vs after across 390, 820, and 1440 (light & dark)
-        run: |
-          cat <<'EOF' > /tmp/compare-whole-page.mjs
+          cat <<'EOF' > /tmp/capture-hood.mjs
           import fs from "node:fs"
           import http from "node:http"
           import path from "node:path"
@@ -47,12 +34,8 @@ jobs:
           const require = createRequire("/tmp/pw/package.json")
           const playwright = require("playwright")
 
-          const outDir = "/tmp/website-whole-page-compare"
-          fs.rmSync(outDir, { recursive: true, force: true })
-          for (const sub of ["before", "after", "sections/before", "sections/after"]) {
-            fs.mkdirSync(path.join(outDir, sub), { recursive: true })
-          }
-
+          const distDir = path.resolve("apps/website/dist/client")
+          const outDir = "/tmp/hood-final-shots"
           const mimeTypes = {
             ".html": "text/html; charset=utf-8",
             ".css": "text/css; charset=utf-8",
@@ -62,44 +45,34 @@ jobs:
             ".jpg": "image/jpeg",
             ".png": "image/png",
             ".woff2": "font/woff2",
-            ".txt": "text/plain; charset=utf-8",
-            ".xml": "application/xml; charset=utf-8",
           }
 
-          const serve = async (distDir) => {
-            const server = http.createServer((req, res) => {
-              const clean = path.posix
-                .normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/"))
-                .replace(/^\/+/, "")
-              const candidates = [path.join(distDir, clean), path.join(distDir, clean, "index.html")]
-              const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
-              if (!found) {
-                res.writeHead(404)
-                res.end("not found")
-                return
-              }
-              res.writeHead(200, { "Content-Type": mimeTypes[path.extname(found)] ?? "application/octet-stream" })
-              fs.createReadStream(found).pipe(res)
-            })
-            await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
-            const { port } = server.address()
-            return { server, baseUrl: `http://127.0.0.1:${port}` }
-          }
+          const server = http.createServer((req, res) => {
+            const clean = path.posix
+              .normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/"))
+              .replace(/^\/+/, "")
+            const candidates = [path.join(distDir, clean), path.join(distDir, clean, "index.html")]
+            const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
+            if (!found) {
+              res.writeHead(404)
+              res.end("not found")
+              return
+            }
+            res.writeHead(200, { "Content-Type": mimeTypes[path.extname(found)] ?? "application/octet-stream" })
+            fs.createReadStream(found).pipe(res)
+          })
+          await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+          const { port } = server.address()
+          const baseUrl = `http://127.0.0.1:${port}`
 
-          const beforeSrv = await serve("/tmp/dist-before")
-          const afterSrv = await serve("/tmp/dist-after")
-          const browser = await playwright.chromium.launch()
-
-          const captureAll = async (label, baseUrl) => {
-            const pageDir = path.join(outDir, label)
-            const secDir = path.join(outDir, "sections", label)
-            const checks = []
-
-            for (const width of [1440, 820, 390]) {
+          const browser = await playwright.chromium.launch({ channel: "chrome" })
+          const checks = []
+          try {
+            for (const width of [1440, 390]) {
               for (const scheme of ["light", "dark"]) {
                 const ctx = await browser.newContext({
                   viewport: { width, height: 900 },
-                  deviceScaleFactor: 1,
+                  deviceScaleFactor: 2,
                   colorScheme: scheme,
                   reducedMotion: "reduce",
                 })
@@ -109,135 +82,31 @@ jobs:
                 page.on("console", (msg) => {
                   if (msg.type() === "error") errors.push(msg.text())
                 })
-                page.on("request", (req) => {
-                  if (!req.url().startsWith(baseUrl)) errors.push(`external:${req.url()}`)
-                })
-
-                await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" })
+                await page.goto(`${baseUrl}/`, { waitUntil: "load" })
                 await page.evaluate(() => document.fonts.ready)
-                await page.waitForTimeout(150)
-
+                await page.waitForTimeout(100)
                 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-                if (errors.length > 0) throw new Error(`${label} ${width}/${scheme} errors: ${errors.join(", ")}`)
-                if (overflow) throw new Error(`${label} ${width}/${scheme} horizontal overflow`)
-
-                await page.screenshot({
-                  path: path.join(pageDir, `page-${width}-${scheme}.png`),
-                  fullPage: true,
-                })
-
-                if (width === 1440) {
-                  for (const [name, sel] of [
-                    ["change", "main > .change"],
-                    ["inside", "main > .inside"],
-                    ["hood", "main > .hood"],
-                    ["get-started", "main > .get"],
-                    ["end", "main > .end"],
-                  ]) {
-                    const loc = page.locator(sel)
-                    await loc.scrollIntoViewIfNeeded()
-                    await page.waitForTimeout(80)
-                    await loc.screenshot({ path: path.join(secDir, `${name}-${scheme}.png`) })
-                  }
-
-                  const work = page.locator("main > .work")
-                  await work.scrollIntoViewIfNeeded()
-                  for (const step of ["2", "5", "6"]) {
-                    await page.locator(`.work input[name="step"][value="${step}"]`).click({ force: true })
-                    await page.waitForTimeout(120)
-                    await work.locator(".beside").screenshot({
-                      path: path.join(secDir, `work-step-${step}-${scheme}.png`),
-                    })
-                  }
-                }
-
-                checks.push({ label, width, scheme, overflow, errors: errors.length })
+                if (overflow) throw new Error(`overflow at ${width} ${scheme}`)
+                if (errors.length > 0) throw new Error(`errors at ${width} ${scheme}: ${errors.join(", ")}`)
+                const hood = page.locator("main > .hood")
+                await hood.scrollIntoViewIfNeeded()
+                await page.waitForTimeout(80)
+                await hood.screenshot({ path: path.join(outDir, `hood-final-${width}-${scheme}.png`) })
+                checks.push({ width, scheme, overflow, errors: errors.length })
                 await ctx.close()
               }
             }
-
-            if (label === "after") {
-              const ctx = await browser.newContext({
-                viewport: { width: 1440, height: 900 },
-                deviceScaleFactor: 1,
-                colorScheme: "light",
-                reducedMotion: "no-preference",
-              })
-              const page = await ctx.newPage()
-              const errors = []
-              page.on("pageerror", (e) => errors.push(String(e)))
-              await page.goto(`${baseUrl}/`, { waitUntil: "load" })
-              await page.evaluate(() => document.fonts.ready)
-              await page.waitForFunction(
-                () => document.querySelectorAll('.first .block[data-state="on"]').length === 18,
-                { timeout: 10000 },
-              )
-              if (errors.length > 0) throw new Error(`after animated errors: ${errors.join(", ")}`)
-              await ctx.close()
-            }
-
-            return checks
+          } finally {
+            await browser.close()
+            server.close()
           }
-
-          const beforeChecks = await captureAll("before", beforeSrv.baseUrl)
-          const afterChecks = await captureAll("after", afterSrv.baseUrl)
-          fs.writeFileSync(
-            path.join(outDir, "checks.json"),
-            JSON.stringify({ beforeChecks, afterChecks }, null, 2),
-          )
-          await browser.close()
-          beforeSrv.server.close()
-          afterSrv.server.close()
+          fs.writeFileSync(path.join(outDir, "checks.json"), JSON.stringify(checks, null, 2))
           EOF
-          node /tmp/compare-whole-page.mjs
-
-          python3 - <<'PY'
-          from pathlib import Path
-          from PIL import Image, ImageDraw
-
-          out = Path("/tmp/website-whole-page-compare")
-          gap = 24
-          header_h = 44
-
-          def stitch_pair(a_path: Path, b_path: Path, dest: Path, dark: bool):
-            a = Image.open(a_path).convert("RGB")
-            b = Image.open(b_path).convert("RGB")
-            w = a.width + gap + b.width + gap * 2
-            h = header_h + max(a.height, b.height) + gap
-            bg = (22, 22, 22) if dark else (232, 232, 232)
-            ink = (240, 240, 240) if dark else (30, 30, 30)
-            canvas = Image.new("RGB", (w, h), bg)
-            draw = ImageDraw.Draw(canvas)
-            draw.text((gap, 14), "BEFORE (main)", fill=ink)
-            draw.text((gap + a.width + gap, 14), "AFTER (maker tiles)", fill=ink)
-            canvas.paste(a, (gap, header_h))
-            canvas.paste(b, (gap + a.width + gap, header_h))
-            canvas.save(dest, optimize=True)
-
-          for width in (1440, 820, 390):
-            for scheme in ("light", "dark"):
-              stitch_pair(
-                out / "before" / f"page-{width}-{scheme}.png",
-                out / "after" / f"page-{width}-{scheme}.png",
-                out / f"compare-{width}-{scheme}.png",
-                dark=(scheme == "dark"),
-              )
-
-          for scheme in ("light", "dark"):
-            for name in ("work-step-2", "work-step-5", "work-step-6", "inside", "hood", "get-started", "end", "change"):
-              stitch_pair(
-                out / "sections" / "before" / f"{name}-{scheme}.png",
-                out / "sections" / "after" / f"{name}-{scheme}.png",
-                out / "sections" / f"compare-{name}-{scheme}.png",
-                dark=(scheme == "dark"),
-              )
-
-          print("Stitched all side-by-side comparisons.")
-          PY
-      - name: Upload whole-page before/after comparison pictures
+          node /tmp/capture-hood.mjs
+      - name: Upload final HoodSection pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: website-whole-page-compare
-          path: /tmp/website-whole-page-compare
+          name: hood-final-shots
+          path: /tmp/hood-final-shots
           retention-days: 3
