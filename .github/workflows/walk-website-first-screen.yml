@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 10
+          fetch-depth: 20
       - uses: ./.github/actions/setup
       - name: Check design tokens, lint, typecheck, and build base (#2068) and trim
         run: |
@@ -26,10 +26,68 @@ jobs:
           rm -rf /tmp/dist-trim /tmp/dist-base
           cp -r apps/website/dist/client /tmp/dist-trim
 
-          git checkout 3c32925c9b21a07cebf6582171c149ea5333eff4 -- apps/website/src/landing
+          git checkout af95b78be -- apps/website/src/landing
           pnpm --filter @vibest/website build
           cp -r apps/website/dist/client /tmp/dist-base
           git checkout HEAD -- apps/website/src/landing
+      - name: Verify _headers is gone and wrangler@4.177.0 dev returns ETag, 304, and uncached 404
+        run: |
+          set -euo pipefail
+          test ! -e apps/website/public/_headers
+          test ! -e apps/website/dist/client/_headers
+
+          mkdir -p /tmp/website-trim-proof
+          ASSET_FILE=$(find apps/website/dist/client/assets -maxdepth 1 -type f -name '*.js' | sort | head -n 1)
+          test -n "$ASSET_FILE"
+          ASSET_PATH="/assets/$(basename "$ASSET_FILE")"
+
+          (cd apps/website && npx --yes wrangler@4.177.0 dev --port 8787 --ip 127.0.0.1 --show-interactive-dev-session=false) > /tmp/wrangler.log 2>&1 &
+          WRANGLER_PID=$!
+          trap 'kill $WRANGLER_PID 2>/dev/null || true; echo "=== wrangler.log ==="; cat /tmp/wrangler.log' EXIT
+
+          for i in $(seq 1 60); do
+            if curl -sS -o /dev/null http://127.0.0.1:8787/ 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          {
+            echo "=== 1. GET ${ASSET_PATH} ==="
+            H1=$(curl -sS -D - -o /dev/null "http://127.0.0.1:8787${ASSET_PATH}")
+            printf '%s\n' "$H1"
+            S1=$(printf '%s\n' "$H1" | head -n 1 | awk '{print $2}')
+            ETAG=$(printf '%s\n' "$H1" | tr -d '\r' | awk 'tolower($1)=="etag:" {$1=""; sub(/^ /,""); print}')
+            CC1=$(printf '%s\n' "$H1" | tr -d '\r' | awk 'tolower($1)=="cache-control:" {$1=""; sub(/^ /,""); print}')
+            echo "CHECK1: status=${S1} etag=${ETAG} cache-control=${CC1}"
+            test "$S1" = "200"
+            test -n "$ETAG"
+            if printf '%s' "$CC1" | grep -qiE '31536000|immutable'; then
+              echo "ERROR: unexpected immutable cache-control on asset: $CC1"
+              exit 1
+            fi
+
+            echo ""
+            echo "=== 2. GET ${ASSET_PATH} with If-None-Match: ${ETAG} ==="
+            H2=$(curl -sS -D - -o /dev/null -H "If-None-Match: ${ETAG}" "http://127.0.0.1:8787${ASSET_PATH}")
+            printf '%s\n' "$H2"
+            S2=$(printf '%s\n' "$H2" | head -n 1 | awk '{print $2}')
+            echo "CHECK2: status=${S2}"
+            test "$S2" = "304"
+
+            echo ""
+            echo "=== 3. GET /assets/missing-check-404.js ==="
+            H3=$(curl -sS -D - -o /dev/null "http://127.0.0.1:8787/assets/missing-check-404.js")
+            printf '%s\n' "$H3"
+            S3=$(printf '%s\n' "$H3" | head -n 1 | awk '{print $2}')
+            CC3=$(printf '%s\n' "$H3" | tr -d '\r' | awk 'tolower($1)=="cache-control:" {$1=""; sub(/^ /,""); print}')
+            echo "CHECK3: status=${S3} cache-control=${CC3}"
+            test "$S3" = "404"
+            if printf '%s' "$CC3" | grep -qiE '31536000|immutable'; then
+              echo "ERROR: 404 still cached as immutable: $CC3"
+              exit 1
+            fi
+          } | tee /tmp/website-trim-proof/wrangler-headers.txt
       - name: Install Playwright Chromium and Pillow
         run: |
           mkdir -p /tmp/pw
@@ -48,7 +106,6 @@ jobs:
           const playwright = require("playwright")
 
           const outDir = "/tmp/website-trim-proof"
-          fs.rmSync(outDir, { recursive: true, force: true })
           fs.mkdirSync(path.join(outDir, "base"), { recursive: true })
           fs.mkdirSync(path.join(outDir, "trim"), { recursive: true })
 
@@ -97,10 +154,8 @@ jobs:
 
           const captureBuild = async (label, baseUrl) => {
             const dir = path.join(outDir, label)
-            const summary = []
-
-            for (const { width, height } of viewports) {
-              for (const scheme of ["light", "dark"]) {
+            const jobs = viewports.flatMap(({ width, height }) =>
+              ["light", "dark"].map(async (scheme) => {
                 // Animated pass: before (bare blocks, prompt empty) & after (scene done, all 18 on)
                 const ctx = await browser.newContext({
                   viewport: { width, height },
@@ -223,11 +278,10 @@ jobs:
                   })
                 }
                 await rCtx.close()
-                summary.push({ width, scheme, greeted: afterInfo.greeted, hasPiFoot: afterInfo.hasPiFoot })
-              }
-            }
-
-            return summary
+                return { width, scheme, greeted: afterInfo.greeted, hasPiFoot: afterInfo.hasPiFoot }
+              }),
+            )
+            return Promise.all(jobs)
           }
 
           const baseSummary = await captureBuild("base", baseSrv.baseUrl)
