@@ -98,3 +98,147 @@ pub(crate) fn show_pending_reply(app: &mut App, pane: &RowId, tx: &mut Tx) -> bo
     tx.scroll_to_bottom(conversation::list_key(pane));
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use rune::{Cx, El, Env, Runtime};
+    use serde_json::json;
+    use tokio::sync::watch;
+    use vibest_client::cores::Cores;
+    use vibest_client::exec::Exec;
+    use vibest_client::fake::FakeVibestd;
+    use vibest_client::live::Snapshot;
+    use vibest_client::store::{STORE, Store};
+    use vibest_client::work::Work;
+    use vibest_kernel::{App, Slot};
+    use vibest_state::identity::RowId;
+    use vibest_ui::{clock, look};
+
+    use crate::conversation::{CHATS, page_of};
+    use crate::rows::{Line, Row};
+    use crate::turns::{Item, Message, Sender, TurnResult};
+
+    static TEST_PANE: Slot<RowId> = Slot::new();
+
+    fn chat_view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            clock::draw(app, true, || crate::view(app, cx, &app[&TEST_PANE], (600.0, 400.0)))
+        })
+    }
+
+    #[test]
+    fn chat_with_only_untimed_rows_sets_no_wake() {
+        let rt_tokio = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (snapshots_tx, snapshots) = watch::channel(Arc::new(Snapshot::default()));
+        let work = Work::new(rt_tokio.handle().clone(), Arc::new(|| {}));
+        let store = Store::new(
+            snapshots,
+            FakeVibestd::default().client(),
+            Cores::new(|_| None),
+            Exec::played(&json!([])),
+            work,
+        );
+        let start_secs: u64 = 1_768_435_200;
+        let start_ms = (start_secs * 1_000) as i64;
+        let env = "00000000-0000-4000-8000-000000000001";
+        let pane = RowId::session(env, "ses_000000000001FixtureFixture");
+        let mut app = App::new(&[vibest_ui::register, crate::register]);
+        app.put(&STORE, store);
+        app.put(&TEST_PANE, pane.clone());
+        clock::set_now(&mut app, start_ms);
+        let untimed = vec![
+            Row {
+                key: "own".into(),
+                is_inside: false,
+                line: Line::Item(Item::Message(Message {
+                    id: "m1".into(),
+                    from: Sender::Person,
+                    text: "Hello".into(),
+                    files: vec![],
+                    sent_at: Some(start_ms),
+                    is_on_its_way: false,
+                })),
+            },
+            Row {
+                key: "notice".into(),
+                is_inside: false,
+                line: Line::Item(Item::Message(Message {
+                    id: "m2".into(),
+                    from: Sender::System("vibest".into()),
+                    text: "Heads up".into(),
+                    files: vec![],
+                    sent_at: Some(start_ms),
+                    is_on_its_way: false,
+                })),
+            },
+            Row {
+                key: "reply".into(),
+                is_inside: false,
+                line: Line::Item(Item::Text {
+                    id: "t1".into(),
+                    text: "All done.".into(),
+                }),
+            },
+            Row {
+                key: "end".into(),
+                is_inside: false,
+                line: Line::Ended {
+                    took: None,
+                    result: TurnResult::default(),
+                    answer: None,
+                },
+            },
+        ];
+        let page = page_of(&mut app, &pane);
+        page.rows = untimed.clone();
+        page.version = 1;
+        let _keep = (rt_tokio, snapshots_tx);
+        let mut rt = Runtime::new(app, chat_view, (600.0, 400.0), Env::default());
+        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+
+        // Hover-only own message time, system notices, text, and turn summaries arm no wake.
+        rt.frame(0.0);
+        assert_eq!(rt.wake_deadline(), None);
+
+        // Adding a visible agent-to-agent message timestamp arms the 60 s wake on the same frame.
+        rt.update(|app, tx| {
+            tx.settle();
+            let page = app[&CHATS].pages.get_mut(&pane).unwrap();
+            page.rows.push(Row {
+                key: "peer".into(),
+                is_inside: false,
+                line: Line::Item(Item::Message(Message {
+                    id: "m3".into(),
+                    from: Sender::Session {
+                        environment_id: env.into(),
+                        session_id: "ses_000000000002FixtureFixture".into(),
+                        title: "Peer".into(),
+                    },
+                    text: "Checking in".into(),
+                    files: vec![],
+                    sent_at: Some(start_ms),
+                    is_on_its_way: false,
+                })),
+            });
+            page.version = 2;
+        });
+        rt.frame(0.0);
+        assert_eq!(rt.wake_deadline(), Some(60.0));
+
+        // Removing the timed row cancels the wake again.
+        rt.update(|app, tx| {
+            tx.settle();
+            let page = app[&CHATS].pages.get_mut(&pane).unwrap();
+            page.rows = untimed;
+            page.version = 3;
+        });
+        rt.frame(0.0);
+        assert_eq!(rt.wake_deadline(), None);
+    }
+}

@@ -111,12 +111,15 @@ fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
     .here(is_here(store, group, Some(&tab)));
     if !of.is_live() {
         let machine = label_of(group, of.environment_id()).unwrap_or(HERE);
-        let since = relative_time(Some(of.active_at() as i64), now());
-        let about = format!("{} · {machine} · {since}", group.label);
+        let prefix = format!("{} · {machine}", group.label);
+        let active_at = of.active_at() as i64;
         return choice
-            .words(&about)
+            .words(&prefix)
             .lead(move |_, k| apps::tile(harness, TILE, None, k))
-            .end(move |_, k| place(&about, &k.ext::<Palette>()));
+            .end(move |_, k| {
+                let since = relative_time(Some(active_at), now());
+                place(&format!("{prefix} · {since}"), &k.ext::<Palette>())
+            });
     }
     let (status, project) = (shown_status(of), group.full_name());
     let words = format!("{project} {}", status_label_of(status).unwrap_or_default());

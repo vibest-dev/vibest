@@ -14,6 +14,7 @@ use crate::model::{Session, local_time, millis, relative_time};
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
+const DAY_MS: i64 = 24 * HOUR_MS;
 
 fn at(value: Option<&impl Serialize>) -> Option<i64> {
     value.map(|value| millis(value) as i64)
@@ -102,31 +103,30 @@ fn due(automation: &AutomationInfo) -> Option<i64> {
 /// What lies ahead: hours with their minutes, days with their hours.
 fn time_left(at: i64, now: i64) -> String {
     let remaining = at.saturating_sub(now);
-    let minutes = remaining / MINUTE_MS;
-    if minutes < 1 {
-        crate::clock::note_change(Some(at));
-        return "<1m".into();
-    }
-    let hours = minutes / 60;
-    let (parts, next) = match hours {
-        0..24 => (
-            [format!("{hours}h"), format!("{}m", minutes % 60)],
-            minutes
-                .checked_mul(MINUTE_MS)
-                .and_then(|step| at.checked_sub(step))
-                .and_then(|edge| edge.checked_add(1)),
-        ),
-        _ => (
-            [format!("{}d", hours / 24), format!("{}h", hours % 24)],
-            hours
-                .checked_mul(HOUR_MS)
-                .and_then(|step| at.checked_sub(step))
-                .and_then(|edge| edge.checked_add(1)),
-        ),
+    let (unit, major_per_unit, major_suffix, minor_suffix) = match remaining {
+        ..MINUTE_MS => {
+            crate::clock::note_change(Some(at));
+            return "<1m".into();
+        }
+        ..DAY_MS => (MINUTE_MS, 60, 'h', 'm'),
+        _ => (HOUR_MS, 24, 'd', 'h'),
     };
-    crate::clock::note_change(next);
-    let parts: Vec<_> = parts.into_iter().filter(|part| !part.starts_with('0')).collect();
-    parts.join(" ")
+    let units = remaining / unit;
+    crate::clock::note_change(
+        units
+            .checked_mul(unit)
+            .and_then(|step| at.checked_sub(step))
+            .and_then(|edge| edge.checked_add(1)),
+    );
+    [
+        (units / major_per_unit, major_suffix),
+        (units % major_per_unit, minor_suffix),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, suffix)| format!("{count}{suffix}"))
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 pub fn next_run(automation: &AutomationInfo, now: i64) -> String {
@@ -474,14 +474,14 @@ mod tests {
         item.next_due_at = Some(serde_json::from_value(json!(due_at)).unwrap());
 
         for &now in &[0, 1, HOUR_MS + 1, due_at - 90_000, due_at - 30_000] {
-            let (words, next) = crate::clock::scope(now, || next_run(&item, now));
+            let (words, next) = crate::clock::measure(now, || next_run(&item, now));
             let next = next.expect("active future run has a next change");
             assert!(next > now, "next={next} must follow now={now}");
             assert_eq!(next_run(&item, next - 1), words, "unchanged just before {next}");
             assert_ne!(next_run(&item, next), words, "changes at {next}");
         }
         assert_eq!(
-            crate::clock::scope(due_at, || next_run(&item, due_at)),
+            crate::clock::measure(due_at, || next_run(&item, due_at)),
             ("now".into(), None)
         );
     }

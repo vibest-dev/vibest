@@ -89,6 +89,7 @@ impl Default for Snapshot {
     }
 }
 
+/// Unix time in milliseconds; inside a frame draw, answers with the frame's committed time.
 pub fn now() -> i64 {
     vibest_state::clock::frame_now().unwrap_or_else(|| {
         SystemTime::now()

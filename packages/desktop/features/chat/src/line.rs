@@ -257,7 +257,7 @@ impl Drawing<'_> {
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .group_opacity(0.0, 1.0)
-            .children(self.time(message))
+            .children(vibest_state::clock::quiet(|| self.time(message)))
             .children((!message.text.is_empty()).then(|| {
                 let name = format!("chat-copy-{key}");
                 copy_button(self.app, &name, "Copy message", message.text.clone(), self.k)

@@ -104,12 +104,19 @@ impl AtReset {
     /// None when nothing is planned and the time of the reset is not known, or over.
     pub fn new(session: &Session, planned: Option<&AutomationInfo>, now: i64, is_changing: bool) -> Option<Self> {
         let goes_on = planned.and_then(due).map(local_time);
-        let can_wait = || {
-            usage_limit(session)?
-                .goes_on_at()
-                .filter(|at| at.as_millisecond() > now)
-        };
-        (goes_on.is_some() || can_wait().is_some()).then_some(Self { goes_on, is_changing })
+        if goes_on.is_some() {
+            return Some(Self { goes_on, is_changing });
+        }
+        let until = usage_limit(session)?.goes_on_at()?.as_millisecond();
+        if until > now {
+            crate::clock::note_change(Some(until));
+            Some(Self {
+                goes_on: None,
+                is_changing,
+            })
+        } else {
+            None
+        }
     }
 }
 
@@ -199,27 +206,53 @@ impl Destination {
         if let Some(why) = harness.availability.problem() {
             return Err(why);
         }
-        if harness.model_retry_at.is_some_and(|retry| retry > now) {
+        if let Some(retry) = harness.model_retry_at.filter(|retry| *retry > now) {
+            crate::clock::note_change(Some(retry));
             return Err("Couldn't load models");
         }
         let mut providers = vec![];
         let mut problem = None;
+        let mut earliest_reset: Option<i64> = None;
         for row in usage.data.iter().filter(|row| row.harness == harness.id) {
             if row.error.is_some() {
                 problem = Some("Couldn't check account");
             } else if row.account.type_ == UsagePageDataItemAccountType::None {
                 problem.get_or_insert("Not signed in");
-            } else if row.limits.iter().any(|limit| {
-                // Like packages/plugin/src/limits.ts, a single exhausted monthly bucket doesn't block the account.
-                limit.status == UsagePageDataItemLimitsItemStatus::Limited
-                    && !matches!(limit.window.as_str(), "monthly-auto" | "monthly-api")
-                    && !matches!(limit.reset_at, UsagePageDataItemLimitsItemResetAt::Number(at) if at <= now as f64)
-            }) {
-                problem = Some("Usage limit reached");
             } else {
-                providers.push(row.provider.clone());
+                let mut limited = false;
+                let mut row_unblocks: Option<i64> = None;
+                let mut unblocks_known = true;
+                for limit in &row.limits {
+                    // Like packages/plugin/src/limits.ts, a single exhausted monthly bucket doesn't block the account.
+                    if limit.status != UsagePageDataItemLimitsItemStatus::Limited
+                        || matches!(limit.window.as_str(), "monthly-auto" | "monthly-api")
+                    {
+                        continue;
+                    }
+                    match limit.reset_at {
+                        UsagePageDataItemLimitsItemResetAt::Number(at) if at <= now as f64 => continue,
+                        UsagePageDataItemLimitsItemResetAt::Number(at) if at.is_finite() => {
+                            limited = true;
+                            let at = at.ceil() as i64;
+                            row_unblocks = Some(row_unblocks.map_or(at, |cur| cur.max(at)));
+                        }
+                        _ => {
+                            limited = true;
+                            unblocks_known = false;
+                        }
+                    }
+                }
+                if limited {
+                    problem = Some("Usage limit reached");
+                    if unblocks_known && let Some(at) = row_unblocks {
+                        earliest_reset = Some(earliest_reset.map_or(at, |cur| cur.min(at)));
+                    }
+                } else {
+                    providers.push(row.provider.clone());
+                }
             }
         }
+        crate::clock::note_change(earliest_reset);
         if providers.is_empty()
             && let Some(why) = problem
         {
@@ -308,10 +341,72 @@ mod tests {
             switch_model: None,
         };
         let checked = |usage: &UsagePage, now| Destination::checked(&harness, usage, now);
-        assert_eq!(checked(&usage, 1), Err("Couldn't load models"));
-        assert_eq!(checked(&usage, 2), Err("Usage limit reached"));
-        assert_eq!(checked(&usage, 4).unwrap().providers, ["b"]);
+        assert_eq!(
+            crate::clock::measure(1, || checked(&usage, 1)),
+            (Err("Couldn't load models"), Some(2))
+        );
+        assert_eq!(
+            crate::clock::measure(2, || checked(&usage, 2)),
+            (Err("Usage limit reached"), Some(4))
+        );
+        let (recovered, next) = crate::clock::measure(4, || checked(&usage, 4));
+        assert_eq!(recovered.unwrap().providers, ["b"]);
+        assert_eq!(next, None);
         usage.data.pop();
         assert_eq!(checked(&usage, 4), Err("Couldn't check account"));
+    }
+
+    #[test]
+    fn reset_offer_notes_its_cutoff_and_disappears_there() {
+        let reset_at = Timestamp::from_millisecond(120_000).unwrap();
+        let cutoff = reset_at.checked_add(AFTER_RESET).unwrap().as_millisecond();
+        let session = Session {
+            session: serde_json::from_value(json!({
+                "sessionId": "ses_000000000001FixtureFixture",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "projectId": "prj_000000000001FixtureFixture",
+                "parentSessionId": null,
+                "title": "Work",
+                "agent": "general",
+                "harness": "claude",
+                "provider": null,
+                "model": null,
+                "runtime": "hc",
+                "directory": "/work",
+                "to": [],
+                "task": null,
+                "execution": { "executionId": 3, "outcome": "failed", "summary": "limit", "endedAt": 1 },
+                "terminal": null,
+                "state": "open",
+                "needs": null,
+                "createdAt": 1,
+                "activeAt": 1,
+            }))
+            .unwrap(),
+            limit: Some(UsageLimit {
+                execution_id: 3,
+                reset_at: Some(reset_at),
+            }),
+            local: true,
+            parent: None,
+            address: None,
+            status: crate::model::AgentStatus::Error,
+            branch: String::new(),
+            away: false,
+            is_starting: false,
+        };
+        let (offered, next) = crate::clock::measure(cutoff - 1, || AtReset::new(&session, None, cutoff - 1, false));
+        assert_eq!(
+            offered,
+            Some(AtReset {
+                goes_on: None,
+                is_changing: false
+            })
+        );
+        assert_eq!(next, Some(cutoff));
+        assert_eq!(
+            crate::clock::measure(cutoff, || AtReset::new(&session, None, cutoff, false)),
+            (None, None)
+        );
     }
 }

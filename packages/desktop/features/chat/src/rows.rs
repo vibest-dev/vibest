@@ -66,20 +66,6 @@ pub fn worked_key(turn: &str) -> String {
     format!("{turn}/worked")
 }
 
-/// Notes when the message ages in `sight` (or the trailing `fallback` rows before layout) change next.
-pub fn note_visible_times(rows: &[Row], sight: &std::ops::Range<usize>, fallback: usize, now_ms: i64) {
-    let slice = if sight.is_empty() {
-        &rows[rows.len().saturating_sub(fallback)..]
-    } else {
-        &rows[sight.start.min(rows.len())..sight.end.min(rows.len())]
-    };
-    for row in slice {
-        if let Line::Item(Item::Message(message)) = &row.line {
-            vibest_state::model::note_relative_time(message.sent_at, now_ms);
-        }
-    }
-}
-
 /// Keeps a live writing's stream epoch across append-only updates and allocates a fresh one on any rewrite or new row.
 pub fn writes_epoch(was: &[Row], key: &str, next: &str) -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);

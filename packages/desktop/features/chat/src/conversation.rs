@@ -33,7 +33,7 @@ use vibest_ui::{clock, icons, messages};
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, note_visible_times, turn_rows, worked_key, writes_epoch};
+use crate::rows::{Line, NOW, Row, turn_rows, worked_key, writes_epoch};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
@@ -76,7 +76,7 @@ pub struct Page {
     /// opened or folded since.
     laid: Option<(u64, bool)>,
     /// Goes up when the lines are other ones, for the list.
-    version: u64,
+    pub(crate) version: u64,
     /// It follows the store. A story has pages of its own.
     is_read: bool,
     pub is_cut_off: bool,
@@ -515,7 +515,6 @@ pub fn list_key(pane: &RowId) -> String {
 
 /// The lines of the conversation, of which only those in sight are built.
 fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Kit>) -> El {
-    note_visible_times(&page.rows, &page.sight, AHEAD, vibest_client::live::now());
     let [keys, draws, sees, fits, near_top, away] = std::array::from_fn(|_| pane.to_owned());
     let kit = k.clone();
     let lines = col()

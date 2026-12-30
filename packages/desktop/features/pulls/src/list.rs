@@ -12,7 +12,7 @@ use vibest_client::live::now;
 use vibest_client::pulls_page::{ProjectPulls, PullsPage};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::model::{note_relative_time, relative_time};
+use vibest_state::model::relative_time;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
@@ -184,14 +184,6 @@ fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit) -> El {
 }
 
 fn scrolled(id: PageId, rows: Vec<Row>, many: bool, open: Option<String>, wide_rows: bool, k: &Rc<Kit>) -> El {
-    if wide_rows {
-        let now_ms = now();
-        for row in &rows {
-            if let Row::Pull(pull) = row {
-                note_relative_time(Some(pull.updated_at), now_ms);
-            }
-        }
-    }
     let (count, bars) = (rows.len(), k.clone());
     let rows = Rc::new(rows);
     let (keys, heights, k) = (rows.clone(), rows.clone(), k.clone());

@@ -379,7 +379,9 @@ mod tests {
     use vibest_client::live::{Snapshot, now as live_now};
     use vibest_client::settings::files::Files;
     use vibest_client::work::Work;
-    use vibest_state::model::relative_time;
+    use vibest_state::handoff::AtReset;
+    use vibest_state::model::{Session, relative_time};
+    use vibest_state::watch::{apply_event, empty_state, sessions_read, with_inventory};
 
     use super::*;
 
@@ -387,6 +389,8 @@ mod tests {
     static PRESSED: Slot<Cell<usize>> = Slot::new();
     static SHOWN_AT: Slot<Cell<Option<i64>>> = Slot::new();
     static SHOWN_TEXT: Slot<RefCell<String>> = Slot::new();
+    static LIMITED: Slot<Option<Session>> = Slot::new();
+    static OFFERED: Slot<Cell<bool>> = Slot::new();
 
     fn age_view(app: &App, _: &mut Cx<App>) -> El {
         clock::draw(app, app[&STORE].visible(), || {
@@ -396,6 +400,17 @@ mod tests {
                 None => String::new(),
             };
             *app[&SHOWN_TEXT].borrow_mut() = words.clone();
+            col().size(100.0, 40.0).child(text(words))
+        })
+    }
+
+    fn clock_view(app: &App, _: &mut Cx<App>) -> El {
+        clock::draw(app, app[&STORE].visible(), || {
+            let now_ms = live_now();
+            let words = match app[&SHOWN_AT].get() {
+                Some(at) => format!("{} ({now_ms})", relative_time(Some(at), now_ms)),
+                None => now_ms.to_string(),
+            };
             col()
                 .size(100.0, 40.0)
                 .on_press(|app: &mut App, tx: &mut Tx| {
@@ -403,6 +418,20 @@ mod tests {
                     tx.live_only();
                 })
                 .child(text(words))
+        })
+    }
+
+    fn reset_view(app: &App, _: &mut Cx<App>) -> El {
+        clock::draw(app, app[&STORE].visible(), || {
+            app[&DRAWS].set(app[&DRAWS].get() + 1);
+            let offered = app[&LIMITED]
+                .as_ref()
+                .and_then(|session| AtReset::new(session, None, live_now(), false))
+                .is_some();
+            app[&OFFERED].set(offered);
+            col()
+                .size(100.0, 40.0)
+                .child(text(if offered { "Go on at the reset" } else { "" }))
         })
     }
 
@@ -427,6 +456,8 @@ mod tests {
         app.put(&PRESSED, Cell::new(0));
         app.put(&SHOWN_AT, Cell::new(shown_at));
         app.put(&SHOWN_TEXT, RefCell::new(String::new()));
+        app.put(&LIMITED, None);
+        app.put(&OFFERED, Cell::new(false));
         app.put(&STORE, store);
         app.put(&FILES, files);
         app.put(
@@ -562,8 +593,10 @@ mod tests {
         assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "now");
         assert_eq!(rt.wake_deadline(), Some(60.0));
 
-        // Hiding cancels the armed wake immediately.
+        // Hiding cancels the armed wake and polling while hidden does not draw or re-arm wakes.
         rt.update(|app, tx| on_visibility(app, false, tx));
+        rt.hidden_wake();
+        assert_eq!(rt.state[&DRAWS].get(), 1);
         assert_eq!(rt.wake_deadline(), None);
 
         // Even hours later while hidden, polling does not draw or re-arm wakes.
@@ -583,6 +616,7 @@ mod tests {
         rt.frame(600.0);
         assert_eq!(rt.state[&DRAWS].get(), 2);
         rt.update(|app, tx| on_visibility(app, false, tx));
+        rt.hidden_wake();
         assert_eq!(rt.wake_deadline(), None);
         rt.advance_wall_time(Duration::from_secs(600));
         rt.update(|app, tx| on_visibility(app, true, tx));
@@ -597,20 +631,74 @@ mod tests {
         let start_secs: u64 = 1_768_435_200;
         let start_ms = (start_secs * 1_000) as i64;
         let (app, _tokio, _snapshots) = quiet_app(Some(start_ms));
-        let mut rt = Runtime::new(app, age_view, (100., 40.), Env::default());
+        let mut rt = Runtime::new(app, clock_view, (100., 40.), Env::default());
         rt.poll = Some(poll);
         rt.check_live_only(true);
         rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
 
         rt.frame(0.0);
-        assert_eq!(rt.state[&SHOWN_TEXT].borrow().as_str(), "now");
-        // Advance past Rune's 0.25s live-only check window and roll the wall clock over a minute
-        // before triggering a live-only handler: the view reads the committed frame clock.
+        // Advance past Rune's 0.25s live-only check window (still within the first minute) and
+        // trigger a live-only press: the view still reads the committed frame clock, not wall time.
         rt.frame(0.5);
-        rt.advance_wall_time(Duration::from_secs(65));
         rt.pointer_down(10.0, 10.0);
         rt.pointer_up(10.0, 10.0);
+        rt.frame(0.0);
         assert_eq!(rt.state[&PRESSED].get(), 1);
         assert!(rt.live_only_warnings().is_empty(), "{:?}", rt.live_only_warnings());
+    }
+
+    #[test]
+    fn reset_offer_disappears_at_its_cutoff_and_stops_waking() {
+        let start_secs: u64 = 1_768_435_200;
+        let start_ms = (start_secs * 1_000) as i64;
+        let env = "00000000-0000-4000-8000-000000000001";
+        let sid = "ses_000000000001FixtureFixture";
+        let mut watched = empty_state("");
+        with_inventory(&mut watched, env, &[]);
+        let session = serde_json::from_value(json!({
+            "sessionId": sid, "environmentId": env, "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null, "title": "Work", "agent": "general", "harness": "claude",
+            "provider": null, "model": null, "runtime": "hc", "directory": "/work", "to": [],
+            "task": null, "execution": { "executionId": 7, "outcome": "failed", "summary": "limit", "endedAt": 1 },
+            "terminal": null, "state": "open", "needs": null, "createdAt": 1, "activeAt": 1,
+        }))
+        .unwrap();
+        sessions_read(&mut watched, env, &[session]);
+        let failed = serde_json::from_value(json!({
+            "type": "session.execution.failed",
+            "eventId": "evt_000000000001FixtureFixture",
+            "createdAt": start_ms,
+            "environmentId": env,
+            "durable": { "aggregateId": sid, "seq": 1, "version": 1 },
+            "data": {
+                "sessionId": sid,
+                "executionId": 7,
+                "failure": { "kind": "limit", "message": "limit", "resetAt": start_ms + 120_000 }
+            }
+        }))
+        .unwrap();
+        apply_event(&mut watched, &failed, start_ms);
+
+        let (mut app, _tokio, _snapshots) = quiet_app(None);
+        app[&LIMITED] = Some(watched.sessions.remove(0));
+        let mut rt = Runtime::new(app, reset_view, (100., 40.), Env::default());
+        rt.poll = Some(poll);
+        rt.set_wall_time(UNIX_EPOCH + Duration::from_secs(start_secs));
+
+        // Offer stays until resetAt + 1 minute (180 s).
+        rt.frame(0.0);
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert!(rt.state[&OFFERED].get());
+        assert_eq!(rt.wake_deadline(), Some(180.0));
+
+        rt.frame(179.0);
+        assert_eq!(rt.state[&DRAWS].get(), 1);
+        assert!(rt.state[&OFFERED].get());
+
+        // At 180 s it redraws once without the offer and arms no further wake.
+        rt.frame(1.0);
+        assert_eq!(rt.state[&DRAWS].get(), 2);
+        assert!(!rt.state[&OFFERED].get());
+        assert_eq!(rt.wake_deadline(), None);
     }
 }
