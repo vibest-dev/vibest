@@ -1,26 +1,22 @@
 import { MakerMark, type HarnessId } from "./Sprite"
 
-type HoodBlockSpec =
-  | { readonly kind: "plain"; readonly gridArea: string }
-  | { readonly kind: "agent"; readonly who: HarnessId; readonly gridArea: string }
-
-const hoodBlocks: readonly HoodBlockSpec[] = [
-  { kind: "plain", gridArea: "1 / 1" },
-  { kind: "agent", who: "pi", gridArea: "1 / 2" },
-  { kind: "agent", who: "claude", gridArea: "1 / 5" },
-  { kind: "plain", gridArea: "1 / 6" },
-  { kind: "plain", gridArea: "2 / 1" },
-  { kind: "agent", who: "antigravity", gridArea: "2 / 2" },
-  { kind: "plain", gridArea: "2 / 5" },
-  { kind: "agent", who: "grok", gridArea: "2 / 6" },
-  { kind: "agent", who: "claude", gridArea: "3 / 2" },
-  { kind: "plain", gridArea: "3 / 3" },
-  { kind: "agent", who: "antigravity", gridArea: "3 / 4" },
-  { kind: "plain", gridArea: "3 / 5" },
-  { kind: "plain", gridArea: "4 / 2" },
-  { kind: "agent", who: "opencode", gridArea: "4 / 3" },
-  { kind: "plain", gridArea: "4 / 4" },
-  { kind: "plain", gridArea: "4 / 5" },
+const hoodBlocks: readonly { readonly who: HarnessId; readonly gridArea: string }[] = [
+  { who: "claude", gridArea: "1 / 1" },
+  { who: "pi", gridArea: "1 / 2" },
+  { who: "grok", gridArea: "1 / 5" },
+  { who: "antigravity", gridArea: "1 / 6" },
+  { who: "opencode", gridArea: "2 / 1" },
+  { who: "antigravity", gridArea: "2 / 2" },
+  { who: "claude", gridArea: "2 / 5" },
+  { who: "pi", gridArea: "2 / 6" },
+  { who: "grok", gridArea: "3 / 2" },
+  { who: "claude", gridArea: "3 / 3" },
+  { who: "pi", gridArea: "3 / 4" },
+  { who: "opencode", gridArea: "3 / 5" },
+  { who: "opencode", gridArea: "4 / 2" },
+  { who: "antigravity", gridArea: "4 / 3" },
+  { who: "grok", gridArea: "4 / 4" },
+  { who: "claude", gridArea: "4 / 5" },
 ]
 
 export const HoodSection = () => (
@@ -51,21 +47,17 @@ export const HoodSection = () => (
           role="img"
           aria-label="A V of blocks. Each block is an agent in a terminal of its own. Between its arms lies your window. vibestd is the tip that holds them."
         >
-          {hoodBlocks.map((block) =>
-            block.kind === "plain" ? (
-              <div key={block.gridArea} className="block plain" data-state="on" style={{ gridArea: block.gridArea }} />
-            ) : (
-              <div
-                key={block.gridArea}
-                className="block"
-                data-who={block.who}
-                data-state="on"
-                style={{ gridArea: block.gridArea }}
-              >
-                <MakerMark who={block.who} />
-              </div>
-            ),
-          )}
+          {hoodBlocks.map((block) => (
+            <div
+              key={block.gridArea}
+              className="block"
+              data-who={block.who}
+              data-state="on"
+              style={{ gridArea: block.gridArea }}
+            >
+              <MakerMark who={block.who} />
+            </div>
+          ))}
           <div className="pane yours">
             <b>Your window</b>
             <span>Terminal or Herdr app</span>
