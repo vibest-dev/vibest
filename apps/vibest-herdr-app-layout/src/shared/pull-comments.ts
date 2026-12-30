@@ -84,11 +84,14 @@ export const loadPullPatch = (
 }
 
 const placeInFiles = (comment: Comment, files: readonly PullFilePatch[], loaded: boolean): LinePlace | null => {
-  if (comment.anchor.kind !== "line") return null
+  const { anchor } = comment
 
-  if (!loaded) return { kind: "line", group: null, line: comment.anchor.line, row: -1 }
+  if (anchor.kind !== "line") return null
 
-  const file = files.find((each) => each.path === comment.anchor.path)
+  if (!loaded) return { kind: "line", group: null, line: anchor.line, row: -1 }
+
+  const targetPath = anchor.path
+  const file = files.find((each) => each.path === targetPath)
 
   return file ? commentPlaceInDiff(comment, file.lines) : null
 }
@@ -97,9 +100,12 @@ const flatRowOf = (
   comment: Comment,
   files: readonly PullFilePatch[],
 ): { readonly row: number; readonly place: LinePlace } | null => {
-  if (comment.anchor.kind !== "line") return null
+  const { anchor } = comment
 
-  const file = files.find((each) => each.path === comment.anchor.path)
+  if (anchor.kind !== "line") return null
+
+  const targetPath = anchor.path
+  const file = files.find((each) => each.path === targetPath)
 
   if (!file) return null
 

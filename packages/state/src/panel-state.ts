@@ -78,11 +78,19 @@ export const toggleList = (state: PanelState, tab: ListTab): PanelState => {
 
 const validActive = (item: PanelItem): PanelItem => (isPanelTab(item) || Object(item) === item ? item : "overview")
 
+const withoutEvidence = (file: PanelFile): PanelFile => {
+  if (!file.evidence) return file
+
+  const { evidence: _, ...plain } = file
+
+  return plain
+}
+
 const restoreListPreview = (state: PanelState): PanelState => {
   const preview = state.preview
   const tab = preview ? listTabOf(preview) : null
 
-  if (!preview || tab === null) return state
+  if (!preview || preview.evidence || tab === null) return state
 
   const wasActive = !isPanelTab(state.active) && sameFile(state.active, preview)
   const files = state.files.filter((file) => !sameFile(file, preview))
@@ -187,20 +195,24 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
 
   const { files, preview } = state
   const existing = files.find((file) => sameFile(file, item))
+  const nextItem = keep ? withoutEvidence(item) : item
 
   if (existing)
     return {
       ...state,
-      active: item,
-      files: item.project || item.issue ? files.map((file) => (file === existing ? item : file)) : files,
-      preview: keep && sameFile(item, preview) ? null : preview,
+      active: nextItem,
+      files:
+        nextItem.project || nextItem.issue || nextItem.pull || existing.evidence
+          ? files.map((file) => (file === existing ? nextItem : file))
+          : files,
+      preview: keep && sameFile(nextItem, preview) ? null : preview,
     }
 
   return {
     ...state,
-    active: item,
-    files: preview && !keep ? files.map((file) => (sameFile(file, preview) ? item : file)) : [...files, item],
-    preview: keep ? preview : item,
+    active: nextItem,
+    files: preview && !keep ? files.map((file) => (sameFile(file, preview) ? nextItem : file)) : [...files, nextItem],
+    preview: keep ? preview : nextItem,
   }
 }
 
@@ -247,20 +259,27 @@ export const openEvidence = (state: PanelState, item: PanelItem): PanelState => 
   const existing = files.find((file) => sameFile(file, item))
 
   if (existing) {
+    const nextItem: PanelFile = existing.evidence ? { ...item, evidence: true } : withoutEvidence(item)
+
     return {
       ...state,
-      active: item,
-      files: item.project || item.issue || item.pull ? files.map((file) => (file === existing ? item : file)) : files,
+      active: nextItem,
+      files:
+        nextItem.project || nextItem.issue || nextItem.pull
+          ? files.map((file) => (file === existing ? nextItem : file))
+          : files,
+      preview: existing.evidence && sameFile(existing, preview) ? nextItem : preview,
     }
   }
 
+  const opened: PanelFile = { ...item, evidence: true }
   const hasPreview = preview !== null && files.some((file) => sameFile(file, preview))
 
   return {
     ...state,
-    active: item,
-    files: hasPreview ? files.map((file) => (sameFile(file, preview) ? item : file)) : [...files, item],
-    preview: item,
+    active: opened,
+    files: hasPreview ? files.map((file) => (sameFile(file, preview) ? opened : file)) : [...files, opened],
+    preview: opened,
   }
 }
 
@@ -286,13 +305,17 @@ export const closeEvidence = (state: PanelState, item: PanelItem): PanelState =>
   return wasActive ? openItem(afterClose, "overview") : afterClose
 }
 
-export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({
-  ...state,
-  active: item,
-  preview: null,
-  open: pinnedFirst(isPanelTab(item) ? [item] : []),
-  files: isPanelTab(item) ? [] : [item],
-})
+export const keepOnly = (state: PanelState, item: PanelItem): PanelState => {
+  const kept = isPanelTab(item) ? item : withoutEvidence(item)
+
+  return {
+    ...state,
+    active: kept,
+    preview: null,
+    open: pinnedFirst(isPanelTab(kept) ? [kept] : []),
+    files: isPanelTab(kept) ? [] : [kept],
+  }
+}
 
 export const withPullStates = (state: PanelState, states: ReadonlyMap<string, PullState>): PanelState => {
   const update = (file: PanelFile): PanelFile => {

@@ -14,32 +14,35 @@ describe("cutLeadingWords", () => {
     expect(result.kept).toEqual(nodes)
   })
 
-  it("cuts prose longer than four wrapped lines on whole words", () => {
-    const sentence = Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ")
-    const result = cutLeadingWords([md(sentence)], 260)
+  it("keeps the first block whole even when longer than four lines and never cuts inside a link or path", () => {
+    const longLink =
+      "Review [the full carrier shipping guide](https://example.com/very/long/path/to/carrier-shipping-guide.md) " +
+      "and compare `artifacts/delivery/very-long-carrier-rate-table-2026.md` before choosing a branch. " +
+      Array.from({ length: 25 }, (_, i) => `word${i}`).join(" ")
 
-    expect(result.isCut).toBe(true)
-    expect(result.kept).toHaveLength(1)
+    const single = cutLeadingWords([md(longLink)], 260)
 
-    const text = result.kept[0]?.kind === "text" ? result.kept[0].text : ""
+    expect(single.isCut).toBe(false)
+    expect(single.kept).toEqual([md(longLink)])
 
-    expect(text.length).toBeGreaterThan(0)
-    expect(text.length).toBeLessThan(sentence.length)
-    expect(sentence.startsWith(text)).toBe(true)
+    const withSecond = cutLeadingWords([md(`${longLink}\n\nSecond paragraph after the link.`)], 260)
+
+    expect(withSecond.isCut).toBe(true)
+    expect(withSecond.kept[0]?.kind === "text" ? withSecond.kept[0].text : "").toBe(longLink)
   })
 
-  it("cuts long unspaced Chinese prose after four lines without injecting spaces", () => {
-    const prose = "这一段文字用来检查中文长问题在没有空格的情况下也会在第四行后被折叠并显示展开按钮。".repeat(6)
-    const result = cutLeadingWords([md(prose)], 320)
+  it("folds only between whole blocks around four lines and never cuts a code block", () => {
+    const code = "```ts\nconst a = 1\nconst b = 2\nconst c = 3\nconst d = 4\nconst e = 5\nconst f = 6\n```"
 
-    expect(result.isCut).toBe(true)
-    expect(result.kept).toHaveLength(1)
+    const codeFirst = cutLeadingWords([md(`${code}\n\nNotes after the code.`)], 480)
 
-    const text = result.kept[0]?.kind === "text" ? result.kept[0].text : ""
+    expect(codeFirst.isCut).toBe(true)
+    expect(codeFirst.kept[0]?.kind === "text" ? codeFirst.kept[0].text : "").toBe(code)
 
-    expect(text.length).toBeGreaterThan(0)
-    expect(text.length).toBeLessThan(prose.length)
-    expect(prose.startsWith(text)).toBe(true)
+    const codeSecond = cutLeadingWords([md(`Intro paragraph.\n\n${code}`)], 480)
+
+    expect(codeSecond.isCut).toBe(true)
+    expect(codeSecond.kept[0]?.kind === "text" ? codeSecond.kept[0].text : "").toBe("Intro paragraph.")
   })
 
   it("drops a trailing heading or bold heading left dangling at the cut", () => {
@@ -61,12 +64,14 @@ describe("cutLeadingWords", () => {
 
     const text = result.kept[0]?.kind === "text" ? result.kept[0].text : ""
 
-    expect(text).not.toContain("Next heading")
+    expect(text).toBe(["Line one of the question.", "Line two.", "Line three."].join("\n\n"))
 
     const boldBody = [
       "First line of the note.",
       "",
       "Second line of the note.",
+      "",
+      "Third line of the note.",
       "",
       "**What changes**",
       "",

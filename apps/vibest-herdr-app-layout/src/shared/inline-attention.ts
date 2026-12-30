@@ -1,4 +1,4 @@
-import { surfaceOf } from "@vibest/a2ui/surface"
+import { layout, surfaceOf } from "@vibest/a2ui/surface"
 import type { Project } from "@vibest/schema/project"
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine } from "@vibest/state/attention"
@@ -93,7 +93,7 @@ const centered = (child: Element): Element =>
 const waitingProjectId = (item: Waiting): string => ("agent" in item ? item.agent.session.projectId : item.projectId)
 
 export interface EvidenceHandler {
-  isEvidenceOpen(ownerKey: string, ev: Evidence): boolean
+  isEvidenceOpen?(ownerKey: string, ev: Evidence): boolean
   openEvidence(
     ownerKey: string,
     group: ProjectGroup | null,
@@ -514,7 +514,7 @@ export class InlineAttention {
 
   private isEvidenceOpen(ownerKey: string, ev: Evidence): boolean {
     return this.options.evidence
-      ? this.options.evidence.isEvidenceOpen(ownerKey, ev)
+      ? (this.options.evidence.isEvidenceOpen?.(ownerKey, ev) ?? false)
       : !this.options.isPage && this.overviewEvidence.isEvidenceOpen(ownerKey, ev)
   }
 
@@ -624,9 +624,12 @@ export class InlineAttention {
     const shown =
       "agent" in item ? null : closed || disconnected ? asks.uis.get(key) : info!.canAnswer ? this.uiOf(item) : null
 
+    const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
+
     const evidenceItems = waitingEvidence({
       item,
       shown,
+      tree,
       draft,
       asker,
       issue: issueKnown,
@@ -727,6 +730,7 @@ export class InlineAttention {
             context: asker,
             target: info!.target,
             shown,
+            tree,
             sending: busy,
             isBeside: Boolean(info!.target?.session && this.isBeside(info!.target.session.session)),
             widthPx: ctx.widthPx,

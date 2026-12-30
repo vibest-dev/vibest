@@ -244,46 +244,73 @@ test("selecting or closing a kept issue, PR, or library tab keeps its neighbour 
 })
 
 test("evidence opens as a preview tab without touching list pages, replaces only its preview, and never closes kept tabs", () => {
-  const artifact: PanelFile = {
+  const libraryA: PanelFile = {
+    path: "/repo/notes.md",
+    on: null,
+    project: { directory: "/repo", label: "Demo" },
+  }
+
+  const artifactB: PanelFile = {
     path: "/repo/artifacts/spec.md",
     on: null,
     project: { directory: "/repo", label: "Demo" },
   }
 
-  const pull: PanelFile = {
-    path: "https://github.com/shop/web/pull/41",
+  const pullA: PanelFile = {
+    path: "https://github.com/shop/web/pull/10",
     on: null,
-    pull: { number: 41, state: "open", environmentId: "env_1", projectId: "prj_1" },
+    pull: { number: 10, state: "open" },
   }
 
-  const openedArtifact = openEvidence(initial, artifact)
-  expect(openedArtifact.active).toEqual(artifact)
-  expect(openedArtifact.preview).toEqual(artifact)
-  expect(openedArtifact.files).toEqual([artifact])
-  expect(listOpen(openedArtifact, "library")).toBeNull()
-  expect(showsItem(openedArtifact, artifact)).toBe(true)
-  expect(isKeptTab(openedArtifact, artifact)).toBe(false)
+  const pullB: PanelFile = {
+    path: "https://github.com/shop/web/pull/41",
+    on: "mini",
+    pull: { number: 41, state: "open", environmentId: "env_mini", projectId: "prj_mini" },
+  }
 
-  const replacedByPull = openEvidence(openedArtifact, pull)
-  expect(replacedByPull.active).toEqual(pull)
-  expect(replacedByPull.preview).toEqual(pull)
-  expect(replacedByPull.files).toEqual([pull])
-  expect(listOpen(replacedByPull, "prs")).toBeNull()
+  const roundTrip = (state: ReturnType<typeof projectPanel>) =>
+    projectPanel(normalizePanels(JSON.parse(JSON.stringify({ a: state }))), "a")
 
-  const closedPreview = closeEvidence(replacedByPull, pull)
+  const withLibraryA = openItem(initial, libraryA)
+  const openedArtifact = roundTrip(openEvidence(withLibraryA, artifactB))
+  expect(openedArtifact.active).toEqual({ ...artifactB, evidence: true })
+  expect(openedArtifact.preview).toEqual({ ...artifactB, evidence: true })
+  expect(openedArtifact.files).toEqual([{ ...artifactB, evidence: true }])
+  expect(listOpen(openedArtifact, "library")).toEqual(libraryA)
+  expect(showsItem(openedArtifact, artifactB)).toBe(true)
+  expect(isKeptTab(openedArtifact, artifactB)).toBe(false)
+
+  const withPullA = openItem(openedArtifact, pullA)
+  const replacedByPull = roundTrip(openEvidence(withPullA, pullB))
+  expect(replacedByPull.active).toEqual({ ...pullB, evidence: true })
+  expect(replacedByPull.preview).toEqual({ ...pullB, evidence: true })
+  expect(replacedByPull.files).toEqual([{ ...pullB, evidence: true }])
+  expect(listOpen(replacedByPull, "prs")).toEqual(pullA)
+  expect(listOpen(replacedByPull, "library")).toEqual(libraryA)
+
+  const closedPreview = roundTrip(closeEvidence(replacedByPull, pullB))
   expect(closedPreview.active).toBe("overview")
   expect(closedPreview.files).toEqual([])
   expect(closedPreview.preview).toBeNull()
+  expect(listOpen(closedPreview, "prs")).toEqual(pullA)
+  expect(listOpen(closedPreview, "library")).toEqual(libraryA)
 
-  const withKept = openItem(initial, artifact, true)
-  expect(isKeptTab(withKept, artifact)).toBe(true)
+  const fromEmpty = roundTrip(openEvidence(initial, artifactB))
+  expect(fromEmpty.active).toEqual({ ...artifactB, evidence: true })
+  expect(listOpen(fromEmpty, "library")).toBeNull()
+  expect(closeEvidence(fromEmpty, artifactB)).toMatchObject({ active: "overview", files: [], preview: null })
 
-  const focusedKept = openEvidence(openItem(withKept, "overview"), artifact)
-  expect(focusedKept.active).toEqual(artifact)
-  expect(isKeptTab(focusedKept, artifact)).toBe(true)
+  const keptFromEvidence = roundTrip(openItem(fromEmpty, fromEmpty.active, true))
+  expect(keptFromEvidence.active).toEqual(artifactB)
+  expect(keptFromEvidence.preview).toBeNull()
+  expect(isKeptTab(keptFromEvidence, artifactB)).toBe(true)
+
+  const focusedKept = roundTrip(openEvidence(openItem(keptFromEvidence, "overview"), artifactB))
+  expect(focusedKept.active).toEqual(artifactB)
+  expect(isKeptTab(focusedKept, artifactB)).toBe(true)
   expect(listOpen(focusedKept, "library")).toBeNull()
 
-  const closedKept = closeEvidence(focusedKept, artifact)
+  const closedKept = roundTrip(closeEvidence(focusedKept, artifactB))
   expect(closedKept.active).toBe("overview")
-  expect(closedKept.files).toEqual([artifact])
+  expect(closedKept.files).toEqual([artifactB])
 })

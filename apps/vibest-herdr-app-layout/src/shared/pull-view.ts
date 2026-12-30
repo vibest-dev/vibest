@@ -59,7 +59,7 @@ export interface PullUi {
   readonly step: PullStep | null
   readonly follow: PullStep | null
   readonly refused: string | null
-  readonly startAgent: () => void
+  readonly startAgent: (() => void) | null
   readonly section: PullSection
   readonly patch: PullPatch
   readonly lines?: DiffLines
@@ -382,12 +382,16 @@ const stepLine = (t: Theme, ui: PullUi, startButton: Element | null): Element =>
     )
 
 export const pullView = (t: Theme, ui: PullUi): Element => {
-  const { detail } = ui
+  const { detail, startAgent } = ui
   const state = detail?.state ?? ui.state
   const color = pullToneColor(t, state)
-  const startInHeader = Boolean(detail) && ui.width >= HEADER_START_MIN
-  const startInSteps = Boolean(detail) && !startInHeader
-  const startButton = actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)
+  const startInHeader = Boolean(detail && startAgent) && ui.width >= HEADER_START_MIN
+  const startInSteps = Boolean(detail && startAgent) && !startInHeader
+
+  const startButton =
+    startAgent === null
+      ? null
+      : actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, startAgent)
 
   const header = h_flex()
     .flex_none()
@@ -414,7 +418,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .flex_none()
         .gap(INLINE_GAP)
         .items_center()
-        .when(startInHeader, (el) => el.child(startButton))
+        .when(startInHeader && startButton !== null, (el) => el.child(startButton!))
         .child(
           h_flex()
             .flex_none()

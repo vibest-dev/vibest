@@ -27,7 +27,7 @@ import { type AutomationStep, linkedSession, SharedVibestState, stepAutomation }
 import { hubData } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection } from "./automation-list.ts"
-import { HubEvidenceViewer, type HubTarget, sameHubTarget } from "./hub-evidence.ts"
+import { HubEvidenceViewer, type HubTarget } from "./hub-evidence.ts"
 
 const PAGE_X = 16
 const LIST_WIDTH = 320
@@ -97,21 +97,6 @@ export default class Hub extends View {
       isPage: true,
       onRowFocus: () => this.attentionFocus.focus(),
       evidence: {
-        isEvidenceOpen: (ownerKey, ev) => {
-          const top = this.hubStack.at(-1)
-
-          return (
-            top !== undefined &&
-            top.ownerKey === ownerKey &&
-            top.target.kind === "evidence" &&
-            sameHubTarget(top.target, {
-              kind: "evidence",
-              evidence: ev,
-              environmentId: top.target.environmentId,
-              projectId: top.target.projectId,
-            })
-          )
-        },
         openEvidence: (ownerKey, group, environmentId, projectId, ev, clickCx) => {
           if (ev.kind.kind !== "pull" && ev.kind.artifact) {
             const folderKey = `${environmentId}:${projectId}`

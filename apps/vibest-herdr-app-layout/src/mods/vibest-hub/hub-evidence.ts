@@ -1,5 +1,5 @@
 import { pullAgent } from "@vibest/state/comments"
-import { type Evidence, sameEvidenceKind } from "@vibest/state/evidence"
+import type { Evidence } from "@vibest/state/evidence"
 import type { PanelFile } from "@vibest/state/panel-file"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -35,20 +35,6 @@ export type HubTarget =
       readonly kind: "file"
       readonly file: PanelFile
     }
-
-export const sameHubTarget = (a: HubTarget | null, b: HubTarget | null): boolean => {
-  if (a === null || b === null || a.kind !== b.kind) return false
-
-  if (a.kind === "evidence" && b.kind === "evidence") {
-    return (
-      a.environmentId === b.environmentId &&
-      a.projectId === b.projectId &&
-      sameEvidenceKind(a.evidence.kind, b.evidence.kind)
-    )
-  }
-
-  return a.kind === "file" && b.kind === "file" && a.file.path === b.file.path && a.file.on === b.file.on
-}
 
 class HubPullPage {
   value: PullNow | null = null
@@ -206,7 +192,7 @@ export class HubEvidenceViewer {
       step: null,
       follow: null,
       refused: null,
-      startAgent: () => undefined,
+      startAgent: null,
       section: page.section,
       patch: page.patch ?? READING_PATCH,
       lines,
