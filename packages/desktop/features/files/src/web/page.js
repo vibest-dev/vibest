@@ -172,7 +172,7 @@ const boot = () => {
 
     while (
       !isPage(el) &&
-      !el.matches("a,button,img") &&
+      !el.matches("a,button,img,svg,video,canvas,input,textarea,select") &&
       getComputedStyle(el).display.startsWith("inline") &&
       el.parentElement &&
       !isPage(el.parentElement) &&

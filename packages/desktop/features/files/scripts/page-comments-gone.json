@@ -120,22 +120,34 @@
     {
       "t": 5.5,
       "type": "tap",
-      "key": "comments",
+      "key": "page-bar-count",
       "wait_s": 5
+    },
+    {
+      "t": 6.2,
+      "type": "tap",
+      "key": "page-bar-open-1",
+      "wait_s": 2
     }
   ],
   "frames": {
     "4.8": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
-      "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")"
+      "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")",
+      "all(.elements[]; .key != \"comments-bar\")"
+    ],
+    "5.9": [
+      "any(.elements[]; .key == \"page-reloaded-1\")",
+      "all(.elements[]; .key != \"page-marks-mark-1\")",
+      "any(.elements[]; .key == \"page-bar-list\")",
+      "any(.elements[]; .key == \"page-bar-part-1\" and .text == \"This part is gone\")",
+      "any(.elements[]; .text == \"Bring back team card\")"
     ]
   },
   "expect": [
     "any(.elements[]; .key == \"page-reloaded-1\")",
     "all(.elements[]; .key != \"page-marks-mark-1\")",
-    "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
-    "any(.elements[]; .key == \"listed-lines-1\" and .text == \"This part is gone\")",
-    "any(.elements[]; (.text // \"\") | contains(\"Team $10\"))",
-    "any(.elements[]; .text == \"Bring back team card\")"
+    "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"This part is gone\")",
+    "any(.elements[]; (.path | tostring | contains(\"comment-words\")) and ((.text // \"\") | contains(\"Bring back team card\")))"
   ]
 }

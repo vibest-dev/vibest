@@ -1,6 +1,7 @@
 //! An HTML file shown live in place of its source, reloaded in place when its files change, keeping its scroll
 //! position, with numbered point comments kept in `ReviewStore` and sent with per-comment page screenshots.
 
+mod bar;
 mod field;
 mod marks;
 mod page;
@@ -15,7 +16,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PanelFile;
 
 pub(crate) use self::field::{button, on_key};
-pub(crate) use self::marks::{is_writing_placed, place_of, reconcile, reveal_mark};
+pub(crate) use self::marks::{place_of, reconcile, reveal_mark};
 pub(crate) use self::page::view;
 pub(crate) use self::sending::send_comments;
 use crate::preview::Target;
@@ -31,6 +32,7 @@ pub(crate) struct Webs {
     mounted: HashMap<Target, usize>,
     scroll: HashMap<Key, [f32; 2]>,
     marks: marks::PageMarks,
+    bars: bar::Bars,
 }
 
 pub(crate) static WEB: Slot<Webs> = Slot::new();
@@ -65,11 +67,11 @@ pub(super) fn shown(app: &App, id: Target) -> Option<PanelFile> {
 
 /// Follows drawn HTML targets, pauses file reading/watching when off-screen, reconciles marks with `ReviewStore`, and
 /// handles page, file, and snapshot events.
-pub(crate) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
+pub(crate) fn poll(app: &mut App, ids: &[Target], now: f64, tx: &mut Tx) -> bool {
     let mut changed = page::poll(app, ids, tx);
     for id in ids.iter().copied() {
         changed |= marks::reconcile(app, id);
     }
     marks::gc_unused(app);
-    changed
+    changed | bar::poll(app, now, tx)
 }

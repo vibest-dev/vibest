@@ -10,8 +10,9 @@ use vibest_state::comments::{FieldPlace, FieldSide};
 use vibest_state::identity::RowId;
 
 use super::{
-    FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, HoverTarget, Layer, Mark, Placement,
-    StepKey, field, field_host, field_place, field_width, is_visible, outline_rect,
+    BarActions, BarState, BarView, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView,
+    HoverTarget, Layer, ListItem, Mark, Placement, StepKey, comment_button, field, field_host, field_place,
+    field_width, floating_bar, is_visible, outline_rect,
 };
 use crate::comments::{AgentOption, WORDS, agents_menu};
 use crate::parts::{card, pane, pill};
@@ -77,6 +78,7 @@ pub(crate) struct Demo {
     hover_idx: Option<usize>,
     hovered_badge: Option<usize>,
     open_number: Option<usize>,
+    list_open: bool,
     narrow_stack: Vec<([f32; 4], String, bool)>,
     words: TextEdit,
     agents: MenuState,
@@ -132,6 +134,7 @@ pub(crate) fn setup(app: &mut App) {
         hover_idx: Some(3),
         hovered_badge: None,
         open_number: None,
+        list_open: false,
         narrow_stack: vec![],
         words: TextEdit::default(),
         agents: MenuState::default(),
@@ -172,10 +175,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
     let demo = &app[&DEMO];
     let placement = Placement::new(demo.scroll, 1.0, [VIEW_W, VIEW_H]);
 
-    let comment_toggle = pill("Comment", demo.active)
-        .on_press(toggle_marking)
-        .build(&k)
-        .key("marks-tool-point");
+    let comment_toggle = comment_button("marks-tool-point", demo.active, toggle_marking, &k);
     let open_text = demo
         .open_number
         .map_or_else(|| "none".to_owned(), |number| number.to_string());
@@ -213,6 +213,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .hover(hover.as_ref())
         .hovered_badge(demo.hovered_badge)
         .on_pick(|app, at, tx| {
+            app[&DEMO].list_open = false;
             settle_open(app, false);
             let Some(idx) = part_at(at) else { return };
             open_new_part(app, idx, tx);
@@ -344,11 +345,93 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         );
     }
 
+    let kept_items: Vec<ListItem> = demo
+        .marks
+        .iter()
+        .filter(|m| !m.text.trim().is_empty())
+        .enumerate()
+        .map(|(i, m)| ListItem {
+            id: m.number as u64,
+            number: i + 1,
+            text: m.text.clone(),
+            part_name: m.name.clone(),
+        })
+        .collect();
+    let bar_state = if demo.active {
+        if kept_items.is_empty() {
+            BarState::MarkingEmpty
+        } else {
+            BarState::MarkingWithKept {
+                count: kept_items.len(),
+                list_open: demo.list_open,
+                can_send: true,
+                agents_open: false,
+            }
+        }
+    } else if !kept_items.is_empty() {
+        BarState::Kept {
+            count: kept_items.len(),
+            list_open: demo.list_open,
+            can_send: true,
+            agents_open: false,
+        }
+    } else if demo.sent_count > 0 {
+        BarState::Sent {
+            agent_name: "Landing page",
+        }
+    } else {
+        BarState::Hidden
+    };
+    let bar_el = floating_bar(
+        &BarView {
+            key: "marks-demo-bar",
+            viewport: [VIEW_W, VIEW_H],
+            state: bar_state,
+            menu_key: None,
+            items: &kept_items,
+        },
+        &BarActions {
+            on_toggle_list: Rc::new(|app, _| {
+                settle_open(app, false);
+                app[&DEMO].list_open = !app[&DEMO].list_open;
+            }),
+            on_send: Rc::new(|app, tx| {
+                settle_open(app, true);
+                let demo = &mut app[&DEMO];
+                demo.list_open = false;
+                demo.sent_count += demo.marks.len();
+                demo.marks.clear();
+                demo.active = false;
+                tx.focus_when_shown("marks-demo-rest", false);
+            }),
+            on_toggle_agents: Rc::new(|_| {}),
+            on_stop_marking: Rc::new(|app, tx| {
+                settle_open(app, false);
+                app[&DEMO].list_open = false;
+                app[&DEMO].active = false;
+                tx.focus_when_shown("marks-demo-rest", false);
+            }),
+            on_open_item: Rc::new(|app, id, tx| {
+                app[&DEMO].list_open = false;
+                open_mark(app, id as usize, tx);
+            }),
+            on_remove_item: Rc::new(|app, id, _| {
+                app[&DEMO].marks.retain(|m| m.number as u64 != id);
+                if app[&DEMO].marks.iter().all(|m| m.text.trim().is_empty()) {
+                    app[&DEMO].list_open = false;
+                }
+            }),
+        },
+        &k,
+    );
+
     let stage = el()
         .key("marks-stage")
         .size(VIEW_W, VIEW_H)
+        .on_escape(escape_layer)
         .child(mock_page)
         .child(overlay)
+        .child(bar_el)
         .child(field_host(
             "marks-demo-field-host",
             [VIEW_W, VIEW_H],
@@ -377,6 +460,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
 }
 
 fn toggle_marking(app: &mut App, tx: &mut Tx) {
+    app[&DEMO].list_open = false;
     let next = !app[&DEMO].active;
     if !next {
         settle_open(app, false);
@@ -484,6 +568,18 @@ fn escape_layer(app: &mut App, tx: &mut Tx) {
     if app[&DEMO].agents.is_open() {
         app[&DEMO].agents = MenuState::default();
         tx.focus_when_shown(WORDS, false);
+        return;
+    }
+    if app[&DEMO].list_open {
+        app[&DEMO].list_open = false;
+        tx.focus_when_shown(
+            if app[&DEMO].active {
+                "marks-demo-capture"
+            } else {
+                "marks-demo-rest"
+            },
+            false,
+        );
         return;
     }
     if app[&DEMO].open_number.is_some() {

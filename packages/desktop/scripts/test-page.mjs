@@ -191,7 +191,7 @@ try {
       `<!doctype html>
       <html><head><style>
         body { margin: 0; font: 14px/20px sans-serif; }
-        #hero { margin: 20px; padding: 20px; width: 420px; }
+        #hero { margin: 12px; padding: 12px; width: 420px; }
         .flexcard { display: flex; gap: 6px; padding: 8px; width: 320px; }
         .hidden { display: none; }
       </style></head><body>
@@ -199,7 +199,7 @@ try {
           <h1 id="title">The open source alternative to everything we build</h1>
           <p id="para">Click <span id="inline-word">here</span> to read the full release notes.</p>
           <button id="icon-btn" aria-label="Close panel"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button>
-          <svg id="bare-svg" width="24" height="24"><rect width="24" height="24"/></svg>
+          <svg id="bare-svg" style="display:inline" width="24" height="24"><rect width="24" height="24"/></svg>
           <div id="card" class="flexcard"><span>中</span><span>点网页的一块</span><span class="hidden">secret</span></div>
           <input id="secret-input" value="super-secret-typed" />
           <div id="editable" contenteditable="true">typed by person</div>

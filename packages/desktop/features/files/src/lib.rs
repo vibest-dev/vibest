@@ -113,6 +113,7 @@ pub fn register(app: &mut Builder) {
         .on_start(web::start)
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
+        .layer(Layer::Menu, standalone::menus)
         .layer(Layer::Menu, path::menu)
         .layer(Layer::Menu, comments::agents);
 }
@@ -168,7 +169,7 @@ fn decode(app: &mut App, id: PageId) -> bool {
     arriving.is_ready()
 }
 
-fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let ids = Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]);
     for id in ids.iter().copied() {
@@ -211,7 +212,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 .map(Target::Slot),
         )
         .collect();
-    changed | web::poll(app, &targets, tx)
+    changed | web::poll(app, &targets, now, tx)
 }
 
 fn focused(app: &App) -> Option<PageId> {
@@ -380,7 +381,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
         .on_pick(|app: &mut App, at, _: &mut Tx| {
             app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
         });
-    (is_document || web::has_page(app, Target::Page(id))).then(|| segmented(modes, k))
+    is_document.then(|| segmented(modes, k))
 }
 
 fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: bool, k: &Kit, p: &Palette) -> El {
@@ -414,9 +415,13 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: b
                 .key("files-show-changes")
         }),
     };
-    let search = icon_button(&icons::SEARCH, "Search files", false)
-        .on_press(move |app: &mut App, tx: &mut Tx| tree::search(app, id, tx))
-        .build(k);
+    let is_page = web::has_page(app, Target::Page(id));
+    let search = (!is_page).then(|| {
+        icon_button(&icons::SEARCH, "Search files", false)
+            .on_press(move |app: &mut App, tx: &mut Tx| tree::search(app, id, tx))
+            .build(k)
+            .key("files-search")
+    });
     let toggle = file.map(|_| {
         list_button(has_tree, "files")
             .on_press(move |app: &mut App| {
@@ -442,7 +447,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: b
         .children(web::button(app, Target::Page(id), k))
         .children(markdown_mode(app, id, k))
         .children(actions)
-        .child(search.key("files-search"))
+        .children(search)
         .children(toggle)
 }
 

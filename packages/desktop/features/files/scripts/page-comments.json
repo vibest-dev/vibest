@@ -81,45 +81,45 @@
       "wait_s": 2
     },
     {
-      "t": 3.0,
+      "t": 3.2,
       "type": "key",
       "name": "ArrowDown"
     },
     {
-      "t": 3.2,
+      "t": 3.4,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 3.7,
+      "t": 3.8,
       "type": "type",
       "text": "Shorter headline."
     },
     {
-      "t": 4.7,
+      "t": 4.8,
       "type": "tap",
       "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 5.2,
+      "t": 5.3,
       "type": "tap",
       "key": "page-marks-capture",
       "wait_s": 2
     },
     {
-      "t": 5.7,
+      "t": 5.8,
       "type": "type",
       "text": "Say how many seats."
     },
     {
-      "t": 6.8,
+      "t": 6.9,
       "type": "tap",
       "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 7.4,
+      "t": 7.5,
       "type": "tap",
       "key": "page-marks-mark-1",
       "wait_s": 2
@@ -130,82 +130,92 @@
       "text": " Keep it crisp."
     },
     {
-      "t": 9.0,
+      "t": 8.9,
       "type": "tap",
-      "key": "page-field-add",
+      "key": "page-field-agent",
       "wait_s": 2
     },
     {
-      "t": 9.5,
-      "type": "tap",
-      "key": "comments",
-      "wait_s": 2
-    },
-    {
-      "t": 10.0,
-      "type": "tap",
-      "key": "listed-remove-2",
-      "wait_s": 2
-    },
-    {
-      "t": 10.5,
-      "type": "tap",
-      "key": "comments-agent",
-      "wait_s": 2
-    },
-    {
-      "t": 11.0,
+      "t": 9.4,
       "type": "tap",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
       "wait_s": 2
     },
     {
-      "t": 11.5,
+      "t": 9.8,
       "type": "tap",
-      "key": "comments-send",
+      "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 12.1,
+      "t": 10.2,
       "type": "tap",
-      "key": "comments",
+      "key": "page-bar-count",
       "wait_s": 2
+    },
+    {
+      "t": 10.6,
+      "type": "tap",
+      "key": "page-bar-remove-2",
+      "wait_s": 2
+    },
+    {
+      "t": 11.4,
+      "type": "tap",
+      "key": "page-bar-send",
+      "wait_s": 2
+    },
+    {
+      "t": 11.8,
+      "type": "wait",
+      "key": "page-bar-sent",
+      "wait_s": 5
     }
   ],
   "frames": {
-    "4.4": [
+    "3.0": [
+      "any(.elements[]; .key == \"page-marks-frame\")",
+      "any(.elements[]; .key == \"page-bar\")",
+      "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part of the page\")",
+      "any(.elements[]; .key == \"page-bar-stop\")",
+      "all(.elements[]; .key != \"comments-bar\")"
+    ],
+    "4.6": [
       "any(.elements[]; .key == \"page-marks-frame\")",
       "any(.elements[]; .key == \"page-marks-open-outline\")",
       "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Text “No card needed to start.”\")",
       "any(.elements[]; .key == \"page-field-add\")",
       "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
     ],
-    "6.5": [
+    "6.6": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-field-send\" and .label == \"Send 2\")"
     ],
-    "7.2": [
+    "7.3": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-marks-mark-2\")",
       "any(.elements[]; .key == \"file-comments-site/index.html\")",
-      "any(.elements[]; .key == \"comments\" and .label == \"2 comments\")",
-      "any(.elements[]; .key == \"comments-send\" and (.disabled | not))"
+      "any(.elements[]; .key == \"page-bar-count\" and .label == \"2 comments\")",
+      "any(.elements[]; .key == \"page-bar-send\" and (.disabled | not))",
+      "any(.elements[]; .key == \"page-bar-stop\")",
+      "all(.elements[]; .key != \"comments-bar\")"
     ],
-    "10.3": [
+    "11.1": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "all(.elements[]; .key != \"page-marks-mark-2\")",
-      "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
-      "any(.elements[]; .key == \"listed-lines-1\" and .text == \"Text “No card needed to start.”\")",
+      "any(.elements[]; .key == \"page-bar-list\")",
+      "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"page-bar-part-1\" and .text == \"Text “No card needed to start.”\")",
       "any(.elements[]; (.text // \"\") | contains(\"Keep it crisp.\"))"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"page-marks-mark-1\")",
+    "any(.elements[]; .key == \"page-bar-sent\")",
+    "any(.elements[]; (.text // \"\") == \"Sent to Helper A\")",
+    "all(.elements[]; .key != \"page-marks-frame\")",
     "all(.elements[]; .key != \"page-marks-mark-2\")",
-    "any(.elements[]; .key == \"listed-sent-1\")",
-    "any(.elements[]; .key == \"comments\" and .label == \"1 comment sent\")",
     "all(.elements[]; .key != \"file-comments-site/index.html\")",
-    "all(.elements[]; .key != \"comments-agent\")",
-    "all(.elements[]; .key != \"comments-send\")"
+    "all(.elements[]; .key != \"page-bar-send\")",
+    "all(.elements[]; .key != \"comments-bar\")"
   ]
 }

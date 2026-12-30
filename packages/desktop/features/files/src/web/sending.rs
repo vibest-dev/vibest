@@ -9,7 +9,9 @@ use vibest_client::work::Watcher;
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, PageElement, PageRect, Place, document_message};
 use vibest_state::composer::{Attached, FILES_LIMIT, Letter, attach};
+use vibest_ui::comments::{self, ReviewStore};
 
+use super::bar;
 use super::marks::{self, PictureSnapshot, PictureState};
 use crate::preview::Target;
 
@@ -60,6 +62,11 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
         })
         .collect();
     let exec = app[&STORE].exec().clone();
+    let agent_name = {
+        let store = &app[&STORE];
+        comments::agent_name(store.sessions_for_session(&agent), store.watched(), &agent).0
+    };
+    bar::note_sending(app, key.clone(), agent_name);
 
     app[&STORE].send_comments_with_files(key, &agent, async move {
         let mut settled: Vec<Option<SettledPage>> = Vec::with_capacity(went.len());

@@ -12,10 +12,11 @@ use vibest_state::comments::FieldSide;
 use crate::apps::{row_of, tile};
 use crate::icons;
 use crate::motion::{BASE, FAST, glide};
-use crate::parts::{faded, solid};
+use crate::parts::{faded, solid, written};
 use crate::style::{
-    BORDER_LINE, BUTTON_XS_HEIGHT, OPACITY_DISABLED, RADIUS_XL, SIZE_ICON, SIZE_ICON_SM, SIZE_POPOVER, SPACING_1,
-    SPACING_1_5, SPACING_2, TEXT_SM_PROSE, TEXT_XS, TEXT_XS_MEDIUM, shadow_float,
+    BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, OPACITY_DISABLED, RADIUS_XL, SIZE_ICON, SIZE_ICON_SM,
+    SIZE_POPOVER, SPACING_1, SPACING_1_5, SPACING_2, TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS, TEXT_XS_MEDIUM,
+    shadow_float,
 };
 use crate::theme::Palette;
 
@@ -26,6 +27,7 @@ pub const FIELD_OPEN_HEIGHT: f32 = 74.0;
 
 const FOOT_HEIGHT: f32 = SPACING_1 + BUTTON_XS_HEIGHT;
 const MAX_AGENT_WIDTH: f32 = 128.0;
+const MIN_AGENT_NAME_WIDTH: f32 = 36.0;
 const MIN_FIELD_WIDTH: f32 = 160.0;
 const FIELD_ROWS: (usize, usize) = (1, 6);
 
@@ -190,7 +192,12 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
         .key(view.words_key)
         .w_full();
 
-    let agent_el = build_agent_control(view, actions, k, &p);
+    let send_label = if view.send_count > 1 {
+        format!("Send {}", view.send_count)
+    } else {
+        "Send".into()
+    };
+    let agent_el = build_agent_control(view, actions, &send_label, k, &p);
 
     let on_add_btn = actions.on_add.clone();
     let add_btn = Button::new("Add")
@@ -208,11 +215,6 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
         .build(k)
         .key("page-field-add");
 
-    let send_label = if view.send_count > 1 {
-        format!("Send {}", view.send_count)
-    } else {
-        "Send".into()
-    };
     let send_disabled = matches!(view.agent, FieldAgent::None);
     let on_send_btn = actions.on_send.clone();
     let send_btn = solid(Button::new(send_label))
@@ -282,27 +284,54 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
     k.elevate(card, &shadow_float())
 }
 
-fn build_agent_control(view: &FieldView<'_>, actions: &FieldActions, k: &Kit, p: &Palette) -> El {
+fn build_agent_control(view: &FieldView<'_>, actions: &FieldActions, send_label: &str, k: &Kit, p: &Palette) -> El {
     let toggle_agents = actions.on_toggle_agents.clone();
+    let inner_w = view.width - 2.0 * SPACING_1_5;
+    let add_shortcut_min = if cfg!(target_os = "macos") { 20.0 } else { 32.0 };
+    let add_w = 2.0 * BUTTON_XS_PADDING
+        + written("Add", TEXT_SM_MEDIUM).max(24.0)
+        + SPACING_1_5
+        + written(ADD_SHORTCUT, TEXT_XS_MEDIUM).max(add_shortcut_min);
+    let send_w = 2.0 * BUTTON_XS_PADDING
+        + written(send_label, TEXT_SM_MEDIUM).max(send_label.len() as f32 * 7.5)
+        + SPACING_1_5
+        + written("↩", TEXT_XS_MEDIUM).max(10.0);
+    let agent_room = (inner_w - add_w - send_w - 3.0 * SPACING_1).min(MAX_AGENT_WIDTH);
+    let chosen_chrome = 2.0 * BUTTON_XS_PADDING + SIZE_ICON + SIZE_ICON_SM + 2.0 * SPACING_1_5;
+    let show_name = agent_room - chosen_chrome >= MIN_AGENT_NAME_WIDTH;
+    let unchosen_chrome = 2.0 * BUTTON_XS_PADDING + SIZE_ICON_SM + SPACING_1_5;
+    let show_unchosen_label = agent_room - unchosen_chrome >= MIN_AGENT_NAME_WIDTH;
+
     match &view.agent {
         FieldAgent::Chosen { harness, name, machine } => {
             let label = match machine {
                 Some(machine) => format!("{name} · {machine}"),
                 None => name.clone(),
             };
-            let trigger = Button::new(label.clone())
-                .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Small)
-                .help("Who gets it")
-                .leading(tile(row_of(harness), SIZE_ICON, None, k))
-                .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
-                .label_with(move |_, ink| text(label).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
-                .skin_with(faded)
-                .build(k)
-                .key("page-field-agent")
-                .max_w(MAX_AGENT_WIDTH)
-                .shrink()
-                .min_w(0.0);
+            let trigger = if show_name {
+                Button::new(label.clone())
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Small)
+                    .help("Who gets it")
+                    .leading(tile(row_of(harness), SIZE_ICON, None, k))
+                    .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+                    .label_with(move |_, ink| text(label).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
+                    .skin_with(faded)
+                    .build(k)
+            } else {
+                Button::new(label.clone())
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Small)
+                    .help(format!("Who gets it: {label}"))
+                    .leading(tile(row_of(harness), SIZE_ICON, None, k))
+                    .label_with(|_, ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+                    .skin_with(faded)
+                    .build(k)
+            }
+            .key("page-field-agent")
+            .max_w(MAX_AGENT_WIDTH)
+            .shrink()
+            .min_w(0.0);
             Menu::new(view.menu_key)
                 .trigger(trigger)
                 .open(view.agents_open)
@@ -312,25 +341,35 @@ fn build_agent_control(view: &FieldView<'_>, actions: &FieldActions, k: &Kit, p:
                 .min_w(0.0)
         }
         FieldAgent::Unchosen => {
-            let trigger = Button::new("Choose an agent")
-                .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Small)
-                .help("Who gets it")
-                .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
-                .label_with(|_, ink| {
-                    text("Choose an agent")
-                        .font(TEXT_XS)
-                        .color(ink)
-                        .truncate()
-                        .shrink()
-                        .min_w(0.0)
-                })
-                .skin_with(faded)
-                .build(k)
-                .key("page-field-agent")
-                .max_w(MAX_AGENT_WIDTH)
-                .shrink()
-                .min_w(0.0);
+            let trigger = if show_unchosen_label {
+                Button::new("Choose an agent")
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Small)
+                    .help("Who gets it")
+                    .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+                    .label_with(|_, ink| {
+                        text("Choose an agent")
+                            .font(TEXT_XS)
+                            .color(ink)
+                            .truncate()
+                            .shrink()
+                            .min_w(0.0)
+                    })
+                    .skin_with(faded)
+                    .build(k)
+            } else {
+                Button::new("Choose an agent")
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Small)
+                    .help("Choose an agent")
+                    .label_with(|_, ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+                    .skin_with(faded)
+                    .build(k)
+            }
+            .key("page-field-agent")
+            .max_w(MAX_AGENT_WIDTH)
+            .shrink()
+            .min_w(0.0);
             Menu::new(view.menu_key)
                 .trigger(trigger)
                 .open(view.agents_open)

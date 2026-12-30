@@ -19,6 +19,7 @@ use vibest_ui::prose::selectable;
 use vibest_ui::style::{EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
+use super::bar;
 use super::field;
 use super::marks::{self, PendingPicture};
 use super::protocol::{MarkSnapshot, Said, parse_said};
@@ -172,6 +173,7 @@ fn drop_live(app: &mut App, id: Target) -> bool {
     marks::fail_pending_pictures(&mut app[&WEB].marks, &mut live);
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&WEB].marks.exit_sent.remove(&id);
+    bar::drop_target(app, id);
     true
 }
 
@@ -443,6 +445,7 @@ pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette
                     live.worn.replace(Some(worn));
                 }
                 let overlay = live.is_settled.then(|| marks::layer(app, id, live, size, cx, k));
+                let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, k));
                 let field = live.is_settled.then(|| field::view(app, id, live, size, cx, k));
                 col()
                     .key(id.key(ROOM))
@@ -452,8 +455,10 @@ pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette
                     .grow(1.0)
                     .shrink()
                     .min_h(0.0)
+                    .on_escape(move |app: &mut App, tx: &mut Tx| field::escape_layer(app, id, tx))
                     .child(body(id, live, size, p))
                     .children(overlay)
+                    .children(floating_bar)
                     .children(field)
             }
         },

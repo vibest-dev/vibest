@@ -17,7 +17,7 @@ use vibest_ui::marks::{self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, Layer, Mark, P
 
 use super::WEB;
 use super::field::{escape_layer, field_key, focus_layer, remove_open, widen_open};
-use super::page::{Live, Phase};
+use super::page::Live;
 use super::protocol::MarkSnapshot;
 use crate::preview::Target;
 
@@ -342,7 +342,7 @@ fn next_comment_id(review: &Review) -> u64 {
     review.comments.iter().map(|comment| comment.id).max().unwrap_or(0) + 1
 }
 
-fn display_number(review: &Review, comment: &Comment) -> usize {
+pub(super) fn display_number(review: &Review, comment: &Comment) -> usize {
     let number = if comment.id != 0 {
         comment.id
     } else {
@@ -385,26 +385,14 @@ pub(super) fn visible_viewport(live: &Live, size: [f32; 2]) -> [f32; 2] {
     [size[0].min(seen[0]), size[1].min(seen[1])]
 }
 
-/// Whether the active `writing` comment on `id` is owned by the live page's floating field rather than the bottom bar.
-pub(crate) fn is_writing_placed(app: &App, id: Target, review: &Review) -> bool {
-    let Some(writing) = review.writing.as_ref() else {
-        return false;
-    };
-    if writing.page().is_none() {
-        return false;
-    }
-    app[&WEB]
-        .live
-        .get(&id)
-        .is_some_and(|live| live.is_settled && !matches!(live.phase, Phase::Failed(_)))
-}
-
 fn begin_mark(app: &mut App, id: Target, at: [f32; 2]) -> Option<u64> {
     let file = app[&WEB].live.get(&id).map(|live| live.file.clone())?;
+    super::bar::close_list(app, id);
     app[&WEB].marks.exit_sent.insert(id, false);
     id.comments_mut(app).agents = MenuState::default();
     crate::comments::flush_target(app, id);
     let key = doc_review_key(&file);
+    super::bar::clear_sent(app, &key);
     let mark_id = next_mark_id();
     let comment = Comment::on_page(file_name(&file.path).into(), mark_id, at);
     app[&WEB].marks.pictures.insert(
@@ -476,6 +464,33 @@ fn step_layer(app: &mut App, id: Target, step: StepKey, tx: &mut Tx) {
     }
 }
 
+pub(super) fn open_comment(app: &mut App, id: Target, comment_id: u64, tx: &mut Tx) {
+    let Some(key) = id.review_key(app) else { return };
+    super::bar::close_list(app, id);
+    super::bar::clear_sent(app, &key);
+    app[&WEB].marks.exit_sent.insert(id, false);
+    id.comments_mut(app).agents = MenuState::default();
+    crate::comments::flush_target(app, id);
+    app[&WEB].marks.hovered_badge.remove(&id);
+    let mark_id = app[&STORE]
+        .review(&key)
+        .and_then(|review| review.get(comment_id))
+        .and_then(Comment::page)
+        .map(|page| page.mark_id);
+    app[&STORE].edit_comment(&key, comment_id);
+    if let Some(live) = app[&WEB].live.get_mut(&id) {
+        live.pointing = true;
+        live.over = None;
+        live.page.run("vibest.clearOver()");
+        if let Some(mark_id) = mark_id {
+            live.page.run(&format!("vibest.reveal({mark_id})"));
+        }
+    }
+    reconcile(app, id);
+    crate::comments::sync_target(app, id);
+    tx.focus_when_shown(WORDS, false);
+}
+
 fn press_badge(app: &mut App, id: Target, number: usize, tx: &mut Tx) {
     let Some(key) = id.review_key(app) else { return };
     let comment_id = app[&STORE].review(&key).and_then(|review| {
@@ -485,22 +500,9 @@ fn press_badge(app: &mut App, id: Target, number: usize, tx: &mut Tx) {
             .find(|comment| comment.page().is_some() && display_number(review, comment) == number)
             .map(|comment| comment.id)
     });
-    let Some(comment_id) = comment_id else {
-        return;
-    };
-    app[&WEB].marks.exit_sent.insert(id, false);
-    id.comments_mut(app).agents = MenuState::default();
-    crate::comments::flush_target(app, id);
-    app[&WEB].marks.hovered_badge.remove(&id);
-    app[&STORE].edit_comment(&key, comment_id);
-    if let Some(live) = app[&WEB].live.get_mut(&id) {
-        live.pointing = true;
-        live.over = None;
-        live.page.run("vibest.clearOver()");
+    if let Some(comment_id) = comment_id {
+        open_comment(app, id, comment_id, tx);
     }
-    reconcile(app, id);
-    crate::comments::sync_target(app, id);
-    tx.focus_when_shown(WORDS, false);
 }
 
 /// The marks overlay drawn above the live page.

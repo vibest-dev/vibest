@@ -157,23 +157,29 @@
     {
       "t": 2.0,
       "type": "tap",
-      "key": "hub-file-md-0-Source",
+      "key": "hub-file-more-0",
       "wait_s": 2
     },
     {
-      "t": 2.7,
+      "t": 2.3,
       "type": "tap",
-      "key": "hub-file-md-0-Preview",
+      "key": "hub-file-view-source-0",
       "wait_s": 2
     },
     {
-      "t": 3.2,
+      "t": 2.9,
+      "type": "tap",
+      "key": "hub-page-preview-0",
+      "wait_s": 2
+    },
+    {
+      "t": 3.4,
       "type": "tap",
       "key": "page-link-0",
       "wait_s": 5
     },
     {
-      "t": 3.6,
+      "t": 3.8,
       "type": "wait",
       "key": "page-path-demo/details.html",
       "wait_s": 5
@@ -184,12 +190,16 @@
       "any(.elements[]; .key == \"attention-ev-back\")",
       "any(.elements[]; .key == \"file-page\")",
       "any(.elements[]; .key == \"page-standin\")",
+      "any(.elements[]; .key == \"hub-page-comment-0\")",
+      "any(.elements[]; .key == \"hub-file-more-0\")",
+      "all(.elements[]; .key != \"hub-file-md-0-Source\")",
       "any(.elements[]; (.text // \"\") == \"Interactive pricing\")",
       "any(.elements[]; (.text // \"\") == \"Loaded\")",
       "any(.elements[]; (.text // \"\") == \"Files: demo/index.html, demo/app.js\")"
     ],
-    "2.4": [
+    "2.6": [
       "any(.elements[]; .key == \"file-code\")",
+      "any(.elements[]; .key == \"hub-page-preview-0\")",
       "all(.elements[]; .key != \"page-standin\")",
       "any(.elements[]; (.text // \"\") | contains(\"Interactive pricing\"))"
     ]

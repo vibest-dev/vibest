@@ -488,7 +488,7 @@ fn ensure_mode_for(app: &mut App, target: Target, number: u64) {
     }
 }
 
-fn edit_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
+pub(crate) fn edit_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
     flush_target(app, target);
     if let Target::Page(id) = target {
         app[&PAGE][id].selection = None;
@@ -607,13 +607,13 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
 }
 
 pub(crate) fn bar_target(app: &App, target: Target, k: &Kit, p: &Palette) -> Option<El> {
+    if crate::web::is_shown(app, target) {
+        return None;
+    }
     let store = &app[&STORE];
     let key = target.review_key(app)?;
     let review = store.review(&key)?;
     let away_writing = review.writing.as_ref().is_some_and(|comment| {
-        if crate::web::is_shown(app, target) {
-            return !crate::web::is_writing_placed(app, target, review);
-        }
         let Target::Page(id) = target else {
             return true;
         };

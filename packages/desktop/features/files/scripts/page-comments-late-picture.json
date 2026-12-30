@@ -104,30 +104,27 @@
     {
       "t": 4.4,
       "type": "tap",
-      "key": "comments-send",
+      "key": "page-bar-send",
       "wait_s": 2
     },
     {
-      "t": 5.5,
+      "t": 5.2,
       "type": "wait",
-      "key": "page-pictured-1",
+      "key": "page-bar-sent",
       "wait_s": 6
-    },
-    {
-      "t": 6.0,
-      "type": "move",
-      "key": "comments",
-      "wait_s": 2
     }
   ],
   "frames": {
     "4.8": [
-      "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
-      "any(.elements[]; .key == \"comments-send\" and .disabled)"
+      "any(.elements[]; .key == \"page-bar-sending\")",
+      "any(.elements[]; (.text // \"\") == \"Sending…\")",
+      "all(.elements[]; .key != \"page-marks-frame\")",
+      "all(.elements[]; .key != \"comments-bar\")"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"comments\" and .label == \"1 comment sent\")",
-    "all(.elements[]; .key != \"comments-send\")"
+    "any(.elements[]; .key == \"page-bar-sent\")",
+    "any(.elements[]; (.text // \"\") | contains(\"Sent to \"))",
+    "all(.elements[]; .key != \"page-bar-send\")"
   ]
 }

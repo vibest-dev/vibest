@@ -116,7 +116,9 @@
     ],
     "5.8": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
-      "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"page-bar-send\")",
+      "all(.elements[]; .key != \"comments-bar\")",
       "any(.elements[]; .key == \"file-comments-site/index.html\")"
     ]
   },

@@ -4,6 +4,7 @@
 //! corner number badges (popping in with `MEDIUM`/`POP` and offsetting collisions side by side), and badge hover
 //! tooltips in Rune using DESIGN.md tokens, and composites outline + corner badge into PNG snapshots.
 
+mod bar;
 mod field;
 mod paint;
 mod png;
@@ -23,6 +24,7 @@ use crate::motion::{FAST, glide};
 use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2};
 use crate::theme::Palette;
 
+pub use self::bar::{BarActions, BarState, BarView, ListItem, comment_button, floating_bar, preview_button};
 pub use self::field::{
     FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, field, field_host, field_width,
 };

@@ -11,20 +11,28 @@ use vibest_state::comments::{Comment, FieldSide};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::comments::{self, ReviewStore, WORDS};
 use vibest_ui::marks::{
-    self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, Placement, field, field_host,
-    field_width, outline_rect,
+    self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, Placement, comment_button, field,
+    field_host, field_width, outline_rect, preview_button,
 };
-use vibest_ui::parts::pill;
 
 use super::WEB;
+use super::bar;
 use super::marks::{capture_key, is_gone, part_name, reconcile, rest_key, visible_viewport};
 use super::page::{Live, Phase};
 use crate::preview::Target;
+use crate::{PAGE, standalone};
 
 fn button_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-comment".into(),
         Target::Slot(slot) => format!("hub-page-comment-{slot}"),
+    }
+}
+
+fn preview_button_key(id: Target) -> String {
+    match id {
+        Target::Page(_) => "page-preview".into(),
+        Target::Slot(slot) => format!("hub-page-preview-{slot}"),
     }
 }
 
@@ -42,18 +50,46 @@ fn field_host_key(id: Target) -> String {
     }
 }
 
-/// The "Comment" toggle button in the file header, shown when the live HTML page is loaded.
+/// The **Comment** toggle button in a live HTML page header, or the **Preview** button in its Source header.
 pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
+    if !super::has_page(app, id) {
+        return None;
+    }
+    if id.md_source(app) {
+        return Some(preview_button(
+            &preview_button_key(id),
+            move |app: &mut App, _| show_preview(app, id),
+            k,
+        ));
+    }
     let live = app[&WEB].live.get(&id)?;
     if !live.is_settled || matches!(live.phase, Phase::Failed(_)) {
         return None;
     }
-    Some(
-        pill("Comment", live.pointing)
-            .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, id, tx))
-            .build(k)
-            .key(button_key(id)),
-    )
+    Some(comment_button(
+        &button_key(id),
+        live.pointing,
+        move |app: &mut App, tx: &mut Tx| toggle(app, id, tx),
+        k,
+    ))
+}
+
+fn show_preview(app: &mut App, id: Target) {
+    match id {
+        Target::Page(page_id) => {
+            let Some(item) = app[&PAGE].shown(page_id).cloned() else {
+                return;
+            };
+            app[&STORE].change_panel(|panel| {
+                if let Some(key) = panel.layout.place_of(&item).map(str::to_string)
+                    && let Some(place) = panel.layout.places.get_mut(&key)
+                {
+                    place.options.md_source = false;
+                }
+            });
+        }
+        Target::Slot(slot) => app[&standalone::SLOTS][slot].md_source = false,
+    }
 }
 
 /// Handles `C` when the panel (not the page or any text field) has the keyboard.
@@ -87,10 +123,21 @@ pub(super) fn focus_layer(app: &App, id: Target, tx: &mut Tx) {
     tx.focus_when_shown(key, false);
 }
 
+pub(super) fn stop_marking(app: &mut App, id: Target) {
+    if let Some(live) = app[&WEB].live.get_mut(&id) {
+        live.pointing = false;
+        live.over = None;
+        live.page.run("vibest.clearOver()");
+    }
+}
+
 pub(super) fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
     let was_marking = app[&WEB].live.get(&id).is_some_and(|live| live.pointing);
+    bar::close_list(app, id);
     if was_marking {
         settle_writing(app, id, false);
+    } else if let Some(key) = id.review_key(app) {
+        bar::clear_sent(app, &key);
     }
     let next = {
         let Some(live) = app[&WEB].live.get_mut(&id) else {
@@ -149,6 +196,7 @@ pub(super) fn settle_on_leave(app: &mut App, id: Target) {
     }
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&WEB].marks.exit_sent.remove(&id);
+    bar::close_list(app, id);
 }
 
 pub(super) fn widen_open(app: &mut App, id: Target, tx: &mut Tx) {
@@ -220,11 +268,8 @@ fn send_from_field(app: &mut App, id: Target, tx: &mut Tx) {
         }
         FieldAgent::Chosen { .. } => {
             settle_writing(app, id, true);
-            if let Some(live) = app[&WEB].live.get_mut(&id) {
-                live.pointing = false;
-                live.over = None;
-                live.page.run("vibest.clearOver()");
-            }
+            bar::close_list(app, id);
+            stop_marking(app, id);
             super::sending::send_comments(app, id);
             crate::comments::sync_target(app, id);
             tx.focus_when_shown(rest_key(id), false);
@@ -235,7 +280,22 @@ fn send_from_field(app: &mut App, id: Target, tx: &mut Tx) {
 pub(super) fn escape_layer(app: &mut App, id: Target, tx: &mut Tx) {
     if id.comments(app).agents.is_open() {
         id.comments_mut(app).agents = MenuState::default();
-        tx.focus_when_shown(WORDS, false);
+        let has_open_field = id.review_key(app).is_some_and(|key| {
+            app[&STORE]
+                .review(&key)
+                .and_then(|review| review.writing.as_ref())
+                .is_some_and(|comment| comment.page().is_some())
+        });
+        if has_open_field {
+            tx.focus_when_shown(WORDS, false);
+        } else {
+            focus_layer(app, id, tx);
+        }
+        return;
+    }
+    if bar::is_list_open(app, id) {
+        bar::close_list(app, id);
+        focus_layer(app, id, tx);
         return;
     }
     let has_open_field = id.review_key(app).is_some_and(|key| {
@@ -254,7 +314,7 @@ pub(super) fn escape_layer(app: &mut App, id: Target, tx: &mut Tx) {
     }
 }
 
-fn field_agent_of(app: &App, id: Target, file: &PanelFile) -> FieldAgent {
+pub(super) fn field_agent_of(app: &App, id: Target, file: &PanelFile) -> FieldAgent {
     let store = &app[&STORE];
     if let Some(session) = id.agent(app) {
         let (name, machine) = comments::agent_name(store.sessions_for_session(session), store.watched(), session);

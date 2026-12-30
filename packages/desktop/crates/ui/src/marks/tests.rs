@@ -210,6 +210,7 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
         words: TextEdit,
         agent: Option<FieldAgent>,
         send_count: usize,
+        width: Option<f32>,
         added: usize,
         sent: usize,
         escaped: usize,
@@ -253,7 +254,7 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
                     agents_open: false,
                     send_count: state.send_count,
                     at: [20.0, 20.0],
-                    width: field_width([480.0, 320.0]),
+                    width: state.width.unwrap_or_else(|| field_width([480.0, 320.0])),
                     side: FieldSide::Below,
                 },
                 &actions,
@@ -395,4 +396,242 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
     assert!(rt.elements().into_iter().any(
         |el| el.key.as_deref() == Some("page-field-no-agent") && el.text.as_deref() == Some("No agent to send to")
     ));
+
+    // Narrow panel width: shows tile + chevron only (no truncated 1-letter name), keeping accessible label.
+    rt.state[&STATE].agent = Some(FieldAgent::Chosen {
+        harness: "pi".into(),
+        name: "Helper B".into(),
+        machine: None,
+    });
+    rt.state[&STATE].width = Some(225.0);
+    settle(&mut rt);
+    let agent_btn = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-field-agent"))
+        .expect("compact agent button");
+    assert_eq!(agent_btn.label.as_deref(), Some("Helper B"));
+    assert!(
+        rt.elements()
+            .into_iter()
+            .all(|el| el.text.as_deref() != Some("Helper B")),
+        "narrow field should show icon and chevron without a cramped name"
+    );
+}
+
+#[test]
+fn floating_bar_renders_all_six_states_and_comment_list_rows() {
+    use std::rc::Rc;
+
+    use rune::{Cx, El, Env, Runtime, col};
+    use rune_kit::KitCx as _;
+    use vibest_kernel::{App, Builder, Slot};
+
+    use super::{BarActions, BarState, BarView, ListItem, comment_button, floating_bar, preview_button};
+    use crate::look;
+    use crate::style::SIZE_BAR;
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Mode {
+        Hidden,
+        MarkingEmpty,
+        MarkingWithKept,
+        Kept,
+        Sending,
+        Sent,
+    }
+
+    #[derive(Default)]
+    struct BarTest {
+        mode: Option<Mode>,
+        list_open: bool,
+        opened: Option<u64>,
+        removed: Option<u64>,
+        sent: usize,
+        stopped: usize,
+    }
+
+    static BAR_STATE: Slot<BarTest> = Slot::new();
+
+    fn register(app: &mut Builder) {
+        crate::register(app);
+        app.slot(&BAR_STATE);
+    }
+
+    fn bar_view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let state = &app[&BAR_STATE];
+            let items = vec![
+                ListItem {
+                    id: 1,
+                    number: 1,
+                    text: "Shorter headline.".into(),
+                    part_name: "Heading “Pricing”".into(),
+                },
+                ListItem {
+                    id: 2,
+                    number: 2,
+                    text: "Bring back card.".into(),
+                    part_name: "This part is gone".into(),
+                },
+            ];
+            let bar_state = match state.mode.unwrap_or(Mode::Hidden) {
+                Mode::Hidden => BarState::Hidden,
+                Mode::MarkingEmpty => BarState::MarkingEmpty,
+                Mode::MarkingWithKept => BarState::MarkingWithKept {
+                    count: items.len(),
+                    list_open: state.list_open,
+                    can_send: true,
+                    agents_open: false,
+                },
+                Mode::Kept => BarState::Kept {
+                    count: items.len(),
+                    list_open: state.list_open,
+                    can_send: true,
+                    agents_open: false,
+                },
+                Mode::Sending => BarState::Sending,
+                Mode::Sent => BarState::Sent {
+                    agent_name: "Landing page",
+                },
+            };
+            let actions = BarActions {
+                on_toggle_list: Rc::new(|app, _| app[&BAR_STATE].list_open = !app[&BAR_STATE].list_open),
+                on_send: Rc::new(|app, _| app[&BAR_STATE].sent += 1),
+                on_toggle_agents: Rc::new(|_| {}),
+                on_stop_marking: Rc::new(|app, _| app[&BAR_STATE].stopped += 1),
+                on_open_item: Rc::new(|app, id, _| app[&BAR_STATE].opened = Some(id)),
+                on_remove_item: Rc::new(|app, id, _| app[&BAR_STATE].removed = Some(id)),
+            };
+            col()
+                .size(490.0, 520.0)
+                .child(comment_button(
+                    "hdr-comment",
+                    state.mode == Some(Mode::MarkingEmpty),
+                    |_, _| {},
+                    &k,
+                ))
+                .child(preview_button("hdr-preview", |_, _| {}, &k))
+                .child(floating_bar(
+                    &BarView {
+                        key: "page-bar",
+                        viewport: [490.0, 520.0],
+                        state: bar_state,
+                        menu_key: None,
+                        items: &items,
+                    },
+                    &actions,
+                    &k,
+                ))
+        })
+    }
+
+    let app = App::new(&[register]);
+    let mut rt = Runtime::new(app, bar_view, (490.0, 520.0), Env::new(false, 1.0));
+    rt.core_mut().reduced_motion = true;
+    let settle = |rt: &mut Runtime<App>| {
+        rt.frame(0.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+    };
+
+    // Hidden: no floating bar rendered; header buttons exist.
+    settle(&mut rt);
+    assert!(
+        rt.elements()
+            .into_iter()
+            .all(|el| el.key.as_deref() != Some("page-bar"))
+    );
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.key.as_deref() == Some("hdr-comment"))
+    );
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.key.as_deref() == Some("hdr-preview"))
+    );
+
+    // MarkingEmpty: hint + stop button, height SIZE_BAR, centred horizontally.
+    rt.state[&BAR_STATE].mode = Some(Mode::MarkingEmpty);
+    settle(&mut rt);
+    let bar = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-bar"))
+        .expect("bar shown");
+    assert!((bar.rect[3] - SIZE_BAR).abs() < 1.0);
+    assert!(rt.elements().into_iter().any(|el| {
+        el.key.as_deref() == Some("page-bar-hint") && el.text.as_deref() == Some("Click a part of the page")
+    }));
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.key.as_deref() == Some("page-bar-stop"))
+    );
+
+    // MarkingWithKept + open list: shows "2 comments", Send, Stop, and list above the bar.
+    rt.state[&BAR_STATE].mode = Some(Mode::MarkingWithKept);
+    rt.state[&BAR_STATE].list_open = true;
+    settle(&mut rt);
+    let list = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-bar-list"))
+        .expect("list shown");
+    let bar = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-bar"))
+        .expect("bar shown");
+    assert!(list.rect[1] + list.rect[3] <= bar.rect[1] - 7.0);
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.key.as_deref() == Some("page-bar-open-1"))
+    );
+    assert!(
+        rt.elements().into_iter().any(|el| {
+            el.key.as_deref() == Some("page-bar-part-2") && el.text.as_deref() == Some("This part is gone")
+        })
+    );
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.key.as_deref() == Some("page-bar-remove-2"))
+    );
+
+    // Kept (not marking): no stop button, still has count + Send.
+    rt.state[&BAR_STATE].mode = Some(Mode::Kept);
+    rt.state[&BAR_STATE].list_open = false;
+    settle(&mut rt);
+    assert!(
+        rt.elements()
+            .into_iter()
+            .all(|el| el.key.as_deref() != Some("page-bar-stop"))
+    );
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.key.as_deref() == Some("page-bar-send"))
+    );
+
+    // Sending & Sent states.
+    rt.state[&BAR_STATE].mode = Some(Mode::Sending);
+    settle(&mut rt);
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.text.as_deref() == Some("Sending…"))
+    );
+
+    rt.state[&BAR_STATE].mode = Some(Mode::Sent);
+    settle(&mut rt);
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|el| el.text.as_deref() == Some("Sent to Landing page"))
+    );
 }

@@ -40,11 +40,21 @@
     },
     {
       "t": 3.5,
+      "type": "tap",
+      "key": "marks-demo-bar-count"
+    },
+    {
+      "t": 3.9,
       "type": "key",
       "name": "Escape"
     },
     {
-      "t": 3.9,
+      "t": 4.2,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 4.6,
       "type": "wheel",
       "key": "marks-page-scroll",
       "dx": 0,
@@ -56,6 +66,8 @@
       "any(.elements[]; .key == \"marks-demo-mark-1\")",
       "any(.elements[]; .key == \"marks-demo-mark-2\")",
       "any(.elements[]; .key == \"marks-demo-mark-3\")",
+      "any(.elements[]; .key == \"marks-demo-bar\")",
+      "any(.elements[]; .key == \"marks-demo-bar-count\" and .label == \"4 comments\")",
       "all(.elements[]; .key != \"marks-demo-mark-4\")",
       "all(.elements[]; .key != \"marks-demo-capture\")"
     ],
@@ -67,6 +79,7 @@
     "0.95": [
       "any(.elements[]; .key == \"marks-demo-frame\")",
       "any(.elements[]; .key == \"marks-demo-hover\")",
+      "any(.elements[]; .key == \"marks-demo-bar-stop\")",
       "any(.elements[]; .key == \"marks-demo-tag-name\" and (.text // \"\") == \"Text “Hovered target”\")"
     ],
     "1.35": [
@@ -87,10 +100,17 @@
     "3.3": [
       "any(.elements[]; .key == \"marks-demo-mark-5\")",
       "all(.elements[]; .key != \"marks-demo-field-5\")",
+      "any(.elements[]; .key == \"marks-demo-bar-count\" and .label == \"5 comments\")",
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Marking\")) and ((.text // \"\") | contains(\"Marks: 5\")))"
     ],
     "3.7": [
+      "any(.elements[]; .key == \"marks-demo-bar-list\")",
+      "any(.elements[]; .key == \"marks-demo-bar-open-5\")"
+    ],
+    "4.4": [
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Off\")))",
+      "all(.elements[]; .key != \"marks-demo-bar-list\")",
+      "all(.elements[]; .key != \"marks-demo-bar-stop\")",
       "all(.elements[]; .key != \"marks-demo-capture\")",
       "all(.elements[]; .key != \"marks-demo-frame\")"
     ]
