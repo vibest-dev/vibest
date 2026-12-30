@@ -371,14 +371,60 @@ fn clear_viewers(app: &mut App, viewers: Viewers) -> bool {
     changed
 }
 
+pub(crate) fn clean_link_target(target: &str) -> &str {
+    target
+        .split_once('#')
+        .map_or(target, |(before, _)| before)
+        .trim_start_matches("./")
+}
+
+/// Exact directories known for `ask`: scope roots plus any directory already proven by a link opened from `ask`,
+/// ordered longest-first so nested worktrees beat parent folders.
+pub(crate) fn known_roots(app: &App, ask: &AskKey, waiting: Option<&Waiting>) -> Vec<String> {
+    let mut roots: Vec<String> = Vec::new();
+    let mut push = |dir: &str| {
+        let clean = dir.trim_end_matches('/');
+        if !clean.is_empty() && !roots.iter().any(|existing| existing == clean) {
+            roots.push(clean.to_owned());
+        }
+    };
+    if let Some(waiting) = waiting {
+        let (env, proj, session) = context_of(waiting);
+        let scope = scope_attention(&app[&STORE], env, proj, session);
+        for root in &scope.roots {
+            push(root);
+        }
+    }
+    if let Some(pages) = app[&ATTENTION].opened_pages.get(ask) {
+        for page in pages {
+            let Some(link) = &page.link else { continue };
+            let clean = clean_link_target(&link.target);
+            if clean.is_empty() || clean.starts_with('/') {
+                continue;
+            }
+            if let Some(prefix) = page
+                .file
+                .path
+                .strip_suffix(clean)
+                .and_then(|before| before.strip_suffix('/'))
+            {
+                push(prefix);
+            }
+        }
+    }
+    roots.sort_by_key(|root| std::cmp::Reverse(root.len()));
+    roots
+}
+
+pub(crate) fn relative_in_roots<'a>(path: &'a str, roots: &[String]) -> Option<&'a str> {
+    roots.iter().find_map(|root| path.strip_prefix(root)?.strip_prefix('/'))
+}
+
 fn matching_question_link(links: &[AttentionLink], roots: &[String], file: &PanelFile) -> Option<AttentionLink> {
     let path = file.path.as_str();
     let relative_to_roots: Vec<&str> = roots
         .iter()
-        .filter_map(|root| {
-            let root = root.trim_end_matches('/');
-            path.strip_prefix(root)?.strip_prefix('/')
-        })
+        .filter_map(|root| path.strip_prefix(root)?.strip_prefix('/'))
         .collect();
     links
         .iter()
@@ -388,26 +434,18 @@ fn matching_question_link(links: &[AttentionLink], roots: &[String], file: &Pane
                 AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document
             )
         })
-        .filter_map(|link| {
-            let clean = link
-                .target
-                .split_once('#')
-                .map_or(link.target.as_str(), |(before, _)| before)
-                .trim_start_matches("./");
+        .find(|link| {
+            let clean = clean_link_target(&link.target);
             if clean.is_empty() {
-                return None;
+                return false;
             }
-            let matches = if clean.starts_with('/') {
+            if clean.starts_with('/') {
                 path == clean
-            } else if !relative_to_roots.is_empty() {
-                relative_to_roots.contains(&clean)
             } else {
-                path == clean || path.strip_suffix(clean).is_some_and(|prefix| prefix.ends_with('/'))
-            };
-            matches.then_some((clean.len(), link))
+                relative_to_roots.contains(&clean)
+            }
         })
-        .max_by_key(|(len, _)| *len)
-        .map(|(_, link)| link.clone())
+        .cloned()
 }
 
 /// Keeps the standalone file, pull request, and issue viewers in step with whatever Attention has open on screen.
@@ -424,10 +462,9 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
             && waiting_key(&waiting) == nav_ask
         {
-            let (env, proj, session) = context_of(&waiting);
-            let scope = scope_attention(&app[&STORE], env, proj, session);
+            let roots = known_roots(app, &nav_ask, Some(&waiting));
             let links = super::links::in_place_links(app, &waiting);
-            if let Some(found) = matching_question_link(&links, &scope.roots, &nav_file) {
+            if let Some(found) = matching_question_link(&links, &roots, &nav_file) {
                 super::comments::record_opened_page(app, &nav_ask, &nav_file, &found);
                 matched_link = Some(found);
             }

@@ -192,15 +192,18 @@ impl Shown {
         &self.folds
     }
 
-    /// Expands any collapsed fold that hides a line in 1-based inclusive `lines`.
-    pub(crate) fn unfold_lines(&mut self, lines: &RangeInclusive<usize>) {
+    /// Expands any collapsed fold that hides a line in 1-based inclusive `lines`. Returns whether any fold changed.
+    pub(crate) fn unfold_lines(&mut self, lines: &RangeInclusive<usize>) -> bool {
         let lo = lines.start().saturating_sub(1);
         let hi = lines.end().saturating_sub(1);
+        let mut changed = false;
         for fold in &mut self.folds {
             if fold.collapsed && (fold.contains_body_line(lo) || fold.contains_body_line(hi)) {
                 fold.collapsed = false;
+                changed = true;
             }
         }
+        changed
     }
 
     pub fn toggle_wrap(&mut self) {
@@ -407,13 +410,16 @@ fn content(
                 Target::Page(_) => shown.document_scroll(),
                 Target::Slot => format!("{}-scroll", target.sheet_key(shown)),
             };
-            let page = col()
+            let mut page = col()
                 .w_full()
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(doc_el)
                 .children((bottom_inset > 0.0).then(|| el().h(bottom_inset)));
+            if bottom_inset > 0.0 {
+                page = page.scroll_padding_sides([0.0, 0.0, bottom_inset, 0.0]);
+            }
             k.scroll_bar(vibest_ui::reading::remember(page, "files", &scroll))
                 .key("file-document")
         }
@@ -594,6 +600,7 @@ fn narrow_gutter(part: &mut El, gutter: f32, clear: Color, drag_lines: bool) {
 
 fn pad_scroll_bottom(part: &mut El, inset: f32) {
     if part.key_ref() == Some("scroll") {
+        part.set_scroll_padding_sides([0.0, 0.0, inset, 0.0]);
         part.children.push(el().key("code-bottom-inset").w_full().h(inset));
         return;
     }

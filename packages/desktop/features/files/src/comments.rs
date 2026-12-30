@@ -534,12 +534,20 @@ fn reveal(app: &mut App, target: Target, tx: &mut Tx) -> bool {
     let Some((target_key, focus_editor, unfold)) = wanted else {
         return false;
     };
-    if let Some(range) = unfold {
-        target.shown_mut(app).unfold_lines(&range);
-        target.shown_mut(app).go_to(range.start().saturating_sub(1));
+    if target == Target::Slot && in_code && target.shown(app).layout.snapshot().is_none() {
+        return false;
+    }
+    if let Some(range) = unfold
+        && target.shown_mut(app).unfold_lines(&range)
+    {
+        return true;
     }
     target.comments_mut(app).reveal = None;
-    tx.scroll_into_view(target_key);
+    if target == Target::Slot {
+        tx.scroll_center(target_key);
+    } else {
+        tx.scroll_into_view(target_key);
+    }
     if focus_editor {
         tx.focus_when_shown(WORDS, false);
     }
