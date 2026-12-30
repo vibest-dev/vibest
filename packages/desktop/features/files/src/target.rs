@@ -2,7 +2,9 @@
 //! uniform access to each target's preview, comments, places, and review key.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
+use rune_kit::line_selection::LineSelection;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
@@ -10,9 +12,21 @@ use vibest_state::comments::Place;
 use vibest_state::model::Session;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::comments::CommentBox;
+use vibest_ui::comments::code::RoomKey;
 
+use crate::comments::SavedSelection;
 use crate::preview::{CODE, ROOM, Shown};
 use crate::{PAGE, PageId, standalone};
+
+/// Selection, hover, and measured room-height state for inline Markdown and code comments in one viewer.
+#[derive(Default)]
+pub(crate) struct DocCommentUi {
+    pub selection: Option<SavedSelection>,
+    pub suppressed_selection: Option<(String, Range<usize>)>,
+    pub hovered_line: Option<usize>,
+    pub line_selection: LineSelection<u32>,
+    pub room_heights: HashMap<RoomKey, f32>,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
@@ -95,6 +109,20 @@ impl Target {
         match self {
             Self::Page(id) => &mut app[&PAGE][id].places,
             Self::Slot => &mut app[&standalone::SLOT].places,
+        }
+    }
+
+    pub(crate) fn doc(self, app: &App) -> &DocCommentUi {
+        match self {
+            Self::Page(id) => &app[&PAGE][id].doc,
+            Self::Slot => &app[&standalone::SLOT].doc,
+        }
+    }
+
+    pub(crate) fn doc_mut(self, app: &mut App) -> &mut DocCommentUi {
+        match self {
+            Self::Page(id) => &mut app[&PAGE][id].doc,
+            Self::Slot => &mut app[&standalone::SLOT].doc,
         }
     }
 

@@ -261,7 +261,12 @@ pub(super) fn question_head(
             let label = format!("I-{}", at.number);
             let place = place.clone();
             let ask_key = info.key.clone();
-            let is_open = open.is_some_and(|o| o.target == OpenTarget::Issue(at.clone()));
+            let is_open = open.is_some_and(|o| {
+                o.target == OpenTarget::Issue(at.clone())
+                    || o.among_link
+                        .as_ref()
+                        .is_some_and(|l| l.kind == AttentionLinkKind::Issue && l.number == Some(at.number))
+            });
             let btn = row()
                 .key("attention-issue-link")
                 .role("button")

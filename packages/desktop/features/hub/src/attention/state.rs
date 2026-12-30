@@ -12,7 +12,8 @@ use vibest_client::pulls_page::Pull;
 use vibest_client::store::{AskKey, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, same_attention_link};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
+use vibest_state::file_links::meanings;
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_tabs::{FilePull, IssueRef, PanelFile, PanelTab, file_name};
@@ -102,16 +103,6 @@ pub(crate) enum OpenTarget {
 }
 
 impl OpenTarget {
-    pub fn matches_link(&self, link: &AttentionLink) -> bool {
-        match self {
-            Self::Link(open) => same_attention_link(open, link),
-            Self::File(_) => false,
-            Self::Issue(at) => {
-                link.kind == AttentionLinkKind::Issue && (link.number == Some(at.number) || link.target == at.issue_id)
-            }
-        }
-    }
-
     pub fn name(&self) -> String {
         match self {
             Self::Link(link) => link.name.clone(),
@@ -145,6 +136,9 @@ impl ReturnLink {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenThing {
     pub target: OpenTarget,
+    /// Place among the question's in-place links, kept separate from `target` so in-page navigation keeps the
+    /// thumbnail strip and Left/Right stepping (taking the destination's place when the question links it too).
+    pub among_link: Option<AttentionLink>,
     pub unfolded: bool,
     /// Pressed link or issue chip that opened this view; `None` when switched from thumbnails or arrow keys.
     pub return_to: Option<ReturnLink>,
@@ -378,6 +372,85 @@ fn clear_viewers(app: &mut App, viewers: Viewers) -> bool {
     changed
 }
 
+pub(crate) fn clean_link_target(target: &str) -> String {
+    let stripped = meanings(target)
+        .into_iter()
+        .last()
+        .map_or_else(|| target.to_owned(), |meaning| meaning.path);
+    let without_frag = stripped.split_once('#').map_or(stripped.as_str(), |(before, _)| before);
+    without_frag.trim_start_matches("./").to_owned()
+}
+
+/// Exact directories known for `ask`: scope roots plus any directory already proven by a link opened from `ask`,
+/// ordered longest-first so nested worktrees beat parent folders.
+pub(crate) fn known_roots(app: &App, ask: &AskKey, waiting: Option<&Waiting>) -> Vec<String> {
+    let mut roots: Vec<String> = Vec::new();
+    let mut push = |dir: &str| {
+        let clean = dir.trim_end_matches('/');
+        if !clean.is_empty() && !roots.iter().any(|existing| existing == clean) {
+            roots.push(clean.to_owned());
+        }
+    };
+    if let Some(waiting) = waiting {
+        let (env, proj, session) = context_of(waiting);
+        let scope = scope_attention(&app[&STORE], env, proj, session);
+        for root in &scope.roots {
+            push(root);
+        }
+    }
+    if let Some(pages) = app[&ATTENTION].opened_pages.get(ask) {
+        for page in pages {
+            let Some(link) = &page.link else { continue };
+            let clean = clean_link_target(&link.target);
+            if clean.is_empty() || clean.starts_with('/') {
+                continue;
+            }
+            if let Some(prefix) = page
+                .file
+                .path
+                .strip_suffix(clean.as_str())
+                .and_then(|before| before.strip_suffix('/'))
+            {
+                push(prefix);
+            }
+        }
+    }
+    roots.sort_by_key(|root| std::cmp::Reverse(root.len()));
+    roots
+}
+
+pub(crate) fn relative_in_roots<'a>(path: &'a str, roots: &[String]) -> Option<&'a str> {
+    roots.iter().find_map(|root| path.strip_prefix(root)?.strip_prefix('/'))
+}
+
+fn matching_question_link(links: &[AttentionLink], roots: &[String], file: &PanelFile) -> Option<AttentionLink> {
+    let path = file.path.as_str();
+    let relative_to_roots: Vec<&str> = roots
+        .iter()
+        .filter_map(|root| path.strip_prefix(root)?.strip_prefix('/'))
+        .collect();
+    links
+        .iter()
+        .filter(|link| {
+            matches!(
+                link.kind,
+                AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document
+            )
+        })
+        .find(|link| {
+            let clean = clean_link_target(&link.target);
+            if clean.is_empty() {
+                return false;
+            }
+            if clean.starts_with('/') {
+                path == clean
+            } else {
+                relative_to_roots.contains(&clean.as_str())
+            }
+        })
+        .cloned()
+}
+
 /// Keeps the standalone file, pull request, and issue viewers in step with whatever Attention has open on screen.
 pub(crate) fn sync_viewers(app: &mut App) -> bool {
     let Some(viewers) = app[&ATTENTION].viewers else {
@@ -385,33 +458,36 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
     };
     let mut changed = false;
     if let Some((nav_ask, nav_file)) = (viewers.take_navigated_file)(app) {
-        let known_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
-        if let Some(place) = app[&ATTENTION].active_place(&app[&STORE])
+        let mut matched_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
+        let active_place = app[&ATTENTION].active_place(&app[&STORE]);
+        if matched_link.is_none()
+            && let Some(place) = active_place.as_ref()
+            && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
+            && waiting_key(&waiting) == nav_ask
+        {
+            let roots = known_roots(app, &nav_ask, Some(&waiting));
+            let links = super::links::in_place_links(app, &waiting);
+            if let Some(found) = matching_question_link(&links, &roots, &nav_file) {
+                super::comments::record_opened_page(app, &nav_ask, &nav_file, &found);
+                matched_link = Some(found);
+            }
+        }
+        if let Some(place) = active_place
             && app[&ATTENTION]
                 .scopes
                 .get(&place)
                 .is_some_and(|scope| scope.selected.as_ref() == Some(&nav_ask) && scope.open.is_some())
         {
-            let target = match known_link {
-                Some(link) => {
-                    app[&ATTENTION].file_lookup = Some(FileLookup {
-                        key: (nav_ask.clone(), link.target.clone()),
-                        job: None,
-                        result: Some(FoundFile::Ready(nav_file, None)),
-                    });
-                    OpenTarget::Link(link)
-                }
-                None => {
-                    app[&ATTENTION].file_lookup = None;
-                    OpenTarget::File(nav_file)
-                }
-            };
+            app[&ATTENTION].file_lookup = None;
             if let Some(open) = app[&ATTENTION]
                 .scopes
                 .get_mut(&place)
                 .and_then(|scope| scope.open.as_mut())
             {
-                open.target = target;
+                open.target = OpenTarget::File(nav_file);
+                if let Some(link) = matched_link {
+                    open.among_link = Some(link);
+                }
             }
             changed = true;
         }
