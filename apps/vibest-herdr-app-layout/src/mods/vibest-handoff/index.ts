@@ -2,11 +2,11 @@ import { confirmTitle } from "@vibest/state/confirm-text"
 import { type Destination, destination, handoffChoice, handoffWords, movesProgram } from "@vibest/state/handoff"
 import { harnessView } from "@vibest/state/harness-list"
 import { sameSession, type VibestSession } from "@vibest/state/vibest-model"
-import { h_flex, v_flex } from "gpui-base"
+import { v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, notify, type Program, props } from "herdr"
 
-import { actionPill } from "../../shared/card.ts"
+import { dialogButton, dialogFooter } from "../../shared/dialog-footer.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { harnessRowIcon } from "../../shared/icon-button.ts"
 import { menuHint, menuLabel, menuRow } from "../../shared/menu.ts"
@@ -14,7 +14,7 @@ import { noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { DIALOG_PAD } from "../../shared/tokens.ts"
+import { DIALOG_HEADER_PAD_B, DIALOG_PAD, DIALOG_PANEL_PAD_T } from "../../shared/tokens.ts"
 import {
   handoffSession,
   harnessModels,
@@ -193,16 +193,7 @@ export default class Handoff extends View {
     if (page.kind === "programs") return this.programs(t, session)
 
     if (page.kind === "confirm")
-      return [
-        div().text_color(t.muted).child(handoffWords(session, page.name)),
-        h_flex()
-          .justify_end()
-          .child(
-            actionPill(t, "handoff-send", "Hand off", "Hand off", true, false, (cx) =>
-              this.handOff(session, page.choice, page.name, cx),
-            ),
-          ),
-      ]
+      return [div().whitespace_normal().text_color(t.muted).child(handoffWords(session, page.name))]
 
     const name = harnessVisual(page.to.harness, this.known).label
 
@@ -223,33 +214,50 @@ export default class Handoff extends View {
     const session = checking() ? undefined : this.session()
 
     const moving = this.page.kind === "wait" && this.page.moving === true
+    const confirm = this.page.kind === "confirm" && session !== undefined ? this.page : null
 
-    const title =
-      this.page.kind === "confirm" && session
-        ? confirmTitle("Hand off", session.session.title || "this session")
-        : "Hand off to…"
+    const title = confirm !== null ? confirmTitle("Hand off", session!.session.title || "this session") : "Hand off to…"
 
     return v_flex()
       .id("vibest-handoff")
       .size_full()
-      .p(DIALOG_PAD)
-      .gap(16)
       .text_size(BODY)
       .text_color(t.foreground)
-      .child(div().text_size(TITLE).font_semibold().child(title))
+      .child(
+        div()
+          .flex_none()
+          .px(DIALOG_PAD)
+          .pt(DIALOG_PAD)
+          .pb(DIALOG_HEADER_PAD_B)
+          .text_size(TITLE)
+          .font_semibold()
+          .child(title),
+      )
       .child(
         v_flex()
           .id("handoff-content")
           .flex_1()
           .min_h(0)
+          .px(DIALOG_PAD)
+          .pt(DIALOG_PANEL_PAD_T)
+          .pb(DIALOG_PAD)
           .gap(4)
           .overflow_y_scrollbar()
           .children(session ? this.content(t, session) : []),
       )
       .child(
-        h_flex()
-          .justify_end()
-          .child(actionPill(t, "handoff-cancel", "Cancel", "Cancel", false, moving, () => this.close())),
+        dialogFooter(t, {
+          trailing: [
+            dialogButton(t, "handoff-cancel", "Cancel", "Cancel", false, moving, () => this.close()),
+            ...(confirm === null
+              ? []
+              : [
+                  dialogButton(t, "handoff-send", "Hand off", "Hand off", true, false, (cx) =>
+                    this.handOff(session!, confirm.choice, confirm.name, cx),
+                  ),
+                ]),
+          ],
+        }),
       )
   }
 }

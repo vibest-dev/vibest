@@ -35,6 +35,8 @@ import {
   VibestdError,
 } from "../../shared/vibest-source.ts"
 import { SIGNAL } from "../../shared/view-state-slots.ts"
+import { HostMenu } from "./host-menu.ts"
+import { orderHosts } from "./hosts.ts"
 import {
   edgeKey,
   enterOutcome,
@@ -90,6 +92,7 @@ export default class AddProject extends View {
   inputFocused = true
   listHandle: FocusHandle
   scroll: ScrollHandle
+  hostMenu: HostMenu
   cx: AsyncContext
   closed = false
 
@@ -114,6 +117,7 @@ export default class AddProject extends View {
     this.tiles = new ProjectTiles(cx)
     this.listHandle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
+    this.hostMenu = new HostMenu(cx)
     this.field = this.makeField(DEFAULT_PLACEHOLDER, "")
 
     if (!checking()) {
@@ -127,6 +131,7 @@ export default class AddProject extends View {
     this.field.release()
     this.listHandle.release()
     this.scroll.release()
+    this.hostMenu.release()
   }
 
   private makeField(placeholder: string, value: string): InputState {
@@ -176,7 +181,7 @@ export default class AddProject extends View {
   }
 
   private hosts(): HostOption[] {
-    return chooserHosts(this.feed.state, this.isMac)
+    return orderHosts(chooserHosts(this.feed.state, this.isMac))
   }
 
   private hostProjects(hostId: string, activeGroup?: ProjectGroup): HostProjects {
@@ -426,9 +431,16 @@ export default class AddProject extends View {
   }
 
   private selectHost(host: HostOption, cx: Context): void {
-    if (host.offline !== null || this.chooser.hostId === host.environmentId || this.cloning !== null) return
+    this.hostMenu.reset()
 
-    this.beginHost(host)
+    if (host.offline !== null || this.cloning !== null) {
+      cx.notify()
+
+      return
+    }
+
+    if (this.chooser.hostId !== host.environmentId) this.beginHost(host)
+
     cx.notify()
   }
 
@@ -573,12 +585,24 @@ export default class AddProject extends View {
   }
 
   private onKeyDown(event: KeyEvent, cx: Context): void {
+    if (this.hostMenu.open) {
+      if (event.key === "escape") {
+        cx.stop_propagation()
+        this.hostMenu.close(cx)
+        this.hostMenu.buttonHandle.focus()
+      }
+
+      return
+    }
+
     if (event.key === "escape") {
       cx.stop_propagation()
       this.dismiss()
 
       return
     }
+
+    if (this.hostMenu.buttonHandle.is_focused()) return
 
     if (this.cloning !== null || this.adding) return
 
@@ -779,6 +803,7 @@ export default class AddProject extends View {
   }
 
   private startProjectClone(hostId: string, url: string, targetDir: string | null, cx: Context): void {
+    this.hostMenu.reset()
     this.cloneError = null
     this.cloning = { hostId, url, targetDir, progress: "Starting git clone…" }
     cx.notify()
@@ -824,13 +849,21 @@ export default class AddProject extends View {
     if (!checking()) this.tiles.find(groups)
 
     const { hostId, listed } = this.currentList(chosen?.group)
+    const hosts = this.hosts()
     const cache = this.chooser.cache()
     const byDir = this.groupsByDir(groups, hostId)
 
+    this.hostMenu.sync(hosts)
+
     const ui = {
       isMac: this.isMac,
-      hosts: this.hosts(),
+      hosts,
       hostId,
+      hostMenuOpen: this.hostMenu.open,
+      hostMenuMark: this.hostMenu.mark,
+      hostButtonHandle: this.hostMenu.buttonHandle,
+      hostMenuHandle: this.hostMenu.menuHandle,
+      hostMenuScroll: this.hostMenu.scroll,
       there: this.chooser.there(),
       isLocalMac: this.chooser.isLocalMac(),
       home: this.chooser.home(),
@@ -851,6 +884,15 @@ export default class AddProject extends View {
       scroll: this.scroll,
       tiles: this.tiles,
       projectGroupAt: (path: string) => byDir.get(normalizePath(path)) ?? null,
+      onHostMenuOpenChange: (open: boolean, cx: Context) => {
+        if (open) this.hostMenu.openWith(this.hosts(), this.chooser.hostId, this.cloning !== null, cx)
+        else this.hostMenu.close(cx)
+      },
+      onHostButtonKeyDown: (event: KeyEvent, cx: Context) =>
+        this.hostMenu.onButtonKeyDown(event, this.hosts(), this.chooser.hostId, this.cloning !== null, cx),
+      onHostMenuKeyDown: (event: KeyEvent, cx: Context) =>
+        this.hostMenu.onMenuKeyDown(event, this.hosts(), (host, nextCx) => this.selectHost(host, nextCx), cx),
+      onHoverHost: (hovered: string | null, cx: Context) => this.hostMenu.hover(hovered, cx),
       onSelectHost: (host: HostOption, cx: Context) => this.selectHost(host, cx),
       onLeaveUrl: (cx: Context) => this.leaveUrlMode(cx),
       onEnterUrl: (cx: Context) => this.enterUrlMode(cx),

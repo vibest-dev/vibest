@@ -9,6 +9,7 @@ import { home } from "herdr"
 import { actionPill } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
+import { dialogButton, dialogFooter } from "../../shared/dialog-footer.ts"
 import type { FirstPage } from "../../shared/first-start.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON, harnessRowIcon, icon, iconButton } from "../../shared/icon-button.ts"
@@ -295,29 +296,15 @@ const harnessField = (t: Theme, shown: PopupShown): Element => {
     )
 }
 
-const popupEnd = (t: Theme, note: string, end: Element): Element =>
-  h_flex()
-    .mt(16)
-    .gap(INLINE_GAP)
-    .items_center()
-    .justify_end()
-    .when(note !== "", (el) => el.child(failure(t, note)))
-    .child(end)
+const popupBody = (t: Theme, shown: PopupShown): Element[] => {
+  const { page, folder, harnesses } = shown
 
-const popupContent = (t: Theme, shown: PopupShown): Element[] => {
-  const { page, program, folder, harnesses, chosen, starting, note } = shown
-
-  if (page === "stopped")
-    return [
-      div().mt(16).child("Vibest isn't running."),
-      popupEnd(t, program.failed ? "Couldn't start Vibest" : "", startButton(t, program)),
-    ]
+  if (page === "stopped") return [div().mt(16).child("Vibest isn't running.")]
 
   if (page === "missing")
     return [
       div().mt(16).child(`Vibest isn't installed yet. ${GIVE_LINE}`),
       div().mt(INLINE_GAP).child(lineCard(t, INSTALL_LINE)),
-      popupEnd(t, "", copyButton(t, program, INSTALL_LINE)),
     ]
 
   if (page !== null) return []
@@ -339,47 +326,104 @@ const popupContent = (t: Theme, shown: PopupShown): Element[] => {
     fieldLabel(t, harnesses.noneInstalled ? noAgentTitle() : "Coding agent"),
     ...(harnesses.noneInstalled ? [div().mb(INLINE_GAP_TIGHT).child(noAgentLinks(t, "popup-install-links"))] : []),
     harnessField(t, shown),
-    popupEnd(
-      t,
-      note,
-      starting
-        ? bigButton(t, "popup-start", "Starting…", false, true, shown.begin)
-        : bigButton(t, "popup-start", "Start", true, folder === null || chosen === null, shown.begin),
-    ),
   ]
 }
 
-export const popupView = (t: Theme, shown: PopupShown): Element =>
-  v_flex()
+const popupFooter = (t: Theme, shown: PopupShown): Element | null => {
+  const { page, program, folder, chosen, starting, note } = shown
+
+  if (page === "stopped")
+    return dialogFooter(t, {
+      leading: program.failed ? [failure(t, "Couldn't start Vibest")] : [],
+      trailing: [
+        dialogButton(
+          t,
+          "vibest-start",
+          program.starting ? "Starting…" : "Start Vibest",
+          program.starting ? "Starting…" : "Start Vibest",
+          true,
+          program.starting,
+          program.start,
+        ).px(16),
+      ],
+    })
+
+  if (page === "missing")
+    return dialogFooter(t, {
+      trailing: [
+        dialogButton(
+          t,
+          "line-copy",
+          program.copied ? "Copied" : "Copy",
+          program.copied ? "Copied" : "Copy",
+          true,
+          false,
+          (cx) => program.copy(INSTALL_LINE, cx),
+        ).px(16),
+      ],
+    })
+
+  if (page !== null) return null
+
+  return dialogFooter(t, {
+    leading: note !== "" ? [failure(t, note)] : [],
+    trailing: [
+      dialogButton(
+        t,
+        "popup-start",
+        starting ? "Starting…" : "Start",
+        starting ? "Starting…" : "Start",
+        true,
+        starting || folder === null || chosen === null,
+        shown.begin,
+      ).px(16),
+    ],
+  })
+}
+
+export const popupView = (t: Theme, shown: PopupShown): Element => {
+  const footer = popupFooter(t, shown)
+
+  return v_flex()
     .id("vibest-welcome")
     .track_focus(shown.handle)
     .w_full()
-    .p(POPUP_INSET)
+    .min_h(0)
     .text_size(BODY)
     .text_color(t.foreground)
     .child(
-      h_flex()
-        .items_center()
-        .justify_between()
-        .child(div().text_size(TITLE).font_semibold().child("Welcome to Vibest"))
-        .child(iconButton(t, "popup-close", "x", "Close", shown.dismiss)),
+      v_flex()
+        .id("vibest-welcome-body")
+        .w_full()
+        .min_h(0)
+        .overflow_y_scroll()
+        .p(POPUP_INSET)
+        .child(
+          h_flex()
+            .items_center()
+            .justify_between()
+            .child(div().text_size(TITLE).font_semibold().child("Welcome to Vibest"))
+            .child(iconButton(t, "popup-close", "x", "Close", shown.dismiss)),
+        )
+        .child(
+          div()
+            .whitespace_normal()
+            .line_height(BODY_LINE)
+            .text_color(t.muted)
+            .child("The open source alternative to Claude and Cursor Projects."),
+        )
+        .child(
+          div()
+            .mt(INLINE_GAP_TIGHT)
+            .whitespace_normal()
+            .line_height(BODY_LINE)
+            .text_color(t.muted)
+            .child("Local first. Works with the coding agents you already have."),
+        )
+        .children(popupBody(t, shown)),
     )
-    .child(
-      div()
-        .whitespace_normal()
-        .line_height(BODY_LINE)
-        .text_color(t.muted)
-        .child("The open source alternative to Claude and Cursor Projects."),
-    )
-    .child(
-      div()
-        .mt(INLINE_GAP_TIGHT)
-        .whitespace_normal()
-        .line_height(BODY_LINE)
-        .text_color(t.muted)
-        .child("Local first. Works with the coding agents you already have."),
-    )
-    .children(popupContent(t, shown))
+    .when(footer !== null, (el) => el.child(footer!))
+}
 
 export const terminalBar = (t: Theme, title: string, dismiss: Click): Element =>
   h_flex()

@@ -52,6 +52,13 @@ export const DIALOG_WIDTH = 512
 export const DIALOG_SMALL_WIDTH = 384
 export const COMMAND_DIALOG_WIDTH = 576
 export const DIALOG_PAD = 24
+export const DIALOG_HEADER_PAD_B = 12
+export const DIALOG_PANEL_PAD_T = 4
+export const DIALOG_FOOTER_PAD_X = DIALOG_PAD
+export const DIALOG_FOOTER_PAD_Y = 16
+export const DIALOG_FOOTER_GAP = INLINE_GAP
+export const DIALOG_FOOTER_RADIUS = RADIUS - 1
+export const DISABLED_OPACITY = 0.64
 
 export const PANE_GAP = 6
 export const PANE_DIVIDER = 2

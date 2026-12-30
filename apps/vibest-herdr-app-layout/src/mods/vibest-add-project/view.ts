@@ -11,25 +11,29 @@ import {
 } from "@vibest/state/folder-chooser"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { chosenMark } from "@vibest/state/project-mark"
-import { h_flex, Input, type InputState, type ScrollHandle, v_flex } from "gpui-base"
+import { h_flex, Input, type InputState, Popover, type ScrollHandle, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, type KeyEvent, svg } from "gpui-kit"
 
-import { chevron } from "../../shared/card.ts"
+import { chevron, iconPlace } from "../../shared/card.ts"
+import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine } from "../../shared/controls.ts"
+import { dialogButton, dialogFooter } from "../../shared/dialog-footer.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { appTile } from "../../shared/mark-tile.ts"
+import { menuBox, menuLabel, menuRow } from "../../shared/menu.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
 import { BODY, BODY_LINE, META, TITLE } from "../../shared/text-size.ts"
-import { destructiveColor, pressedColor, type Theme } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   BUTTON_HEIGHT,
   BUTTON_SM_HEIGHT,
   BUTTON_SM_PAD_X,
   CARD_RADIUS,
   CONTROL_INSET_X,
+  DIALOG_HEADER_PAD_B,
   DIALOG_PAD,
-  HEADING_HEIGHT,
+  DISABLED_OPACITY,
   hoverFill,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
@@ -44,7 +48,10 @@ const ROW_PAD_X = 8
 const TILE_SIZE = 16
 const INPUT_HEIGHT = BUTTON_HEIGHT
 const HOST_MAX_W = 240
+const HOST_MENU_WIDTH = 280
+const HOST_MENU_MAX_H = 260
 const GO_MAX_W = 300
+const STATUS_LINE_MIN_H = 16 + 8 + DIALOG_PAD
 const NOTE_PAD_L = ROW_PAD_X + CHEVRON_BOX + INLINE_GAP_TIGHT
 
 const noteLeft = (depth: number): number => NOTE_PAD_L + depth * TREE_INDENT
@@ -60,6 +67,11 @@ export interface AddProjectViewUi {
   readonly isMac: boolean
   readonly hosts: readonly HostOption[]
   readonly hostId: string
+  readonly hostMenuOpen: boolean
+  readonly hostMenuMark: string | null
+  readonly hostButtonHandle: FocusHandle
+  readonly hostMenuHandle: FocusHandle
+  readonly hostMenuScroll: ScrollHandle
   readonly there: string
   readonly isLocalMac: boolean
   readonly home: string | null
@@ -80,6 +92,10 @@ export interface AddProjectViewUi {
   readonly scroll: ScrollHandle
   readonly tiles: ProjectTiles
   projectGroupAt(path: string): ProjectGroup | null
+  onHostMenuOpenChange(open: boolean, cx: Context): void
+  onHostButtonKeyDown(event: KeyEvent, cx: Context): void
+  onHostMenuKeyDown(event: KeyEvent, cx: Context): void
+  onHoverHost(hostId: string | null, cx: Context): void
   onSelectHost(host: HostOption, cx: Context): void
   onLeaveUrl(cx: Context): void
   onEnterUrl(cx: Context): void
@@ -94,62 +110,114 @@ export interface BuiltBody {
   readonly childIndex: ReadonlyMap<string, number>
 }
 
-const header = (t: Theme, ui: AddProjectViewUi): Element => {
-  const pills =
-    ui.hosts.length > 1
-      ? h_flex()
-          .flex_wrap()
-          .justify_end()
-          .gap(4)
-          .min_w(0)
-          .children(
-            ui.hosts.map((host) => {
-              const selected = ui.hostId === host.environmentId
-              const disabled = host.offline !== null || ui.cloning !== null
-              const tone = selected ? t.foreground : t.muted
-              const label = host.offline ? `${host.label}, ${host.offline}` : host.label
+const hostChooser = (t: Theme, ui: AddProjectViewUi): Element | null => {
+  if (ui.hosts.length <= 1) return null
 
-              const base = disabled
-                ? h_flex().id(`chooser-host-${host.environmentId}`).opacity(0.45)
-                : button(`chooser-host-${host.environmentId}`, label)
-                    .selected(selected)
-                    .cursor_pointer()
-                    .when(selected, (el) => el.bg(pressedColor(t)))
-                    .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
-                    .on_click((_e, cx) => ui.onSelectHost(host, cx))
+  const activeHost = ui.hosts.find((host) => host.environmentId === ui.hostId) ?? ui.hosts[0]!
+  const disabled = ui.cloning !== null
 
-              return base
-                .h(BUTTON_SM_HEIGHT)
-                .px(BUTTON_SM_PAD_X)
-                .gap(INLINE_GAP_TIGHT)
-                .items_center()
-                .rounded(CARD_RADIUS)
-                .max_w(HOST_MAX_W)
-                .child(svg(machineIcon(host.iconMachine)).size(INLINE_ICON).flex_none().text_color(tone))
-                .child(oneLine(host.label).flex_initial().min_w(0).text_size(BODY).font_medium().text_color(tone))
-                .when(host.offline !== null, (el) =>
-                  el.child(oneLine(host.offline!).flex_initial().min_w(0).text_size(META).text_color(t.muted)),
-                )
-            }),
+  const trigger = button("chooser-host-trigger", controlName("Computer", activeHost.label))
+    .disabled(disabled)
+    .h(BUTTON_SM_HEIGHT)
+    .px(BUTTON_SM_PAD_X)
+    .gap(INLINE_GAP_TIGHT)
+    .flex_none()
+    .items_center()
+    .rounded(CARD_RADIUS)
+    .max_w(HOST_MAX_W)
+    .text_size(BODY)
+    .font_medium()
+    .text_color(ui.hostMenuOpen ? t.foreground : t.muted)
+    .when(disabled, (el) => el.tab_stop(false).opacity(DISABLED_OPACITY))
+    .when(!disabled, (el) =>
+      el
+        .track_focus(ui.hostButtonHandle)
+        .cursor_pointer()
+        .when(ui.hostMenuOpen, (s) => s.bg(t.hover))
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .focus((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_key_down((event, cx) => ui.onHostButtonKeyDown(event, cx)),
+    )
+    .child(svg(machineIcon(activeHost.iconMachine)).size(INLINE_ICON).flex_none())
+    .child(oneLine(activeHost.label).flex_initial().min_w(0))
+    .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none())
+
+  if (disabled) return trigger
+
+  const menu = menuBox(
+    t,
+    v_flex()
+      .id("chooser-host-menu")
+      .w(HOST_MENU_WIDTH)
+      .max_h(HOST_MENU_MAX_H)
+      .overflow_y_scroll()
+      .track_scroll(ui.hostMenuScroll),
+  )
+    .track_focus(ui.hostMenuHandle)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_key_down((event, cx) => ui.onHostMenuKeyDown(event, cx))
+    .children(
+      ui.hosts.map((host) => {
+        const selected = host.environmentId === ui.hostId
+        const enabled = host.offline === null
+        const active = enabled && ui.hostMenuMark === host.environmentId
+        const label = host.offline !== null ? `${host.label}, ${host.offline}` : host.label
+
+        return menuRow(t, `chooser-host-${host.environmentId}`, label, active, enabled)
+          .when(active, (el) => el.aria_active_descendant())
+          .when(enabled, (el) =>
+            el
+              .on_hover((on, cx) => ui.onHoverHost(on ? host.environmentId : null, cx))
+              .on_click((_e, cx) => {
+                cx.stop_propagation()
+                ui.onSelectHost(host, cx)
+              }),
           )
-      : null
+          .child(
+            svg(machineIcon(host.iconMachine))
+              .size(INLINE_ICON)
+              .flex_none()
+              .text_color(enabled ? t.muted : t.dim),
+          )
+          .child(menuLabel(host.label))
+          .when(host.offline !== null, (el) =>
+            el.child(div().flex_none().text_size(META).text_color(t.dim).child(host.offline!)),
+          )
+          .when(selected && enabled, (el) =>
+            el.child(iconPlace(svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.foreground))),
+          )
+      }),
+    )
+
+  return Popover.new("chooser-host-picker")
+    .anchor("top_right")
+    .open(ui.hostMenuOpen)
+    .track_focus(ui.hostMenuHandle)
+    .on_open_change((open, cx) => ui.onHostMenuOpenChange(open, cx))
+    .trigger(trigger)
+    .when(ui.hostMenuOpen, (el) => el.content(menu))
+}
+
+const header = (t: Theme, ui: AddProjectViewUi): Element => {
+  const picker = hostChooser(t, ui)
 
   return h_flex()
     .flex_none()
     .w_full()
     .px(DIALOG_PAD)
-    .pb(12)
+    .pt(DIALOG_PAD)
+    .pb(DIALOG_HEADER_PAD_B)
     .gap(DIALOG_PAD)
-    .items_start()
+    .items_center()
     .justify_between()
     .child(
       h_flex()
-        .h(ROW_HEIGHT)
+        .h(BUTTON_SM_HEIGHT)
         .flex_none()
         .items_center()
         .child(div().text_size(TITLE).font_semibold().text_color(t.foreground).child("Add project")),
     )
-    .when(pills !== null, (el) => el.child(pills!))
+    .when(picker !== null, (el) => el.child(picker!))
 }
 
 const inputLine = (t: Theme, ui: AddProjectViewUi): Element => {
@@ -453,7 +521,7 @@ export const buildBody = (t: Theme, ui: AddProjectViewUi): BuiltBody => {
 }
 
 const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null): Element => {
-  if (ui.cloning !== null) return div().flex_none().w_full().h(HEADING_HEIGHT)
+  if (ui.cloning !== null) return div().flex_none().w_full().h(DIALOG_PAD)
 
   if (ui.cloneError !== null) {
     return v_flex()
@@ -461,6 +529,7 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
       .w_full()
       .px(DIALOG_PAD + 4)
       .pt(8)
+      .pb(DIALOG_PAD)
       .gap(2)
       .when(action !== null && action.path !== "", (el) =>
         el.child(
@@ -474,9 +543,10 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
     return h_flex()
       .flex_none()
       .w_full()
-      .min_h(HEADING_HEIGHT)
+      .min_h(STATUS_LINE_MIN_H)
       .px(DIALOG_PAD + 4)
       .pt(8)
+      .pb(DIALOG_PAD)
       .items_center()
       .child(
         div()
@@ -494,9 +564,10 @@ const statusLine = (t: Theme, ui: AddProjectViewUi, action: ChooserAction | null
   return h_flex()
     .flex_none()
     .w_full()
-    .min_h(HEADING_HEIGHT)
+    .min_h(STATUS_LINE_MIN_H)
     .px(DIALOG_PAD + 4)
     .pt(8)
+    .pb(DIALOG_PAD)
     .gap(12)
     .items_center()
     .when(action.path !== "", (el) =>
@@ -559,6 +630,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
   const go = goButtonConfig(ui, kind, action)
 
   const goEl = button("folder-chooser-go", go.label)
+    .disabled(!go.enabled)
     .h(BUTTON_HEIGHT)
     .px(12)
     .gap(INLINE_GAP_TIGHT)
@@ -567,7 +639,7 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
     .max_w(GO_MAX_W)
     .when(go.solid, (el) => el.bg(t.solid).text_color(t.solid_foreground))
     .when(!go.solid, (el) => el.border(1).border_color(t.border).text_color(t.foreground))
-    .when(!go.enabled, (el) => el.opacity(0.45))
+    .when(!go.enabled, (el) => el.opacity(DISABLED_OPACITY))
     .when(go.enabled, (el) =>
       el
         .cursor_pointer()
@@ -577,47 +649,27 @@ const footer = (t: Theme, ui: AddProjectViewUi, kind: InputKind, action: Chooser
     .child(oneLine(go.label).flex_initial().min_w(0).text_size(BODY).font_medium())
     .when(go.cap !== null, (el) => el.child(keycapBadge(t, go.cap!, go.solid)))
 
-  return h_flex()
-    .flex_none()
-    .w_full()
-    .px(DIALOG_PAD)
-    .pt(12)
+  const cloneBtn = button("folder-chooser-clone-url", "Clone from a URL")
+    .h(BUTTON_HEIGHT)
+    .px(CONTROL_INSET_X)
     .gap(INLINE_GAP_TIGHT)
     .items_center()
-    .when(showCloneBtn, (el) =>
-      el.child(
-        button("folder-chooser-clone-url", "Clone from a URL")
-          .h(BUTTON_HEIGHT)
-          .px(CONTROL_INSET_X)
-          .gap(INLINE_GAP_TIGHT)
-          .items_center()
-          .rounded(CARD_RADIUS)
-          .text_size(BODY)
-          .font_medium()
-          .text_color(t.muted)
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click((_e, cx) => ui.onEnterUrl(cx))
-          .child(svg(icon("link")).size(CHROME_ICON).flex_none())
-          .child("Clone from a URL"),
-      ),
-    )
-    .child(div().flex_1().min_w(0))
-    .child(
-      button("folder-chooser-cancel", "Cancel")
-        .h(BUTTON_HEIGHT)
-        .px(12)
-        .items_center()
-        .rounded(CARD_RADIUS)
-        .text_size(BODY)
-        .font_medium()
-        .text_color(t.muted)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click((_e, cx) => ui.onClose(cx))
-        .child("Cancel"),
-    )
-    .child(goEl)
+    .rounded(CARD_RADIUS)
+    .text_size(BODY)
+    .font_medium()
+    .text_color(t.muted)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .on_click((_e, cx) => ui.onEnterUrl(cx))
+    .child(svg(icon("link")).size(CHROME_ICON).flex_none())
+    .child("Clone from a URL")
+
+  const cancelEl = dialogButton(t, "folder-chooser-cancel", "Cancel", "Cancel", false, false, (cx) => ui.onClose(cx))
+
+  return dialogFooter(t, {
+    leading: showCloneBtn ? [cloneBtn] : [],
+    trailing: [cancelEl, goEl],
+  })
 }
 
 export const addProjectView = (t: Theme, ui: AddProjectViewUi, body: BuiltBody): Element => {
@@ -626,7 +678,6 @@ export const addProjectView = (t: Theme, ui: AddProjectViewUi, body: BuiltBody):
   return v_flex()
     .id("add-project-dialog")
     .size_full()
-    .py(DIALOG_PAD)
     .text_color(t.foreground)
     .on_key_down((event, cx) => ui.onKeyDown(event, cx))
     .child(header(t, ui))
