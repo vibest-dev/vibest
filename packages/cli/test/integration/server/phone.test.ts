@@ -411,7 +411,7 @@ describe("a phone", () => {
 
           assert.lengthOf(servers, 1)
           const server = servers[0]!
-          const peer = { publicKey: server.publicKey, relays: [yield* server.relay] }
+          const peer: DeviceLink.Peer = { publicKey: server.publicKey, relays: [yield* server.relay] }
 
           const http = yield* Effect.map(Layer.build(lineLayer(phone.dial(peer, "pipe"))), (context) =>
             Context.get(context, HttpClient.HttpClient),
