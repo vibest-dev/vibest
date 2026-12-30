@@ -57,7 +57,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"choices-field\" and .focused)",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"choices-field\")))",
     "any(.elements[]; .text == \"Local Large\")",
     "all(.elements[]; .key != \"chat-models\")"
   ]

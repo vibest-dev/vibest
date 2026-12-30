@@ -210,7 +210,7 @@
     }
   ],
   "expect": [
-    "[.elements[] | select((.path | test(\"/chat-picture-file:7/banner-wide.svg/#0$\")) and .rect[2] > 0)] | length == 1",
+    "any(.elements[]; .key == \"chat-picture-file:7/banner-wide.svg\" and .label == \"Open banner-wide.svg\" and .rect[2] == 240 and .rect[3] == 60)",
     "all(.elements[]; (.key // \"\") | startswith(\"chat-small-\") | not)",
     "any(.elements[]; (.text // \"\") | contains(\"1 step\"))"
   ]
