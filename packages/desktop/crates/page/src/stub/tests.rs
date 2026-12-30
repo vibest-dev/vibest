@@ -216,3 +216,59 @@ fn stand_in_reports_failure_marker() {
     );
     assert!(!page.stand_in().loaded);
 }
+
+#[test]
+fn stand_in_keep_shape_finds_enclosed_element_tip_and_body_fallback() {
+    let slot = NativeView::new();
+    let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
+    page.set_size([640.0, 480.0]);
+    page.open("index.html");
+    let _ = page.take_events();
+    page.answer(
+        0,
+        Some((
+            "index.html",
+            br#"<html><body>
+              <section id="plans" data-rect="10,10,500,200">
+                <article id="starter" data-rect="20,20,200,160">
+                  <button id="cta" data-rect="40,120,140,40">Start</button>
+                </article>
+                <article id="pro" data-rect="260,20,200,160">Pro</article>
+              </section>
+            </body></html>"#,
+        )),
+    );
+    assert_eq!(page.take_events(), [Event::Loaded]);
+
+    // Loose box around one button inside a card resolves to that single enclosed button.
+    page.run(r#"vibest.keepDrawn(1, "box", [34, 114, 152, 52], [62, 166])"#);
+    let kept_box = page.take_events();
+    assert!(
+        matches!(&kept_box[0], Event::Said(s) if s.contains(r##""path":"#cta""##) && s.contains(r#""canWiden":false"#)),
+        "expected #cta for box, got {kept_box:?}"
+    );
+
+    // Wide box covering both sibling cards stays on #plans.
+    page.run(r#"vibest.keepDrawn(2, "box", [15, 15, 450, 170], [43, 185])"#);
+    let kept_both = page.take_events();
+    assert!(
+        matches!(&kept_both[0], Event::Said(s) if s.contains(r##""path":"#plans""##)),
+        "expected #plans for box over two cards, got {kept_both:?}"
+    );
+
+    // Arrow picks the element at its tip.
+    page.run(r#"vibest.keepDrawn(3, "arrow", [100, 100, 220, 40], [320, 100])"#);
+    let kept_arrow = page.take_events();
+    assert!(
+        matches!(&kept_arrow[0], Event::Said(s) if s.contains(r##""path":"#pro""##) && s.contains(r#""canWiden":false"#)),
+        "expected #pro at arrow tip, got {kept_arrow:?}"
+    );
+
+    // Arrow pointing at empty space falls back to body rather than missed.
+    page.run(r#"vibest.keepDrawn(4, "arrow", [540, 300, 60, 60], [600, 360])"#);
+    let kept_body = page.take_events();
+    assert!(
+        matches!(&kept_body[0], Event::Said(s) if s.contains(r#""t":"kept""#) && s.contains(r#""path":"body""#)),
+        "expected body fallback for arrow on empty space, got {kept_body:?}"
+    );
+}

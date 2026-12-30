@@ -7,6 +7,7 @@ const boot = () => {
   const D = document
 
   const NO_TEXT = new Set(["script", "style", "noscript", "template", "textarea", "select", "input", "iframe"])
+  const SKIP_BOX = new Set(["script", "style", "noscript", "template"])
 
   const BLOCKISH = new Set([
     "address",
@@ -274,32 +275,96 @@ const boot = () => {
     return [root.clientWidth, root.clientHeight]
   }
 
-  const placeField = (el, clickPt) => {
+  const inBox = ([x, y, w, h]) => {
+    const bw = Math.max(w, 1)
+    const bh = Math.max(h, 1)
+    const area = bw * bh
+    let best = null
+    let bestArea = Infinity
+    const all = [...(D.body?.querySelectorAll("*") ?? [])]
+    const boxes = new Map()
+
+    for (const el of all) {
+      if (SKIP_BOX.has(el.localName)) continue
+
+      if (el.closest("svg") && el.localName !== "svg") continue
+
+      const b = el.getBoundingClientRect()
+
+      if (b.width <= 0 || b.height <= 0) continue
+
+      boxes.set(el, b)
+
+      const iw = Math.min(x + bw, b.right) - Math.max(x, b.left)
+      const ih = Math.min(y + bh, b.bottom) - Math.max(y, b.top)
+
+      if (iw <= 0 || ih <= 0 || iw * ih < area * 0.6) continue
+
+      const elArea = b.width * b.height
+
+      if (elArea <= bestArea) {
+        bestArea = elArea
+        best = el
+      }
+    }
+
+    const scope = best ?? D.body
+
+    if (scope) {
+      const inside = []
+
+      for (const [el, b] of boxes) {
+        if (el === scope || !scope.contains(el)) continue
+
+        if (
+          b.width * b.height > area * 0.2 &&
+          b.left >= x - 8 &&
+          b.right <= x + bw + 8 &&
+          b.top >= y - 8 &&
+          b.bottom <= y + bh + 8
+        ) {
+          inside.push(el)
+        }
+      }
+
+      const top = inside.filter((el) => !inside.some((other) => other !== el && other.contains(el)))
+
+      if (top.length === 1) best = top[0]
+    }
+
+    return best && !isPage(best) ? best : pick(x + bw / 2, y + bh / 2) || D.body
+  }
+
+  const placeField = (el, clickPt, boxRect = null, noBeside = false) => {
     const [W, vh] = viewportSize()
     const H = vh - BAR_ROOM
     const w = Math.min(FIELD_MAX_W, Math.max(160, W - 2 * FIELD_GAP))
     const b = el.getBoundingClientRect()
 
-    const r = {
-      x: b.x - OUTLINE_PAD,
-      y: b.y - OUTLINE_PAD,
-      w: b.width + 2 * OUTLINE_PAD,
-      h: b.height + 2 * OUTLINE_PAD,
-    }
+    const r = boxRect
+      ? { x: boxRect[0], y: boxRect[1], w: boxRect[2], h: boxRect[3] }
+      : {
+          x: b.x - OUTLINE_PAD,
+          y: b.y - OUTLINE_PAD,
+          w: b.width + 2 * OUTLINE_PAD,
+          h: b.height + 2 * OUTLINE_PAD,
+        }
 
     const p = { x: clickPt[0], y: clickPt[1] }
-    const [left, right] = reachOf(el)
+    const [left, right] = boxRect ? [r.x, r.x + r.w] : reachOf(el)
     const last = Math.max(FIELD_GAP, W - w - FIELD_GAP)
     const near = clamp(p.x - 28, FIELD_GAP, last)
     const top = r.h > TALL_PART ? p.y - 20 : r.y
     const tops = r.h > TALL_PART ? [top] : [top, r.y + r.h - FIELD_TALL]
 
-    const beside = [
-      ...(right + FIELD_GAP <= last
-        ? tops.map((y) => ["right", Math.max(right + FIELD_GAP, Math.min(r.x + r.w + FIELD_GAP, last)), y])
-        : []),
-      ...(left - FIELD_GAP - w >= FIELD_GAP ? tops.map((y) => ["left", left - FIELD_GAP - w, y]) : []),
-    ]
+    const beside = noBeside
+      ? []
+      : [
+          ...(right + FIELD_GAP <= last
+            ? tops.map((y) => ["right", Math.max(right + FIELD_GAP, Math.min(r.x + r.w + FIELD_GAP, last)), y])
+            : []),
+          ...(left - FIELD_GAP - w >= FIELD_GAP ? tops.map((y) => ["left", left - FIELD_GAP - w, y]) : []),
+        ]
 
     const free = beside.find(([, x, y]) => y >= FIELD_GAP && y + FIELD_TALL <= H && !hides(el, x, y, w, FIELD_TALL))
 
@@ -307,7 +372,7 @@ const boot = () => {
       return { side: free[0], dx: free[1] - r.x, dy: free[2] - r.y }
     }
 
-    const low = r.y + r.h + FIELD_GAP
+    const low = r.y + r.h + (noBeside ? 18 : FIELD_GAP)
 
     const how =
       r.h > TALL_PART && p.y < r.y + r.h - 30
@@ -591,6 +656,37 @@ const boot = () => {
       }
 
       keepElement(number, el, place)
+    },
+    keepDrawn(number, kind, rect, pt) {
+      const el = (kind === "arrow" ? pick(pt[0], pt[1]) : inBox(rect)) || D.body
+      const [, vh] = viewportSize()
+      const hid = rect[1] + rect[3] - (vh - 70)
+      let shiftY = 0
+
+      if (hid > 0 && rect[3] < vh / 2) {
+        const beforeY = scrollY
+
+        scrollBy({ top: hid, behavior: "instant" })
+        shiftY = scrollY - beforeY
+      }
+
+      const box = [rect[0], rect[1] - shiftY, rect[2], rect[3]]
+      const at = [pt[0], pt[1] - shiftY]
+      const r = rectOf(el)
+      const place = placeField(el, at, box, kind !== "box")
+
+      kept.set(number, { el, was: [], at: [at[0] - r[0], at[1] - r[1]] })
+      tell("kept", {
+        number,
+        about: about(el),
+        rect: r,
+        place,
+        canWiden: false,
+        canNarrow: false,
+        shift: [0, shiftY],
+        view: viewportSize(),
+      })
+      soon()
     },
     keepOver(number) {
       if (!hoveredEl || !isVisibleRect(hoveredEl)) {

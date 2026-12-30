@@ -13,8 +13,8 @@ use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
     BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldView, HoverTarget, Layer, Mark,
-    Placement, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host, field_place, field_width,
-    floating_bar, is_visible, outline_rect, tag_place,
+    MarkShape, Placement, Tool, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host, field_place,
+    field_width, floating_bar, is_visible, outline_rect, tag_place,
 };
 use crate::look;
 use crate::parts::written;
@@ -33,6 +33,7 @@ fn sample_mark(number: usize, rect: [f32; 4]) -> Mark {
     Mark {
         number,
         rect,
+        shape: MarkShape::Point,
         name: format!("Text “Sample {number}”"),
         text: format!("Note {number}"),
         is_open: false,
@@ -497,6 +498,7 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
             let k = cx.kit();
             let state = &app[&STATE];
             let actions = BarActions {
+                on_tool: Rc::new(|_, _, _| {}),
                 on_toggle_list: Rc::new(|_, _| {}),
                 on_send: Rc::new(|_, _| {}),
                 on_toggle_agents: Rc::new(|_| {}),
@@ -509,11 +511,13 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
                     key: "test-bar",
                     viewport: [state.width, 320.0],
                     state: BarState::MarkingWithKept {
+                        tool: Tool::Point,
                         count: state.count,
                         list_open: false,
                         can_send: true,
                         agents_open: false,
                     },
+                    is_drawing: false,
                     menu_key: None,
                     items: &[],
                 },

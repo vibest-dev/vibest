@@ -20,6 +20,7 @@ use vibest_state::comments::{Comment, PageElement};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::marks::{MarkShape, Tool};
 
 use super::marks::{PendingPicture, PictureSnapshot, PictureState};
 use super::{WEB, field, sending};
@@ -215,6 +216,7 @@ async fn switching_to_another_project_still_drains_pending_pictures_and_finishes
         live.pictured.push_back(PendingPicture {
             mark_id,
             rect: [20.0, 20.0, 200.0, 80.0],
+            shape: MarkShape::Point,
         });
     }
 
@@ -283,6 +285,7 @@ async fn second_send_while_sending_waits_without_queueing_unsubmitted_words() {
         live.pictured.push_back(PendingPicture {
             mark_id,
             rect: [20.0, 20.0, 200.0, 80.0],
+            shape: MarkShape::Point,
         });
     }
 
@@ -433,4 +436,122 @@ async fn wheel_scroll_clears_hover_until_next_pointer_move() {
             .iter()
             .any(|el| el.key.as_deref() == Some("page-marks-tag"))
     );
+}
+
+#[tokio::test]
+async fn drawing_box_arrow_and_pen_marks_sets_tool_and_sends_exact_prefixes() {
+    let vibestd = focus_fixture();
+    let (mut rt, woken, file, id) = open_html_tab(&vibestd).await;
+    let key = doc_review_key(&file);
+
+    fn step(rt: &mut Runtime<App>, t: &mut f64) {
+        for _ in 0..4 {
+            *t += 1.0 / 60.0;
+            rt.frame(*t);
+            rt.settle_all();
+        }
+    }
+
+    let mut t = 1.0;
+    rt.state[&WEB].live.get_mut(&id).expect("live page").pointing = true;
+    step(&mut rt, &mut t);
+
+    let capture = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-marks-capture"))
+        .expect("capture surface")
+        .rect;
+
+    // 1. Default tool is Point: drag a box around #lead (data-rect 20,20,200,80).
+    rt.pointer_down(capture[0] + 16.0, capture[1] + 16.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 224.0, capture[1] + 104.0);
+    step(&mut rt, &mut t);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-draft")),
+        "mid-drag box preview should be rendered"
+    );
+    rt.pointer_up(capture[0] + 224.0, capture[1] + 104.0);
+    step(&mut rt, &mut t);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag-name") && el.text.as_deref() == Some("Box around text")),
+        "box mark should name Box around text"
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("page-marks-tag-widen")),
+        "drawn box must not offer widen"
+    );
+    id.comments_mut(&mut rt.state)
+        .words
+        .replace_text("Tighter spacing inside this area.");
+    field::choose_tool(&mut rt.state, id, Tool::Arrow, &mut Tx::default());
+    step(&mut rt, &mut t);
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Arrow);
+
+    // 2. Arrow tool: drag from empty space into #lead.
+    rt.pointer_down(capture[0] + 320.0, capture[1] + 160.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 140.0, capture[1] + 60.0);
+    step(&mut rt, &mut t);
+    rt.pointer_up(capture[0] + 140.0, capture[1] + 60.0);
+    step(&mut rt, &mut t);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag-name") && el.text.as_deref() == Some("Arrow to text")),
+        "arrow mark should name Arrow to text"
+    );
+    id.comments_mut(&mut rt.state)
+        .words
+        .replace_text("Point here specifically.");
+    field::choose_tool(&mut rt.state, id, Tool::Pen, &mut Tx::default());
+    step(&mut rt, &mut t);
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Pen);
+
+    // 3. Pen tool: freehand curved stroke over #lead.
+    rt.pointer_down(capture[0] + 30.0, capture[1] + 55.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 110.0, capture[1] + 30.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 200.0, capture[1] + 65.0);
+    step(&mut rt, &mut t);
+    rt.pointer_up(capture[0] + 180.0, capture[1] + 90.0);
+    step(&mut rt, &mut t);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag-name") && el.text.as_deref() == Some("Line at text")),
+        "pen mark should name Line at text"
+    );
+    id.comments_mut(&mut rt.state)
+        .words
+        .replace_text("Rewrite this whole phrase.");
+
+    // Send all three drawn comments and verify exact message prefixes and PNG attachments.
+    field::send_all(&mut rt.state, id, &mut Tx::default());
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        !rt.state[&STORE].is_sending_comments(&key)
+    })
+    .await;
+
+    assert!(rt.state[&STORE].review_send_succeeded(&key));
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Point);
+    let sent = vibestd.asked(&format!("POST /api/session/{HELPER_B}/send"));
+    assert_eq!(sent.len(), 1);
+    let body = sent[0].body.as_ref().expect("send payload");
+    let text = body["text"].as_str().expect("message text");
+    assert!(text.contains("box around #lead, comment-1.png:"), "got:\n{text}");
+    assert!(text.contains("arrow to #lead, comment-2.png:"), "got:\n{text}");
+    assert!(text.contains("free line at #lead, comment-3.png:"), "got:\n{text}");
+    let files = body["files"].as_array().expect("attachments");
+    assert_eq!(files.len(), 3);
 }

@@ -11,7 +11,7 @@ use vibest_kernel::App;
 use vibest_state::comments::{Comment, PageElement, PageRect, Place, document_message};
 use vibest_state::composer::{Attached, FILES_LIMIT, Letter, attach};
 use vibest_ui::comments::{self, ReviewStore};
-use vibest_ui::marks::{Mark, draw_into_viewport_png};
+use vibest_ui::marks::{Mark, MarkShape, draw_into_viewport_png};
 
 use super::bar;
 use super::marks::{self, BarePicture, PictureSnapshot, PictureState};
@@ -167,6 +167,7 @@ fn draw_bare_picture(bare: &BarePicture, number: usize) -> Arc<[u8]> {
     let mark = Mark {
         number,
         rect: bare.rect,
+        shape: bare.shape.clone(),
         name: String::new(),
         text: String::new(),
         is_open: false,
@@ -252,6 +253,7 @@ mod tests {
                 picture: PictureState::Ready(Arc::new(BarePicture {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
+                    shape: MarkShape::Point,
                     worn: Some(worn.clone()),
                 })),
                 is_gone: false,
@@ -266,6 +268,7 @@ mod tests {
                 picture: PictureState::Ready(Arc::new(BarePicture {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
+                    shape: MarkShape::Point,
                     worn: Some(worn),
                 })),
                 is_gone: false,

@@ -202,7 +202,7 @@
     ],
     "8.9": [
       "all(.elements[]; .key != \"page-marks-mark-1\")",
-      "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part of the page\")"
+      "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part, or drag\")"
     ],
     "11.0": [
       "any(.elements[]; .key == \"file-document\")",

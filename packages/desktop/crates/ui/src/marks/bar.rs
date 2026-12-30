@@ -6,7 +6,7 @@ use rune::{Cursor, El, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Menu};
 use vibest_kernel::App;
 
-use super::BAR_CLEARANCE;
+use super::{BAR_CLEARANCE, Tool};
 use crate::icons;
 use crate::motion::{BASE, FAST, MEDIUM, glide};
 use crate::parts::{faded, icon_button, inline_icon_button, solid, working_mark};
@@ -18,12 +18,15 @@ use crate::style::{
 use crate::theme::Palette;
 
 const MIN_BAR_WIDTH: f32 = 120.0;
-const NARROW_BAR_VIEWPORT: f32 = 280.0;
+const NARROW_BAR_VIEWPORT: f32 = 336.0;
+const COMPACT_BAR_VIEWPORT: f32 = 376.0;
 const MIN_LIST_WIDTH: f32 = 160.0;
 const MIN_LIST_HEIGHT: f32 = 60.0;
+const DRAWING_BAR_OPACITY: f32 = 0.2;
 
 type Action = Rc<dyn Fn(&mut App)>;
 type ActionTx = Rc<dyn Fn(&mut App, &mut Tx)>;
+type ToolActionTx = Rc<dyn Fn(&mut App, Tool, &mut Tx)>;
 type ItemActionTx = Rc<dyn Fn(&mut App, u64, &mut Tx)>;
 
 /// Visual state of the floating bar over a live HTML page.
@@ -32,9 +35,10 @@ pub enum BarState<'a> {
     /// No bar shown (not marking, nothing kept, not sending, no recent sent notice).
     Hidden,
     /// Marking is active and no unsent comments are kept yet.
-    MarkingEmpty,
+    MarkingEmpty { tool: Tool },
     /// Marking is active and at least one unsent comment is kept.
     MarkingWithKept {
+        tool: Tool,
         count: usize,
         list_open: bool,
         can_send: bool,
@@ -65,6 +69,7 @@ pub struct ListItem {
 /// Callbacks wiring the floating bar and its comment list into the host view.
 #[derive(Clone)]
 pub struct BarActions {
+    pub on_tool: ToolActionTx,
     pub on_toggle_list: ActionTx,
     pub on_send: ActionTx,
     pub on_toggle_agents: Action,
@@ -81,6 +86,8 @@ pub struct BarView<'a> {
     pub viewport: [f32; 2],
     /// Current state of the floating bar.
     pub state: BarState<'a>,
+    /// True while actively dragging a shape (pales the bar to a fifth and makes it pass-through).
+    pub is_drawing: bool,
     /// When `Some(menu_key)` (agent is unchosen), wraps the Send button as the recipient menu trigger.
     pub menu_key: Option<&'a str>,
     /// Unsent comment rows displayed when the list is open.
@@ -175,6 +182,7 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
     }
     let [vw, _] = view.viewport;
     let narrow = vw < NARROW_BAR_VIEWPORT;
+    let compact = vw < COMPACT_BAR_VIEWPORT;
     let max_w = (vw - 2.0 * SPACING_2).max(MIN_BAR_WIDTH);
     let enter = Transition::opacity().combined(Transition::offset(0.0, SPACING_4));
     let exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_3));
@@ -185,7 +193,7 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         .label("Comments on this page")
         .h(SIZE_BAR)
         .max_w(max_w)
-        .px(if narrow { SPACING_1 } else { SPACING_1_5 })
+        .px(if compact { SPACING_1 } else { SPACING_1_5 })
         .gap(SPACING_1)
         .center_y()
         .radius(RADIUS_XL)
@@ -199,31 +207,43 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
 
     match view.state {
         BarState::Hidden => return None,
-        BarState::MarkingEmpty => {
-            bar = bar
-                .child(
-                    text("Click a part of the page")
-                        .font(TEXT_SM)
-                        .color(p.muted_foreground)
-                        .truncate()
-                        .shrink()
-                        .min_w(0.0)
-                        .px(SPACING_1_5)
-                        .key(format!("{}-hint", view.key)),
-                )
-                .child(divider(p))
-                .child(stop_button(view.key, actions, k));
+        BarState::MarkingEmpty { tool } => {
+            bar = add_tool_buttons(bar, view.key, tool, actions, k);
+            if !narrow {
+                bar = bar.child(divider(p));
+            }
+            bar = bar.child(
+                text(tool_hint(tool))
+                    .font(TEXT_SM)
+                    .color(p.muted_foreground)
+                    .truncate()
+                    .shrink()
+                    .min_w(0.0)
+                    .px(SPACING_1_5)
+                    .key(format!("{}-hint", view.key)),
+            );
+            if !narrow {
+                bar = bar.child(divider(p));
+            }
+            bar = bar.child(stop_button(view.key, actions, k));
         }
         BarState::MarkingWithKept {
+            tool,
             count,
             list_open,
             can_send,
             agents_open,
         } => {
-            bar = bar
-                .child(count_button(view.key, count, list_open, narrow, actions, k))
-                .child(send_button(view, can_send, agents_open, actions, k));
             if !narrow {
+                bar = add_tool_buttons(bar, view.key, tool, actions, k);
+                if !compact {
+                    bar = bar.child(divider(p));
+                }
+            }
+            bar = bar
+                .child(count_button(view.key, count, list_open, compact, actions, k))
+                .child(send_button(view, can_send, agents_open, actions, k));
+            if !compact {
                 bar = bar.child(divider(p));
             }
             bar = bar.child(stop_button(view.key, actions, k));
@@ -271,7 +291,41 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         }
     }
 
-    Some(k.elevate(bar, &shadow_float()))
+    let mut lifted = k.elevate(bar, &shadow_float());
+    if view.is_drawing {
+        lifted = lifted.opacity(DRAWING_BAR_OPACITY).inert();
+    }
+    Some(lifted)
+}
+
+fn tool_hint(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Point => "Click a part, or drag",
+        Tool::Arrow => "Drag to where it points",
+        Tool::Pen => "Circle it or cross it out",
+    }
+}
+
+fn add_tool_buttons(mut bar: El, key_prefix: &str, active: Tool, actions: &BarActions, k: &Kit) -> El {
+    for tool in [Tool::Point, Tool::Arrow, Tool::Pen] {
+        bar = bar.child(tool_button(key_prefix, tool, active == tool, actions, k));
+    }
+    bar
+}
+
+fn tool_button(key_prefix: &str, tool: Tool, active: bool, actions: &BarActions, k: &Kit) -> El {
+    let (suffix, glyph, label, shortcut) = match tool {
+        Tool::Point => ("point", &icons::MARK_POINT, "Click a part or drag an area", "V"),
+        Tool::Arrow => ("arrow", &icons::MARK_ARROW, "Arrow", "A"),
+        Tool::Pen => ("pen", &icons::MARK_PEN, "Pen", "P"),
+    };
+    let on_tool = actions.on_tool.clone();
+    icon_button(glyph, label, active)
+        .shortcut(shortcut)
+        .on_press(move |app: &mut App, tx: &mut Tx| (on_tool)(app, tool, tx))
+        .build(k)
+        .help_above()
+        .key(format!("{key_prefix}-tool-{suffix}"))
 }
 
 fn divider(p: &Palette) -> El {

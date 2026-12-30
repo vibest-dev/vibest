@@ -3,6 +3,7 @@
 //! `widen`, `narrow`, `find`, `forget`, `reveal`, `wheel`, `restore`), and tracks scroll position.
 
 mod html;
+mod parse;
 #[cfg(test)]
 mod tests;
 
@@ -12,6 +13,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rune::{NativeView, Waker, encode_png_rgba8};
 
 use self::html::{FixtureElement, elements_of, links_of, local_assets, test_fail, title_of};
+use self::parse::{
+    json_escape, parse_find, parse_four_f32, parse_keep, parse_keep_drawn, parse_one_u64, parse_str_arg, parse_two_f32,
+};
 use crate::Event;
 
 /// Snapshot rendered by the plain stand-in box on Linux in developer-tools builds.
@@ -91,6 +95,72 @@ impl State {
         best.map(|(elem, _)| elem.clone())
     }
 
+    fn body_element(&self) -> FixtureElement {
+        FixtureElement {
+            path: "body".into(),
+            tag: "body".into(),
+            nth: 0,
+            count: 1,
+            text: String::new(),
+            rect: [0.0, 0.0, self.viewport[0], self.viewport[1]],
+        }
+    }
+
+    fn element_in_box(&self, view_rect: [f32; 4]) -> Option<FixtureElement> {
+        let x = view_rect[0] + self.scroll[0];
+        let y = view_rect[1] + self.scroll[1];
+        let bw = view_rect[2].max(1.0);
+        let bh = view_rect[3].max(1.0);
+        let area = bw * bh;
+        let mut best: Option<(&FixtureElement, f32)> = None;
+        for elem in &self.elements {
+            let [ex, ey, ew, eh] = elem.rect;
+            if ew <= 0.0 || eh <= 0.0 {
+                continue;
+            }
+            let iw = (x + bw).min(ex + ew) - x.max(ex);
+            let ih = (y + bh).min(ey + eh) - y.max(ey);
+            if iw <= 0.0 || ih <= 0.0 || iw * ih < area * 0.6 {
+                continue;
+            }
+            let el_area = ew * eh;
+            if best.is_none_or(|(_, best_area)| el_area <= best_area) {
+                best = Some((elem, el_area));
+            }
+        }
+
+        let scope = best.map(|(elem, _)| elem);
+        let inside: Vec<&FixtureElement> = self
+            .elements
+            .iter()
+            .filter(|elem| {
+                if scope.is_some_and(|s| s.path == elem.path || !encloses_rect(s.rect, elem.rect)) {
+                    return false;
+                }
+                let [ex, ey, ew, eh] = elem.rect;
+                ew * eh > area * 0.2
+                    && ex >= x - 8.0
+                    && ex + ew <= x + bw + 8.0
+                    && ey >= y - 8.0
+                    && ey + eh <= y + bh + 8.0
+            })
+            .collect();
+        let top: Vec<&FixtureElement> = inside
+            .iter()
+            .copied()
+            .filter(|elem| {
+                !inside
+                    .iter()
+                    .any(|other| other.path != elem.path && encloses_rect(other.rect, elem.rect))
+            })
+            .collect();
+        if top.len() == 1 {
+            return Some(top[0].clone());
+        }
+        best.map(|(elem, _)| elem.clone())
+            .or_else(|| self.element_at(view_rect[0] + bw / 2.0, view_rect[1] + bh / 2.0))
+    }
+
     fn wider_of(&self, elem: &FixtureElement) -> Option<FixtureElement> {
         let [x, y, w, h] = elem.rect;
         let mut best: Option<(&FixtureElement, f32)> = None;
@@ -121,25 +191,34 @@ impl State {
     }
 
     fn field_place(&self, view_rect: [f32; 4], click: [f32; 2]) -> (&'static str, f32, f32) {
+        let anchor = [
+            view_rect[0] - 4.0,
+            view_rect[1] - 4.0,
+            view_rect[2] + 8.0,
+            view_rect[3] + 8.0,
+        ];
+        self.field_place_for(anchor, click, false)
+    }
+
+    fn field_place_for(&self, anchor: [f32; 4], click: [f32; 2], no_beside: bool) -> (&'static str, f32, f32) {
         let [vw, vh] = self.viewport;
         let h_room = vh - 60.0;
         let fw = 320.0_f32.min((vw - 16.0).max(160.0));
         let fh = 74.0;
-        let rx = view_rect[0] - 4.0;
-        let ry = view_rect[1] - 4.0;
-        let rw = view_rect[2] + 8.0;
-        let rh = view_rect[3] + 8.0;
+        let [rx, ry, rw, rh] = anchor;
         let last = (vw - fw - 8.0).max(8.0);
         let near = (click[0] - 28.0).clamp(8.0, last);
-        let right_x = rx + rw + 8.0;
-        if right_x + fw <= vw - 8.0 && ry >= 8.0 && ry + fh <= h_room {
-            return ("right", right_x - rx, 0.0);
+        if !no_beside {
+            let right_x = rx + rw + 8.0;
+            if right_x + fw <= vw - 8.0 && ry >= 8.0 && ry + fh <= h_room {
+                return ("right", right_x - rx, 0.0);
+            }
+            let left_x = rx - 8.0 - fw;
+            if left_x >= 8.0 && ry >= 8.0 && ry + fh <= h_room {
+                return ("left", left_x - rx, 0.0);
+            }
         }
-        let left_x = rx - 8.0 - fw;
-        if left_x >= 8.0 && ry >= 8.0 && ry + fh <= h_room {
-            return ("left", left_x - rx, 0.0);
-        }
-        let low = ry + rh + 8.0;
+        let low = ry + rh + if no_beside { 18.0 } else { 8.0 };
         if low + fh < h_room {
             return ("below", near - rx, low - ry);
         }
@@ -204,6 +283,45 @@ impl State {
             },
         );
         self.emit_mark_event("kept", number, &elem, click, false);
+        self.emit_places();
+    }
+
+    fn keep_shape(&mut self, number: u64, shape: &str, rect: [f32; 4], pt: [f32; 2]) {
+        let elem = if shape == "arrow" {
+            self.element_at(pt[0], pt[1])
+        } else {
+            self.element_in_box(rect)
+        }
+        .unwrap_or_else(|| self.body_element());
+        let vh = self.viewport[1];
+        let hid = rect[1] + rect[3] - (vh - 70.0);
+        let mut shift_y = 0.0;
+        if hid > 0.0 && rect[3] < vh / 2.0 {
+            let before = self.scroll[1];
+            self.scroll[1] = (self.scroll[1] + hid).max(0.0);
+            shift_y = self.scroll[1] - before;
+        }
+        let box_rect = [rect[0], rect[1] - shift_y, rect[2], rect[3]];
+        let at = [pt[0], pt[1] - shift_y];
+        let vr = self.view_rect(elem.rect);
+        let [rx, ry, rw, rh] = vr;
+        let [vw, vh] = self.viewport;
+        let (side, dx, dy) = self.field_place_for(box_rect, at, shape != "box");
+        self.kept.insert(
+            number,
+            KeptEntry {
+                path: elem.path.clone(),
+                was: vec![],
+                at: [at[0] - rx, at[1] - ry],
+            },
+        );
+        let path = json_escape(&elem.path);
+        let tag = json_escape(&elem.tag);
+        let text = json_escape(&elem.text);
+        self.tell(Event::Said(format!(
+            r#"{{"t":"kept","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":false,"canNarrow":false,"shift":[0,{shift_y}],"view":[{vw},{vh}]}}"#,
+            elem.nth, elem.count
+        )));
         self.emit_places();
     }
 
@@ -395,6 +513,8 @@ impl Page {
                 Some(elem) => state.keep_element(number, elem, [x, y]),
                 None => state.tell(Event::Said(format!(r#"{{"t":"missed","number":{number}}}"#))),
             }
+        } else if let Some((number, kind, rect, pt)) = parse_keep_drawn(trimmed) {
+            state.keep_shape(number, kind, rect, pt);
         } else if let Some(number) = parse_one_u64(trimmed, "vibest.keepOver(") {
             let elem = state
                 .hovered
@@ -544,108 +664,9 @@ fn stand_in_png(viewport: [f32; 2]) -> Option<Vec<u8>> {
     encode_png_rgba8(w, h, &pixels).ok()
 }
 
-fn json_escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn parse_two_f32(script: &str, prefix: &str) -> Option<[f32; 2]> {
-    let args = script.strip_prefix(prefix)?.strip_suffix(')')?;
-    let (a, b) = args.split_once(',')?;
-    let x: f32 = a.trim().parse().ok()?;
-    let y: f32 = b.trim().parse().ok()?;
-    (x.is_finite() && y.is_finite()).then_some([x, y])
-}
-
-fn parse_four_f32(script: &str, prefix: &str) -> Option<[f32; 4]> {
-    let args = script.strip_prefix(prefix)?.strip_suffix(')')?;
-    let parts: Vec<f32> = args
-        .split(',')
-        .map(|part| part.trim().parse::<f32>().ok())
-        .collect::<Option<_>>()?;
-    match parts.as_slice() {
-        &[a, b, c, d] if a.is_finite() && b.is_finite() && c.is_finite() && d.is_finite() => Some([a, b, c, d]),
-        _ => None,
-    }
-}
-
-fn parse_one_u64(script: &str, prefix: &str) -> Option<u64> {
-    script.strip_prefix(prefix)?.strip_suffix(')')?.trim().parse().ok()
-}
-
-fn parse_str_arg<'a>(script: &'a str, prefix: &str) -> Option<&'a str> {
-    let raw = script.strip_prefix(prefix)?.strip_suffix(')')?.trim();
-    raw.strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .or_else(|| raw.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
-}
-
-fn parse_keep(script: &str) -> Option<(u64, f32, f32)> {
-    let args = script.strip_prefix("vibest.keep(")?.strip_suffix(')')?;
-    let (num, rest) = args.split_once(',')?;
-    let number: u64 = num.trim().parse().ok()?;
-    let coords = rest.trim().trim_start_matches('[').trim_end_matches(']');
-    let (x, y) = coords.split_once(',')?;
-    let x: f32 = x.trim().parse().ok()?;
-    let y: f32 = y.trim().parse().ok()?;
-    (x.is_finite() && y.is_finite()).then_some((number, x, y))
-}
-
-fn parse_find(script: &str) -> Option<Vec<(u64, String)>> {
-    let body = script
-        .strip_prefix("vibest.find(")?
-        .strip_suffix(')')?
-        .trim()
-        .strip_prefix('[')?
-        .strip_suffix(']')?;
-    let mut out = Vec::new();
-    let mut rest = body;
-    while let Some(open) = rest.find('{') {
-        rest = &rest[open + 1..];
-        let Some(close) = rest.find('}') else { break };
-        let entry = &rest[..close];
-        rest = &rest[close + 1..];
-        let number = json_u64_field(entry, "number")?;
-        let path = json_str_field(entry, "path")?;
-        out.push((number, path));
-    }
-    Some(out)
-}
-
-fn json_u64_field(obj: &str, key: &str) -> Option<u64> {
-    let needle = format!(r#""{key}":"#);
-    let after = obj.split_once(&needle)?.1.trim_start();
-    let end = after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len());
-    after[..end].parse().ok()
-}
-
-fn json_str_field(obj: &str, key: &str) -> Option<String> {
-    let needle = format!(r#""{key}":""#);
-    let after = obj.split_once(&needle)?.1;
-    let mut out = String::new();
-    let mut chars = after.chars();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '"' => return Some(out),
-            '\\' => match chars.next()? {
-                '"' => out.push('"'),
-                '\\' => out.push('\\'),
-                'n' => out.push('\n'),
-                other => out.push(other),
-            },
-            ch => out.push(ch),
-        }
-    }
-    None
+fn encloses_rect(outer: [f32; 4], inner: [f32; 4]) -> bool {
+    outer[0] <= inner[0] + 0.5
+        && outer[1] <= inner[1] + 0.5
+        && outer[0] + outer[2] >= inner[0] + inner[2] - 0.5
+        && outer[1] + outer[3] >= inner[1] + inner[3] - 0.5
 }

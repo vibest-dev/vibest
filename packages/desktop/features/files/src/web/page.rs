@@ -13,7 +13,7 @@ use vibest_kernel::App;
 use vibest_page::{Event, Page};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelFile;
-use vibest_ui::marks::HoverTarget;
+use vibest_ui::marks::{HoverTarget, Tool};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{EDGE, TEXT_SM};
@@ -71,6 +71,8 @@ pub(super) struct Live {
     pub(super) view: Option<[f32; 2]>,
     /// True while marking mode is active on this page.
     pub(super) pointing: bool,
+    /// Active marking tool (`Point`, `Arrow`, or `Pen`).
+    pub(super) tool: Tool,
     /// Element currently under the pointer or keyboard focus while marking.
     pub(super) over: Option<HoverTarget>,
     /// `mark_id`s currently registered in the page script's `kept` map.
@@ -159,6 +161,7 @@ fn create_live(app: &App, file: PanelFile) -> Option<Live> {
         phase: Phase::Loading,
         view: None,
         pointing: false,
+        tool: Tool::Point,
         over: None,
         tracked: HashSet::new(),
         pictured: VecDeque::new(),
