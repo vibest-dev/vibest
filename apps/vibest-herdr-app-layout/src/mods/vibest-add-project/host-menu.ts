@@ -4,6 +4,9 @@ import type { AsyncContext, Context, FocusHandle, KeyEvent } from "gpui-kit"
 
 import { hostIndex, hostMenuKeyAction, initialHostMark } from "./hosts.ts"
 
+export const HOST_MENU_CONTEXT = "VibestHostMenu"
+export const HOST_MENU_CLOSE_ACTION = "vibest-add-project.close-host-menu"
+
 export class HostMenu {
   readonly buttonHandle: FocusHandle
   readonly menuHandle: FocusHandle
@@ -16,6 +19,13 @@ export class HostMenu {
     this.buttonHandle = cx.focus_handle()
     this.menuHandle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
+  }
+
+  bindKeys(cx: AsyncContext): void {
+    cx.bind_keys([
+      { keystroke: "tab", action: HOST_MENU_CLOSE_ACTION, context: HOST_MENU_CONTEXT },
+      { keystroke: "shift-tab", action: HOST_MENU_CLOSE_ACTION, context: HOST_MENU_CONTEXT },
+    ])
   }
 
   release(): void {
@@ -80,16 +90,15 @@ export class HostMenu {
 
     if (action.kind === "ignore") return
 
+    cx.stop_propagation()
+
     if (action.kind === "close") {
-      if (action.focusTrigger) cx.stop_propagation()
       this.close(cx)
 
       if (action.focusTrigger) this.buttonHandle.focus()
 
       return
     }
-
-    cx.stop_propagation()
 
     if (action.kind === "mark") {
       this.mark = action.hostId

@@ -59,8 +59,6 @@ export const hostMenuKeyAction = (
 ): HostMenuKeyAction => {
   if (event.key === "escape") return { kind: "close", focusTrigger: true }
 
-  if (event.key === "tab") return { kind: "close", focusTrigger: false }
-
   if (event.modifiers.control || event.modifiers.platform || event.modifiers.alt) return { kind: "ignore" }
 
   if (event.key === "down" || event.key === "up") {

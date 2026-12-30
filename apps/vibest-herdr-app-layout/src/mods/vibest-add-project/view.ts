@@ -21,7 +21,7 @@ import { dialogButton, dialogFooter } from "../../shared/dialog-footer.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { appTile } from "../../shared/mark-tile.ts"
-import { menuBox, menuLabel, menuRow } from "../../shared/menu.ts"
+import { menuBox, menuItem, menuLabel } from "../../shared/menu.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
 import { BODY, BODY_LINE, META, TITLE } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
@@ -41,6 +41,7 @@ import {
   RADIUS_SMALL,
   ROW_HEIGHT,
 } from "../../shared/tokens.ts"
+import { HOST_MENU_CLOSE_ACTION, HOST_MENU_CONTEXT } from "./host-menu.ts"
 
 const TREE_INDENT = 16
 const CHEVRON_BOX = 16
@@ -92,6 +93,7 @@ export interface AddProjectViewUi {
   readonly tiles: ProjectTiles
   projectGroupAt(path: string): ProjectGroup | null
   onHostMenuOpenChange(open: boolean, cx: Context): void
+  onHostMenuClose(cx: Context): void
   onHostButtonKeyDown(event: KeyEvent, cx: Context): void
   onHostMenuKeyDown(event: KeyEvent, cx: Context): void
   onHoverHost(hostId: string | null, cx: Context): void
@@ -143,7 +145,17 @@ const hostChooser = (t: Theme, ui: AddProjectViewUi): Element | null => {
 
   if (disabled) return trigger
 
-  const menu = menuBox(
+  return Popover.new("chooser-host-picker")
+    .anchor("top_right")
+    .open(ui.hostMenuOpen)
+    .track_focus(ui.hostMenuHandle)
+    .on_open_change((open, cx) => ui.onHostMenuOpenChange(open, cx))
+    .trigger(trigger)
+    .when(ui.hostMenuOpen, (el) => el.content(hostMenu(t, ui)))
+}
+
+const hostMenu = (t: Theme, ui: AddProjectViewUi): Element =>
+  menuBox(
     t,
     v_flex()
       .id("chooser-host-menu")
@@ -153,6 +165,8 @@ const hostChooser = (t: Theme, ui: AddProjectViewUi): Element | null => {
       .track_scroll(ui.hostMenuScroll),
   )
     .track_focus(ui.hostMenuHandle)
+    .key_context(HOST_MENU_CONTEXT)
+    .on_action(HOST_MENU_CLOSE_ACTION, (_event, cx) => ui.onHostMenuClose(cx))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_key_down((event, cx) => ui.onHostMenuKeyDown(event, cx))
     .children(
@@ -160,12 +174,18 @@ const hostChooser = (t: Theme, ui: AddProjectViewUi): Element | null => {
         const selected = host.environmentId === ui.hostId
         const enabled = host.offline === null
         const active = enabled && ui.hostMenuMark === host.environmentId
-        const label = host.offline !== null ? `${host.label}, ${host.offline}` : host.label
 
-        return menuRow(t, `chooser-host-${host.environmentId}`, label, active, enabled)
-          .when(active, (el) => el.aria_active_descendant())
+        return menuItem(h_flex().id(`chooser-host-${host.environmentId}`))
+          .w_full()
+          .role("menu_item")
+          .flex_none()
+          .text_color(enabled ? t.foreground : t.dim)
+          .when(active, (el) => el.bg(t.hover).aria_active_descendant())
+          .when(selected && enabled, (el) => el.aria_selected(true))
           .when(enabled, (el) =>
             el
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hover))
               .on_hover((on, cx) => ui.onHoverHost(on ? host.environmentId : null, cx))
               .on_click((_e, cx) => {
                 cx.stop_propagation()
@@ -187,15 +207,6 @@ const hostChooser = (t: Theme, ui: AddProjectViewUi): Element | null => {
           )
       }),
     )
-
-  return Popover.new("chooser-host-picker")
-    .anchor("top_right")
-    .open(ui.hostMenuOpen)
-    .track_focus(ui.hostMenuHandle)
-    .on_open_change((open, cx) => ui.onHostMenuOpenChange(open, cx))
-    .trigger(trigger)
-    .when(ui.hostMenuOpen, (el) => el.content(menu))
-}
 
 const header = (t: Theme, ui: AddProjectViewUi): Element => {
   const picker = hostChooser(t, ui)

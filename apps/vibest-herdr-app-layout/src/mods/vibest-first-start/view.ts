@@ -79,16 +79,26 @@ export interface PopupShown extends PageShown {
   readonly dismiss: Click
 }
 
-const bigButton = (t: Theme, id: string, label: string, primary: boolean, disabled: boolean, onClick: Click): Element =>
+type ButtonFactory = (
+  t: Theme,
+  id: string,
+  label: string,
+  primary: boolean,
+  disabled: boolean,
+  onClick: Click,
+) => Element
+
+const bigButton: ButtonFactory = (t, id, label, primary, disabled, onClick) =>
   actionPill(t, id, label, label, primary, disabled, onClick).h(BUTTON_HEIGHT).px(16)
 
-const startButton = (t: Theme, { starting, start }: ProgramShown): Element =>
-  starting
-    ? bigButton(t, "vibest-start", "Starting…", false, true, start)
-    : bigButton(t, "vibest-start", "Start Vibest", true, false, start)
+const footerButton: ButtonFactory = (t, id, label, primary, disabled, onClick) =>
+  dialogButton(t, id, label, label, primary, disabled, onClick).px(16)
 
-const copyButton = (t: Theme, { copied, copy }: ProgramShown, line: string): Element =>
-  bigButton(t, "line-copy", copied ? "Copied" : "Copy", true, false, (cx) => copy(line, cx))
+const startButton = (t: Theme, { starting, start }: ProgramShown, make: ButtonFactory = bigButton): Element =>
+  make(t, "vibest-start", starting ? "Starting…" : "Start Vibest", true, starting, start)
+
+const copyButton = (t: Theme, { copied, copy }: ProgramShown, line: string, make: ButtonFactory = bigButton): Element =>
+  make(t, "line-copy", copied ? "Copied" : "Copy", true, false, (cx) => copy(line, cx))
 
 const lineCard = (t: Theme, line: string): Element =>
   raisedSurface(t, div().w_full().px(CARD_INSET_X).py(10))
@@ -335,32 +345,12 @@ const popupFooter = (t: Theme, shown: PopupShown): Element | null => {
   if (page === "stopped")
     return dialogFooter(t, {
       leading: program.failed ? [failure(t, "Couldn't start Vibest")] : [],
-      trailing: [
-        dialogButton(
-          t,
-          "vibest-start",
-          program.starting ? "Starting…" : "Start Vibest",
-          program.starting ? "Starting…" : "Start Vibest",
-          true,
-          program.starting,
-          program.start,
-        ).px(16),
-      ],
+      trailing: [startButton(t, program, footerButton)],
     })
 
   if (page === "missing")
     return dialogFooter(t, {
-      trailing: [
-        dialogButton(
-          t,
-          "line-copy",
-          program.copied ? "Copied" : "Copy",
-          program.copied ? "Copied" : "Copy",
-          true,
-          false,
-          (cx) => program.copy(INSTALL_LINE, cx),
-        ).px(16),
-      ],
+      trailing: [copyButton(t, program, INSTALL_LINE, footerButton)],
     })
 
   if (page !== null) return null
@@ -368,15 +358,14 @@ const popupFooter = (t: Theme, shown: PopupShown): Element | null => {
   return dialogFooter(t, {
     leading: note !== "" ? [failure(t, note)] : [],
     trailing: [
-      dialogButton(
+      footerButton(
         t,
         "popup-start",
-        starting ? "Starting…" : "Start",
         starting ? "Starting…" : "Start",
         true,
         starting || folder === null || chosen === null,
         shown.begin,
-      ).px(16),
+      ),
     ],
   })
 }

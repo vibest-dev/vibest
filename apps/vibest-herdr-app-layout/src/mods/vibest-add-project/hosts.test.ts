@@ -76,9 +76,5 @@ describe("vibest-add-project computer menu", () => {
       kind: "close",
       focusTrigger: true,
     })
-    expect(hostMenuKeyAction(ordered, "local", { key: "tab", modifiers: PLAIN })).toEqual({
-      kind: "close",
-      focusTrigger: false,
-    })
   })
 })

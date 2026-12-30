@@ -118,6 +118,8 @@ export default class AddProject extends View {
     this.listHandle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
     this.hostMenu = new HostMenu(cx)
+
+    if (!checking()) this.hostMenu.bindKeys(cx)
     this.field = this.makeField(DEFAULT_PLACEHOLDER, "")
 
     if (!checking()) {
@@ -885,13 +887,14 @@ export default class AddProject extends View {
       tiles: this.tiles,
       projectGroupAt: (path: string) => byDir.get(normalizePath(path)) ?? null,
       onHostMenuOpenChange: (open: boolean, cx: Context) => {
-        if (open) this.hostMenu.openWith(this.hosts(), this.chooser.hostId, this.cloning !== null, cx)
+        if (open) this.hostMenu.openWith(hosts, hostId, this.cloning !== null, cx)
         else this.hostMenu.close(cx)
       },
+      onHostMenuClose: (cx: Context) => this.hostMenu.close(cx),
       onHostButtonKeyDown: (event: KeyEvent, cx: Context) =>
-        this.hostMenu.onButtonKeyDown(event, this.hosts(), this.chooser.hostId, this.cloning !== null, cx),
+        this.hostMenu.onButtonKeyDown(event, hosts, hostId, this.cloning !== null, cx),
       onHostMenuKeyDown: (event: KeyEvent, cx: Context) =>
-        this.hostMenu.onMenuKeyDown(event, this.hosts(), (host, nextCx) => this.selectHost(host, nextCx), cx),
+        this.hostMenu.onMenuKeyDown(event, hosts, (host, nextCx) => this.selectHost(host, nextCx), cx),
       onHoverHost: (hovered: string | null, cx: Context) => this.hostMenu.hover(hovered, cx),
       onSelectHost: (host: HostOption, cx: Context) => this.selectHost(host, cx),
       onLeaveUrl: (cx: Context) => this.leaveUrlMode(cx),
