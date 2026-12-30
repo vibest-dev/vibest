@@ -23,7 +23,7 @@ import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
 import { type AutomationStep, linkedSession, SharedVibestState, stepAutomation } from "../../shared/vibest-source.ts"
-import { viewState } from "../../shared/view-state.ts"
+import { hubData } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection } from "./automation-list.ts"
 
@@ -55,12 +55,6 @@ const STEP_VERB = new Map<AutomationStep, string>([
   ["resume", "resume"],
   ["run", "run"],
 ])
-
-const hubData = (): HubView | null => {
-  const stored = viewState.hub.get()
-
-  return stored === null ? null : { ...stored, revision: stored.revision ?? 0, attention: viewState.attention.get() }
-}
 
 export default class Hub extends View {
   feed: SharedVibestState

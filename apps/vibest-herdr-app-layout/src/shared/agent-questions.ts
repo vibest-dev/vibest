@@ -12,7 +12,7 @@ import { actionPill } from "./card.ts"
 import { button } from "./controls.ts"
 import { type HubView, readRequests } from "./hub-data.ts"
 import type { Inputs } from "./inputs.ts"
-import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
+import { fieldPrompt, INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart } from "./session-ui.ts"
 import { BODY, BODY_LINE, META, META_LINE } from "./text-size.ts"
@@ -118,14 +118,16 @@ export interface AgentBodyOptions {
   answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void
 }
 
-export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
+export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
   const { group, item, draft, isClosed, status, isBeside, bodies, inputs, answer } = options
   const { agent, facts } = item
   const { session } = agent
   const key = askKey(item)
   const request = draft?.request
   const form = request && "fields" in request ? request : null
-  const more = form ? form.description : item.more
+  const rawMore = form ? form.description : item.more
+  const more = rawMore && rawMore !== item.summary ? rawMore : null
+  const isPlan = form?.metadata.kind === "plan"
   const closed = isClosed || draft?.status === "closed"
   const disabled = closed || status !== "ready" || draft?.status !== "open"
 
@@ -158,17 +160,20 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
 
     const { answer: reply, fields, missing } = draft.form
 
-    for (const field of fields) {
+    for (const [index, field] of fields.entries()) {
       const id = `${key}-${field.key}`
       const section = v_flex().gap(INLINE_GAP)
+      const prompt = fieldPrompt(field, index === 0, item.summary, isPlan)
 
-      if (field.title) {
-        const heading = plain(`${id}-title`, field.title)
+      if (prompt.title !== null) {
+        const heading = plain(`${id}-title`, prompt.title)
 
-        section.child(field.description ? explain(heading).font_medium() : text(heading).font_medium())
+        section.child(prompt.mutedTitle ? explain(heading).font_medium() : text(heading).font_medium())
       }
 
-      if (field.description) section.child(text(plain(`${id}-description`, field.description)).font_medium())
+      if (prompt.description !== null) {
+        section.child(text(plain(`${id}-description`, prompt.description)).font_medium())
+      }
 
       for (const [i, option] of (field.options ?? []).entries()) {
         const on = draft.choices.get(field.key)?.includes(option.value) ?? false
@@ -305,11 +310,5 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
       ),
     )
 
-  return { fieldsCol, dock: dock.child(actions), form }
-}
-
-export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
-  const { fieldsCol, dock } = agentBodyParts(t, options)
-
-  return v_flex().w_full().gap(12).child(fieldsCol).child(dock)
+  return v_flex().w_full().gap(12).child(fieldsCol).child(dock.child(actions))
 }

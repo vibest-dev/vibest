@@ -256,9 +256,9 @@ facts, using the same inline rows, forms and answers from `src/shared/`. Because
 memory, unsent answers stay in memory in the place where they were typed (surviving folding, unfolding and changing tabs
 there) and are not exchanged between Overview and the sidebar's Attention page.
 
-Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
-form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
-see **Closed elsewhere** and leave or choose another item.
+Attention explains a blocked answer and lets you retry a failed form load. An answer resumes a stopped session. If
+someone else closes the item, your unsent draft stays until you see **Closed elsewhere** and leave or choose another
+item.
 
 The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
 A press anywhere on the card gives it the keyboard, so a drag that begins beside the text can be copied too.

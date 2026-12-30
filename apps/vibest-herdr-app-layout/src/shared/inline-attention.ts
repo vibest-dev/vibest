@@ -14,7 +14,7 @@ import {
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type KeyEvent, svg } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, type KeyEvent, svg } from "gpui-kit"
 import { checking, notify, panes } from "herdr"
 
 import { agentInlineBody } from "./agent-questions.ts"
@@ -27,7 +27,7 @@ import { button, oneLine as oneLineText } from "./controls.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import type { HubView } from "./hub-data.ts"
 import { CHROME_ICON, icon, INLINE_HIT_BOX } from "./icon-button.ts"
-import { InlineAttentionState, type StepDirection } from "./inline-attention-state.ts"
+import { HeadingPressTracker, InlineAttentionState, type StepDirection } from "./inline-attention-state.ts"
 import { Inputs } from "./inputs.ts"
 import { panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
@@ -35,7 +35,7 @@ import { showPanelIssue } from "./panel-tabs.ts"
 import { memberKeyOf, projectPageKey } from "./project-selection.ts"
 import { heldConversation, readProjectTabs, sessionInFront } from "./project-tabs-store.ts"
 import type { QuestionAnswer } from "./question-answer.ts"
-import { ShownBodies } from "./selectable-text.ts"
+import { plain, ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart, openTop, showProjectHome, takeOverviewAttention } from "./session-ui.ts"
 import { type AskContext, type AskIssue, asks } from "./shared-asks.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "./text-size.ts"
@@ -62,7 +62,7 @@ import {
   type SessionAnswer,
   type SharedVibestState,
 } from "./vibest-source.ts"
-import { viewState } from "./view-state.ts"
+import { hubData } from "./view-state.ts"
 
 const WAIT_ROW_H = 32
 const LEAD_TILE = 18
@@ -77,12 +77,6 @@ const STEP_KEYS = new Map<string, StepDirection>([
   ["home", "home"],
   ["end", "end"],
 ])
-
-const hubData = (): HubView | null => {
-  const stored = viewState.hub.get()
-
-  return stored === null ? null : { ...stored, revision: stored.revision ?? 0, attention: viewState.attention.get() }
-}
 
 const centered = (child: Element): Element =>
   h_flex().flex_none().w_full().justify_center().child(child.w_full().max_w(READ_MAX).min_w(0))
@@ -111,6 +105,8 @@ export class InlineAttention {
   readonly bodies = new ShownBodies()
   hovered: string | null = null
   inputFocused = false
+  private readonly cardFocus: FocusHandle
+  private readonly headingPress = new HeadingPressTracker()
   private beside: SessionRef | null = null
   private on = false
   private lastScope: string | null = null
@@ -122,6 +118,7 @@ export class InlineAttention {
     private readonly feed: SharedVibestState,
     private readonly options: InlineAttentionOptions,
   ) {
+    this.cardFocus = cx.focus_handle()
     this.inputs = new Inputs(cx, (focused) => {
       this.inputFocused = focused
       this.options.onInputFocus?.(focused)
@@ -137,8 +134,13 @@ export class InlineAttention {
     }
   }
 
+  get cardFocused(): boolean {
+    return this.cardFocus.is_focused()
+  }
+
   close(): void {
     this.inputs.release()
+    this.cardFocus.release()
   }
 
   leave(): void {
@@ -148,6 +150,7 @@ export class InlineAttention {
     this.lastScope = null
     this.lastOrder = []
     this.lastItems.clear()
+    this.headingPress.clear()
     const forgotten = this.selection.leave()
 
     if (forgotten) asks.forget(forgotten)
@@ -188,6 +191,7 @@ export class InlineAttention {
       if (target === null) return false
 
       this.hovered = null
+      this.headingPress.clear()
       const item = this.lastItems.get(target)
 
       if (item && "agent" in item) asks.questions.retry(item.agent.session)
@@ -202,6 +206,7 @@ export class InlineAttention {
       if (this.selection.openKey(scope) === null) return false
 
       this.hovered = null
+      this.headingPress.clear()
       const forgotten = this.selection.fold(scope)
 
       if (forgotten) asks.forget(forgotten)
@@ -437,6 +442,7 @@ export class InlineAttention {
 
     const onToggle = (cx: Context): void => {
       this.hovered = null
+      this.headingPress.clear()
       const forgotten = this.selection.toggle(scope, key)
 
       if (forgotten) asks.forget(forgotten)
@@ -646,7 +652,18 @@ export class InlineAttention {
       .rounded(MENU_ITEM_RADIUS)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => onToggle(cx))
+      .on_mouse_down("left", (e) => {
+        this.headingPress.start(key, e.position.x, e.position.y, e.click_count)
+      })
+      .on_mouse_move((e) => {
+        if (e.pressed_button === "left") this.headingPress.move(key, e.position.x, e.position.y)
+      })
+      .on_mouse_up("left", (e) => {
+        this.headingPress.release(key, e.position.x, e.position.y, e.click_count)
+      })
+      .on_click((e, cx) => {
+        if (this.headingPress.takeFold(key, e.click_count)) onToggle(cx)
+      })
       .child(lead)
       .child(
         div()
@@ -657,7 +674,11 @@ export class InlineAttention {
           .line_height(BODY_LINE)
           .font_medium()
           .text_color(tone)
-          .child(fullSummary),
+          .child(
+            plain(`attention-summary-${id}`, fullSummary).on_selection_change((selection) => {
+              if (selection !== null && selection.text.trim() !== "") this.headingPress.selected(key)
+            }),
+          ),
       )
       .child(
         h_flex()
@@ -675,19 +696,19 @@ export class InlineAttention {
           ),
       )
 
-    return raisedSurface(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full())
-      .my(2)
-      .child(v_flex().w_full().p(CARD_PART_GAP).child(head))
-      .child(div().w_full().h(1).bg(t.border))
+    return div()
+      .flex_none()
+      .w_full()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(
-        v_flex()
-          .id(`attention-open-body-${id}`)
-          .w_full()
-          .p(CARD_INSET_X)
-          .gap(INLINE_GAP)
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(facts)
-          .child(body),
+        raisedSurface(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full())
+          .track_focus(this.cardFocus)
+          .my(2)
+          .child(v_flex().w_full().p(CARD_PART_GAP).child(head))
+          .child(div().w_full().h(1).bg(t.border))
+          .child(
+            v_flex().id(`attention-open-body-${id}`).w_full().p(CARD_INSET_X).gap(INLINE_GAP).child(facts).child(body),
+          ),
       )
   }
 
