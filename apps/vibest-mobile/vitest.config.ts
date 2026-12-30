@@ -14,6 +14,7 @@ export default defineConfig({
       "expo-secure-store": path.join(import.meta.dirname, "test/secure-store.ts"),
       "expo-camera": path.join(import.meta.dirname, "test/camera.tsx"),
       "expo-constants": path.join(import.meta.dirname, "test/constants.ts"),
+      "expo-notifications": path.join(import.meta.dirname, "test/expo-notifications.ts"),
       "expo-router/react-navigation": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "expo-router": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "@legendapp/list/react-native": path.join(import.meta.dirname, "test/legend-list.tsx"),

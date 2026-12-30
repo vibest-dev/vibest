@@ -67,6 +67,7 @@ export class LiveStore {
   readonly subscribe = this.changes.on
   readonly hear = hearOf(this)
   readonly abort = new AbortController()
+  readonly listReads = new Map<string, number>()
   order = new ListOrder()
   pending: EventStream.Item[] | null = null
   initialized = false
@@ -251,6 +252,9 @@ export class LiveStore {
 
     const held = order.settle(read)
 
-    if (held !== null) this.set(listsRead(this.state, read, lists, held, Date.now()))
+    if (held !== null) {
+      this.listReads.set(id, (this.listReads.get(id) ?? 0) + 1)
+      this.set(listsRead(this.state, read, lists, held, Date.now()))
+    }
   }
 }

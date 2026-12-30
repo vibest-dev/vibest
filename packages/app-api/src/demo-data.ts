@@ -42,12 +42,14 @@ export const DEMO = {
   chats: STORIES,
 }
 
+export const DEMO_DEVICE = "00000000-0000-4000-8000-000000000099"
+
 const computer = (id: string, name: string): Computer => ({
   id,
   name,
   url: DEMO_URL,
   token: "demo",
-  deviceId: "demo",
+  deviceId: DEMO_DEVICE,
 })
 
 export const DEMO_COMPUTERS: readonly Computer[] = [

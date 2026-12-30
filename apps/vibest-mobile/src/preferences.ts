@@ -9,6 +9,9 @@ const Preferences = Schema.Struct({
   appearance: Schema.Literals(["system", "light", "dark"]),
   harness: Schema.NullOr(Schema.String),
   place: Schema.NullOr(Schema.Struct({ environmentId: Schema.String, projectId: Schema.String })),
+  notifications: Schema.optionalKey(Schema.Boolean),
+  notificationsPrompted: Schema.optionalKey(Schema.Boolean),
+  notificationsRegistered: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 
 export type Preferences = typeof Preferences.Type
@@ -35,6 +38,8 @@ class PreferenceStore {
 const store = new PreferenceStore()
 
 export const usePreferences = (): Preferences => useSyncExternalStore(store.changes.on, store.read)
+
+export const readPreferences = (): Preferences => store.read()
 
 export const changePreferences = (next: Partial<Preferences>): void => store.change(next)
 

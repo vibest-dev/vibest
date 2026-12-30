@@ -8,6 +8,7 @@ import { useComputers, useWay } from "../computers.ts"
 import { useEndedSessions } from "../ended.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
+import { useNotifications } from "../notifications.tsx"
 import { useNow } from "../now.ts"
 import { CONNECT, projectHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
@@ -39,6 +40,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   const idle = !hasAgent && !ended.loading && !ended.missing
   const paired = list.find((each) => each.id === environmentId)
   const way = useWay(environmentId)
+  const { active, needsUpgrade } = useNotifications()
 
   if (environment === undefined) {
     return (
@@ -84,6 +86,10 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
         </Txt>
         <StatusPill tone={look.tone}>{look.text}</StatusPill>
         {way === "direct" ? null : <Txt kind="small">Through another environment</Txt>}
+        {active && way !== "direct" ? <Txt kind="small">Connect it directly to be notified</Txt> : null}
+        {active && way === "direct" && needsUpgrade(environmentId) ? (
+          <Txt kind="small">Needs a newer Vibest for notifications</Txt>
+        ) : null}
         {why === undefined ? null : (
           <Txt color={theme.mutedForeground} style={styles.centered}>
             <Coded>{why}</Coded>
