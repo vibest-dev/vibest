@@ -73,10 +73,10 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
         let direct = app[&STORE]
             .runs(&of)
             .zip(app[&STORE].run_offers(&of))
-            .is_some_and(|(runs, offers)| opens_search_directly(&runs, &offers));
-        if direct {
+            .filter(|(runs, offers)| opens_search_directly(runs, offers));
+        if let Some((_, offers)) = direct {
             app[&MENU] = (None, MenuState::default());
-            choose_model(app, &of);
+            choose_model(app, &of, offers.models);
             return;
         }
         let is_open = is_open(app, &of);
@@ -132,7 +132,11 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 "Choose a model…"
             };
             let more = MenuItem::new(label).key("chat-models");
-            menu = menu.item(more.on_select(move |app: &mut App| choose_model(app, &of)));
+            menu = menu.item(more.on_select(move |app: &mut App| {
+                if let Some(offers) = app[&STORE].run_offers(&of) {
+                    choose_model(app, &of, offers.models);
+                }
+            }));
         }
     }
     if !offers.efforts.is_empty() {
@@ -166,12 +170,9 @@ fn item(pane: &Field, offer: &Offer) -> MenuItem {
 }
 
 /// Lets the person choose a model by typing, under the names of the providers, over the button that says it.
-fn choose_model(app: &mut App, pane: &Field) {
-    let Some(offers) = app[&STORE].run_offers(pane) else {
-        return;
-    };
+fn choose_model(app: &mut App, pane: &Field, models: Vec<Offer>) {
     let mut sections: Vec<choose::Section> = vec![];
-    for offer in offers.models {
+    for offer in models {
         let id = offer.id();
         let provider = offer.provider.unwrap_or_else(|| "Models".into());
         let of = pane.clone();

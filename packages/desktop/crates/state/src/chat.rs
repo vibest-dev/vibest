@@ -123,9 +123,20 @@ pub struct Chat {
     /// The last one that went back into the field because vibestd did not say that it has it, and its request.
     again: Option<(Letter, String)>,
     /// The messages that vibestd has and that go back into the field.
-    taken_back: Vec<i64>,
+    taken_back: Vec<(i64, Hidden)>,
     /// The messages that vibestd already handed to the agent, until they stand in the conversation.
     delivered: Vec<i64>,
+}
+
+/// How long a message that is being taken back stays out of `waiting`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hidden {
+    /// Taking it back is under way, or succeeded.
+    Held,
+    /// vibestd refused to take it back: the next queue read decides whether it stays.
+    Refused,
+    /// That queue read is under way now.
+    Asked,
 }
 
 impl Chat {
@@ -266,6 +277,11 @@ impl Chat {
         for sent in self.sent.iter_mut().filter(|sent| sent.way == Way::There) {
             sent.way = Way::Asked;
         }
+        for (_, hidden) in &mut self.taken_back {
+            if *hidden == Hidden::Refused {
+                *hidden = Hidden::Asked;
+            }
+        }
     }
 
     /// Takes a message that vibestd did not take back, for the field; None for one that vibestd has.
@@ -279,11 +295,20 @@ impl Chat {
 
     /// Shows a message that waits no more, also while a page still has it, or shows it again.
     pub fn hide(&mut self, message_id: i64, is_hidden: bool) {
-        self.taken_back.retain(|id| *id != message_id);
+        self.taken_back.retain(|(id, _)| *id != message_id);
         if is_hidden {
-            self.taken_back.push(message_id);
+            self.taken_back.push((message_id, Hidden::Held));
         }
         self.arrange();
+    }
+
+    /// Lets the next queue read decide whether a hidden message still waits.
+    pub fn show_if_waiting(&mut self, message_id: i64) {
+        for (id, hidden) in &mut self.taken_back {
+            if *id == message_id {
+                *hidden = Hidden::Refused;
+            }
+        }
     }
 
     /// Marks a message as already handed to the agent, until the conversation has it.
@@ -349,6 +374,7 @@ impl Chat {
         // What the agent takes next stays where it was said.
         self.sent
             .retain(|sent| sent.way != Way::Asked || sent.is_said && waits(sent));
+        self.taken_back.retain(|(_, hidden)| *hidden != Hidden::Asked);
         self.inbox = inbox;
         self.arrange();
     }
@@ -360,10 +386,10 @@ impl Chat {
         let delivered: Vec<i64> = delivered.map(|each| each.message_id).collect();
         self.inbox.retain(|each| !delivered.contains(&each.id));
         self.delivered.retain(|id| !delivered.contains(id));
-        self.taken_back.retain(|id| !delivered.contains(id));
+        self.taken_back.retain(|(id, _)| !delivered.contains(id));
         self.sent
             .retain(|sent| sent.number.is_none_or(|number| !delivered.contains(&number)));
-        let stays = |id: i64| !self.taken_back.contains(&id);
+        let stays = |id: i64| !self.taken_back.iter().any(|(hidden, _)| *hidden == id);
         let mut waiting = self.inbox.clone();
         waiting.retain(|each| stays(each.id));
         let mut said = vec![];

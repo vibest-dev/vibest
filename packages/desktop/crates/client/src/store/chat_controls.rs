@@ -270,6 +270,9 @@ impl Store {
         let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
             Ok(letter) => store.give_back(&pane, letter),
             Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {
+                if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                    chat.show_if_waiting(message_id);
+                }
                 store.refresh_chat(&pane);
             }
             Err(error) => {

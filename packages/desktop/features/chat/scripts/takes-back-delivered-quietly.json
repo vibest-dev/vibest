@@ -50,5 +50,17 @@
     "all(.elements[]; .key != \"chat-message-9\")",
     "all(.elements[]; .text != \"Couldn't take the message back\")",
     "all(.elements[]; (.text // \"\") | contains(\"does not wait\") | not)"
-  ]
+  ],
+  "after": {
+    "DELETE /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox/9": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+            "data": [],
+            "cursor": {}
+          }
+        }
+      }
+    ]
+  }
 }

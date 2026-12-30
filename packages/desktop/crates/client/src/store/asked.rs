@@ -148,11 +148,9 @@ impl Store {
                         Ok(News::Answered(pane, ask)) => {
                             Box::new(move |store| store.hear(pane, |asked| asked.answered(&ask)))
                         }
-                        Ok(News::Delivered(pane, message_id)) => Box::new(move |store| {
-                            if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
-                                chat.mark_delivered(message_id);
-                            }
-                        }),
+                        Ok(News::Delivered(pane, message_id)) => {
+                            Box::new(move |store| store.mark_delivered(&pane, message_id))
+                        }
                         Ok(News::Connected(on)) => Box::new(move |store| {
                             store.ask_again(|pane| pane.environment_id() == on);
                             store.reload_models(Some(&on));

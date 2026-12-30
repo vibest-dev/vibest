@@ -16,6 +16,8 @@ mod models;
 #[path = "chat/old.rs"]
 mod old;
 mod playing;
+#[path = "chat/queue.rs"]
+mod queue;
 
 use std::sync::Arc;
 use vibest_state::identity::{Field, ProjectKey, RowId};
@@ -417,7 +419,14 @@ async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
     let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
     assert_eq!(waiting(&store, &pane), ["Then open a pull request."]);
     let refusal = json!({ "_tag": "InboxItemNotWaiting", "message": "The agent has it already" });
-    vibestd.data().answers.insert(take_back.clone(), refusal);
+    {
+        let mut data = vibestd.data();
+        data.answers.insert(take_back.clone(), refusal);
+        data.after.insert(
+            take_back.clone(),
+            vec![json!({ "answers": { format!("GET {CHAT}/inbox"): { "data": [], "cursor": {} } } })],
+        );
+    }
     store.take_events();
     let reads = store.chat_reads(&pane);
     store.take_back(&pane, 9);

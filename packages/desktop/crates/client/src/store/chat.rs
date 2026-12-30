@@ -461,17 +461,6 @@ impl Store {
                             }
                         })
                     }
-                    Ok(News::Delivered(of, message_id)) if of == pane => {
-                        Box::new(move |store: &mut Self, pane: &RowId| {
-                            if let Some(reading) = store.reading_mut(pane) {
-                                if let Some(chat) = &mut reading.chat {
-                                    chat.mark_delivered(message_id);
-                                }
-                                reading.is_taken = true;
-                                store.read_chat(pane);
-                            }
-                        })
-                    }
                     Ok(News::Taken(of)) if of == pane => Box::new(|store: &mut Self, pane: &RowId| {
                         if let Some(reading) = store.reading_mut(pane) {
                             reading.is_taken = true;
@@ -499,6 +488,20 @@ impl Store {
                 wake();
             }
         })
+    }
+
+    /// Marks a waiting message as already handed to the agent, and reads again when its conversation is on screen.
+    pub(super) fn mark_delivered(&mut self, pane: &RowId, message_id: i64) {
+        let Some(reading) = self.reading_mut(pane) else {
+            return;
+        };
+        if let Some(chat) = &mut reading.chat {
+            chat.mark_delivered(message_id);
+        }
+        if reading.hears.is_some() && reading.too_old.is_none() {
+            reading.is_taken = true;
+            self.read_chat(pane);
+        }
     }
 
     /// Reads what waits, and the messages that came or changed.

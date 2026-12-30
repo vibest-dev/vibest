@@ -147,6 +147,36 @@ fn a_delivered_waiting_message_stays_marked_until_it_stands_in_the_conversation(
     assert!(!chat.is_delivered(9));
 }
 
+#[test]
+fn a_refused_take_back_stays_hidden_until_the_next_queue_read_decides() {
+    let mut chat = shown();
+    let queued = example::<Rows<SessionInboxItem>>("inbox").data;
+    chat.hide(9, true);
+    assert!(chat.waiting.is_empty());
+    chat.show_if_waiting(9);
+    // An inbox read that started before the refusal does not flash it back.
+    chat.take_inbox(queued.clone());
+    assert!(chat.waiting.is_empty());
+
+    chat.ask();
+    chat.take_inbox(queued.clone());
+    assert_eq!(waiting(&chat), ["Then open a pull request."]);
+
+    let mut failed = queued;
+    failed[0].failed = Some("Its terminal is gone".into());
+    chat.hide(9, true);
+    chat.show_if_waiting(9);
+    chat.ask();
+    chat.take_inbox(failed);
+    assert_eq!(chat.waiting[0].failed.as_deref(), Some("Its terminal is gone"));
+
+    chat.hide(9, true);
+    chat.show_if_waiting(9);
+    chat.ask();
+    chat.take_inbox(vec![]);
+    assert!(chat.waiting.is_empty());
+}
+
 fn letter(text: &str) -> Letter {
     Letter {
         text: text.into(),
