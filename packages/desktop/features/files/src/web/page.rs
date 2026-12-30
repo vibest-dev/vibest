@@ -55,6 +55,8 @@ pub(super) enum Phase {
 /// A live page currently mounted for one preview target.
 pub(super) struct Live {
     pub(super) file: PanelFile,
+    /// Per-target and per-file key for unfinished drag drafts in `vibest_ui::marks::DRAFTS`.
+    pub(super) draft_key: String,
     entry: String,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) slot: NativeView,
@@ -144,14 +146,16 @@ pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
     changed
 }
 
-fn create_live(app: &App, file: PanelFile) -> Option<Live> {
+fn create_live(app: &App, id: Target, file: PanelFile) -> Option<Live> {
     let slot = NativeView::new();
     let page = Page::new(&slot, PAGE_SCRIPT, app[&WEB].waker.clone()?)?;
     let entry = folder_of(&file).1.to_owned();
+    let draft_key = marks::draft_key(id, &file);
     page.open(&entry);
     Some(Live {
         files: PageFiles::new(&app[&STORE], &file),
         file,
+        draft_key,
         entry,
         slot,
         page,
@@ -198,7 +202,7 @@ fn sync_target(app: &mut App, id: Target) -> bool {
     };
     let mut changed = false;
     if !matches_current {
-        let next = wanted.and_then(|file| create_live(app, file));
+        let next = wanted.and_then(|file| create_live(app, id, file));
         let had = drop_live(app, id);
         changed = match next {
             Some(live) => {

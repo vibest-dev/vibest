@@ -18,7 +18,7 @@ use super::{
 };
 use crate::look;
 use crate::parts::written;
-use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM_MEDIUM};
+use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM};
 use crate::theme::{DARK, LIGHT};
 
 fn solid_png(width: u32, height: u32, rgba: [u8; 4]) -> Vec<u8> {
@@ -477,13 +477,14 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
 }
 
 #[test]
-fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
+fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
     const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
 
     #[derive(Default)]
     struct BarTest {
         width: f32,
         count: usize,
+        tool: Tool,
     }
 
     static STATE: Slot<BarTest> = Slot::new();
@@ -506,17 +507,22 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
                 on_open_item: Rc::new(|_, _, _| {}),
                 on_remove_item: Rc::new(|_, _, _| {}),
             };
+            let bar_state = if state.count == 0 {
+                BarState::MarkingEmpty { tool: state.tool }
+            } else {
+                BarState::MarkingWithKept {
+                    tool: state.tool,
+                    count: state.count,
+                    list_open: false,
+                    can_send: true,
+                    agents_open: false,
+                }
+            };
             let bar = floating_bar(
                 &BarView {
                     key: "test-bar",
                     viewport: [state.width, 320.0],
-                    state: BarState::MarkingWithKept {
-                        tool: Tool::Point,
-                        count: state.count,
-                        list_open: false,
-                        can_send: true,
-                        agents_open: false,
-                    },
+                    state: bar_state,
                     is_drawing: false,
                     menu_key: None,
                     items: &[],
@@ -531,45 +537,105 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
     let _fonts = rune::text::with_fonts(&[GEIST_REGULAR, super::png::GEIST_MEDIUM], (look::SANS, look::MONO));
     let mut app = App::new(&[register]);
     app[&STATE].width = 240.0;
-    let mut rt = Runtime::new(app, view, (240.0, 320.0), Env::new(false, 1.0));
+    let mut rt = Runtime::new(app, view, (380.0, 320.0), Env::new(false, 1.0));
     rt.add_static_font(GEIST_REGULAR);
     rt.add_static_font(super::png::GEIST_MEDIUM);
     rt.set_font_families(look::SANS, look::MONO);
     rt.core_mut().reduced_motion = true;
 
     let mut t = 0.0;
-    for (count, expected) in [(2, "2 comments"), (10, "10 comments")] {
-        rt.state[&STATE].count = count;
+    let mut step = |rt: &mut Runtime<App>| {
         rt.frame(t);
         rt.settle_all();
         t += 1.0 / 60.0;
         rt.frame(t);
         t += 1.0 / 60.0;
+    };
 
-        let bar_el = rt
-            .elements()
-            .into_iter()
+    // At 240 px with kept comments, all three tools stay visible while "comments" shortens to the bare number.
+    for (count, bare, full) in [(2, "2", "2 comments"), (10, "10", "10 comments")] {
+        rt.state[&STATE].width = 240.0;
+        rt.state[&STATE].count = count;
+        step(&mut rt);
+
+        let elems = rt.elements();
+        for tool_key in ["test-bar-tool-point", "test-bar-tool-arrow", "test-bar-tool-pen"] {
+            assert!(
+                elems.iter().any(|el| el.key.as_deref() == Some(tool_key)),
+                "tool {tool_key} must stay visible at 240px with {full}"
+            );
+        }
+        let bar_el = elems
+            .iter()
             .find(|el| el.key.as_deref() == Some("test-bar"))
             .expect("narrow bar");
         assert!(
             bar_el.rect[2] <= 240.0 - 2.0 * SPACING_2 + 0.5,
-            "bar should fit inside 240px viewport for {expected}: {:?}",
+            "bar should fit inside 240px viewport for {full}: {:?}",
             bar_el.rect
         );
-        let label_el = rt
-            .elements()
-            .into_iter()
-            .find(|el| el.text.as_deref() == Some(expected))
-            .expect("comment count label");
-        let needed = written(expected, TEXT_SM_MEDIUM);
+        let count_btn = elems
+            .iter()
+            .find(|el| el.key.as_deref() == Some("test-bar-count"))
+            .expect("count button");
+        assert_eq!(count_btn.label.as_deref(), Some(full));
+        let label_el = elems
+            .iter()
+            .find(|el| el.text.as_deref() == Some(bare))
+            .expect("bare count label");
+        let needed = written(bare, TEXT_SM_MEDIUM);
         assert!(
             !label_el.text_cut && label_el.rect[2] >= needed - 1.0,
-            "{expected} should fit without truncation at 240px wide (cut={}, got {:.1}, needed {:.1})",
+            "{bare} should fit without truncation at 240px wide (cut={}, got {:.1}, needed {:.1})",
             label_el.text_cut,
             label_el.rect[2],
             needed
         );
     }
+
+    // At 240 px without kept comments, all three tools stay and each tool shows its shortened hint without truncation.
+    rt.state[&STATE].count = 0;
+    for (tool, expected_hint) in [
+        (Tool::Point, "Click or drag"),
+        (Tool::Arrow, "Drag arrow"),
+        (Tool::Pen, "Draw a line"),
+    ] {
+        rt.state[&STATE].tool = tool;
+        step(&mut rt);
+
+        let elems = rt.elements();
+        for tool_key in ["test-bar-tool-point", "test-bar-tool-arrow", "test-bar-tool-pen"] {
+            assert!(elems.iter().any(|el| el.key.as_deref() == Some(tool_key)));
+        }
+        let hint_el = elems
+            .iter()
+            .find(|el| el.key.as_deref() == Some("test-bar-hint"))
+            .expect("short hint");
+        assert_eq!(hint_el.text.as_deref(), Some(expected_hint));
+        let needed = written(expected_hint, TEXT_SM);
+        assert!(
+            !hint_el.text_cut && hint_el.rect[2] >= needed - 1.0,
+            "{expected_hint} should fit without truncation at 240px (cut={}, got {:.1}, needed {:.1})",
+            hint_el.text_cut,
+            hint_el.rect[2],
+            needed
+        );
+    }
+
+    // At 380 px wide, the full "10 comments" label and all three tools fit whole together.
+    rt.state[&STATE].width = 380.0;
+    rt.state[&STATE].count = 10;
+    step(&mut rt);
+    let elems = rt.elements();
+    for tool_key in ["test-bar-tool-point", "test-bar-tool-arrow", "test-bar-tool-pen"] {
+        assert!(elems.iter().any(|el| el.key.as_deref() == Some(tool_key)));
+    }
+    let full_label = elems
+        .iter()
+        .find(|el| el.text.as_deref() == Some("10 comments"))
+        .expect("full comment count label at 380px");
+    let needed = written("10 comments", TEXT_SM_MEDIUM);
+    assert!(!full_label.text_cut && full_label.rect[2] >= needed - 1.0);
 }
 
 #[test]

@@ -38,7 +38,7 @@ pub use self::geometry::{
 pub(crate) use self::geometry::{normalize_rect, rects_intersect, rects_match};
 use self::paint::{paint_badge, paint_badge_tip, paint_frame, paint_outline, paint_shape, paint_tag};
 pub use self::png::{draw_into_png, draw_into_viewport_png};
-pub use self::stroke::{build_outline, outline_bounds, point_hits_outline};
+pub use self::stroke::{build_outline, outline_bounds};
 use crate::motion::{FAST, glide};
 use crate::theme::Palette;
 
@@ -55,6 +55,7 @@ type StepFn = Arc<dyn Fn(&mut App, StepKey, &mut Tx)>;
 /// number badges, and badge hover tooltip.
 pub struct Layer<'a> {
     key: &'a str,
+    draft_key: &'a str,
     marks: &'a [Mark],
     placement: Placement,
     active: bool,
@@ -81,6 +82,7 @@ impl<'a> Layer<'a> {
     pub fn new(key: &'a str, marks: &'a [Mark], placement: Placement) -> Self {
         Self {
             key,
+            draft_key: key,
             marks,
             placement,
             active: false,
@@ -101,6 +103,13 @@ impl<'a> Layer<'a> {
             on_wheel: None,
             on_step: None,
         }
+    }
+
+    /// Key under which an unfinished drag draft is stored (defaults to `key`; set per file when several pages share
+    /// one layer key).
+    pub fn draft_key(mut self, draft_key: &'a str) -> Self {
+        self.draft_key = draft_key;
+        self
     }
 
     /// Enables marking mode: draws the blue frame round the page and captures pointer clicks and drags.
@@ -392,7 +401,7 @@ impl<'a> Layer<'a> {
     fn capture_surface(&self, is_drawing: bool) -> El {
         let [vw, vh] = self.placement.viewport;
         let placement = self.placement;
-        let key = self.key.to_owned();
+        let draft_key = self.draft_key.to_owned();
         let tool = self.tool;
         let on_pick = self.on_pick.clone();
         let on_draw = self.on_draw.clone();
@@ -418,7 +427,7 @@ impl<'a> Layer<'a> {
             .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
                 handle_drag(
                     app,
-                    &key,
+                    &draft_key,
                     tool,
                     placement,
                     drag,
@@ -454,7 +463,7 @@ impl<'a> Layer<'a> {
 
         if let Some(on_hover) = self.on_hover.clone() {
             let on_leave = on_hover.clone();
-            let move_key = self.key.to_owned();
+            let move_key = self.draft_key.to_owned();
             surface = surface
                 .on_pointer_move_local(move |app: &mut App, ev: PointerEvent, tx: &mut Tx| {
                     if draft::is_drawing(app, &move_key) {

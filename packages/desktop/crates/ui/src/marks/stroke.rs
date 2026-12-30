@@ -1,4 +1,4 @@
-//! Freehand ink contour builder and hit-testing.
+//! Freehand ink contour builder.
 //!
 //! Adapted from Rune Canvas (`crates/ink/src/contour.rs`, <https://github.com/Quorafind/rune-canvas>).
 //!
@@ -399,52 +399,4 @@ pub fn outline_bounds(outline: &[[f32; 2]]) -> Option<[f32; 4]> {
         max_y = max_y.max(y);
     }
     Some([min_x, min_y, max_x - min_x, max_y - min_y])
-}
-
-/// Whether `point` lies inside `outline` or within `tolerance` of its boundary edges.
-pub fn point_hits_outline(point: [f32; 2], outline: &[[f32; 2]], tolerance: f32) -> bool {
-    let Some([bx, by, bw, bh]) = outline_bounds(outline) else {
-        return false;
-    };
-    let tol = f64::from(tolerance.max(0.0));
-    let p = Vec2::from_f32(point);
-    if p.x < f64::from(bx) - tol
-        || p.x > f64::from(bx + bw) + tol
-        || p.y < f64::from(by) - tol
-        || p.y > f64::from(by + bh) + tol
-    {
-        return false;
-    }
-    let Some(&last) = outline.last() else {
-        return false;
-    };
-    let mut from = Vec2::from_f32(last);
-    let mut winding = 0i32;
-    let tol_sq = tol * tol;
-    for &vertex in outline {
-        let to = Vec2::from_f32(vertex);
-        if point_to_segment_sq(p, from, to) <= tol_sq {
-            return true;
-        }
-        if from.y <= p.y && to.y > p.y && cross(to - from, p - from) > 0.0 {
-            winding += 1;
-        } else if from.y > p.y && to.y <= p.y && cross(to - from, p - from) < 0.0 {
-            winding -= 1;
-        }
-        from = to;
-    }
-    winding != 0
-}
-
-fn point_to_segment_sq(p: Vec2, a: Vec2, b: Vec2) -> f64 {
-    let ab = b - a;
-    let len_sq = ab.dot(ab);
-    if len_sq < 1e-12 {
-        let d = p - a;
-        return d.dot(d);
-    }
-    let t = ((p - a).dot(ab) / len_sq).clamp(0.0, 1.0);
-    let proj = a + ab * t;
-    let d = p - proj;
-    d.dot(d)
 }

@@ -14,7 +14,8 @@ use rune::{NativeView, Waker, encode_png_rgba8};
 
 use self::html::{FixtureElement, elements_of, links_of, local_assets, test_fail, title_of};
 use self::parse::{
-    json_escape, parse_find, parse_four_f32, parse_keep, parse_keep_drawn, parse_one_u64, parse_str_arg, parse_two_f32,
+    json_escape, parse_find, parse_four_f32, parse_keep, parse_keep_drawn, parse_one_u64, parse_reveal, parse_str_arg,
+    parse_two_f32,
 };
 use crate::Event;
 
@@ -73,6 +74,14 @@ impl State {
         self.next_id += 1;
         self.pending.insert(id, Pending { is_entry });
         self.tell(Event::Asked { id, path });
+    }
+
+    fn find_element(&self, path: &str) -> Option<FixtureElement> {
+        if path == "body" {
+            Some(self.body_element())
+        } else {
+            self.element_by_path(path).cloned()
+        }
     }
 
     fn element_by_path(&self, path: &str) -> Option<&FixtureElement> {
@@ -293,17 +302,16 @@ impl State {
             self.element_in_box(rect)
         }
         .unwrap_or_else(|| self.body_element());
+        let before = self.view_rect(elem.rect);
         let vh = self.viewport[1];
         let hid = rect[1] + rect[3] - (vh - 70.0);
-        let mut shift_y = 0.0;
         if hid > 0.0 && rect[3] < vh / 2.0 {
-            let before = self.scroll[1];
             self.scroll[1] = (self.scroll[1] + hid).max(0.0);
-            shift_y = self.scroll[1] - before;
         }
-        let box_rect = [rect[0], rect[1] - shift_y, rect[2], rect[3]];
-        let at = [pt[0], pt[1] - shift_y];
         let vr = self.view_rect(elem.rect);
+        let [sx, sy] = [before[0] - vr[0], before[1] - vr[1]];
+        let box_rect = [rect[0] - sx, rect[1] - sy, rect[2], rect[3]];
+        let at = [pt[0] - sx, pt[1] - sy];
         let [rx, ry, rw, rh] = vr;
         let [vw, vh] = self.viewport;
         let (side, dx, dy) = self.field_place_for(box_rect, at, shape != "box");
@@ -319,7 +327,7 @@ impl State {
         let tag = json_escape(&elem.tag);
         let text = json_escape(&elem.text);
         self.tell(Event::Said(format!(
-            r#"{{"t":"kept","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":false,"canNarrow":false,"shift":[0,{shift_y}],"view":[{vw},{vh}]}}"#,
+            r#"{{"t":"kept","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":false,"canNarrow":false,"shift":[{sx},{sy}],"view":[{vw},{vh}]}}"#,
             elem.nth, elem.count
         )));
         self.emit_places();
@@ -333,7 +341,7 @@ impl State {
             if idx > 0 {
                 marks.push(',');
             }
-            let found = self.element_by_path(&entry.path).cloned();
+            let found = self.find_element(&entry.path);
             match found {
                 Some(elem) => {
                     let [x, y, w, h] = self.view_rect(elem.rect);
@@ -587,14 +595,16 @@ impl Page {
                 );
             }
             state.emit_places();
-        } else if let Some(number) = parse_one_u64(trimmed, "vibest.reveal(") {
+        } else if let Some((number, bounds)) = parse_reveal(trimmed) {
             if let Some(path) = state.kept.get(&number).map(|entry| entry.path.clone())
-                && let Some(elem) = state.element_by_path(&path).cloned()
+                && let Some(elem) = state.find_element(&path)
             {
                 let vr = state.view_rect(elem.rect);
+                let top = bounds.map_or(vr[1], |b| vr[1] + b[1]);
+                let height = bounds.map_or(vr[3], |b| b[3].max(1.0));
                 let vh = state.viewport[1];
-                if vr[1] < 40.0 || vr[1] + vr[3] > vh - 80.0 {
-                    state.scroll[1] = (state.scroll[1] + vr[1] - ((vh - vr[3]) / 2.5).max(48.0)).max(0.0);
+                if top < 40.0 || top + height > vh - 80.0 {
+                    state.scroll[1] = (state.scroll[1] + top - ((vh - height) / 2.5).max(48.0)).max(0.0);
                 }
             }
             state.emit_places();

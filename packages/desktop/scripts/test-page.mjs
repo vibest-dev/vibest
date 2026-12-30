@@ -756,7 +756,120 @@ try {
     }
   }
 
-  console.log("page.js tests passed (7 suites)")
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
+        body { margin: 0; font: 14px/20px sans-serif; height: 2200px; }
+        #deck { position: relative; width: 420px; height: 220px; margin: 16px; }
+        .slide { position: absolute; inset: 0; padding: 20px; background: #fff; }
+        #slide-behind { z-index: 1; }
+        #slide-front { z-index: 2; }
+        #slide-invisible { z-index: 3; opacity: 0; }
+        #slide-hidden { z-index: 4; visibility: hidden; }
+        .box-card { width: 180px; height: 70px; padding: 8px; border: 1px solid #ccc; }
+        #fixed-cta { position: fixed; right: 24px; bottom: 20px; width: 140px; height: 36px; }
+        #tall-section { margin: 300px 16px 16px; width: 420px; height: 1500px; background: #f8f8f8; }
+      </style></head><body>
+        <div id="deck">
+          <div id="slide-behind" class="slide">
+            <div id="behind-card" class="box-card">Hidden slide card</div>
+            <div id="behind-only" style="position:absolute; left:240px; top:130px; width:120px; height:60px;">Covered child</div>
+          </div>
+          <div id="slide-front" class="slide">
+            <div id="front-card" class="box-card">Visible slide card</div>
+          </div>
+          <div id="slide-invisible" class="slide">
+            <div id="invisible-card" class="box-card">Opacity zero card</div>
+            <div id="invisible-only" style="position:absolute; left:240px; top:130px; width:120px; height:60px;">Invisible child</div>
+          </div>
+          <div id="slide-hidden" class="slide">
+            <div id="hidden-card" class="box-card">Visibility hidden card</div>
+          </div>
+        </div>
+        <button id="fixed-cta">Stay fixed</button>
+        <section id="tall-section">Tall container</section>
+      </body></html>`,
+      800,
+      600,
+    )
+
+    try {
+      await page.takeMessages()
+
+      const rectOf = (selector) =>
+        page.evalJs(`(() => {
+          const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+          return [r.x, r.y, r.width, r.height];
+        })()`)
+
+      const cardRect = await rectOf("#front-card")
+      const tightCard = [cardRect[0] + 4, cardRect[1] + 4, cardRect[2] - 8, cardRect[3] - 8]
+
+      await page.evalJs(
+        `vibest.keepDrawn(1, "box", ${JSON.stringify(tightCard)}, ${JSON.stringify([tightCard[0] + 20, tightCard[1] + tightCard[3]])})`,
+      )
+
+      const [keptFrontTight] = (await page.takeMessages()).filter((m) => m.t === "kept")
+
+      assert.equal(keptFrontTight.about.path, "#front-card")
+
+      const looseCard = [cardRect[0] - 6, cardRect[1] - 6, cardRect[2] + 12, cardRect[3] + 12]
+
+      await page.evalJs(
+        `vibest.keepDrawn(2, "pen", ${JSON.stringify(looseCard)}, ${JSON.stringify([looseCard[0] + 20, looseCard[1] + looseCard[3]])})`,
+      )
+
+      const [keptFrontLoose] = (await page.takeMessages()).filter((m) => m.t === "kept")
+
+      assert.equal(keptFrontLoose.about.path, "#front-card")
+
+      const deckRect = await rectOf("#deck")
+      const emptyFrontBox = [deckRect[0] + 240, deckRect[1] + 130, 120, 60]
+
+      await page.evalJs(
+        `vibest.keepDrawn(3, "box", ${JSON.stringify(emptyFrontBox)}, ${JSON.stringify([emptyFrontBox[0] + 20, emptyFrontBox[1] + 60])})`,
+      )
+
+      const [keptSlideFront] = (await page.takeMessages()).filter((m) => m.t === "kept")
+
+      assert.equal(keptSlideFront.about.path, "#slide-front")
+
+      const fixedRect = await rectOf("#fixed-cta")
+      const fixedTip = [fixedRect[0] + fixedRect[2] / 2, fixedRect[1] + fixedRect[3] / 2]
+
+      await page.evalJs(
+        `vibest.keepDrawn(4, "arrow", ${JSON.stringify([fixedTip[0] - 80, fixedTip[1] - 40, 80, 40])}, ${JSON.stringify(fixedTip)})`,
+      )
+
+      const [keptFixed] = (await page.takeMessages()).filter((m) => m.t === "kept")
+
+      assert.equal(keptFixed.about.path, "#fixed-cta")
+      assert.deepEqual(keptFixed.shift, [0, 0])
+
+      await page.evalJs("window.scrollTo(0, 0)")
+      await page.takeMessages()
+      await page.evalJs(`vibest.find([{ number: 5, path: "#tall-section" }])`)
+      await page.takeMessages()
+      await page.evalJs("vibest.reveal(5, [40, 1100, 140, 40])")
+
+      const sy1 = await page.evalJs("window.scrollY")
+      const top1 = (await rectOf("#tall-section"))[1] + 1100
+
+      assert.ok(top1 >= 40 && top1 + 40 <= 520, `expected drawn bounds in view, scrollY=${sy1}, top=${top1}`)
+
+      await page.evalJs("vibest.reveal(5, [40, 1100, 140, 40])")
+
+      const sy2 = await page.evalJs("window.scrollY")
+
+      assert.ok(Math.abs(sy2 - sy1) <= 1, `already visible drawing must not scroll away (${sy1} -> ${sy2})`)
+    } finally {
+      await page.close()
+    }
+  }
+
+  console.log("page.js tests passed (8 suites)")
 } finally {
   await browser.close()
 }

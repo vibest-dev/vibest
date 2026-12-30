@@ -85,6 +85,26 @@ pub(super) fn parse_keep_drawn(script: &str) -> Option<(u64, &str, [f32; 4], [f3
         .then_some((number, shape, [rx, ry, rw, rh], [px, py]))
 }
 
+pub(super) fn parse_reveal(script: &str) -> Option<(u64, Option<[f32; 4]>)> {
+    let args = script.strip_prefix("vibest.reveal(")?.strip_suffix(')')?.trim();
+    match args.split_once(',') {
+        None => Some((args.parse().ok()?, None)),
+        Some((num, rest)) => {
+            let number: u64 = num.trim().parse().ok()?;
+            let rect_open = rest.find('[')?;
+            let rect_close = rest[rect_open..].find(']')? + rect_open;
+            let parts: Vec<f32> = rest[rect_open + 1..rect_close]
+                .split(',')
+                .map(|part| part.trim().parse::<f32>().ok())
+                .collect::<Option<_>>()?;
+            match parts.as_slice() {
+                &[x, y, w, h] if [x, y, w, h].iter().all(|v| v.is_finite()) => Some((number, Some([x, y, w, h]))),
+                _ => None,
+            }
+        }
+    }
+}
+
 pub(super) fn parse_find(script: &str) -> Option<Vec<(u64, String)>> {
     let body = script
         .strip_prefix("vibest.find(")?

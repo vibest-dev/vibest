@@ -12,7 +12,7 @@ use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, Tool
 
 use super::WEB;
 use super::field::{Settle, choose_tool, field_agent_of, focus_layer, send_all, settle, stop_marking};
-use super::marks::{is_gone, layer_key, open_comment, part_name, reconcile, rest_key, visible_viewport};
+use super::marks::{is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
 use super::page::Live;
 use crate::preview::Target;
 
@@ -219,7 +219,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     };
 
     let key = bar_key(id);
-    let drawing = is_drawing(app, &layer_key(id));
+    let drawing = is_drawing(app, &live.draft_key);
     floating_bar(
         &BarView {
             key: &key,
