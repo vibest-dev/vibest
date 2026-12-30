@@ -15,7 +15,7 @@ use vibest_ui::dialog::{footer as dialog_footer, large};
 use vibest_ui::look::for_menu;
 use vibest_ui::parts::{faded, icon_button, machine_icon, solid};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_PADDING, COMMAND_POPUP_ROUNDED, COMMAND_POPUP_WIDTH, DIALOG_POPUP_PADDING,
+    BORDER_LINE, BUTTON_PADDING, BUTTON_SM_PADDING, COMMAND_POPUP_ROUNDED, COMMAND_POPUP_WIDTH, DIALOG_POPUP_PADDING,
     DIALOG_POPUP_TITLE, INLINE_GAP, INPUT_HEIGHT, KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY,
     LIST_ROW_HEIGHT, LIST_ROW_PADDING, OPACITY_TINT_DARK, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE_SM, SPACING_0_5,
     SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -639,6 +639,7 @@ fn footer(chooser: &Chooser, kind: InputKind, action: Option<&Action>, k: &Kit, 
             .on_press(enter_url_mode)
             .build(k)
             .key(CLONE_URL)
+            .ml(-BUTTON_PADDING)
     });
 
     let cancel = large("Cancel")

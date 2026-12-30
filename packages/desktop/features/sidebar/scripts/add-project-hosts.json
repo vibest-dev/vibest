@@ -57,7 +57,8 @@
   "frames": {
     "0.1": [
       "any(.elements[]; .key == \"folder-chooser-hosts\" and ((.label // \"\") | startswith(\"Choose computer:\")))",
-      "all(.elements[]; .key != \"chooser-host-env-devbox\")"
+      "all(.elements[]; .key != \"chooser-host-env-devbox\")",
+      "first(.elements[] | select(.text == \"Add project\") | .rect[0]) as $title | first(.elements[] | select(.path | endswith(\"/folder-chooser-clone-url/icon\")) | .rect[0]) | (. - $title | fabs) < 0.1"
     ],
     "0.35": ["any(.elements[]; .key == \"folder-chooser-hosts\" and .focused)"],
     "0.7": [
