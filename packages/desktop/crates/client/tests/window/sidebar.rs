@@ -460,3 +460,90 @@ async fn unsent_drafts_round_trip_and_older_state_files_without_files_still_load
         }]
     );
 }
+
+#[tokio::test]
+async fn a_working_helper_shows_working_while_its_starter_rests_behind_needs_error_and_unread_done() {
+    use vibest_api::types::SessionNeeds;
+    use vibest_client::cores::Cores;
+    use vibest_client::live::Snapshot;
+    use vibest_state::model::AgentStatus;
+    use vibest_state::split_layout::Side;
+    use vibest_state::splits::Item;
+
+    let service = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let base = store_over(&service, &json!([])).await.0.snapshot().as_ref().clone();
+    let helper = base
+        .state
+        .sessions
+        .iter()
+        .find(|s| s.session.title == "Reviewer")
+        .unwrap();
+    let starter_title = base.state.root_of(helper).unwrap().session.title.clone();
+    let starter = Item::Row(base.state.root_of(helper).unwrap().key());
+    let helper = Item::Row(helper.key());
+
+    let receive = |first: Snapshot| {
+        let (tx, rx) = tokio::sync::watch::channel(Arc::new(first));
+        let (runner, _) = work();
+        let store = Store::new(
+            rx,
+            service.client(),
+            Cores::new(|_| None),
+            Exec::played(&json!([])),
+            runner,
+        );
+        (store, tx)
+    };
+
+    let snapshot_with =
+        |starter_status: AgentStatus, starter_needs: Option<Option<SessionNeeds>>, helper_status: AgentStatus| {
+            let mut next = base.clone();
+            for session in &mut next.state.sessions {
+                session.session.needs = None;
+                session.session.execution = None;
+                session.status = if session.session.title == "Reviewer" {
+                    helper_status
+                } else if session.session.title == starter_title {
+                    session.session.needs = starter_needs;
+                    starter_status
+                } else {
+                    AgentStatus::Idle
+                };
+            }
+            next
+        };
+
+    // Resting starter (idle, or already-read Done) + working helper -> Working; kept beside splits them cleanly.
+    let (mut store, _tx) = receive(snapshot_with(AgentStatus::Done, Some(None), AgentStatus::Working));
+    let (Item::Row(starter_row), Item::Row(helper_row)) = (&starter, &helper) else {
+        unreachable!()
+    };
+    store.focus_row(starter_row);
+    assert_eq!(store.item_status(&starter), AgentStatus::Working);
+    store.keep_beside(helper_row, Side::Right);
+    assert_eq!(store.item_status(&starter), AgentStatus::Idle);
+    assert_eq!(store.item_status(&helper), AgentStatus::Working);
+    assert_eq!(store.item_status(&store.item_of(starter_row)), AgentStatus::Working);
+
+    // Unread Done, Error, and Blocked on the starter stay ahead of a working helper.
+    let (store, _tx) = receive(snapshot_with(
+        AgentStatus::Done,
+        Some(Some(SessionNeeds::Look)),
+        AgentStatus::Working,
+    ));
+    assert_eq!(store.item_status(&starter), AgentStatus::Done);
+
+    let (store, _tx) = receive(snapshot_with(AgentStatus::Error, None, AgentStatus::Working));
+    assert_eq!(store.item_status(&starter), AgentStatus::Error);
+
+    let (store, _tx) = receive(snapshot_with(AgentStatus::Blocked, None, AgentStatus::Working));
+    assert_eq!(store.item_status(&starter), AgentStatus::Blocked);
+
+    // A helper that needs you still beats unread Done on the starter.
+    let (store, _tx) = receive(snapshot_with(
+        AgentStatus::Done,
+        Some(Some(SessionNeeds::Look)),
+        AgentStatus::Blocked,
+    ));
+    assert_eq!(store.item_status(&starter), AgentStatus::Blocked);
+}

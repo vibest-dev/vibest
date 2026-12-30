@@ -16,6 +16,7 @@ import {
   environmentPlace,
   loudest,
   type SessionRef,
+  shownStatus,
   type VibestSession,
   type VibestState,
 } from "./vibest-model.ts"
@@ -77,10 +78,17 @@ export interface SidebarRowsInput {
   readonly selected: { readonly group: ProjectGroup; readonly top: VibestSession | null } | null
 }
 
-const withHelpers = (started: AgentsByStarter, session: VibestSession): VibestSession[] => [
-  session,
-  ...agentsUnder(started, session.session).map((row) => row.session),
-]
+const leadStatus = (started: AgentsByStarter, lead: VibestSession): Activity => {
+  const helperStatuses = agentsUnder(started, lead.session).map((row) => shownStatus(row.session))
+
+  if (helperStatuses.includes("blocked")) return "blocked"
+
+  const own = shownStatus(lead)
+
+  if (own !== "idle" && own !== "unknown") return own
+
+  return helperStatuses.includes("working") ? "working" : "idle"
+}
 
 const sessionRows = (
   { state, tabs, selected, pinnedTerminals }: SidebarRowsInput,
@@ -108,7 +116,7 @@ const sessionRows = (
         title: sessionTabLabel(entry, live?.session.title),
         label: environmentPlace(state, entry.environmentId).label,
         harness: live?.session.harness ?? null,
-        status: live ? projectStatus(withHelpers(started, live), 0) : "idle",
+        status: live ? leadStatus(started, live) : "idle",
         active: key === shownKey,
         pinned: live !== undefined && live.address !== null && pinnedTerminals.has(live.address),
         closable: isClosableEntry(entry),
@@ -155,7 +163,7 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
       ...project,
       fold: null,
       framed: false,
-      status: projectStatus(group.sessions, 0),
+      status: loneAgent ? loneAgent.status : projectStatus(group.sessions, 0),
       active: selected,
       loneAgent,
       folded: [],

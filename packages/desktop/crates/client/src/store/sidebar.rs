@@ -155,15 +155,26 @@ impl Store {
         self.groups.iter().filter(|group| owners.contains(&group.key)).collect()
     }
 
-    /// The loudest of what an item stands for. A helper that waits calls from the row of its starter, unless it has a
-    /// pane of its own to call from.
+    /// The loudest of what an item stands for. A helper that waits calls from the row of its starter, and a helper that
+    /// works shows Working while its starter rests (Needs you, Error, and the starter's own unread Done stay ahead),
+    /// unless the helper has a pane of its own to call from.
     pub fn item_status(&self, item: &Item) -> AgentStatus {
         loudest(self.item_rows(item).into_iter().filter_map(|row| {
             let mut waiting = self.doing.waiting_under(row).iter();
-            match waiting.any(|helper| self.split_of(helper).is_none()) {
-                true => Some(AgentStatus::Blocked),
-                false => self.status_of(row),
+            if waiting.any(|helper| self.split_of(helper).is_none()) {
+                return Some(AgentStatus::Blocked);
             }
+            let own = self.status_of(row);
+            if matches!(own, None | Some(AgentStatus::Idle | AgentStatus::Unknown))
+                && self
+                    .doing
+                    .working_under(row)
+                    .iter()
+                    .any(|helper| self.split_of(helper).is_none())
+            {
+                return Some(AgentStatus::Working);
+            }
+            own
         }))
     }
 

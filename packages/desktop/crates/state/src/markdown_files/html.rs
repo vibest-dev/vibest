@@ -43,6 +43,7 @@ enum Token<'a> {
     Br(bool),
     Img(Range<usize>),
     Source(bool),
+    Table,
     Open(&'a str, Range<usize>),
     Close(&'a str),
 }
@@ -80,8 +81,8 @@ pub fn format_destination(dest: &str) -> String {
 }
 
 /// Computes raw-byte edits hiding HTML comments, rewriting `<img src alt>`, `<a href>`, `<kbd>`, `<code>`, `<b>`,
-/// `<strong>`, `<i>`, `<em>`, normalizing `<br>`, and unwrapping matched lowercase pairs (`div`, `p`, `span`, `center`,
-/// `picture`, `source`, `sub`, `sup`).
+/// `<strong>`, `<i>`, `<em>`, normalizing `<br>`, converting simple `<table>` blocks to GFM tables, and unwrapping
+/// matched lowercase pairs (`div`, `p`, `span`, `center`, `picture`, `source`, `sub`, `sup`).
 pub(super) fn html_edits(src: &str) -> Vec<HtmlEdit> {
     if !src.contains('<') {
         return Vec::new();
@@ -202,7 +203,7 @@ fn process_html_block<'a>(
         let Some(block) = src.get(first.start..last.end) else {
             return false;
         };
-        let changed = unwrap_html_block(block, first.start, open_blocks, edits, &mut local);
+        let changed = unwrap_html_block(block, first.start, true, open_blocks, edits, &mut local);
         edits.extend(
             local
                 .into_iter()
@@ -217,7 +218,7 @@ fn process_html_block<'a>(
             joined.push_str(part);
         }
     }
-    let changed = unwrap_html_block(&joined, 0, &mut Vec::new(), &mut Vec::new(), &mut local);
+    let changed = unwrap_html_block(&joined, 0, false, &mut Vec::new(), &mut Vec::new(), &mut local);
     for edit in local {
         let mut rep = Some(edit.replacement);
         for (v, r) in &segs {
@@ -238,6 +239,7 @@ fn process_html_block<'a>(
 fn unwrap_html_block<'a>(
     block: &'a str,
     base: usize,
+    allow_table: bool,
     open_blocks: &mut Vec<(&'a str, Range<usize>)>,
     raw_edits: &mut Vec<HtmlEdit>,
     edits: &mut Vec<HtmlEdit>,
@@ -259,6 +261,14 @@ fn unwrap_html_block<'a>(
                 break;
             }
             Token::Img(attrs) => emit_img_edits(block, range, shift(attrs, pos), edits),
+            Token::Table if allow_table => {
+                let Some(end) = super::table::rewrite_table(block, range, edits) else {
+                    break;
+                };
+                pos = end;
+                changed = true;
+                continue;
+            }
             Token::Open(name, attrs) => {
                 let Some(close) = find_matching_close(block, range.end, name) else {
                     if is_block(name) && block[range.end..].trim().is_empty() {
@@ -339,7 +349,7 @@ fn strip_inner_indent(block: &str, inner: Range<usize>, edits: &mut Vec<HtmlEdit
     }
 }
 
-fn block_sep(after: &str) -> &'static str {
+pub(super) fn block_sep(after: &str) -> &'static str {
     let rest = after.trim_start_matches([' ', '\t', '\r']);
     if rest.trim().is_empty() || rest.starts_with("\n\n") || rest.starts_with("\n\r\n") {
         ""
@@ -584,6 +594,7 @@ fn parse_html_at(slice: &str, in_block: bool) -> Option<(usize, Token<'_>)> {
             Token::Img(attrs)
         }
         "source" if !closing => Token::Source(self_closing || !slice[attrs].trim().is_empty()),
+        "table" if in_block && !closing && !self_closing => Token::Table,
         _ if is_pair(name) && !self_closing => {
             if closing {
                 Token::Close(name)
@@ -596,7 +607,7 @@ fn parse_html_at(slice: &str, in_block: bool) -> Option<(usize, Token<'_>)> {
     Some((end + 1, tok))
 }
 
-fn attr_span(slice: &str, range: Range<usize>, wanted: &str) -> Option<(Range<usize>, String)> {
+pub(super) fn attr_span(slice: &str, range: Range<usize>, wanted: &str) -> Option<(Range<usize>, String)> {
     let (mut rest, base) = (&slice[range], slice.as_ptr() as usize);
     while !rest.is_empty() {
         rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '/');
