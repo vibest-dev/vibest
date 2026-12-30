@@ -627,6 +627,74 @@ mod tests {
     }
 
     #[test]
+    fn html_tables_render_as_markdown_tables_and_keep_complex_tables_raw() {
+        use rune_kit::markdown::{Case, Style, parse_with_transform};
+
+        use crate::markdown_files;
+
+        let doc = concat!(
+            "<table>\n",
+            "  <tr><th>Setting</th><th>Value</th></tr>\n",
+            "  <tr><td>Cutoff</td><td><strong>15:00</strong></td></tr>\n",
+            "  <tr><td>Fee</td><td><code>£4</code> (<a href=\"https://vibest.sh/fees\">details</a>)</td></tr>\n",
+            "</table>\n\n",
+            "<table><tr><th colspan=\"2\">Merged</th></tr><tr><td>A</td><td>B</td></tr></table>\n",
+        );
+
+        let app = App::new(&[crate::register]);
+        let kit = Kit::neutral(false);
+        let indexed = vibest_state::markdown_files::index(doc);
+        let transform = markdown_files::edits_transform(
+            doc.len(),
+            indexed
+                .html_edits
+                .iter()
+                .map(|e| InputEdit::new(e.range.clone(), e.replacement.clone()))
+                .collect(),
+        );
+        let blocks = parse_with_transform(doc, markdown_dialect(), &transform);
+        let table = blocks
+            .iter()
+            .find_map(|b| match b {
+                Block::Table(table) => Some(table),
+                _ => None,
+            })
+            .expect("simple HTML table must parse as Block::Table");
+        assert_eq!(table.head.len(), 2);
+        assert_eq!(table.head[0].text, "Setting");
+        assert_eq!(table.head[1].text, "Value");
+        assert_eq!(table.rows.len(), 2);
+        assert_eq!(table.rows[0][0].text, "Cutoff");
+        assert_eq!(table.rows[0][1].text, "15:00");
+        assert!(table.rows[0][1].spans.iter().any(|&(_, _, st)| st == Style::Strong));
+        assert!(table.rows[1][1].spans.iter().any(|&(_, _, st)| st == Style::Code));
+        assert!(
+            table.rows[1][1]
+                .links
+                .iter()
+                .any(|(_, _, url)| url == "https://vibest.sh/fees")
+        );
+
+        let rendered = markdown(&app, "html-table", doc, &kit).windowed(false).rendered();
+        let visible: String = rendered.texts().collect::<Vec<_>>().join("\n");
+        assert!(
+            !visible.contains("<th>Setting</th>"),
+            "simple table must not stay raw: {visible}"
+        );
+        assert!(
+            visible.contains("colspan=\"2\""),
+            "colspan table must stay raw: {visible}"
+        );
+
+        for word in ["Setting", "Cutoff", "15:00", "£4", "details"] {
+            let hits = rendered.find(doc, word, Case::Sensitive);
+            assert!(!hits.is_empty(), "expected Find hit for {word}");
+            let matched: String = hits[0].iter().map(|r| &doc[r.clone()]).collect();
+            assert_eq!(matched, word, "Find byte range for {word} must match raw source");
+        }
+    }
+
+    #[test]
     fn shared_dialect_preserves_html_block_and_inline_text() {
         let src = "<div>\nReadme intro.\n</div>\n\nReplace <column> with **width**.";
         let blocks = parse_cached_with(src, markdown_dialect());

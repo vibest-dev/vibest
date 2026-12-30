@@ -3,6 +3,7 @@
 
 mod html;
 mod parse;
+mod table;
 
 use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
