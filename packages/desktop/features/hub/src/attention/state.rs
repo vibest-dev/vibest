@@ -124,12 +124,21 @@ pub(crate) struct OpenThing {
     pub unfolded: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RevealLink {
+    pub key: String,
+    pub ring: bool,
+    pub mounted: bool,
+}
+
 /// State per scope (`Page::Attention` or one project's `Overview`).
 pub(crate) struct ScopeState {
     pub selected: Option<AskKey>,
     /// Inside a project: true when showing the Attention view, false when showing Overview's landing page.
     pub inside: bool,
     pub open: Option<OpenThing>,
+    /// Link to focus and reveal after an open thing closes and `reading::remember` restores scroll on mount.
+    pub reveal_link: Option<RevealLink>,
     pub flyout: Flyout,
     pub flyout_timer: TooltipState,
     pub trigger_hovered: bool,
@@ -144,6 +153,7 @@ impl Default for ScopeState {
             selected: None,
             inside: false,
             open: None,
+            reveal_link: None,
             flyout: Flyout::Closed,
             flyout_timer: TooltipState::new(REST, GRACE),
             trigger_hovered: false,

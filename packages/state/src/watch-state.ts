@@ -258,6 +258,19 @@ const applyDetails = (state: WatchedState, where: string, details: Details): Wat
 export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState =>
   applyDetails(applyRows(state, where, lists, now), where, lists)
 
+export const projectsRead = (
+  state: WatchedState,
+  where: string,
+  projects: readonly WireProject[],
+  now: number,
+): WatchedState => ({
+  ...state,
+  projects: projects.reduce(
+    (all, p) => upsertProject(all, project(p, where, now)),
+    state.projects.filter((p) => p.environmentId !== where),
+  ),
+})
+
 const apply: Handlers = {
   "project.updated": (state, event, now) => ({
     ...state,

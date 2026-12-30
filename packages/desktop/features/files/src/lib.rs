@@ -372,16 +372,14 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
         app[&PAGE][id].page.preview().content(),
         Content::Text { document: Some(_), .. }
     );
-    let is_source = app[&PAGE].place(&app[&STORE], id).options.md_source;
+    let is_source = app[&PAGE][id].preview.md_source;
     let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(is_source)))
         .key(id.key("files-md"))
         .segment_key(0, "files-md-Preview")
         .segment_key(1, "files-md-Source")
         .label("View")
         .fit()
-        .on_pick(|app: &mut App, at, _: &mut Tx| {
-            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
-        });
+        .on_pick(move |app: &mut App, at, _: &mut Tx| Target::Page(id).set_md_source(app, at == 1));
     is_document.then(|| segmented(modes, k))
 }
 

@@ -11,18 +11,17 @@ use vibest_api::{Error, Target};
 use vibest_client::store::{AskKey, Next, Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention_links::AttentionLink;
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, environment_place, is_disconnected};
-use vibest_state::panel_tabs::{IssueRef, PanelTab};
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
 use vibest_ui::{messages, reading as scroll_memory};
 
-use self::links::in_place_links;
+use self::links::{in_place_links, link_focus_key};
 use self::state::{
-    FileLookup, Flyout, Known, OpenTarget, OpenThing, OwnDraft, Place, ScopeState, find, neighbor_after_removal,
-    still_loading, sync_viewers, waiting_key,
+    FileLookup, Flyout, Known, OpenTarget, OpenThing, OwnDraft, Place, RevealLink, ScopeState, find,
+    neighbor_after_removal, still_loading, sync_viewers, waiting_key,
 };
 use crate::form::Form;
 use crate::{Asking, Viewers};
@@ -42,7 +41,10 @@ pub use view::{attention_view, overview_section, project_attention_view};
 const TITLE: &str = "Attention";
 const FLYOUT_WAKE: WakeKey = WakeKey::new(0x6174_745f_666c_796f);
 const SAID_WAKE: WakeKey = WakeKey::new(0x6174_745f_7361_6964);
+pub(crate) const REVEAL_WAKE: WakeKey = WakeKey::new(0x6174_745f_7265_766c);
 const SAID_DURATION: f64 = 3.0;
+/// Guard after dismissing or answering a question so a double click never hits the next question at the same spot.
+const HOLD_DURATION: f64 = 0.5;
 
 pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
@@ -67,6 +69,8 @@ pub(crate) struct Attention {
     pub(crate) thumbnails: RefCell<HashMap<u64, Image>>,
     /// Brief "Sent" / "Dismissed" note shown at the right of the agent line until timeout or next navigation.
     pub(crate) said: Option<(String, f64)>,
+    /// Clock deadline while double clicks on Dismiss or answer buttons are ignored after a question resolves.
+    hold_until: f64,
     /// Last store version followed.
     followed: Option<u64>,
 }
@@ -212,12 +216,14 @@ impl Attention {
         };
         if next_key != prev_selected {
             scope.open = None;
+            scope.reveal_link = None;
         }
         scope.selected = next_key.clone();
         scope.last_order = current_keys;
 
         let Some(next) = find(&listed, next_key.as_ref()).copied() else {
             scope.open = None;
+            scope.reveal_link = None;
             scope.close_flyout();
             return;
         };
@@ -234,10 +240,11 @@ impl Attention {
         self.known.entry(key).or_insert(fresh);
     }
 
-    fn send(&mut self, store: &Store, ask: &AskKey, project_id: &str, message: Option<String>, said: String) {
-        if self.is_sent(ask) {
+    fn send(&mut self, store: &Store, ask: &AskKey, project_id: &str, message: Option<String>, said: String, now: f64) {
+        if self.is_sent(ask) || now < self.hold_until {
             return;
         }
+        self.hold_until = now + HOLD_DURATION;
         let what = if message.is_some() { "answer" } else { "resolve" };
         let client = store.client().clone();
         let to = Target::project(&ask.0, project_id);
@@ -314,9 +321,20 @@ pub(crate) fn is_closed(app: &App, ask: &AskKey) -> bool {
     app[&ATTENTION].known.get(ask).is_some_and(|known| known.is_closed) && !sending(app, ask)
 }
 
-pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Option<String>, said: impl Into<String>) {
+pub(crate) fn is_held(app: &App, now: f64) -> bool {
+    now < app[&ATTENTION].hold_until
+}
+
+pub(crate) fn resolve(
+    app: &mut App,
+    ask: &AskKey,
+    project_id: &str,
+    message: Option<String>,
+    said: impl Into<String>,
+    now: f64,
+) {
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(&app[&STORE], ask, project_id, message, said.into());
+    page.send(&app[&STORE], ask, project_id, message, said.into(), now);
     app[&ATTENTION] = page;
 }
 
@@ -336,6 +354,7 @@ pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyo
         scope.inside = true;
         scope.selected = Some(ask);
         scope.open = None;
+        scope.reveal_link = None;
         if close_flyout {
             scope.close_flyout();
         }
@@ -357,6 +376,7 @@ pub(crate) fn go_back(app: &mut App, place: &Place) {
     if let Some(scope) = app[&ATTENTION].scopes.get_mut(place) {
         scope.inside = false;
         scope.open = None;
+        scope.reveal_link = None;
         scope.close_flyout();
     }
     app[&ATTENTION].said = None;
@@ -365,40 +385,15 @@ pub(crate) fn go_back(app: &mut App, place: &Place) {
     sync_viewers(app);
 }
 
-/// Opens a Markdown link in place; if the floating card was unfolded, folds it.
-pub(crate) fn visit_link(app: &mut App, place: &Place, ask: &AskKey, link: AttentionLink) {
+/// Opens a Markdown link, thumbnail, or agent-line issue in place; folds the floating card if it was unfolded.
+pub(crate) fn open_target(app: &mut App, place: &Place, ask: &AskKey, target: OpenTarget) {
     app[&ATTENTION].said = None;
     let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
     scope.selected = Some(ask.clone());
+    scope.reveal_link = None;
     scope.close_flyout();
     scope.open = Some(OpenThing {
-        target: OpenTarget::Link(link),
-        unfolded: false,
-    });
-    sync_viewers(app);
-}
-
-/// Opens an issue from the agent line in place; if the floating card was unfolded, folds it.
-pub(crate) fn visit_issue(app: &mut App, place: &Place, ask: &AskKey, at: IssueRef) {
-    app[&ATTENTION].said = None;
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    scope.selected = Some(ask.clone());
-    scope.close_flyout();
-    scope.open = Some(OpenThing {
-        target: OpenTarget::Issue(at),
-        unfolded: false,
-    });
-    sync_viewers(app);
-}
-
-/// Switches open thing from the thumbnail switcher strip.
-pub(crate) fn select_thumb(app: &mut App, place: &Place, ask: &AskKey, link: AttentionLink) {
-    app[&ATTENTION].said = None;
-    let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
-    scope.selected = Some(ask.clone());
-    scope.close_flyout();
-    scope.open = Some(OpenThing {
-        target: OpenTarget::Link(link),
+        target,
         unfolded: false,
     });
     sync_viewers(app);
@@ -420,16 +415,31 @@ pub(crate) fn fold_card_if_open(app: &mut App, place: &Place) -> bool {
     false
 }
 
-pub(crate) fn close_open(app: &mut App, place: &Place) -> bool {
-    let closed = app[&ATTENTION]
-        .scopes
-        .get_mut(place)
-        .and_then(|s| s.open.take())
-        .is_some();
-    if closed {
-        sync_viewers(app);
+pub(crate) fn close_open(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
+    let focus_key = {
+        let Some(open) = app[&ATTENTION].scopes.get(place).and_then(|s| s.open.as_ref()) else {
+            return false;
+        };
+        let (_, shown) = app[&ATTENTION].listed(place, &app[&STORE]);
+        shown
+            .map(|waiting| link_focus_key(app, &waiting, &open.target))
+            .unwrap_or_else(|| match &open.target {
+                OpenTarget::Issue(_) => "attention-issue-link".into(),
+                OpenTarget::Link(link) => link.target.clone(),
+            })
+    };
+    let ring = tx.by_keys();
+    if let Some(scope) = app[&ATTENTION].scopes.get_mut(place) {
+        scope.open = None;
+        scope.reveal_link = Some(RevealLink {
+            key: focus_key,
+            ring,
+            mounted: false,
+        });
     }
-    closed
+    sync_viewers(app);
+    tx.blur();
+    true
 }
 
 pub(crate) fn toggle_flyout(app: &mut App, place: &Place) {
@@ -533,7 +543,7 @@ fn step_link(app: &mut App, place: &Place, delta: isize) -> bool {
         Some((waiting_key(&shown), links.get(target)?.clone()))
     })();
     let Some((ask, link)) = next else { return false };
-    select_thumb(app, place, &ask, link);
+    open_target(app, place, &ask, OpenTarget::Link(link));
     true
 }
 
@@ -562,13 +572,7 @@ fn handle_escape(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
         tx.focus("attention-card-handle", tx.by_keys());
         return true;
     }
-    if close_open(app, place) {
-        let fallback = if matches!(place, Place::Overview(_)) {
-            "attention-back"
-        } else {
-            "attention-dismiss"
-        };
-        tx.focus(fallback, tx.by_keys());
+    if close_open(app, place, tx) {
         return true;
     }
     if matches!(place, Place::Overview(_)) {
@@ -718,10 +722,14 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 app[&ATTENTION].forms.remove(&ask);
                 app[&ATTENTION].drafts.remove(&ask);
                 app[&ATTENTION].said = Some((said, now + SAID_DURATION));
+                app[&ATTENTION].hold_until = app[&ATTENTION].hold_until.max(now + HOLD_DURATION);
                 tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
                 app[&STORE].answered(ask);
             }
-            Some(Err(error)) => messages::failed(app, format!("Couldn't {what} the request"), error.message(), tx),
+            Some(Err(error)) => {
+                app[&ATTENTION].hold_until = 0.0;
+                messages::failed(app, format!("Couldn't {what} the request"), error.message(), tx);
+            }
             None => {}
         }
         has_changed = true;
@@ -744,6 +752,13 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         let before = scope.flyout;
         step_flyout_timer(scope, now, tx);
         if scope.flyout != before {
+            has_changed = true;
+        }
+        if scope.open.is_none()
+            && scope.reveal_link.as_ref().is_some_and(|reveal| reveal.mounted)
+            && let Some(reveal) = scope.reveal_link.take()
+        {
+            tx.focus_in_and_reveal("attention-question", reveal.key, reveal.ring);
             has_changed = true;
         }
     }

@@ -1,36 +1,35 @@
 //! The shared Attention view for both `Page::Attention` (all projects, grouped by project) and a project's `Overview`
 //! tab (one project, no groups, with `< Overview` back), plus Overview's landing waiting list.
 
+use std::time::Duration;
+
 use rune::{Cx, El, KeyEvent, PointerButton, PointerEvent, ScrollSpec, Transition, Tx, col, icon, row, spacer, text};
 use rune_kit::{ControlSize, Kit, KitCx as _, popover};
 use vibest_client::live::now;
 use vibest_client::model::{ask_sections, issue_of};
 use vibest_client::store::{PanelMode, STORE, Store};
 use vibest_kernel::App;
-use vibest_state::attention_links::AttentionLinkKind;
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::{HERE_WITHIN, environment_place, relative_time};
 use vibest_state::panel_tabs::IssueRef;
 use vibest_state::watch::{List, unread_lines};
-use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
 use vibest_ui::motion;
-use vibest_ui::parts::{icon_button, pane, status_icon};
-use vibest_ui::prose::{self, readable, selectable};
+use vibest_ui::parts::{icon_button, pane};
+use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_ICON_XS_SIZE, BUTTON_SM_HEIGHT, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
-    LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANE_GAP, PANE_ROUNDED, RADIUS_SM, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM,
-    SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANE_GAP, PANE_ROUNDED, RADIUS_SM, SIZE_BAR, SIZE_ICON, SPACING_0_5, SPACING_1,
+    SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
-use super::links::{display_name, kind_icon};
 use super::list::{RowInfo, question_row, row_info};
 use super::question;
 use super::stage;
-use super::state::{Flyout, OpenTarget, OpenThing, Place, context_of, resolve_issue_ref, waiting_key};
-use super::{ATTENTION, TITLE, agent, resolve, sending};
+use super::state::{Flyout, OpenTarget, OpenThing, Place, context_of, waiting_key};
+use super::{ATTENTION, REVEAL_WAKE, TITLE, agent, resolve, sending};
 use crate::{PAGE_X, empty, unread};
 
 const LIST_W: f32 = 300.0;
@@ -306,6 +305,7 @@ fn shared_view(
     let content_area = match open {
         Some(open) => stage::stage_view(app, cx, &place, &waiting, open, k),
         None => {
+            let mount_place = place.clone();
             let words = readable(
                 col()
                     .key(format!("question-body-{}", selected_key.1))
@@ -314,10 +314,21 @@ fn shared_view(
                     .px(SPACING_4)
                     .pt(SPACING_2)
                     .pb(SPACING_6)
+                    .on_mount(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(reveal) = app[&ATTENTION]
+                            .scopes
+                            .get_mut(&mount_place)
+                            .and_then(|s| s.reveal_link.as_mut())
+                        {
+                            reveal.mounted = true;
+                            tx.wake_after_key(REVEAL_WAKE, Duration::ZERO);
+                        }
+                    })
                     .child(question::body_view(app, cx, &place, &waiting, k)),
             );
+            let body_owner = format!("attention:{}", selected_key.0);
+            let body_key = format!("attention-body-{}", selected_key.1);
             let scroll = col()
-                .key("attention-body")
                 .role("region")
                 .label("Question")
                 .w_full()
@@ -326,7 +337,7 @@ fn shared_view(
                 .min_h(0.0)
                 .child(words)
                 .scroll(ScrollSpec { stick_bottom: false });
-            k.scroll_bar(scroll)
+            k.scroll_bar(vibest_ui::reading::remember(scroll, body_owner.as_str(), &body_key))
         }
     };
 
@@ -618,7 +629,9 @@ fn question_head(
                         .color(if is_open { p.foreground } else { p.muted_foreground })
                         .group_color(p.foreground),
                 )
-                .on_press(move |app: &mut App| super::visit_issue(app, &place, &ask_key, at.clone()));
+                .on_press(move |app: &mut App| {
+                    super::open_target(app, &place, &ask_key, OpenTarget::Issue(at.clone()))
+                });
             match is_open {
                 true => btn.fill(p.selected),
                 false => btn.hover_fill(p.accent),
@@ -644,7 +657,7 @@ fn question_head(
         .children(issue_btn)
         .child(text(age).font(TEXT_XS).color(p.muted_foreground));
 
-    let here = open_or_said(app, place, waiting, open, k, p);
+    let here = stage::header_status(app, place, waiting, open, k, p);
     let agent_row = row()
         .w_full()
         .center_y()
@@ -664,100 +677,6 @@ fn question_head(
         .fill(p.background)
         .child(title_row)
         .child(agent_row)
-}
-
-fn open_or_said(app: &App, place: &Place, waiting: &Waiting, open: Option<&OpenThing>, k: &Kit, p: &Palette) -> El {
-    let right = row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .justify_end()
-        .center_y()
-        .gap(SPACING_1);
-    if let Some(open) = open {
-        let (glyph, name, external_url) = match &open.target {
-            OpenTarget::Issue(at) => {
-                let glyph = app[&STORE]
-                    .issue(at)
-                    .map(|issue| status_icon(issue.status, SIZE_ICON_SM, p))
-                    .unwrap_or_else(|| icon(&icons::CIRCLE_CHECK, SIZE_ICON_SM).color(p.muted_foreground));
-                (glyph, format!("I-{}", at.number), None)
-            }
-            OpenTarget::Link(link) => {
-                let glyph = open_link_icon(app, waiting, link, p);
-                let name = display_name(app, link);
-                let ext = (link.kind == AttentionLinkKind::Pull).then(|| link.target.clone());
-                (glyph, name, ext)
-            }
-        };
-        let ext_btn = external_url.map(|url| {
-            icon_button(&icons::EXTERNAL_LINK, "Open in browser", false)
-                .control_size(ControlSize::Small)
-                .on_press(move |app: &mut App, tx: &mut Tx| prose::open_url(app, &url, tx))
-                .build(k)
-                .key("attention-open-external")
-        });
-        let close_place = place.clone();
-        let close_btn = icon_button(&icons::X, "Close  Esc", false)
-            .control_size(ControlSize::Small)
-            .on_press(move |app: &mut App| {
-                super::close_open(app, &close_place);
-            })
-            .build(k)
-            .key("attention-close-thing");
-        return right
-            .child(
-                row()
-                    .shrink()
-                    .min_w(0.0)
-                    .gap(SPACING_1_5)
-                    .center_y()
-                    .child(glyph)
-                    .child(text(name).font(TEXT_XS_MEDIUM).color(p.foreground).truncate()),
-            )
-            .children(ext_btn)
-            .child(close_btn);
-    }
-    if let Some((said, _)) = &app[&ATTENTION].said {
-        return right.child(
-            row()
-                .key("attention-said")
-                .shrink()
-                .min_w(0.0)
-                .gap(SPACING_1)
-                .center_y()
-                .child(icon(&icons::CHECK, SIZE_ICON_SM).color(p.done))
-                .child(text(said.as_str()).font(TEXT_XS).color(p.done).truncate()),
-        );
-    }
-    right
-}
-
-fn open_link_icon(
-    app: &App,
-    waiting: &Waiting,
-    link: &vibest_state::attention_links::AttentionLink,
-    p: &Palette,
-) -> El {
-    let store = &app[&STORE];
-    if link.kind == AttentionLinkKind::Pull
-        && let (Some(repo), Some(number)) = (&link.repository, link.number)
-        && let Some(row) = app[&ATTENTION]
-            .pulls(app)
-            .iter()
-            .find(|r| r.number == number && r.repository.eq_ignore_ascii_case(repo))
-    {
-        return icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(pull_color(row.state, p));
-    }
-    if link.kind == AttentionLinkKind::Issue {
-        let (env_id, proj_id, _) = context_of(waiting);
-        if let Some(at) = resolve_issue_ref(store, env_id, proj_id, link)
-            && let Some(issue) = store.issue(&at)
-        {
-            return status_icon(issue.status, SIZE_ICON_SM, p);
-        }
-    }
-    icon(kind_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground)
 }
 
 fn dismiss_button(app: &App, info: &RowInfo<'_>, p: &Palette) -> Option<El> {
@@ -786,6 +705,6 @@ fn dismiss_button(app: &App, info: &RowInfo<'_>, p: &Palette) -> Option<El> {
                     .color(p.muted_foreground)
                     .group_color(p.foreground),
             )
-            .on_press(move |app: &mut App| resolve(app, &key, &project_id, None, "Dismissed")),
+            .on_press(move |app: &mut App, tx: &mut Tx| resolve(app, &key, &project_id, None, "Dismissed", tx.clock())),
     )
 }

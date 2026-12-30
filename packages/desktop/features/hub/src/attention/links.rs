@@ -6,14 +6,16 @@ use rune_kit::Kit;
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, attention_link, attention_links, plain_preview};
+use vibest_state::attention_links::{
+    AttentionLink, AttentionLinkKind, attention_link, attention_links, plain_preview, raw_link_href,
+};
 use vibest_state::focus::Waiting;
 use vibest_ui::icons;
 use vibest_ui::prose::{self, markdown};
-use vibest_ui::style::{RADIUS_SM, SPACING_0_5, SPACING_1_5};
+use vibest_ui::style::{RADIUS_SM, SPACING_0_5, SPACING_1_5, TEXT_XS, markdown_look};
 use vibest_ui::theme::Palette;
 
-use super::state::{Place, waiting_key};
+use super::state::{OpenTarget, Place, waiting_key};
 use super::{ATTENTION, agent};
 use crate::form::Form;
 
@@ -27,14 +29,32 @@ pub(crate) fn kind_icon(kind: AttentionLinkKind) -> &'static Icon {
     }
 }
 
-/// Renders Markdown for an Attention question, styling links as soft chips with an icon for what opens.
-pub(crate) fn attention_markdown(app: &App, name: &str, words: &str, place: &Place, ask: &AskKey, k: &Kit) -> El {
+/// Renders Markdown for an Attention question (or a small muted caption when `caption` is true), styling links as soft
+/// chips with an icon for what opens.
+pub(crate) fn attention_markdown(
+    app: &App,
+    name: &str,
+    words: &str,
+    caption: bool,
+    place: &Place,
+    ask: &AskKey,
+    k: &Kit,
+) -> El {
     let p = k.ext::<Palette>();
     let bg = p.selected;
     let fg = p.foreground;
     let place = place.clone();
     let ask = ask.clone();
-    markdown(app, name, words, k)
+    let mut drawn = markdown(app, name, words, k).windowed(false);
+    if caption {
+        let mut style = markdown_look(k)
+            .body_font(TEXT_XS)
+            .text(p.muted_foreground)
+            .heading_color(p.muted_foreground);
+        style = (1..=6).fold(style, |style, level| style.heading_font(level, TEXT_XS));
+        drawn = drawn.style(style);
+    }
+    drawn
         .link_pill(move |url| {
             let link = attention_link(url)?;
             let style = PillStyle::new()
@@ -62,7 +82,18 @@ fn open_href(app: &mut App, place: &Place, ask: &AskKey, url: &str, tx: &mut Tx)
         prose::open_url(app, &link.target, tx);
         return;
     }
-    super::visit_link(app, place, ask, link);
+    super::open_target(app, place, ask, OpenTarget::Link(link));
+}
+
+/// Element key of the link or issue chip in the question that opened `target`, for restoring focus and scroll on close.
+pub(crate) fn link_focus_key(app: &App, waiting: &Waiting, target: &OpenTarget) -> String {
+    match target {
+        OpenTarget::Issue(_) => "attention-issue-link".into(),
+        OpenTarget::Link(link) => {
+            let texts = question_texts(app, waiting);
+            raw_link_href(texts.iter().map(String::as_str), link).unwrap_or_else(|| link.target.clone())
+        }
+    }
 }
 
 /// Raw Markdown texts belonging to a question, in the order they appear.
@@ -70,7 +101,7 @@ pub(crate) fn question_texts(app: &App, waiting: &Waiting) -> Vec<String> {
     let key = waiting_key(waiting);
     match waiting {
         Waiting::Item(ask) => match app[&ATTENTION].forms.get(&key) {
-            Some(Form::Filled(filled)) => filled.drawn_texts(app, &key),
+            Some(form @ Form::Filled(_)) => form.raw_texts(),
             _ => vec![ask.ask.info.summary.to_string()],
         },
         Waiting::Agent { session, .. } => {
@@ -132,14 +163,4 @@ pub(crate) fn display_name(app: &App, link: &AttentionLink) -> String {
         }
     }
     link.name.clone()
-}
-
-trait FormTexts {
-    fn drawn_texts(&self, app: &App, key: &AskKey) -> Vec<String>;
-}
-
-impl FormTexts for crate::form::Filled {
-    fn drawn_texts(&self, app: &App, key: &AskKey) -> Vec<String> {
-        app[&ATTENTION].forms.get(key).map(Form::raw_texts).unwrap_or_default()
-    }
 }

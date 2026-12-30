@@ -673,6 +673,21 @@ const boot = () => {
 
       el.scrollBy({ left: dx, top: dy, behavior: "instant" })
     },
+    inset(px) {
+      const target = D.body ?? D.documentElement
+
+      if (target === D.body) D.documentElement.style.removeProperty("padding-bottom")
+
+      if (px > 0) {
+        target.style.setProperty("padding-bottom", `${px}px`, "important")
+        D.documentElement.style.scrollPaddingBottom = `${px}px`
+      } else {
+        target.style.removeProperty("padding-bottom")
+        D.documentElement.style.scrollPaddingBottom = ""
+      }
+
+      soon()
+    },
     restore(x, y) {
       let left = 60
 

@@ -2,20 +2,21 @@
 //! thumbnail switcher for two or more links, and the floating question card over its foot (folded to one line or
 //! unfolded up to four fifths of the area).
 
-use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
-use rune_kit::{Kit, popover};
+use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::{ControlSize, Kit, popover};
 use vibest_client::prose_files::{FoundFile, PROSE_FILES, scope_attention};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
 use vibest_state::focus::Waiting;
 use vibest_state::markdown_files::ImageFile;
+use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
-use vibest_ui::parts::unread_tone;
-use vibest_ui::prose::{readable, selectable};
+use vibest_ui::parts::{icon_button, status_icon, unread_tone};
+use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
     BORDER_FOCUS, BORDER_LINE, RADIUS_2XL, RADIUS_MD, RADIUS_XL, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1,
-    SPACING_1_5, SPACING_2, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    SPACING_1_5, SPACING_2, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile;
@@ -199,7 +200,7 @@ fn thumbnail_strip(
                 .focusable(true)
                 .focus_selected(is_open)
                 .a11y_selected(is_open)
-                .on_press(move |app: &mut App| super::select_thumb(app, &place, &ask, clicked.clone()))
+                .on_press(move |app: &mut App| super::open_target(app, &place, &ask, OpenTarget::Link(clicked.clone())))
                 .child(inner)
         })
         .collect();
@@ -337,17 +338,17 @@ fn floating_card(
                 .pb(SPACING_4)
                 .child(question::body_view(app, cx, place, waiting, k)),
         );
+        let card_owner = format!("attention-card:{}", ask.0);
+        let card_key = format!("attention-card-body-{}", ask.1);
         let scroll = content
-            .key(format!("attention-card-body-{}", ask.1))
             .role("region")
             .label("Question")
             .w_full()
             .max_h(body_max_h)
             .scroll(ScrollSpec { stick_bottom: false });
-        k.scroll_bar(scroll)
+        k.scroll_bar(vibest_ui::reading::remember(scroll, card_owner.as_str(), &card_key))
     });
 
-    let esc_place = place.clone();
     let card = popover::raised(
         k,
         col()
@@ -359,13 +360,7 @@ fn floating_card(
         RADIUS_2XL,
     )
     .key("attention-card")
-    .hit()
-    .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-        if event.mods == Mods::default() && event.key == Key::Escape {
-            return super::fold_card_if_open(app, &esc_place);
-        }
-        false
-    });
+    .hit();
 
     row()
         .w_full()
@@ -373,4 +368,102 @@ fn floating_card(
         .pin(Some(0.0), None, Some(0.0), Some(SPACING_4))
         .paint_order(2)
         .child(card)
+}
+
+/// Right side of the agent line: the open thing's name and close/browser controls, or the transient "Sent"/"Dismissed"
+/// confirmation when nothing is open.
+pub(crate) fn header_status(
+    app: &App,
+    place: &Place,
+    waiting: &Waiting,
+    open: Option<&OpenThing>,
+    k: &Kit,
+    p: &Palette,
+) -> El {
+    let right = row()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .justify_end()
+        .center_y()
+        .gap(SPACING_1);
+    if let Some(open) = open {
+        let (glyph, name, external_url) = match &open.target {
+            OpenTarget::Issue(at) => {
+                let glyph = app[&STORE]
+                    .issue(at)
+                    .map(|issue| status_icon(issue.status, SIZE_ICON_SM, p))
+                    .unwrap_or_else(|| icon(&icons::CIRCLE_CHECK, SIZE_ICON_SM).color(p.muted_foreground));
+                (glyph, format!("I-{}", at.number), None)
+            }
+            OpenTarget::Link(link) => {
+                let glyph = open_link_icon(app, waiting, link, p);
+                let name = display_name(app, link);
+                let ext = (link.kind == AttentionLinkKind::Pull).then(|| link.target.clone());
+                (glyph, name, ext)
+            }
+        };
+        let ext_btn = external_url.map(|url| {
+            icon_button(&icons::EXTERNAL_LINK, "Open in browser", false)
+                .control_size(ControlSize::Small)
+                .on_press(move |app: &mut App, tx: &mut Tx| prose::open_url(app, &url, tx))
+                .build(k)
+                .key("attention-open-external")
+        });
+        let close_place = place.clone();
+        let close_btn = icon_button(&icons::X, "Close  Esc", false)
+            .control_size(ControlSize::Small)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                super::close_open(app, &close_place, tx);
+            })
+            .build(k)
+            .key("attention-close-thing");
+        return right
+            .child(
+                row()
+                    .shrink()
+                    .min_w(0.0)
+                    .gap(SPACING_1_5)
+                    .center_y()
+                    .child(glyph)
+                    .child(text(name).font(TEXT_XS_MEDIUM).color(p.foreground).truncate()),
+            )
+            .children(ext_btn)
+            .child(close_btn);
+    }
+    if let Some((said, _)) = &app[&ATTENTION].said {
+        return right.child(
+            row()
+                .key("attention-said")
+                .shrink()
+                .min_w(0.0)
+                .gap(SPACING_1)
+                .center_y()
+                .child(icon(&icons::CHECK, SIZE_ICON_SM).color(p.done))
+                .child(text(said.as_str()).font(TEXT_XS).color(p.done).truncate()),
+        );
+    }
+    right
+}
+
+fn open_link_icon(app: &App, waiting: &Waiting, link: &AttentionLink, p: &Palette) -> El {
+    let store = &app[&STORE];
+    if link.kind == AttentionLinkKind::Pull
+        && let (Some(repo), Some(number)) = (&link.repository, link.number)
+        && let Some(row) = app[&ATTENTION]
+            .pulls(app)
+            .iter()
+            .find(|r| r.number == number && r.repository.eq_ignore_ascii_case(repo))
+    {
+        return icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(pull_color(row.state, p));
+    }
+    if link.kind == AttentionLinkKind::Issue {
+        let (env_id, proj_id, _) = context_of(waiting);
+        if let Some(at) = resolve_issue_ref(store, env_id, proj_id, link)
+            && let Some(issue) = store.issue(&at)
+        {
+            return status_icon(issue.status, SIZE_ICON_SM, p);
+        }
+    }
+    icon(kind_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground)
 }

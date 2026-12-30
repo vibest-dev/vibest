@@ -351,7 +351,10 @@ fn part(
                 }
             },
         );
-        let diff = vibest_ui::reading::remember_lines(diff, "prs");
+        let mut diff = vibest_ui::reading::remember_lines(diff, "prs");
+        if bottom_inset > 0.0 {
+            pad_diff_bottom(&mut diff, bottom_inset);
+        }
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {
@@ -442,6 +445,17 @@ fn part(
     let part = readable(part);
     let key = target.key(&format!("pull-{number}-{:?}", page.section));
     k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
+}
+
+fn pad_diff_bottom(diff: &mut El, inset: f32) {
+    if let Some(area) = diff
+        .children
+        .iter_mut()
+        .find(|part| part.key_ref() == Some("scroll-scroll-area"))
+        && let Some(viewport) = area.children.iter_mut().find(|part| part.key_ref() == Some("scroll"))
+    {
+        viewport.children.push(el().key("diff-bottom-inset").w_full().h(inset));
+    }
 }
 
 pub fn line(words: &str, tone: Color) -> El {

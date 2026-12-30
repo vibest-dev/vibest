@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
-import { ChangesScreen } from "../src/screens/changes.tsx"
+import { ChangesScreen, refreshChanges } from "../src/screens/changes.tsx"
 import { mount } from "./harness.tsx"
 import { previewed } from "./picked.ts"
 
@@ -194,6 +194,76 @@ describe("the conversation of an agent", () => {
     await user.click(await button("src/retry.ts, 3 added, 2 removed"))
     expect(screen.queryByText(/const wait = Math\.min/)).toBeNull()
     expect(screen.getByText(/const clock = fakeClock/)).toBeTruthy()
+  })
+
+  it("shows an added picture as an image without line counts, reloads it on refresh, falls back when unread, and marks other binaries", async () => {
+    const png1 = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1])
+    const png2 = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 2])
+    let shotBytes = png1
+    let shotReads = 0
+
+    const app = mount({
+      changes: async () => [
+        {
+          file: "assets/shot.png",
+          status: "added",
+          additions: 0,
+          deletions: 0,
+          patch:
+            "diff --git a/assets/shot.png b/assets/shot.png\nBinary files /dev/null and b/assets/shot.png differ\n",
+        },
+        {
+          file: "assets/missing.webp",
+          status: "added",
+          additions: 0,
+          deletions: 0,
+          patch:
+            "diff --git a/assets/missing.webp b/assets/missing.webp\nBinary files /dev/null and b/assets/missing.webp differ\n",
+        },
+        {
+          file: "build/bundle.bin",
+          status: "added",
+          additions: 0,
+          deletions: 0,
+          patch:
+            "diff --git a/build/bundle.bin b/build/bundle.bin\nBinary files /dev/null and b/build/bundle.bin differ\n",
+        },
+      ],
+      file: async ({ path }) => {
+        if (path === "assets/shot.png") {
+          shotReads += 1
+
+          return shotBytes
+        }
+
+        throw new Error("cannot read")
+      },
+    })
+
+    mounted.push(app)
+    app.show(<ChangesScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    expect(await screen.findByText("3 files")).toBeTruthy()
+    expect(screen.queryByText(/\+0/)).toBeNull()
+    expect(screen.getByRole("button", { name: "New assets/shot.png, image file" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New assets/missing.webp, image file" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New build/bundle.bin, binary file" })).toBeTruthy()
+
+    const picture = await screen.findByLabelText("Image shot.png")
+
+    await waitFor(() => expect(picture.getAttribute("aria-disabled")).not.toBe("true"))
+    const firstSrc = picture.querySelector("img")?.getAttribute("src")
+
+    expect(firstSrc).toBeTruthy()
+    expect(shotReads).toBe(1)
+    expect(await screen.findByText("Image file")).toBeTruthy()
+    expect(screen.getByText("Binary file")).toBeTruthy()
+    expect(screen.queryByText("This file has no lines to show.")).toBeNull()
+
+    shotBytes = png2
+    await refreshChanges(app.queryClient, { environmentId: DEMO_MACHINE, sessionId: DEMO.chats.retry })
+    await waitFor(() => expect(picture.querySelector("img")?.getAttribute("src")).not.toBe(firstSrc))
+    expect(shotReads).toBe(2)
   })
 
   it("shows the way back to the end as soon as one has scrolled up", async () => {

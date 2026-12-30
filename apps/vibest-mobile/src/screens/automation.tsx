@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
 import type { VibestAutomation } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
-import { automationsKey } from "@vibest/app-api/queries"
+import { automationsKey, sessionKey as sessionQueryKey } from "@vibest/app-api/queries"
 import { projectFinder } from "@vibest/state/attention"
 import {
   ago,
@@ -10,6 +10,7 @@ import {
   automationNow,
   automationSections,
   automationSessionRefs,
+  automationStatusText,
   creatorOf,
   fenced,
   hasFailed,
@@ -18,23 +19,29 @@ import {
   nextRun,
   outputOf,
   resolveAutomationSessions,
-  resolveSession,
+  type ResolvedSession,
   runCounts,
-  STATUS_TEXT,
   targetText,
+  titleOf,
   triggerLabel,
   triggerWithZone,
+  UNKNOWN_SESSION,
 } from "@vibest/state/automations"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
-import type { VibestSession } from "@vibest/state/vibest-model"
+import {
+  isDisconnected,
+  sessionKey,
+  type SessionRef,
+  type VibestSession,
+  type WatchedState,
+} from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { Alert, StyleSheet, View } from "react-native"
 
 import { Markdown } from "../chat/markdown.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
-import { useEndedSessions } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { useRowLink } from "../list-place.ts"
@@ -50,13 +57,69 @@ const FEW = 3
 
 const SENDS_TO = "Sends to "
 
-const toneOf = (automation: HubAutomation, now: number): ToneName => {
+const toneOf = (automation: HubAutomation, now: number, targetArchived = false): ToneName => {
   if (hasFailed(automation, now)) return "error"
 
-  return automation.status === "active" ? "working" : "idle"
+  return automation.status === "active" && !targetArchived ? "working" : "idle"
 }
 
-function AutomationRow({ item, group, now }: { item: HubAutomation; group: ProjectGroup | null; now: number }) {
+const activeTargetOf = (item: HubAutomation): SessionRef | null => {
+  if (item.status !== "active") return null
+
+  const refs = automationSessionRefs(item)
+
+  return refs.recipient ?? refs.creator
+}
+
+const useSessionLookups = (refs: readonly SessionRef[], state: WatchedState) => {
+  const { api } = useApp()
+  const live = state.sessions.map(({ session }) => session)
+  const missing = new Map<string, SessionRef>()
+
+  for (const ref of refs) {
+    if (matchSession(live, ref).kind === "none" && !isDisconnected(state, ref.environmentId))
+      missing.set(sessionKey(ref), ref)
+  }
+
+  const asked = [...missing.values()]
+
+  const found = useQueries({
+    queries: asked.map((ref) => ({
+      queryKey: sessionQueryKey(ref.environmentId, ref.sessionId),
+      queryFn: () => api.session(ref.sessionId, ref.environmentId),
+      staleTime: 0,
+      refetchOnMount: "always" as const,
+      retry: false,
+    })),
+    combine: (results) => new Map(asked.map((ref, i) => [sessionKey(ref), results[i]?.data?.session])),
+  })
+
+  return (ref: SessionRef): ResolvedSession => {
+    const matched = matchSession(live, ref)
+
+    if (matched.kind === "one") return { id: matched.value.sessionId, name: titleOf(matched.value), archived: false }
+
+    if (matched.kind === "ambiguous") return UNKNOWN_SESSION
+
+    const session = found.get(sessionKey(ref))
+
+    if (session) return { id: session.sessionId, name: titleOf(session), archived: session.state === "archived" }
+
+    return UNKNOWN_SESSION
+  }
+}
+
+function AutomationRow({
+  item,
+  group,
+  now,
+  targetArchived,
+}: {
+  item: HubAutomation
+  group: ProjectGroup | null
+  now: number
+  targetArchived: boolean
+}) {
   const link = useRowLink(automationHref(item.environmentId, item.automationId))
   const away = useDisconnected(item.environmentId)
   const project = group === null ? "" : fullName(group)
@@ -67,7 +130,7 @@ function AutomationRow({ item, group, now }: { item: HubAutomation; group: Proje
       chevron
       label={item.name}
       leading={<ProjectMark name={group?.label ?? ""} />}
-      subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now)} · ${project}`}`}
+      subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now, targetArchived)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}
       trailing={!away && hasFailed(item, now) ? <StatusPill tone="error">Failed</StatusPill> : null}
@@ -76,12 +139,28 @@ function AutomationRow({ item, group, now }: { item: HubAutomation; group: Proje
 }
 
 export function AutomationList() {
+  const state = useLive((each) => each)
   const { loading, missing, automations } = useAutomations()
-  const unknown = useLive((state) => state.note !== "" && state.projects.length === 0)
+  const unknown = state.note !== "" && state.projects.length === 0
   const projectOf = projectFinder(useGroups())
   const refresh = useRefresh("automations")
   const now = useNow()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+
+  const resolve = useSessionLookups(
+    automations.flatMap((item) => {
+      const target = activeTargetOf(item)
+
+      return target === null ? [] : [target]
+    }),
+    state,
+  )
+
+  const targetArchivedOf = (item: HubAutomation): boolean => {
+    const target = activeTargetOf(item)
+
+    return target !== null && resolve(target).archived
+  }
 
   return (
     <Screen onRefresh={refresh}>
@@ -96,7 +175,7 @@ export function AutomationList() {
           />
         </Nothing>
       ) : null}
-      {automationSections(automations, now).map(({ title, shown, items }) => {
+      {automationSections(automations, now, targetArchivedOf).map(({ title, shown, items }) => {
         const some = open.has(title) ? items : items.slice(0, Math.max(shown, FEW))
 
         return (
@@ -107,6 +186,7 @@ export function AutomationList() {
                 key={`${item.environmentId}:${item.automationId}`}
                 now={now}
                 group={projectOf(item)}
+                targetArchived={targetArchivedOf(item)}
               />
             ))}
             {some.length === items.length ? null : (
@@ -232,14 +312,11 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
 
   const group = item === undefined ? null : projectFinder(groups)(item)
   const refs = item === undefined ? null : automationSessionRefs(item)
-  const liveSessions = state.sessions.map(({ session }) => session)
 
-  const needsEnded =
-    refs !== null &&
-    group !== null &&
-    [refs.creator, refs.recipient].some((ref) => ref !== null && matchSession(liveSessions, ref).kind === "none")
+  const detailRefs =
+    refs === null ? [] : [refs.creator, refs.recipient].filter((ref): ref is SessionRef => ref !== null)
 
-  const ended = useEndedSessions(needsEnded ? [environmentId] : [], state)
+  const resolve = useSessionLookups(detailRefs, state)
 
   if (item === undefined) {
     return (
@@ -258,24 +335,22 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
     )
   }
 
-  const allSessions = needsEnded ? [...liveSessions, ...ended.sessions] : liveSessions
-  const complete = needsEnded && !away && !ended.missing
-  const sessions = resolveAutomationSessions(item, (ref) => resolveSession(allSessions, ref, complete))
+  const sessions = resolveAutomationSessions(item, resolve)
   const creator = creatorOf(item, group, sessions.creator)
   const target = targetText(item, sessions.recipient, creator)
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
   const output = outputOf(item)
   const failed = !away && hasFailed(item, now)
+  const targetArchived = sessions.target?.archived ?? false
 
   const nextLine =
-    !away && item.status === "active"
+    !away && item.status === "active" && !targetArchived
       ? item.trigger.type === "event"
         ? "Waiting for the event"
         : `${item.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(item, now)}`
       : null
 
   const counts = item.runCount > 0 || item.failures > 0 ? runCounts(item) : null
-  const targetArchived = sessions.target?.archived ?? false
 
   const openTarget =
     sessions.target?.id == null
@@ -292,7 +367,11 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
       <Section>
         <ListRow
           title="Status"
-          trailing={<StatusPill tone={toneOf(item, now)}>{STATUS_TEXT.get(item.status) ?? item.status}</StatusPill>}
+          trailing={
+            <StatusPill tone={toneOf(item, now, targetArchived)}>
+              {automationStatusText(item, now, targetArchived)}
+            </StatusPill>
+          }
         />
         <ListRow subtitle={triggerWithZone(item)} title="Runs">
           {nextLine === null ? null : <Txt kind="small">{nextLine}</Txt>}

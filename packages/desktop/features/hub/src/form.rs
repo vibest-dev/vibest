@@ -25,7 +25,7 @@ use vibest_ui::theme::Palette;
 use crate::PART_GAP;
 use crate::attention::links::attention_markdown;
 use crate::attention::state::Place;
-use crate::attention::{ATTENTION, resolve, sending};
+use crate::attention::{ATTENTION, is_held, resolve, sending};
 
 /// The lines a long text field starts with, and how many it grows to before it scrolls.
 const LINES: usize = 2;
@@ -239,14 +239,6 @@ pub(crate) fn writing(k: &Kit) -> Kit {
     k
 }
 
-fn small(words: &str, k: &Kit) -> El {
-    text(words)
-        .font(TEXT_XS)
-        .color(k.ext::<Palette>().muted_foreground)
-        .wrap()
-        .w_full()
-}
-
 /// Sets a value of the form's data.
 fn put(app: &mut App, ask: &AskKey, path: Option<&str>, value: Value) {
     if let (Some(Form::Filled(filled)), Some(path)) = (app[&ATTENTION].forms.get_mut(ask), path) {
@@ -316,9 +308,15 @@ impl Ui<'_> {
             .map(|blocked| blocked.about.as_deref().map(|about| self.name(about)));
         pill(&button.label, button.primary)
             .disabled(reply.is_none() || self.is_sending || self.is_closed)
-            .on_press(move |app: &mut App, tx: &mut Tx| match &blocked {
-                Some(about) => miss(app, &ask, &id, about.as_deref(), tx),
-                None => resolve(app, &ask, &project_id, reply.clone(), "Sent"),
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let now = tx.clock();
+                if is_held(app, now) {
+                    return;
+                }
+                match &blocked {
+                    Some(about) => miss(app, &ask, &id, about.as_deref(), tx),
+                    None => resolve(app, &ask, &project_id, reply.clone(), "Sent", now),
+                }
             })
             .build(self.k)
             .key(self.name(&button.id))
@@ -411,13 +409,10 @@ impl Ui<'_> {
                 grow,
                 caption,
                 text,
-            } => match caption {
-                true => grown(small(text, k), *grow),
-                false => grown(
-                    attention_markdown(self.app, &self.name(id), text, self.place, self.ask, k),
-                    *grow,
-                ),
-            },
+            } => grown(
+                attention_markdown(self.app, &self.name(id), text, *caption, self.place, self.ask, k),
+                *grow,
+            ),
             Drawn::Button(_) if self.away.is_some() => el(),
             Drawn::Button(button) => row()
                 .flex_wrap()
