@@ -26,7 +26,7 @@ import type { SessionAnswer } from "./vibest-source.ts"
 
 const CLOSED_NOTE = "Closed elsewhere. Your answer was not sent."
 const NO_AGENT_NOTE = "No agent asked this, so there is no one to answer. Dismiss it when it is done."
-const OWN_FIELD_H = 88
+const OWN_FIELD_H = 56
 
 export const textBlocksOf = (node: Drawn | null): string[] => {
   if (node === null) return []
