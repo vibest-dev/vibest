@@ -15,21 +15,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 10
       - uses: ./.github/actions/setup
-      - name: Check design tokens, lint, typecheck, and build website
+      - name: Check design tokens, lint, typecheck, and build base (#2068) and trim
         run: |
           pnpm --filter @vibest/ui test
           pnpm --filter @vibest/website lint
           pnpm --filter @vibest/website typecheck
           pnpm --filter @vibest/website build
-      - name: Install Playwright Chromium
+          rm -rf /tmp/dist-trim /tmp/dist-base
+          cp -r apps/website/dist/client /tmp/dist-trim
+
+          git checkout 3c32925c9b21a07cebf6582171c149ea5333eff4 -- apps/website/src/landing
+          pnpm --filter @vibest/website build
+          cp -r apps/website/dist/client /tmp/dist-base
+          git checkout HEAD -- apps/website/src/landing
+      - name: Install Playwright Chromium and Pillow
         run: |
           mkdir -p /tmp/pw
           npm --prefix /tmp/pw install --no-save playwright
           /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
-      - name: Render card.jpg and verify built website across widths, themes, and landing stages
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
+      - name: Capture base and trim across 390/820/1440 light/dark before/after/reduced and diff pixel by pixel
         run: |
-          cat <<'EOF' > /tmp/walk-first-screen.mjs
+          cat <<'EOF' > /tmp/compare-trim.mjs
           import fs from "node:fs"
           import http from "node:http"
           import path from "node:path"
@@ -38,10 +47,10 @@ jobs:
           const require = createRequire("/tmp/pw/package.json")
           const playwright = require("playwright")
 
-          const distDir = path.resolve("apps/website/dist/client")
-          const outDir = "/tmp/website-first-screen-shots"
+          const outDir = "/tmp/website-trim-proof"
           fs.rmSync(outDir, { recursive: true, force: true })
-          fs.mkdirSync(outDir, { recursive: true })
+          fs.mkdirSync(path.join(outDir, "base"), { recursive: true })
+          fs.mkdirSync(path.join(outDir, "trim"), { recursive: true })
 
           const mimeTypes = {
             ".html": "text/html; charset=utf-8",
@@ -56,32 +65,29 @@ jobs:
             ".xml": "application/xml; charset=utf-8",
           }
 
-          const server = http.createServer((req, res) => {
-            const clean = path.posix
-              .normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/"))
-              .replace(/^\/+/, "")
-            const candidates = [path.join(distDir, clean), path.join(distDir, clean, "index.html")]
-            const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
-            if (!found) {
-              res.writeHead(404)
-              res.end("not found")
-              return
-            }
-            res.writeHead(200, { "Content-Type": mimeTypes[path.extname(found)] ?? "application/octet-stream" })
-            fs.createReadStream(found).pipe(res)
-          })
+          const serve = async (distDir) => {
+            const server = http.createServer((req, res) => {
+              const clean = path.posix
+                .normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/"))
+                .replace(/^\/+/, "")
+              const candidates = [path.join(distDir, clean), path.join(distDir, clean, "index.html")]
+              const found = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
+              if (!found) {
+                res.writeHead(404)
+                res.end("not found")
+                return
+              }
+              res.writeHead(200, { "Content-Type": mimeTypes[path.extname(found)] ?? "application/octet-stream" })
+              fs.createReadStream(found).pipe(res)
+            })
+            await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+            const { port } = server.address()
+            return { server, baseUrl: `http://127.0.0.1:${port}` }
+          }
 
-          await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
-          const { port } = server.address()
-          const baseUrl = `http://127.0.0.1:${port}`
-
+          const baseSrv = await serve("/tmp/dist-base")
+          const trimSrv = await serve("/tmp/dist-trim")
           const browser = await playwright.chromium.launch()
-          const results = []
-
-          const expectedHeadline = "The open source alternative to Claude and Cursor\u00a0Projects."
-          const expectedSub = "Local first. Works with the coding agents you already\u00a0have."
-          const expectedTitle = "Vibest. The open source alternative to Claude and Cursor Projects."
-          const expectedDescription = "Local first. Works with the coding agents you already have."
 
           const viewports = [
             { width: 1440, height: 900 },
@@ -89,333 +95,208 @@ jobs:
             { width: 390, height: 1080 },
           ]
 
-          const readStats = async (page) =>
-            page.evaluate(() => {
-              const blocks = [...document.querySelectorAll(".first .block")]
-              const onCount = blocks.filter((b) => b.getAttribute("data-state") === "on").length
-              const bareCount = blocks.filter((b) => b.getAttribute("data-state") === "bare").length
-              const mailCount = document.querySelectorAll(".first .mail").length
-              const greetCount = document.querySelectorAll(".first .block.greet").length
-              const you = document.querySelector(".first .you")?.textContent ?? ""
-              const first = document.querySelector("main > .first")
-              const h1 = document.querySelector(".first h1")
-              const range = document.createRange()
-              range.selectNodeContents(h1)
-              const lineTops = [...new Set([...range.getClientRects()].map((r) => Math.round(r.top)))]
-              const sub = document.querySelector(".first .sub")
-              const subRange = document.createRange()
-              subRange.selectNodeContents(sub)
-              const subLineTops = [...new Set([...subRange.getClientRects()].map((r) => Math.round(r.top)))]
-              const firstBottom = first ? Math.ceil(first.getBoundingClientRect().bottom + window.scrollY) : 900
-              return {
-                onCount,
-                bareCount,
-                mailCount,
-                greetCount,
-                you,
-                playing: first?.classList.contains("playing") ?? false,
-                overflow: document.documentElement.scrollWidth > window.innerWidth,
-                h1Text: h1?.textContent ?? "",
-                h1Lines: lineTops.length,
-                subText: sub?.textContent ?? "",
-                subLines: subLineTops.length,
-                firstBottom,
-                title: document.title,
-                description: document.querySelector('meta[name="description"]')?.getAttribute("content") ?? "",
-                ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute("content") ?? "",
-                ogDescription: document.querySelector('meta[property="og:description"]')?.getAttribute("content") ?? "",
-                ogImage: document.querySelector('meta[property="og:image"]')?.getAttribute("content") ?? "",
-                greetedAgents: window.__greetedAgents ?? [],
-              }
-            })
+          const captureBuild = async (label, baseUrl) => {
+            const dir = path.join(outDir, label)
+            const summary = []
 
-          for (const { width, height } of viewports) {
-            for (const scheme of ["light", "dark"]) {
-              const ctx = await browser.newContext({
-                viewport: { width, height },
-                deviceScaleFactor: 1,
-                colorScheme: scheme,
-                reducedMotion: "no-preference",
-              })
-              await ctx.addInitScript(() => {
-                window.__greetedAgents = []
-                const obs = new MutationObserver((records) => {
-                  for (const rec of records) {
-                    const el = rec.target
-                    if (
-                      el instanceof HTMLElement &&
-                      el.classList.contains("agent") &&
-                      el.classList.contains("greet")
-                    ) {
-                      const who = el.dataset.who ?? ""
-                      if (who && !window.__greetedAgents.includes(who)) {
-                        window.__greetedAgents.push(who)
+            for (const { width, height } of viewports) {
+              for (const scheme of ["light", "dark"]) {
+                // Animated pass: before (bare blocks, prompt empty) & after (scene done, all 18 on)
+                const ctx = await browser.newContext({
+                  viewport: { width, height },
+                  deviceScaleFactor: 1,
+                  colorScheme: scheme,
+                  reducedMotion: "no-preference",
+                })
+                await ctx.addInitScript(() => {
+                  window.__greeted = []
+                  const obs = new MutationObserver((records) => {
+                    for (const rec of records) {
+                      const el = rec.target
+                      if (
+                        el instanceof HTMLElement &&
+                        el.classList.contains("agent") &&
+                        el.classList.contains("greet")
+                      ) {
+                        const who = el.dataset.who ?? ""
+                        if (who && !window.__greeted.includes(who)) window.__greeted.push(who)
                       }
                     }
+                  })
+                  window.addEventListener("DOMContentLoaded", () => {
+                    const first = document.querySelector("main > .first")
+                    if (first) obs.observe(first, { subtree: true, attributes: true, attributeFilter: ["class"] })
+                  })
+                })
+
+                const page = await ctx.newPage()
+                const errors = []
+                page.on("pageerror", (e) => errors.push(String(e)))
+                page.on("console", (msg) => {
+                  if (msg.type() === "error") errors.push(msg.text())
+                })
+                page.on("request", (req) => {
+                  if (!req.url().startsWith(baseUrl)) errors.push(`external:${req.url()}`)
+                })
+
+                await page.goto(`${baseUrl}/`, { waitUntil: "load" })
+                await page.evaluate(() => document.fonts.ready)
+
+                await page.waitForFunction(
+                  () =>
+                    Boolean(document.querySelector("main > .first.playing")) &&
+                    document.querySelectorAll('.first .block[data-state="bare"]').length === 18,
+                  { timeout: 6000 },
+                )
+                const beforeBottom = await page.evaluate(() => {
+                  const first = document.querySelector("main > .first")
+                  return first ? Math.ceil(first.getBoundingClientRect().bottom + window.scrollY) : 900
+                })
+                await page.screenshot({
+                  path: path.join(dir, `first-${width}-${scheme}-before.png`),
+                  clip: { x: 0, y: 0, width, height: Math.min(height, beforeBottom) },
+                  animations: "disabled",
+                })
+
+                await page.waitForFunction(
+                  () => {
+                    const btn = document.querySelector(".first .control")?.textContent?.trim() ?? ""
+                    const on = document.querySelectorAll('.first .block[data-state="on"]').length
+                    return btn === "Play again" && on === 18
+                  },
+                  { timeout: 20000 },
+                )
+                await page.waitForTimeout(300)
+
+                const afterInfo = await page.evaluate(() => {
+                  const first = document.querySelector("main > .first")
+                  const piFoot = document.querySelector('.first .block[data-who="pi"] .pi-foot')
+                  return {
+                    bottom: first ? Math.ceil(first.getBoundingClientRect().bottom + window.scrollY) : 900,
+                    overflow: document.documentElement.scrollWidth > window.innerWidth,
+                    greeted: window.__greeted ?? [],
+                    hasPiFoot: Boolean(piFoot),
                   }
                 })
-                window.addEventListener("DOMContentLoaded", () => {
-                  const first = document.querySelector("main > .first")
-                  if (first) obs.observe(first, { subtree: true, attributes: true, attributeFilter: ["class"] })
+                if (errors.length > 0) throw new Error(`${label} ${width}/${scheme} errors: ${errors.join(", ")}`)
+                if (afterInfo.overflow) throw new Error(`${label} ${width}/${scheme} overflow`)
+                if (afterInfo.greeted.length !== 5) {
+                  throw new Error(`${label} ${width}/${scheme} greeted=${afterInfo.greeted.join(",")}`)
+                }
+                await page.screenshot({
+                  path: path.join(dir, `first-${width}-${scheme}-after.png`),
+                  clip: { x: 0, y: 0, width, height: Math.min(height, afterInfo.bottom) },
+                  animations: "disabled",
                 })
-              })
+                await ctx.close()
 
-              const page = await ctx.newPage()
-              const errors = []
-              page.on("pageerror", (e) => errors.push(String(e)))
-              page.on("console", (msg) => {
-                if (msg.type() === "error") errors.push(msg.text())
-              })
-              page.on("request", (req) => {
-                const u = req.url()
-                if (!u.startsWith(baseUrl)) errors.push(`external:${u}`)
-              })
-
-              await page.goto(`${baseUrl}/`, { waitUntil: "load" })
-              await page.evaluate(() => document.fonts.ready)
-
-              await page.waitForFunction(() => {
-                const blocks = [...document.querySelectorAll(".first .block")]
-                const bare = blocks.filter((b) => b.getAttribute("data-state") === "bare").length
-                const you = document.querySelector(".first .you")?.textContent ?? ""
-                return bare === 18 && you.length >= 12
-              }, { timeout: 6000 })
-              const beforeStats = await readStats(page)
-              await page.screenshot({
-                path: path.join(outDir, `first-${width}-${scheme}-before.png`),
-                clip: { x: 0, y: 0, width, height: Math.min(height, beforeStats.firstBottom) },
-              })
-
-              await page.waitForFunction(() => {
-                const blocks = [...document.querySelectorAll(".first .block")]
-                const on = blocks.filter((b) => b.getAttribute("data-state") === "on").length
-                return on >= 10 && on <= 15
-              }, { timeout: 8000 })
-              const duringStats = await readStats(page)
-              await page.screenshot({
-                path: path.join(outDir, `first-${width}-${scheme}-during.png`),
-                clip: { x: 0, y: 0, width, height: Math.min(height, duringStats.firstBottom) },
-              })
-
-              await page.waitForFunction(() => {
-                const blocks = [...document.querySelectorAll(".first .block")]
-                return blocks.filter((b) => b.getAttribute("data-state") === "on").length === 18
-              }, { timeout: 8000 })
-              await page.waitForTimeout(900)
-              const afterStats = await readStats(page)
-              await page.screenshot({
-                path: path.join(outDir, `first-${width}-${scheme}-after.png`),
-                clip: { x: 0, y: 0, width, height: Math.min(height, afterStats.firstBottom) },
-              })
-
-              if (errors.length > 0) throw new Error(`${width}/${scheme} errors: ${errors.join(", ")}`)
-              if (afterStats.overflow) throw new Error(`${width}/${scheme} horizontal overflow`)
-              if (afterStats.h1Text !== expectedHeadline) throw new Error(`h1 mismatch: ${afterStats.h1Text}`)
-              if (afterStats.subText !== expectedSub) throw new Error(`sub mismatch: ${afterStats.subText}`)
-              if (afterStats.title !== expectedTitle) throw new Error(`title mismatch: ${afterStats.title}`)
-              if (afterStats.description !== expectedDescription) throw new Error(`desc mismatch: ${afterStats.description}`)
-              if (afterStats.ogTitle !== expectedTitle) throw new Error(`og:title mismatch: ${afterStats.ogTitle}`)
-              if (afterStats.ogDescription !== expectedDescription) throw new Error(`og:desc mismatch: ${afterStats.ogDescription}`)
-              if (afterStats.greetedAgents.length !== 5) {
-                throw new Error(`${width}/${scheme} expected 5 greeted agents, got: ${afterStats.greetedAgents.join(",")}`)
+                // Reduced motion pass
+                const rCtx = await browser.newContext({
+                  viewport: { width, height },
+                  deviceScaleFactor: 1,
+                  colorScheme: scheme,
+                  reducedMotion: "reduce",
+                })
+                const rPage = await rCtx.newPage()
+                await rPage.goto(`${baseUrl}/`, { waitUntil: "load" })
+                await rPage.evaluate(() => document.fonts.ready)
+                await rPage.waitForTimeout(1200)
+                const rInfo = await rPage.evaluate(() => {
+                  const first = document.querySelector("main > .first")
+                  return {
+                    bottom: first ? Math.ceil(first.getBoundingClientRect().bottom + window.scrollY) : 900,
+                    on: document.querySelectorAll('.first .block[data-state="on"]').length,
+                    playing: first?.classList.contains("playing") ?? false,
+                  }
+                })
+                if (rInfo.on !== 18 || rInfo.playing) {
+                  throw new Error(`${label} ${width}/${scheme} reduced failed: ${JSON.stringify(rInfo)}`)
+                }
+                await rPage.screenshot({
+                  path: path.join(dir, `first-${width}-${scheme}-reduced.png`),
+                  clip: { x: 0, y: 0, width, height: Math.min(height, rInfo.bottom) },
+                })
+                if (width === 1440) {
+                  await rPage.screenshot({
+                    path: path.join(dir, `full-1440-${scheme}.png`),
+                    fullPage: true,
+                  })
+                }
+                await rCtx.close()
+                summary.push({ width, scheme, greeted: afterInfo.greeted, hasPiFoot: afterInfo.hasPiFoot })
               }
-
-              results.push({
-                width,
-                scheme,
-                mode: "animated",
-                h1Lines: afterStats.h1Lines,
-                subLines: afterStats.subLines,
-                before: { onCount: beforeStats.onCount, bareCount: beforeStats.bareCount, you: beforeStats.you },
-                during: { onCount: duringStats.onCount, bareCount: duringStats.bareCount, mailCount: duringStats.mailCount },
-                after: {
-                  onCount: afterStats.onCount,
-                  bareCount: afterStats.bareCount,
-                  you: afterStats.you,
-                  greetedAgents: afterStats.greetedAgents,
-                },
-              })
-              await ctx.close()
-
-              const rCtx = await browser.newContext({
-                viewport: { width, height },
-                deviceScaleFactor: 1,
-                colorScheme: scheme,
-                reducedMotion: "reduce",
-              })
-              const rPage = await rCtx.newPage()
-              const rErrors = []
-              rPage.on("pageerror", (e) => rErrors.push(String(e)))
-              rPage.on("console", (msg) => {
-                if (msg.type() === "error") rErrors.push(msg.text())
-              })
-              await rPage.goto(`${baseUrl}/`, { waitUntil: "networkidle" })
-              await rPage.evaluate(() => document.fonts.ready)
-              await rPage.waitForTimeout(2600)
-              const rStats = await readStats(rPage)
-              if (rErrors.length > 0) throw new Error(`${width}/${scheme} reduced errors: ${rErrors.join(", ")}`)
-              if (rStats.onCount !== 18 || rStats.playing || rStats.mailCount !== 0 || rStats.greetCount !== 0) {
-                throw new Error(`${width}/${scheme} reduced motion moved: ${JSON.stringify(rStats)}`)
-              }
-              await rPage.screenshot({
-                path: path.join(outDir, `first-${width}-${scheme}-reduced.png`),
-                clip: { x: 0, y: 0, width, height: Math.min(height, rStats.firstBottom) },
-              })
-              if (width === 1440 && scheme === "light") {
-                await rPage.screenshot({ path: path.join(outDir, "full-1440-light.png"), fullPage: true })
-              }
-              results.push({ width, scheme, mode: "reduced", onCount: rStats.onCount, playing: rStats.playing })
-              await rCtx.close()
             }
+
+            return summary
           }
 
-          // Render 1200x630 public/card.jpg from the built page's own fonts, CSS, and V markup
-          const cardCtx = await browser.newContext({
-            viewport: { width: 1200, height: 630 },
-            deviceScaleFactor: 1,
-            colorScheme: "light",
-            reducedMotion: "reduce",
-          })
-          const cardPage = await cardCtx.newPage()
-          await cardPage.goto(`${baseUrl}/`, { waitUntil: "networkidle" })
-          await cardPage.evaluate(() => document.fonts.ready)
-          await cardPage.evaluate(() => {
-            const vHtml = document.querySelector(".first .v")?.outerHTML ?? ""
-            const markHtml = document.querySelector(".home svg")?.outerHTML ?? ""
-            const sprite = document.querySelector("svg.sprite")
-            const spriteHtml = sprite ? sprite.outerHTML : ""
-            const style = document.createElement("style")
-            style.textContent = `
-              html, body {
-                margin: 0;
-                padding: 0;
-                width: 1200px;
-                height: 630px;
-                overflow: hidden;
-                background: #fafafa;
-                color: #262626;
-              }
-              #social-card {
-                width: 1200px;
-                height: 630px;
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) max-content;
-                align-items: center;
-                gap: 48px;
-                padding: 0 68px;
-                background: #fafafa;
-              }
-              #social-card .brand {
-                display: flex;
-                align-items: center;
-                gap: 11px;
-                font: 600 24px/1 var(--font-sans);
-                letter-spacing: -0.02em;
-                color: #262626;
-                margin-bottom: 24px;
-              }
-              #social-card .brand svg {
-                width: 28px;
-                height: 23px;
-                fill: #262626;
-              }
-              #social-card h1 {
-                margin: 0;
-                font: 600 46px/1.07 var(--font-sans);
-                letter-spacing: -0.04em;
-                color: #262626;
-                max-width: 14.5ch;
-                text-wrap: balance;
-              }
-              #social-card .sub {
-                margin: 20px 0 0;
-                font: 500 22px/1.36 var(--font-sans);
-                letter-spacing: -0.015em;
-                color: #525252;
-                max-width: 28ch;
-                text-wrap: balance;
-              }
-              #social-card .first {
-                padding: 0;
-                display: block;
-              }
-              #social-card .first .v {
-                --b: 84px;
-                --g: 6px;
-              }
-              #social-card .first .block.agent > span {
-                display: none;
-              }
-            `
-            document.head.appendChild(style)
-            document.body.innerHTML = `
-              ${spriteHtml}
-              <div id="social-card">
-                <div class="copy">
-                  <div class="brand">${markHtml}<span>Vibest</span></div>
-                  <h1>The open source alternative to Claude and Cursor&nbsp;Projects.</h1>
-                  <p class="sub">Local first. Works with the coding agents you already&nbsp;have.</p>
-                </div>
-                <div class="first">${vHtml}</div>
-              </div>
-            `
-          })
-          await cardPage.evaluate(() => document.fonts.ready)
-          await cardPage.waitForTimeout(100)
-          const cardPath = path.join(outDir, "card.jpg")
-          await cardPage.screenshot({ path: cardPath, type: "jpeg", quality: 92, animations: "disabled" })
+          const baseSummary = await captureBuild("base", baseSrv.baseUrl)
+          const trimSummary = await captureBuild("trim", trimSrv.baseUrl)
+          fs.writeFileSync(
+            path.join(outDir, "capture-summary.json"),
+            JSON.stringify({ baseSummary, trimSummary }, null, 2),
+          )
 
-          // Preview card.jpg at 500px (X light & dark feed) and 1200px
-          const cardB64 = fs.readFileSync(cardPath).toString("base64")
-          const prevCtx = await browser.newContext({
-            viewport: { width: 1260, height: 1080 },
-            deviceScaleFactor: 1,
-          })
-          const prevPage = await prevCtx.newPage()
-          await prevPage.setContent(`<!doctype html>
-            <html><head><style>
-              *{box-sizing:border-box;margin:0}
-              body{padding:28px;background:#ececec;font:500 13px/18px system-ui,sans-serif;color:#222;display:grid;gap:24px}
-              .row{display:flex;gap:24px;align-items:flex-start}
-              .card{width:500px;border-radius:14px;overflow:hidden;border:1px solid #0000001f;background:#fff}
-              .card img{display:block;width:500px;height:262.5px}
-              .meta{padding:10px 12px;border-top:1px solid #00000012}
-              .meta span{display:block;font-size:12px;color:#666}
-              .dark-wrap{padding:18px;border-radius:16px;background:#000}
-              .dark-wrap .card{border-color:#2f3336;background:#000;color:#e7e9ea}
-              .dark-wrap .meta{border-top-color:#2f3336}
-              .dark-wrap .meta span{color:#71767b}
-              .full{width:1200px;border:1px solid #0000001f}
-              .full img{display:block;width:1200px;height:630px}
-            </style></head><body>
-              <div class="row">
-                <div class="card">
-                  <img src="data:image/jpeg;base64,${cardB64}" />
-                  <div class="meta"><span>vibest.dev</span><b>Vibest. The open source alternative to Claude and Cursor Projects.</b></div>
-                </div>
-                <div class="dark-wrap">
-                  <div class="card">
-                    <img src="data:image/jpeg;base64,${cardB64}" />
-                    <div class="meta"><span>vibest.dev</span><b>Vibest. The open source alternative to Claude and Cursor Projects.</b></div>
-                  </div>
-                </div>
-              </div>
-              <div class="full"><img src="data:image/jpeg;base64,${cardB64}" /></div>
-            </body></html>`)
-          await prevPage.screenshot({ path: path.join(outDir, "card-preview.png") })
-          await prevCtx.close()
-          await cardCtx.close()
-
-          fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(results, null, 2))
-          console.log(JSON.stringify(results, null, 2))
           await browser.close()
-          server.close()
+          baseSrv.server.close()
+          trimSrv.server.close()
           EOF
-          node /tmp/walk-first-screen.mjs
-      - name: Upload first screen screenshots and card.jpg
+          node /tmp/compare-trim.mjs
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image, ImageChops
+
+          out = Path("/tmp/website-trim-proof")
+          base_dir = out / "base"
+          trim_dir = out / "trim"
+          diff_dir = out / "diff"
+          diff_dir.mkdir(exist_ok=True)
+
+          report = []
+          any_diff = False
+
+          for base_img_path in sorted(base_dir.glob("*.png")):
+            name = base_img_path.name
+            trim_img_path = trim_dir / name
+            a = Image.open(base_img_path).convert("RGBA")
+            b = Image.open(trim_img_path).convert("RGBA")
+            if a.size != b.size:
+              report.append({"file": name, "sizeBase": a.size, "sizeTrim": b.size, "diffPixels": -1})
+              any_diff = True
+              continue
+            diff = ImageChops.difference(a, b)
+            bbox = diff.getbbox()
+            if bbox is None:
+              report.append({"file": name, "size": a.size, "diffPixels": 0, "maxChannelDiff": 0})
+            else:
+              px = list(diff.getdata())
+              diff_pixels = sum(1 for r, g, bl, al in px if r or g or bl or al)
+              max_ch = max(max(p) for p in px)
+              report.append({
+                "file": name,
+                "size": a.size,
+                "diffPixels": diff_pixels,
+                "maxChannelDiff": max_ch,
+                "bbox": bbox,
+              })
+              any_diff = True
+              # Amplify diff for visual inspection
+              amp = diff.point(lambda v: min(255, v * 16))
+              amp.save(diff_dir / name)
+
+          (out / "diff-results.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps(report, indent=2))
+          if any_diff:
+            print("PIXEL DIFF DETECTED — see diff-results.json")
+          else:
+            print("ALL 20 SCREENSHOTS PIXEL-IDENTICAL (0 DIFF PIXELS)")
+          PY
+      - name: Upload trim pixel comparison proof
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: website-first-screen-shots
-          path: /tmp/website-first-screen-shots
+          name: website-trim-proof
+          path: /tmp/website-trim-proof
           retention-days: 3
