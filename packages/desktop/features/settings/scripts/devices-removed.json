@@ -1,0 +1,104 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/device": {
+      "data": [
+        {
+          "deviceId": "00000000-0000-4000-8000-000000000010",
+          "name": "m1",
+          "connected": true,
+          "createdAt": 1799000000000
+        },
+        {
+          "deviceId": "00000000-0000-4000-8000-000000000011",
+          "name": "iPhone",
+          "connected": true,
+          "createdAt": 1799500000000,
+          "usedAt": 1800000000000
+        },
+        {
+          "deviceId": "00000000-0000-4000-8000-000000000012",
+          "name": "Pixel 9",
+          "connected": false,
+          "createdAt": 1799500000000,
+          "usedAt": 1799913600000
+        }
+      ],
+      "cursor": {}
+    },
+    "DELETE /api/device/00000000-0000-4000-8000-000000000011": {
+      "deviceId": "00000000-0000-4000-8000-000000000011",
+      "name": "iPhone"
+    }
+  },
+  "after": {
+    "DELETE /api/device/00000000-0000-4000-8000-000000000011": [
+      {
+        "answers": {
+          "GET /api/device": {
+            "data": [
+              {
+                "deviceId": "00000000-0000-4000-8000-000000000010",
+                "name": "m1",
+                "connected": true,
+                "createdAt": 1799000000000
+              },
+              {
+                "deviceId": "00000000-0000-4000-8000-000000000012",
+                "name": "Pixel 9",
+                "connected": false,
+                "createdAt": 1799500000000,
+                "usedAt": 1799913600000
+              }
+            ],
+            "cursor": {}
+          }
+        }
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-environments"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "remove-device-00000000-0000-4000-8000-000000000011"
+    },
+    {
+      "t": 1.7,
+      "type": "tap",
+      "key": "question-yes"
+    }
+  ],
+  "frames": {
+    "1.0": [
+      "any(.elements[]; .text == \"Devices\")",
+      "any(.elements[]; .text == \"m1\")",
+      "any(.elements[]; .text == \"iPhone\")",
+      "any(.elements[]; .text == \"Pixel 9\")",
+      "any(.elements[]; .text == \"Last used yesterday\")",
+      "any(.elements[]; .key == \"connect-phone\")"
+    ],
+    "1.5": [
+      "any(.elements[]; .text == \"Remove iPhone?\")",
+      "any(.elements[]; .text == \"Its connection ends at once. To come back it needs a new code.\")",
+      "any(.elements[]; .key == \"question-yes\")"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"question-yes\")",
+    "all(.elements[]; .text != \"iPhone\")",
+    "any(.elements[]; .text == \"m1\")",
+    "any(.elements[]; .text == \"Pixel 9\")",
+    "any(.elements[]; .text == \"Last used yesterday\")"
+  ]
+}

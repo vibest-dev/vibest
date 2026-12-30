@@ -25,6 +25,7 @@ mod palette;
 pub mod parts;
 pub mod picture;
 pub mod prose;
+pub mod qr;
 pub mod reading;
 pub mod recovery;
 pub mod split;

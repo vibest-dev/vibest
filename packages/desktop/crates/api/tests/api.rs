@@ -490,3 +490,71 @@ async fn decodes_project_clone_stream_failure() {
         Some(Err(Error::Stream(message))) if message == "git clone git@example.com:mira/tern.git: fatal: repository not found"
     ));
 }
+
+#[tokio::test]
+async fn invites_lists_and_removes_devices_on_this_environment() {
+    let device_id = "00000000-0000-4000-8000-000000000011";
+    let (client, seen) = fake(|method, path| match (method, path) {
+        ("POST", "/api/environment/invite") => (
+            200,
+            "application/json",
+            serde_json::json!({
+                "code": "vbi1_code",
+                "name": "macbook",
+                "expiresAt": 1_800_000_600_000_i64,
+                "url": "vibest://connect?link=example",
+            })
+            .to_string(),
+        ),
+        ("GET", "/api/device") => (
+            200,
+            "application/json",
+            serde_json::json!({
+                "data": [
+                    {
+                        "deviceId": "00000000-0000-4000-8000-000000000010",
+                        "name": "m1",
+                        "connected": true,
+                        "createdAt": 1_799_000_000_000_i64,
+                    },
+                    {
+                        "deviceId": "00000000-0000-4000-8000-000000000011",
+                        "name": "iPhone",
+                        "connected": true,
+                        "createdAt": 1_799_500_000_000_i64,
+                        "usedAt": 1_800_000_000_000_i64,
+                    }
+                ],
+                "cursor": {},
+            })
+            .to_string(),
+        ),
+        ("DELETE", "/api/device/00000000-0000-4000-8000-000000000011") => (
+            200,
+            "application/json",
+            serde_json::json!({
+                "deviceId": "00000000-0000-4000-8000-000000000011",
+                "name": "iPhone",
+            })
+            .to_string(),
+        ),
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+
+    let invited = client.environment_invite().await.unwrap();
+    assert_eq!(invited.url.as_deref(), Some("vibest://connect?link=example"));
+    let devices = client.device_list().await.unwrap();
+    assert_eq!(devices.data.len(), 2);
+    assert!(devices.data[0].used_at.is_none());
+    assert!(devices.data[1].used_at.is_some());
+    let removed = client.device_remove(device_id).await.unwrap();
+    assert_eq!(removed.name, "iPhone");
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3);
+    assert!(
+        seen.iter()
+            .all(|req| req.headers.get("vibest-environment-id").is_none())
+    );
+}

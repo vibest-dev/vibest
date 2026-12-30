@@ -25,6 +25,9 @@ For a phone, and for two environments with no SSH between them. The user runs `v
 terminal it prints a QR code for a phone, then one command for another environment,
 `vibest environment add <B's name> --invite <code>`, and a line saying that it gives control of B. A script reading the
 output gets the command alone. The link in the QR code is `url` in the answer of `vibest api environment.invite`.
+The desktop client shows the same QR code and link from Settings → Environments → Devices ("Connect…") or "Connect a
+phone" in the command palette, counts down to its expiry, closes once the phone connects, and lists and removes devices
+there.
 
 For an environment, the user runs that command on
 A and B is added as in M1, connected, over an encrypted peer-to-peer connection ([iroh](https://www.iroh.computer/)):
