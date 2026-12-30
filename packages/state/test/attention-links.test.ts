@@ -99,6 +99,7 @@ describe("plainPreview", () => {
     expect(plainPreview("Delete ~/Downloads/*.zip and ~/tmp/*.tar?", Number.POSITIVE_INFINITY)).toBe(
       "Delete ~/Downloads/*.zip and ~/tmp/*.tar?",
     )
+    expect(plainPreview("Delete *.zip and *.tar?", Number.POSITIVE_INFINITY)).toBe("Delete *.zip and *.tar?")
   })
 })
 

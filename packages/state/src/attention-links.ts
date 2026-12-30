@@ -405,6 +405,9 @@ export const attentionLinks = (texts: readonly string[]): AttentionLink[] => {
   return out
 }
 
+const OPEN_BOUNDARY = /[\s(["'—–-]/
+const CLOSE_BOUNDARY = /[\s.,!?;:)\]"'—–-]/
+
 const closingDelimiter = (text: string, start: number, marker: string): number => {
   const after = start + marker.length
 
@@ -423,7 +426,16 @@ const closingDelimiter = (text: string, start: number, marker: string): number =
       continue
     }
 
-    if (text.startsWith(marker, i) && i > after && !/\s/.test(text[i - 1]!)) return i
+    const end = i + marker.length
+
+    if (
+      text.startsWith(marker, i) &&
+      i > after &&
+      !/\s/.test(text[i - 1]!) &&
+      text[i - 1] !== "/" &&
+      (end >= text.length || CLOSE_BOUNDARY.test(text[end]!))
+    )
+      return i
 
     i++
   }
@@ -518,12 +530,11 @@ const stripInlineMarkdown = (text: string): string => {
     }
 
     if (ch === "*" || ch === "_" || ch === "~") {
-      const prev = i > 0 ? text[i - 1]! : ""
+      const atOpen = i === 0 || OPEN_BOUNDARY.test(text[i - 1]!)
       const double = text[i + 1] === ch
       const marker = ch === "~" ? (double ? "~~" : null) : double ? ch + ch : ch
-      const intraword = ch === "_" && /[a-zA-Z0-9]/.test(prev)
 
-      if (marker !== null && !intraword) {
+      if (marker !== null && atOpen) {
         const end = closingDelimiter(text, i, marker)
 
         if (end >= 0) {
