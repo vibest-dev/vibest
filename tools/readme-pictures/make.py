@@ -160,7 +160,9 @@ class Face:
         hb.shape(self.hb, buf, {"liga": False})
         k, x, run = size / self.upm, 0.0, []
         for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
-            run.append((self.names[info.codepoint], x + pos.x_offset * k))
+            gname = self.names[info.codepoint]
+            assert gname != ".notdef", f"Missing glyph in {text!r} (cp={info.codepoint})"
+            run.append((gname, x + pos.x_offset * k))
             x += pos.x_advance * k + tight * size
         return run, x - (tight * size if run else 0)
 

@@ -1,8 +1,10 @@
 import fs from "node:fs"
 import http from "node:http"
+import { createRequire } from "node:module"
 import path from "node:path"
 
-import { chromium } from "playwright"
+const require = createRequire("/tmp/pw/package.json")
+const { chromium } = require("playwright")
 
 const outDir = path.resolve(process.argv[2] ?? "out")
 const svgDir = path.join(outDir, "svgs")
