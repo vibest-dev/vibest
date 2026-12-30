@@ -159,7 +159,7 @@ impl Attention {
         self.followed = None;
     }
 
-    pub(crate) fn toggle(&mut self, place: Place, ask: AskKey) {
+    fn toggle(&mut self, place: Place, ask: AskKey) {
         let is_same = self
             .choices
             .get(&place)
@@ -199,7 +199,7 @@ impl Attention {
         })
     }
 
-    pub(crate) fn take_section_scroll(&mut self) -> bool {
+    fn take_section_scroll(&mut self) -> bool {
         self.scroll_to
             .take_if(|target| matches!(target, ScrollTarget::Section))
             .is_some()
@@ -207,7 +207,7 @@ impl Attention {
 
     /// Called when an unfolded card body mounts in Overview: scrolls now, and keeps `scroll_to` armed while a form
     /// loads so the jump runs again once its full height arrives.
-    pub(crate) fn on_item_mount(&mut self, store: &Store, ask: &AskKey) -> Option<bool> {
+    fn on_item_mount(&mut self, store: &Store, ask: &AskKey) -> Option<bool> {
         let reading = self.is_reading(store, ask);
         let Some(ScrollTarget::Item { ask: wanted, to_top }) = &self.scroll_to else {
             return None;

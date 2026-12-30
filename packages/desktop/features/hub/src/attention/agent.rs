@@ -46,12 +46,11 @@ pub(super) struct Parts {
     pub line: String,
     pub names_agent: bool,
     pub open_in_facts: Option<String>,
-    pub has_controls: bool,
     pub body: Vec<El>,
     pub answer: Option<El>,
 }
 
-/// The shared content of a waiting agent for the question pane.
+/// The shared content of a waiting agent for an unfolded question.
 pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Known>, k: &Kit) -> Parts {
     let p = k.ext::<Palette>();
     let id = session.id();
@@ -123,7 +122,6 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
         (Some(open_key), None)
     };
     let recovery = vibest_ui::recovery::recovery(session, app[&STORE].at_reset(session), k);
-    let has_controls = card.is_some();
     // Messages keep off it, as off the answer of an item.
     let card = card.map(|card| col().key(answer_key(id)).w_full().shrink().min_h(0.0).child(card));
     let body = [recovery, lost, more, card].into_iter().flatten().collect();
@@ -131,7 +129,6 @@ pub(super) fn parts(app: &App, cx: &Cx<App>, session: &Session, known: Option<&K
         line,
         names_agent,
         open_in_facts,
-        has_controls,
         body,
         answer,
     }
