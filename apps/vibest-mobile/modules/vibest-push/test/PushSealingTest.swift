@@ -164,26 +164,25 @@ struct PushSealingTest {
     }
 
     assertEqual(
-      PushKeychain.resolveAccessGroup(from: "ABC1234567.dev.vibest.mobile"),
+      try PushKeychain.accessGroup(from: [PushKeychain.accessGroupInfoKey: "ABC1234567.dev.vibest.mobile.push"]),
       "ABC1234567.dev.vibest.mobile.push",
-      "resolveAccessGroup main app with team prefix"
+      "accessGroup from Info.plist with team prefix"
     )
     assertEqual(
-      PushKeychain.resolveAccessGroup(from: "ABC1234567.dev.vibest.mobile.push"),
-      "ABC1234567.dev.vibest.mobile.push",
-      "resolveAccessGroup extension with team prefix"
-    )
-    assertEqual(
-      PushKeychain.resolveAccessGroup(from: "dev.vibest.mobile"),
+      try PushKeychain.accessGroup(from: [PushKeychain.accessGroupInfoKey: "dev.vibest.mobile.push"]),
       "dev.vibest.mobile.push",
-      "resolveAccessGroup simulator main app"
+      "accessGroup from Info.plist without prefix"
     )
-    assertEqual(
-      PushKeychain.resolveAccessGroup(from: "dev.vibest.mobile.push"),
-      "dev.vibest.mobile.push",
-      "resolveAccessGroup simulator extension"
-    )
+    assertThrows("missing accessGroup in Info.plist") {
+      _ = try PushKeychain.accessGroup(from: [:])
+    }
+    assertThrows("empty accessGroup in Info.plist") {
+      _ = try PushKeychain.accessGroup(from: [PushKeychain.accessGroupInfoKey: ""])
+    }
+    assertThrows("unexpanded accessGroup macro in Info.plist") {
+      _ = try PushKeychain.accessGroup(from: [PushKeychain.accessGroupInfoKey: "$(AppIdentifierPrefix)dev.vibest.mobile.push"])
+    }
 
-    print("PASS: PushSealingTest verified fixture, userInfo body, round-trips, errors, and keychain group resolution")
+    print("PASS: PushSealingTest verified fixture, userInfo body, round-trips, errors, and Info.plist keychain group")
   }
 }

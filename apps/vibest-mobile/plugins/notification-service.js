@@ -1,18 +1,27 @@
 const fs = require("node:fs")
 const path = require("node:path")
 
-const { withDangerousMod, withEntitlementsPlist, withXcodeProject } = require("expo/config-plugins")
+const {
+  IOSConfig,
+  withDangerousMod,
+  withEntitlementsPlist,
+  withInfoPlist,
+  withXcodeProject,
+} = require("expo/config-plugins")
 
 const TARGET_NAME = "NotificationService"
 const EXTENSION_SUFFIX = "notifications"
 const KEYCHAIN_SUFFIX = "push"
+const KEYCHAIN_GROUP_KEY = "VibestPushKeychainGroup"
 const DEPLOYMENT_TARGET = "17.5"
 const SWIFT_FILES = ["NotificationService.swift", "PushSealing.swift", "PushKeychain.swift"]
 const GROUP_FILES = [...SWIFT_FILES, "Info.plist", "NotificationService.entitlements"]
 
+const sharedKeychainGroup = (bundleId) => `$(AppIdentifierPrefix)${bundleId}.${KEYCHAIN_SUFFIX}`
+
 const applyEntitlements = (entitlements, bundleId) => {
   const own = `$(AppIdentifierPrefix)${bundleId}`
-  const shared = `$(AppIdentifierPrefix)${bundleId}.${KEYCHAIN_SUFFIX}`
+  const shared = sharedKeychainGroup(bundleId)
   const existing = Array.isArray(entitlements["keychain-access-groups"]) ? entitlements["keychain-access-groups"] : []
   const groups = [...existing]
 
@@ -23,13 +32,23 @@ const applyEntitlements = (entitlements, bundleId) => {
   return { ...entitlements, "keychain-access-groups": groups }
 }
 
-const configureBuildSettings = (project, target, { extensionBundleId, version, buildNumber }) => {
-  const configList = project.pbxXCConfigurationList()[target.pbxNativeTarget.buildConfigurationList]
-  const configurations = project.pbxXCBuildConfigurationSection()
+const applyInfoPlist = (infoPlist, bundleId) => ({
+  ...infoPlist,
+  [KEYCHAIN_GROUP_KEY]: sharedKeychainGroup(bundleId),
+})
 
-  for (const { value } of configList.buildConfigurations) {
-    const config = configurations[value]
+const findNativeTarget = (project, name) =>
+  IOSConfig.Target.getNativeTargets(project).find(
+    ([, target]) => IOSConfig.XcodeUtils.unquote(target.name) === name,
+  )?.[1] ?? null
 
+const configureBuildSettings = (project, nativeTarget, { extensionBundleId, version, buildNumber }) => {
+  const configurations = IOSConfig.XcodeUtils.getBuildConfigurationsForListId(
+    project,
+    nativeTarget.buildConfigurationList,
+  )
+
+  for (const [, config] of configurations) {
     if (!config?.buildSettings) continue
 
     const settings = config.buildSettings
@@ -49,7 +68,7 @@ const configureBuildSettings = (project, target, { extensionBundleId, version, b
     settings.SWIFT_VERSION = "5.0"
     settings.TARGETED_DEVICE_FAMILY = '"1,2"'
 
-    if (config.name === "Debug") {
+    if (IOSConfig.XcodeUtils.unquote(config.name) === "Debug") {
       settings.SWIFT_OPTIMIZATION_LEVEL = '"-Onone"'
     } else {
       settings.SWIFT_OPTIMIZATION_LEVEL = '"-O"'
@@ -60,10 +79,10 @@ const configureBuildSettings = (project, target, { extensionBundleId, version, b
 
 const applyXcodeTarget = (project, { bundleId, version, buildNumber }) => {
   const extensionBundleId = `${bundleId}.${EXTENSION_SUFFIX}`
-  const existing = project.pbxTargetByName(TARGET_NAME)
+  const existing = findNativeTarget(project, TARGET_NAME)
 
   if (existing) {
-    configureBuildSettings(project, { pbxNativeTarget: existing }, { extensionBundleId, version, buildNumber })
+    configureBuildSettings(project, existing, { extensionBundleId, version, buildNumber })
 
     return project
   }
@@ -84,7 +103,7 @@ const applyXcodeTarget = (project, { bundleId, version, buildNumber }) => {
   for (const [key, entry] of Object.entries(fileRefs)) {
     if (key.endsWith("_comment")) continue
 
-    if (entry?.path === '"NotificationService.entitlements"' || entry?.path === "NotificationService.entitlements")
+    if (entry?.path && IOSConfig.XcodeUtils.unquote(entry.path) === "NotificationService.entitlements")
       entry.lastKnownFileType = "text.plist.entitlements"
   }
 
@@ -97,7 +116,7 @@ const applyXcodeTarget = (project, { bundleId, version, buildNumber }) => {
       entry.settings = { ATTRIBUTES: ["RemoveHeadersOnCopy"] }
   }
 
-  configureBuildSettings(project, target, { extensionBundleId, version, buildNumber })
+  configureBuildSettings(project, target.pbxNativeTarget, { extensionBundleId, version, buildNumber })
 
   return project
 }
@@ -130,7 +149,13 @@ const withNotificationService = (config) => {
     return entry
   })
 
-  const withFiles = withDangerousMod(withGroups, [
+  const withPlist = withInfoPlist(withGroups, (entry) => {
+    entry.modResults = applyInfoPlist(entry.modResults, bundleId)
+
+    return entry
+  })
+
+  const withFiles = withDangerousMod(withPlist, [
     "ios",
     (entry) => {
       copyExtensionFiles(entry.modRequest.projectRoot, entry.modRequest.platformProjectRoot)
@@ -146,6 +171,6 @@ const withNotificationService = (config) => {
   })
 }
 
-Object.assign(withNotificationService, { applyEntitlements, applyXcodeTarget })
+Object.assign(withNotificationService, { applyEntitlements, applyInfoPlist, applyXcodeTarget })
 
 module.exports = withNotificationService
