@@ -153,7 +153,7 @@ fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: V
 fn play_live(app: &mut App, chat: &Chat, live: &[Writing], doing: Option<Doing>, open: &[&str], parts: Value) {
     let mut page = Page::default();
     page.open.extend(open.iter().map(|key| key.to_string()));
-    page.lay(chat, live, doing);
+    page.lay(chat, live, doing, pane().session_ids().map(|(_, id)| id));
     let parts: HashMap<String, SessionMessagePart> = sent(parts);
     let parts: HashMap<_, _> = parts.into_iter().map(|(name, part)| (name, Arc::new(part))).collect();
     page.unread_parts();

@@ -1,0 +1,217 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999960000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999950000,
+                "endedAt": 1799999960000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:5",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999955000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "r1",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:10",
+                  "size": 20,
+                  "title": "/home/me/.vibest/projects/prj_2ab7c0000001ShopShopShopSh/sessions/ses_2ab7c0315001Qm4RtY8uIoPaSd/files/7/banner-wide.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "banner-wide.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:11",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "text",
+              "text": "A picture came with your message, and I can see it."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999950000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "What is in the picture?",
+                "sender": {
+                  "type": "user"
+                },
+                "files": [
+                  {
+                    "type": "file",
+                    "mediaType": "image/svg+xml",
+                    "filename": "banner-wide.svg",
+                    "url": "",
+                    "providerMetadata": {
+                      "vibest": {
+                        "ref": "file:7/banner-wide.svg",
+                        "size": 200
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "parts": []
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A0": {
+      "data": {
+        "id": "c41:0",
+        "role": "user",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999950000,
+          "executionId": 4,
+          "delivered": [
+            {
+              "messageId": 7,
+              "text": "What is in the picture?",
+              "sender": {
+                "type": "user"
+              },
+              "files": [
+                {
+                  "type": "file",
+                  "mediaType": "image/svg+xml",
+                  "filename": "banner-wide.svg",
+                  "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MDAiIGhlaWdodD0iMjAwIj48cmVjdCB3aWR0aD0iODAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iIzBkOTQ4OCIgc3Ryb2tlPSIjZTE1NDQ3IiBzdHJva2Utd2lkdGg9IjE2Ii8+PHJlY3QgeD0iODAiIHk9Ijg0IiB3aWR0aD0iNjQwIiBoZWlnaHQ9IjMyIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
+                  "providerMetadata": {
+                    "vibest": {
+                      "ref": "file:7/banner-wide.svg",
+                      "size": 200
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "parts": []
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A5": {
+      "data": {
+        "id": "c41:5",
+        "role": "assistant",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999955000,
+          "executionId": 4
+        },
+        "parts": [
+          {
+            "type": "dynamic-tool",
+            "toolName": "Read",
+            "toolCallId": "r1",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:10",
+                "size": 20,
+                "title": "/home/me/.vibest/projects/prj_2ab7c0000001ShopShopShopSh/sessions/ses_2ab7c0315001Qm4RtY8uIoPaSd/files/7/banner-wide.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "banner-wide.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MDAiIGhlaWdodD0iMjAwIj48cmVjdCB3aWR0aD0iODAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iIzBkOTQ4OCIgc3Ryb2tlPSIjZTE1NDQ3IiBzdHJva2Utd2lkdGg9IjE2Ii8+PHJlY3QgeD0iODAiIHk9Ijg0IiB3aWR0aD0iNjQwIiBoZWlnaHQ9IjMyIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:11",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "A picture came with your message, and I can see it."
+          }
+        ]
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  ],
+  "expect": [
+    "[.elements[] | select((.path | test(\"/chat-picture-file:7/banner-wide.svg/#0$\")) and .rect[2] > 0)] | length == 1",
+    "all(.elements[]; (.key // \"\") | startswith(\"chat-small-\") | not)",
+    "any(.elements[]; (.text // \"\") | contains(\"1 step\"))"
+  ]
+}
