@@ -188,6 +188,11 @@ const ASKS = [
       },
     ],
   ],
+  [/lock the back door/i, [{ say: "Noted, we will lock the back door before 17:00." }]],
+  [
+    /Count the oven trays slowly/i,
+    [{ shell: "sleep 35", words: "Count oven trays slowly" }, { say: "Counted 6 oven trays ready for Saturday." }],
+  ],
 ]
 
 const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))

@@ -519,7 +519,85 @@ try {
         nodes.some((n) => /chalkboard-wide/i.test(txt(n))),
       )
 
-      say("=== POINT 5 (F218): Model line across restart + agent names on stopped open questions ===")
+      say("=== REVIEW #1: Draft photo after Edit while agent works + force-stop ===")
+      const remDraft = findNode(nodes, (n) => /Remove chalkboard-wide/i.test(txt(n)))
+
+      if (remDraft) {
+        await tapNode(remDraft, "Remove previous draft photo")
+        await sleep(500)
+        nodes = await dumpUI()
+      }
+
+      const sendDraft = findNode(nodes, (n) => n.rid === "send-or-stop")
+
+      if (sendDraft && sendDraft.enabled) {
+        await tapNode(sendDraft, "Send previous draft text to clear composer")
+        await waitFor((n) => /Noted, we will lock the back door/i.test(txt(n)), 25_000, "Clear draft reply")
+        await sleep(800)
+      }
+
+      const leadId = fs.readFileSync("/tmp/bakery-lead", "utf8").trim()
+
+      await sh("vibest", ["send", leadId, "--", "Count the oven trays slowly"])
+      await waitFor((n) => /Working/i.test(txt(n)), 15_000, "Agent working for Edit test")
+      nodes = await dumpUI()
+      nodes = await attachFile(nodes, "allergen-card.png")
+      const miEdit = findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")
+
+      if (miEdit) {
+        await tapNode(miEdit, "Composer queued message with photo")
+        await sleep(300)
+        await typeText("Hold this card until after the tray count")
+        await sleep(400)
+        await back()
+        await sleep(400)
+      }
+
+      nodes = await dumpUI()
+      const sendQueued = findNode(nodes, (n) => n.rid === "send-or-stop")
+
+      if (sendQueued && sendQueued.enabled) {
+        await tapNode(sendQueued, "Queue message with photo while working")
+        await waitFor((n) => /Edit the waiting message/i.test(txt(n)), 12_000, "Waiting message Edit button")
+        nodes = await dumpUI()
+        const editBtn = findNode(nodes, (n) => /Edit the waiting message/i.test(txt(n)))
+
+        if (editBtn) {
+          await tapNode(editBtn, "Take waiting message back with Edit")
+          await sleep(1500)
+          nodes = await snap("02f-p2-after-edit-before-kill")
+        }
+      }
+
+      await adb("shell", "am", "force-stop", APP)
+      await sleep(1000)
+      await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
+      await waitFor((n) => /Vibest\/bakery/i.test(txt(n)), 45_000, "Home after Edit force-stop")
+      await sleep(900)
+      nodes = await dumpUI()
+      const leadAfterEditKill = findNode(
+        nodes,
+        (n) => n.rid === "agent-Vibest/bakery" || /Vibest\/bakery/i.test(txt(n)),
+      )
+
+      if (leadAfterEditKill) {
+        await tapNode(leadAfterEditKill, "Reopen Vibest/bakery after Edit force-stop")
+        await sleep(1500)
+        nodes = await snap("02g-p2-edit-draft-after-relaunch")
+        note(
+          "p2_edit_draft_text_kept",
+          nodes.some((n) => /Hold this card/i.test(n.text)),
+        )
+        note(
+          "p2_edit_draft_photo_kept",
+          nodes.some((n) => /allergen-card/i.test(txt(n))),
+        )
+      }
+
+      await waitFor((n) => /Counted 6 oven trays/i.test(txt(n)), 45_000, "Slow turn finished").catch(() => {})
+      await sleep(800)
+
+      say("=== POINT 5 (F218): Model line across restart + agent names on stopped open questions + Computer screen ===")
       await snap("05a-p5-chat-before-restart")
       const srvRes = await sh("vibest", ["server", "restart", "--yes"])
 
@@ -529,6 +607,10 @@ try {
       note(
         "p5_model_kept_after_restart",
         nodes.some((n) => /Local/i.test(txt(n))),
+      )
+      note(
+        "p5_model_clickable_after_restart",
+        nodes.some((n) => n.rid === "settings"),
       )
 
       nodes = await navUp(nodes)
@@ -553,6 +635,25 @@ try {
         "p5_pantry_name_shown",
         nodes.some((n) => hasExact(n, /^Pantry$/i)),
       )
+
+      const settingsBtn = findNode(nodes, (n) => /Settings/i.test(txt(n)))
+
+      if (settingsBtn) {
+        await tapNode(settingsBtn, "Open Settings after server restart")
+        await sleep(1200)
+        nodes = await dumpUI()
+        const compRow = findNode(nodes, (n) => /Connected/i.test(txt(n)))
+
+        if (compRow) {
+          await tapNode(compRow, "Open computer detail after server restart")
+          await sleep(1500)
+          nodes = await snap("05e-p5-computer-after-restart")
+          note(
+            "p5_computer_says_no_agents",
+            nodes.some((n) => /No agents here yet/i.test(txt(n))),
+          )
+        }
+      }
     }
   }
 } finally {
