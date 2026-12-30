@@ -1,61 +1,59 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useCallback, useRef, useState, type KeyboardEvent } from "react"
 
 import { repository } from "../footer"
 import { CopyLine, CurlCommand } from "./Install"
-import { launchMail, prefersReducedMotion, triggerHop, useScene, type SceneEvent } from "./scene"
-import { HarnessTile, SceneControl, SendIcon, harnessNames, harnessOrder, type HarnessId } from "./Sprite"
+import { launchMail, triggerGreet, triggerHop, useScene, type SceneEvent } from "./scene"
+import { MakerMark, MakerTile, SceneControl, SendIcon, harnessNames, type HarnessId } from "./Sprite"
 
-type BlockState = "on" | "rest" | "gone" | "bare"
+type BlockState = "on" | "bare"
 
-interface BlockSpec {
+interface PlainBlockSpec {
+  readonly kind: "plain"
+  readonly row: number
+  readonly col: number
+}
+
+interface AgentBlockSpec {
+  readonly kind: "agent"
   readonly who: HarnessId
   readonly row: number
   readonly col: number
   readonly delay: string
-  readonly label: string
 }
 
-interface BlockItem {
-  readonly who: HarnessId
-  readonly state: BlockState
-  readonly announcedWho: HarnessId
-}
+type BlockSpec = PlainBlockSpec | AgentBlockSpec
 
-const initialBlocks: readonly BlockSpec[] = [
-  { who: "pi", row: 1, col: 1, delay: "0s", label: "Speed test" },
-  { who: "claude", row: 1, col: 2, delay: "-0.7s", label: "Cart" },
-  { who: "claude", row: 1, col: 5, delay: "-0.4s", label: "Payment" },
-  { who: "antigravity", row: 1, col: 6, delay: "-0.1s", label: "Help pages" },
-  { who: "opencode", row: 2, col: 1, delay: "-0.8s", label: "Load test" },
-  { who: "grok", row: 2, col: 2, delay: "-0.5s", label: "Catalog" },
-  { who: "opencode", row: 2, col: 5, delay: "-0.2s", label: "Checkout page" },
-  { who: "pi", row: 2, col: 6, delay: "-0.9s", label: "Review" },
-  { who: "antigravity", row: 3, col: 2, delay: "-0.6s", label: "Plant photos" },
-  { who: "pi", row: 3, col: 3, delay: "-0.3s", label: "Stock levels" },
-  { who: "grok", row: 3, col: 4, delay: "0s", label: "Order emails" },
-  { who: "claude", row: 3, col: 5, delay: "-0.7s", label: "Delivery day" },
-  { who: "grok", row: 4, col: 2, delay: "-0.4s", label: "Buy a plant" },
-  { who: "opencode", row: 4, col: 3, delay: "-0.1s", label: "Price list" },
-  { who: "pi", row: 4, col: 4, delay: "-0.8s", label: "Receipts" },
-  { who: "antigravity", row: 4, col: 5, delay: "-0.5s", label: "Search" },
-  { who: "grok", row: 5, col: 3, delay: "-0.2s", label: "Discounts" },
-  { who: "claude", row: 5, col: 4, delay: "-0.9s", label: "Fast checkout" },
+const vBlocks: readonly BlockSpec[] = [
+  { kind: "plain", row: 1, col: 1 },
+  { kind: "agent", who: "pi", row: 1, col: 2, delay: "-0.7s" },
+  { kind: "agent", who: "grok", row: 1, col: 5, delay: "-0.4s" },
+  { kind: "plain", row: 1, col: 6 },
+  { kind: "plain", row: 2, col: 1 },
+  { kind: "plain", row: 2, col: 2 },
+  { kind: "plain", row: 2, col: 5 },
+  { kind: "plain", row: 2, col: 6 },
+  { kind: "plain", row: 3, col: 2 },
+  { kind: "agent", who: "antigravity", row: 3, col: 3, delay: "-0.3s" },
+  { kind: "plain", row: 3, col: 4 },
+  { kind: "agent", who: "opencode", row: 3, col: 5, delay: "-0.7s" },
+  { kind: "plain", row: 4, col: 2 },
+  { kind: "plain", row: 4, col: 3 },
+  { kind: "plain", row: 4, col: 4 },
+  { kind: "plain", row: 4, col: 5 },
+  { kind: "plain", row: 5, col: 3 },
+  { kind: "agent", who: "claude", row: 5, col: 4, delay: "-0.9s" },
 ]
 
 const promptText = "Checkout takes 5 seconds. Make it fast."
 const fanOrder = [14, 16, 13, 15, 10, 9, 12, 11, 8, 6, 5, 7, 4, 2, 1, 3, 0] as const
 
 const peerPasses = [
-  [1, 5],
-  [6, 11],
-  [9, 10],
-  [3, 7],
-  [14, 15],
-  [8, 12],
-  [5, 4],
-  [11, 10],
-  [13, 9],
-  [2, 3],
+  [17, 9],
+  [9, 1],
+  [1, 2],
+  [2, 11],
+  [11, 9],
+  [9, 17],
 ] as const
 
 const directions = new Map<string, readonly [number, number]>([
@@ -72,44 +70,27 @@ const sceneClass = {
   done: "wrap first",
 } as const
 
-const makeInitialState = (state: BlockState): BlockItem[] =>
-  initialBlocks.map((block) => ({ who: block.who, state, announcedWho: block.who }))
+const makeStates = (state: BlockState): BlockState[] => vBlocks.map(() => state)
 
 export const FirstSection = () => {
   const sectionRef = useRef<HTMLElement>(null)
-  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const handoverTimersRef = useRef(new Map<number, number>())
-  const [blocks, setBlocks] = useState<BlockItem[]>(() => makeInitialState("on"))
+  const blockRefs = useRef<(HTMLElement | null)[]>([])
+  const [states, setStates] = useState<BlockState[]>(() => makeStates("on"))
   const [focusedIndex, setFocusedIndex] = useState(17)
   const [typedText, setTypedText] = useState(promptText)
   const [showCaret, setShowCaret] = useState(false)
   const [fieldEmpty, setFieldEmpty] = useState(false)
 
-  const clearHandoverTimers = useCallback(() => {
-    for (const timer of handoverTimersRef.current.values()) {
-      window.clearTimeout(timer)
-    }
-
-    handoverTimersRef.current.clear()
-  }, [])
-
-  useEffect(() => clearHandoverTimers, [clearHandoverTimers])
-
-  const setBlock = useCallback((index: number, nextState: BlockState, nextWho?: HarnessId) => {
-    setBlocks((current) =>
-      current.map((item, position) => {
-        if (position !== index) return item
-
-        const who = nextWho ?? item.who
-
-        return { who, state: nextState, announcedWho: who }
-      }),
-    )
+  const setBlockState = useCallback((index: number, nextState: BlockState) => {
+    setStates((current) => current.map((item, position) => (position === index ? nextState : item)))
   }, [])
 
   const buildTimeline = useCallback((): readonly SceneEvent[] => {
-    clearHandoverTimers()
-    setBlocks(makeInitialState("bare"))
+    for (const node of blockRefs.current) {
+      node?.classList.remove("greet", "hop")
+    }
+
+    setStates(makeStates("bare"))
     setFieldEmpty(true)
     setTypedText("")
     setShowCaret(true)
@@ -123,99 +104,60 @@ export const FirstSection = () => {
       },
     ])
 
-    events.push([
-      2200,
-      () => {
-        setTypedText(promptText)
-        setShowCaret(false)
-        setBlock(17, "on")
-      },
-    ])
+    events.push(
+      [
+        2200,
+        () => {
+          setTypedText(promptText)
+          setShowCaret(false)
+          setBlockState(17, "on")
+        },
+      ],
+      [2680, () => triggerGreet(blockRefs.current[17] ?? null)],
+    )
 
     fanOrder.forEach((targetIndex, orderIndex) => {
       events.push(
         [
           2800 + orderIndex * 110,
-          () => launchMail(buttonRefs.current[17] ?? null, buttonRefs.current[targetIndex] ?? null),
+          () => launchMail(blockRefs.current[17] ?? null, blockRefs.current[targetIndex] ?? null),
         ],
-        [3360 + orderIndex * 110, () => setBlock(targetIndex, "on")],
+        [3360 + orderIndex * 110, () => setBlockState(targetIndex, "on")],
       )
+
+      if (vBlocks[targetIndex]?.kind === "agent") {
+        events.push([3860 + orderIndex * 110, () => triggerGreet(blockRefs.current[targetIndex] ?? null)])
+      }
     })
 
     peerPasses.forEach(([fromIndex, toIndex], passIndex) => {
-      const time = 6000 + passIndex * 900
+      const time = 6200 + passIndex * 1050
 
       events.push(
-        [time, () => launchMail(buttonRefs.current[fromIndex] ?? null, buttonRefs.current[toIndex] ?? null)],
-        [time + 580, () => triggerHop(buttonRefs.current[toIndex] ?? null)],
+        [time, () => launchMail(blockRefs.current[fromIndex] ?? null, blockRefs.current[toIndex] ?? null)],
+        [time + 580, () => triggerHop(blockRefs.current[toIndex] ?? null)],
       )
     })
 
-    events.push(
-      [8000, () => setBlock(7, "rest")],
-      [10000, () => setBlock(9, "gone")],
-      [10900, () => setBlock(9, "on", "claude")],
-      [13000, () => setBlock(7, "on")],
-      [15200, () => {}],
-    )
+    events.push([13200, () => {}])
 
     return events
-  }, [clearHandoverTimers, setBlock])
+  }, [setBlockState])
 
   const { hydrated, state, toggle } = useScene({ sectionRef, buildTimeline })
 
-  const handOverBlock = (index: number) => {
-    const current = blocks[index]
-    const spec = initialBlocks[index]
-
-    if (!current || !spec) return
-
-    const near = initialBlocks.flatMap((other, otherIndex) => {
-      const distance = Math.abs(spec.row - other.row) + Math.abs(spec.col - other.col)
-      const neighbor = blocks[otherIndex]
-
-      return distance === 1 && neighbor ? [neighbor.who] : []
-    })
-
-    const free = harnessOrder.filter((candidate) => candidate !== current.who)
-    const distinct = free.filter((candidate) => !near.includes(candidate))
-    const pool = distinct.length > 0 ? distinct : free
-    const nextWho = pool[Math.floor(Math.random() * pool.length)] ?? free[0] ?? current.who
-    const pending = handoverTimersRef.current.get(index)
-
-    if (pending !== undefined) {
-      window.clearTimeout(pending)
-      handoverTimersRef.current.delete(index)
-    }
-
-    if (prefersReducedMotion()) {
-      setBlock(index, "on", nextWho)
-
-      return
-    }
-
-    setBlocks((items) =>
-      items.map((item, position) => (position === index ? { ...item, state: "gone", announcedWho: nextWho } : item)),
-    )
-
-    const timer = window.setTimeout(() => {
-      handoverTimersRef.current.delete(index)
-      setBlock(index, "on", nextWho)
-    }, 420)
-
-    handoverTimersRef.current.set(index, timer)
-  }
-
   const onBlockKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
     const delta = directions.get(event.key)
-    const spec = initialBlocks[index]
+    const spec = vBlocks[index]
 
     if (!delta || !spec) return
 
     event.preventDefault()
 
-    const best = initialBlocks
+    const best = vBlocks
       .flatMap((other, otherIndex) => {
+        if (other.kind !== "agent") return []
+
         const along = (other.row - spec.row) * delta[0] + (other.col - spec.col) * delta[1]
 
         if (along <= 0) return []
@@ -229,45 +171,42 @@ export const FirstSection = () => {
     if (!best) return
 
     setFocusedIndex(best.index)
-    buttonRefs.current[best.index]?.focus()
+    blockRefs.current[best.index]?.focus()
   }
 
   return (
     <section ref={sectionRef} className={sceneClass[state]} data-scene="start">
       <div className="lead">
-        <h1>
-          Run projects,
-          <br />
-          not sessions.
-        </h1>
-        <p>
-          Vibest lets{" "}
+        <h1>The open source alternative to Claude and Cursor{"\u00a0"}Projects.</h1>
+        <p className="sub">Local first. Works with the coding agents you already{"\u00a0"}have.</p>
+        <p className="intro">
+          Talk to one agent. It plans the work and starts others:{" "}
           <span className="name">
-            <HarnessTile who="claude" />
+            <MakerTile who="claude" />
             Claude Code
           </span>
           ,{" "}
           <span className="name">
-            <HarnessTile who="grok" />
+            <MakerTile who="grok" />
             Grok Build
           </span>
           ,{" "}
           <span className="name">
-            <HarnessTile who="pi" />
+            <MakerTile who="pi" />
             Pi
           </span>
           ,{" "}
           <span className="name">
-            <HarnessTile who="antigravity" />
+            <MakerTile who="antigravity" />
             Antigravity
           </span>{" "}
-          and{" "}
+          or{" "}
           <span className="name">
-            <HarnessTile who="opencode" />
+            <MakerTile who="opencode" />
             OpenCode
-          </span>{" "}
-          work on one project together. You talk to one, it starts the others, and they write to each other. When they
-          are done, you get one summary and the changes on branches you can check and merge.
+          </span>
+          . They write to each other until the job is done. The project stays on your own computers, with no Vibest
+          account and no Vibest cloud.
         </p>
         <CopyLine variant="solid">
           <CurlCommand />
@@ -280,30 +219,47 @@ export const FirstSection = () => {
         </p>
       </div>
       <div className="stage">
-        <div className="v" role="group" aria-label="The Vibest mark: 18 blocks, an agent in each">
-          {initialBlocks.map((spec, index) => {
-            const item = blocks[index] ?? { who: spec.who, state: "on", announcedWho: spec.who }
+        <div
+          className="v"
+          role="group"
+          aria-label="The Vibest mark: 18 blocks, carrying the five coding agents Vibest runs"
+        >
+          {vBlocks.map((spec, index) => {
+            const blockState = states[index] ?? "on"
+            const gridArea = `${spec.row} / ${spec.col}`
+
+            if (spec.kind === "plain") {
+              return (
+                <div
+                  key={gridArea}
+                  ref={(node) => {
+                    blockRefs.current[index] = node
+                  }}
+                  className="block plain"
+                  data-state={blockState}
+                  style={{ gridArea }}
+                />
+              )
+            }
 
             return (
               <button
-                key={spec.label}
+                key={gridArea}
                 ref={(node) => {
-                  buttonRefs.current[index] = node
+                  blockRefs.current[index] = node
                 }}
                 type="button"
-                className="block"
-                data-who={item.who}
-                data-state={item.state}
-                style={{ gridArea: `${spec.row} / ${spec.col}`, "--d": spec.delay }}
+                className={spec.who === "antigravity" ? "block agent is-light" : "block agent"}
+                data-who={spec.who}
+                data-state={blockState}
+                style={{ gridArea, "--d": spec.delay }}
                 tabIndex={focusedIndex === index ? 0 : -1}
-                aria-label={`${spec.label}, ${harnessNames[item.announcedWho]}. Hand over`}
-                onClick={() => handOverBlock(index)}
+                aria-label={harnessNames[spec.who]}
+                onClick={() => triggerGreet(blockRefs.current[index] ?? null)}
                 onKeyDown={(event) => onBlockKeyDown(index, event)}
               >
-                <svg aria-hidden="true">
-                  <use href={`#${item.who}`} />
-                </svg>
-                <span>{spec.label}</span>
+                <MakerMark who={spec.who} />
+                <span>{harnessNames[spec.who]}</span>
               </button>
             )
           })}

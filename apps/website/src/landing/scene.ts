@@ -16,13 +16,17 @@ export const useHydrated = () =>
 export const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
-export const triggerHop = (element: HTMLElement | null) => {
+const retriggerClass = (element: HTMLElement | null, className: string) => {
   if (!element || prefersReducedMotion()) return
 
-  element.classList.remove("hop")
+  element.classList.remove(className)
   void element.offsetWidth
-  element.classList.add("hop")
+  element.classList.add(className)
 }
+
+export const triggerHop = (element: HTMLElement | null) => retriggerClass(element, "hop")
+
+export const triggerGreet = (element: HTMLElement | null) => retriggerClass(element, "greet")
 
 export const launchMail = (from: HTMLElement | null, to: HTMLElement | null, ms = 600) => {
   if (!from || !to || prefersReducedMotion()) return
@@ -104,6 +108,10 @@ export const useScene = ({
 
     for (const item of section.querySelectorAll(".mail")) {
       item.remove()
+    }
+
+    for (const block of section.querySelectorAll(".block.greet, .block.hop")) {
+      block.classList.remove("greet", "hop")
     }
   }, [sectionRef])
 
