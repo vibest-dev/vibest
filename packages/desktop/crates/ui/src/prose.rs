@@ -695,6 +695,58 @@ mod tests {
     }
 
     #[test]
+    fn details_body_formats_with_or_without_a_blank_line_after_summary() {
+        use rune_kit::markdown::{Case, Style, parse_with_transform};
+
+        let doc = "<details open>\n<summary>Budget</summary>\n<p><strong>Total:</strong> £48.<br/>40 flyers.</p>\n</details>\n\n<details open>\n<summary>Notes</summary>\n**Winter Harbor** and *Salt & Ink*.\n</details>\n";
+        let indexed = vibest_state::markdown_files::index(doc);
+        let edits = indexed
+            .html_edits
+            .iter()
+            .map(|e| InputEdit::new(e.range.clone(), e.replacement.clone()))
+            .collect();
+        let blocks = parse_with_transform(
+            doc,
+            markdown_dialect(),
+            &crate::markdown_files::edits_transform(doc.len(), edits),
+        );
+        let quotes: Vec<&[Block]> = blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Quote(inner) => Some(inner.as_slice()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(quotes.len(), 2);
+        assert!(
+            matches!(&quotes[0][0], Block::Para(p) if p.text == "Total: £48.\n40 flyers." && p.spans.iter().any(|&(a, b, s)| s == Style::Strong && &p.text[a as usize..b as usize] == "Total:"))
+        );
+        assert!(
+            matches!(&quotes[1][0], Block::Para(p) if p.text == "Winter Harbor and Salt & Ink." && p.spans.iter().any(|&(a, b, s)| s == Style::Strong && &p.text[a as usize..b as usize] == "Winter Harbor") && p.spans.iter().any(|&(a, b, s)| s == Style::Em && &p.text[a as usize..b as usize] == "Salt & Ink"))
+        );
+
+        let rendered = markdown(
+            &App::new(&[crate::register]),
+            "details-tight",
+            doc,
+            &Kit::neutral(false),
+        )
+        .windowed(false)
+        .rendered();
+        let visible = rendered.texts().collect::<Vec<_>>().join("\n");
+        assert!(
+            ["<p>", "<strong>", "<br/>", "**Winter"]
+                .iter()
+                .all(|raw| !visible.contains(raw)),
+            "{visible}"
+        );
+        for word in ["Total:", "40 flyers", "Winter Harbor", "Salt & Ink"] {
+            let hits = rendered.find(doc, word, Case::Sensitive);
+            assert_eq!(hits[0].iter().map(|r| &doc[r.clone()]).collect::<String>(), word);
+        }
+    }
+
+    #[test]
     fn shared_dialect_preserves_html_block_and_inline_text() {
         let src = "<div>\nReadme intro.\n</div>\n\nReplace <column> with **width**.";
         let blocks = parse_cached_with(src, markdown_dialect());

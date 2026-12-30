@@ -125,5 +125,6 @@ export const SIGNAL = {
   startAsked: "vibest.environment.start-asked",
   shownTab: "vibest.environment.shown-tab",
   addedProject: "vibest.environment.added-project",
+  refreshProjects: "vibest.environment.refresh-projects",
   renameSession: "vibest.rename-session",
 } as const

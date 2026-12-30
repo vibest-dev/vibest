@@ -362,6 +362,10 @@ impl Store {
         });
     }
 
+    pub fn follow_asks(&mut self, asks: mpsc::Sender<String>) {
+        self.asks = asks;
+    }
+
     /// Whether something came since the last `poll`, or there is something to tell.
     pub fn has_news(&self) -> bool {
         let has_come = self.snapshots.has_changed().unwrap_or(false) || self.heard.is_new() || !self.changes.is_empty();

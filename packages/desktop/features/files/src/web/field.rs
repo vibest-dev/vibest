@@ -20,7 +20,6 @@ use super::bar;
 use super::marks::{capture_key, is_gone, part_name, reconcile, rest_key, visible_viewport};
 use super::page::{Live, Phase};
 use crate::preview::Target;
-use crate::{PAGE, standalone};
 
 fn button_key(id: Target) -> String {
     match id {
@@ -58,7 +57,7 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
     if id.md_source(app) {
         return Some(preview_button(
             &preview_button_key(id),
-            move |app: &mut App, _| show_preview(app, id),
+            move |app: &mut App, _| id.set_md_source(app, false),
             k,
         ));
     }
@@ -72,24 +71,6 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
         move |app: &mut App, tx: &mut Tx| toggle(app, id, tx),
         k,
     ))
-}
-
-fn show_preview(app: &mut App, id: Target) {
-    match id {
-        Target::Page(page_id) => {
-            let Some(item) = app[&PAGE].shown(page_id).cloned() else {
-                return;
-            };
-            app[&STORE].change_panel(|panel| {
-                if let Some(key) = panel.layout.place_of(&item).map(str::to_string)
-                    && let Some(place) = panel.layout.places.get_mut(&key)
-                {
-                    place.options.md_source = false;
-                }
-            });
-        }
-        Target::Slot(slot) => app[&standalone::SLOTS][slot].md_source = false,
-    }
 }
 
 /// Handles `C` when the panel (not the page or any text field) has the keyboard.

@@ -1,6 +1,7 @@
 import { projectFinder } from "@vibest/state/attention"
 import {
   automationSections,
+  automationSessionRefs,
   type HubAutomation,
   matchSession,
   type ResolvedSession,
@@ -9,7 +10,7 @@ import {
 } from "@vibest/state/automations"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
+import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, ScrollHandle, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, View } from "gpui-kit"
 import { checking, nextCommand, notify, openOverlay, run, settings, window } from "herdr"
@@ -237,7 +238,7 @@ export default class Hub extends View {
     const key = sessionKey(ref)
     const cached = this.sessions.get(key)
 
-    if (checking() || cached !== undefined) return cached ?? UNKNOWN_SESSION
+    if (checking() || cached !== undefined || isDisconnected(state, ref.environmentId)) return cached ?? UNKNOWN_SESSION
 
     this.sessions.set(key, UNKNOWN_SESSION)
     this.cx.spawn(async (task) => {
@@ -254,6 +255,15 @@ export default class Hub extends View {
     })
 
     return UNKNOWN_SESSION
+  }
+
+  activeTargetArchived(state: VibestState, item: HubAutomation): boolean {
+    if (item.status !== "active") return false
+
+    const refs = automationSessionRefs(item)
+    const target = refs.recipient ?? refs.creator
+
+    return target !== null && this.resolveSession(state, target).archived
   }
 
   step(step: HubStep, automation: HubAutomation, cx: Context): void {
@@ -400,6 +410,7 @@ export default class Hub extends View {
     const projectOf = projectFinder(groups)
     const chosen = data.automations.find((item) => autoKey(item) === this.selectedAutomation) ?? null
     const chosenGroup = chosen && projectOf(chosen)
+    const sections = automationSections(data.automations, now, (item) => this.activeTargetArchived(state, item))
 
     return [
       h_flex()
@@ -421,7 +432,7 @@ export default class Hub extends View {
                 .w_full()
                 .gap(SECTION_GAP)
                 .children(
-                  automationSections(data.automations, now).map((section) =>
+                  sections.map((section) =>
                     automationSection(
                       t,
                       section,
@@ -442,6 +453,7 @@ export default class Hub extends View {
                             group === null ? null : this.tiles.tile(group, null, t.background, undefined, PROJECT_TILE),
                           on,
                           now,
+                          targetArchived: this.activeTargetArchived(state, item),
                           choose: (cx) => {
                             this.selectedAutomation = on ? null : autoKey(item)
                             cx.notify()

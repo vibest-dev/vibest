@@ -27,13 +27,12 @@ import { segmentedControl } from "./card.ts"
 import { type CommentsUi, commentsView, hasComments, type SelectionPrompt, selectionPromptView } from "./comments-ui.ts"
 import { consumeFilesAction, openFileToolbarContextMenu } from "./context-menu.ts"
 import { button } from "./controls.ts"
-import { DocumentPlaces } from "./doc-places.ts"
+import { DocumentPlaces, FileModes } from "./doc-places.ts"
 import { editorState, isMarkdown, type Loaded, type MarkdownHighlight, markdownView } from "./file-editor.ts"
 import { iconButton } from "./icon-button.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
 import { PANE_TEXT_X, PANE_TEXT_Y } from "./metrics.ts"
 import { LATE_MS, untilTurned } from "./page-turn.ts"
-import { readPanel, updatePanel } from "./panel-tabs.ts"
 import { ReviewController } from "./review-controller.ts"
 import { sendDocumentComments } from "./send-comments.ts"
 import { showSession } from "./session-ui.ts"
@@ -105,6 +104,7 @@ export class DocViewer {
   private onFocus: ((focused: boolean) => void) | null = null
   private reviews: ReviewController | null = null
   private readonly places = new DocumentPlaces()
+  private readonly modes = new FileModes()
   private crumbs = new Breadcrumbs()
   private editorPressed = false
   private lastEditorRange: TextRange | null = null
@@ -112,10 +112,13 @@ export class DocViewer {
   private actionActive = true
   page: DocPage = NO_PAGE
   late = false
-  mdSource = false
   softWrap = true
   editorFocused = false
   commentFocused = false
+
+  get mdSource(): boolean {
+    return this.modes.isSource(this.page.file)
+  }
 
   init(cx: AsyncContext, onFocus: (focused: boolean) => void): void {
     this.cx = cx
@@ -136,6 +139,7 @@ export class DocViewer {
     this.reviews?.release()
     this.reviews = null
     this.places.clear()
+    this.modes.clear()
     this.onFocus = null
     this.page = NO_PAGE
     this.key = ""
@@ -226,7 +230,7 @@ export class DocViewer {
       const markdown = isMarkdown(file.path) ? markdownDocument(text).body : null
 
       const state =
-        markdown === null || this.mdSource
+        markdown === null || this.modes.isSource(file)
           ? this.attachEditor(editorState(file.path, text, { softWrap: this.softWrap }), onFocus)
           : null
 
@@ -238,7 +242,6 @@ export class DocViewer {
 
   follow(file: PanelFile | null, cx: Context, options: FollowDocOptions): void {
     this.actionActive = options.actionActive
-    this.mdSource = readPanel().mdSource
 
     if (!checking() && options.actionActive) {
       const action = consumeFilesAction()
@@ -303,32 +306,32 @@ export class DocViewer {
   }
 
   toggleMarkdown(file: PanelFile, cx: Context, onFocus: (focused: boolean) => void): void {
-    this.mdSource = !this.mdSource
-    this.pendingSelection = null
-    updatePanel({ mdSource: this.mdSource })
+    const next = this.modes.toggle(file)
 
-    if (this.mdSource) this.ensureEditor(file, onFocus)
+    this.pendingSelection = null
+
+    if (next) this.ensureEditor(file, onFocus)
 
     cx.notify()
   }
 
-  ensurePreview(cx: Context): void {
-    if (!this.mdSource) return
+  ensurePreview(cx: Context, file: PanelFile | null = this.page.file): void {
+    if (file === null || !this.modes.isSource(file)) return
 
-    this.mdSource = false
+    this.modes.set(file, false)
     this.pendingSelection = null
-    updatePanel({ mdSource: false })
     cx.notify()
   }
 
-  private ensureSource(file: PanelFile, cx: Context): void {
-    if (!this.mdSource) {
-      this.mdSource = true
+  ensureSource(file: PanelFile, cx: Context): void {
+    if (!this.modes.isSource(file)) {
+      this.modes.set(file, true)
       this.pendingSelection = null
-      updatePanel({ mdSource: true })
     }
 
-    this.ensureEditor(file, this.onFocus)
+    if (this.page.file !== null && this.page.file.path === file.path && this.page.file.on === file.on)
+      this.ensureEditor(file, this.onFocus)
+
     cx.notify()
   }
 
@@ -336,7 +339,7 @@ export class DocViewer {
     if (!isMarkdown(file.path)) return
 
     if (comment.anchor.kind === "text-lines") this.ensureSource(file, cx)
-    else if (comment.anchor.kind === "passage") this.ensurePreview(cx)
+    else if (comment.anchor.kind === "passage") this.ensurePreview(cx, file)
   }
 
   private revealComment(file: PanelFile, comment: Comment, cx: Context): void {
