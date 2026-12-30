@@ -2,7 +2,7 @@
 //! advances the clock, and queries shown text, elements, keyboard focus and the next wake.
 
 use std::ops::{Deref, DerefMut};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use rune::text::TextSystem;
 use rune::{Cx, El, ElementInfo, Env, Ime, Key, KeyEvent, Keymap, Mods, Runtime, Tx};
@@ -60,11 +60,6 @@ impl<S: 'static> Window<S> {
         self
     }
 
-    #[track_caller]
-    pub fn click(&mut self, key: &str) {
-        self.rt.click(key);
-    }
-
     pub fn press(&mut self, key: Key) {
         self.press_with(key, Mods::NONE);
     }
@@ -76,11 +71,7 @@ impl<S: 'static> Window<S> {
 
     pub fn type_text(&mut self, text: &str) {
         for ch in text.chars() {
-            self.rt.key(KeyEvent {
-                key: Key::Text(ch.to_string()),
-                mods: Mods::NONE,
-            });
-            self.rt.step_headless(0.0);
+            self.press(Key::Text(ch.to_string()));
         }
     }
 
@@ -144,13 +135,5 @@ impl<S: 'static> Window<S> {
                 .path
                 .strip_prefix(&target.path)
                 .is_some_and(|rest| rest.starts_with('/'))
-    }
-
-    pub fn next_wake(&self) -> Option<Duration> {
-        self.rt.next_wake()
-    }
-
-    pub fn wake_deadline(&self) -> Option<f64> {
-        self.rt.wake_deadline()
     }
 }

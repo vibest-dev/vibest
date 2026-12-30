@@ -3,7 +3,8 @@
 
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use rune::text::TextSystem;
@@ -22,37 +23,10 @@ use crate::{fonts, shell};
 const WAIT_TIMEOUT: Duration = Duration::from_secs(5);
 const WAIT_POLL: Duration = Duration::from_millis(20);
 
-#[derive(Default)]
-struct WakeSignal {
-    woken: Mutex<bool>,
-    cond: Condvar,
-}
-
-impl WakeSignal {
-    fn wake(&self) {
-        let mut woken = self.woken.lock().unwrap_or_else(|e| e.into_inner());
-        *woken = true;
-        self.cond.notify_all();
-    }
-
-    fn wait_timeout(&self, timeout: Duration) {
-        let mut woken = self.woken.lock().unwrap_or_else(|e| e.into_inner());
-        if *woken {
-            *woken = false;
-            return;
-        }
-        let (mut woken, _) = self
-            .cond
-            .wait_timeout(woken, timeout)
-            .unwrap_or_else(|e| e.into_inner());
-        *woken = false;
-    }
-}
-
 pub struct Client {
     window: Option<Window<App>>,
     vibestd: FakeVibestd,
-    wake: Arc<WakeSignal>,
+    woken: Receiver<()>,
 }
 
 impl Deref for Client {
@@ -81,27 +55,33 @@ impl Client {
         Self::open_with(fixture, json!({}))
     }
 
+    pub fn open_script(script: &str) -> Self {
+        let data = read_json(script);
+        let fixture = data["fixture"]
+            .as_str()
+            .unwrap_or_else(|| panic!("script {script} has no fixture"))
+            .to_owned();
+        Self::open_with(&fixture, data)
+    }
+
     pub fn open_with(fixture: &str, overrides: Value) -> Self {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(fixture);
-        let mut data = read_fixture(&path).unwrap_or_else(|error| panic!("read fixture {fixture}: {error}"));
+        let mut data = read_json(fixture);
         merge_fixture(&mut data, overrides);
 
-        let signal = Arc::new(WakeSignal::default());
-        let wake_store = {
-            let signal = signal.clone();
-            Arc::new(move || signal.wake())
-        };
-        let wake_app = wake_store.clone();
+        let (wake, woken) = mpsc::sync_channel(1);
+        let wake = Arc::new(move || {
+            wake.try_send(()).ok();
+        });
         let (started, vibestd) =
-            played_value(data, wake_store).unwrap_or_else(|error| panic!("start fixture {fixture}: {error}"));
+            played_value(data, wake.clone()).unwrap_or_else(|error| panic!("start fixture {fixture}: {error}"));
 
         let mut app = shell::build(started);
-        app.start(wake_app);
+        app.start(wake);
         let keymap = app.keymap();
         let text = TextSystem::new(fonts::FACES, fonts::FAMILIES);
         let mut window = Window::with_text(app, crate::view, saved::FIRST, text)
             .with_keymap(keymap)
-            .with_poll(App::poll)
+            .with_poll(shell::poll)
             .with_on_key(shell::on_key);
         window.set_tab_visits_controls(true);
         window.set_reveal_fps(30.0);
@@ -111,7 +91,7 @@ impl Client {
         let mut client = Self {
             window: Some(window),
             vibestd,
-            wake: signal,
+            woken,
         };
         client.wait_until(Self::initial_loaded);
         client
@@ -135,7 +115,7 @@ impl Client {
         while !done(self) {
             let remaining = deadline.saturating_duration_since(Instant::now());
             assert!(!remaining.is_zero(), "timed out waiting for client state");
-            self.wake.wait_timeout(remaining.min(WAIT_POLL));
+            self.woken.recv_timeout(remaining.min(WAIT_POLL)).ok();
             self.advance(0.0);
         }
         self.settle();
@@ -151,41 +131,23 @@ impl Client {
     }
 }
 
+fn read_json(relative: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(relative);
+    read_fixture(&path).unwrap_or_else(|error| panic!("read {relative}: {error}"))
+}
+
 fn merge_fixture(base: &mut Value, overrides: Value) {
-    let Some(extra) = overrides.as_object() else {
+    let (Some(base), Some(extra)) = (base.as_object_mut(), overrides.as_object()) else {
         return;
     };
-    let Some(base) = base.as_object_mut() else {
-        return;
-    };
-    for (key, value) in extra {
-        match key.as_str() {
-            "settings" | "answers" | "after" | "terminals" => {
-                if let Some(add) = value.as_object() {
-                    let entry = base.entry(key.clone()).or_insert_with(|| json!({}));
-                    if let Some(target) = entry.as_object_mut() {
-                        for (k, v) in add {
-                            target.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
-            }
-            "programs" | "core" => {
-                if let Some(add) = value.as_array() {
-                    let entry = base.entry(key.clone()).or_insert_with(|| json!([]));
-                    if let Some(target) = entry.as_array_mut() {
-                        if key == "programs" {
-                            let mut combined = add.clone();
-                            combined.extend(target.iter().cloned());
-                            *target = combined;
-                        } else {
-                            target.extend(add.iter().cloned());
-                        }
-                    }
-                }
-            }
-            _ => {
-                base.insert(key.clone(), value.clone());
+    for key in ["answers", "after"] {
+        let Some(add) = extra.get(key).and_then(Value::as_object) else {
+            continue;
+        };
+        let target = base.entry(key).or_insert_with(|| json!({}));
+        if let Some(target) = target.as_object_mut() {
+            for (k, v) in add {
+                target.insert(k.clone(), v.clone());
             }
         }
     }

@@ -161,50 +161,7 @@ fn switch_between_two_projects_and_find_unsent_words_again() {
 fn open_and_answer_a_question_in_attention() {
     let stuck = "ses_000000000020FixtureFixture";
     let reply = format!("POST /api/experimental/session/{stuck}/permission/req_1/reply");
-    let permission = format!("GET /api/experimental/session/{stuck}/permission");
-    let form = format!("GET /api/experimental/session/{stuck}/form");
-    let overrides = json!({
-        "answers": {
-            permission.clone(): {
-                "data": [{
-                    "id": "req_1",
-                    "action": "command",
-                    "title": "Check the migration",
-                    "detail": "pnpm db:migrate --check",
-                    "facts": [],
-                    "always": null,
-                }],
-                "cursor": {},
-            },
-            form.clone(): { "data": [], "cursor": {} },
-            reply.clone(): "",
-        },
-        "after": {
-            reply.clone(): [
-                {
-                    "answers": {
-                        permission: { "data": [], "cursor": {} },
-                        form: { "data": [], "cursor": {} },
-                    }
-                },
-                {
-                    "type": "session.status",
-                    "data": {
-                        "status": {
-                            "environmentId": LOCAL_ENV,
-                            "sessionId": stuck,
-                            "status": "working",
-                            "git": null,
-                        }
-                    },
-                    "eventId": "evt_0000000000a1FixtureFixture",
-                    "createdAt": 1799999999000_i64,
-                    "environmentId": LOCAL_ENV,
-                }
-            ]
-        },
-    });
-    let mut client = Client::open_with("../state/fixtures/focus.json", overrides);
+    let mut client = Client::open_script("features/hub/scripts/attention-says-yes.json");
 
     let ask_key = format!("ask-{stuck}");
     let allow_once = format!("chat-option-once-attention:session:{LOCAL_ENV}:{stuck}");
@@ -217,7 +174,7 @@ fn open_and_answer_a_question_in_attention() {
 
     client.click(&allow_once);
     client.wait_until(|c| !c.request_bodies(&reply).is_empty() && !c.has_element(&ask_key));
-    assert_eq!(client.request_bodies(&reply).len(), 1);
+    assert_eq!(client.request_bodies(&reply), vec![Some(json!({ "decision": "once" }))]);
 }
 
 #[test]
@@ -248,20 +205,15 @@ fn open_and_close_the_command_list_by_keyboard() {
 #[test]
 fn a_quiet_window_asks_for_no_wake_and_no_redraw() {
     let mut client = Client::open("../state/fixtures/attention.json");
-    // Pin wall time 15 seconds past a minute boundary so the next minute is 45 seconds ahead.
-    client.set_wall_time(UNIX_EPOCH + Duration::from_secs(1_800_000_015));
+    client.set_wall_time(UNIX_EPOCH + Duration::from_secs(1_800_000_000));
 
     client.click("settings");
     client.pointer_leave();
     client.wait_until(|c| c.has_text("Appearance"));
-    client.settle();
 
-    let redrew = client.advance(10.0);
+    assert_eq!(client.next_wake(), None);
+    let redrew = client.advance(60.0);
     assert!(!redrew, "quiet window must not redraw");
     assert!(!client.animating(), "quiet window must not animate");
-    assert!(
-        client.next_wake().is_none_or(|wait| wait >= Duration::from_secs(30)),
-        "unexpected wake on a quiet window: {:?}",
-        client.next_wake()
-    );
+    assert_eq!(client.next_wake(), None);
 }
