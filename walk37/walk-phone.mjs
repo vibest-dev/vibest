@@ -362,43 +362,28 @@ try {
   await sleep(900)
   await snap("00-paired-initial")
 
-  // 1. Light paired cold launch (matched to Round 29 Part 1)
-  say("=== 1. Light paired cold launch ===")
+  // 1. Undisturbed light paired cold launch #1 (ZERO uiautomator polling while recording!)
+  say("=== 1. Light paired cold launch #1 (undisturbed video) ===")
   await adb("shell", "am", "force-stop", APP)
   await sleep(1500)
-  const recLight = await startRecord("/sdcard/light-home.mp4", 45)
-  const tLight0 = performance.now()
+  const recLight = await startRecord("/sdcard/light-home.mp4", 30)
   const lightStart = await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
-  const lightAm = parseAmStart(lightStart.stdout)
-  const lightWait = await waitAll(
-    [(n) => /\bDispatch\b/.test(txt(n)), (n) => /\bCounter\b/.test(txt(n))],
-    45_000,
-    "Light cold launch both agents",
-  )
-  timings.lightColdAm = lightAm
-  timings.lightColdUiMs = Math.round(performance.now() - tLight0)
-  await sleep(1000)
-  nodes = await snap("01-light-home")
+  timings.lightColdAm = parseAmStart(lightStart.stdout)
+  await sleep(9000)
   await stopRecord(recLight, "/sdcard/light-home.mp4", path.join(OUT, "light-home.mp4"))
+  nodes = await snap("01-light-home")
   await sampleAppMem("light")
 
-  // 1b. Second (steady-state) light paired cold launch so we separate first-boot ART warmup from steady-state cold launch
-  say("=== 1b. Steady-state light paired cold launch ===")
+  // 1b. Steady-state light paired cold launch #2 (ZERO uiautomator polling while recording!)
+  say("=== 1b. Steady-state light paired cold launch #2 (undisturbed video) ===")
   await adb("shell", "am", "force-stop", APP)
   await sleep(1500)
-  const recLight2 = await startRecord("/sdcard/light-home-2.mp4", 45)
-  const tLight20 = performance.now()
+  const recLight2 = await startRecord("/sdcard/light-home-2.mp4", 30)
   const light2Start = await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
   timings.light2ColdAm = parseAmStart(light2Start.stdout)
-  await waitAll(
-    [(n) => /\bDispatch\b/.test(txt(n)), (n) => /\bCounter\b/.test(txt(n))],
-    45_000,
-    "Steady-state light cold launch both agents",
-  )
-  timings.light2ColdUiMs = Math.round(performance.now() - tLight20)
-  await sleep(1000)
-  nodes = await snap("01b-light-home-2")
+  await sleep(9000)
   await stopRecord(recLight2, "/sdcard/light-home-2.mp4", path.join(OUT, "light-home-2.mp4"))
+  nodes = await snap("01b-light-home-2")
 
   // Open Dispatch chat on light state
   const dispLight = findNode(nodes, (n) => /\bDispatch\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
@@ -421,37 +406,28 @@ try {
     pty: heavy.pty,
   }
 
-  // 3. Heavy paired cold launch (matched to Round 29 Part 2)
-  say("=== 3. Heavy paired cold launch (100 sessions + 1,064 msgs) ===")
+  // 3. Heavy paired cold launch (100 sessions + 1,064 msgs, ZERO uiautomator polling while recording!)
+  say("=== 3. Heavy paired cold launch (100 sessions + 1,064 msgs, undisturbed video) ===")
   await adb("shell", "am", "force-stop", APP)
   await sleep(1500)
-  const recHeavy = await startRecord("/sdcard/heavy-home.mp4", 45)
-  const tHeavy0 = performance.now()
+  const recHeavy = await startRecord("/sdcard/heavy-home.mp4", 30)
   const heavyStart = await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
-  const heavyAm = parseAmStart(heavyStart.stdout)
-  const heavyWait = await waitAll(
-    [(n) => /\bDispatch\b/.test(txt(n)), (n) => /\bCounter\b/.test(txt(n))],
-    45_000,
-    "Heavy cold launch both agents",
-  )
-  timings.heavyColdAm = heavyAm
-  timings.heavyColdUiMs = Math.round(performance.now() - tHeavy0)
-  await sleep(1000)
-  nodes = await snap("03-heavy-home")
+  timings.heavyColdAm = parseAmStart(heavyStart.stdout)
+  await sleep(9000)
   await stopRecord(recHeavy, "/sdcard/heavy-home.mp4", path.join(OUT, "heavy-home.mp4"))
+  nodes = await snap("03-heavy-home")
   note("heavy_home_shows_manifest_rows", nodes.some((n) => /\bManifest \d+\b/.test(txt(n))))
 
-  // 4. Open 1,064-message Dispatch chat from Agents (matched to Round 29 Part 2)
-  say("=== 4. Opening 1,064-message Dispatch chat ===")
+  // 4. Open 1,064-message Dispatch chat from Agents (ZERO uiautomator polling while recording!)
+  say("=== 4. Opening 1,064-message Dispatch chat (undisturbed video) ===")
   const dispHeavy = findNode(nodes, (n) => /\bDispatch\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
   if (!dispHeavy) throw new Error("Dispatch row missing on heavy home")
-  const recLong = await startRecord("/sdcard/long-chat.mp4", 45)
-  const tLong0 = await tapNode(dispHeavy, "Dispatch (1,064 msgs)")
-  const longWait = await waitFor((n) => /Batch 530 packed/i.test(txt(n)), 30_000, "Batch 530 rendered")
-  timings.heavyOpenLongChatUiMs = Math.round(performance.now() - tLong0)
-  await sleep(1200)
-  nodes = await snap("04-heavy-long-chat")
+  const recLong = await startRecord("/sdcard/long-chat.mp4", 30)
+  await tapNode(dispHeavy, "Dispatch (1,064 msgs)")
+  await sleep(7000)
   await stopRecord(recLong, "/sdcard/long-chat.mp4", path.join(OUT, "long-chat.mp4"))
+  nodes = await snap("04-heavy-long-chat")
+  note("long_chat_shows_batch_530", nodes.some((n) => /Batch 530 packed/i.test(txt(n))))
 
   // Scroll up twice in the 1,064-message conversation to check smoothness & pagination
   say("=== 5. Scrolling up and sending in 1,064-message chat ===")
@@ -523,14 +499,14 @@ try {
     await sleep(700)
     nodes = await snap("11-project-shop-earlier")
 
-    // Tap "Show N more" explicitly (not the plain "Earlier" heading!) and scroll to the very bottom of Earlier
+    // Tap "Show N more" explicitly while filming undisturbed video for exact expand latency
     const showMoreBtn = findNode(nodes, (n) => /Show \d+ more|Show more/i.test(txt(n)))
     if (showMoreBtn) {
       note("project_shop_show_more_label", txt(showMoreBtn))
-      const tEar = await tapNode(showMoreBtn, `Tap ${txt(showMoreBtn)}`)
-      await waitFor((n) => /\bManifest 90\b|\bManifest 85\b|\bManifest 80\b/.test(txt(n)), 20_000, "Expanded Earlier rows", 400)
-      timings.tapEarlierShowMoreMs = Math.round(performance.now() - tEar)
-      await sleep(700)
+      const recEar = await startRecord("/sdcard/earlier-more.mp4", 20)
+      await tapNode(showMoreBtn, `Tap ${txt(showMoreBtn)}`)
+      await sleep(4500)
+      await stopRecord(recEar, "/sdcard/earlier-more.mp4", path.join(OUT, "earlier-more.mp4"))
       nodes = await snap("12-project-shop-earlier-expanded")
 
       // Scroll down until the bottom of the Earlier list does not move, collecting all visible Manifest numbers
