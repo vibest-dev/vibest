@@ -14,6 +14,7 @@ interface HomeView {
   readonly home: Home
   readonly open: readonly OpenAsk[]
   readonly askers: ReadonlyMap<string, Session.Info>
+  readonly unread: readonly string[]
   readonly loading: boolean
 }
 
@@ -59,7 +60,10 @@ export function HomeProvider({ children }: { children: ReactNode }) {
       status === "connecting" || (status === "connected" && unread.includes(environmentId)),
   )
 
-  const view = useMemo(() => ({ state, home, open, askers, loading }), [askers, state, home, open, loading])
+  const view = useMemo(
+    () => ({ state, home, open, askers, unread, loading }),
+    [askers, state, home, open, unread, loading],
+  )
 
   return createElement(HomeContext, { value: view }, children)
 }

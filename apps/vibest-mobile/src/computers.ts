@@ -15,6 +15,7 @@ export interface Computers {
   readonly lastAnswer: (environmentId: string) => number | null
   readonly hostName: (environmentId: string) => string
   readonly way: (environmentId: string) => Way
+  readonly onConnected: (listener: (environmentId: string) => void) => () => void
 }
 
 export const ComputersContext = createContext<Computers | null>(null)

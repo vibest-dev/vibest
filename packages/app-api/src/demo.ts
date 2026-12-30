@@ -50,6 +50,9 @@ const Body = Schema.Struct({
   provider: Schema.optionalKey(Schema.String),
   model: Schema.optionalKey(Schema.String),
   runtime: Schema.optionalKey(Schema.String),
+  type: Schema.optionalKey(Schema.String),
+  token: Schema.optionalKey(Schema.String),
+  publicKey: Schema.optionalKey(Schema.String),
 })
 
 type Body = typeof Body.Type
@@ -208,6 +211,15 @@ export const makeDemo = () => {
     switch (`${method} ${resource}${key === undefined ? "" : "/:id"}${action === undefined ? "" : `/${action}`}`) {
       case "GET environment":
         return [200, { environmentId, guests: [], ...page([]) }]
+      case "PUT device/:id/push":
+      case "DELETE device/:id/push":
+        return [
+          200,
+          {
+            deviceId: key!,
+            name: DEMO_COMPUTERS.find((each) => each.id === environmentId)?.name ?? "Demo",
+          },
+        ]
       case "GET project":
         return [200, page(demoProjects(environmentId))]
       case "GET session":

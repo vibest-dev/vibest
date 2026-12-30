@@ -22,10 +22,23 @@ export const tooOldOf = (error: Error): TooOld | null => {
 
 export type Failure = Error | { readonly status: number }
 
-const statusOf = (failure: Failure): number | undefined => {
-  if (!(failure instanceof Error)) return failure.status
+const httpStatusOf = (error: Error): number | undefined => {
+  if (HttpClientError.isHttpClientError(error)) return error.response?.status
 
-  return HttpClientError.isHttpClientError(failure) ? failure.response?.status : undefined
+  return error.cause instanceof Error ? httpStatusOf(error.cause) : undefined
+}
+
+const statusOf = (failure: Failure): number | undefined =>
+  failure instanceof Error ? httpStatusOf(failure) : failure.status
+
+export const isPushUnsupported = (failure: Failure): boolean => {
+  if (failure instanceof Error) {
+    if (Predicate.isTagged(failure, "EndpointNotFound")) return true
+
+    if (Predicate.isTagged(failure, "DeviceNotFound")) return false
+  }
+
+  return statusOf(failure) === 404
 }
 
 const textOf = (failure: Failure): string => {

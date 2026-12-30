@@ -9,6 +9,8 @@ const Preferences = Schema.Struct({
   appearance: Schema.Literals(["system", "light", "dark"]),
   harness: Schema.NullOr(Schema.String),
   place: Schema.NullOr(Schema.Struct({ environmentId: Schema.String, projectId: Schema.String })),
+  notifications: Schema.optionalKey(Schema.Boolean),
+  notificationsPrompted: Schema.optionalKey(Schema.Boolean),
 })
 
 export type Preferences = typeof Preferences.Type

@@ -27,6 +27,8 @@ export const newAgentHref = (
   return `/new?environmentId=${place.environmentId}&projectId=${place.projectId}${on}`
 }
 
+export const ATTENTION = "/attention"
+
 export const SETTINGS = "/settings"
 
 export const CONNECT = "/connect"
