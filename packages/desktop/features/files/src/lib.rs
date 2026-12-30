@@ -25,7 +25,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
 use vibest_client::panel_pages::{Frame, PageId, Pages};
-use vibest_client::preview::{Content, Preview};
+use vibest_client::preview::{Content, Preview, is_html};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::comments::Place;
@@ -195,9 +195,9 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             && let Some(mark) = app[&STORE].take_lines(&file)
         {
             match mark {
-                FileMark::PagePart { selector, line } if web::has_page(app, Target::Page(id)) => {
+                FileMark::PagePart { selector, .. } if live_pages_available() && is_html(&file.path) => {
                     Target::Page(id).set_md_source(app, false);
-                    web::peek_selector(app, Target::Page(id), selector);
+                    web::peek_selector(app, Target::Page(id), file.path.clone(), selector);
                 }
                 FileMark::PagePart { line: Some(line), .. } => {
                     app[&PAGE][id].preview.mark(FileMark::Lines(line..=line));

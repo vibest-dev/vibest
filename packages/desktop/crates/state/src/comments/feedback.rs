@@ -181,6 +181,19 @@ impl TurnTracker {
         }
     }
 
+    /// Moves `request_id` from `Confirming` to `Unconfirmed` once its confirmation grace timer elapses.
+    pub fn expire_confirming_request(&mut self, request_id: &str) -> bool {
+        let Some(send) = self.sends.get_mut(request_id) else {
+            return false;
+        };
+        if !matches!(send.stage, TurnStage::Confirming { .. }) {
+            return false;
+        }
+        send.stage = TurnStage::Unconfirmed;
+        self.version += 1;
+        true
+    }
+
     /// Moves any `Confirming` send whose SSE confirmation grace window elapsed into `Unconfirmed`.
     pub fn expire_confirming(&mut self, now_ms: i64, grace_ms: i64) -> bool {
         let mut changed = false;

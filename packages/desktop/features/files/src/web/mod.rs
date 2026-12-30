@@ -132,9 +132,9 @@ pub(crate) fn flush_live(app: &mut App) {
     }
 }
 
-/// Reveals and flashes the HTML element matching `selector` (called when clicking a line in Chat).
-pub(crate) fn peek_selector(app: &mut App, id: Target, selector: String) {
-    feedback_view::peek_selector(app, id, selector);
+/// Reveals and flashes the HTML element matching `selector` on `path` (called when clicking a line in Chat).
+pub(crate) fn peek_selector(app: &mut App, id: Target, path: String, selector: String) {
+    feedback_view::peek_selector(app, id, path, selector);
 }
 
 /// Turns off any `Before` overlay and clears answered state when switching to HTML source view.

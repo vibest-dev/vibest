@@ -89,8 +89,8 @@ pub(super) struct ActiveFlash {
 pub(super) struct Feedback {
     pub(super) batches: Vec<SentBatch>,
     pub(super) flashes: Vec<ActiveFlash>,
-    /// Pending CSS selector to reveal and flash once `Target`'s live page finishes loading.
-    pub(super) pending_peek: HashMap<Target, String>,
+    /// Pending `(file_path, selector)` to reveal and flash once `Target`'s live page finishes loading.
+    pub(super) pending_peek: HashMap<Target, (String, String)>,
     pub(super) bar_hovered: HashSet<Target>,
     pub(super) bar_focused: HashSet<Target>,
     pub(super) last_now: f64,

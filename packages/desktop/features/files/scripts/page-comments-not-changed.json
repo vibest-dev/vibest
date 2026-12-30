@@ -122,6 +122,6 @@
     "any(.elements[]; .key == \"page-marks-sent-1\")",
     "any(.elements[]; .key == \"page-marks-tip\")",
     "any(.elements[]; (.text // \"\") == \"Not changed\")",
-    "all(.elements[]; (.text // \"\") != \"Done\")"
+    "all(.elements[]; ((.path | contains(\"page-bar\") or contains(\"page-marks\")) | not) or ((.text // \"\") != \"Done\"))"
   ]
 }

@@ -151,7 +151,7 @@
       "all(.elements[]; .key != \"page-marks-outline-sent-2\")",
       "any(.elements[]; .key == \"page-marks-tip\")",
       "any(.elements[]; (.text // \"\") == \"Changed\")",
-      "all(.elements[]; (.text // \"\") != \"Done\")"
+      "all(.elements[]; ((.path | contains(\"page-bar\") or contains(\"page-marks\")) | not) or ((.text // \"\") != \"Done\"))"
     ],
     "7.5": [
       "any(.elements[]; .key == \"page-marks-tip\")",

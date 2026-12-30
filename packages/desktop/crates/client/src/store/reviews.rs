@@ -4,6 +4,7 @@
 use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{BuildHasher as _, Hasher as _};
+use std::time::Duration;
 
 use serde_json::json;
 use vibest_api::Target as At;
@@ -583,6 +584,14 @@ impl Store {
                     store.reviews.sent_turn += 1;
                     if let Some(req) = done_request {
                         store.page_turns.on_http_finished(&req, sent_http, crate::live::now());
+                        if matches!(store.page_turns.stage(&req), Some(TurnStage::Confirming { .. })) {
+                            let expire_req = req;
+                            store
+                                .after(tokio::time::sleep(Duration::from_millis(350)), move |store, ()| {
+                                    store.page_turns.expire_confirming_request(&expire_req);
+                                })
+                                .detach();
+                        }
                     }
                 }
                 Err(why) => {

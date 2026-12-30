@@ -208,10 +208,8 @@ fn parse_item_header(raw: &str, file: &str) -> Option<(PageShape, Option<String>
         (PageShape::Box, sel)
     } else if let Some(sel) = target.strip_prefix("arrow to ") {
         (PageShape::Arrow, sel)
-    } else if let Some(sel) = target.strip_prefix("free line at ") {
-        (PageShape::Pen, sel)
     } else {
-        return None;
+        (PageShape::Pen, target.strip_prefix("free line at ")?)
     };
     if selector.is_empty() {
         return None;

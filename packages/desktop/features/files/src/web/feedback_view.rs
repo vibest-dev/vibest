@@ -17,22 +17,30 @@ use super::marks::{BarePicture, reveal_script};
 use super::page::{Live, Phase};
 use crate::preview::Target;
 
-/// Queues or immediately runs `vibest.peek(selector)` on `id` (from clicking a comment row in Chat).
-pub(super) fn peek_selector(app: &mut App, id: Target, selector: String) {
+/// Queues or immediately runs `vibest.peek(selector)` on `id` for `path` (from clicking a comment row in Chat).
+pub(super) fn peek_selector(app: &mut App, id: Target, path: String, selector: String) {
     let ready = app[&WEB]
         .live
         .get(&id)
-        .is_some_and(|live| live.is_settled && !matches!(live.phase, Phase::Failed(_)));
+        .is_some_and(|live| live.file.path == path && live.is_settled && !matches!(live.phase, Phase::Failed(_)));
     if ready {
         run_peek(app, id, &selector);
     } else {
-        app[&WEB].feedback.pending_peek.insert(id, selector);
+        app[&WEB].feedback.pending_peek.insert(id, (path, selector));
     }
 }
 
 /// Dispatches any pending `vibest.peek` selector once `id`'s live page has finished loading.
 pub(super) fn flush_pending_peek(app: &mut App, id: Target) {
-    if let Some(selector) = app[&WEB].feedback.pending_peek.remove(&id) {
+    let Some(current_path) = app[&WEB].live.get(&id).map(|live| live.file.path.clone()) else {
+        return;
+    };
+    let matches = app[&WEB]
+        .feedback
+        .pending_peek
+        .get(&id)
+        .is_some_and(|(path, _)| *path == current_path);
+    if matches && let Some((_, selector)) = app[&WEB].feedback.pending_peek.remove(&id) {
         run_peek(app, id, &selector);
     }
 }
