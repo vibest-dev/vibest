@@ -1,10 +1,22 @@
 import { type ReactNode, useEffect, useRef } from "react"
-import { View } from "react-native"
+import { type StyleProp, View, type ViewStyle } from "react-native"
 
-export const BottomSheetView = ({ children }: { children: ReactNode }) => <View>{children}</View>
+export const BottomSheetView = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => (
+  <View style={style} testID="sheet-content">
+    {children}
+  </View>
+)
 
-export const BottomSheetScrollView = ({ children }: { children: ReactNode }) => (
-  <View testID="sheet-scroll">{children}</View>
+export const BottomSheetScrollView = ({
+  children,
+  contentContainerStyle,
+}: {
+  children: ReactNode
+  contentContainerStyle?: StyleProp<ViewStyle>
+}) => (
+  <View style={contentContainerStyle} testID="sheet-scroll">
+    {children}
+  </View>
 )
 
 export const useBottomSheet = () => ({ expand: () => undefined })

@@ -41,7 +41,7 @@ const suggestionsLayer = (
 
 describe("ProjectSuggestions", () => {
   it.effect(
-    "orders unregistered main repositories by .git/logs/HEAD time, excludes linked worktrees, existing projects and links to them",
+    "orders unregistered main repositories by .git/logs/HEAD time, excludes linked worktrees, hidden dot-folders, existing projects and links to them",
     () => {
       const directories = [
         "/",
@@ -65,9 +65,11 @@ describe("ProjectSuggestions", () => {
       addRepo(directories, files, "/Users/mira/code/.dotfiles", 3000)
       addRepo(directories, files, "/Users/mira/code/fresh")
       addRepo(directories, files, "/Volumes/SSD/harbor", 6000)
+      addRepo(directories, files, "/Volumes/SSD/hidden-target", 7000)
 
       const links = new Map([
         ["/Users/mira/code/linked-repo", "/Volumes/SSD/harbor"],
+        ["/Users/mira/code/.linked-dotfiles", "/Volumes/SSD/hidden-target"],
         ["/Users/mira/code/atlas-link", "/Users/mira/code/atlas"],
       ])
 
@@ -86,7 +88,6 @@ describe("ProjectSuggestions", () => {
               "/Users/mira/code/birdsong",
               "/Users/mira/code/linked-repo",
               "/Users/mira/code/kiln",
-              "/Users/mira/code/.dotfiles",
               "/Users/mira/code/fresh",
             ],
           )
@@ -94,6 +95,43 @@ describe("ProjectSuggestions", () => {
       })
     },
   )
+
+  it.effect("leaves out hidden dot-folders like ~/.nvm and hidden sibling parent folders", () => {
+    const directories = [
+      "/",
+      "/Users",
+      "/Users/mira",
+      "/Users/mira/code",
+      "/Users/mira/code/clients",
+      "/Users/mira/code/clients/acme",
+      "/Users/mira/code/clients/.hidden",
+    ]
+
+    const files = new Map<string, number>()
+
+    addRepo(directories, files, "/Users/mira/bookshop", 5000)
+    addRepo(directories, files, "/Users/mira/.nvm", 9000)
+    addRepo(directories, files, "/Users/mira/garden", 4000)
+    addRepo(directories, files, "/Users/mira/code/clients/acme/portal", 7000)
+    addRepo(directories, files, "/Users/mira/code/clients/.hidden/secret", 9500)
+
+    const vfs = virtualFs({ directories, files })
+
+    return Effect.gen(function* () {
+      const service = yield* ProjectSuggestions.Service
+      vfs.reset()
+      const listed = yield* service.list()
+
+      assert.deepStrictEqual(
+        listed.map((item) => item.directory),
+        ["/Users/mira/garden"],
+      )
+      assert.notInclude(vfs.readDirs, "/Users/mira/.nvm")
+      assert.notInclude(vfs.readDirs, "/Users/mira/code/clients/.hidden")
+    }).pipe(
+      Effect.provide(suggestionsLayer(vfs.layer, ["/Users/mira/bookshop", "/Users/mira/code/clients/acme/portal"])),
+    )
+  })
 
   it.effect(
     "reads sibling folders of a project's parent, skips unreadable ones and existing multi-repo projects, and handles direct repos without recursing",

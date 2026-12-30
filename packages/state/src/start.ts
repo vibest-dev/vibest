@@ -34,6 +34,11 @@ export const usable = (harness: VibestHarness): boolean => harnessProblem(harnes
 export const chosenHarness = (harnesses: readonly VibestHarness[], picked: string | null): VibestHarness | null =>
   harnesses.find((h) => h.id === picked && usable(h)) ?? harnesses.find(usable) ?? null
 
+export const chosenRole = <Role extends { readonly agentId: string }>(
+  roles: readonly Role[],
+  picked: string | null,
+): Role | null => roles.find((role) => role.agentId === picked) ?? roles[0] ?? null
+
 export const shortPath = (directory: string, home: string): string =>
   home !== "" && (directory === home || directory.startsWith(`${home}/`))
     ? `~${directory.slice(home.length)}`
