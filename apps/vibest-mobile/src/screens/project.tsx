@@ -2,7 +2,7 @@ import { useLive } from "@vibest/app-api/context"
 import { type PlacedIssue, type ProjectPlace, useGroup, useProjectGroupData } from "@vibest/app-api/project-data"
 import { ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { relativeTime, sessionKey } from "@vibest/state/vibest-model"
+import { isDisconnected, relativeTime, sessionKey } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
@@ -54,7 +54,7 @@ const FEW_EARLIER = 5
 
 const computersIn = ({ members }: ProjectGroup): readonly string[] => members.map(({ environmentId }) => environmentId)
 
-function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }) {
+function Agents({ place, onStart, connected }: { place: ProjectPlace; onStart: () => void; connected: boolean }) {
   const { state, home } = useHome()
   const now = useNow()
   const { group } = place
@@ -73,7 +73,7 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
         what="Agents"
       >
         <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
-          <Button icon={ICONS.add} onPress={onStart}>
+          <Button disabled={!connected} icon={ICONS.add} onPress={onStart}>
             New agent
           </Button>
         </EmptyState>
@@ -188,13 +188,18 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
 
   const { group } = found
   const place = computersOf(state, group)
+  const connected = group.members.some(({ environmentId: id }) => !isDisconnected(state, id))
   const start = () => router.push(newAgentHref({ environmentId, projectId }))
 
   return (
     <>
-      {IOS ? <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} /> : null}
+      {IOS ? (
+        <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start, disabled: !connected }} />
+      ) : null}
       <Screen
-        fab={tab === "agents" ? { icon: ICONS.add, label: "New agent", onPress: start } : undefined}
+        fab={
+          tab === "agents" ? { icon: ICONS.add, label: "New agent", onPress: start, disabled: !connected } : undefined
+        }
         onRefresh={refresh}
       >
         {group.members.map((member) => (
@@ -212,7 +217,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
           </View>
         </View>
         <Segment onChange={setTab} options={TABS} value={tab} />
-        {tab === "agents" ? <Agents onStart={start} place={found} /> : <Issues place={found} />}
+        {tab === "agents" ? <Agents connected={connected} onStart={start} place={found} /> : <Issues place={found} />}
       </Screen>
     </>
   )

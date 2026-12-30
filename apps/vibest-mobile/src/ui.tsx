@@ -145,20 +145,24 @@ interface FabProps {
   readonly icon: IconName
   readonly label: string
   readonly onPress: () => void
+  readonly disabled?: boolean
 }
 
 const UNDER_THE_FAB = 96
 
-function Fab({ icon, label, onPress }: FabProps) {
+function Fab({ icon, label, onPress, disabled }: FabProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const colors = disabled ? { back: theme.fill, text: theme.mutedForeground } : { back: theme.tint, text: theme.onTint }
 
   return (
-    <View style={[styles.fab, { backgroundColor: theme.tint, bottom: insets.bottom + space.lg }]}>
+    <View style={[styles.fab, { backgroundColor: colors.back, bottom: insets.bottom + space.lg }]}>
       <Pressable
         accessibilityLabel={label}
         accessibilityRole="button"
+        accessibilityState={{ disabled: disabled === true }}
         android_ripple={{ color: theme.pressed }}
+        disabled={disabled}
         onPress={() => {
           tap()
           onPress()
@@ -166,8 +170,8 @@ function Fab({ icon, label, onPress }: FabProps) {
         style={styles.fabInner}
         testID="fab"
       >
-        <Icon color={theme.onTint} name={icon} size={24} />
-        <Txt color={theme.onTint} kind="label">
+        <Icon color={colors.text} name={icon} size={24} />
+        <Txt color={colors.text} kind="label">
           {label}
         </Txt>
       </Pressable>
@@ -603,6 +607,7 @@ export function IconButton({
   onPress,
   color,
   size = 22,
+  disabled,
   testID,
 }: {
   name: IconName
@@ -610,6 +615,7 @@ export function IconButton({
   onPress: () => void
   color?: ColorValue
   size?: number
+  disabled?: boolean
   testID?: string
 }) {
   const theme = useTheme()
@@ -618,13 +624,19 @@ export function IconButton({
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
+      accessibilityState={{ disabled: disabled === true }}
       android_ripple={{ color: theme.pressed, borderless: true, radius: 22 }}
+      disabled={disabled}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [styles.iconButton, pressed && IOS ? styles.pressed : null]}
+      style={({ pressed }) => [
+        styles.iconButton,
+        disabled ? styles.disabled : null,
+        pressed && IOS ? styles.pressed : null,
+      ]}
       testID={testID}
     >
-      <Icon color={color ?? theme.foreground} name={name} size={size} />
+      <Icon color={disabled ? theme.mutedForeground : (color ?? theme.foreground)} name={name} size={size} />
     </Pressable>
   )
 }

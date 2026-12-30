@@ -9,6 +9,7 @@ import { useHome } from "../use-home.ts"
 export function StartScreen() {
   const router = useRouter()
   const { state, home } = useHome()
+  const connected = state.environments.some(({ status }) => status === "connected")
   const waiting = waitingIn(home)
 
   const facts = [
@@ -26,7 +27,7 @@ export function StartScreen() {
         title={waiting === 0 ? "No agent open" : needYou(waiting)}
       >
         {state.projects.length === 0 ? null : (
-          <Button icon={ICONS.add} onPress={() => router.push(newAgentHref())}>
+          <Button disabled={!connected} icon={ICONS.add} onPress={() => router.push(newAgentHref())}>
             New agent
           </Button>
         )}

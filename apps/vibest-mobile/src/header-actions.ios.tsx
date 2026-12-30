@@ -10,7 +10,12 @@ export function HeaderActions({ left, right, demo }: HeaderActionsProps) {
     <>
       {left === undefined ? null : (
         <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button accessibilityLabel={left.label} icon={left.icon.ios} onPress={left.onPress} />
+          <Stack.Toolbar.Button
+            accessibilityLabel={left.label}
+            disabled={left.disabled}
+            icon={left.icon.ios}
+            onPress={left.onPress}
+          />
         </Stack.Toolbar>
       )}
       {right === undefined && demo === undefined ? null : (
@@ -21,7 +26,12 @@ export function HeaderActions({ left, right, demo }: HeaderActionsProps) {
             </Stack.Toolbar.Button>
           )}
           {right === undefined ? null : (
-            <Stack.Toolbar.Button accessibilityLabel={right.label} icon={right.icon.ios} onPress={right.onPress} />
+            <Stack.Toolbar.Button
+              accessibilityLabel={right.label}
+              disabled={right.disabled}
+              icon={right.icon.ios}
+              onPress={right.onPress}
+            />
           )}
         </Stack.Toolbar>
       )}

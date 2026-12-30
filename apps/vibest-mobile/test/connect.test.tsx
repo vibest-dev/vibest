@@ -1,7 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { newQueryClient } from "@vibest/app-api/context"
-import { DEMO_COMPUTERS } from "@vibest/app-api/demo"
+import { DEMO, DEMO_COMPUTERS, DEMO_LAPTOP, DEMO_MACHINE } from "@vibest/app-api/demo"
 import type { Computer } from "@vibest/app-api/pairing"
 import { useOpenAttention, useResolve } from "@vibest/app-api/project-data"
 import { attentionKey } from "@vibest/app-api/queries"
@@ -15,13 +15,16 @@ import { Connect } from "../src/connect.tsx"
 import { Connection } from "../src/connection.tsx"
 import { type ComputerStore, deviceStore } from "../src/credentials.ts"
 import { readLastSeen, writeLastSeen } from "../src/last-seen.ts"
+import { HomeScreen } from "../src/screens/home.tsx"
+import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
 import { readStored } from "../src/storage"
 import { ThemeProvider } from "../src/theme.ts"
 import { SCANNED } from "./camera.tsx"
 import { pushed } from "./expo-router.tsx"
-import { COMPUTER_THERE } from "./iroh.ts"
+import { mount } from "./harness.tsx"
+import { COMPUTER_THERE, emitNetwork } from "./iroh.ts"
 
 const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/"] } as const
 
@@ -263,6 +266,40 @@ describe("the computers of this phone", () => {
     await screen.findByText("Show the demo")
     expect(pushed).toEqual([])
     expect(saved).toEqual([MINI])
+  })
+
+  it("shows no internet connection as soon as network is lost and disables New agent while disconnected", async () => {
+    const { saved, store } = memoryStore()
+
+    answering("").offline = true
+    saved.push(MINI)
+    render(
+      <ThemeProvider>
+        <Connection store={store}>
+          <HomeScreen />
+        </Connection>
+      </ThemeProvider>,
+    )
+
+    await screen.findByTestId("fab")
+    act(() => emitNetwork("networkLost"))
+    expect(await screen.findByText("This phone has no internet connection.")).toBeTruthy()
+    expect(screen.getByTestId("fab").getAttribute("aria-disabled")).toBe("true")
+    cleanup()
+
+    const offline = mount({}, DEMO_LAPTOP)
+
+    offline.show(<ProjectScreen environmentId={DEMO_LAPTOP} projectId={DEMO.notes} />)
+    expect((await screen.findByTestId("fab")).getAttribute("aria-disabled")).toBe("true")
+    await offline.done()
+    cleanup()
+
+    const online = mount({}, DEMO_MACHINE)
+
+    online.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+    await screen.findByText("Ship 1.4")
+    expect(screen.getByTestId("fab").getAttribute("aria-disabled")).not.toBe("true")
+    await online.done()
   })
 })
 

@@ -63,14 +63,18 @@ public final class VibestIrohModule: Module {
   public func definition() -> ModuleDefinition {
     Name("VibestIroh")
 
-    Events("networkBack")
+    Events("networkBack", "networkLost")
 
     OnCreate {
       monitor.pathUpdateHandler = { [weak self] path in
-        self?.offline = path.status == .unsatisfied
+        let lost = path.status == .unsatisfied
+        let wasOffline = self?.offline ?? false
+        self?.offline = lost
 
         if path.status == .satisfied {
           self?.sendEvent("networkBack")
+        } else if lost && !wasOffline {
+          self?.sendEvent("networkLost")
         }
       }
       monitor.start(queue: .global())

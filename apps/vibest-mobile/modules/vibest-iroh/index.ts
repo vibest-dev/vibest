@@ -16,7 +16,7 @@ export interface Line extends SharedObject {
 }
 
 interface VibestIroh {
-  readonly addListener: (event: "networkBack", listener: () => void) => { readonly remove: () => void }
+  readonly addListener: (event: "networkBack" | "networkLost", listener: () => void) => { readonly remove: () => void }
   readonly newKey: () => Uint8Array
   readonly dial: (
     key: Uint8Array,
