@@ -17,7 +17,7 @@ use vibest_ui::marks::{
 
 use super::WEB;
 use super::bar;
-use super::marks::{capture_key, is_gone, layer_key, part_name, reconcile, rest_key, shape_anchor, visible_viewport};
+use super::marks::{capture_key, is_gone, part_name, reconcile, rest_key, shape_anchor, visible_viewport};
 use super::page::{Live, Phase};
 use crate::preview::Target;
 
@@ -113,10 +113,16 @@ pub(crate) fn on_key(app: &mut App, id: Target, event: &KeyEvent, tx: &mut Tx) -
     false
 }
 
+fn clear_target_draft(app: &mut App, id: Target) {
+    if let Some(draft_key) = app[&WEB].live.get(&id).map(|live| live.draft_key.clone()) {
+        clear_draft(app, &draft_key);
+    }
+}
+
 pub(super) fn choose_tool(app: &mut App, id: Target, tool: Tool, tx: &mut Tx) {
     settle(app, id, Settle::Keep);
     bar::close_list(app, id);
-    clear_draft(app, &layer_key(id));
+    clear_target_draft(app, id);
     if let Some(live) = app[&WEB].live.get_mut(&id) {
         live.tool = tool;
     }
@@ -133,7 +139,7 @@ pub(super) fn focus_layer(app: &App, id: Target, tx: &mut Tx) {
 }
 
 pub(super) fn stop_marking(app: &mut App, id: Target) {
-    clear_draft(app, &layer_key(id));
+    clear_target_draft(app, id);
     if let Some(live) = app[&WEB].live.get_mut(&id) {
         live.pointing = false;
         live.tool = Tool::Point;
@@ -145,7 +151,7 @@ pub(super) fn stop_marking(app: &mut App, id: Target) {
 pub(super) fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
     let was_marking = app[&WEB].live.get(&id).is_some_and(|live| live.pointing);
     bar::close_list(app, id);
-    clear_draft(app, &layer_key(id));
+    clear_target_draft(app, id);
     if was_marking {
         settle(app, id, Settle::Keep);
     } else if let Some(key) = id.review_key(app) {
@@ -216,7 +222,7 @@ pub(super) fn settle(app: &mut App, id: Target, mode: Settle) {
         }
     }
     if mode == Settle::Leave {
-        clear_draft(app, &layer_key(id));
+        clear_target_draft(app, id);
         if let Some(live) = app[&WEB].live.get_mut(&id) {
             live.pointing = false;
             live.tool = Tool::Point;

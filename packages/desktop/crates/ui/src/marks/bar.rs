@@ -18,8 +18,9 @@ use crate::style::{
 use crate::theme::Palette;
 
 const MIN_BAR_WIDTH: f32 = 120.0;
-const NARROW_BAR_VIEWPORT: f32 = 336.0;
-const COMPACT_BAR_VIEWPORT: f32 = 376.0;
+const SHORT_HINT_VIEWPORT: f32 = 312.0;
+const BARE_COUNT_VIEWPORT: f32 = 348.0;
+const COMPACT_BAR_VIEWPORT: f32 = 380.0;
 const MIN_LIST_WIDTH: f32 = 160.0;
 const MIN_LIST_HEIGHT: f32 = 60.0;
 const DRAWING_BAR_OPACITY: f32 = 0.2;
@@ -181,8 +182,14 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         return None;
     }
     let [vw, _] = view.viewport;
-    let narrow = vw < NARROW_BAR_VIEWPORT;
+    let short_hint = vw < SHORT_HINT_VIEWPORT;
+    let bare_count = vw < BARE_COUNT_VIEWPORT;
     let compact = vw < COMPACT_BAR_VIEWPORT;
+    let tight_gap = match view.state {
+        BarState::MarkingEmpty { .. } => short_hint,
+        BarState::MarkingWithKept { .. } => bare_count,
+        _ => false,
+    };
     let max_w = (vw - 2.0 * SPACING_2).max(MIN_BAR_WIDTH);
     let enter = Transition::opacity().combined(Transition::offset(0.0, SPACING_4));
     let exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_3));
@@ -194,7 +201,7 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         .h(SIZE_BAR)
         .max_w(max_w)
         .px(if compact { SPACING_1 } else { SPACING_1_5 })
-        .gap(SPACING_1)
+        .gap(if tight_gap { SPACING_0_5 } else { SPACING_1 })
         .center_y()
         .radius(RADIUS_XL)
         .clip_rounded(RADIUS_XL)
@@ -209,20 +216,20 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         BarState::Hidden => return None,
         BarState::MarkingEmpty { tool } => {
             bar = add_tool_buttons(bar, view.key, tool, actions, k);
-            if !narrow {
+            if !compact {
                 bar = bar.child(divider(p));
             }
             bar = bar.child(
-                text(tool_hint(tool))
+                text(tool_hint(tool, short_hint))
                     .font(TEXT_SM)
                     .color(p.muted_foreground)
                     .truncate()
                     .shrink()
                     .min_w(0.0)
-                    .px(SPACING_1_5)
+                    .px(if short_hint { SPACING_1 } else { SPACING_1_5 })
                     .key(format!("{}-hint", view.key)),
             );
-            if !narrow {
+            if !compact {
                 bar = bar.child(divider(p));
             }
             bar = bar.child(stop_button(view.key, actions, k));
@@ -234,15 +241,15 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             can_send,
             agents_open,
         } => {
-            if !narrow {
-                bar = add_tool_buttons(bar, view.key, tool, actions, k);
-                if !compact {
-                    bar = bar.child(divider(p));
-                }
+            bar = add_tool_buttons(bar, view.key, tool, actions, k);
+            if !compact {
+                bar = bar.child(divider(p));
             }
             bar = bar
-                .child(count_button(view.key, count, list_open, compact, actions, k))
-                .child(send_button(view, can_send, agents_open, actions, k));
+                .child(count_button(
+                    view.key, count, list_open, bare_count, compact, actions, k,
+                ))
+                .child(send_button(view, can_send, agents_open, bare_count, actions, k));
             if !compact {
                 bar = bar.child(divider(p));
             }
@@ -255,8 +262,8 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             agents_open,
         } => {
             bar = bar
-                .child(count_button(view.key, count, list_open, narrow, actions, k))
-                .child(send_button(view, can_send, agents_open, actions, k));
+                .child(count_button(view.key, count, list_open, false, compact, actions, k))
+                .child(send_button(view, can_send, agents_open, false, actions, k));
         }
         BarState::Sending => {
             bar = bar.child(
@@ -298,11 +305,14 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
     Some(lifted)
 }
 
-fn tool_hint(tool: Tool) -> &'static str {
-    match tool {
-        Tool::Point => "Click a part, or drag",
-        Tool::Arrow => "Drag to where it points",
-        Tool::Pen => "Circle it or cross it out",
+fn tool_hint(tool: Tool, short: bool) -> &'static str {
+    match (tool, short) {
+        (Tool::Point, false) => "Click a part, or drag",
+        (Tool::Arrow, false) => "Drag to where it points",
+        (Tool::Pen, false) => "Circle it or cross it out",
+        (Tool::Point, true) => "Click or drag",
+        (Tool::Arrow, true) => "Drag arrow",
+        (Tool::Pen, true) => "Draw a line",
     }
 }
 
@@ -342,15 +352,24 @@ fn stop_button(key_prefix: &str, actions: &BarActions, k: &Kit) -> El {
         .key(format!("{key_prefix}-stop"))
 }
 
-fn count_button(key_prefix: &str, count: usize, list_open: bool, narrow: bool, actions: &BarActions, k: &Kit) -> El {
-    let label = plural_comments(count);
+fn count_button(
+    key_prefix: &str,
+    count: usize,
+    list_open: bool,
+    bare: bool,
+    tight: bool,
+    actions: &BarActions,
+    k: &Kit,
+) -> El {
+    let full = plural_comments(count);
+    let shown = if bare { count.to_string() } else { full.clone() };
     let on_toggle = actions.on_toggle_list.clone();
-    let mut btn = Button::new(label.clone())
+    let mut builder = Button::new(full.clone())
         .variant(ButtonVariant::Ghost)
         .expanded(list_open)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
         .label_with(move |_, ink| {
-            text(label)
+            text(shown)
                 .font(TEXT_SM_MEDIUM)
                 .color(ink)
                 .truncate()
@@ -358,24 +377,34 @@ fn count_button(key_prefix: &str, count: usize, list_open: bool, narrow: bool, a
                 .min_w(0.0)
         })
         .skin_with(faded)
-        .on_press(move |app: &mut App, tx: &mut Tx| (on_toggle)(app, tx))
-        .build(k)
-        .key(format!("{key_prefix}-count"))
-        .shrink()
-        .min_w(0.0);
-    if narrow {
+        .on_press(move |app: &mut App, tx: &mut Tx| (on_toggle)(app, tx));
+    if bare {
+        builder = builder.help(full);
+    }
+    let mut btn = builder.build(k).key(format!("{key_prefix}-count")).shrink().min_w(0.0);
+    if bare {
+        btn = btn.px(SPACING_1).help_above();
+    } else if tight {
         btn = btn.px(SPACING_1_5);
     }
     btn
 }
 
-fn send_button(view: &BarView<'_>, can_send: bool, agents_open: bool, actions: &BarActions, k: &Kit) -> El {
+fn send_button(
+    view: &BarView<'_>,
+    can_send: bool,
+    agents_open: bool,
+    tight: bool,
+    actions: &BarActions,
+    k: &Kit,
+) -> El {
+    let pad = |btn: El| if tight { btn.px(SPACING_1_5) } else { btn };
     if let Some(menu_key) = view.menu_key {
         let on_toggle = actions.on_toggle_agents.clone();
-        let trigger = solid(Button::new("Send"))
+        let trigger = pad(solid(Button::new("Send"))
             .disabled(!can_send)
             .build(k)
-            .key(format!("{}-send", view.key));
+            .key(format!("{}-send", view.key)));
         return Menu::new(menu_key)
             .trigger(trigger)
             .open(agents_open)
@@ -383,11 +412,11 @@ fn send_button(view: &BarView<'_>, can_send: bool, agents_open: bool, actions: &
             .build_trigger(k);
     }
     let on_send = actions.on_send.clone();
-    solid(Button::new("Send"))
+    pad(solid(Button::new("Send"))
         .disabled(!can_send)
         .on_press(move |app: &mut App, tx: &mut Tx| (on_send)(app, tx))
         .build(k)
-        .key(format!("{}-send", view.key))
+        .key(format!("{}-send", view.key)))
 }
 
 fn build_list(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> El {

@@ -96,12 +96,23 @@ pub(super) fn layer_key(id: Target) -> String {
     }
 }
 
+pub(super) fn draft_key(id: Target, file: &PanelFile) -> String {
+    format!("{}:{}", id.key("page-marks"), doc_review_key(file))
+}
+
 pub(super) fn capture_key(id: Target) -> String {
     format!("{}-capture", layer_key(id))
 }
 
 pub(super) fn rest_key(id: Target) -> String {
     format!("{}-rest", layer_key(id))
+}
+
+fn reveal_script(marks: &PageMarks, mark_id: u64) -> String {
+    match marks.shapes.get(&mark_id).and_then(MarkShape::bounds) {
+        Some([x, y, w, h]) => format!("vibest.reveal({mark_id}, [{x}, {y}, {w}, {h}])"),
+        None => format!("vibest.reveal({mark_id})"),
+    }
 }
 
 /// Returns the current [`Place::Page`] for `mark_id`, or `None` when the element is gone.
@@ -116,11 +127,14 @@ pub(crate) fn reveal_mark(app: &mut App, id: Target, comment_id: u64) {
         .and_then(|review| review.get(comment_id))
         .and_then(Comment::page)
         .map(|page| page.mark_id);
-    if let (Some(mark_id), Some(live)) = (mark_id, app[&WEB].live.get_mut(&id)) {
-        live.pointing = true;
-        live.over = None;
-        live.page.run("vibest.clearOver()");
-        live.page.run(&format!("vibest.reveal({mark_id})"));
+    if let Some(mark_id) = mark_id {
+        let script = reveal_script(&app[&WEB].marks, mark_id);
+        if let Some(live) = app[&WEB].live.get_mut(&id) {
+            live.pointing = true;
+            live.over = None;
+            live.page.run("vibest.clearOver()");
+            live.page.run(&script);
+        }
     }
 }
 
@@ -585,12 +599,13 @@ pub(super) fn open_comment(app: &mut App, id: Target, comment_id: u64, tx: &mut 
         .and_then(Comment::page)
         .map(|page| page.mark_id);
     app[&STORE].edit_comment(&key, comment_id);
+    let script = mark_id.map(|mark_id| reveal_script(&app[&WEB].marks, mark_id));
     if let Some(live) = app[&WEB].live.get_mut(&id) {
         live.pointing = true;
         live.over = None;
         live.page.run("vibest.clearOver()");
-        if let Some(mark_id) = mark_id {
-            live.page.run(&format!("vibest.reveal({mark_id})"));
+        if let Some(script) = script {
+            live.page.run(&script);
         }
     }
     reconcile(app, id);
@@ -661,9 +676,10 @@ pub(super) fn layer(
     let key = layer_key(id);
     let hovered_badge = app[&WEB].marks.hovered_badge.get(&id).copied();
     Layer::new(&key, &drawn, placement)
+        .draft_key(&live.draft_key)
         .active(live.pointing)
         .tool(live.tool)
-        .preview(active_preview(app, &key))
+        .preview(active_preview(app, &live.draft_key))
         .round_bottom_right(round_bottom_right)
         .hover(live.over.as_ref())
         .hovered_badge(hovered_badge)

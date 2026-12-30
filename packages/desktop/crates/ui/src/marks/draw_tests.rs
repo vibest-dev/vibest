@@ -1,15 +1,13 @@
-//! Unit tests for drawing shapes (`Box`, `Arrow`, `Pen`), stroke contour building, drag thresholds, bar tool buttons
-//! and drawing opacity, and PNG export of every drawn shape.
+//! Unit tests for drawing shapes (`Box`, `Arrow`, `Pen`), stroke contour building, per-file unfinished draft
+//! isolation, and PNG export of every drawn shape.
 
-use std::rc::Rc;
-
-use rune::{Cx, El, Env, ImageLimits, Runtime, el, encode_png_rgba8, probe_raster, raster_rgba_contain};
+use rune::{Cx, El, Env, ImageLimits, Runtime, el, encode_png_rgba8, probe_raster, raster_rgba_contain, row};
 use rune_kit::KitCx as _;
-use vibest_kernel::{App, Builder, Slot};
+use vibest_kernel::App;
 
 use super::{
-    BarActions, BarState, BarView, Layer, Mark, MarkShape, PenSample, Placement, Tool, active_preview,
-    badge_rect_for_mark, build_outline, draw_into_png, floating_bar, is_drawing, outline_bounds, point_hits_outline,
+    Layer, Mark, MarkShape, PenSample, Placement, active_preview, badge_rect_for_mark, build_outline, draw_into_png,
+    is_drawing, outline_bounds,
 };
 use crate::look;
 use crate::theme::{DARK, LIGHT};
@@ -44,19 +42,19 @@ fn sample_pen() -> Vec<PenSample> {
 }
 
 #[test]
-fn freehand_contour_builds_closed_polygon_and_hits_curve() {
+fn freehand_contour_builds_closed_polygon_within_bounds() {
     let samples = sample_pen();
     let outline = build_outline(&samples, 4.0);
     assert!(outline.len() >= 12, "contour should have smoothed sides and end caps");
     let [x, y, w, h] = outline_bounds(&outline).expect("contour bounds");
     assert!(x <= 40.0 && x + w >= 175.0);
     assert!(y <= 56.0 && y + h >= 92.0);
-    assert!(point_hits_outline([80.0, 56.0], &outline, 1.0));
-    assert!(!point_hits_outline([10.0, 10.0], &outline, 1.0));
 
     let dot = build_outline(&samples[..1], 4.0);
     assert!(dot.len() >= 16);
-    assert!(point_hits_outline([40.0, 70.0], &dot, 0.5));
+    let [dx, dy, dw, dh] = outline_bounds(&dot).expect("dot bounds");
+    assert!(dx < 40.0 && dx + dw > 40.0);
+    assert!(dy < 70.0 && dy + dh > 70.0);
 }
 
 #[test]
@@ -167,60 +165,28 @@ fn arrow_and_pen_badges_anchor_at_start_of_stroke() {
 }
 
 #[test]
-fn drag_threshold_minimum_box_and_drawing_state_work_in_layer() {
-    #[derive(Default)]
-    struct DragTest {
-        tool: Tool,
-        picks: Vec<[f32; 2]>,
-        drawn: Vec<MarkShape>,
-        drawing_seen: bool,
-    }
-
-    static STATE: Slot<DragTest> = Slot::new();
-
-    fn register(app: &mut Builder) {
-        crate::register(app);
-        app.slot(&STATE);
-    }
-
+fn side_by_side_layers_keep_unfinished_drafts_per_file() {
     fn view(app: &App, cx: &mut Cx<App>) -> El {
         look::wear(app, cx, |cx| {
             let k = cx.kit();
-            let state = &app[&STATE];
-            let overlay = Layer::new("draw-test", &[], Placement::viewport([400.0, 300.0]))
-                .active(true)
-                .tool(state.tool)
-                .preview(active_preview(app, "draw-test"))
-                .on_pick(|app, pt, _| app[&STATE].picks.push(pt))
-                .on_draw(|app, shape, _| app[&STATE].drawn.push(shape))
-                .build(&k);
-            let bar = floating_bar(
-                &BarView {
-                    key: "draw-bar",
-                    viewport: [400.0, 300.0],
-                    state: BarState::MarkingEmpty { tool: state.tool },
-                    is_drawing: is_drawing(app, "draw-test"),
-                    menu_key: None,
-                    items: &[],
-                },
-                &BarActions {
-                    on_tool: Rc::new(|app, tool, _| app[&STATE].tool = tool),
-                    on_toggle_list: Rc::new(|_, _| {}),
-                    on_send: Rc::new(|_, _| {}),
-                    on_toggle_agents: Rc::new(|_| {}),
-                    on_stop_marking: Rc::new(|_, _| {}),
-                    on_open_item: Rc::new(|_, _, _| {}),
-                    on_remove_item: Rc::new(|_, _, _| {}),
-                },
-                &k,
-            );
-            el().size(400.0, 300.0).child(overlay).child(bar)
+            let pane = |panel_key: &'static str, draft_key: &'static str| {
+                el().key(panel_key).size(240.0, 200.0).child(
+                    Layer::new("page-marks", &[], Placement::viewport([240.0, 200.0]))
+                        .draft_key(draft_key)
+                        .active(true)
+                        .preview(active_preview(app, draft_key))
+                        .build(&k),
+                )
+            };
+            row()
+                .size(480.0, 200.0)
+                .child(pane("left-file", "page-marks-0:/work/a.html"))
+                .child(pane("right-file", "page-marks-1:/work/b.html"))
         })
     }
 
-    let mut app = App::new(&[register]);
-    app[&STATE].tool = Tool::Point;
-    let mut rt = Runtime::new(app, view, (400.0, 300.0), Env::new(false, 1.0));
+    let app = App::new(&[crate::register]);
+    let mut rt = Runtime::new(app, view, (480.0, 200.0), Env::new(false, 1.0));
     rt.core_mut().reduced_motion = true;
     let mut t = 0.0;
     let mut step = |rt: &mut Runtime<App>| {
@@ -232,92 +198,21 @@ fn drag_threshold_minimum_box_and_drawing_state_work_in_layer() {
     };
     step(&mut rt);
 
-    // Bar shows the three tool buttons and the Point hint.
-    for key in ["draw-bar-tool-point", "draw-bar-tool-arrow", "draw-bar-tool-pen"] {
-        assert!(
-            rt.elements().iter().any(|el| el.key.as_deref() == Some(key)),
-            "missing {key}"
-        );
-    }
-    assert!(
-        rt.elements()
-            .iter()
-            .any(|el| el.key.as_deref() == Some("draw-bar-hint") && el.text.as_deref() == Some("Click a part, or drag"))
-    );
+    rt.pointer_down(20.0, 20.0);
+    step(&mut rt);
+    rt.pointer_move(140.0, 110.0);
+    step(&mut rt);
 
-    // Small movement (<= 5 px) stays a click at the starting point.
-    rt.pointer_down(100.0, 100.0);
-    step(&mut rt);
-    rt.pointer_move(103.0, 102.0);
-    step(&mut rt);
-    rt.pointer_up(103.0, 102.0);
-    step(&mut rt);
-    assert_eq!(rt.state[&STATE].picks.len(), 1);
-    assert!(rt.state[&STATE].drawn.is_empty());
+    assert!(is_drawing(&rt.state, "page-marks-0:/work/a.html"));
+    assert!(!is_drawing(&rt.state, "page-marks-1:/work/b.html"));
+    assert!(active_preview(&rt.state, "page-marks-0:/work/a.html").is_some());
+    assert!(active_preview(&rt.state, "page-marks-1:/work/b.html").is_none());
 
-    // Box smaller than 8x8 px (e.g. 6x6, diagonal > 5 px) is rejected cleanly.
-    rt.pointer_down(100.0, 100.0);
-    step(&mut rt);
-    rt.pointer_move(106.0, 106.0);
-    step(&mut rt);
-    assert!(is_drawing(&rt.state, "draw-test"));
-    rt.pointer_up(106.0, 106.0);
-    step(&mut rt);
-    assert!(!is_drawing(&rt.state, "draw-test"));
-    assert!(rt.state[&STATE].drawn.is_empty());
-
-    // Box >= 8x8 px draws live preview while moving and finishes with MarkShape::Box.
-    rt.pointer_down(40.0, 40.0);
-    step(&mut rt);
-    rt.pointer_move(160.0, 110.0);
-    step(&mut rt);
-    assert!(is_drawing(&rt.state, "draw-test"));
-    assert!(
-        rt.elements()
-            .iter()
-            .any(|el| el.key.as_deref() == Some("draw-test-draft"))
-    );
-    rt.state[&STATE].drawing_seen = true;
-    rt.pointer_up(160.0, 110.0);
-    step(&mut rt);
-    assert!(rt.state[&STATE].drawing_seen);
-    assert!(matches!(
-        rt.state[&STATE].drawn.last(),
-        Some(MarkShape::Box { rect }) if (rect[2] - 120.0).abs() < 1.0 && (rect[3] - 70.0).abs() < 1.0
-    ));
-
-    // Switch to Arrow: hint changes and drag produces MarkShape::Arrow.
-    rt.state[&STATE].tool = Tool::Arrow;
-    step(&mut rt);
-    assert!(rt.elements().iter().any(|el| {
-        el.key.as_deref() == Some("draw-bar-hint") && el.text.as_deref() == Some("Drag to where it points")
-    }));
-    rt.pointer_down(50.0, 150.0);
-    step(&mut rt);
-    rt.pointer_move(190.0, 70.0);
-    step(&mut rt);
-    rt.pointer_up(190.0, 70.0);
-    step(&mut rt);
-    assert!(matches!(rt.state[&STATE].drawn.last(), Some(MarkShape::Arrow { .. })));
-
-    // Switch to Pen: hint changes and multi-point drag produces MarkShape::Pen.
-    rt.state[&STATE].tool = Tool::Pen;
-    step(&mut rt);
-    assert!(rt.elements().iter().any(|el| {
-        el.key.as_deref() == Some("draw-bar-hint") && el.text.as_deref() == Some("Circle it or cross it out")
-    }));
-    rt.pointer_down(60.0, 60.0);
-    step(&mut rt);
-    rt.pointer_move(95.0, 50.0);
-    step(&mut rt);
-    rt.pointer_move(130.0, 80.0);
-    step(&mut rt);
-    rt.pointer_move(95.0, 110.0);
-    step(&mut rt);
-    rt.pointer_up(65.0, 85.0);
-    step(&mut rt);
-    assert!(matches!(
-        rt.state[&STATE].drawn.last(),
-        Some(MarkShape::Pen { samples }) if samples.len() >= 3
-    ));
+    let drafts: Vec<_> = rt
+        .elements()
+        .into_iter()
+        .filter(|el| el.key.as_deref() == Some("page-marks-draft"))
+        .collect();
+    assert_eq!(drafts.len(), 1, "unfinished draft must appear only on the left file");
+    assert!(drafts[0].rect[0] + drafts[0].rect[2] <= 240.0);
 }

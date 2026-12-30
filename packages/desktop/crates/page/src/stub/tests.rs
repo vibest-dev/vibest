@@ -272,3 +272,49 @@ fn stand_in_keep_shape_finds_enclosed_element_tip_and_body_fallback() {
         "expected body fallback for arrow on empty space, got {kept_body:?}"
     );
 }
+
+#[test]
+fn stand_in_reveal_with_shape_bounds_scrolls_to_drawing_on_tall_part() {
+    let slot = NativeView::new();
+    let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
+    page.set_size([640.0, 480.0]);
+    page.open("index.html");
+    let _ = page.take_events();
+    page.answer(
+        0,
+        Some((
+            "index.html",
+            br#"<html><body><section id="long" data-rect="10,20,500,1600">Long</section></body></html>"#,
+        )),
+    );
+    let _ = page.take_events();
+
+    page.run(r##"vibest.find([{"number":1,"path":"#long"},{"number":2,"path":"body"}])"##);
+    let _ = page.take_events();
+
+    // Drawing sits at y = 1100 inside #long (top = 1120): reveal brings the drawing itself into view.
+    page.run("vibest.reveal(1, [40, 1100, 140, 40])");
+    let _ = page.take_events();
+    let sy = page.stand_in().scroll[1];
+    let top_in_view = 20.0 + 1100.0 - sy;
+    assert!(
+        (40.0..=360.0).contains(&top_in_view),
+        "expected drawing in view, scrollY={sy}, top_in_view={top_in_view}"
+    );
+
+    // Clicking again while already in view does not scroll back to the top of #long.
+    page.run("vibest.reveal(1, [40, 1100, 140, 40])");
+    let _ = page.take_events();
+    assert!((page.stand_in().scroll[1] - sy).abs() < 0.5);
+
+    // Body-anchored drawings also reveal their own bounds cleanly.
+    page.run("vibest.restore(0, 0)");
+    let _ = page.take_events();
+    page.run("vibest.reveal(2, [80, 900, 120, 40])");
+    let _ = page.take_events();
+    let body_top_in_view = 900.0 - page.stand_in().scroll[1];
+    assert!(
+        (40.0..=360.0).contains(&body_top_in_view),
+        "expected body drawing in view, top_in_view={body_top_in_view}"
+    );
+}
