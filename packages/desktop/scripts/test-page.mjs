@@ -608,7 +608,12 @@ try {
         const pane = document.getElementById('pane');
         const pr = pane.getBoundingClientRect();
         const r = document.getElementById('deep-item').getBoundingClientRect();
-        return { top: pane.scrollTop, left: pane.scrollLeft, r, pr };
+        return {
+          top: pane.scrollTop,
+          left: pane.scrollLeft,
+          r: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+          pr: { top: pr.top, bottom: pr.bottom, left: pr.left, right: pr.right },
+        };
       })()`)
 
       assert.ok(paneScroll.top > 800, `expected inner pane to scroll down, got scrollTop=${paneScroll.top}`)
