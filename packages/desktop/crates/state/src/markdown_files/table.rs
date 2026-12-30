@@ -364,17 +364,14 @@ fn is_block_wrapper(name: &str) -> bool {
 /// one block part (such as `<p>Before</p><p>After</p>` or `Before<div>After</div>`).
 fn has_multiple_block_parts(raw: &str) -> bool {
     let mut cur = raw.trim_matches(|c: char| c.is_ascii_whitespace());
-    loop {
-        let Some(RawTag::Element {
-            len,
-            name: name @ ("p" | "div" | "center"),
-            closing: false,
-            self_closing: false,
-            ..
-        }) = scan_raw_tag(cur, false)
-        else {
-            break;
-        };
+    while let Some(RawTag::Element {
+        len,
+        name: name @ ("p" | "div" | "center"),
+        closing: false,
+        self_closing: false,
+        ..
+    }) = scan_raw_tag(cur, false)
+    {
         let Some(close) = find_matching_raw_close(cur, len, name) else {
             return true;
         };

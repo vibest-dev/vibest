@@ -628,6 +628,10 @@ mod tests {
 
     #[test]
     fn html_tables_render_as_markdown_tables_and_keep_complex_tables_raw() {
+        use rune_kit::markdown::{Case, Style, parse_with_transform};
+
+        use crate::markdown_files;
+
         let doc = concat!(
             "<table>\n",
             "  <tr><th>Setting</th><th>Value</th></tr>\n",
@@ -668,7 +672,7 @@ mod tests {
             table.rows[1][1]
                 .links
                 .iter()
-                .any(|&(_, _, ref url)| url == "https://vibest.sh/fees")
+                .any(|(_, _, url)| url == "https://vibest.sh/fees")
         );
 
         let rendered = markdown(&app, "html-table", doc, &kit).windowed(false).rendered();
