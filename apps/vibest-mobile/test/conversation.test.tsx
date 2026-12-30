@@ -196,6 +196,60 @@ describe("the conversation of an agent", () => {
     expect(screen.getByText(/const clock = fakeClock/)).toBeTruthy()
   })
 
+  it("shows an added picture as an image without line counts, falls back when unread, and marks other binaries", async () => {
+    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+
+    const app = mount({
+      changes: async () => [
+        {
+          file: "assets/shot.png",
+          status: "added",
+          additions: 0,
+          deletions: 0,
+          patch:
+            "diff --git a/assets/shot.png b/assets/shot.png\nBinary files /dev/null and b/assets/shot.png differ\n",
+        },
+        {
+          file: "assets/missing.webp",
+          status: "added",
+          additions: 0,
+          deletions: 0,
+          patch:
+            "diff --git a/assets/missing.webp b/assets/missing.webp\nBinary files /dev/null and b/assets/missing.webp differ\n",
+        },
+        {
+          file: "build/bundle.bin",
+          status: "added",
+          additions: 0,
+          deletions: 0,
+          patch:
+            "diff --git a/build/bundle.bin b/build/bundle.bin\nBinary files /dev/null and b/build/bundle.bin differ\n",
+        },
+      ],
+      file: async ({ path }) => {
+        if (path === "assets/shot.png") return png
+
+        throw new Error("cannot read")
+      },
+    })
+
+    mounted.push(app)
+    app.show(<ChangesScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    expect(await screen.findByText("3 files")).toBeTruthy()
+    expect(screen.queryByText(/\+0/)).toBeNull()
+    expect(screen.getByRole("button", { name: "New assets/shot.png, image file" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New assets/missing.webp, image file" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New build/bundle.bin, binary file" })).toBeTruthy()
+
+    const picture = await screen.findByLabelText("Image shot.png")
+
+    await waitFor(() => expect(picture.getAttribute("aria-disabled")).not.toBe("true"))
+    expect(await screen.findByText("Image file")).toBeTruthy()
+    expect(screen.getByText("Binary file")).toBeTruthy()
+    expect(screen.queryByText("This file has no lines to show.")).toBeNull()
+  })
+
   it("shows the way back to the end as soon as one has scrolled up", async () => {
     const user = userEvent.setup()
 
