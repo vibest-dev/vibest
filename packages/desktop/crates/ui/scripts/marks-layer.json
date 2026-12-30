@@ -103,10 +103,7 @@
       "any(.elements[]; .key == \"marks-demo-bar-count\" and .label == \"5 comments\")",
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Marking\")) and ((.text // \"\") | contains(\"Marks: 5\")))"
     ],
-    "3.7": [
-      "any(.elements[]; .key == \"marks-demo-bar-list\")",
-      "any(.elements[]; .key == \"marks-demo-bar-open-5\")"
-    ],
+    "3.7": ["any(.elements[]; .key == \"marks-demo-bar-list\")", "any(.elements[]; .key == \"marks-demo-bar-open-5\")"],
     "4.4": [
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Off\")))",
       "all(.elements[]; .key != \"marks-demo-bar-list\")",
