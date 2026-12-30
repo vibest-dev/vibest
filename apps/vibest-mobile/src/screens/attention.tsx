@@ -1,6 +1,6 @@
 import type { Session } from "@vibest/schema/session"
 import type { OpenAsk } from "@vibest/state/project-focus"
-import { statusLabel } from "@vibest/state/vibest-model"
+import { statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 
 import { AgentRow, LineRow } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
@@ -16,7 +16,10 @@ import { askHref } from "../routes.ts"
 import { EmptyState, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 
-export const askerOf = ({ ask, group }: OpenAsk, ended?: ReadonlyMap<string, Session.Info>): Session.Info | undefined =>
+export const askerOf = (
+  { ask, group }: OpenAsk,
+  ended?: ReadonlyMap<string, Session.Info>,
+): VibestSession["session"] | undefined =>
   group.sessions.find(
     ({ session }) => session.sessionId === ask.sessionId && session.environmentId === ask.environmentId,
   )?.session ?? (ask.sessionId === null ? undefined : ended?.get(askKey(ask)))
