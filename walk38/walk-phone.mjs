@@ -180,9 +180,9 @@ if (elapsedSinceSetup < 72) {
 const autoCreateT0 = Date.now()
 const autoRes = await vcmd([
   "automation", "create", "Studio cross-check",
+  "Cross-check glaze and price cards.",
   "--at", "in 3 minutes",
-  "--session", leadId,
-  "--prompt", "Cross-check glaze and price cards.",
+  "--send-to", leadId,
 ])
 timings.automation_create_ms = Date.now() - autoCreateT0
 const autoId = (autoRes.out.match(/aut_[0-9A-Za-z]{26}/) ?? [])[0] ?? ""
