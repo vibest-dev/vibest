@@ -8,7 +8,7 @@ import { issueTone } from "@vibest/state/panel-data"
 import type { FileIssue } from "@vibest/state/panel-file"
 import { issueLabel, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { PullRow } from "@vibest/state/pulls"
+import type { PullDetail, PullRow } from "@vibest/state/pulls"
 import { type IssueUpdate, relativeTime, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Color, type Context, div, type Element, image, svg } from "gpui-kit"
@@ -157,6 +157,10 @@ export class AttentionStageViewer {
         this.onFocusChange()
       },
     })
+  }
+
+  loadedPull(environmentId: string, projectId: string, url: string): PullDetail | null {
+    return this.pulls.get(`${environmentId}:${projectId}:${url}`)?.value?.detail ?? null
   }
 
   lookupIssueById(
@@ -679,6 +683,7 @@ export interface HeaderStatusProps {
   readonly pulls: readonly PullRow[]
   readonly issues: readonly VibestIssue[]
   readonly feedIssues: readonly IssueUpdate[]
+  readonly pullLookup: (url: string) => PullDetail | null
   readonly issueLookup: (issueId: string) => VibestIssue | null
   onClose(cx: Context): void
 }
@@ -687,8 +692,10 @@ const openLinkIcon = (t: Theme, props: HeaderStatusProps, link: AttentionLink): 
   if (link.kind === "pull" && link.repository !== undefined && link.number !== undefined) {
     const repo = link.repository.toLowerCase()
     const known = props.pulls.find((row) => row.number === link.number && row.repository.toLowerCase() === repo)
+    const pullState = known?.state ?? props.pullLookup(link.target)?.state
 
-    if (known) return svg(icon("pull-request")).size(INLINE_ICON).flex_none().text_color(pullToneColor(t, known.state))
+    if (pullState !== undefined)
+      return svg(icon("pull-request")).size(INLINE_ICON).flex_none().text_color(pullToneColor(t, pullState))
   }
 
   if (link.kind === "issue") {
@@ -722,7 +729,12 @@ export const headerStatus = (t: Theme, props: HeaderStatusProps): Element => {
       name = `I-${target.issue.number}`
     } else {
       glyph = openLinkIcon(t, props, target.link)
-      name = linkDisplayName(target.link, props.pulls, props.issues, props.feedIssues)
+      const loaded = target.link.kind === "pull" ? props.pullLookup(target.link.target) : null
+
+      name =
+        loaded !== null && target.link.number !== undefined
+          ? `#${target.link.number} ${loaded.title}`
+          : linkDisplayName(target.link, props.pulls, props.issues, props.feedIssues)
 
       if (target.link.kind === "pull") externalUrl = target.link.target
     }

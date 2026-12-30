@@ -585,6 +585,7 @@ export class AttentionView {
         pulls,
         issues: knownIssues,
         feedIssues: this.feed.issues,
+        pullLookup: (url) => this.stage.loadedPull(shown.environmentId, projectId, url),
         issueLookup: (issueId) =>
           this.stage.lookupIssueById(shown.environmentId, projectId, issueId, knownIssues, this.feed.issues),
         onClose: (cx) => {
