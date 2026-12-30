@@ -9,6 +9,7 @@ pub mod apps;
 pub mod beside;
 pub mod changed;
 pub mod choose;
+pub mod clock;
 pub mod comments;
 pub mod dialog;
 pub mod drag;
@@ -43,6 +44,7 @@ use vibest_kernel::{Builder, Layer};
 pub fn register(app: &mut Builder) {
     rune::text::set_icon_swap(Some(look::instead_of));
     app.slot(&look::LOOK)
+        .slot(&clock::CLOCK)
         .slot(&dialog::ASKED)
         .slot(&choose::CHOOSING)
         .slot(&messages::MESSAGES)

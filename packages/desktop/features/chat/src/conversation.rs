@@ -28,7 +28,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
-use vibest_ui::{icons, messages};
+use vibest_ui::{clock, icons, messages};
 
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
@@ -76,7 +76,7 @@ pub struct Page {
     /// opened or folded since.
     laid: Option<(u64, bool)>,
     /// Goes up when the lines are other ones, for the list.
-    version: u64,
+    pub(crate) version: u64,
     /// It follows the store. A story has pages of its own.
     is_read: bool,
     pub is_cut_off: bool,
@@ -531,27 +531,29 @@ fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Ki
                 row.map_or("", |row| &row.key).into()
             },
             move |app: &App, at| {
-                let page = app[&CHATS].pages.get(&draws);
-                let Some((page, line)) = page.and_then(|page| Some((page, page.rows.get(at)?))) else {
-                    return el();
-                };
-                let drawing = Drawing {
-                    app,
-                    pane: &draws,
-                    page,
-                    width: column,
-                    height,
-                    k: &kit,
-                    p: &kit.ext::<Palette>(),
-                };
-                row()
-                    .w_full()
-                    .justify_center()
-                    // A list places its lines at once: beside something that slides they travel with the page.
-                    .hold_landing_width()
-                    .fold_glide(Spring::new(SLOW, 0.0))
-                    .fold_feather(FEATHER)
-                    .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
+                clock::in_frame(app, || {
+                    let page = app[&CHATS].pages.get(&draws);
+                    let Some((page, line)) = page.and_then(|page| Some((page, page.rows.get(at)?))) else {
+                        return el();
+                    };
+                    let drawing = Drawing {
+                        app,
+                        pane: &draws,
+                        page,
+                        width: column,
+                        height,
+                        k: &kit,
+                        p: &kit.ext::<Palette>(),
+                    };
+                    row()
+                        .w_full()
+                        .justify_center()
+                        // A list places its lines at once: beside something that slides they travel with the page.
+                        .hold_landing_width()
+                        .fold_glide(Spring::new(SLOW, 0.0))
+                        .fold_feather(FEATHER)
+                        .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
+                })
             },
         )
         .virtual_rows_version(page.version)

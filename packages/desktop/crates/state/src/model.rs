@@ -465,15 +465,27 @@ pub enum ThemeColor {
     Muted,
 }
 
+const MINUTE_MS: i64 = 60_000;
+const HOUR_MS: i64 = 60 * MINUTE_MS;
+const DAY_MS: i64 = 24 * HOUR_MS;
+
 pub fn relative_time(at: Option<i64>, now: i64) -> String {
-    let Some(at) = at else { return String::new() };
-    let minutes = (now - at).max(0) / 60_000;
-    match minutes {
-        0 => "now".into(),
-        1..60 => format!("{minutes}m"),
-        _ if minutes / 60 < 24 => format!("{}h", minutes / 60),
-        _ => format!("{}d", minutes / 60 / 24),
-    }
+    let Some(at) = at else {
+        return String::new();
+    };
+    let elapsed = now.saturating_sub(at).max(0);
+    let (unit, suffix) = match elapsed {
+        ..MINUTE_MS => {
+            crate::clock::note_change(at.checked_add(MINUTE_MS));
+            return "now".into();
+        }
+        MINUTE_MS..HOUR_MS => (MINUTE_MS, 'm'),
+        HOUR_MS..DAY_MS => (HOUR_MS, 'h'),
+        _ => (DAY_MS, 'd'),
+    };
+    let count = elapsed / unit;
+    crate::clock::note_change((count + 1).checked_mul(unit).and_then(|step| at.checked_add(step)));
+    format!("{count}{suffix}")
 }
 
 /// JavaScript's `localeCompare` for the names and ids it orders here: case-insensitive first, lowercase before
@@ -502,5 +514,34 @@ mod tests {
         assert_eq!(relative_time(Some(0), 59_999), "now");
         assert_eq!(relative_time(Some(0), 3 * 3_600_000), "3h");
         assert_eq!(relative_time(Some(0), 50 * 3_600_000), "2d");
+    }
+
+    #[test]
+    fn relative_time_next_change_matches_each_text_boundary() {
+        assert_eq!(
+            crate::clock::measure(0, || relative_time(None, 0)),
+            (String::new(), None)
+        );
+        for &(now, expected_text, expected_next) in &[
+            (0, "now", MINUTE_MS),
+            (59_000, "now", MINUTE_MS),
+            (59_999, "now", MINUTE_MS),
+            (MINUTE_MS, "1m", 2 * MINUTE_MS),
+            (59 * MINUTE_MS, "59m", HOUR_MS),
+            (HOUR_MS, "1h", 2 * HOUR_MS),
+            (23 * HOUR_MS, "23h", DAY_MS),
+            (DAY_MS, "1d", 2 * DAY_MS),
+        ] {
+            let (words, next) = crate::clock::measure(now, || relative_time(Some(0), now));
+            assert_eq!(words, expected_text, "at now={now}");
+            assert_eq!(next, Some(expected_next), "at now={now}");
+            assert_eq!(relative_time(Some(0), expected_next - 1), expected_text);
+            assert_ne!(relative_time(Some(0), expected_next), expected_text);
+        }
+        // Clock skew where `at` is ahead of `now` still waits until `at + 1m`.
+        let (words, next) = crate::clock::measure(90_000, || relative_time(Some(100_000), 90_000));
+        assert_eq!((words.as_str(), next), ("now", Some(100_000 + MINUTE_MS)));
+        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS - 1), "now");
+        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS), "1m");
     }
 }
