@@ -300,8 +300,8 @@ vcmd([
     "automation", "create", "Pack ready check",
     "Pack ready check: confirm January pack files are ready.",
     "--at", "in 1 minute",
-    "--send-to", lead_id,
-], cwd=SHOP)
+    "--send-to", local_id,
+], cwd=LOCAL_ONLY)
 
 with open(OUT / "03-setup-state.txt", "w") as f:
     for cmd in (["ls", "--stopped"], ["automation", "ls"]):

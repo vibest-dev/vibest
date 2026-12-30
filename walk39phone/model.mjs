@@ -34,6 +34,14 @@ const filled = (tool, given, words = "Run a command") =>
 
 const callOf = (step, tools) => {
   const able = known(tools)
+  if (step.write !== undefined) {
+    const tool = able.find((t) => /^(write|write_file|create_file)$/i.test(t.name))
+    if (tool) {
+      const pathField = field(tool, /^path|file_?path$/i) ?? "path"
+      const contentField = field(tool, /^content|text$/i) ?? "content"
+      return { name: tool.name, input: filled(tool, { [pathField]: step.write.path, [contentField]: step.write.content }, step.words) }
+    }
+  }
   if (step.shell !== undefined) {
     const tool = able.find((t) => command(t) && /^(bash|shell|run_)/i.test(t.name)) ?? able.find(command)
     return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell }, step.words) }
@@ -41,8 +49,7 @@ const callOf = (step, tools) => {
   return undefined
 }
 
-const PACK_CMD = `cat > docs/january-pack.md << 'EOF'
-# January Reading-Club Pack
+const PACK_MD = `# January Reading-Club Pack
 
 Prepared for the Thursday evening reading club at 42 Elm Street.
 
@@ -75,23 +82,26 @@ Prepared for the Thursday evening reading club at 42 Elm Street.
 ![Storefront banner](banner.png)
 
 Event handout: [Open flyer](flyer.html)
-EOF
-cat > docs/flyer.html << 'EOF'
-<!doctype html>
+`
+
+const FLYER_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>January Reading Club</title></head>
 <body><h1>January Reading Club</h1><p>Thursdays at 18:30 · 42 Elm Street Bookshop</p></body></html>
-EOF
-echo "pack_files_written"`
+`
 
 const decide = (messages) => {
   const last = messages.at(-1)
   const lastUser = [...messages].reverse().find((m) => m.role === "user")
   const u = textOf(lastUser)
+  const toolCount = messages.filter((m) => m.role === "tool").length
 
   if (last?.role === "tool") {
     const t = textOf(last)
     if (/Prepare the January reading-club pack/i.test(u)) {
-      if (/pack_files_written/.test(t)) {
+      if (toolCount === 1) {
+        return { write: { path: "docs/flyer.html", content: FLYER_HTML }, words: "Write docs/flyer.html" }
+      }
+      if (toolCount === 2) {
         return {
           shell: 'vibest run --harness pi --title "Stock Clerk" -- "Count remaining Salt & Ink copies and report back." | tee /tmp/shop-clerk.json && grep -oE "ses_[0-9A-Za-z]{26}" /tmp/shop-clerk.json | head -n1 > /tmp/shop-clerk && echo clerk_started',
           words: "Start Stock Clerk helper",
@@ -120,7 +130,7 @@ const decide = (messages) => {
   }
 
   if (/Prepare the January reading-club pack/i.test(u)) {
-    return { shell: PACK_CMD, words: "Write January pack report and flyer" }
+    return { write: { path: "docs/january-pack.md", content: PACK_MD }, words: "Write docs/january-pack.md" }
   }
   if (/Count remaining Salt & Ink/i.test(u)) {
     return { shell: "echo 'Salt & Ink shelf count: 3' > /tmp/stock-count.txt && cat /tmp/stock-count.txt", words: "Check stock count" }
@@ -133,7 +143,7 @@ const decide = (messages) => {
   }
   if (/Update local shop checklist/i.test(u)) {
     return {
-      shell: "echo '- Brew loose-leaf tea at 18:10' >> checklist.txt && cat checklist.txt",
+      write: { path: "checklist.txt", content: "# Thursday checklist\n- Unlock elm street door\n- Brew loose-leaf tea at 18:10\n" },
       words: "Update checklist.txt",
     }
   }

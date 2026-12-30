@@ -177,9 +177,25 @@ const attachDownloadFile = async (nodes, filename) => {
   await tapNode(filesBtn, "Choose files")
   await sleep(1800)
   cur = await dumpUI()
-  const fNode = findAny(cur, (n) => n.text.includes(filename) || n.desc.includes(filename))
+  let fNode = findAny(cur, (n) => n.text.includes(filename) || n.desc.includes(filename))
   if (!fNode) {
-    say(`WARN ${filename} not found in file picker`)
+    // Open DocumentsUI drawer -> Downloads or tap Downloads chip
+    const dlChip = findAny(cur, (n) => /^Downloads$/i.test(n.text.trim()) || /Show roots/i.test(n.desc))
+    if (dlChip) {
+      await tapNode(dlChip, "Open Downloads/roots")
+      await sleep(1000)
+      cur = await dumpUI()
+      const dlMenu = findAny(cur, (n) => /^Downloads$/i.test(n.text.trim()))
+      if (dlMenu) {
+        await tapNode(dlMenu, "Downloads folder")
+        await sleep(1200)
+        cur = await dumpUI()
+      }
+      fNode = findAny(cur, (n) => n.text.includes(filename) || n.desc.includes(filename))
+    }
+  }
+  if (!fNode) {
+    say(`WARN ${filename} not found in file picker; visible=${cur.filter((n) => n.text).slice(0, 12).map((n) => n.text).join(", ")}`)
     await back()
     return false
   }
@@ -203,18 +219,44 @@ try {
   nodes = await snap("01-home-paired")
 
   // =========================================================================
-  // LINE 18: Look at pictures, documents, reports on phone (+ F215 verify)
+  // LINE 19 FIRST (while Turn 1's 2-file write & publish button are right below reply)
   // =========================================================================
   const leadRow = findNode(nodes, (n) => /Bookshop Lead/i.test(txt(n)) && n.bounds[1] > 200)
   await tapNode(leadRow, "Open Bookshop Lead")
   await sleep(1200)
   nodes = await snap("02-lead-chat-initial")
 
-  // Try tapping docs/january-pack.md text or file pill if any
-  const packLink = findNode(nodes, (n) => /january-pack\.md|flyer\.html/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 1900)
-  note("lead_mentions_doc_node", packLink ? { text: packLink.text, clickable: packLink.clickable } : null)
+  const filesChangedBtn = findNode(nodes, (n) => /\d+\s+files?/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
+  if (filesChangedBtn) {
+    const tChanges = Date.now()
+    await tapNode(filesChangedBtn, "Open Changes")
+    await sleep(1400)
+    timings.open_changes_ms = Date.now() - tChanges
+    nodes = await snap("09-changes-open")
+    await adb("shell", "input", "swipe", "540", "1700", "540", "650", "300")
+    await sleep(700)
+    nodes = await snap("09b-changes-scrolled")
+    nodes = await navUp(nodes)
+  } else {
+    note("changes_pill_missing", true)
+  }
 
-  // Attach portrait card.png + draft text, then force-stop to verify F215 draft photo survival!
+  // Check [Commit, push and open a pull request] in shop (has origin remote) and press it!
+  nodes = await dumpUI()
+  const pubBtn = findNode(nodes, (n) => /Commit, push and open a pull request/i.test(txt(n)))
+  note("shop_publish_btn_visible", Boolean(pubBtn))
+  if (pubBtn) {
+    const tPub = Date.now()
+    await tapNode(pubBtn, "Commit, push and open a pull request")
+    await waitFor((n) => /Committed the January pack files/i.test(txt(n)), 35_000, "Publish reply")
+    timings.publish_from_phone_ms = Date.now() - tPub
+    await sleep(900)
+    nodes = await snap("10-after-phone-publish")
+  }
+
+  // =========================================================================
+  // LINE 18: Portrait card draft across kill + sent portrait & wide banner + non-image file chip
+  // =========================================================================
   const attachedCard = await attachDownloadFile(nodes, "card.png")
   note("attached_card_draft", attachedCard)
   nodes = await dumpUI()
@@ -243,7 +285,6 @@ try {
   nodes = await snap("05-portrait-draft-after-kill")
   note("draft_text_survived", nodes.some((n) => /Check portrait card/i.test(txt(n))))
 
-  // Send the portrait card (if photo vanished on kill, re-attach so we still test sent portrait crop!)
   let sendBtn = findNode(nodes, (n) => n.rid === "send-or-stop")
   if (sendBtn && sendBtn.enabled) {
     const tSend = Date.now()
@@ -254,7 +295,6 @@ try {
     nodes = await snap("06-portrait-sent-replied")
   }
 
-  // Also attach and send wide banner.png so both aspect ratios are verified side by side!
   const attachedBanner = await attachDownloadFile(nodes, "banner.png")
   note("attached_banner", attachedBanner)
   nodes = await dumpUI()
@@ -273,38 +313,6 @@ try {
     await tapNode(sendBtn, "Send wide banner")
     await sleep(3500)
     nodes = await snap("08-wide-banner-sent")
-  }
-
-  // =========================================================================
-  // LINE 19: Review Changes & Commit/Push/PR on phone (with remote vs local-only)
-  // =========================================================================
-  const filesChangedBtn = findNode(nodes, (n) => /\d+\s+files?/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
-  if (filesChangedBtn) {
-    const tChanges = Date.now()
-    await tapNode(filesChangedBtn, "Open Changes")
-    await sleep(1400)
-    timings.open_changes_ms = Date.now() - tChanges
-    nodes = await snap("09-changes-open")
-    // Scroll down in Changes to inspect docs/flyer.html and notes.txt
-    await adb("shell", "input", "swipe", "540", "1700", "540", "650", "300")
-    await sleep(700)
-    nodes = await snap("09b-changes-scrolled")
-    nodes = await navUp(nodes)
-  } else {
-    note("changes_pill_missing", true)
-  }
-
-  // Verify [Commit, push and open a pull request] is visible in shop (has origin) and press it!
-  nodes = await dumpUI()
-  const pubBtn = findNode(nodes, (n) => /Commit, push and open a pull request/i.test(txt(n)))
-  note("shop_publish_btn_visible", Boolean(pubBtn))
-  if (pubBtn) {
-    const tPub = Date.now()
-    await tapNode(pubBtn, "Commit, push and open a pull request")
-    await waitFor((n) => /Committed the January pack files/i.test(txt(n)), 35_000, "Publish reply")
-    timings.publish_from_phone_ms = Date.now() - tPub
-    await sleep(900)
-    nodes = await snap("10-after-phone-publish")
   }
 
   // Check local-only project (notes-local) hides publish button!
@@ -365,14 +373,20 @@ try {
     note("archived_auto_has_remove", Boolean(removeBtn))
     if (removeBtn) {
       await tapNode(removeBtn, "Remove archived automation")
-      await sleep(1200)
-      nodes = await snap("15b-automation-after-remove")
+      await sleep(900)
+      nodes = await snap("15b-automation-remove-dialog")
+      const confirmRm = findAny(nodes, (n) => /^REMOVE$/i.test(n.text.trim()) && n.clickable)
+      if (confirmRm) {
+        await tapNode(confirmRm, "Confirm REMOVE")
+        await sleep(1200)
+        nodes = await snap("15c-automation-after-remove")
+      }
     } else {
       nodes = await navUp(nodes)
     }
   }
 
-  // Check finished "Pack ready check" (wait up to 25s if still pending)
+  // Check finished "Pack ready check"
   const waitDone = await waitFor((n) => /Pack ready check/i.test(txt(n)), 10_000, "Pack ready check row")
   if (waitDone.ok) {
     await tapNode(waitDone.node, "Pack ready check")
