@@ -77,15 +77,39 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(#ffffff40, #fff0 62%) var(--c);
+  background: #000;
   box-shadow:
-    inset 0 0 0 0.5px #0000001f,
+    inset 0 1px 0 #ffffff1c,
+    inset 0 0 0 1px light-dark(#00000024, #ffffff2e),
     var(--shadow-control);
   transform: scale(0);
   opacity: 0;
   transition:
     transform 0.3s cubic-bezier(0.6, 0, 0.9, 0.4),
     opacity 0.1s 0.2s;
+}
+
+.block[data-who="claude"]::before {
+  background: #d97757;
+  box-shadow:
+    inset 0 1px 0 #ffffff24,
+    inset 0 0 0 1px light-dark(#0000001a, #ffffff1f),
+    var(--shadow-control);
+}
+
+.block[data-who="antigravity"]::before {
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1.25px light-dark(#00000024, #ffffff24),
+    var(--shadow-control);
+}
+
+.block.plain::before {
+  background: light-dark(#262626, #2a2a2a);
+  box-shadow:
+    inset 0 1px 0 light-dark(#ffffff14, #ffffff12),
+    inset 0 0 0 1px light-dark(#00000024, #ffffff18),
+    var(--shadow-control);
 }
 
 .block svg {
@@ -95,8 +119,33 @@
   transition: opacity 0.2s;
 }
 
+.block svg.m-54 {
+  width: 54%;
+  height: 54%;
+}
+
+.block svg.m-58 {
+  width: 58%;
+  height: 58%;
+}
+
+.block svg.m-62 {
+  width: 62%;
+  height: 62%;
+}
+
+.block svg.m-64 {
+  width: 64%;
+  height: 64%;
+}
+
+.block svg.m-74 {
+  width: 74%;
+  height: 74%;
+}
+
 .block[data-state="on"] {
-  color: #0a0a0a;
+  color: #fff;
 }
 
 .block[data-state="on"]::before {
@@ -246,100 +295,13 @@ i.mail {
   translate: 0 -1px;
 }
 
-.first .name .tile {
-  background: #000;
-  color: #fff;
-  box-shadow: inset 0 0 0 1px light-dark(#0000001f, #ffffff2e);
-}
-
-.first .name .tile[data-who="claude"] {
-  background: #d97757;
-}
-
-.first .name .tile[data-who="antigravity"] {
-  background: #fff;
-  box-shadow: inset 0 0 0 1px light-dark(#00000024, #ffffff2e);
-}
-
-.first .name .tile svg {
-  width: 64%;
-  height: 64%;
-}
-
-.first .name .tile[data-who="pi"] svg {
-  width: 54%;
-  height: 54%;
-}
-
-.first .name .tile[data-who="opencode"] svg {
-  width: 58%;
-  height: 58%;
-}
-
 .first .name .tile[data-who="antigravity"] svg {
   width: 76%;
   height: 76%;
 }
 
-.first .block.plain::before {
-  background: light-dark(#262626, #2a2a2a);
-  box-shadow:
-    inset 0 1px 0 light-dark(#ffffff14, #ffffff12),
-    inset 0 0 0 1px light-dark(#00000024, #ffffff18),
-    var(--shadow-control);
-}
-
-.first .block.agent::before {
-  background: #000;
-  box-shadow:
-    inset 0 1px 0 #ffffff1c,
-    inset 0 0 0 1px light-dark(#00000024, #ffffff2e),
-    var(--shadow-control);
-}
-
-.first .block.agent[data-who="claude"]::before {
-  background: #d97757;
-  box-shadow:
-    inset 0 1px 0 #ffffff24,
-    inset 0 0 0 1px light-dark(#0000001a, #ffffff1f),
-    var(--shadow-control);
-}
-
-.first .block.agent[data-who="antigravity"]::before {
-  background: #fff;
-  box-shadow:
-    inset 0 0 0 1.25px light-dark(#00000024, #ffffff24),
-    var(--shadow-control);
-}
-
-.first .block.agent,
-.first .block.agent[data-state="on"] {
+.first .block.agent {
   color: #fff;
-}
-
-.first .block.agent svg.m-54 {
-  width: 54%;
-  height: 54%;
-}
-
-.first .block.agent svg.m-58 {
-  width: 58%;
-  height: 58%;
-}
-
-.first .block.agent svg.m-62 {
-  width: 62%;
-  height: 62%;
-}
-
-.first .block.agent svg.m-64 {
-  width: 64%;
-  height: 64%;
-}
-
-.first .block.agent svg.m-74 {
-  width: 74%;
-  height: 74%;
 }
 
 .first .block.agent > span {
@@ -898,6 +860,7 @@ i.mail {
 .map,
 .shape {
   --rest-bg: color-mix(in srgb, var(--muted-foreground) 34%, var(--canvas));
+  --rest-ink: light-dark(#4a4a4a, #b8b8b8);
 }
 
 .v.map {
@@ -929,6 +892,15 @@ i.mail {
 .map .block svg {
   opacity: var(--seen, 0);
   transition: opacity 0.2s var(--w, 0s);
+}
+
+.map .block .mark-body,
+.map .block .eyes,
+.map .block .shutter,
+.map .block .ag-color {
+  transition:
+    fill 0.2s var(--w, 0s),
+    opacity 0.2s var(--w, 0s);
 }
 
 .map b {
@@ -970,7 +942,7 @@ i.mail {
   --lit: 1;
   --seen: 1;
   --alive: work;
-  color: #0a0a0a;
+  color: #fff;
 }
 
 .work:has([value="1"]:checked) [data-rest~="1"],
@@ -984,7 +956,48 @@ i.mail {
   background: var(--rest-bg);
 }
 
-.playing .map use {
+.block[data-state="rest"] .mark-body,
+.work:has([value="1"]:checked) .map [data-rest~="1"] .mark-body,
+.work:has([value="2"]:checked) .map [data-rest~="2"] .mark-body,
+.work:has([value="3"]:checked) .map [data-rest~="3"] .mark-body,
+.work:has([value="4"]:checked) .map [data-rest~="4"] .mark-body,
+.work:has([value="5"]:checked) .map [data-rest~="5"] .mark-body,
+.work:has([value="6"]:checked) .map [data-rest~="6"] .mark-body {
+  fill: var(--rest-ink);
+}
+
+.block[data-state="rest"] .eyes,
+.work:has([value="1"]:checked) .map [data-rest~="1"] .eyes,
+.work:has([value="2"]:checked) .map [data-rest~="2"] .eyes,
+.work:has([value="3"]:checked) .map [data-rest~="3"] .eyes,
+.work:has([value="4"]:checked) .map [data-rest~="4"] .eyes,
+.work:has([value="5"]:checked) .map [data-rest~="5"] .eyes,
+.work:has([value="6"]:checked) .map [data-rest~="6"] .eyes {
+  fill: var(--rest-bg);
+}
+
+.block[data-state="rest"] .shutter,
+.work:has([value="1"]:checked) .map [data-rest~="1"] .shutter,
+.work:has([value="2"]:checked) .map [data-rest~="2"] .shutter,
+.work:has([value="3"]:checked) .map [data-rest~="3"] .shutter,
+.work:has([value="4"]:checked) .map [data-rest~="4"] .shutter,
+.work:has([value="5"]:checked) .map [data-rest~="5"] .shutter,
+.work:has([value="6"]:checked) .map [data-rest~="6"] .shutter {
+  fill: var(--rest-ink);
+  opacity: 0.35;
+}
+
+.block[data-state="rest"] .ag-color,
+.work:has([value="1"]:checked) .map [data-rest~="1"] .ag-color,
+.work:has([value="2"]:checked) .map [data-rest~="2"] .ag-color,
+.work:has([value="3"]:checked) .map [data-rest~="3"] .ag-color,
+.work:has([value="4"]:checked) .map [data-rest~="4"] .ag-color,
+.work:has([value="5"]:checked) .map [data-rest~="5"] .ag-color,
+.work:has([value="6"]:checked) .map [data-rest~="6"] .ag-color {
+  opacity: 0;
+}
+
+.playing .map .block svg {
   animation: var(--alive, none) 1.2s steps(1) infinite;
 }
 
@@ -1322,11 +1335,6 @@ i.mail {
 .layers .v {
   --b: 74px;
   margin-inline: auto;
-}
-
-.layers .block svg {
-  width: 44%;
-  height: 44%;
 }
 
 .yours {

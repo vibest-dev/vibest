@@ -3,7 +3,6 @@ import "react"
 declare module "react" {
   interface CSSProperties {
     "--at"?: string
-    "--d"?: string
     "--s"?: string
     "--w2"?: string
     "--w3"?: string
