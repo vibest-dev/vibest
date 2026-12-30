@@ -185,7 +185,7 @@ async fn reads_device_list_only_while_environments_page_or_dialog_is_on_screen()
     rt.frame(3.0);
     assert_eq!(vibestd.asked("GET /api/device").len(), 2);
 
-    rt.update(|app, tx| open(app, tx));
+    rt.update(open);
     until(&woken, || {
         rt.frame(0.0);
         vibestd.asked("GET /api/device").len() == 3
@@ -207,7 +207,7 @@ async fn reads_device_list_only_while_environments_page_or_dialog_is_on_screen()
     rt.frame(3.0);
     assert_eq!(vibestd.asked("GET /api/device").len(), 4);
 
-    rt.update(|app, tx| open(app, tx));
+    rt.update(open);
     rt.frame(0.0);
     assert_eq!(vibestd.asked("POST /api/environment/invite").len(), 1);
     assert!(matches!(&rt.state[&DEVICES].invite, Invite::Ready(code) if code.url == URL_1));
@@ -231,7 +231,7 @@ async fn closes_dialog_when_device_list_shows_a_newer_used_at_and_requests_new_c
     }));
     let (mut rt, woken, _snapshots) = harness(&vibestd, base);
 
-    rt.update(|app, tx| open(app, tx));
+    rt.update(open);
     until(&woken, || {
         rt.frame(0.0);
         matches!(rt.state[&DEVICES].invite, Invite::Ready(_)) && rt.state[&DEVICES].reading.is_none()
@@ -263,7 +263,7 @@ async fn closes_dialog_when_device_list_shows_a_newer_used_at_and_requests_new_c
     .await;
     assert!(matches!(rt.state[&DEVICES].invite, Invite::None));
 
-    rt.update(|app, tx| open(app, tx));
+    rt.update(open);
     until(&woken, || {
         rt.frame(0.0);
         matches!(&rt.state[&DEVICES].invite, Invite::Ready(code) if code.url == URL_2)
@@ -304,7 +304,7 @@ async fn expires_code_when_time_reaches_expires_at() {
     }));
     let (mut rt, woken, _snapshots) = harness(&vibestd, base);
 
-    rt.update(|app, tx| open(app, tx));
+    rt.update(open);
     until(&woken, || {
         rt.frame(0.0);
         matches!(rt.state[&DEVICES].invite, Invite::Ready(_)) && rt.state[&DEVICES].reading.is_none()
