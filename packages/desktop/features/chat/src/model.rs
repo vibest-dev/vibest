@@ -5,7 +5,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState, ProgressCircle};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::identity::{Field, RowId};
-use vibest_state::runs::{Offer, Runs};
+use vibest_state::runs::{Offer, Offers, Runs};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::look::for_menu;
 use vibest_ui::parts::menu_note;
@@ -70,6 +70,15 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
     let of = pane.clone();
     let toggle = move |app: &mut App| {
+        let direct = app[&STORE]
+            .runs(&of)
+            .zip(app[&STORE].run_offers(&of))
+            .filter(|(runs, offers)| opens_search_directly(runs, offers));
+        if let Some((_, offers)) = direct {
+            app[&MENU] = (None, MenuState::default());
+            choose_model(app, &of, offers.models);
+            return;
+        }
         let is_open = is_open(app, &of);
         app[&MENU] = (Some(of.clone()), MenuState::with_open(!is_open));
     };
@@ -90,6 +99,13 @@ fn said(runs: &Runs) -> String {
 fn is_open(app: &App, pane: &Field) -> bool {
     let (of, menu) = &app[&MENU];
     of.as_ref() == Some(pane) && menu.is_open()
+}
+
+fn opens_search_directly(runs: &Runs, offers: &Offers) -> bool {
+    offers.models.len() > FEW
+        && !offers.models.iter().any(|offer| offer.is_now)
+        && offers.efforts.is_empty()
+        && !runs.is_kept
 }
 
 fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
@@ -116,7 +132,11 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 "Choose a model…"
             };
             let more = MenuItem::new(label).key("chat-models");
-            menu = menu.item(more.on_select(move |app: &mut App| choose_model(app, &of)));
+            menu = menu.item(more.on_select(move |app: &mut App| {
+                if let Some(offers) = app[&STORE].run_offers(&of) {
+                    choose_model(app, &of, offers.models);
+                }
+            }));
         }
     }
     if !offers.efforts.is_empty() {
@@ -150,12 +170,9 @@ fn item(pane: &Field, offer: &Offer) -> MenuItem {
 }
 
 /// Lets the person choose a model by typing, under the names of the providers, over the button that says it.
-fn choose_model(app: &mut App, pane: &Field) {
-    let Some(offers) = app[&STORE].run_offers(pane) else {
-        return;
-    };
+fn choose_model(app: &mut App, pane: &Field, models: Vec<Offer>) {
     let mut sections: Vec<choose::Section> = vec![];
-    for offer in offers.models {
+    for offer in models {
         let id = offer.id();
         let provider = offer.provider.unwrap_or_else(|| "Models".into());
         let of = pane.clone();
@@ -227,5 +244,42 @@ mod tests {
             said(&runs_with(Some("GLM 5.4"), Some("High"), true)),
             "Model and effort: GLM 5.4, High"
         );
+    }
+
+    #[test]
+    fn opens_search_directly_only_when_menu_would_hold_no_other_rows() {
+        use vibest_api::types::SessionModelChoice;
+        let offer = |id: usize, is_now: bool| Offer {
+            name: format!("Model {id}"),
+            provider: Some("local".into()),
+            is_now,
+            to: SessionModelChoice {
+                provider_id: Some("local".into()),
+                id: format!("m-{id}"),
+                variant: None,
+            },
+        };
+        let many = |has_now| Offers {
+            models: (0..=FEW).map(|at| offer(at, has_now && at == 0)).collect(),
+            efforts: vec![],
+        };
+        let runs = runs_with(None, None, false);
+        assert!(opens_search_directly(&runs, &many(false)));
+        assert!(!opens_search_directly(&runs, &many(true)));
+        assert!(!opens_search_directly(
+            &runs,
+            &Offers {
+                models: (0..FEW).map(|at| offer(at, false)).collect(),
+                efforts: vec![],
+            }
+        ));
+        assert!(!opens_search_directly(
+            &runs,
+            &Offers {
+                efforts: vec![offer(99, false)],
+                ..many(false)
+            }
+        ));
+        assert!(!opens_search_directly(&Runs { is_kept: true, ..runs }, &many(false)));
     }
 }

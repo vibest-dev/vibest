@@ -171,7 +171,8 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     let Some(chat) = store.chat(pane) else { return false };
     page.is_read = true;
     page.is_cut_off = store.is_cut_off(pane);
-    let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
+    let session_id = pane.session_ids().map(|(_, id)| id);
+    let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane), session_id);
     let wants_older = page.wants_older(chat);
     // What was read before is still there when a step is opened again; the store reads it again itself when it changes.
     let mut unread = page.unread_parts();
@@ -219,7 +220,13 @@ fn show_pictures(app: &mut App, pane: &RowId) -> bool {
 impl Page {
     /// Lays out the turns when they changed, and under them what the agent is writing and does now; false when it looks
     /// as before.
-    pub fn lay<'a>(&mut self, chat: &Chat, live: impl IntoIterator<Item = &'a Writing>, doing: Option<Doing>) -> bool {
+    pub fn lay<'a>(
+        &mut self,
+        chat: &Chat,
+        live: impl IntoIterator<Item = &'a Writing>,
+        doing: Option<Doing>,
+        session_id: Option<&str>,
+    ) -> bool {
         let last = |rows: &[Row]| rows.iter().rev().find(|row| row.key != NOW).map(|row| row.key.clone());
         let was_last = last(&self.rows);
         let was = self.rows.split_off(self.told);
@@ -227,7 +234,7 @@ impl Page {
         let laid = Some((chat.version(), doing.is_some() || self.is_cut_off));
         if self.laid != laid {
             let todo = self.todo.take();
-            let rows = self.told_rows(chat, laid.is_some_and(|laid| laid.1), &was);
+            let rows = self.told_rows(chat, laid.is_some_and(|laid| laid.1), &was, session_id);
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
@@ -269,7 +276,7 @@ impl Page {
     }
 
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
-    fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row]) -> Vec<Row> {
+    fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row], session_id: Option<&str>) -> Vec<Row> {
         let turns = turns(&chat.messages, works);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
@@ -282,7 +289,10 @@ impl Page {
         self.running = running;
         self.todo = progress::todo(&turns);
         let is_open = |key: &str| self.open.contains(key);
-        let mut rows: Vec<Row> = turns.iter().flat_map(|turn| turn_rows(turn, is_open)).collect();
+        let mut rows: Vec<Row> = turns
+            .iter()
+            .flat_map(|turn| turn_rows(turn, session_id, is_open))
+            .collect();
         self.keep_keys(&mut rows, was);
         rows
     }
@@ -671,14 +681,14 @@ mod tests {
         let (mut chat, mut page) = (Chat::default(), Page::default());
         let keys = |page: &Page| page.rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
         take(&mut chat, json!([{ "type": "text", "text": "I look." }]));
-        page.lay(&chat, &live("The")[..1], works);
+        page.lay(&chat, &live("The")[..1], works, None);
         assert!(page.is_last(1), "it thinks");
-        page.lay(&chat, &live("The"), works);
+        page.lay(&chat, &live("The"), works, None);
         assert!(!page.is_last(1), "it thought, as it writes now");
         assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
         let version = page.version;
-        assert!(page.lay(&chat, &live("The wait"), works));
-        assert!(!page.lay(&chat, &live("The wait"), works));
+        assert!(page.lay(&chat, &live("The wait"), works, None));
+        assert!(!page.lay(&chat, &live("The wait"), works, None));
         assert_eq!(page.version, version, "the list has the same lines");
 
         let thought =
@@ -690,11 +700,11 @@ mod tests {
         ];
         take(&mut chat, json!(said));
         for live in [&live("The wait")[..], &[]] {
-            page.lay(&chat, live, works);
+            page.lay(&chat, live, works, None);
             assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
         }
         assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
-        page.lay(&chat, &[writing(3, false, "Next")], works);
+        page.lay(&chat, &[writing(3, false, "Next")], works, None);
         assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
     }
 

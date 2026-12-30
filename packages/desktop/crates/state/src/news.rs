@@ -13,7 +13,9 @@ pub enum News {
     Waits(RowId),
     /// The same: a message waits that was sent with this request, and has this number.
     Queued(RowId, String, i64),
-    /// The same, if something waits: a message went to its agent, or a turn of it ended.
+    /// A message was handed to its agent, by its inbox number.
+    Delivered(RowId, i64),
+    /// The same, if something waits: a turn of it ended.
     Taken(RowId),
     /// The agent in this pane asks this.
     Asked(RowId, Ask),
@@ -83,7 +85,12 @@ pub fn news_of(event: &Event) -> Option<News> {
         Event::SessionInboxDeliveryChanged(e) => (News::Waits, &e.data.session_id),
         Event::SessionInboxFailed(e) => (News::Waits, &e.data.session_id),
         Event::SessionInboxDropped(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxDelivered(e) => (News::Taken, &e.data.session_id),
+        Event::SessionInboxDelivered(e) => {
+            return Some(News::Delivered(
+                pane(&e.data.session_id),
+                e.data.message_id.get() as i64,
+            ));
+        }
         Event::SessionExecutionCompleted(e) => (News::Taken, &e.data.session_id),
         Event::SessionExecutionFailed(e) => (News::Taken, &e.data.session_id),
         Event::SessionExecutionInterrupted(e) => (News::Taken, &e.data.session_id),
@@ -112,5 +119,18 @@ mod tests {
         let news = news_of(&serde_json::from_value(queued).unwrap());
         let is_it = matches!(news, Some(News::Queued(of, request, 10)) if of == pane && request == "desktop-9-1");
         assert!(is_it);
+    }
+
+    #[test]
+    fn a_delivered_message_names_its_number() {
+        let delivered = json!({
+            "type": "session.inbox.delivered", "eventId": "evt_000000000002FixtureFixture", "createdAt": 2,
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "durable": { "aggregateId": "ses_1", "seq": 2, "version": 1 },
+            "data": { "sessionId": "ses_1", "messageId": 10, "recipientExecutionId": 5 },
+        });
+        let pane = RowId::session("00000000-0000-4000-8000-000000000001", "ses_1");
+        let news = news_of(&serde_json::from_value(delivered).unwrap());
+        assert!(matches!(news, Some(News::Delivered(of, 10)) if of == pane));
     }
 }
