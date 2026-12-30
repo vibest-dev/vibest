@@ -18,6 +18,7 @@ use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
 use vibest_ui::beside::open_list_item;
 use vibest_ui::changed::{line_counts, pull_icon};
+use vibest_ui::clock;
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, counted_label, empty_state, icon_button, icon_place, list_row};
 use vibest_ui::style::{
@@ -197,7 +198,11 @@ fn scrolled(id: PageId, rows: Vec<Row>, many: bool, open: Option<String>, wide_r
             count,
             LIST_ROW_TWO_LINES,
             move |_: &App, at| keys[at].key().into(),
-            move |_: &App, at| draw(id, &rows[at], many, open.as_deref(), wide_rows, &k.ext::<Palette>()),
+            move |app: &App, at| {
+                clock::in_frame(app, || {
+                    draw(id, &rows[at], many, open.as_deref(), wide_rows, &k.ext::<Palette>())
+                })
+            },
         )
         .virtual_row_heights(move |_: &App, at| match &heights[at] {
             Row::Group { .. } => LIST_ROW_HEIGHT,

@@ -89,10 +89,13 @@ impl Default for Snapshot {
     }
 }
 
+/// Unix time in milliseconds; inside a frame draw, answers with the frame's committed time.
 pub fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
+    vibest_state::clock::frame_now().unwrap_or_else(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64)
+    })
 }
 
 fn local_missing_harnesses(state: &Watched) -> Option<(String, Vec<String>)> {

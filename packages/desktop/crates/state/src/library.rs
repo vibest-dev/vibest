@@ -136,9 +136,14 @@ fn days_since_in(at_ms: i64, now_ms: i64, zone: &TimeZone) -> Option<i32> {
         .date();
     let now = Timestamp::from_millisecond(now_ms)
         .ok()?
-        .to_zoned_datetime(zone.clone())
-        .date();
-    Some((now - at).get_days())
+        .to_zoned_datetime(zone.clone());
+    let next = now
+        .tomorrow()
+        .and_then(|next| next.start_of_day())
+        .ok()
+        .map(|start| start.timestamp().as_millisecond());
+    crate::clock::note_change(next);
+    Some((now.date() - at).get_days())
 }
 
 pub fn file_size(bytes: u64) -> String {
@@ -178,11 +183,23 @@ mod tests {
     fn counts_calendar_days_in_a_timezone() {
         let utc = TimeZone::UTC;
         let noon = "2026-12-30T12:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
+        let next_day = "2026-12-31T00:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
         let morning = "2026-12-30T01:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
         let late_yesterday = "2026-12-29T23:59:00Z".parse::<Timestamp>().unwrap().as_millisecond();
         let four_days = "2026-12-26T18:00:00Z".parse::<Timestamp>().unwrap().as_millisecond();
-        assert_eq!(days_since_in(morning, noon, &utc), Some(0));
-        assert_eq!(days_since_in(late_yesterday, noon, &utc), Some(1));
-        assert_eq!(days_since_in(four_days, noon, &utc), Some(4));
+        assert_eq!(
+            crate::clock::measure(noon, || days_since_in(morning, noon, &utc)),
+            (Some(0), Some(next_day))
+        );
+        assert_eq!(
+            crate::clock::measure(noon, || days_since_in(late_yesterday, noon, &utc)),
+            (Some(1), Some(next_day))
+        );
+        assert_eq!(
+            crate::clock::measure(noon, || days_since_in(four_days, noon, &utc)),
+            (Some(4), Some(next_day))
+        );
+        assert_eq!(days_since_in(morning, next_day - 1, &utc), Some(0));
+        assert_eq!(days_since_in(morning, next_day, &utc), Some(1));
     }
 }

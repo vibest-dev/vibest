@@ -12,6 +12,10 @@ use crate::cron_text::{capitalized, cron_text};
 use crate::groups::ProjectGroup;
 use crate::model::{Session, local_time, millis, relative_time};
 
+const MINUTE_MS: i64 = 60_000;
+const HOUR_MS: i64 = 60 * MINUTE_MS;
+const DAY_MS: i64 = 24 * HOUR_MS;
+
 fn at(value: Option<&impl Serialize>) -> Option<i64> {
     value.map(|value| millis(value) as i64)
 }
@@ -98,15 +102,26 @@ fn due(automation: &AutomationInfo) -> Option<i64> {
 
 /// What lies ahead: hours with their minutes, days with their hours.
 fn time_left(at: i64, now: i64) -> String {
-    let minutes = (at - now) / 60_000;
-    let hours = minutes / 60;
-    let parts = match hours {
-        _ if minutes < 1 => return "<1m".into(),
-        0..24 => [format!("{hours}h"), format!("{}m", minutes % 60)],
-        _ => [format!("{}d", hours / 24), format!("{}h", hours % 24)],
+    let remaining = at.saturating_sub(now);
+    let (unit, major_per_unit, major_suffix, minor_suffix) = match remaining {
+        ..MINUTE_MS => {
+            crate::clock::note_change(Some(at));
+            return "<1m".into();
+        }
+        MINUTE_MS..DAY_MS => (MINUTE_MS, 60, 'h', 'm'),
+        _ => (HOUR_MS, 24, 'd', 'h'),
     };
-    let parts: Vec<_> = parts.into_iter().filter(|part| !part.starts_with('0')).collect();
-    parts.join(" ")
+    let units = remaining / unit;
+    crate::clock::note_change(now.checked_add(remaining % unit + 1));
+    [
+        (units / major_per_unit, major_suffix),
+        (units % major_per_unit, minor_suffix),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, suffix)| format!("{count}{suffix}"))
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 pub fn next_run(automation: &AutomationInfo, now: i64) -> String {
@@ -128,8 +143,16 @@ fn is_over(automation: &AutomationInfo, now: i64) -> bool {
     match automation.status {
         AutomationStatus::Active => false,
         AutomationStatus::Paused => {
-            matches!(automation.trigger, AutomationTrigger::At(_))
-                && at(automation.next_due_at.as_ref()).unwrap_or(0) <= now
+            if !matches!(automation.trigger, AutomationTrigger::At(_)) {
+                return false;
+            }
+            let due = at(automation.next_due_at.as_ref()).unwrap_or(0);
+            if due > now {
+                crate::clock::note_change(Some(due));
+                false
+            } else {
+                true
+            }
         }
         AutomationStatus::Done => true,
     }
@@ -435,5 +458,26 @@ mod tests {
         let sections = automation_sections([(HERE, &pending)], 1000);
         assert_eq!(sections.len(), 1);
         assert_eq!(sections[0].title, "Finished");
+    }
+
+    #[test]
+    fn next_run_notes_each_countdown_transition() {
+        use super::{HOUR_MS, next_run};
+
+        let due_at = 25 * HOUR_MS;
+        let mut item = automation(json!({ "type": "user" }), None);
+        item.next_due_at = Some(serde_json::from_value(json!(due_at)).unwrap());
+
+        for &now in &[0, 1, HOUR_MS + 1, due_at - 90_000, due_at - 30_000] {
+            let (words, next) = crate::clock::measure(now, || next_run(&item, now));
+            let next = next.expect("active future run has a next change");
+            assert!(next > now, "next={next} must follow now={now}");
+            assert_eq!(next_run(&item, next - 1), words, "unchanged just before {next}");
+            assert_ne!(next_run(&item, next), words, "changes at {next}");
+        }
+        assert_eq!(
+            crate::clock::measure(due_at, || next_run(&item, due_at)),
+            ("now".into(), None)
+        );
     }
 }
