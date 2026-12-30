@@ -236,7 +236,7 @@ fn wait_row(app: &App, cx: &Cx<App>, place: &Place, waiting: &Waiting, is_open: 
         .child(end)
         .on_press(move |app: &mut App| toggle_ask(app, toggle_place.clone(), toggle_key.clone()))
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            event.mods == Mods::NONE && step_row(app, &step_place, &step_key, event.key, tx)
+            event.mods == Mods::NONE && step_row(app, &step_place, &step_key, &event.key, tx)
         });
     if is_page {
         head = head.focus_on_press();
@@ -304,14 +304,14 @@ fn wait_row(app: &App, cx: &Cx<App>, place: &Place, waiting: &Waiting, is_open: 
         .children(recovery)
 }
 
-fn step_row(app: &mut App, place: &Place, current: &AskKey, key: Key, tx: &mut Tx) -> bool {
+fn step_row(app: &mut App, place: &Place, current: &AskKey, key: &Key, tx: &mut Tx) -> bool {
     let target = {
         let store = &app[&STORE];
         let (listed, _) = app[&ATTENTION].listed(place, store);
         let order: Vec<AskKey> = match place {
             Place::Page => ask_sections(&listed)
                 .iter()
-                .flat_map(|section| section.asks.iter().map(waiting_key))
+                .flat_map(|section| section.asks.iter().copied().map(waiting_key))
                 .collect(),
             Place::Overview(_) => listed.iter().map(waiting_key).collect(),
         };
