@@ -8,19 +8,17 @@ use std::collections::BTreeSet;
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
-use vibest_api::types::{
-    AutomationActor, AutomationStatus, AutomationStoredAction, AutomationTarget, AutomationTrigger,
-};
+use vibest_api::types::{AutomationStatus, AutomationStoredAction, AutomationTrigger};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_hub;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention::{attention_target, project_of};
+use vibest_state::attention::project_of;
 use vibest_state::automations::{
     AutomationActions, AutomationSection, PlacedAutomation, ago, automation_actions, automation_now,
-    automation_sections, creator_of, ends, fenced, has_failed, last_run_text, next_run, output_of, resolve_session,
+    automation_sections, automation_sessions, creator_of, ends, fenced, has_failed, last_run_text, next_run, output_of,
     run_counts, status_text, target_text, trigger_label, trigger_with_zone,
 };
 use vibest_state::confirm_text::confirm_title;
@@ -138,10 +136,8 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 let failed = format!("Couldn't {} {name}", step.verb());
                 messages::failed(app, failed, error.message(), tx);
             }
-            Some(Ok(())) if step == Step::Remove => {
-                if app[&AUTOMATION].selected.as_ref() == Some(&key) {
-                    app[&AUTOMATION].selected = None;
-                }
+            Some(Ok(())) if step == Step::Remove && app[&AUTOMATION].selected.as_ref() == Some(&key) => {
+                app[&AUTOMATION].selected = None;
             }
             _ => {}
         }
@@ -286,32 +282,10 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .unwrap_or_else(|| HERE.into());
     let is_away = is_disconnected(state, environment_id);
     let id = info.automation_id.as_str();
-    let creator_resolved = match &info.actor {
-        AutomationActor::Session(actor) => Some(resolve_session(state, environment_id, actor.session_id.as_str())),
-        _ => None,
-    };
-    let recipient_resolved = match &info.target {
-        Some(AutomationTarget::Send(send)) => {
-            let same = match &info.actor {
-                AutomationActor::Session(actor) => actor.session_id.as_str() == send.session_id.as_str(),
-                _ => false,
-            };
-            if same {
-                creator_resolved.clone()
-            } else {
-                Some(resolve_session(state, environment_id, send.session_id.as_str()))
-            }
-        }
-        _ => None,
-    };
-    let target_resolved = recipient_resolved.as_ref().or(creator_resolved.as_ref());
-    let target_archived = target_resolved.is_some_and(|resolved| resolved.is_archived);
-    let open_session = target_resolved
-        .and_then(|resolved| resolved.id.as_deref())
-        .and_then(|session_id| {
-            group.and_then(|group| attention_target(group, environment_id, &info.project_id, Some(session_id)).session)
-        });
-    let creator = creator_of(info, environment_id, group, creator_resolved.as_ref());
+    let sessions = automation_sessions(state, environment_id, info);
+    let target_archived = sessions.target_archived();
+    let open_session = sessions.open(info, environment_id, group);
+    let creator = creator_of(info, environment_id, group, sessions.creator.as_ref());
     let block = |name: &str, words: &str, language: &str| {
         let name = format!("automation-{name}-{id}");
         scrolled(app, name, &fenced(words, language), CODE_MAX, k)
@@ -371,7 +345,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .gap(INLINE_GAP)
         .child(line(last_run_text(info, now), &p).wrap().w_full())
         .children(counts)
-        .children(output_of(info).map(|output| block("output", output, "")));
+        .children(output_of(info).map(|output| block("output", &output, "")));
     let status = if is_away {
         "disconnected"
     } else {
@@ -392,7 +366,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .child(name)
         .child(actions(app, (environment_id, info), shown, is_away, open_session, k));
     let maker = creator.as_ref().map(|creator| creator.name.as_str());
-    let place = target_text(info, recipient_resolved.as_ref(), maker);
+    let place = target_text(info, sessions.recipient.as_ref(), maker);
     let place = place.map(|place| part("Where", line(place, &p).wrap().w_full(), &p));
     let saved = info.state.as_ref();
     let saved = saved.map(|saved| part("Saved state", block("state", &json(saved), "json"), &p));

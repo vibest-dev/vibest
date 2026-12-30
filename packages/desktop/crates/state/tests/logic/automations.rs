@@ -23,16 +23,32 @@ pub fn answer(call: &str, input: &Value) -> Value {
         "triggerWithZone" => json!(trigger_with_zone(&automation().1)),
         "automationSections" => {
             let automations: Vec<(String, AutomationInfo)> = list(input, "automations").iter().map(read_from).collect();
+            let archived: Vec<&str> = input["archived"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let now = now();
             automation_sections(
                 automations.iter().map(|(at, automation)| (at.as_str(), automation)),
-                now(),
+                now,
             )
             .iter()
             .map(|section| {
-                let names: Vec<&str> = section.items.iter().map(|(_, each)| each.name.as_str()).collect();
+                let items: Vec<Value> = section
+                    .items
+                    .iter()
+                    .map(|(_, each)| {
+                        json!({
+                            "name": each.name,
+                            "buttons": automation_actions(each, now, archived.contains(&each.name.as_str())),
+                        })
+                    })
+                    .collect();
                 // JavaScript writes "all" as its largest number.
                 let shown = section.shown.unwrap_or(9_007_199_254_740_991);
-                json!({ "title": section.title, "shown": shown, "items": names })
+                json!({ "title": section.title, "shown": shown, "items": items })
             })
             .collect()
         }
@@ -56,11 +72,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
             ))
         }
         "outputOf" => json!(output_of(&automation().1)),
-        "automationActions" => json!(automation_actions(
-            &automation().1,
-            now(),
-            arg::<bool>(input, "targetArchived"),
-        )),
         "fenced" => json!(fenced(text(input, "text"), text(input, "language"))),
         _ => panic!("unknown call {call}"),
     }

@@ -8,37 +8,27 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { AutomationDetail, AutomationList } from "../src/screens/automation.tsx"
 import { went } from "./expo-router.tsx"
-import { mount } from "./harness.tsx"
+import { button, closeMounted, inOrder, open } from "./harness.tsx"
 
-const mounted: Array<ReturnType<typeof mount>> = []
+afterEach(closeMounted)
 
-const open = (own?: Partial<Api>) => {
-  const app = mount(own)
-
-  mounted.push(app)
-
-  return app
-}
-
-const button = (name: string | RegExp) => screen.findByRole("button", { name })
-
-const inOrder = (names: readonly (string | RegExp)[]) => {
-  const found = names.map((name) => screen.getByText(name))
-
-  for (const [i, node] of found.slice(1).entries())
-    expect(found[i]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-}
-
-afterEach(async () => {
+const show = async (
+  change: Partial<VibestAutomation>,
+  overrides: Partial<Api> = {},
+  waitForText = "Ship 1.4, the session that created it",
+) => {
   cleanup()
-  vi.useRealTimers()
 
-  const apps = mounted.splice(0)
+  const [gate] = demoAutomations(Date.now())
+  const item = { ...gate!, environmentId: DEMO_MACHINE, ...change }
 
-  for (const app of apps) await app.done()
-
-  expect(apps.flatMap((app) => app.failures)).toEqual([])
-})
+  open({
+    automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [item] : []),
+    ended: async () => [],
+    ...overrides,
+  }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
+  await screen.findByText(waitForText)
+}
 
 describe("phone automations", () => {
   it("pauses an automation and runs one now", async () => {
@@ -70,22 +60,8 @@ describe("phone automations", () => {
   })
 
   it("says once when an automation ran and to whom it sent, and keeps its output and errors", async () => {
-    const [gate] = demoAutomations(Date.now())
-
-    const show = async (change: Partial<VibestAutomation>, receiver = "Ship 1.4, the session that created it") => {
-      cleanup()
-
-      const item = { ...gate!, environmentId: DEMO_MACHINE, ...change }
-
-      open({
-        automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [item] : []),
-        ended: async () => [],
-      }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
-      await screen.findByText(receiver)
-      expect(screen.getByText("Last run")).toBeTruthy()
-    }
-
     await show({ status: "done", lastOutput: `Sent prompt to ${DEMO.release}` })
+    expect(screen.getByText("Last run")).toBeTruthy()
     expect(screen.getByText("Finished")).toBeTruthy()
     expect(screen.queryByText("Done")).toBeNull()
     expect(screen.queryByText("Now")).toBeNull()
@@ -96,11 +72,11 @@ describe("phone automations", () => {
 
     const target = { type: "send", sessionId: DEMO.reviewer } as const
 
-    await show({ target, lastOutput: `Sent prompt to ${DEMO.reviewer}` }, "Reviewer")
+    await show({ target, lastOutput: `Sent prompt to ${DEMO.reviewer}` }, {}, "Reviewer")
     expect(screen.queryByText("Last output")).toBeNull()
 
-    await show({ target, lastOutput: `Sent prompt to ${DEMO.release}` }, "Reviewer")
-    expect(screen.getByText(`Sent prompt to ${DEMO.release}`)).toBeTruthy()
+    await show({ target, lastOutput: `Sent prompt to ${DEMO.release}` }, {}, "Reviewer")
+    expect(screen.getByText("Sent")).toBeTruthy()
 
     await show({ status: "active" })
     expect(screen.queryByText("Now")).toBeNull()
@@ -115,7 +91,6 @@ describe("phone automations", () => {
   })
 
   it("hides Resume and Run now for an archived target, names no raw id, and confirms before removing", async () => {
-    const [gate] = demoAutomations(Date.now())
     const removed: string[] = []
     const user = userEvent.setup()
 
@@ -126,24 +101,21 @@ describe("phone automations", () => {
     try {
       const archivedId = "ses_000000000099FixtureFixture"
 
-      const archivedItem: VibestAutomation = {
-        ...gate!,
-        environmentId: DEMO_MACHINE,
-        status: "paused",
-        actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: archivedId },
-        target: { type: "send", sessionId: archivedId },
-        lastOutput: `${archivedId} was archived; run a new session`,
-      }
-
-      open({
-        automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [archivedItem] : []),
-        ended: async () => [],
-        removeAutomation: async ({ automationId }) => {
-          removed.push(automationId)
+      await show(
+        {
+          status: "paused",
+          actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: archivedId },
+          target: { type: "send", sessionId: archivedId },
+          lastOutput: `${archivedId} was archived; run a new session`,
         },
-      }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
+        {
+          removeAutomation: async ({ automationId }) => {
+            removed.push(automationId)
+          },
+        },
+        "an archived agent",
+      )
 
-      await screen.findByText("an archived agent")
       expect(screen.getByText("The agent it sends to was archived.")).toBeTruthy()
       expect(screen.queryByText(new RegExp(archivedId))).toBeNull()
       expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
@@ -165,41 +137,18 @@ describe("phone automations", () => {
   })
 
   it("resolves a unique prefix target without asking for ended sessions, and treats an expired paused one-time run as finished", async () => {
-    const [gate] = demoAutomations(Date.now())
     const ended = vi.fn<Api["ended"]>(async () => [])
 
-    const prefixTarget: VibestAutomation = {
-      ...gate!,
-      environmentId: DEMO_MACHINE,
-      status: "active",
-      target: { type: "send", sessionId: DEMO.reviewer.slice(0, 16) },
-    }
-
-    open({
-      automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [prefixTarget] : []),
-      ended,
-    }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
-
-    await screen.findByText("Reviewer")
+    await show(
+      { status: "active", target: { type: "send", sessionId: DEMO.reviewer.slice(0, 16) } },
+      { ended },
+      "Reviewer",
+    )
     expect(await button("Run now")).toBeTruthy()
     expect(await button("Open session")).toBeTruthy()
     expect(ended).not.toHaveBeenCalled()
 
-    cleanup()
-
-    const expiredOnce: VibestAutomation = {
-      ...gate!,
-      environmentId: DEMO_MACHINE,
-      status: "paused",
-      trigger: { type: "at", at: "2026-01-01T00:00:00Z" },
-      nextDueAt: 1,
-    }
-
-    open({
-      automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [expiredOnce] : []),
-    }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
-
-    await screen.findByText("Ship 1.4, the session that created it")
+    await show({ status: "paused", trigger: { type: "at", at: "2026-01-01T00:00:00Z" }, nextDueAt: 1 })
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
     expect(await button("Remove")).toBeTruthy()

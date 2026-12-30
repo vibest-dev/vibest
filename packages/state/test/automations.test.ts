@@ -7,6 +7,7 @@ import {
   automationActions,
   automationNow,
   automationSections,
+  automationSessionRefs,
   type Creator,
   creatorOf,
   durationText,
@@ -15,12 +16,12 @@ import {
   lastRunText,
   nextRun,
   outputOf,
-  recipientOf,
+  resolveAutomationSessions,
+  type ResolvedSession,
   resolveSession,
   runCounts,
   sessionToOpen,
   STATUS_TEXT,
-  targetSessionRef,
   targetText,
   triggerLabel,
   triggerWithZone,
@@ -169,46 +170,34 @@ describe("automation detail text", () => {
       lastOutput: "Sent prompt to ses_1",
     })
 
-    expect(recipientOf(reminder)).toEqual({ environmentId: "env_local", sessionId: "ses_1" })
-    expect(targetSessionRef(reminder)).toEqual({ environmentId: "env_local", sessionId: "ses_1" })
+    expect(automationSessionRefs(reminder)).toEqual({
+      creator: null,
+      recipient: { environmentId: "env_local", sessionId: "ses_1" },
+    })
     expect(targetText(reminder, { id: "ses_1", name: "Triage bugs", archived: false }, null)).toBe(
       "Sends to Triage bugs",
     )
     expect(targetText(reminder, { id: null, name: "Triage bugs", archived: true }, null)).toBe("Sends to Triage bugs")
     expect(targetText(reminder, null, null)).toBe(`Sends to ${ANOTHER_AGENT}`)
     expect(targetText(reminder, { id: null, name: null, archived: true }, null)).toBe(`Sends to ${ARCHIVED_AGENT}`)
-    expect(outputOf(reminder)).toBeNull()
-    expect(outputOf(automation({ ...reminder, lastOutput: "No new issues" }))).toBe("No new issues")
-    expect(
-      outputOf(
-        automation({ ...reminder, lastOutput: "ses_000000000062FixtureFixture was archived; run a new session" }),
-      ),
-    ).toBe(ARCHIVED_OUTPUT)
-    expect(
-      outputOf(
-        automation({
-          ...reminder,
-          action: code,
-          lastOutput: "Paused: ses_000000000062FixtureFixture was archived; run a new session",
-        }),
-      ),
-    ).toBe(ARCHIVED_OUTPUT)
-    expect(
-      outputOf(
-        automation({
-          ...reminder,
-          action: code,
-          lastOutput: "Paused: ses_000000000062FixtureFixture was archived; run a new session\nmy output",
-        }),
-      ),
-    ).toBe("Paused: ses_000000000062FixtureFixture was archived; run a new session\nmy output")
 
     const actor = { type: "session", environmentId: "env_local", sessionId: "ses_1" } as const
+    const archived = "ses_000000000062FixtureFixture was archived; run a new session"
 
-    expect(outputOf(automation({ actor, lastOutput: "Sent prompt to ses_1" }))).toBeNull()
-    expect(outputOf(automation({ actor, action: code, lastOutput: "Sent prompt to ses_1" }))).toBe(
-      "Sent prompt to ses_1",
-    )
+    const outputs: ReadonlyArray<readonly [Partial<HubAutomation>, string | null]> = [
+      [reminder, null],
+      [{ ...reminder, lastOutput: "No new issues" }, "No new issues"],
+      [{ ...reminder, lastOutput: archived }, ARCHIVED_OUTPUT],
+      [{ ...reminder, action: code, lastOutput: `Paused: ${archived}` }, ARCHIVED_OUTPUT],
+      [{ ...reminder, action: code, lastOutput: `Paused: ${archived}\nmy output` }, `${ARCHIVED_OUTPUT}\nmy output`],
+      [{ actor, lastOutput: "Sent prompt to ses_1" }, null],
+      [{ actor, action: code, lastOutput: "Sent prompt to ses_1" }, "Sent"],
+      [{ actor, action: code, lastOutput: "Sent prompt to ses_1\nmy output" }, "my output"],
+      [{ actor, action: code, lastOutput: "Ran agent session ses_1" }, "Started an agent"],
+      [{ actor, action: code, lastOutput: "Ran agent session ses_1\nmy output" }, "my output"],
+    ]
+
+    for (const [over, expected] of outputs) expect(outputOf(automation(over))).toBe(expected)
   })
 
   it("says that code sends only when it returns send, and may name another target", () => {
@@ -241,27 +230,20 @@ describe("automation detail text", () => {
 
   it("opens the creator only while it has a terminal, and still names it after", () => {
     const made = automation({ actor: { type: "session", environmentId: "env_local", sessionId: "ses_1" } })
+    const empty = group("web", "Web", "env_local", "prj_1")
 
     expect(creatorOf(made, web("term_1"))?.opens?.session?.address).toBe("term_1")
-    expect(creatorOf(made, web(null))).toEqual({ name: "Triage bugs", opens: null })
-    expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"))).toEqual({ name: ANOTHER_AGENT, opens: null })
-    expect(
-      creatorOf(made, group("web", "Web", "env_local", "prj_1"), { id: null, name: null, archived: true }),
-    ).toEqual({
-      name: ARCHIVED_AGENT,
-      opens: null,
-    })
-    expect(
-      creatorOf(made, group("web", "Web", "env_local", "prj_1"), { id: null, name: "Display Desk", archived: true }),
-    ).toEqual({
-      name: "Display Desk",
-      opens: null,
-    })
-    expect(creatorOf(made, web(null), { id: null, name: "Ended", archived: false })).toEqual({
-      name: "Ended",
-      opens: null,
-    })
     expect(creatorOf(automation({}), web("term_1"))).toBeNull()
+
+    const cases: ReadonlyArray<readonly [ProjectGroup, ResolvedSession | undefined, string]> = [
+      [web(null), undefined, "Triage bugs"],
+      [empty, undefined, ANOTHER_AGENT],
+      [empty, { id: null, name: null, archived: true }, ARCHIVED_AGENT],
+      [empty, { id: null, name: "Display Desk", archived: true }, "Display Desk"],
+      [web(null), { id: null, name: "Ended", archived: false }, "Ended"],
+    ]
+
+    for (const [place, resolved, name] of cases) expect(creatorOf(made, place, resolved)).toEqual({ name, opens: null })
   })
 
   it("opens the send target when set, falling back to the creator only when no other session receives it", () => {
@@ -288,29 +270,28 @@ describe("automation detail text", () => {
       ],
     }
 
+    const summaries = web.sessions.map(({ session }) => session)
+
+    const openId = (over: Partial<HubAutomation>, place: ProjectGroup | null = web) => {
+      const item = automation(over)
+      const { target } = resolveAutomationSessions(item, (ref) => resolveSession(summaries, ref, true))
+
+      return sessionToOpen(item, place, target)?.session?.session.sessionId ?? null
+    }
+
     const bySession = { type: "session", environmentId: "env_local", sessionId: "ses_creator" } as const
     const byUser = { type: "user" } as const
     const toTarget = { type: "send", sessionId: "ses_target" } as const
     const toEnded = { type: "send", sessionId: "ses_ended" } as const
     const toRun = { type: "run", agent: "general" } as const
 
-    expect(sessionToOpen(automation({ actor: bySession, target: toTarget }), web)?.session?.session.sessionId).toBe(
-      "ses_target",
-    )
-    expect(sessionToOpen(automation({ actor: byUser, target: toTarget }), web)?.session?.session.sessionId).toBe(
-      "ses_target",
-    )
-    expect(sessionToOpen(automation({ actor: bySession, target: toEnded }), web)).toBeNull()
-    expect(sessionToOpen(automation({ actor: bySession }), web)?.session?.session.sessionId).toBe("ses_creator")
-    expect(sessionToOpen(automation({ actor: byUser, target: toRun }), web)).toBeNull()
-    expect(sessionToOpen(automation({ actor: bySession, target: toRun }), web)?.session?.session.sessionId).toBe(
-      "ses_creator",
-    )
-    expect(sessionToOpen(automation({ actor: bySession, target: toTarget }), null)).toBeNull()
-
-    const precomputed = creatorOf(automation({ actor: bySession }), web)
-
-    expect(sessionToOpen(automation({ actor: bySession }), null, precomputed)).toBe(precomputed?.opens)
+    expect(openId({ actor: bySession, target: toTarget })).toBe("ses_target")
+    expect(openId({ actor: byUser, target: toTarget })).toBe("ses_target")
+    expect(openId({ actor: bySession, target: toEnded })).toBeNull()
+    expect(openId({ actor: bySession })).toBe("ses_creator")
+    expect(openId({ actor: byUser, target: toRun })).toBeNull()
+    expect(openId({ actor: bySession, target: toRun })).toBe("ses_creator")
+    expect(openId({ actor: bySession, target: toTarget }, null)).toBeNull()
   })
 
   it("resolves unique prefixes on the same computer and keeps ambiguous or incomplete lookups unarchived", () => {
@@ -345,44 +326,21 @@ describe("automation detail text", () => {
   it("hides Run now and Resume on finished, expired paused one-time, and archived-target automations", () => {
     const at = { type: "at", at: "2026-12-13T16:39:55.050Z" } as const
 
-    expect(automationActions(automation({ status: "active" }), 10 * MINUTE, false)).toEqual({
-      pause: true,
-      resume: false,
-      runNow: true,
-      remove: false,
-    })
-    expect(automationActions(automation({ status: "active" }), 10 * MINUTE, true)).toEqual({
-      pause: true,
-      resume: false,
-      runNow: false,
-      remove: true,
-    })
-    expect(automationActions(automation({ status: "paused" }), 10 * MINUTE, false)).toEqual({
-      pause: false,
-      resume: true,
-      runNow: true,
-      remove: true,
-    })
-    expect(automationActions(automation({ status: "paused" }), 10 * MINUTE, true)).toEqual({
-      pause: false,
-      resume: false,
-      runNow: false,
-      remove: true,
-    })
-    expect(
-      automationActions(automation({ status: "paused", trigger: at, nextDueAt: MINUTE }), 10 * MINUTE, false),
-    ).toEqual({
-      pause: false,
-      resume: false,
-      runNow: false,
-      remove: true,
-    })
-    expect(automationActions(automation({ status: "done" }), 10 * MINUTE, false)).toEqual({
-      pause: false,
-      resume: false,
-      runNow: false,
-      remove: true,
-    })
+    const shown = (over: Partial<HubAutomation>, targetArchived: boolean) =>
+      Object.entries(automationActions(automation(over), 10 * MINUTE, targetArchived))
+        .filter(([, on]) => on)
+        .map(([name]) => name)
+
+    const cases: ReadonlyArray<readonly [Partial<HubAutomation>, boolean, readonly string[]]> = [
+      [{ status: "active" }, false, ["pause", "runNow"]],
+      [{ status: "active" }, true, ["pause", "remove"]],
+      [{ status: "paused" }, false, ["resume", "runNow", "remove"]],
+      [{ status: "paused" }, true, ["remove"]],
+      [{ status: "paused", trigger: at, nextDueAt: MINUTE }, false, ["remove"]],
+      [{ status: "done" }, false, ["remove"]],
+    ]
+
+    for (const [over, archived, names] of cases) expect(shown(over, archived)).toEqual(names)
   })
 
   it("fences code with a fence longer than any backticks inside it", () => {

@@ -1,9 +1,8 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Api, LaunchRequest } from "@vibest/app-api/api"
+import type { LaunchRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks, demoHarnesses } from "@vibest/app-api/demo-data"
-import type { LastSeen } from "@vibest/app-api/fleet"
 import { Keyboard } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -22,37 +21,9 @@ import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
 import { StaleBanner } from "../src/ui.tsx"
 import { search, went } from "./expo-router.tsx"
-import { mount } from "./harness.tsx"
+import { button, closeMounted, inOrder, open } from "./harness.tsx"
 
-const mounted: Array<ReturnType<typeof mount>> = []
-
-const open = (own?: Partial<Api>, only?: string, lastSeen?: LastSeen) => {
-  const app = mount(own, only, lastSeen)
-
-  mounted.push(app)
-
-  return app
-}
-
-const button = (name: string | RegExp) => screen.findByRole("button", { name })
-
-const inOrder = (names: readonly (string | RegExp)[]) => {
-  const found = names.map((name) => screen.getByText(name))
-
-  for (const [i, node] of found.slice(1).entries())
-    expect(found[i]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-}
-
-afterEach(async () => {
-  cleanup()
-  vi.useRealTimers()
-
-  const apps = mounted.splice(0)
-
-  for (const app of apps) await app.done()
-
-  expect(apps.flatMap((app) => app.failures)).toEqual([])
-})
+afterEach(closeMounted)
 
 describe("phone app", () => {
   it.each([

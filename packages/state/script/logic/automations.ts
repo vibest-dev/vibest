@@ -45,12 +45,20 @@ const trigger = answers("triggerLabel", (i: { trigger: HubAutomation["trigger"] 
 const cron = (rule: string, expression: string) => trigger(rule, { trigger: { type: "cron", cron: expression } })
 const zoned = answers("triggerWithZone", (i: { automation: HubAutomation }) => triggerWithZone(i.automation))
 
-const sections = answers("automationSections", (i: { automations: readonly HubAutomation[]; now: number }) =>
-  automationSections(i.automations, i.now).map(({ title, shown, items }) => ({
-    title,
-    shown,
-    items: items.map((item) => item.name),
-  })),
+const sections = answers(
+  "automationSections",
+  (i: { automations: readonly HubAutomation[]; now: number; archived?: readonly string[] }) => {
+    const archived = new Set(i.archived ?? [])
+
+    return automationSections(i.automations, i.now).map(({ title, shown, items }) => ({
+      title,
+      shown,
+      items: items.map((item) => ({
+        name: item.name,
+        buttons: automationActions(item, i.now, archived.has(item.name)),
+      })),
+    }))
+  },
 )
 
 const state = answers("automationNow", (i: { automation: HubAutomation; now: number }) =>
@@ -82,10 +90,6 @@ const target = answers(
 )
 
 const output = answers("outputOf", (i: { automation: HubAutomation }) => outputOf(i.automation))
-
-const buttons = answers("automationActions", (i: { automation: HubAutomation; now: number; targetArchived: boolean }) =>
-  automationActions(i.automation, i.now, i.targetArchived),
-)
 
 const block = answers("fenced", (i: { text: string; language: string }) => fenced(i.text, i.language))
 
@@ -125,6 +129,7 @@ export const automations = () => [
       automation({ name: "soon", nextDueAt: NOW + 6 * MINUTE }),
     ],
     now: NOW,
+    archived: ["later", "paused"],
   }),
   sections("a section without automations is left out", { automations: [automation()], now: NOW }),
   state("an active one says when it runs next", { automation: automation({ nextDueAt: NOW + 10 * MINUTE }), now: NOW }),
@@ -206,47 +211,17 @@ export const automations = () => [
     creator,
   }),
   target("without a target and a creator there is nothing to say", { automation: automation(), creator: null }),
-  output("an archived-session send failure hides the raw id", {
-    automation: automation({ lastOutput: `${id("ses", 98)} was archived; run a new session` }),
-  }),
-  output("a paused archived-session code failure hides the raw id", {
-    automation: automation({ action: code, lastOutput: `Paused: ${id("ses", 98)} was archived; run a new session` }),
-  }),
-  output("a script's own output stays as it is", {
+  output("an archived-session code failure hides the raw id and keeps script lines", {
     automation: automation({
       action: code,
       lastOutput: `Paused: ${id("ses", 98)} was archived; run a new session\nchecked 3 prs`,
     }),
   }),
-  buttons("an active automation offers pause and run now", {
-    automation: automation(),
-    now: NOW,
-    targetArchived: false,
+  output("a delivery receipt is dropped before script lines", {
+    automation: automation({ action: code, lastOutput: `Sent prompt to ${id("ses", 98)}\nchecked 3 prs` }),
   }),
-  buttons("a paused automation offers resume, run now and remove", {
-    automation: automation({ status: "paused" }),
-    now: NOW,
-    targetArchived: false,
-  }),
-  buttons("a finished automation offers only remove", {
-    automation: automation({ status: "done" }),
-    now: NOW,
-    targetArchived: false,
-  }),
-  buttons("a one-time automation whose time passed while paused offers only remove", {
-    automation: automation({ status: "paused", trigger: once, nextDueAt: NOW - MINUTE }),
-    now: NOW,
-    targetArchived: false,
-  }),
-  buttons("a paused automation targeting an archived agent hides resume and run now", {
-    automation: automation({ status: "paused" }),
-    now: NOW,
-    targetArchived: true,
-  }),
-  buttons("an active automation targeting an archived agent hides run now and offers remove", {
-    automation: automation(),
-    now: NOW,
-    targetArchived: true,
+  output("a standalone run receipt hides the raw id", {
+    automation: automation({ action: code, lastOutput: `Ran agent session ${id("ses", 98)}` }),
   }),
   block("code is fenced with more backticks than it holds", { text: "a ``` b", language: "js" }),
 ]

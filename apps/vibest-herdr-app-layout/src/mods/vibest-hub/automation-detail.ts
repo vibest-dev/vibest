@@ -7,7 +7,7 @@ import {
   lastRunText,
   nextRun,
   outputOf,
-  recipientOf,
+  resolveAutomationSessions,
   type ResolvedSession,
   runCounts,
   sessionToOpen,
@@ -127,26 +127,11 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const id = automation.automationId
   const action = automation.action
 
-  const creatorRef =
-    automation.actor.type === "session"
-      ? { environmentId: automation.environmentId, sessionId: automation.actor.sessionId }
-      : null
-
-  const recipientRef = recipientOf(automation)
-  const creatorResolved = creatorRef === null ? null : view.resolve(creatorRef)
-
-  const recipientResolved =
-    recipientRef === null
-      ? null
-      : creatorRef !== null && recipientRef.sessionId === creatorRef.sessionId
-        ? creatorResolved
-        : view.resolve(recipientRef)
-
-  const creator = creatorOf(automation, group, creatorResolved)
-  const targetResolved = recipientResolved ?? creatorResolved
-  const opens = sessionToOpen(automation, group, creator, targetResolved?.id ?? null)
-  const target = targetText(automation, recipientResolved, creator)
-  const targetArchived = targetResolved?.archived ?? false
+  const sessions = resolveAutomationSessions(automation, (ref) => view.resolve(ref))
+  const creator = creatorOf(automation, group, sessions.creator)
+  const opens = sessionToOpen(automation, group, sessions.target)
+  const target = targetText(automation, sessions.recipient, creator)
+  const targetArchived = sessions.target?.archived ?? false
   const output = outputOf(automation)
 
   const prose = (key: string, text: string): Element =>

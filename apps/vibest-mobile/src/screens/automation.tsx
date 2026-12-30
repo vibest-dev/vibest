@@ -9,6 +9,7 @@ import {
   automationActions,
   automationNow,
   automationSections,
+  automationSessionRefs,
   creatorOf,
   fenced,
   hasFailed,
@@ -16,7 +17,7 @@ import {
   matchSession,
   nextRun,
   outputOf,
-  recipientOf,
+  resolveAutomationSessions,
   resolveSession,
   runCounts,
   STATUS_TEXT,
@@ -230,21 +231,13 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const item = automations.find((a) => a.automationId === automationId && a.environmentId === environmentId)
 
   const group = item === undefined ? null : projectFinder(groups)(item)
-
-  const creatorRef =
-    item !== undefined && item.actor.type === "session"
-      ? { environmentId: item.environmentId, sessionId: item.actor.sessionId }
-      : null
-
-  const recipientRef = item === undefined ? null : recipientOf(item)
+  const refs = item === undefined ? null : automationSessionRefs(item)
   const liveSessions = state.sessions.map(({ session }) => session)
-  const liveCreator = creatorRef === null ? null : matchSession(liveSessions, creatorRef)
-  const liveRecipient = recipientRef === null ? null : matchSession(liveSessions, recipientRef)
 
   const needsEnded =
-    item !== undefined &&
+    refs !== null &&
     group !== null &&
-    ((liveCreator !== null && liveCreator.kind === "none") || (liveRecipient !== null && liveRecipient.kind === "none"))
+    [refs.creator, refs.recipient].some((ref) => ref !== null && matchSession(liveSessions, ref).kind === "none")
 
   const ended = useEndedSessions(needsEnded ? [environmentId] : [], state)
 
@@ -267,17 +260,9 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
 
   const allSessions = needsEnded ? [...liveSessions, ...ended.sessions] : liveSessions
   const complete = needsEnded && !away && !ended.missing
-  const creatorResolved = creatorRef === null ? null : resolveSession(allSessions, creatorRef, complete)
-
-  const recipientResolved =
-    recipientRef === null
-      ? null
-      : creatorRef !== null && recipientRef.sessionId === creatorRef.sessionId
-        ? creatorResolved
-        : resolveSession(allSessions, recipientRef, complete)
-
-  const creator = creatorOf(item, group, creatorResolved)
-  const target = targetText(item, recipientResolved, creator)
+  const sessions = resolveAutomationSessions(item, (ref) => resolveSession(allSessions, ref, complete))
+  const creator = creatorOf(item, group, sessions.creator)
+  const target = targetText(item, sessions.recipient, creator)
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
   const output = outputOf(item)
   const failed = !away && hasFailed(item, now)
@@ -290,14 +275,13 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
       : null
 
   const counts = item.runCount > 0 || item.failures > 0 ? runCounts(item) : null
-  const targetResolved = recipientResolved ?? creatorResolved
-  const targetArchived = targetResolved?.archived ?? false
+  const targetArchived = sessions.target?.archived ?? false
 
   const openTarget =
-    targetResolved?.id == null
+    sessions.target?.id == null
       ? null
       : (group?.sessions.find(
-          ({ session }) => session.environmentId === item.environmentId && session.sessionId === targetResolved.id,
+          ({ session }) => session.environmentId === item.environmentId && session.sessionId === sessions.target!.id,
         ) ?? null)
 
   return (

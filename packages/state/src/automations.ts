@@ -245,10 +245,37 @@ export const resolveSession = (
   return { id: null, name: null, archived: complete }
 }
 
-export const targetSessionRef = ({ target, actor, environmentId }: HubAutomation): SessionRef | null => {
-  if (target?.type === "send") return { environmentId, sessionId: target.sessionId }
+export interface AutomationSessions {
+  readonly creator: ResolvedSession | null
+  readonly recipient: ResolvedSession | null
+  readonly target: ResolvedSession | null
+}
 
-  return actor.type === "session" ? { environmentId, sessionId: actor.sessionId } : null
+export interface AutomationSessionRefs {
+  readonly creator: SessionRef | null
+  readonly recipient: SessionRef | null
+}
+
+export const automationSessionRefs = ({ actor, target, environmentId }: HubAutomation): AutomationSessionRefs => ({
+  creator: actor.type === "session" ? { environmentId, sessionId: actor.sessionId } : null,
+  recipient: target?.type === "send" ? { environmentId, sessionId: target.sessionId } : null,
+})
+
+export const resolveAutomationSessions = (
+  automation: HubAutomation,
+  resolve: (ref: SessionRef) => ResolvedSession,
+): AutomationSessions => {
+  const { creator: creatorRef, recipient: recipientRef } = automationSessionRefs(automation)
+  const creator = creatorRef === null ? null : resolve(creatorRef)
+
+  const recipient =
+    recipientRef === null
+      ? null
+      : creatorRef !== null && recipientRef.sessionId === creatorRef.sessionId
+        ? creator
+        : resolve(recipientRef)
+
+  return { creator, recipient, target: recipient ?? creator }
 }
 
 export interface Creator {
@@ -258,17 +285,6 @@ export interface Creator {
 
 export const titleOf = ({ title, sessionId }: Pick<VibestSession["session"], "title" | "sessionId">): string =>
   title === sessionId ? "Untitled session" : title
-
-export const runningName = (group: ProjectGroup | null, ref: SessionRef): string | null => {
-  if (group === null) return null
-
-  const matched = matchSession(
-    group.sessions.map(({ session }) => session),
-    ref,
-  )
-
-  return matched.kind === "one" ? titleOf(matched.value) : null
-}
 
 export const creatorOf = (
   automation: HubAutomation,
@@ -280,53 +296,34 @@ export const creatorOf = (
   const { sessionId, title } = automation.actor
   const actorTitle = title !== undefined && title !== "" && title !== sessionId ? title : null
 
-  const name =
-    resolved?.name ?? runningName(group, { environmentId: automation.environmentId, sessionId }) ?? actorTitle
+  const known =
+    resolved ??
+    (group === null
+      ? null
+      : resolveSession(
+          group.sessions.map(({ session }) => session),
+          { environmentId: automation.environmentId, sessionId },
+          false,
+        ))
 
-  const openId = resolved?.id ?? sessionId
-  const target = group === null ? null : attentionTarget(group, { ...automation, sessionId: openId })
+  const target = group === null ? null : attentionTarget(group, { ...automation, sessionId: known?.id ?? sessionId })
 
   return {
-    name: name ?? (resolved?.archived ? ARCHIVED_AGENT : ANOTHER_AGENT),
+    name: known?.name ?? actorTitle ?? (known?.archived ? ARCHIVED_AGENT : ANOTHER_AGENT),
     opens: target?.session ? target : null,
   }
 }
 
-export const recipientOf = ({ target, environmentId }: HubAutomation): SessionRef | null =>
-  target?.type === "send" ? { environmentId, sessionId: target.sessionId } : null
-
 export const sessionToOpen = (
   automation: HubAutomation,
   group: ProjectGroup | null,
-  creator?: Creator | null,
-  resolvedId?: string | null,
+  target: ResolvedSession | null,
 ): SessionOrStart | null => {
-  if (resolvedId !== undefined) {
-    if (resolvedId === null || group === null) return null
+  if (target?.id == null || group === null) return null
 
-    const target = attentionTarget(group, { ...automation, sessionId: resolvedId })
+  const opens = attentionTarget(group, { ...automation, sessionId: target.id })
 
-    return target?.session ? target : null
-  }
-
-  const recipient = recipientOf(automation)
-
-  if (recipient === null) {
-    return creator !== undefined ? (creator?.opens ?? null) : (creatorOf(automation, group)?.opens ?? null)
-  }
-
-  if (group === null) return null
-
-  const matched = matchSession(
-    group.sessions.map(({ session }) => session),
-    recipient,
-  )
-
-  if (matched.kind !== "one") return null
-
-  const target = attentionTarget(group, { ...automation, sessionId: matched.value.sessionId })
-
-  return target?.session ? target : null
+  return opens?.session ? opens : null
 }
 
 const sentTo = ({ action, target, actor }: HubAutomation): string | null => {
@@ -342,10 +339,12 @@ const ARCHIVED_SENT = /^ses_[0-9A-Za-z]+ was archived(?:; run a new session)?$/u
 const ARCHIVED_OWNER =
   /^The session that created this automation \(ses_[0-9A-Za-z]+\) no longer exists; an agent target starts each run as its child$/u
 
-const isArchivedOutput = (output: string): boolean => {
-  const line = output.startsWith("Paused: ") ? output.slice("Paused: ".length) : output
+const RECEIPT = /^(Sent prompt to|Ran agent session) ses_[0-9A-Za-z]+$/u
 
-  return ARCHIVED_SENT.test(line) || ARCHIVED_OWNER.test(line)
+const isArchivedLine = (line: string): boolean => {
+  const bare = line.startsWith("Paused: ") ? line.slice("Paused: ".length) : line
+
+  return ARCHIVED_SENT.test(bare) || ARCHIVED_OWNER.test(bare)
 }
 
 export const outputOf = (automation: HubAutomation): string | null => {
@@ -353,15 +352,24 @@ export const outputOf = (automation: HubAutomation): string | null => {
 
   if (!output) return null
 
+  const nl = output.indexOf("\n")
+  const first = nl === -1 ? output : output.slice(0, nl)
+  const rest = nl === -1 ? "" : output.slice(nl + 1)
   const target = sentTo(automation)
 
-  if (target !== null && output.startsWith("Sent prompt to ")) {
-    const receipt = output.slice("Sent prompt to ".length)
+  if (rest === "" && target !== null && first.startsWith("Sent prompt to ")) {
+    const receipt = first.slice("Sent prompt to ".length)
 
     if (receipt === target || receipt.startsWith(target)) return null
   }
 
-  return isArchivedOutput(output) ? ARCHIVED_OUTPUT : output
+  if (isArchivedLine(first)) return rest === "" ? ARCHIVED_OUTPUT : `${ARCHIVED_OUTPUT}\n${rest}`
+
+  const receipt = RECEIPT.exec(first)
+
+  if (receipt !== null) return rest === "" ? (receipt[1] === "Sent prompt to" ? "Sent" : "Started an agent") : rest
+
+  return output
 }
 
 const destination = (

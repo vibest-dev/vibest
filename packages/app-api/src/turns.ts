@@ -128,65 +128,37 @@ const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   },
 })
 
-const inBrackets = (text: string, from: number): readonly [string, number] | null => {
-  if (text[from] !== "(") return null
+const inBrackets = (text: string): readonly [string, string] | null => {
+  if (!text.startsWith("(")) return null
 
   let depth = 0
 
-  for (let i = from; i < text.length; i += 1) {
+  for (let i = 0; i < text.length; i += 1) {
     if (text[i] === "(") depth += 1
     else if (text[i] === ")") depth -= 1
 
-    if (depth === 0) return [text.slice(from + 1, i), i + 1]
+    if (depth === 0) return [text.slice(1, i), text.slice(i + 1)]
   }
 
   return null
 }
 
-const trailingHarness = (text: string, from: number): number => {
-  if (text[from] !== " ") return from
-
-  const group = inBrackets(text, from + 1)
-
-  return group !== null && /^[a-z]+$/.test(group[0]) ? group[1] : from
-}
-
 export const noticeLine = (text: string): string => {
-  const [first = ""] = text.split("\n")
-  let out = ""
-  let pos = 0
+  let line = text.split("\n", 1)[0] ?? ""
 
-  while (pos < first.length) {
-    const match = /ses_\w+ /.exec(first.slice(pos))
+  for (let at = line.indexOf("ses_"); at !== -1; at = line.indexOf("ses_", at + 1)) {
+    const space = line.indexOf(" ", at)
+    const title = space === -1 || !/^ses_\w+$/.test(line.slice(at, space)) ? null : inBrackets(line.slice(space + 1))
 
-    if (match === null) {
-      out += first.slice(pos)
-      break
-    }
+    if (title === null) continue
 
-    const start = pos + match.index
-    const afterId = start + match[0].length
-    const title = inBrackets(first, afterId)
+    const program = title[1].startsWith(" ") ? inBrackets(title[1].slice(1)) : null
+    const rest = program !== null && /^[a-z]+$/.test(program[0]) ? program[1] : title[1]
 
-    if (title === null) {
-      out += first.slice(pos, afterId)
-      pos = afterId
-      continue
-    }
-
-    const end = trailingHarness(first, title[1])
-    const next = first[end]
-
-    if (next === undefined || next === " " || next === ":" || next === "," || next === ".") {
-      out += first.slice(pos, start) + title[0]
-      pos = end
-    } else {
-      out += first.slice(pos, afterId)
-      pos = afterId
-    }
+    line = `${line.slice(0, at)}${title[0]}${rest}`
   }
 
-  return out
+  return line
 }
 
 export const shownActor = (sender: InboxItem.Info["sender"] | undefined): ShownActor => {

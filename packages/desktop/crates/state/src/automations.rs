@@ -349,13 +349,46 @@ pub fn resolve_session(state: &Watched, environment_id: &str, selector: &str) ->
     }
 }
 
-/// The session this automation depends on: its send target when set, otherwise the session that created it.
-pub fn target_session_id(automation: &AutomationInfo) -> Option<&str> {
-    match (&automation.target, &automation.actor) {
-        (Some(AutomationTarget::Send(send)), _) => Some(send.session_id.as_str()),
-        (_, AutomationActor::Session(actor)) => Some(actor.session_id.as_str()),
-        _ => None,
+/// The creator, send recipient, and effective target session of an automation, resolved once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutomationSessions {
+    pub creator: Option<ResolvedSession>,
+    pub recipient: Option<ResolvedSession>,
+}
+
+impl AutomationSessions {
+    /// The session this automation depends on: its send target when set, otherwise its creator.
+    pub fn target(&self) -> Option<&ResolvedSession> {
+        self.recipient.as_ref().or(self.creator.as_ref())
     }
+
+    pub fn target_archived(&self) -> bool {
+        self.target().is_some_and(|resolved| resolved.is_archived)
+    }
+
+    pub fn open<'a>(
+        &self,
+        automation: &AutomationInfo,
+        environment_id: &'a str,
+        group: Option<&'a ProjectGroup>,
+    ) -> Option<&'a Session> {
+        let session_id = self.target()?.id.as_deref()?;
+        attention_target(group?, environment_id, &automation.project_id, Some(session_id)).session
+    }
+}
+
+pub fn automation_sessions(state: &Watched, environment_id: &str, automation: &AutomationInfo) -> AutomationSessions {
+    let creator_id = match &automation.actor {
+        AutomationActor::Session(actor) => Some(actor.session_id.as_str()),
+        _ => None,
+    };
+    let creator = creator_id.map(|id| resolve_session(state, environment_id, id));
+    let recipient = match &automation.target {
+        Some(AutomationTarget::Send(send)) if creator_id == Some(send.session_id.as_str()) => creator.clone(),
+        Some(AutomationTarget::Send(send)) => Some(resolve_session(state, environment_id, send.session_id.as_str())),
+        _ => None,
+    };
+    AutomationSessions { creator, recipient }
 }
 
 /// The session that created an automation.
@@ -377,9 +410,15 @@ pub fn creator_of<'a>(
         return None;
     };
     let session_id = actor.session_id.as_str();
+    let live = group.filter(|_| resolved.is_none()).and_then(|group| {
+        match match_session(group.listed(), environment_id, session_id) {
+            PrefixMatch::One(known) => Some(known),
+            _ => None,
+        }
+    });
     let known = resolved
         .and_then(|r| r.name.clone())
-        .or_else(|| group.and_then(|group| session_name(group, environment_id, session_id)))
+        .or_else(|| live.map(session_title))
         .or_else(|| {
             actor
                 .title
@@ -388,7 +427,10 @@ pub fn creator_of<'a>(
                 .map(str::to_owned)
         });
     let is_archived = resolved.is_some_and(|r| r.is_archived);
-    let open_id = resolved.and_then(|r| r.id.as_deref()).unwrap_or(session_id);
+    let open_id = resolved
+        .and_then(|r| r.id.as_deref())
+        .or_else(|| live.map(Session::id))
+        .unwrap_or(session_id);
     Some(Creator {
         name: known.unwrap_or_else(|| if is_archived { ARCHIVED_AGENT } else { ANOTHER_AGENT }.into()),
         opens: group
@@ -396,65 +438,59 @@ pub fn creator_of<'a>(
     })
 }
 
-/// The session that "Open session" opens: the send target when set, otherwise the creator session.
-pub fn session_to_open<'a>(
-    automation: &AutomationInfo,
-    environment_id: &'a str,
-    group: Option<&'a ProjectGroup>,
-) -> Option<&'a Session> {
-    let selector = target_session_id(automation)?;
-    let group = group?;
-    let PrefixMatch::One(found) = match_session(group.listed(), environment_id, selector) else {
-        return None;
-    };
-    attention_target(group, environment_id, &automation.project_id, Some(found.id())).session
-}
-
-/// Also of one that has ended.
-fn session_name(group: &ProjectGroup, environment_id: &str, selector: &str) -> Option<String> {
-    let PrefixMatch::One(known) = match_session(group.listed(), environment_id, selector) else {
-        return None;
-    };
-    Some(session_title(known))
-}
-
 fn is_session_token(word: &str) -> bool {
     word.strip_prefix("ses_")
         .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
-fn is_archived_output(output: &str) -> bool {
-    let line = output.strip_prefix("Paused: ").unwrap_or(output);
-    if let Some(id) = line
+fn is_archived_line(line: &str) -> bool {
+    let bare = line.strip_prefix("Paused: ").unwrap_or(line);
+    if let Some(id) = bare
         .strip_suffix(" was archived; run a new session")
-        .or_else(|| line.strip_suffix(" was archived"))
+        .or_else(|| bare.strip_suffix(" was archived"))
     {
         return is_session_token(id);
     }
-    line.strip_prefix("The session that created this automation (")
+    bare.strip_prefix("The session that created this automation (")
         .and_then(|rest| rest.strip_suffix(") no longer exists; an agent target starts each run as its child"))
         .is_some_and(is_session_token)
 }
 
+fn receipt_label(line: &str) -> Option<&'static str> {
+    if let Some(id) = line.strip_prefix("Sent prompt to ") {
+        return is_session_token(id).then_some("Sent");
+    }
+    line.strip_prefix("Ran agent session ")
+        .and_then(|id| is_session_token(id).then_some("Started an agent"))
+}
+
 /// What the last run said; None when that only repeats which session the prompt went to.
-pub fn output_of(automation: &AutomationInfo) -> Option<&str> {
+pub fn output_of(automation: &AutomationInfo) -> Option<String> {
     let output = automation.last_output.as_deref().filter(|words| !words.is_empty())?;
+    let (first, rest) = output.split_once('\n').unwrap_or((output, ""));
     let sent_to = match (&automation.action, &automation.target, &automation.actor) {
         (AutomationStoredAction::StoredActionCode(_), _, _) => None,
         (_, Some(AutomationTarget::Send(send)), _) => Some(send.session_id.as_str()),
         (_, None, AutomationActor::Session(actor)) => Some(actor.session_id.as_str()),
         _ => None,
     };
-    if let Some(receipt) = output.strip_prefix("Sent prompt to ")
+    if rest.is_empty()
+        && let Some(receipt) = first.strip_prefix("Sent prompt to ")
         && sent_to.is_some_and(|id| receipt == id || receipt.starts_with(id))
     {
         return None;
     }
-    Some(if is_archived_output(output) {
-        ARCHIVED_OUTPUT
-    } else {
-        output
-    })
+    if is_archived_line(first) {
+        return Some(if rest.is_empty() {
+            ARCHIVED_OUTPUT.into()
+        } else {
+            format!("{ARCHIVED_OUTPUT}\n{rest}")
+        });
+    }
+    if let Some(label) = receipt_label(first) {
+        return Some(if rest.is_empty() { label.into() } else { rest.into() });
+    }
+    Some(output.into())
 }
 
 /// Where an automation sends its prompt; None when nothing is known of it. `recipient` is what is known of the session
@@ -499,9 +535,9 @@ mod tests {
     use serde_json::{Value, json};
     use vibest_api::types::AutomationInfo;
 
-    use super::session_to_open;
+    use super::automation_sessions;
     use crate::groups::project_groups;
-    use crate::model::Session;
+    use crate::model::{Session, Watched};
     use crate::watch::{earlier_read, empty_state, projects_read, sessions_read, with_inventory};
 
     const HERE: &str = "00000000-0000-4000-8000-000000000001";
@@ -518,6 +554,24 @@ mod tests {
             "terminal": (state == "running").then(|| json!({ "runtime": "hc", "target": { "address": "t1" } })),
             "state": state, "needs": null, "createdAt": 1, "activeAt": 1,
         })
+    }
+
+    fn state_with_sessions() -> Watched {
+        let mut state = empty_state("");
+        with_inventory(&mut state, HERE, &[]);
+        let project = json!({ "projectId": PROJECT, "directory": "/work", "archivedAt": null, "repositories": [] });
+        projects_read(&mut state, HERE, &[serde_json::from_value(project).unwrap()], 0);
+        let live = [
+            serde_json::from_value(session_json(CREATOR, "Creator", "running")).unwrap(),
+            serde_json::from_value(session_json(TARGET, "Target", "running")).unwrap(),
+        ];
+        sessions_read(&mut state, HERE, &live);
+        for (index, session) in state.sessions.iter_mut().enumerate() {
+            session.address = Some(format!("t{index}"));
+        }
+        let ended = [serde_json::from_value(session_json(ENDED, "Ended", "stopped")).unwrap()];
+        earlier_read(&mut state, HERE, &ended);
+        state
     }
 
     fn automation(actor: Value, target: Option<Value>) -> AutomationInfo {
@@ -543,22 +597,14 @@ mod tests {
 
     #[test]
     fn open_session_prefers_send_target_and_falls_back_to_creator() {
-        let mut state = empty_state("");
-        with_inventory(&mut state, HERE, &[]);
-        let project = json!({ "projectId": PROJECT, "directory": "/work", "archivedAt": null, "repositories": [] });
-        projects_read(&mut state, HERE, &[serde_json::from_value(project).unwrap()], 0);
-        let live = [
-            serde_json::from_value(session_json(CREATOR, "Creator", "running")).unwrap(),
-            serde_json::from_value(session_json(TARGET, "Target", "running")).unwrap(),
-        ];
-        sessions_read(&mut state, HERE, &live);
-        for (index, session) in state.sessions.iter_mut().enumerate() {
-            session.address = Some(format!("t{index}"));
-        }
-        let ended = [serde_json::from_value(session_json(ENDED, "Ended", "stopped")).unwrap()];
-        earlier_read(&mut state, HERE, &ended);
+        let state = state_with_sessions();
         let groups = project_groups(&state);
-        let group = Some(&groups[0]);
+        let open = |actor, target| {
+            let item = automation(actor, target);
+            automation_sessions(&state, HERE, &item)
+                .open(&item, HERE, Some(&groups[0]))
+                .map(Session::id)
+        };
 
         let by_session = json!({ "type": "session", "environmentId": HERE, "sessionId": CREATOR });
         let by_user = json!({ "type": "user" });
@@ -566,30 +612,12 @@ mod tests {
         let to_ended = Some(json!({ "type": "send", "sessionId": ENDED }));
         let to_run = Some(json!({ "type": "run", "agent": "general" }));
 
-        assert_eq!(
-            session_to_open(&automation(by_session.clone(), to_target.clone()), HERE, group).map(Session::id),
-            Some(TARGET)
-        );
-        assert_eq!(
-            session_to_open(&automation(by_user.clone(), to_target), HERE, group).map(Session::id),
-            Some(TARGET)
-        );
-        assert_eq!(
-            session_to_open(&automation(by_session.clone(), to_ended), HERE, group).map(Session::id),
-            None
-        );
-        assert_eq!(
-            session_to_open(&automation(by_session.clone(), None), HERE, group).map(Session::id),
-            Some(CREATOR)
-        );
-        assert_eq!(
-            session_to_open(&automation(by_user, to_run.clone()), HERE, group).map(Session::id),
-            None
-        );
-        assert_eq!(
-            session_to_open(&automation(by_session, to_run), HERE, group).map(Session::id),
-            Some(CREATOR)
-        );
+        assert_eq!(open(by_session.clone(), to_target.clone()), Some(TARGET));
+        assert_eq!(open(by_user.clone(), to_target), Some(TARGET));
+        assert_eq!(open(by_session.clone(), to_ended), None);
+        assert_eq!(open(by_session.clone(), None), Some(CREATOR));
+        assert_eq!(open(by_user, to_run.clone()), None);
+        assert_eq!(open(by_session, to_run), Some(CREATOR));
     }
 
     #[test]
@@ -640,47 +668,35 @@ mod tests {
         use super::{ANOTHER_AGENT, ARCHIVED_AGENT, ResolvedSession, resolve_session};
         use crate::watch::{List, read_ended};
 
-        let mut state = empty_state("");
-        with_inventory(&mut state, HERE, &[]);
-        let project = json!({ "projectId": PROJECT, "directory": "/work", "archivedAt": null, "repositories": [] });
-        projects_read(&mut state, HERE, &[serde_json::from_value(project).unwrap()], 0);
-        let live = [
-            serde_json::from_value(session_json(CREATOR, "Creator", "running")).unwrap(),
-            serde_json::from_value(session_json(TARGET, "Target", "running")).unwrap(),
-        ];
-        sessions_read(&mut state, HERE, &live);
-        for (index, session) in state.sessions.iter_mut().enumerate() {
-            session.address = Some(format!("t{index}"));
-        }
+        let mut state = state_with_sessions();
         read_ended(&mut state, HERE, List::Sessions, Ok(()));
-        let ended = [serde_json::from_value(session_json(ENDED, "Ended", "stopped")).unwrap()];
-        earlier_read(&mut state, HERE, &ended);
 
-        assert_eq!(
-            resolve_session(&state, HERE, "ses_000000000002"),
-            ResolvedSession {
-                id: Some(TARGET.into()),
-                name: Some("Target".into()),
-                is_archived: false,
-            }
-        );
-        assert_eq!(
-            resolve_session(&state, HERE, "ses_000000000003"),
-            ResolvedSession {
-                id: Some(ENDED.into()),
-                name: Some("Ended".into()),
-                is_archived: false,
-            }
-        );
+        for (prefix, id, name) in [
+            ("ses_000000000002", TARGET, "Target"),
+            ("ses_000000000003", ENDED, "Ended"),
+        ] {
+            assert_eq!(
+                resolve_session(&state, HERE, prefix),
+                ResolvedSession {
+                    id: Some(id.into()),
+                    name: Some(name.into()),
+                    is_archived: false,
+                }
+            );
+        }
         let ambiguous = resolve_session(&state, HERE, "ses_00000000000");
         assert!(!ambiguous.is_archived);
         assert_eq!(ambiguous.label(), ANOTHER_AGENT);
 
         let groups = project_groups(&state);
-        let by_user = json!({ "type": "user" });
-        let by_prefix = Some(json!({ "type": "send", "sessionId": "ses_000000000002" }));
+        let item = automation(
+            json!({ "type": "user" }),
+            Some(json!({ "type": "send", "sessionId": "ses_000000000002" })),
+        );
         assert_eq!(
-            session_to_open(&automation(by_user, by_prefix), HERE, Some(&groups[0])).map(Session::id),
+            automation_sessions(&state, HERE, &item)
+                .open(&item, HERE, Some(&groups[0]))
+                .map(Session::id),
             Some(TARGET)
         );
 
