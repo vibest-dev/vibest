@@ -313,7 +313,7 @@ export const makeDemo = () => {
           data: { automationId: removed!.automationId, projectId: removed!.projectId },
         })
 
-        return [204, null]
+        return [204, {}]
       }
 
       default:

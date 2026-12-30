@@ -1,5 +1,6 @@
 import {
   ago,
+  automationActions,
   automationNow,
   automationSections,
   type Creator,
@@ -7,6 +8,8 @@ import {
   fenced,
   type HubAutomation,
   nextRun,
+  outputOf,
+  type ResolvedSession,
   runCounts,
   targetText,
   triggerLabel,
@@ -60,8 +63,8 @@ const counts = answers("runCounts", (i: { automation: HubAutomation }) => runCou
 
 const madeBy = answers(
   "creatorOf",
-  (i: { automation: HubAutomation; scenario: Scenario; project: string; archived?: boolean }) => {
-    const creator = creatorOf(i.automation, groupOf(i.scenario, i.project), undefined, i.archived ?? false)
+  (i: { automation: HubAutomation; scenario: Scenario; project: string; resolved?: ResolvedSession }) => {
+    const creator = creatorOf(i.automation, groupOf(i.scenario, i.project), i.resolved)
 
     return (
       creator && {
@@ -74,8 +77,14 @@ const madeBy = answers(
 
 const target = answers(
   "targetText",
-  (i: { automation: HubAutomation; creator: Creator | null; recipientArchived?: boolean }) =>
-    targetText(i.automation, null, i.creator, i.recipientArchived ?? false),
+  (i: { automation: HubAutomation; recipient?: ResolvedSession | null; creator: Creator | null }) =>
+    targetText(i.automation, i.recipient ?? null, i.creator),
+)
+
+const output = answers("outputOf", (i: { automation: HubAutomation }) => outputOf(i.automation))
+
+const buttons = answers("automationActions", (i: { automation: HubAutomation; now: number; targetArchived: boolean }) =>
+  automationActions(i.automation, i.now, i.targetArchived),
 )
 
 const block = answers("fenced", (i: { text: string; language: string }) => fenced(i.text, i.language))
@@ -164,7 +173,12 @@ export const automations = () => [
   madeBy("an archived creator is named as an archived agent and cannot be opened", {
     automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(99) } }),
     ...place,
-    archived: true,
+    resolved: { id: null, name: null, archived: true },
+  }),
+  madeBy("an archived creator with a known title keeps its title", {
+    automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(99) } }),
+    ...place,
+    resolved: { id: null, name: "Display Desk", archived: true },
   }),
   madeBy("one that a person created names no session", { automation: automation(), ...place }),
   target("a prompt goes to the session that created the automation", { automation: automation(), creator }),
@@ -178,8 +192,13 @@ export const automations = () => [
   }),
   target("an archived send target says so", {
     automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
+    recipient: { id: null, name: null, archived: true },
     creator: null,
-    recipientArchived: true,
+  }),
+  target("an archived send target with a known title keeps its title", {
+    automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
+    recipient: { id: null, name: "Display Desk", archived: true },
+    creator: null,
   }),
   target("code sends only when it returns send", { automation: automation({ action: code }), creator }),
   target("a target that is gone is named", {
@@ -187,5 +206,47 @@ export const automations = () => [
     creator,
   }),
   target("without a target and a creator there is nothing to say", { automation: automation(), creator: null }),
+  output("an archived-session send failure hides the raw id", {
+    automation: automation({ lastOutput: `${id("ses", 98)} was archived; run a new session` }),
+  }),
+  output("a paused archived-session code failure hides the raw id", {
+    automation: automation({ action: code, lastOutput: `Paused: ${id("ses", 98)} was archived; run a new session` }),
+  }),
+  output("a script's own output stays as it is", {
+    automation: automation({
+      action: code,
+      lastOutput: `Paused: ${id("ses", 98)} was archived; run a new session\nchecked 3 prs`,
+    }),
+  }),
+  buttons("an active automation offers pause and run now", {
+    automation: automation(),
+    now: NOW,
+    targetArchived: false,
+  }),
+  buttons("a paused automation offers resume, run now and remove", {
+    automation: automation({ status: "paused" }),
+    now: NOW,
+    targetArchived: false,
+  }),
+  buttons("a finished automation offers only remove", {
+    automation: automation({ status: "done" }),
+    now: NOW,
+    targetArchived: false,
+  }),
+  buttons("a one-time automation whose time passed while paused offers only remove", {
+    automation: automation({ status: "paused", trigger: once, nextDueAt: NOW - MINUTE }),
+    now: NOW,
+    targetArchived: false,
+  }),
+  buttons("a paused automation targeting an archived agent hides resume and run now", {
+    automation: automation({ status: "paused" }),
+    now: NOW,
+    targetArchived: true,
+  }),
+  buttons("an active automation targeting an archived agent hides run now and offers remove", {
+    automation: automation(),
+    now: NOW,
+    targetArchived: true,
+  }),
   block("code is fenced with more backticks than it holds", { text: "a ``` b", language: "js" }),
 ]

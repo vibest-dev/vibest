@@ -4,7 +4,7 @@ import cronstrue from "cronstrue"
 import { attentionTarget } from "./attention.ts"
 import type { ProjectGroup } from "./project-groups.ts"
 import type { SessionOrStart } from "./project-page.ts"
-import { relativeTime, sameSession, type SessionRef, type VibestSession } from "./vibest-model.ts"
+import { relativeTime, type SessionRef, type VibestSession } from "./vibest-model.ts"
 
 export type HubAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
@@ -154,8 +154,96 @@ export const runCounts = ({ runCount, failures }: HubAutomation): string => {
 
 export const ARCHIVED_AGENT = "an archived agent"
 export const ANOTHER_AGENT = "another agent"
+export const ARCHIVED_OUTPUT = "The agent it sends to was archived."
 
-const unknownAgent = (archived: boolean): string => (archived ? ARCHIVED_AGENT : ANOTHER_AGENT)
+export interface AutomationActions {
+  readonly pause: boolean
+  readonly resume: boolean
+  readonly runNow: boolean
+  readonly remove: boolean
+}
+
+export const automationActions = (
+  automation: HubAutomation,
+  now: number,
+  targetArchived: boolean,
+): AutomationActions => {
+  const over = isOver(automation, now)
+  const active = automation.status === "active"
+  const paused = automation.status === "paused" && !over
+
+  return {
+    pause: active,
+    resume: paused && !targetArchived,
+    runNow: !over && !targetArchived,
+    remove: over || paused || targetArchived,
+  }
+}
+
+export type PrefixMatch<T> =
+  | { readonly kind: "one"; readonly value: T }
+  | { readonly kind: "none" }
+  | { readonly kind: "ambiguous" }
+
+export interface SessionSummary {
+  readonly environmentId: string
+  readonly sessionId: string
+  readonly title: string
+  readonly state?: string
+}
+
+export interface ResolvedSession {
+  readonly id: string | null
+  readonly name: string | null
+  readonly archived: boolean
+}
+
+export const UNKNOWN_SESSION: ResolvedSession = { id: null, name: null, archived: false }
+
+export const sessionLabel = ({ name, archived }: ResolvedSession): string =>
+  name ?? (archived ? ARCHIVED_AGENT : ANOTHER_AGENT)
+
+export const matchSession = <T extends { readonly environmentId: string; readonly sessionId: string }>(
+  sessions: readonly T[],
+  ref: SessionRef,
+): PrefixMatch<T> => {
+  let matched: T | null = null
+  let ambiguous = false
+
+  for (const item of sessions) {
+    if (item.environmentId !== ref.environmentId) continue
+
+    if (item.sessionId === ref.sessionId) return { kind: "one", value: item }
+
+    if (!item.sessionId.startsWith(ref.sessionId)) continue
+
+    if (matched === null) matched = item
+    else if (matched.sessionId !== item.sessionId) ambiguous = true
+  }
+
+  if (ambiguous) return { kind: "ambiguous" }
+
+  return matched === null ? { kind: "none" } : { kind: "one", value: matched }
+}
+
+export const resolveSession = (
+  sessions: readonly SessionSummary[],
+  ref: SessionRef,
+  complete: boolean,
+): ResolvedSession => {
+  const matched = matchSession(sessions, ref)
+
+  if (matched.kind === "one")
+    return {
+      id: matched.value.sessionId,
+      name: titleOf(matched.value),
+      archived: matched.value.state === "archived",
+    }
+
+  if (matched.kind === "ambiguous") return UNKNOWN_SESSION
+
+  return { id: null, name: null, archived: complete }
+}
 
 export const targetSessionRef = ({ target, actor, environmentId }: HubAutomation): SessionRef | null => {
   if (target?.type === "send") return { environmentId, sessionId: target.sessionId }
@@ -172,24 +260,34 @@ export const titleOf = ({ title, sessionId }: Pick<VibestSession["session"], "ti
   title === sessionId ? "Untitled session" : title
 
 export const runningName = (group: ProjectGroup | null, ref: SessionRef): string | null => {
-  const known = group?.sessions.find((s) => sameSession(s.session, ref))
+  if (group === null) return null
 
-  return known ? titleOf(known.session) : null
+  const matched = matchSession(
+    group.sessions.map(({ session }) => session),
+    ref,
+  )
+
+  return matched.kind === "one" ? titleOf(matched.value) : null
 }
 
 export const creatorOf = (
   automation: HubAutomation,
   group: ProjectGroup | null,
-  nameOf = (ref: SessionRef): string | null => runningName(group, ref),
-  archived = false,
+  resolved?: ResolvedSession | null,
 ): Creator | null => {
   if (automation.actor.type !== "session") return null
 
-  const { sessionId } = automation.actor
-  const target = group === null ? null : attentionTarget(group, { ...automation, sessionId })
+  const { sessionId, title } = automation.actor
+  const actorTitle = title !== undefined && title !== "" && title !== sessionId ? title : null
+
+  const name =
+    resolved?.name ?? runningName(group, { environmentId: automation.environmentId, sessionId }) ?? actorTitle
+
+  const openId = resolved?.id ?? sessionId
+  const target = group === null ? null : attentionTarget(group, { ...automation, sessionId: openId })
 
   return {
-    name: nameOf({ environmentId: automation.environmentId, sessionId }) ?? unknownAgent(archived),
+    name: name ?? (resolved?.archived ? ARCHIVED_AGENT : ANOTHER_AGENT),
     opens: target?.session ? target : null,
   }
 }
@@ -201,7 +299,16 @@ export const sessionToOpen = (
   automation: HubAutomation,
   group: ProjectGroup | null,
   creator?: Creator | null,
+  resolvedId?: string | null,
 ): SessionOrStart | null => {
+  if (resolvedId !== undefined) {
+    if (resolvedId === null || group === null) return null
+
+    const target = attentionTarget(group, { ...automation, sessionId: resolvedId })
+
+    return target?.session ? target : null
+  }
+
   const recipient = recipientOf(automation)
 
   if (recipient === null) {
@@ -210,7 +317,14 @@ export const sessionToOpen = (
 
   if (group === null) return null
 
-  const target = attentionTarget(group, { ...automation, sessionId: recipient.sessionId })
+  const matched = matchSession(
+    group.sessions.map(({ session }) => session),
+    recipient,
+  )
+
+  if (matched.kind !== "one") return null
+
+  const target = attentionTarget(group, { ...automation, sessionId: matched.value.sessionId })
 
   return target?.session ? target : null
 }
@@ -223,36 +337,53 @@ const sentTo = ({ action, target, actor }: HubAutomation): string | null => {
   return actor.type === "session" ? actor.sessionId : null
 }
 
+const ARCHIVED_SENT = /^ses_[0-9A-Za-z]+ was archived(?:; run a new session)?$/u
+
+const ARCHIVED_OWNER =
+  /^The session that created this automation \(ses_[0-9A-Za-z]+\) no longer exists; an agent target starts each run as its child$/u
+
+const isArchivedOutput = (output: string): boolean => {
+  const line = output.startsWith("Paused: ") ? output.slice("Paused: ".length) : output
+
+  return ARCHIVED_SENT.test(line) || ARCHIVED_OWNER.test(line)
+}
+
 export const outputOf = (automation: HubAutomation): string | null => {
   const output = automation.lastOutput
 
-  if (!output || output === `Sent prompt to ${sentTo(automation)}`) return null
+  if (!output) return null
 
-  return output
+  const target = sentTo(automation)
+
+  if (target !== null && output.startsWith("Sent prompt to ")) {
+    const receipt = output.slice("Sent prompt to ".length)
+
+    if (receipt === target || receipt.startsWith(target)) return null
+  }
+
+  return isArchivedOutput(output) ? ARCHIVED_OUTPUT : output
 }
 
 const destination = (
   { target }: HubAutomation,
-  recipient: string | null,
+  recipient: ResolvedSession | null,
   creator: Creator | null,
-  recipientArchived: boolean,
 ): string | null => {
   if (target?.type === "run") return `starts a new ${target.agent} session each time`
 
-  if (target?.type === "send") return `sends to ${recipient ?? unknownAgent(recipientArchived)}`
+  if (target?.type === "send") return `sends to ${recipient === null ? ANOTHER_AGENT : sessionLabel(recipient)}`
 
   return creator === null ? null : `sends to ${creator.name}, the session that created it`
 }
 
 export const targetText = (
   automation: HubAutomation,
-  recipient: string | null,
+  recipient: ResolvedSession | null,
   creator: Creator | null,
-  recipientArchived = false,
 ): string | null => {
   if (automation.invalidTarget !== undefined) return `Can't send: ${automation.invalidTarget}`
 
-  const where = destination(automation, recipient, creator, recipientArchived)
+  const where = destination(automation, recipient, creator)
 
   if (automation.action.type === "code")
     return where === null

@@ -17,14 +17,14 @@ use vibest_client::prose_files::scope_hub;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention::project_of;
+use vibest_state::attention::{attention_target, project_of};
 use vibest_state::automations::{
-    AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
-    has_failed, last_run_text, next_run, output_of, recipient_of, run_counts, session_to_open, status_text,
-    target_session_id, target_text, trigger_label, trigger_with_zone,
+    AutomationActions, AutomationSection, PlacedAutomation, ago, automation_actions, automation_now,
+    automation_sections, creator_of, ends, fenced, has_failed, last_run_text, next_run, output_of, resolve_session,
+    run_counts, status_text, target_text, trigger_label, trigger_with_zone,
 };
 use vibest_state::confirm_text::confirm_title;
-use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
+use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::beside::ListWidth;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
@@ -286,11 +286,32 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .unwrap_or_else(|| HERE.into());
     let is_away = is_disconnected(state, environment_id);
     let id = info.automation_id.as_str();
-    let creator_archived = match &info.actor {
-        AutomationActor::Session(actor) => store.is_archived(environment_id, actor.session_id.as_str()),
-        _ => false,
+    let creator_resolved = match &info.actor {
+        AutomationActor::Session(actor) => Some(resolve_session(state, environment_id, actor.session_id.as_str())),
+        _ => None,
     };
-    let creator = creator_of(info, environment_id, group, creator_archived);
+    let recipient_resolved = match &info.target {
+        Some(AutomationTarget::Send(send)) => {
+            let same = match &info.actor {
+                AutomationActor::Session(actor) => actor.session_id.as_str() == send.session_id.as_str(),
+                _ => false,
+            };
+            if same {
+                creator_resolved.clone()
+            } else {
+                Some(resolve_session(state, environment_id, send.session_id.as_str()))
+            }
+        }
+        _ => None,
+    };
+    let target_resolved = recipient_resolved.as_ref().or(creator_resolved.as_ref());
+    let target_archived = target_resolved.is_some_and(|resolved| resolved.is_archived);
+    let open_session = target_resolved
+        .and_then(|resolved| resolved.id.as_deref())
+        .and_then(|session_id| {
+            group.and_then(|group| attention_target(group, environment_id, &info.project_id, Some(session_id)).session)
+        });
+    let creator = creator_of(info, environment_id, group, creator_resolved.as_ref());
     let block = |name: &str, words: &str, language: &str| {
         let name = format!("automation-{name}-{id}");
         scrolled(app, name, &fenced(words, language), CODE_MAX, k)
@@ -363,19 +384,15 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
     let name = text(info.name.to_string()).font(TEXT_BASE_SEMIBOLD);
     let name = name.color(if is_away { p.dim } else { p.foreground }).wrap().w_full();
     let head = heading(app, group, &format!("{machine} · {status}"), &p);
+    let shown = automation_actions(info, now, target_archived);
     let head = col()
         .w_full()
         .gap(INLINE_GAP)
         .child(head.child(spacer()).child(close))
         .child(name)
-        .child(actions(app, (environment_id, info), is_away, k));
-    let recipient = recipient_of(info, environment_id, group);
-    let recipient_archived = match &info.target {
-        Some(AutomationTarget::Send(send)) => store.is_archived(environment_id, send.session_id.as_str()),
-        _ => false,
-    };
+        .child(actions(app, (environment_id, info), shown, is_away, open_session, k));
     let maker = creator.as_ref().map(|creator| creator.name.as_str());
-    let place = target_text(info, recipient.as_deref(), recipient_archived, maker);
+    let place = target_text(info, recipient_resolved.as_ref(), maker);
     let place = place.map(|place| part("Where", line(place, &p).wrap().w_full(), &p));
     let saved = info.state.as_ref();
     let saved = saved.map(|saved| part("Saved state", block("state", &json(saved), "json"), &p));
@@ -396,13 +413,16 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
 }
 
 /// What a person can do with it, and the way to its target or creator session.
-fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k: &Kit) -> El {
+fn actions(
+    app: &App,
+    (environment_id, info): PlacedAutomation,
+    shown: AutomationActions,
+    is_away: bool,
+    open_session: Option<&Session>,
+    k: &Kit,
+) -> El {
     let key: Key = (environment_id.into(), info.automation_id.to_string());
-    let store = &app[&STORE];
     let is_blocked = is_away || is_sent(app, &key);
-    let is_done = info.status == AutomationStatus::Done;
-    let is_paused = info.status == AutomationStatus::Paused;
-    let target_archived = target_session_id(info).is_some_and(|id| store.is_archived(environment_id, id));
     let action = |name: &str, label: &str, step: Step| {
         let id = format!("automation-{name}-{}", key.1);
         let (key, project_id, title) = (key.clone(), info.project_id.to_string(), info.name.to_string());
@@ -412,21 +432,22 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
             .build(k)
             .key(id)
     };
-    let toggle = match info.status {
-        AutomationStatus::Active => Some(action("pause", "Pause", Step::Pause)),
-        AutomationStatus::Paused if !target_archived => Some(action("resume", "Resume", Step::Resume)),
-        _ => None,
+    let toggle = if shown.pause {
+        Some(action("pause", "Pause", Step::Pause))
+    } else if shown.resume {
+        Some(action("resume", "Resume", Step::Resume))
+    } else {
+        None
     };
-    let run = (!is_done && !target_archived).then(|| action("run", "Run now", Step::RunNow));
-    let group = project_of(store.groups(), environment_id, &info.project_id);
-    let open = session_to_open(info, environment_id, group).map(|session| {
+    let run = shown.run_now.then(|| action("run", "Run now", Step::RunNow));
+    let open = open_session.map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
         pill("Open session", false)
             .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
             .build(k)
             .key(format!("automation-open-{}", key.1))
     });
-    let remove = (is_done || is_paused || target_archived).then(|| {
+    let remove = shown.remove.then(|| {
         let (key, project_id, name) = (key.clone(), info.project_id.to_string(), info.name.to_string());
         pill("Remove", false)
             .disabled(is_blocked)

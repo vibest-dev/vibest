@@ -973,10 +973,56 @@
       },
       "scenario": "focus",
       "project": "h/focus",
-      "archived": true
+      "resolved": {
+        "id": null,
+        "name": null,
+        "archived": true
+      }
     },
     "answer": {
       "name": "an archived agent",
+      "opens": null
+    }
+  },
+  {
+    "rule": "an archived creator with a known title keeps its title",
+    "call": "creatorOf",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "actor": {
+          "type": "session",
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000063FixtureFixture"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "scenario": "focus",
+      "project": "h/focus",
+      "resolved": {
+        "id": null,
+        "name": "Display Desk",
+        "archived": true
+      }
+    },
+    "answer": {
+      "name": "Display Desk",
       "opens": null
     }
   },
@@ -1150,10 +1196,54 @@
           "sessionId": "ses_000000000063FixtureFixture"
         }
       },
-      "creator": null,
-      "recipientArchived": true
+      "recipient": {
+        "id": null,
+        "name": null,
+        "archived": true
+      },
+      "creator": null
     },
     "answer": "Sends to an archived agent"
+  },
+  {
+    "rule": "an archived send target with a known title keeps its title",
+    "call": "targetText",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "target": {
+          "type": "send",
+          "sessionId": "ses_000000000063FixtureFixture"
+        }
+      },
+      "recipient": {
+        "id": null,
+        "name": "Display Desk",
+        "archived": true
+      },
+      "creator": null
+    },
+    "answer": "Sends to Display Desk"
   },
   {
     "rule": "code sends only when it returns send",
@@ -1255,6 +1345,324 @@
       "creator": null
     },
     "answer": null
+  },
+  {
+    "rule": "an archived-session send failure hides the raw id",
+    "call": "outputOf",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "lastOutput": "ses_000000000062FixtureFixture was archived; run a new session"
+      }
+    },
+    "answer": "The agent it sends to was archived."
+  },
+  {
+    "rule": "a paused archived-session code failure hides the raw id",
+    "call": "outputOf",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "code",
+          "codeFile": "triage.ts",
+          "code": "x"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "lastOutput": "Paused: ses_000000000062FixtureFixture was archived; run a new session"
+      }
+    },
+    "answer": "The agent it sends to was archived."
+  },
+  {
+    "rule": "a script's own output stays as it is",
+    "call": "outputOf",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "code",
+          "codeFile": "triage.ts",
+          "code": "x"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "lastOutput": "Paused: ses_000000000062FixtureFixture was archived; run a new session\nchecked 3 prs"
+      }
+    },
+    "answer": "Paused: ses_000000000062FixtureFixture was archived; run a new session\nchecked 3 prs"
+  },
+  {
+    "rule": "an active automation offers pause and run now",
+    "call": "automationActions",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 6000000,
+      "targetArchived": false
+    },
+    "answer": {
+      "pause": true,
+      "resume": false,
+      "runNow": true,
+      "remove": false
+    }
+  },
+  {
+    "rule": "a paused automation offers resume, run now and remove",
+    "call": "automationActions",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "paused",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 6000000,
+      "targetArchived": false
+    },
+    "answer": {
+      "pause": false,
+      "resume": true,
+      "runNow": true,
+      "remove": true
+    }
+  },
+  {
+    "rule": "a finished automation offers only remove",
+    "call": "automationActions",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "done",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 6000000,
+      "targetArchived": false
+    },
+    "answer": {
+      "pause": false,
+      "resume": false,
+      "runNow": false,
+      "remove": true
+    }
+  },
+  {
+    "rule": "a one-time automation whose time passed while paused offers only remove",
+    "call": "automationActions",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "at",
+          "at": "2026-12-13T16:39:55.050Z"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "paused",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "nextDueAt": 5940000
+      },
+      "now": 6000000,
+      "targetArchived": false
+    },
+    "answer": {
+      "pause": false,
+      "resume": false,
+      "runNow": false,
+      "remove": true
+    }
+  },
+  {
+    "rule": "a paused automation targeting an archived agent hides resume and run now",
+    "call": "automationActions",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "paused",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 6000000,
+      "targetArchived": true
+    },
+    "answer": {
+      "pause": false,
+      "resume": false,
+      "runNow": false,
+      "remove": true
+    }
+  },
+  {
+    "rule": "an active automation targeting an archived agent hides run now and offers remove",
+    "call": "automationActions",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 6000000,
+      "targetArchived": true
+    },
+    "answer": {
+      "pause": true,
+      "resume": false,
+      "runNow": false,
+      "remove": true
+    }
   },
   {
     "rule": "code is fenced with more backticks than it holds",

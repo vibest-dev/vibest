@@ -58,7 +58,7 @@
           "runCount": 0,
           "lastRunAt": 2,
           "lastOutcome": "failed",
-          "lastOutput": "The session was archived"
+          "lastOutput": "ses_000000000062FixtureFixture was archived; run a new session"
         }
       ],
       "cursor": {}
@@ -116,6 +116,7 @@
     "2.4": [
       "any(.elements[]; .text == \"Sends to an archived agent\")",
       "any(.elements[]; .text == \"an archived agent · can't be opened\")",
+      "any(.elements[]; (.text // \"\") | contains(\"The agent it sends to was archived.\"))",
       "all(.elements[]; (.text // \"\") | contains(\"ses_\") | not)",
       "all(.elements[]; .key != \"automation-resume-aut_000000000002FixtureFixture\")",
       "all(.elements[]; .key != \"automation-run-aut_000000000002FixtureFixture\")",

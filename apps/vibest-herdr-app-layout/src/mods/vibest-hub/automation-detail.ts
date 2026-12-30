@@ -1,5 +1,6 @@
 import {
   ago,
+  automationActions,
   creatorOf,
   fenced,
   type HubAutomation,
@@ -7,10 +8,10 @@ import {
   nextRun,
   outputOf,
   recipientOf,
+  type ResolvedSession,
   runCounts,
   sessionToOpen,
   STATUS_TEXT,
-  targetSessionRef,
   targetText,
   triggerWithZone,
 } from "@vibest/state/automations"
@@ -37,8 +38,7 @@ export interface AutomationView {
   readonly group: ProjectGroup | null
   readonly tile: Element | null
   readonly busy: boolean
-  nameOf(ref: SessionRef): string | null
-  isArchived(ref: SessionRef): boolean
+  resolve(ref: SessionRef): ResolvedSession
   step(step: AutomationStep, cx: Context): void
   remove(cx: Context): void
   close(cx: Context): void
@@ -47,20 +47,17 @@ export interface AutomationView {
 const autoActions = (
   t: Theme,
   view: AutomationView,
+  now: number,
   opens: SessionOrStart | null,
   disconnected: boolean,
   targetArchived: boolean,
 ): Element => {
   const { automation, group } = view
   const blocked = disconnected || view.busy
-  const active = automation.status === "active"
-  const paused = automation.status === "paused"
-  const done = automation.status === "done"
-  const showToggle = active || (paused && !targetArchived)
-  const showRun = !done && !targetArchived
-  const showRemove = done || paused || targetArchived
+  const buttons = automationActions(automation, now, targetArchived)
+  const showToggle = buttons.pause || buttons.resume
 
-  const toggle: { label: string; step: AutomationStep } = paused
+  const toggle: { label: string; step: AutomationStep } = buttons.resume
     ? { label: "Resume", step: "resume" }
     : { label: "Pause", step: "pause" }
 
@@ -80,7 +77,7 @@ const autoActions = (
         ),
       ),
     )
-    .when(showRun, (el) =>
+    .when(buttons.runNow, (el) =>
       el.child(
         actionPill(
           t,
@@ -106,7 +103,7 @@ const autoActions = (
         ),
       ),
     )
-    .when(showRemove, (el) =>
+    .when(buttons.remove, (el) =>
       el.child(
         actionPill(
           t,
@@ -135,25 +132,21 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
       ? { environmentId: automation.environmentId, sessionId: automation.actor.sessionId }
       : null
 
-  const creator = creatorOf(
-    automation,
-    group,
-    (ref) => view.nameOf(ref),
-    creatorRef !== null && view.isArchived(creatorRef),
-  )
+  const recipientRef = recipientOf(automation)
+  const creatorResolved = creatorRef === null ? null : view.resolve(creatorRef)
 
-  const opens = sessionToOpen(automation, group, creator)
-  const recipient = recipientOf(automation)
+  const recipientResolved =
+    recipientRef === null
+      ? null
+      : creatorRef !== null && recipientRef.sessionId === creatorRef.sessionId
+        ? creatorResolved
+        : view.resolve(recipientRef)
 
-  const target = targetText(
-    automation,
-    recipient && view.nameOf(recipient),
-    creator,
-    recipient !== null && view.isArchived(recipient),
-  )
-
-  const targetRef = targetSessionRef(automation)
-  const targetArchived = targetRef !== null && view.isArchived(targetRef)
+  const creator = creatorOf(automation, group, creatorResolved)
+  const targetResolved = recipientResolved ?? creatorResolved
+  const opens = sessionToOpen(automation, group, creator, targetResolved?.id ?? null)
+  const target = targetText(automation, recipientResolved, creator)
+  const targetArchived = targetResolved?.archived ?? false
   const output = outputOf(automation)
 
   const prose = (key: string, text: string): Element =>
@@ -226,7 +219,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             .text_color(disconnected ? t.dim : t.foreground)
             .child(automation.name),
         )
-        .child(autoActions(t, view, opens, disconnected, targetArchived)),
+        .child(autoActions(t, view, now, opens, disconnected, targetArchived)),
     )
     .child(part(t, "When", v_flex().gap(2).children(when.map(line))))
     .when(target !== null, (el) => el.child(part(t, "Where", line(target!))))

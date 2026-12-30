@@ -1,5 +1,12 @@
 import { projectFinder } from "@vibest/state/attention"
-import { automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
+import {
+  automationSections,
+  type HubAutomation,
+  matchSession,
+  type ResolvedSession,
+  titleOf,
+  UNKNOWN_SESSION,
+} from "@vibest/state/automations"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
@@ -30,7 +37,6 @@ import {
   removeAutomation,
   SharedVibestState,
   stepAutomation,
-  VibestdError,
 } from "../../shared/vibest-source.ts"
 import { hubData } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
@@ -60,21 +66,19 @@ const PAGE_COPY = new Map<HubPage, PageCopy>([
   ["automation", { title: "Automation", description: "Scheduled and event-driven runs in every project." }],
 ])
 
-const STEP_VERB = new Map<AutomationStep, string>([
+type HubStep = AutomationStep | "remove"
+
+const STEP_VERB = new Map<HubStep, string>([
   ["pause", "pause"],
   ["resume", "resume"],
   ["run", "run"],
+  ["remove", "remove"],
 ])
 
 interface HubEvidenceEntry {
   readonly ownerKey: string
   readonly groupKey: string | null
   readonly target: HubTarget
-}
-
-interface SessionLookup {
-  readonly name: string | null
-  readonly archived: boolean
 }
 
 export default class Hub extends View {
@@ -93,7 +97,8 @@ export default class Hub extends View {
   selectedAutomation: string | null
   pendingRemove: HubAutomation | null
   opened: Set<string>
-  sessions: Map<string, SessionLookup>
+  sessions: Map<string, ResolvedSession>
+  pastEvents: VibestState["pastSessionEvents"]
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
@@ -143,6 +148,7 @@ export default class Hub extends View {
     this.pendingRemove = null
     this.opened = new Set()
     this.sessions = new Map()
+    this.pastEvents = undefined
 
     if (!checking()) {
       cx.spawn(async (task) => {
@@ -152,7 +158,7 @@ export default class Hub extends View {
 
             this.pendingRemove = null
 
-            if (target !== null) this.remove(target, task)
+            if (target !== null) this.step("remove", target, task)
           }
         }
       })
@@ -204,46 +210,70 @@ export default class Hub extends View {
     cx.notify()
   }
 
-  sessionLookup(group: ProjectGroup | null, ref: SessionRef): SessionLookup {
-    const running = runningName(group, ref)
+  syncPastSessions(state: VibestState): void {
+    if (state.pastSessionEvents === this.pastEvents) return
 
-    if (running !== null) return { name: running, archived: false }
+    for (const [changedKey, event] of Object.entries(state.pastSessionEvents ?? {})) {
+      if (this.pastEvents?.[changedKey] === event) continue
+
+      for (const cachedKey of this.sessions.keys()) {
+        if (changedKey === cachedKey || changedKey.startsWith(cachedKey)) this.sessions.delete(cachedKey)
+      }
+    }
+
+    this.pastEvents = state.pastSessionEvents
+  }
+
+  resolveSession(state: VibestState, ref: SessionRef): ResolvedSession {
+    const live = matchSession(
+      state.sessions.map(({ session }) => session),
+      ref,
+    )
+
+    if (live.kind === "one") return { id: live.value.sessionId, name: titleOf(live.value), archived: false }
+
+    if (live.kind === "ambiguous") return UNKNOWN_SESSION
 
     const key = sessionKey(ref)
+    const cached = this.sessions.get(key)
 
-    if (checking() || this.sessions.has(key)) return this.sessions.get(key) ?? { name: null, archived: false }
+    if (checking() || cached !== undefined) return cached ?? UNKNOWN_SESSION
 
-    this.sessions.set(key, { name: null, archived: false })
+    this.sessions.set(key, UNKNOWN_SESSION)
     this.cx.spawn(async (task) => {
-      const session = await linkedSession(ref).catch((error): "missing" | "failed" =>
-        error instanceof VibestdError && error.status === 404 ? "missing" : "failed",
-      )
+      const session = await linkedSession(ref).catch((): undefined => undefined)
 
-      if (session === "failed") return
+      if (session === undefined) return
 
-      this.sessions.set(
-        key,
-        session === "missing" || !session
-          ? { name: null, archived: true }
-          : { name: titleOf(session), archived: session.state === "archived" },
-      )
+      this.sessions.set(key, {
+        id: session.sessionId,
+        name: titleOf(session),
+        archived: session.state === "archived",
+      })
       task.notify()
     })
 
-    return { name: null, archived: false }
+    return UNKNOWN_SESSION
   }
 
-  step(step: AutomationStep, automation: HubAutomation, cx: Context): void {
-    const key = `${automation.environmentId}:${automation.automationId}`
+  step(step: HubStep, automation: HubAutomation, cx: Context): void {
+    const key = autoKey(automation)
 
     if (this.busy.has(key)) return
 
     this.busy.add(key)
     cx.notify()
     this.cx.spawn(async (task) => {
-      await stepAutomation(step, automation).catch(() => {
-        notify({ title: `Couldn't ${STEP_VERB.get(step)} ${automation.name}`, level: "error" })
-      })
+      const work = step === "remove" ? removeAutomation(automation) : stepAutomation(step, automation)
+
+      await work.then(
+        () => {
+          if (step === "remove" && this.selectedAutomation === key) this.selectedAutomation = null
+        },
+        () => {
+          notify({ title: `Couldn't ${STEP_VERB.get(step)} ${automation.name}`, level: "error" })
+        },
+      )
       this.busy.delete(key)
       task.notify()
     })
@@ -265,27 +295,6 @@ export default class Hub extends View {
       },
     })
     cx.notify()
-  }
-
-  remove(automation: HubAutomation, cx: Context): void {
-    const key = autoKey(automation)
-
-    if (this.busy.has(key)) return
-
-    this.busy.add(key)
-    cx.notify()
-    this.cx.spawn(async (task) => {
-      try {
-        await removeAutomation(automation)
-
-        if (this.selectedAutomation === key) this.selectedAutomation = null
-      } catch {
-        notify({ title: `Couldn't remove ${automation.name}`, level: "error" })
-      } finally {
-        this.busy.delete(key)
-        task.notify()
-      }
-    })
   }
 
   quiet(t: Theme, text: string): Element {
@@ -381,6 +390,8 @@ export default class Hub extends View {
   }
 
   automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): readonly Element[] {
+    this.syncPastSessions(state)
+
     if (data.automations.length === 0) {
       return [emptyState(t, "hub-quiet", "No automations yet.", "Create one with vibest automation.")]
     }
@@ -463,8 +474,7 @@ export default class Hub extends View {
                       group: chosenGroup,
                       tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, PROJECT_TILE),
                       busy: this.busy.has(autoKey(chosen!)),
-                      nameOf: (ref) => this.sessionLookup(chosenGroup, ref).name,
-                      isArchived: (ref) => this.sessionLookup(chosenGroup, ref).archived,
+                      resolve: (ref) => this.resolveSession(state, ref),
                       step: (step, cx) => this.step(step, chosen!, cx),
                       remove: (cx) => this.askRemove(chosen!, cx),
                       close: (cx) => {

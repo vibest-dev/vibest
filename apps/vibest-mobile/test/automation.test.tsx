@@ -132,6 +132,7 @@ describe("phone automations", () => {
         status: "paused",
         actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: archivedId },
         target: { type: "send", sessionId: archivedId },
+        lastOutput: `${archivedId} was archived; run a new session`,
       }
 
       open({
@@ -143,6 +144,7 @@ describe("phone automations", () => {
       }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
 
       await screen.findByText("an archived agent")
+      expect(screen.getByText("The agent it sends to was archived.")).toBeTruthy()
       expect(screen.queryByText(new RegExp(archivedId))).toBeNull()
       expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
       expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
@@ -160,5 +162,46 @@ describe("phone automations", () => {
     } finally {
       alert.mockRestore()
     }
+  })
+
+  it("resolves a unique prefix target without asking for ended sessions, and treats an expired paused one-time run as finished", async () => {
+    const [gate] = demoAutomations(Date.now())
+    const ended = vi.fn<Api["ended"]>(async () => [])
+
+    const prefixTarget: VibestAutomation = {
+      ...gate!,
+      environmentId: DEMO_MACHINE,
+      status: "active",
+      target: { type: "send", sessionId: DEMO.reviewer.slice(0, 16) },
+    }
+
+    open({
+      automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [prefixTarget] : []),
+      ended,
+    }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
+
+    await screen.findByText("Reviewer")
+    expect(await button("Run now")).toBeTruthy()
+    expect(await button("Open session")).toBeTruthy()
+    expect(ended).not.toHaveBeenCalled()
+
+    cleanup()
+
+    const expiredOnce: VibestAutomation = {
+      ...gate!,
+      environmentId: DEMO_MACHINE,
+      status: "paused",
+      trigger: { type: "at", at: "2026-01-01T00:00:00Z" },
+      nextDueAt: 1,
+    }
+
+    open({
+      automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [expiredOnce] : []),
+    }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
+
+    await screen.findByText("Ship 1.4, the session that created it")
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()
+    expect(await button("Remove")).toBeTruthy()
   })
 })

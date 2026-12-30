@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
   ANOTHER_AGENT,
   ARCHIVED_AGENT,
+  ARCHIVED_OUTPUT,
+  automationActions,
   automationNow,
   automationSections,
   type Creator,
@@ -14,6 +16,7 @@ import {
   nextRun,
   outputOf,
   recipientOf,
+  resolveSession,
   runCounts,
   sessionToOpen,
   STATUS_TEXT,
@@ -168,11 +171,37 @@ describe("automation detail text", () => {
 
     expect(recipientOf(reminder)).toEqual({ environmentId: "env_local", sessionId: "ses_1" })
     expect(targetSessionRef(reminder)).toEqual({ environmentId: "env_local", sessionId: "ses_1" })
-    expect(targetText(reminder, "Triage bugs", null)).toBe("Sends to Triage bugs")
+    expect(targetText(reminder, { id: "ses_1", name: "Triage bugs", archived: false }, null)).toBe(
+      "Sends to Triage bugs",
+    )
+    expect(targetText(reminder, { id: null, name: "Triage bugs", archived: true }, null)).toBe("Sends to Triage bugs")
     expect(targetText(reminder, null, null)).toBe(`Sends to ${ANOTHER_AGENT}`)
-    expect(targetText(reminder, null, null, true)).toBe(`Sends to ${ARCHIVED_AGENT}`)
+    expect(targetText(reminder, { id: null, name: null, archived: true }, null)).toBe(`Sends to ${ARCHIVED_AGENT}`)
     expect(outputOf(reminder)).toBeNull()
     expect(outputOf(automation({ ...reminder, lastOutput: "No new issues" }))).toBe("No new issues")
+    expect(
+      outputOf(
+        automation({ ...reminder, lastOutput: "ses_000000000062FixtureFixture was archived; run a new session" }),
+      ),
+    ).toBe(ARCHIVED_OUTPUT)
+    expect(
+      outputOf(
+        automation({
+          ...reminder,
+          action: code,
+          lastOutput: "Paused: ses_000000000062FixtureFixture was archived; run a new session",
+        }),
+      ),
+    ).toBe(ARCHIVED_OUTPUT)
+    expect(
+      outputOf(
+        automation({
+          ...reminder,
+          action: code,
+          lastOutput: "Paused: ses_000000000062FixtureFixture was archived; run a new session\nmy output",
+        }),
+      ),
+    ).toBe("Paused: ses_000000000062FixtureFixture was archived; run a new session\nmy output")
 
     const actor = { type: "session", environmentId: "env_local", sessionId: "ses_1" } as const
 
@@ -216,11 +245,22 @@ describe("automation detail text", () => {
     expect(creatorOf(made, web("term_1"))?.opens?.session?.address).toBe("term_1")
     expect(creatorOf(made, web(null))).toEqual({ name: "Triage bugs", opens: null })
     expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"))).toEqual({ name: ANOTHER_AGENT, opens: null })
-    expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"), undefined, true)).toEqual({
+    expect(
+      creatorOf(made, group("web", "Web", "env_local", "prj_1"), { id: null, name: null, archived: true }),
+    ).toEqual({
       name: ARCHIVED_AGENT,
       opens: null,
     })
-    expect(creatorOf(made, web(null), () => "Ended")).toEqual({ name: "Ended", opens: null })
+    expect(
+      creatorOf(made, group("web", "Web", "env_local", "prj_1"), { id: null, name: "Display Desk", archived: true }),
+    ).toEqual({
+      name: "Display Desk",
+      opens: null,
+    })
+    expect(creatorOf(made, web(null), { id: null, name: "Ended", archived: false })).toEqual({
+      name: "Ended",
+      opens: null,
+    })
     expect(creatorOf(automation({}), web("term_1"))).toBeNull()
   })
 
@@ -271,6 +311,78 @@ describe("automation detail text", () => {
     const precomputed = creatorOf(automation({ actor: bySession }), web)
 
     expect(sessionToOpen(automation({ actor: bySession }), null, precomputed)).toBe(precomputed?.opens)
+  })
+
+  it("resolves unique prefixes on the same computer and keeps ambiguous or incomplete lookups unarchived", () => {
+    const sessions = [
+      { environmentId: "env_local", sessionId: "ses_abc111", title: "Kiln", state: "running" },
+      { environmentId: "env_local", sessionId: "ses_abc222", title: "Glaze", state: "stopped" },
+      { environmentId: "env_other", sessionId: "ses_abc111", title: "Other", state: "running" },
+    ]
+
+    expect(resolveSession(sessions, { environmentId: "env_local", sessionId: "ses_abc1" }, true)).toEqual({
+      id: "ses_abc111",
+      name: "Kiln",
+      archived: false,
+    })
+    expect(resolveSession(sessions, { environmentId: "env_local", sessionId: "ses_abc" }, true)).toEqual({
+      id: null,
+      name: null,
+      archived: false,
+    })
+    expect(resolveSession(sessions, { environmentId: "env_local", sessionId: "ses_zzz" }, false)).toEqual({
+      id: null,
+      name: null,
+      archived: false,
+    })
+    expect(resolveSession(sessions, { environmentId: "env_local", sessionId: "ses_zzz" }, true)).toEqual({
+      id: null,
+      name: null,
+      archived: true,
+    })
+  })
+
+  it("hides Run now and Resume on finished, expired paused one-time, and archived-target automations", () => {
+    const at = { type: "at", at: "2026-12-13T16:39:55.050Z" } as const
+
+    expect(automationActions(automation({ status: "active" }), 10 * MINUTE, false)).toEqual({
+      pause: true,
+      resume: false,
+      runNow: true,
+      remove: false,
+    })
+    expect(automationActions(automation({ status: "active" }), 10 * MINUTE, true)).toEqual({
+      pause: true,
+      resume: false,
+      runNow: false,
+      remove: true,
+    })
+    expect(automationActions(automation({ status: "paused" }), 10 * MINUTE, false)).toEqual({
+      pause: false,
+      resume: true,
+      runNow: true,
+      remove: true,
+    })
+    expect(automationActions(automation({ status: "paused" }), 10 * MINUTE, true)).toEqual({
+      pause: false,
+      resume: false,
+      runNow: false,
+      remove: true,
+    })
+    expect(
+      automationActions(automation({ status: "paused", trigger: at, nextDueAt: MINUTE }), 10 * MINUTE, false),
+    ).toEqual({
+      pause: false,
+      resume: false,
+      runNow: false,
+      remove: true,
+    })
+    expect(automationActions(automation({ status: "done" }), 10 * MINUTE, false)).toEqual({
+      pause: false,
+      resume: false,
+      runNow: false,
+      remove: true,
+    })
   })
 
   it("fences code with a fence longer than any backticks inside it", () => {

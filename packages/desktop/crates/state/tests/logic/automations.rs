@@ -1,11 +1,19 @@
 use serde_json::{Value, json};
 use vibest_api::types::AutomationInfo;
 use vibest_state::automations::{
-    ago, automation_now, automation_sections, creator_of, fenced, next_run, run_counts, target_text, trigger_label,
-    trigger_with_zone,
+    ResolvedSession, ago, automation_actions, automation_now, automation_sections, creator_of, fenced, next_run,
+    output_of, run_counts, target_text, trigger_label, trigger_with_zone,
 };
 
 use crate::input::{arg, group, list, read_from, text};
+
+fn resolved(value: &Value) -> Option<ResolvedSession> {
+    value.as_object().map(|map| ResolvedSession {
+        id: map.get("id").and_then(Value::as_str).map(str::to_owned),
+        name: map.get("name").and_then(Value::as_str).map(str::to_owned),
+        is_archived: map.get("archived").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
 
 pub fn answer(call: &str, input: &Value) -> Value {
     let automation = || read_from::<AutomationInfo>(&input["automation"]);
@@ -35,19 +43,24 @@ pub fn answer(call: &str, input: &Value) -> Value {
         "creatorOf" => {
             let (environment_id, automation) = automation();
             let group = group(input);
-            let archived = input["archived"].as_bool().unwrap_or(false);
-            let creator = creator_of(&automation, &environment_id, Some(&group), archived);
+            let known = resolved(&input["resolved"]);
+            let creator = creator_of(&automation, &environment_id, Some(&group), known.as_ref());
             json!(creator.map(|creator| json!({ "name": creator.name, "opens": creator.opens.map(|s| s.widget()) })))
         }
         "targetText" => {
-            let archived = input["recipientArchived"].as_bool().unwrap_or(false);
+            let recipient = resolved(&input["recipient"]);
             json!(target_text(
                 &automation().1,
-                None,
-                archived,
+                recipient.as_ref(),
                 input["creator"]["name"].as_str(),
             ))
         }
+        "outputOf" => json!(output_of(&automation().1)),
+        "automationActions" => json!(automation_actions(
+            &automation().1,
+            now(),
+            arg::<bool>(input, "targetArchived"),
+        )),
         "fenced" => json!(fenced(text(input, "text"), text(input, "language"))),
         _ => panic!("unknown call {call}"),
     }

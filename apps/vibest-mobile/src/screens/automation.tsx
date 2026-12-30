@@ -6,27 +6,27 @@ import { automationsKey } from "@vibest/app-api/queries"
 import { projectFinder } from "@vibest/state/attention"
 import {
   ago,
+  automationActions,
   automationNow,
   automationSections,
   creatorOf,
   fenced,
   hasFailed,
   type HubAutomation,
+  matchSession,
   nextRun,
   outputOf,
   recipientOf,
+  resolveSession,
   runCounts,
-  runningName,
   STATUS_TEXT,
-  targetSessionRef,
   targetText,
-  titleOf,
   triggerLabel,
   triggerWithZone,
 } from "@vibest/state/automations"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
-import type { SessionRef, VibestSession } from "@vibest/state/vibest-model"
+import type { VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 import { useState } from "react"
 import { Alert, StyleSheet, View } from "react-native"
@@ -124,11 +124,13 @@ export function AutomationList() {
 function Actions({
   item,
   away,
+  now,
   openTarget,
   targetArchived,
 }: {
   item: VibestAutomation
   away: boolean
+  now: number
   openTarget: VibestSession | null
   targetArchived: boolean
 }) {
@@ -136,11 +138,12 @@ function Actions({
   const router = useRouter()
   const queryClient = useQueryClient()
   const pause = usePause()
-  const { automationId, environmentId, status } = item
-  const active = status === "active"
-  const canToggle = !away && (active || (status === "paused" && !targetArchived))
-  const canRun = !away && status !== "done" && !targetArchived
-  const canRemove = !away && (status !== "active" || targetArchived)
+  const { automationId, environmentId } = item
+  const buttons = automationActions(item, now, targetArchived)
+  const active = buttons.pause
+  const canToggle = !away && (buttons.pause || buttons.resume)
+  const canRun = !away && buttons.runNow
+  const canRemove = !away && buttons.remove
 
   const run = useMutation({
     mutationFn: () => api.runAutomation({ automationId, environmentId }),
@@ -222,10 +225,28 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const { loading, missing, automations } = useAutomations()
   const groups = useGroups()
   const away = useDisconnected(environmentId)
-  const ended = useEndedSessions([environmentId], state)
   const refresh = useRefresh("automations")
   const now = useNow()
   const item = automations.find((a) => a.automationId === automationId && a.environmentId === environmentId)
+
+  const group = item === undefined ? null : projectFinder(groups)(item)
+
+  const creatorRef =
+    item !== undefined && item.actor.type === "session"
+      ? { environmentId: item.environmentId, sessionId: item.actor.sessionId }
+      : null
+
+  const recipientRef = item === undefined ? null : recipientOf(item)
+  const liveSessions = state.sessions.map(({ session }) => session)
+  const liveCreator = creatorRef === null ? null : matchSession(liveSessions, creatorRef)
+  const liveRecipient = recipientRef === null ? null : matchSession(liveSessions, recipientRef)
+
+  const needsEnded =
+    item !== undefined &&
+    group !== null &&
+    ((liveCreator !== null && liveCreator.kind === "none") || (liveRecipient !== null && liveRecipient.kind === "none"))
+
+  const ended = useEndedSessions(needsEnded ? [environmentId] : [], state)
 
   if (item === undefined) {
     return (
@@ -244,29 +265,19 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
     )
   }
 
-  const group = projectFinder(groups)(item)
+  const allSessions = needsEnded ? [...liveSessions, ...ended.sessions] : liveSessions
+  const complete = needsEnded && !away && !ended.missing
+  const creatorResolved = creatorRef === null ? null : resolveSession(allSessions, creatorRef, complete)
 
-  const nameOf = (ref: SessionRef): string | null => {
-    const live = runningName(group, ref)
+  const recipientResolved =
+    recipientRef === null
+      ? null
+      : creatorRef !== null && recipientRef.sessionId === creatorRef.sessionId
+        ? creatorResolved
+        : resolveSession(allSessions, recipientRef, complete)
 
-    if (live !== null) return live
-
-    const stopped = ended.sessions.find(
-      (each) => each.environmentId === ref.environmentId && each.sessionId === ref.sessionId,
-    )
-
-    return stopped === undefined ? null : titleOf(stopped)
-  }
-
-  const isArchived = (ref: SessionRef | null): boolean =>
-    ref !== null && !away && !ended.missing && nameOf(ref) === null
-
-  const creatorRef =
-    item.actor.type === "session" ? { environmentId: item.environmentId, sessionId: item.actor.sessionId } : null
-
-  const creator = creatorOf(item, group, nameOf, isArchived(creatorRef))
-  const recipient = recipientOf(item)
-  const target = targetText(item, recipient && nameOf(recipient), creator, isArchived(recipient))
+  const creator = creatorOf(item, group, creatorResolved)
+  const target = targetText(item, recipientResolved, creator)
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
   const output = outputOf(item)
   const failed = !away && hasFailed(item, now)
@@ -279,22 +290,21 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
       : null
 
   const counts = item.runCount > 0 || item.failures > 0 ? runCounts(item) : null
-  const targetRef = targetSessionRef(item)
-  const targetArchived = isArchived(targetRef)
+  const targetResolved = recipientResolved ?? creatorResolved
+  const targetArchived = targetResolved?.archived ?? false
 
   const openTarget =
-    targetRef === null
+    targetResolved?.id == null
       ? null
       : (group?.sessions.find(
-          ({ session }) =>
-            session.environmentId === targetRef.environmentId && session.sessionId === targetRef.sessionId,
+          ({ session }) => session.environmentId === item.environmentId && session.sessionId === targetResolved.id,
         ) ?? null)
 
   return (
     <Screen onRefresh={refresh} reading>
       <StaleBanner environmentId={environmentId} />
       <Title>{item.name}</Title>
-      <Actions away={away} item={item} openTarget={openTarget} targetArchived={targetArchived} />
+      <Actions away={away} item={item} now={now} openTarget={openTarget} targetArchived={targetArchived} />
       <Section>
         <ListRow
           title="Status"

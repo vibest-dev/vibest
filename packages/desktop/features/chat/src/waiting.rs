@@ -170,18 +170,27 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     waits.into_iter().chain([buttons]).collect()
 }
 
-/// The words of a message and the names of its files, in one line.
+/// The words of a message and the names of its files, keeping every line so wrapped rows show the whole text.
 fn summary(message: &SessionInboxItem) -> String {
     let payload = &message.payload;
     let files = payload.files.iter().map(|file| file.name.as_str());
     let words = match Sender::from(&message.sender) {
-        Sender::System(_) => notice_title(&payload.text),
+        Sender::System(_) => notice_summary(&payload.text),
         _ => one_line(&payload.text),
     };
     let parts = std::iter::once(words.as_str())
         .chain(files)
         .filter(|part| !part.is_empty());
     parts.collect::<Vec<_>>().join(" · ")
+}
+
+fn notice_summary(notice: &str) -> String {
+    notice
+        .lines()
+        .map(|line| one_line(&notice_title(line)))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -211,13 +220,22 @@ mod tests {
 
     #[test]
     fn only_a_notice_leaves_out_the_id_of_a_session() {
-        let says = |sender| {
-            let text = "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked";
+        let says = |sender, text| {
             let item = json!({ "id": 9, "type": "user", "payload": { "text": text, "files": [] },
                 "delivery": "queue", "sender": sender, "time": { "created": 1 } });
             summary(&serde_json::from_value(item).unwrap())
         };
-        assert_eq!(says(json!({ "type": "vibest" })), "Ask the warehouse is blocked");
-        assert!(says(json!({ "type": "user" })).starts_with("ses_"));
+        let single = "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked";
+        assert_eq!(
+            says(json!({ "type": "vibest" }), single),
+            "Ask the warehouse is blocked"
+        );
+        assert!(says(json!({ "type": "user" }), single).starts_with("ses_"));
+        let multi =
+            "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked\n\nNeeds a decision on shipping.";
+        assert_eq!(
+            says(json!({ "type": "vibest" }), multi),
+            "Ask the warehouse is blocked Needs a decision on shipping."
+        );
     }
 }
