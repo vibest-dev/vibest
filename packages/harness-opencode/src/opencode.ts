@@ -6,6 +6,7 @@ export interface Registration {
 
 export interface PromptEvent {
   readonly sessionID: string
+  readonly messageID?: string
   readonly prompt: { readonly text: string }
   readonly metadata?: { readonly vibest?: Schema.Json }
 }
@@ -73,6 +74,20 @@ export interface ExecutionEvent {
   }
 }
 
+export type InboxEvent =
+  | {
+      readonly type: "session.inbox.enqueued"
+      readonly data: {
+        readonly sessionID: string
+        readonly inboxID: string
+        readonly item: { readonly payload?: { readonly metadata?: { readonly vibest?: Schema.Json } } }
+      }
+    }
+  | {
+      readonly type: "session.inbox.delivered" | "session.inbox.cancelled"
+      readonly data: { readonly sessionID: string; readonly inboxID: string }
+    }
+
 export type WritingEvent =
   | {
       readonly type: "session.text.delta"
@@ -129,7 +144,7 @@ export interface Context {
       (name: "context", callback: (event: ContextEvent) => void): Promise<Registration>
     }
     readonly switchModel: (input: { readonly sessionID: string; readonly model: ModelRef }) => Promise<void>
-    readonly interrupt: (input: { readonly sessionID: string }) => Promise<object>
+    readonly interrupt: (input: { readonly sessionID: string; readonly resume?: boolean }) => Promise<object>
     readonly prompt: (input: {
       readonly sessionID: string
       readonly text: string
@@ -203,7 +218,7 @@ export interface Context {
     readonly subscribe: (options: {
       readonly types: ReadonlyArray<string>
       readonly signal: AbortSignal
-    }) => AsyncIterable<ExecutionEvent | WritingEvent | FormEvent | ModelEvent | CompactionEvent>
+    }) => AsyncIterable<ExecutionEvent | InboxEvent | WritingEvent | FormEvent | ModelEvent | CompactionEvent>
   }
 }
 

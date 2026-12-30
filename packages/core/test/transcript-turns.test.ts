@@ -461,6 +461,48 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
+  it.effect(
+    "a steer delivered to the next execution keeps its turn and reply there even when written just before the previous turn's end reached vibestd",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, list, execution: first, deliver } = yield* start
+        const steer = (yield* inbox.sendOnce(S, "Stop at plant 3", { type: "user" }, undefined, "steer"))!.row!
+
+        say("user", 100_500, text("Write a long answer"))
+        say("assistant", 101_000, text("1. plant 1"))
+        yield* TestClock.setTime(200_100)
+        yield* store.closeExecution(S, first, "interrupted")
+        yield* TestClock.setTime(200_300)
+        const { execution: second } = yield* store.startExecution(S, 200_300)
+        yield* deliver([steer.id], second)
+
+        given(
+          200_030,
+          "Message from User\n\nSteer: arrived while you worked.\n\nStop at plant 3",
+          "Message from User\n\nSteer: arrived while you worked.\n\nStop at plant 3",
+          steer.id,
+        )
+        say("assistant", 200_090, text('Understood: "Stop at plant 3"'))
+        yield* TestClock.setTime(200_600)
+        yield* store.closeExecution(S, second, "completed")
+
+        const page = yield* list()
+        assert.deepStrictEqual(turnsIn(page), [first, first, second, second])
+        assert.deepStrictEqual(delivered(page)[2], [[steer.id, undefined, "Stop at plant 3"]])
+        assert.deepStrictEqual(
+          page.messages.map((m) => m.id),
+          [
+            page.messages[0]!.id,
+            page.messages[1]!.id,
+            `idle:${first}`,
+            page.messages[3]!.id,
+            page.messages[4]!.id,
+            `idle:${second}`,
+          ],
+        )
+      }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("the same words in two turns: each message is its own delivery, in a list, a refresh and alone", () =>
     Effect.gen(function* () {
       const { store, inbox, transcript, list, execution, deliver } = yield* start

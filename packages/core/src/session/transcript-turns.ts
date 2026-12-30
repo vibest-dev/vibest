@@ -28,22 +28,46 @@ export const ROUNDED_UP = 999
 
 const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some(({ type }) => type === "dynamic-tool")
 
-export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
+export const inTurns = (
+  messages: Messages,
+  executions: ReadonlyArray<Execution>,
+  handed: ReadonlyMap<number, number> = new Map(),
+): Messages => {
   let executionId: number | undefined
+  let pinned: number | undefined
 
   const placed = messages.map((message) => {
     if (ranByPerson(message)) return message
     const { time } = message.metadata
 
-    if (time !== undefined) {
-      const early = message.role === "user" ? TYPED_BEFORE : 0
-      const begun = executions.filter(({ allocatedAt }) => allocatedAt - early <= time)
+    const turn =
+      time === undefined
+        ? undefined
+        : (() => {
+            const early = message.role === "user" ? TYPED_BEFORE : 0
+            const begun = executions.filter(({ allocatedAt }) => allocatedAt - early <= time)
 
-      const turn =
-        begun.find(({ endedAt }) => (endedAt ?? time) >= time) ??
-        begun.findLast(({ endedAt }) => (endedAt ?? time) >= time - ROUNDED_UP)
+            return (
+              begun.find(({ endedAt }) => (endedAt ?? time) >= time) ??
+              begun.findLast(({ endedAt }) => (endedAt ?? time) >= time - ROUNDED_UP)
+            )
+          })()
 
-      executionId = turn?.executionId
+    const delivered = message.messageIds?.map((id) => handed.get(id)).find((id) => id !== undefined)
+
+    if (delivered !== undefined && (turn === undefined || delivered > turn.executionId)) {
+      executionId = delivered
+      pinned = delivered
+    } else if (time !== undefined) {
+      if (turn === undefined) {
+        executionId = undefined
+        pinned = undefined
+      } else if (pinned !== undefined && turn.executionId < pinned) {
+        executionId = pinned
+      } else {
+        executionId = turn.executionId
+        pinned = undefined
+      }
     }
 
     return executionId === undefined ? message : { ...message, metadata: { ...message.metadata, executionId } }

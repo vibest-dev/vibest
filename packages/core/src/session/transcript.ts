@@ -195,8 +195,12 @@ export const layer = Layer.effect(
     const inTheirTurns = Effect.fnUntraced(function* (sessionId: string, messages: Messages) {
       const since = messages.find((m) => m.metadata.time !== undefined)?.metadata.time
       const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since - ROUNDED_UP)
+      const ids = [...new Set(messages.flatMap((m) => m.messageIds ?? []))]
 
-      return { executions, placed: inTurns(messages, executions) }
+      const handed =
+        ids.length === 0 ? new Map<number, number>() : yield* inboxStore.deliveredExecutions(sessionId, ids)
+
+      return { executions, placed: inTurns(messages, executions, handed) }
     })
 
     const upTo = Effect.fnUntraced(function* (

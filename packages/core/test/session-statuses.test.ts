@@ -4,10 +4,11 @@ import { Config } from "@vibest/core/config"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { session, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { harnessesLayer, PI } from "@vibest/core/fakes/harnesses"
 import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Harnesses } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
@@ -160,5 +161,110 @@ describe("SessionInfos.statuses", () => {
           assert.deepStrictEqual(yield* PubSub.takeUpTo(changes, 10), [])
         }).pipe(Effect.provide(env), Effect.scoped)
       }),
+  )
+
+  it.effect("clears a stale working status after an interrupted or failed turn for a promptStartsTurn harness", () =>
+    Effect.gen(function* () {
+      const gitLayer = Layer.succeed(
+        Git.Service,
+        Git.Service.of({
+          inspect: (dir) =>
+            Effect.succeed({ mainCheckout: dir, isMainCheckout: true, remoteUrl: () => Effect.succeed(undefined) }),
+          mainCheckout: (dir) => Effect.succeed(dir),
+          topLevel: (dir) => Effect.succeed(dir),
+          insideWorkTree: () => Effect.succeed(true),
+          isMainCheckout: () => Effect.succeed(true),
+          originUrl: () => Effect.succeed(undefined),
+          remoteUrl: () => Effect.succeed(undefined),
+          currentBranch: () => Effect.succeed("main"),
+          uncommitted: () => Effect.succeed([]),
+          copyRepository: () => Effect.void,
+          clone: () => Stream.empty,
+          addWorktree: () => Effect.void,
+          head: () => Effect.succeed("0000000"),
+          startCommit: () => Effect.succeed("0000000"),
+          hasCommit: () => Effect.succeed(true),
+          removeWorktree: () => Effect.void,
+          archiveWorktree: () => Effect.succeed(undefined),
+          linkedWorktrees: () => Effect.succeed([]),
+          includedFiles: () => Effect.succeed([]),
+          ignored: () => Effect.succeed([]),
+          state: () => Effect.succeed({ branch: "main", pushed: true, saved: true, why: "" }),
+        }),
+      )
+
+      const env = LayerNode.compile(
+        LayerNode.group([Infos.node, SessionLive.node, SessionStore.node, ProjectStore.node, Bus.node]),
+        {
+          replacements: [
+            Config.node.replace(Config.testLayer()),
+            Identity.node.replace(testIdentityLayer),
+            PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
+            PlatformNode.secureRandom.replace(fakeRandom),
+            PlatformNode.childProcessSpawner.replace(FakeSpawner.make(() => ({ exitCode: 1 })).layer),
+            PlatformNode.fileSystem.replace(
+              FileSystem.layerNoop({
+                exists: (p) => Effect.sync(() => p === "/fast"),
+                realPath: (p) => Effect.succeed(p),
+              }),
+            ),
+            PlatformNode.path.replace(Path.layer),
+            Runtimes.hostEnvNode.replace(Layer.succeed(Runtimes.HostEnv, { drop: () => {} })),
+            Harnesses.node.replace(
+              harnessesLayer([
+                {
+                  ...PI,
+                  id: "opencode",
+                  binary: "opencode",
+                  promptStartsTurn: true,
+                  failureStatus: "idle",
+                  delivery: "pull",
+                },
+              ]),
+            ),
+            Git.node.replace(gitLayer),
+          ],
+        },
+      )
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionStore.Service
+        const live = yield* SessionLive.Service
+        const infos = yield* Infos.Service
+        const project = yield* projectOf("/fast")
+
+        yield* sessions.insertSession(session(FAST_A, { harnessId: "opencode" }), project, { cwd: "/fast" })
+        yield* sessions.admitProcess(FAST_A, { harness: "opencode", runtime: "hc" }, undefined)
+        yield* sessions.startObserved(FAST_A, "write a long answer", 100)
+        yield* live.setStatus(FAST_A, "working")
+        yield* sessions.endObserved(FAST_A, {
+          harness: "opencode",
+          status: "interrupted",
+          reply: "partial",
+          failure: undefined,
+          limited: false,
+          conversation: undefined,
+          needsReady: false,
+          at: 200,
+        })
+
+        assert.strictEqual((yield* infos.status(FAST_A)).status, "idle")
+
+        yield* sessions.startObserved(FAST_A, "again", 300)
+        yield* live.setStatus(FAST_A, "working")
+        yield* sessions.endObserved(FAST_A, {
+          harness: "opencode",
+          status: "failed",
+          reply: "",
+          failure: "boom",
+          limited: false,
+          conversation: undefined,
+          needsReady: false,
+          at: 400,
+        })
+
+        assert.strictEqual((yield* infos.status(FAST_A)).status, "error")
+      }).pipe(Effect.provide(env), Effect.scoped)
+    }),
   )
 })
