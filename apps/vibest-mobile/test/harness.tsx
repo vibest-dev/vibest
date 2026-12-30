@@ -82,7 +82,7 @@ export const mount = (
     for (const { live } of fleet.members) live.attempt.abort()
   }
 
-  return { show, pushed, failures, fleet, api: fleet.api, push: demo.push, drop, done: () => fleet.stop() }
+  return { show, pushed, failures, fleet, api: fleet.api, queryClient, push: demo.push, drop, done: () => fleet.stop() }
 }
 
 const mounted: Array<ReturnType<typeof mount>> = []

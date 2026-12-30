@@ -385,11 +385,26 @@
               "runNow": true,
               "remove": false
             }
+          }
+        ]
+      },
+      {
+        "title": "Target archived",
+        "shown": 9007199254740991,
+        "items": [
+          {
+            "name": "paused",
+            "buttons": {
+              "pause": false,
+              "resume": false,
+              "runNow": false,
+              "remove": true
+            }
           },
           {
             "name": "later",
             "buttons": {
-              "pause": true,
+              "pause": false,
               "resume": false,
               "runNow": false,
               "remove": true
@@ -401,15 +416,6 @@
         "title": "Paused",
         "shown": 5,
         "items": [
-          {
-            "name": "paused",
-            "buttons": {
-              "pause": false,
-              "resume": false,
-              "runNow": false,
-              "remove": true
-            }
-          },
           {
             "name": "upcoming",
             "buttons": {
@@ -654,6 +660,39 @@
         "environmentId": "00000000-0000-4000-8000-000000000001"
       },
       "now": 6000000
+    },
+    "answer": "Never ran"
+  },
+  {
+    "rule": "an active one whose agent was archived shows no next run",
+    "call": "automationNow",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "nextDueAt": 6600000
+      },
+      "now": 6000000,
+      "targetArchived": true
     },
     "answer": "Never ran"
   },

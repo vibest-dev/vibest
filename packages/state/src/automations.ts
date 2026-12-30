@@ -67,6 +67,16 @@ export const STATUS_TEXT = new Map<HubAutomation["status"], string>([
   ["done", "Finished"],
 ])
 
+export const TARGET_ARCHIVED = "Target archived"
+
+export const automationStatusText = (automation: HubAutomation, now: number, targetArchived = false): string => {
+  if (isOver(automation, now)) return "Finished"
+
+  if (targetArchived) return TARGET_ARCHIVED
+
+  return STATUS_TEXT.get(automation.status) ?? automation.status
+}
+
 export const ago = (at: number, now: number): string => {
   const text = relativeTime(at, now)
 
@@ -105,15 +115,22 @@ export interface AutomationSection {
   readonly items: readonly HubAutomation[]
 }
 
-export const automationSections = (automations: readonly HubAutomation[], now: number): AutomationSection[] => {
+export const automationSections = (
+  automations: readonly HubAutomation[],
+  now: number,
+  isTargetArchived: (automation: HubAutomation) => boolean = () => false,
+): AutomationSection[] => {
   const over = automations.filter((a) => isOver(a, now))
-  const paused = automations.filter((a) => a.status === "paused" && !isOver(a, now))
+  const archived = automations.filter((a) => !isOver(a, now) && isTargetArchived(a))
+  const paused = automations.filter((a) => a.status === "paused" && !isOver(a, now) && !isTargetArchived(a))
+  const active = automations.filter((a) => a.status === "active" && !isTargetArchived(a))
 
   return [
+    { title: "Active", shown: Number.MAX_SAFE_INTEGER, items: active.sort((a, b) => due(a) - due(b)) },
     {
-      title: "Active",
+      title: TARGET_ARCHIVED,
       shown: Number.MAX_SAFE_INTEGER,
-      items: automations.filter((a) => a.status === "active").sort((a, b) => due(a) - due(b)),
+      items: archived.sort((a, b) => latest(b) - latest(a)),
     },
     { title: "Paused", shown: 5, items: paused.sort((a, b) => b.updatedAt - a.updatedAt) },
     { title: "Finished", shown: 0, items: over.sort((a, b) => latest(b) - latest(a)) },
@@ -123,10 +140,10 @@ export const automationSections = (automations: readonly HubAutomation[], now: n
 export const hasFailed = (automation: HubAutomation, now: number): boolean =>
   automation.lastOutcome === "failed" && !isOver(automation, now)
 
-export const automationNow = (automation: HubAutomation, now: number): string => {
+export const automationNow = (automation: HubAutomation, now: number, targetArchived = false): string => {
   if (hasFailed(automation, now)) return "Last run failed"
 
-  if (automation.status === "active")
+  if (automation.status === "active" && !targetArchived)
     return automation.trigger.type === "event" ? "Waiting for the event" : `Next run ${nextRun(automation, now)}`
 
   return automation.lastRunAt === undefined ? "Never ran" : `Ran ${ago(automation.lastRunAt, now)}`
@@ -173,7 +190,7 @@ export const automationActions = (
   const paused = automation.status === "paused" && !over
 
   return {
-    pause: active,
+    pause: active && !targetArchived,
     resume: paused && !targetArchived,
     runNow: !over && !targetArchived,
     remove: over || paused || targetArchived,

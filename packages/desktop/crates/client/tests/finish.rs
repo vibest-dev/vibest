@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use vibest_state::identity::{ProjectKey, RowId};
 
 use serde_json::{Value, json};
-use vibest_client::changes_page::ChangesPage;
+use vibest_client::changes_page::{ChangesPage, News};
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section, watch_for};
@@ -699,4 +699,87 @@ async fn overview_beside_a_kept_pull_request_watches_the_list_once_and_ignores_h
         panel.open_item(PanelItem::Tab(PanelTab::Overview), true);
     });
     assert_eq!(watch_for(&store, Some(&prs)), PullsWatch::Once(key));
+}
+
+#[tokio::test]
+async fn refreshing_changes_picks_up_a_remote_added_while_open() {
+    let mut fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
+    let project_with_remote = fixture["steps"][2]["lists"]["projects"][0].clone();
+    fixture["steps"][2]["lists"]["projects"][0]["repositories"][0]["identity"] = Value::Null;
+    let has_remote_base = Arc::new(AtomicBool::new(false));
+    let pull_queries = Arc::new(AtomicUsize::new(0));
+    let remote_base = has_remote_base.clone();
+    let queries = pull_queries.clone();
+    let exec = Exec::fake(move |command| {
+        if asks(command, "pullRequests(headRefName: \"fix/retry\"") {
+            queries.fetch_add(1, Ordering::Relaxed);
+            replied(&json!({ "pullRequests": { "nodes": [] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else if is(command, "--format=%(refname)%09%(symref)") {
+            match remote_base.load(Ordering::Relaxed) {
+                true => said("refs/remotes/origin/main\t\n"),
+                false => said("refs/heads/main\t\n"),
+            }
+        } else if is(command, "--name-status") && !is(command, "--cached") {
+            said("M\0src/retry.ts\0")
+        } else if is(command, "--numstat") && !is(command, "--cached") {
+            said("1\t1\tsrc/retry.ts\0")
+        } else {
+            said("")
+        }
+    });
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project(ProjectKey::Folder {
+        environment_id: LOCAL.into(),
+        directory: SHOP.into(),
+    }));
+    store.show_tab(PanelTab::Changes);
+    let mut changes = ChangesPage::default();
+    until(&woken, || {
+        store.poll();
+        changes.poll(&mut store);
+        changes.read().is_some()
+    })
+    .await;
+    assert!(changes.next(&store).is_none());
+
+    has_remote_base.store(true, Ordering::Relaxed);
+    vibestd.data().answers.insert(
+        format!("GET /api/project {LOCAL}"),
+        json!({ "data": [project_with_remote], "cursor": {} }),
+    );
+    changes.refresh(&store);
+    until(&woken, || {
+        store.poll();
+        changes.poll(&mut store);
+        changes.next(&store).is_some()
+    })
+    .await;
+    let Some(ChangesNext::Ask(errand)) = changes.next(&store) else {
+        panic!("expected push and pull request action after remote was added");
+    };
+    assert_eq!(errand.label, "Commit, push and open a pull request");
+
+    let queries_while_shown = pull_queries.load(Ordering::Relaxed);
+    changes.commit(&store, "Ship fix");
+    store.show_tab(PanelTab::Overview);
+    let mut committed = vec![];
+    until(&woken, || {
+        store.poll();
+        committed.extend(changes.poll(&mut store));
+        !changes.is_committing()
+    })
+    .await;
+    assert!(
+        committed
+            .iter()
+            .any(|news| matches!(news, News::Committed(m) if m == "Ship fix"))
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    store.poll();
+    assert!(changes.poll(&mut store).is_empty());
+    assert!(!changes.has_news(&store));
+    assert_eq!(pull_queries.load(Ordering::Relaxed), queries_while_shown);
 }

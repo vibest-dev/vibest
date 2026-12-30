@@ -471,21 +471,7 @@ fn ensure_mode_for(app: &mut App, target: Target, number: u64) {
             _ => return,
         }
     };
-    match target {
-        Target::Page(id) => {
-            let Some(item) = app[&PAGE].shown(id).cloned() else {
-                return;
-            };
-            app[&STORE].change_panel(|panel| {
-                if let Some(key) = panel.layout.place_of(&item).map(str::to_string)
-                    && let Some(place) = panel.layout.places.get_mut(&key)
-                {
-                    place.options.md_source = want_source;
-                }
-            });
-        }
-        Target::Slot(slot) => app[&standalone::SLOTS][slot].md_source = want_source,
-    }
+    target.set_md_source(app, want_source);
 }
 
 pub(crate) fn edit_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {

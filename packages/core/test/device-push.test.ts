@@ -27,7 +27,8 @@ const replay = (sql: SqlClient.SqlClient) =>
 describe("device push registration", () => {
   it.effect("migrates existing devices with null push columns", () =>
     Effect.gen(function* () {
-      const sql = yield* installReleased("0.0.7", L)
+      const sql = yield* installReleased("0.0.12", L)
+      yield* sql`INSERT INTO device (id, public_key, name, created_at, used_at) VALUES (${D}, 'pk', 'Phone', 1, 2)`
       yield* open(L)
       assert.deepStrictEqual(
         (yield* sql<{ name: string }>`SELECT name FROM pragma_table_info('device') ORDER BY cid`).map(
@@ -35,10 +36,10 @@ describe("device push registration", () => {
         ),
         ["id", "public_key", "name", "created_at", "used_at", "push_token", "push_public_key"],
       )
-      yield* sql`INSERT INTO device (id, public_key, name, created_at, used_at) VALUES (${D}, 'pk', 'Phone', 1, 2)`
-      assert.deepStrictEqual(yield* sql`SELECT id, push_token, push_public_key FROM device`, [
-        { id: D, pushToken: null, pushPublicKey: null },
-      ])
+      assert.deepStrictEqual(
+        yield* sql`SELECT id, public_key, name, created_at, used_at, push_token, push_public_key FROM device`,
+        [{ id: D, publicKey: "pk", name: "Phone", createdAt: 1, usedAt: 2, pushToken: null, pushPublicKey: null }],
+      )
     }).pipe(Effect.provide(memorySqlite)),
   )
 
@@ -71,6 +72,7 @@ describe("device push registration", () => {
       assert.strictEqual((yield* remote.setDevicePush(deviceId, rotated))?.name, "Phone")
       assert.deepStrictEqual(yield* events(), ["device.added.1", "device.push.set.1", "device.push.set.1"])
       assert.strictEqual((yield* remote.devices)[0]?.pushToken, rotated.token)
+      assert.isUndefined(yield* replay(sql))
 
       assert.strictEqual((yield* remote.removeDevicePush(deviceId))?.name, "Phone")
       assert.deepStrictEqual(
