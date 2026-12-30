@@ -31,6 +31,20 @@ export const fieldsOfRequest = (request: Request): readonly Field[] => {
 
 export const takesWords = (field: Field): boolean => !field.options || field.custom === true
 
+export interface FieldPrompt {
+  readonly title: string | null
+  readonly description: string | null
+  readonly mutedTitle: boolean
+}
+
+export const fieldPrompt = (field: Field, isFirst: boolean, summary: string, isPlan: boolean): FieldPrompt => {
+  const repeatedDescription = !isPlan && isFirst && field.description === summary
+  const description = field.description && !repeatedDescription ? field.description : null
+  const title = field.title && field.title !== summary ? field.title : null
+
+  return { title, description, mutedTitle: Boolean(field.description) }
+}
+
 export const offers = (request: Request) => {
   if ("fields" in request) return [] as const
 

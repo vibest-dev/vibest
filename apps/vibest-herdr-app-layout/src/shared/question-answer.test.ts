@@ -7,7 +7,7 @@ import { askKey } from "./attention-selection.ts"
 import { readRequests } from "./hub-data.ts"
 import { InlineAttentionState } from "./inline-attention-state.ts"
 import { KeptDrafts } from "./kept-drafts.ts"
-import { fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
+import { fieldPrompt, fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
 import { VibestdError } from "./refusal.ts"
 
 const ref = { environmentId: MINI, sessionId: "ses_1", requestId: "r1", createdAt: 10 }
@@ -191,4 +191,36 @@ it("keeps a closed draft apart from the next question in the same session", asyn
   expect(reply).toHaveBeenCalledTimes(1)
   expect(draft.status).toBe("closed")
   expect(draft.filled).toBe(true)
+})
+
+it("omits a form field's heading or description when it already stands in the card heading", () => {
+  const first = {
+    key: "q0",
+    type: "string",
+    title: "Placement",
+    description: "Where should the delivery day show?",
+  } as const
+
+  const second = { key: "q1", type: "string", title: "Fallback", description: "Keep the fallback?" } as const
+
+  expect(fieldPrompt(first, true, first.description, false)).toEqual({
+    title: "Placement",
+    description: null,
+    mutedTitle: true,
+  })
+  expect(fieldPrompt(second, false, first.description, false)).toEqual({
+    title: "Fallback",
+    description: "Keep the fallback?",
+    mutedTitle: true,
+  })
+  expect(fieldPrompt({ key: "q0", type: "string", title: "Confirm" }, true, "Confirm", false)).toEqual({
+    title: null,
+    description: null,
+    mutedTitle: false,
+  })
+  expect(fieldPrompt(first, true, first.description, true)).toEqual({
+    title: "Placement",
+    description: first.description,
+    mutedTitle: true,
+  })
 })

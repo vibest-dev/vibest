@@ -1,5 +1,6 @@
 import { setShared, shared } from "herdr"
 
+import type { HubView } from "./hub-data.ts"
 import { type Slot, type Stored, VIEW } from "./view-state-slots.ts"
 
 const storedAt = (key: string): Stored => {
@@ -58,4 +59,10 @@ export const viewState = {
   foldedProjects: kept(VIEW.foldedProjects),
   recentProjects: kept(VIEW.recentProjects),
   recentPlaces: kept(VIEW.recentPlaces),
+}
+
+export const hubData = (): HubView | null => {
+  const stored = viewState.hub.get()
+
+  return stored === null ? null : { ...stored, revision: stored.revision ?? 0, attention: viewState.attention.get() }
 }

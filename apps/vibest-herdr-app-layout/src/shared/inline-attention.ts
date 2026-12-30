@@ -16,7 +16,7 @@ import {
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex } from "gpui-base"
-import { type AsyncContext, type Context, type Element, type KeyEvent } from "gpui-kit"
+import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent } from "gpui-kit"
 import { checking, notify, panes } from "herdr"
 
 import { agentInlineBody } from "./agent-questions.ts"
@@ -28,12 +28,19 @@ import { environmentName } from "./control-name.ts"
 import { evidenceSection, waitingEvidence } from "./evidence-chips.ts"
 import type { HubView } from "./hub-data.ts"
 import { foldedAskRow, unfoldedAskCard } from "./inline-attention-row.ts"
-import { InlineAttentionState, type StepDirection } from "./inline-attention-state.ts"
+import { HeadingPressTracker, InlineAttentionState, type StepDirection } from "./inline-attention-state.ts"
 import { Inputs } from "./inputs.ts"
 import type { LookupEntry } from "./keyed-lookup.ts"
 import { panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { OverviewEvidence } from "./overview-evidence.ts"
+import {
+  closeEvidencePanelItem,
+  isKeptPanelItem,
+  openEvidencePanelItem,
+  returnToOverviewPanelItem,
+  showsPanelItem,
+} from "./panel-tabs.ts"
 import { memberKeyOf, projectPageKey } from "./project-selection.ts"
 import { heldConversation, sessionInFront } from "./project-tabs-store.ts"
 import type { QuestionAnswer } from "./question-answer.ts"
@@ -53,7 +60,7 @@ import {
   type SessionAnswer,
   type SharedVibestState,
 } from "./vibest-source.ts"
-import { viewState } from "./view-state.ts"
+import { hubData } from "./view-state.ts"
 
 const READ_MAX = 760
 const PAGE_X = 16
@@ -65,12 +72,6 @@ const STEP_KEYS = new Map<string, StepDirection>([
   ["home", "home"],
   ["end", "end"],
 ])
-
-const hubData = (): HubView | null => {
-  const stored = viewState.hub.get()
-
-  return stored === null ? null : { ...stored, revision: stored.revision ?? 0, attention: viewState.attention.get() }
-}
 
 const centered = (child: Element): Element =>
   h_flex().flex_none().w_full().justify_center().child(child.w_full().max_w(READ_MAX).min_w(0))
@@ -133,10 +134,19 @@ export class InlineAttention {
   readonly selection = new InlineAttentionState()
   readonly inputs: Inputs
   readonly bodies = new ShownBodies()
-  readonly overviewEvidence = new OverviewEvidence()
+  readonly overviewEvidence = new OverviewEvidence({
+    openEvidence: openEvidencePanelItem,
+    isKept: isKeptPanelItem,
+    shows: showsPanelItem,
+    closeEvidence: closeEvidencePanelItem,
+    returnToOverview: returnToOverviewPanelItem,
+    error: (title) => notify({ title, level: "error" }),
+  })
   hovered: string | null = null
   inputFocused = false
   private readonly expanded = new Set<string>()
+  private readonly cardFocus: FocusHandle
+  private readonly headingPress = new HeadingPressTracker()
   private beside: SessionRef | null = null
   private on = false
   private lastScope: string | null = null
@@ -148,6 +158,7 @@ export class InlineAttention {
     private readonly feed: SharedVibestState,
     private readonly options: InlineAttentionOptions,
   ) {
+    this.cardFocus = cx.focus_handle()
     this.inputs = new Inputs(cx, (focused) => {
       this.inputFocused = focused
       this.options.onInputFocus?.(focused)
@@ -163,8 +174,13 @@ export class InlineAttention {
     }
   }
 
+  get cardFocused(): boolean {
+    return this.cardFocus.is_focused()
+  }
+
   close(): void {
     this.inputs.release()
+    this.cardFocus.release()
   }
 
   leave(): void {
@@ -174,6 +190,7 @@ export class InlineAttention {
     this.lastScope = null
     this.lastOrder = []
     this.lastItems.clear()
+    this.headingPress.clear()
     const forgotten = this.selection.leave()
 
     if (forgotten) {
@@ -235,6 +252,7 @@ export class InlineAttention {
 
       this.notifyIfOwnerChanged(prev, target)
       this.hovered = null
+      this.headingPress.clear()
       const item = this.lastItems.get(target)
 
       if (item && "agent" in item) asks.questions.retry(item.agent.session)
@@ -251,6 +269,7 @@ export class InlineAttention {
       if (prev === null) return false
 
       this.hovered = null
+      this.headingPress.clear()
       const forgotten = this.selection.fold(scope)
 
       if (forgotten) {
@@ -534,6 +553,7 @@ export class InlineAttention {
       const prev = this.selection.openKey(scope)
 
       this.hovered = null
+      this.headingPress.clear()
       const forgotten = this.selection.toggle(scope, key)
 
       if (forgotten) {
@@ -704,6 +724,7 @@ export class InlineAttention {
         : null
 
     return unfoldedAskCard(t, {
+      key,
       item,
       asker,
       subagent,
@@ -715,6 +736,8 @@ export class InlineAttention {
       closed,
       busy,
       now,
+      cardFocus: this.cardFocus,
+      headingPress: this.headingPress,
       body,
       openSession,
       onToggle,

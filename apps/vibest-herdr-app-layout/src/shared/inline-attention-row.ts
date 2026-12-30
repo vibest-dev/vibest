@@ -4,12 +4,14 @@ import type { FileIssue } from "@vibest/state/panel-file"
 import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
 import { relativeTime, sessionKey } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
 
 import { dismissOrResolveButton } from "./ask-detail.ts"
 import { button, oneLine as oneLineText } from "./controls.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { CHROME_ICON, icon, INLINE_HIT_BOX } from "./icon-button.ts"
+import type { HeadingPressTracker } from "./inline-attention-state.ts"
+import { plain } from "./selectable-text.ts"
 import type { AskContext } from "./shared-asks.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
@@ -104,6 +106,7 @@ export const foldedAskRow = (t: Theme, props: FoldedRowProps): Element => {
 }
 
 export interface UnfoldedCardProps {
+  readonly key: string
   readonly item: Waiting
   readonly asker: AskContext | null
   readonly subagent: string | null
@@ -115,6 +118,8 @@ export interface UnfoldedCardProps {
   readonly closed: boolean
   readonly busy: boolean
   readonly now: number
+  readonly cardFocus: FocusHandle
+  readonly headingPress: HeadingPressTracker
   readonly body: Element
   readonly openSession: ((cx: Context) => void) | null
   onToggle(cx: Context): void
@@ -123,7 +128,23 @@ export interface UnfoldedCardProps {
 }
 
 export const unfoldedAskCard = (t: Theme, props: UnfoldedCardProps): Element => {
-  const { item, asker, subagent, machine, issue, issueActive, issueDisabled, disconnected, closed, busy, now } = props
+  const {
+    key,
+    item,
+    asker,
+    subagent,
+    machine,
+    issue,
+    issueActive,
+    issueDisabled,
+    disconnected,
+    closed,
+    busy,
+    now,
+    cardFocus,
+    headingPress,
+  } = props
+
   const id = itemId(item)
   const fullSummary = item.summary
   const headSummary = oneLine(fullSummary)
@@ -228,7 +249,18 @@ export const unfoldedAskCard = (t: Theme, props: UnfoldedCardProps): Element => 
     .rounded(MENU_ITEM_RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
-    .on_click((_e, cx) => props.onToggle(cx))
+    .on_mouse_down("left", (e) => {
+      headingPress.start(key, e.position.x, e.position.y, e.click_count)
+    })
+    .on_mouse_move((e) => {
+      if (e.pressed_button === "left") headingPress.move(key, e.position.x, e.position.y)
+    })
+    .on_mouse_up("left", (e) => {
+      headingPress.release(key, e.position.x, e.position.y, e.click_count)
+    })
+    .on_click((e, cx) => {
+      if (headingPress.takeFold(key, e.click_count)) props.onToggle(cx)
+    })
     .child(rowLead(t, asker))
     .child(
       div()
@@ -239,7 +271,11 @@ export const unfoldedAskCard = (t: Theme, props: UnfoldedCardProps): Element => 
         .line_height(BODY_LINE)
         .font_medium()
         .text_color(tone)
-        .child(fullSummary),
+        .child(
+          plain(`attention-summary-${id}`, fullSummary).on_selection_change((selection) => {
+            if (selection !== null && selection.text.trim() !== "") headingPress.selected(key)
+          }),
+        ),
     )
     .child(
       h_flex()
@@ -253,18 +289,24 @@ export const unfoldedAskCard = (t: Theme, props: UnfoldedCardProps): Element => 
         ),
     )
 
-  return raisedSurface(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full())
-    .my(2)
-    .child(v_flex().w_full().p(CARD_PART_GAP).child(head))
-    .child(div().w_full().h(1).bg(t.border))
+  return div()
+    .flex_none()
+    .w_full()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(
-      v_flex()
-        .id(`attention-open-body-${id}`)
-        .w_full()
-        .p(CARD_INSET_X)
-        .gap(INLINE_GAP)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(facts)
-        .child(props.body),
+      raisedSurface(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full())
+        .track_focus(cardFocus)
+        .my(2)
+        .child(v_flex().w_full().p(CARD_PART_GAP).child(head))
+        .child(div().w_full().h(1).bg(t.border))
+        .child(
+          v_flex()
+            .id(`attention-open-body-${id}`)
+            .w_full()
+            .p(CARD_INSET_X)
+            .gap(INLINE_GAP)
+            .child(facts)
+            .child(props.body),
+        ),
     )
 }

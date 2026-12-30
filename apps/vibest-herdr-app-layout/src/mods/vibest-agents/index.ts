@@ -386,7 +386,8 @@ export default class Agents extends View {
         this.handle.is_focused() ||
         this.library.focused ||
         this.issues.inputFocused ||
-        this.overviewAttention.inputFocused
+        this.overviewAttention.inputFocused ||
+        this.overviewAttention.cardFocused
 
       if (showingIssues && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused, keptIssue ?? openIssue)

@@ -616,9 +616,11 @@ const takeDock = (source: readonly Drawn[]): TakenDock => {
   return { kept, captions, dock: { field, buttons } }
 }
 
+type StackNode = Extract<Drawn, { readonly kind: "column" | "row" }>
+
 interface UnwrappedColumn {
   readonly card: boolean
-  readonly root: Extract<Drawn, { kind: "column" }> | null
+  readonly root: StackNode | null
 }
 
 const unwrapColumn = (tree: Drawn): UnwrappedColumn => {
