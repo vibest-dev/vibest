@@ -370,12 +370,8 @@ impl ChooserState {
     /// Builds the visible sections and the current row's action in a single pass.
     pub fn list(&self, text: &str, projects: &HashSet<String>, project_parents: &[String]) -> ChooserList {
         let kind = self.kind(text);
-        let shows_near = self.shows_near(text, projects);
-        let near = if shows_near {
-            self.near_rows(text, projects, project_parents)
-        } else {
-            vec![]
-        };
+        let near = self.near_rows(text, projects, project_parents);
+        let shows_near = kind == InputKind::Url || !near.is_empty();
         let (tree, matches) = match kind {
             InputKind::Find => (vec![], self.find_rows(text, projects)),
             _ => (self.tree_lines(projects), vec![]),
@@ -405,6 +401,9 @@ impl ChooserState {
         let home = self.home();
         match self.kind(text) {
             InputKind::Pick => {
+                if projects.is_empty() {
+                    return vec![];
+                }
                 let Some(SuggestionsState::Loaded(dirs)) = self.cache().map(|c| &c.suggestions) else {
                     return vec![];
                 };
@@ -452,22 +451,6 @@ impl ChooserState {
                     .collect()
             }
             InputKind::Dir | InputKind::Find => vec![],
-        }
-    }
-
-    /// Whether the top `near` section should be shown at all.
-    pub fn shows_near(&self, text: &str, projects: &HashSet<String>) -> bool {
-        match self.kind(text) {
-            InputKind::Pick => {
-                !projects.is_empty()
-                    && matches!(
-                        self.cache().map(|c| &c.suggestions),
-                        Some(SuggestionsState::Loaded(dirs))
-                            if dirs.iter().any(|d| !projects.contains(&normalize_path(d)))
-                    )
-            }
-            InputKind::Url => true,
-            InputKind::Dir | InputKind::Find => false,
         }
     }
 

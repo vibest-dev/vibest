@@ -400,7 +400,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             })}
           </Section>
         </Sheet>
-        <Sheet onClose={close} open={open === "role"} tall={(roles.data?.length ?? 0) > 4} title="Role">
+        <Sheet onClose={close} open={open === "role"} tall="whole" title="Role">
           <Section inset={ICON_ROW_INSET}>
             {(roles.data ?? []).map((each) => (
               <ListRow

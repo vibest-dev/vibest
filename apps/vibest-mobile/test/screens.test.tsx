@@ -833,21 +833,45 @@ describe("phone app", () => {
     expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
     cleanup()
 
-    const four = open({
-      roles: async () =>
-        ["coordinator", "general", "explorer", "planner"].map((agentId) => ({
-          agentId,
-          description: `Does the ${agentId} work.`,
+    const five = open({
+      roles: async () => [
+        {
+          agentId: "coordinator",
+          description: "plans, directs, reviews and summarizes the work; does not change code itself",
           plugin: "vibest",
-        })),
+        },
+        {
+          agentId: "general",
+          description: "does the work itself; may start other sessions when the task splits",
+          plugin: "vibest",
+        },
+        {
+          agentId: "explorer",
+          description: "finds where things are in the code and answers with paths and lines; changes nothing",
+          plugin: "vibest",
+        },
+        {
+          agentId: "planner",
+          description:
+            "reads the code and returns a plan someone else can implement, with risks and open questions; changes nothing",
+          plugin: "vibest",
+        },
+        {
+          agentId: "reviewer",
+          description:
+            "reads a change against its task or plan and reports the problems with file and line; changes no code",
+          plugin: "vibest",
+        },
+      ],
     })
 
-    four.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    five.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
     await screen.findByText("general")
     await waitFor(() => expect(screen.getByTestId("role").getAttribute("role")).toBe("button"))
     await user.click(screen.getByTestId("role"))
-    expect(await button("planner")).toBeTruthy()
-    expect(screen.queryByTestId("sheet-scroll")).toBeNull()
+    expect(await button("reviewer")).toBeTruthy()
+    expect(screen.getByTestId("sheet-scroll")).toBeTruthy()
+    expect(screen.getByTestId("sheet-92%")).toBeTruthy()
   })
 
   it("orders open questions newest first on both Agents and Attention", async () => {

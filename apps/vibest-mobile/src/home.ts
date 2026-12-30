@@ -153,7 +153,6 @@ export const homeOf = (
   const waiting = here.filter((line) => inboxOf(line) === "needs-you" && !asking(line))
   const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
   const hereByKey = new Map(here.map((line) => [sessionKey(line.session.session), line]))
-  const seenSessions = new Set<string>()
   const needsYou: NeedsYouItem[] = []
 
   for (const item of live) {
@@ -161,8 +160,7 @@ export const homeOf = (
     const line = hereByKey.get(key)
 
     if (line !== undefined) {
-      if (seenSessions.has(key)) continue
-      seenSessions.add(key)
+      if (asks.get(key) !== item.ask) continue
       needsYou.push({ kind: "agent", line })
     } else {
       needsYou.push({ kind: "ask", item })
