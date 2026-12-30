@@ -67,6 +67,7 @@ pub fn runs(
     allow_efforts: bool,
 ) -> Runs {
     let listed = has.and_then(|has| models.iter().find(|each| is_now(has, each)));
+    let sole = (has.is_none() && models.len() == 1).then(|| &models[0]);
     let effort = has.and_then(|has| has.variant.as_deref());
     let efforts = if allow_efforts {
         listed.map_or(0, |each| each.variants.len())
@@ -74,7 +75,7 @@ pub fn runs(
         0
     };
     let has_efforts = efforts > 0 || (allow_efforts && effort.is_some());
-    let has_model_choice = models.len() > 1 || (models.len() == 1 && listed.is_none());
+    let has_model_choice = models.len() > 1 || (models.len() == 1 && has.is_some() && listed.is_none());
     let has_effort_choice = efforts > 1
         || (efforts == 1
             && listed
@@ -82,8 +83,13 @@ pub fn runs(
                 .map(|variant| variant.id.as_str())
                 != effort);
     Runs {
-        // One that the harness does not list goes by its id.
-        model: listed.map(|each| &each.name).or(has.map(|has| &has.id)).cloned(),
+        // One that the harness does not list goes by its id; when no model is reported and only one is listed,
+        // show that sole model's name as plain text.
+        model: listed
+            .map(|each| &each.name)
+            .or(has.map(|has| &has.id))
+            .or(sole.map(|each| &each.name))
+            .cloned(),
         effort: effort.map(effort_name),
         has_efforts,
         can_change: switches.is_some() && (has_model_choice || has_effort_choice),
@@ -237,7 +243,7 @@ mod tests {
         assert_eq!(says(None, &models()), (Some("Opus 5.6".into()), false, true));
         assert_eq!(says(Some("haiku"), &models()), (Some("Haiku 5.5".into()), false, true));
         let without_default = &models()[1..];
-        assert_eq!(says(None, without_default), (None, false, true));
+        assert_eq!(says(None, without_default), (Some("Haiku 5.5".into()), false, false));
         assert_eq!(
             says(Some("haiku"), without_default),
             (Some("Haiku 5.5".into()), false, false)
@@ -258,6 +264,33 @@ mod tests {
             true,
         );
         assert_eq!((live.has_efforts, live.can_change), (true, true));
+    }
+
+    #[test]
+    fn sole_listed_model_without_reported_model_is_plain_text_while_unlisted_model_stays_changeable() {
+        let sole_plain = &models()[1..];
+        let stopped = runs(None, sole_plain, Some(HarnessSwitchModel::Session), true);
+        assert_eq!(
+            (stopped.model.as_deref(), stopped.has_efforts, stopped.can_change),
+            (Some("Haiku 5.5"), false, false)
+        );
+        let sole_with_efforts = &models()[..1];
+        let stopped_with_efforts = runs(None, sole_with_efforts, Some(HarnessSwitchModel::Session), true);
+        assert_eq!(
+            (
+                stopped_with_efforts.model.as_deref(),
+                stopped_with_efforts.has_efforts,
+                stopped_with_efforts.can_change
+            ),
+            (Some("Opus 5.6"), false, false)
+        );
+        // When a model is reported that is not in the single-item list, the choice stays available.
+        let unlisted = has(None, "own");
+        let changeable = runs(Some(&unlisted), sole_plain, Some(HarnessSwitchModel::Session), true);
+        assert_eq!(
+            (changeable.model.as_deref(), changeable.can_change),
+            (Some("own"), true)
+        );
     }
 
     #[test]
