@@ -1,3 +1,4 @@
+import { markdownHeading } from "@vibest/schema/asked"
 import { Text } from "@vibest/schema/text"
 
 import { githubPull, type PullState } from "./github-pull.ts"
@@ -198,11 +199,7 @@ export const issueParts = (issue: VibestIssue, links: IssueLinks): IssueParts =>
   return { agents, ended, files, pulls: linkedPulls, links: externalLinks }
 }
 
-export const artifactHeading = (text: string): string =>
-  /^ {0,3}#{1,6}[ \t]+(.+)$/m
-    .exec(text)?.[1]
-    ?.replace(/[ \t]+#+[ \t]*$/, "")
-    .trim() ?? ""
+export const artifactHeading = markdownHeading
 
 const plainText = (value: string): IssueText => ({ value, matches: [] })
 

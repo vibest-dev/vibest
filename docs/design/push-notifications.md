@@ -57,3 +57,13 @@ Total binary size is always **2,096 bytes**, encoded as standard Base64 with pad
 - Migration `20261230000000_device_push` appends nullable columns `push_token` and `push_public_key` to `device`. Both `NULL` means the phone does not receive push notifications.
 - Internal durable facts `device.push.set` (`{ deviceId, type: "apns", token, publicKey }`) and `device.push.removed` (`{ deviceId }`) update the columns; setting an unchanged pair writes no fact.
 - `PUT /api/device/{deviceId}/push` (`device.push.set`) and `DELETE /api/device/{deviceId}/push` (`device.push.remove`) admit the user only, stay local (`here: "link"`), fail with `Forbidden` or `DeviceNotFound`, and answer `{ deviceId, name }` without changing `Device`, the event stream, or `PROTOCOL` (75).
+
+## Notifier
+
+`PushNotifier` (`packages/server/src/push/notifier.ts`) listens on the local `Bus` and never polls:
+
+- **Triggers:** `project.attention.opened`, `permission.asked`, `form.created`, and a live session entering effective `blocked` status (`SessionLive.statusNow`) with no open structured request (`Waits for your answer`). Helpers (subagents) ring too. Updates to an existing attention item, finished/failed turns, and inbox messages do not ring.
+- **Registered phones:** Reads targets through `Guests.phones`, which drops phones idle for 30 days (`Guests.DEVICE_IDLE`). If no active device has both `push_token` and `push_public_key`, events return immediately without arming timers or making network calls.
+- **Wait and batching:** The first unrung trigger arms a single one-minute timer (`PUSH_WAIT`). If everything is resolved before the minute elapses, the timer is cancelled and nothing leaves the computer. Otherwise, every open unrung item is sealed into one notification (`"<n> questions are waiting"` when two or more are open) and marked as rung in memory; the next notification cannot fire until at least one minute later.
+- **Delivery and gone tokens:** Each registered phone gets its own HPKE-sealed `POST https://push.vibest.dev/apns` request (`{ token, sealed }`). Transient errors (network errors, timeouts, 429, 5xx) retry up to three tries within seconds (1 s, 2 s) before giving up. HTTP `410` or a `BadDeviceToken` response stops retrying and removes the push registration via `Guests.removePush`.
+- **Shared wording:** `askedLine` and `WAITS_FOR_ANSWER` live in `@vibest/schema/asked` (`packages/schema/src/asked.ts`), shared by `PushNotifier` and `@vibest/state/asked`.

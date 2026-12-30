@@ -245,6 +245,8 @@ const make = Effect.gen(function* () {
 
     devices,
 
+    phones,
+
     invite: Effect.fn("Guests.invite")(function* () {
       const now = yield* Clock.currentTimeMillis
       const expiresAt = now + Duration.toMillis(INVITE_TTL)

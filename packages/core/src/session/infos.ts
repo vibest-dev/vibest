@@ -6,7 +6,7 @@ import { Context, Effect, FileSystem, Layer, type Path } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 
 import { Bus, SessionGitChanged } from "../bus.ts"
-import { archived, executionStateOf, exitedAt, harnessIdOf, type SessionRow, terminalOf } from "../database/rows.ts"
+import { archived, exitedAt, harnessIdOf, type SessionRow, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
@@ -138,12 +138,7 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const statusNow = (row: SessionRow) => {
-    const definition = harnesses.find(harnessIdOf(row))
-    const seen = SessionLive.afterTurn(definition, row, row.status)
-
-    return seen === definition?.failureStatus && executionStateOf(row) === "failed" && !row.asks ? "error" : seen
-  }
+  const statusNow = (row: SessionRow) => SessionLive.statusNow(harnesses.find(harnessIdOf(row)), row)
 
   const statusOf = (row: SessionRow, sessionGit: SessionSchema.Git | null): SessionSchema.Status => ({
     sessionId: row.id,

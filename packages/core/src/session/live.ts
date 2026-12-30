@@ -23,6 +23,12 @@ export const afterTurn = <Seen extends AgentSeen>(
     ? ("idle" as const)
     : seen
 
+export const statusNow = (definition: HarnessDefinition | undefined, row: SessionRow): AgentStatus => {
+  const seen = afterTurn(definition, row, row.status)
+
+  return seen === definition?.failureStatus && executionStateOf(row) === "failed" && !row.asks ? "error" : seen
+}
+
 export interface Tracked {
   readonly blockedNotified: Ref.Ref<number | undefined>
   readonly blockedAt: Ref.Ref<number>
