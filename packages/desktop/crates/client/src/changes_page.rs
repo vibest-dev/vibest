@@ -123,6 +123,7 @@ impl ChangesPage {
             || self.finding.as_ref().is_some_and(Job::is_ready)
             || self.errands_over != store.errands_over()
             || self.asked != wanted(store)
+            || self.wants_pull(store)
     }
 
     /// Takes what came.
@@ -135,7 +136,7 @@ impl ChangesPage {
         if self.comments.sent_turn != store.review_sent_turn() {
             self.comments.sent_turn = store.review_sent_turn();
             if self.following.is_some() {
-                self.refresh(store);
+                self.reload(store);
             }
         }
         if let Some(pull) = self.finding.as_mut().and_then(Job::take) {
@@ -160,6 +161,9 @@ impl ChangesPage {
             },
             None => {}
         }
+        if self.wants_pull(store) {
+            self.find_pull(store);
+        }
         self.patience.poll();
         if let Some(Loading::Reading(job)) = &mut self.loading
             && let Some(patch) = job.take()
@@ -179,7 +183,10 @@ impl ChangesPage {
         let mut news = vec![];
         if let Some(done) = self.committing.as_mut().and_then(Job::take) {
             self.committing = None;
-            self.refresh(store);
+            if self.has_unknown_remote(store) {
+                self.read_projects(store);
+            }
+            self.reload(store);
             match done {
                 Ok(message) => news.push(News::Committed(message)),
                 Err(why) => self.refused = Some(why),
@@ -278,7 +285,10 @@ impl ChangesPage {
             self.comments.leave();
         }
         if !same || !stays || self.following.is_none() {
-            self.refresh(store);
+            if self.has_unknown_remote(store) {
+                self.read_projects(store);
+            }
+            self.reload(store);
         }
     }
 
@@ -290,8 +300,37 @@ impl ChangesPage {
             && worktree(shown).is_some_and(|folder| worktree(next) == Some(folder))
     }
 
+    fn read_projects(&self, store: &Store) {
+        match &self.target {
+            Some(target) => store.read_projects_on(&target.place.environment_id),
+            None => store.read_projects(),
+        }
+    }
+
+    fn has_unknown_remote(&self, store: &Store) -> bool {
+        self.target.as_ref().is_some_and(|target| {
+            target
+                .place
+                .repositories
+                .iter()
+                .any(|repo| store.remote_of(&target.place, &repo.path).is_none())
+        })
+    }
+
+    fn wants_pull(&self, store: &Store) -> bool {
+        let Some(key) = self.read.as_ref().map(Read::key) else {
+            return false;
+        };
+        self.finding.is_none() && self.pull_place(store).is_some() && (self.pull.0 != key || self.pull.1.at.is_none())
+    }
+
     /// Reads the changes now, and from then on whenever there may be others.
     pub fn refresh(&mut self, store: &Store) {
+        self.read_projects(store);
+        self.reload(store);
+    }
+
+    fn reload(&mut self, store: &Store) {
         self.pull.1.at = None;
         self.follow(store, None);
     }

@@ -6,7 +6,7 @@
 //! and is read again by itself, while the others and the events go on. Each change is published as a shared
 //! [`Snapshot`]; an event that changes nothing publishes nothing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -269,6 +269,8 @@ pub struct Live {
     /// The machines whose projects are to be read once more.
     asks: mpsc::Sender<String>,
     asked: mpsc::Receiver<String>,
+    /// Machines that asked for another project read while one was already under way.
+    pending_projects: HashSet<String>,
 }
 
 impl Live {
@@ -290,6 +292,7 @@ impl Live {
             news: broadcast::Sender::new(NEWS),
             asks,
             asked,
+            pending_projects: HashSet::new(),
         };
         (live, receive)
     }
@@ -439,6 +442,7 @@ impl Live {
     async fn follow(&mut self, mut events: Events) {
         let mut tasks = Tasks::new();
         self.reads = Reads::default();
+        self.pending_projects.clear();
         let mut ready = false;
         let mut checking_harnesses = false;
         let mut was_missing_harnesses = false;
@@ -567,6 +571,7 @@ impl Live {
     /// Reads the projects of a machine once more, and only once: what the client has stays when that fails.
     fn read_projects_once(&mut self, environment_id: String, tasks: &mut Tasks) {
         if self.reads.is_under_way(&environment_id, List::Projects) {
+            self.pending_projects.insert(environment_id);
             return;
         }
         let read = self.reads.start(&environment_id, List::Projects);
@@ -615,7 +620,9 @@ impl Live {
                     self.apply(event, tasks);
                 }
                 read_ended(&mut self.snapshot.state, &environment_id, list.clone(), Ok(()));
-                if list == List::Sessions {
+                if list == List::Projects && self.pending_projects.remove(&environment_id) {
+                    self.read_projects_once(environment_id, tasks);
+                } else if list == List::Sessions {
                     self.read_joining(&environment_id, 0, tasks);
                     self.start(&environment_id, List::Statuses, tasks);
                     self.start(&environment_id, List::Earlier, tasks);
@@ -639,12 +646,20 @@ impl Live {
                 let Some(since) = self.reads.settle(&environment_id, List::Projects, read) else {
                     return false;
                 };
-                let Ok(put) = rows else { return false };
-                put(&mut self.snapshot);
-                for event in &since {
-                    self.apply(event, tasks);
+                let changed = match rows {
+                    Ok(put) => {
+                        put(&mut self.snapshot);
+                        for event in &since {
+                            self.apply(event, tasks);
+                        }
+                        true
+                    }
+                    Err(_) => false,
+                };
+                if self.pending_projects.remove(&environment_id) {
+                    self.read_projects_once(environment_id, tasks);
                 }
-                true
+                changed
             }
             Done::Joined(environment_id, reads, machine) => {
                 let changed = machine.is_some_and(|machine| placed(&mut self.snapshot.state, *machine));

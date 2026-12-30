@@ -617,3 +617,49 @@ it("asks how another computer is reached again when the window's machines change
   await expect.poll(machine).toBeUndefined()
   feed.stop()
 })
+
+it("re-reads one machine's projects on demand so a newly added remote appears", async () => {
+  const frames = [stream(connected(LOCAL))]
+
+  const baseProject = {
+    projectId: "prj_1",
+    directory: "/work/shop",
+    archivedAt: null,
+    repositories: [{ path: "/work/shop", identity: null as string | null }],
+  }
+
+  let identity: string | null = null
+  let projectReads = 0
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise(() => undefined),
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: () => "",
+    write: () => undefined,
+    projects: async () => {
+      projectReads += 1
+
+      return [{ ...baseProject, repositories: [{ path: "/work/shop", identity }] }]
+    },
+    rows: async () => ({ projects: [baseProject], sessions: [] }),
+    lists: async () => NO_LISTS,
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
+
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.projects.length).toBe(1)
+  expect(feed.state.projects[0]?.project.repositories[0]?.identity).toBeNull()
+
+  identity = "github.com/elmbookshop/shop"
+  feed.readProjects(LOCAL)
+  await expect.poll(() => feed.state.projects[0]?.project.repositories[0]?.identity).toBe("github.com/elmbookshop/shop")
+  expect(projectReads).toBe(1)
+  feed.stop()
+})

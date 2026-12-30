@@ -11,6 +11,7 @@ import {
   issuesOf,
   ListOrder,
   type ListRead,
+  projectsRead,
   type Published,
   published,
   RECONNECTING,
@@ -57,6 +58,7 @@ export interface FeedHost {
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
   readonly inventory: () => Promise<Success<"environment.list">>
+  readonly projects?: (environmentId: string) => Promise<Rows["projects"]>
   readonly rows: (environmentId: string) => Promise<Rows>
   readonly lists: (
     environmentId: string,
@@ -96,6 +98,7 @@ export class VibestFeed {
   asked = 0
   connected = false
   lost = false
+  projectReads = new Set<string>()
 
   constructor(readonly host: FeedHost) {
     this.state = sharedWatched(host)
@@ -180,6 +183,31 @@ export class VibestFeed {
     const { data } = await this.host.inventory()
 
     if (asked === this.asked) this.set(withMachines(this.state, data))
+  }
+
+  readProjects(environmentId: string): void {
+    if (
+      this.stopped ||
+      this.host.projects === undefined ||
+      this.projectReads.has(environmentId) ||
+      this.order?.held.has(environmentId)
+    ) {
+      return
+    }
+
+    this.projectReads.add(environmentId)
+    void this.host
+      .projects(environmentId)
+      .then(
+        (projects) => {
+          if (!this.stopped && !this.order?.held.has(environmentId))
+            this.set(projectsRead(this.state, environmentId, projects, Date.now()))
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        this.projectReads.delete(environmentId)
+      })
   }
 
   read(cx: AsyncContext, order: ListOrder, read: ListRead): void {

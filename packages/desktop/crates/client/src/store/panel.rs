@@ -139,11 +139,15 @@ impl Store {
         repositories.find(|each| *each.path == *repository)?.identity.as_deref()
     }
 
+    /// Has the projects on `environment_id` read once more.
+    pub fn read_projects_on(&self, environment_id: &str) {
+        self.asks.try_send(environment_id.into()).ok();
+    }
+
     /// Has the projects on the machine of the shown one read once more.
     pub fn read_projects(&self) {
         if let Some(machine) = self.project_place().map(|place| place.place.environment_id) {
-            // One that waits already asks for no less.
-            self.asks.try_send(machine).ok();
+            self.read_projects_on(&machine);
         }
     }
 

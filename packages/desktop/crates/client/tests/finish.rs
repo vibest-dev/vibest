@@ -700,3 +700,56 @@ async fn overview_beside_a_kept_pull_request_watches_the_list_once_and_ignores_h
     });
     assert_eq!(watch_for(&store, Some(&prs)), PullsWatch::Once(key));
 }
+
+#[tokio::test]
+async fn refreshing_changes_picks_up_a_remote_added_while_open() {
+    let mut fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
+    let project_with_remote = fixture["steps"][2]["lists"]["projects"][0].clone();
+    fixture["steps"][2]["lists"]["projects"][0]["repositories"][0]["identity"] = Value::Null;
+    let exec = Exec::fake(|command| {
+        if asks(command, "pullRequests(headRefName: \"fix/retry\"") {
+            replied(&json!({ "pullRequests": { "nodes": [] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else if is(command, "--format=%(refname)%09%(symref)") {
+            said("refs/remotes/origin/main\t\n")
+        } else if is(command, "--name-status") && !is(command, "--cached") {
+            said("M\0src/retry.ts\0")
+        } else if is(command, "--numstat") && !is(command, "--cached") {
+            said("1\t1\tsrc/retry.ts\0")
+        } else {
+            said("")
+        }
+    });
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project(ProjectKey::Folder {
+        environment_id: LOCAL.into(),
+        directory: SHOP.into(),
+    }));
+    store.show_tab(PanelTab::Changes);
+    let mut changes = ChangesPage::default();
+    until(&woken, || {
+        store.poll();
+        changes.poll(&mut store);
+        changes.read().is_some()
+    })
+    .await;
+    assert!(changes.next(&store).is_none());
+
+    vibestd.data().answers.insert(
+        format!("GET /api/project {LOCAL}"),
+        json!({ "data": [project_with_remote], "cursor": {} }),
+    );
+    changes.refresh(&store);
+    until(&woken, || {
+        store.poll();
+        changes.poll(&mut store);
+        changes.next(&store).is_some()
+    })
+    .await;
+    let Some(ChangesNext::Ask(errand)) = changes.next(&store) else {
+        panic!("expected push and pull request action after remote was added");
+    };
+    assert_eq!(errand.label, "Commit, push and open a pull request");
+}

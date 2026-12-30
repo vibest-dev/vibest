@@ -47,7 +47,7 @@ import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
+import { requestProjectsRefresh, sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { Commenting, seenIn } from "./commenting.ts"
 import { commitRefusal } from "./commit.ts"
@@ -205,6 +205,12 @@ export default class Changes extends View {
     this.error = null
     this.refused = null
     this.at = 0
+
+    if (next !== null && this.hasUnknownRemote(next.place)) requestProjectsRefresh(next.place.environmentId)
+  }
+
+  hasUnknownRemote(place: Place): boolean {
+    return place.repositories.some((repo) => this.remote(place, repo.path) === null)
   }
 
   setGroups(groups: FileGroup[]): void {
@@ -740,9 +746,18 @@ export default class Changes extends View {
       this.follow(place)
       setPanelFocus(CHILD, this.rowList.focused || this.writing)
 
-      if (this.errands.someEnded(this.feed.state)) this.readAgain()
+      if (this.errands.someEnded(this.feed.state)) {
+        if (this.target !== null) requestProjectsRefresh(this.target.place.environmentId)
+        this.readAgain()
+      }
 
       if (this.target !== null && panelShows(CHILD) && this.due()) this.refresh()
+
+      const where = this.pullPlace()
+
+      if (where !== null && (this.asked?.key !== where.key || (!this.asked.answered && this.asked.at === 0))) {
+        this.findPull()
+      }
     }
 
     const place = this.target?.place
@@ -807,6 +822,7 @@ export default class Changes extends View {
         cx.notify()
       },
       refresh: (cx) => {
+        if (this.target !== null) requestProjectsRefresh(this.target.place.environmentId)
         this.readAgain()
         this.refresh()
         cx.notify()
