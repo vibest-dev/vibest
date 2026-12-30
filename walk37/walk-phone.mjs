@@ -174,8 +174,14 @@ const startRecord = async (remotePath, limitSec = 45) => {
 }
 
 const stopRecord = async (proc, remotePath, localPath) => {
-  await adb("shell", "sh", "-c", "kill -2 $(pidof screenrecord) 2>/dev/null || true")
-  await sleep(1400)
+  await adb("shell", "sh", "-c", "pkill -INT screenrecord 2>/dev/null || kill -2 $(pidof screenrecord) 2>/dev/null || true")
+  const deadline = performance.now() + 8000
+  while (performance.now() < deadline) {
+    const p = await adb("shell", "pidof", "screenrecord")
+    if (!p.stdout.trim()) break
+    await sleep(250)
+  }
+  await sleep(600)
   try { proc.kill() } catch {}
   await adb("pull", remotePath, localPath)
 }
@@ -376,6 +382,24 @@ try {
   await stopRecord(recLight, "/sdcard/light-home.mp4", path.join(OUT, "light-home.mp4"))
   await sampleAppMem("light")
 
+  // 1b. Second (steady-state) light paired cold launch so we separate first-boot ART warmup from steady-state cold launch
+  say("=== 1b. Steady-state light paired cold launch ===")
+  await adb("shell", "am", "force-stop", APP)
+  await sleep(1500)
+  const recLight2 = await startRecord("/sdcard/light-home-2.mp4", 45)
+  const tLight20 = performance.now()
+  const light2Start = await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
+  timings.light2ColdAm = parseAmStart(light2Start.stdout)
+  await waitAll(
+    [(n) => /\bDispatch\b/.test(txt(n)), (n) => /\bCounter\b/.test(txt(n))],
+    45_000,
+    "Steady-state light cold launch both agents",
+  )
+  timings.light2ColdUiMs = Math.round(performance.now() - tLight20)
+  await sleep(1000)
+  nodes = await snap("01b-light-home-2")
+  await stopRecord(recLight2, "/sdcard/light-home-2.mp4", path.join(OUT, "light-home-2.mp4"))
+
   // Open Dispatch chat on light state
   const dispLight = findNode(nodes, (n) => /\bDispatch\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
   if (dispLight) {
@@ -499,13 +523,48 @@ try {
     await sleep(700)
     nodes = await snap("11-project-shop-earlier")
 
-    // If there's an Earlier toggle / Show more button, tap it and time it
-    const earlierBtn = findNode(nodes, (n) => /\bEarlier\b/i.test(txt(n)) || /Show more/i.test(txt(n)))
-    if (earlierBtn) {
-      const tEar = await tapNode(earlierBtn, "Expand/load Earlier in shop")
-      await sleep(1200)
-      timings.tapEarlierProjectMs = Math.round(performance.now() - tEar)
-      nodes = await snap("12-project-shop-earlier-open")
+    // Tap "Show N more" explicitly (not the plain "Earlier" heading!) and scroll to the very bottom of Earlier
+    const showMoreBtn = findNode(nodes, (n) => /Show \d+ more|Show more/i.test(txt(n)))
+    if (showMoreBtn) {
+      note("project_shop_show_more_label", txt(showMoreBtn))
+      const tEar = await tapNode(showMoreBtn, `Tap ${txt(showMoreBtn)}`)
+      await waitFor((n) => /\bManifest 90\b|\bManifest 85\b|\bManifest 80\b/.test(txt(n)), 20_000, "Expanded Earlier rows", 400)
+      timings.tapEarlierShowMoreMs = Math.round(performance.now() - tEar)
+      await sleep(700)
+      nodes = await snap("12-project-shop-earlier-expanded")
+
+      // Scroll down until the bottom of the Earlier list does not move, collecting all visible Manifest numbers
+      const seenManifests = new Set()
+      const collectManifests = (ns) => {
+        for (const n of ns) {
+          for (const m of txt(n).matchAll(/\bManifest (\d+)\b/g)) seenManifests.add(Number(m[1]))
+        }
+      }
+      collectManifests(nodes)
+      let prevSig = ""
+      let sawMoreButtonAgain = false
+      for (let s = 0; s < 30; s++) {
+        await adb("shell", "input", "swipe", "540", "1850", "540", "450", "180")
+        await sleep(300)
+        nodes = await dumpUI()
+        collectManifests(nodes)
+        const moreAgain = findNode(nodes, (n) => /Show \d+ more|Show more|Load more/i.test(txt(n)))
+        if (moreAgain) {
+          sawMoreButtonAgain = true
+          note("project_shop_second_more_button", txt(moreAgain))
+          await tapNode(moreAgain, `Tap second more: ${txt(moreAgain)}`)
+          await sleep(1000)
+          continue
+        }
+        const sig = [...seenManifests].sort((a, b) => a - b).slice(0, 5).join(",") + "|" + nodes.map((n) => n.text).filter(Boolean).slice(-6).join("|")
+        if (sig === prevSig) break
+        prevSig = sig
+      }
+      nodes = await snap("13-project-shop-earlier-bottom")
+      const sortedM = [...seenManifests].sort((a, b) => a - b)
+      note("project_shop_earlier_seen_count", sortedM.length)
+      note("project_shop_earlier_min_max", sortedM.length ? [sortedM[0], sortedM[sortedM.length - 1]] : [])
+      note("project_shop_saw_more_button_again", sawMoreButtonAgain)
     }
   }
 

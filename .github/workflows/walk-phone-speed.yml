@@ -60,7 +60,7 @@ jobs:
         run: |
           export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$PATH"
           mkdir -p walk-out/sheets
-          for label in light-home heavy-home long-chat; do
+          for label in light-home light-home-2 heavy-home long-chat; do
             vid="walk-out/${label}.mp4"
             [ -f "$vid" ] || continue
             ffmpeg -y -nostdin -loglevel error -i "$vid" -vf 'fps=4,scale=220:-2,tile=5x4' -q:v 3 "walk-out/sheets/${label}-%02d.jpg" || true
@@ -95,6 +95,7 @@ jobs:
             walk-out/*.txt
             walk-out/*.json
             walk-out/light-home.mp4
+            walk-out/light-home-2.mp4
             walk-out/heavy-home.mp4
             walk-out/long-chat.mp4
           if-no-files-found: ignore
