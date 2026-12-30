@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  ANOTHER_AGENT,
+  ARCHIVED_AGENT,
   automationNow,
   automationSections,
   type Creator,
@@ -15,6 +17,7 @@ import {
   runCounts,
   sessionToOpen,
   STATUS_TEXT,
+  targetSessionRef,
   targetText,
   triggerLabel,
   triggerWithZone,
@@ -164,8 +167,10 @@ describe("automation detail text", () => {
     })
 
     expect(recipientOf(reminder)).toEqual({ environmentId: "env_local", sessionId: "ses_1" })
+    expect(targetSessionRef(reminder)).toEqual({ environmentId: "env_local", sessionId: "ses_1" })
     expect(targetText(reminder, "Triage bugs", null)).toBe("Sends to Triage bugs")
-    expect(targetText(reminder, null, null)).toBe("Sends to session ses_1")
+    expect(targetText(reminder, null, null)).toBe(`Sends to ${ANOTHER_AGENT}`)
+    expect(targetText(reminder, null, null, true)).toBe(`Sends to ${ARCHIVED_AGENT}`)
     expect(outputOf(reminder)).toBeNull()
     expect(outputOf(automation({ ...reminder, lastOutput: "No new issues" }))).toBe("No new issues")
 
@@ -210,7 +215,11 @@ describe("automation detail text", () => {
 
     expect(creatorOf(made, web("term_1"))?.opens?.session?.address).toBe("term_1")
     expect(creatorOf(made, web(null))).toEqual({ name: "Triage bugs", opens: null })
-    expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"))).toEqual({ name: "ses_1", opens: null })
+    expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"))).toEqual({ name: ANOTHER_AGENT, opens: null })
+    expect(creatorOf(made, group("web", "Web", "env_local", "prj_1"), undefined, true)).toEqual({
+      name: ARCHIVED_AGENT,
+      opens: null,
+    })
     expect(creatorOf(made, web(null), () => "Ended")).toEqual({ name: "Ended", opens: null })
     expect(creatorOf(automation({}), web("term_1"))).toBeNull()
   })

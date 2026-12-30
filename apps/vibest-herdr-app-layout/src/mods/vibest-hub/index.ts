@@ -1,10 +1,11 @@
 import { projectFinder } from "@vibest/state/attention"
 import { automationSections, type HubAutomation, runningName, titleOf } from "@vibest/state/automations"
+import { confirmTitle } from "@vibest/state/confirm-text"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, ScrollHandle, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, View } from "gpui-kit"
-import { checking, notify, run, settings, window } from "herdr"
+import { checking, nextCommand, notify, openOverlay, run, settings, window } from "herdr"
 
 import { NOTIFICATION_SPACE } from "../../shared/agent-questions.ts"
 import { emptyState } from "../../shared/card.ts"
@@ -22,8 +23,15 @@ import { asks } from "../../shared/shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
-import { type AutomationStep, linkedSession, SharedVibestState, stepAutomation } from "../../shared/vibest-source.ts"
+import { CARD_INSET_X, DIALOG_WIDTH, INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
+import {
+  type AutomationStep,
+  linkedSession,
+  removeAutomation,
+  SharedVibestState,
+  stepAutomation,
+  VibestdError,
+} from "../../shared/vibest-source.ts"
 import { hubData } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection } from "./automation-list.ts"
@@ -64,6 +72,11 @@ interface HubEvidenceEntry {
   readonly target: HubTarget
 }
 
+interface SessionLookup {
+  readonly name: string | null
+  readonly archived: boolean
+}
+
 export default class Hub extends View {
   feed: SharedVibestState
   on: boolean
@@ -78,8 +91,9 @@ export default class Hub extends View {
   cx: AsyncContext
   card: FocusHandle
   selectedAutomation: string | null
+  pendingRemove: HubAutomation | null
   opened: Set<string>
-  names: Map<string, string | null>
+  sessions: Map<string, SessionLookup>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
@@ -126,8 +140,23 @@ export default class Hub extends View {
     })
     this.tiles = new ProjectTiles(cx)
     this.selectedAutomation = null
+    this.pendingRemove = null
     this.opened = new Set()
-    this.names = new Map()
+    this.sessions = new Map()
+
+    if (!checking()) {
+      cx.spawn(async (task) => {
+        for (;;) {
+          if ((await nextCommand()) === "confirm-remove") {
+            const target = this.pendingRemove
+
+            this.pendingRemove = null
+
+            if (target !== null) this.remove(target, task)
+          }
+        }
+      })
+    }
   }
 
   close(): void {
@@ -175,23 +204,33 @@ export default class Hub extends View {
     cx.notify()
   }
 
-  nameOf(group: ProjectGroup | null, ref: SessionRef): string | null {
+  sessionLookup(group: ProjectGroup | null, ref: SessionRef): SessionLookup {
     const running = runningName(group, ref)
+
+    if (running !== null) return { name: running, archived: false }
+
     const key = sessionKey(ref)
 
-    if (running !== null || checking() || this.names.has(key)) return running ?? this.names.get(key) ?? null
+    if (checking() || this.sessions.has(key)) return this.sessions.get(key) ?? { name: null, archived: false }
 
-    this.names.set(key, null)
+    this.sessions.set(key, { name: null, archived: false })
     this.cx.spawn(async (task) => {
-      const session = await linkedSession(ref).catch((): undefined => undefined)
+      const session = await linkedSession(ref).catch((error): "missing" | "failed" =>
+        error instanceof VibestdError && error.status === 404 ? "missing" : "failed",
+      )
 
-      if (!session) return
+      if (session === "failed") return
 
-      this.names.set(key, titleOf(session))
+      this.sessions.set(
+        key,
+        session === "missing" || !session
+          ? { name: null, archived: true }
+          : { name: titleOf(session), archived: session.state === "archived" },
+      )
       task.notify()
     })
 
-    return null
+    return { name: null, archived: false }
   }
 
   step(step: AutomationStep, automation: HubAutomation, cx: Context): void {
@@ -207,6 +246,45 @@ export default class Hub extends View {
       })
       this.busy.delete(key)
       task.notify()
+    })
+  }
+
+  askRemove(automation: HubAutomation, cx: Context): void {
+    if (this.busy.has(autoKey(automation))) return
+
+    this.pendingRemove = automation
+    openOverlay({
+      mod: "confirm",
+      kind: "dialog",
+      width: DIALOG_WIDTH,
+      height: 185,
+      props: {
+        title: confirmTitle("Remove", automation.name),
+        detail: "It leaves the list and cannot be restored.",
+        command: { name: "vibest-hub.confirm-remove" },
+      },
+    })
+    cx.notify()
+  }
+
+  remove(automation: HubAutomation, cx: Context): void {
+    const key = autoKey(automation)
+
+    if (this.busy.has(key)) return
+
+    this.busy.add(key)
+    cx.notify()
+    this.cx.spawn(async (task) => {
+      try {
+        await removeAutomation(automation)
+
+        if (this.selectedAutomation === key) this.selectedAutomation = null
+      } catch {
+        notify({ title: `Couldn't remove ${automation.name}`, level: "error" })
+      } finally {
+        this.busy.delete(key)
+        task.notify()
+      }
     })
   }
 
@@ -385,8 +463,10 @@ export default class Hub extends View {
                       group: chosenGroup,
                       tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, PROJECT_TILE),
                       busy: this.busy.has(autoKey(chosen!)),
-                      nameOf: (ref) => this.nameOf(chosenGroup, ref),
+                      nameOf: (ref) => this.sessionLookup(chosenGroup, ref).name,
+                      isArchived: (ref) => this.sessionLookup(chosenGroup, ref).archived,
                       step: (step, cx) => this.step(step, chosen!, cx),
+                      remove: (cx) => this.askRemove(chosen!, cx),
                       close: (cx) => {
                         this.selectedAutomation = null
                         cx.notify()

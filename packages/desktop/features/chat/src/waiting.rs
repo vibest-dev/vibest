@@ -10,7 +10,9 @@ use vibest_state::attention::one_line;
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, pill};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_2, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
@@ -103,16 +105,20 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 
 /// One of somebody else says whose it is. One that was not delivered says why.
 fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> El {
-    let words = text(summary(message))
-        .font(TEXT_SM)
-        .color(p.muted_foreground)
-        .truncate();
-    let words = words.grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
+    let words = text(summary(message)).font(TEXT_SM).color(p.muted_foreground);
     let line = match Sender::from(&message.sender) {
-        Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p))),
+        Sender::Person => {
+            let words = words.truncate().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
+            side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p)))
+        }
         Sender::Session { title, .. } | Sender::System(title) => {
             let from = single_line(&title).font(TEXT_SM).color(p.foreground);
-            row().center_y().child(from.max_w_frac(FROM_MAX)).child(words)
+            let words = words.wrap_anywhere().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
+            row()
+                .items_start()
+                .py(SPACING_1)
+                .child(from.max_w_frac(FROM_MAX))
+                .child(words)
         }
     };
     let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);

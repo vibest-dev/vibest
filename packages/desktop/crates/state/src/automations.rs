@@ -236,6 +236,22 @@ pub fn run_counts(automation: &AutomationInfo) -> String {
     }
 }
 
+pub const ARCHIVED_AGENT: &str = "an archived agent";
+pub const ANOTHER_AGENT: &str = "another agent";
+
+pub fn unknown_agent(is_archived: bool) -> &'static str {
+    if is_archived { ARCHIVED_AGENT } else { ANOTHER_AGENT }
+}
+
+/// The session this automation depends on: its send target when set, otherwise the session that created it.
+pub fn target_session_id(automation: &AutomationInfo) -> Option<&str> {
+    match (&automation.target, &automation.actor) {
+        (Some(AutomationTarget::Send(send)), _) => Some(send.session_id.as_str()),
+        (_, AutomationActor::Session(actor)) => Some(actor.session_id.as_str()),
+        _ => None,
+    }
+}
+
 /// The session that created an automation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Creator<'a> {
@@ -249,6 +265,7 @@ pub fn creator_of<'a>(
     automation: &AutomationInfo,
     environment_id: &'a str,
     group: Option<&'a ProjectGroup>,
+    is_archived: bool,
 ) -> Option<Creator<'a>> {
     let AutomationActor::Session(actor) = &automation.actor else {
         return None;
@@ -256,7 +273,7 @@ pub fn creator_of<'a>(
     let session_id = actor.session_id.as_str();
     let known = group.and_then(|group| session_name(group, environment_id, session_id));
     Some(Creator {
-        name: known.unwrap_or_else(|| session_id.into()),
+        name: known.unwrap_or_else(|| unknown_agent(is_archived).into()),
         opens: group.and_then(|group| {
             attention_target(group, environment_id, &automation.project_id, Some(session_id)).session
         }),
@@ -269,11 +286,7 @@ pub fn session_to_open<'a>(
     environment_id: &'a str,
     group: Option<&'a ProjectGroup>,
 ) -> Option<&'a Session> {
-    let session_id = match (&automation.target, &automation.actor) {
-        (Some(AutomationTarget::Send(send)), _) => send.session_id.as_str(),
-        (_, AutomationActor::Session(actor)) => actor.session_id.as_str(),
-        _ => return None,
-    };
+    let session_id = target_session_id(automation)?;
     attention_target(group?, environment_id, &automation.project_id, Some(session_id)).session
 }
 
@@ -309,16 +322,21 @@ pub fn output_of(automation: &AutomationInfo) -> Option<&str> {
 
 /// Where an automation sends its prompt; None when nothing is known of it. `recipient` is the name of the session it is
 /// set to send to, `creator` that of the session that made it.
-pub fn target_text(automation: &AutomationInfo, recipient: Option<&str>, creator: Option<&str>) -> Option<String> {
+pub fn target_text(
+    automation: &AutomationInfo,
+    recipient: Option<&str>,
+    recipient_archived: bool,
+    creator: Option<&str>,
+) -> Option<String> {
     if let Some(why) = &automation.invalid_target {
         return Some(format!("Can't send: {why}"));
     }
     let target = match &automation.target {
         Some(AutomationTarget::Run(run)) => Some(format!("starts a new {} session each time", run.agent)),
-        Some(AutomationTarget::Send(send)) => Some(match recipient {
-            Some(name) => format!("sends to {name}"),
-            None => format!("sends to session {}", send.session_id),
-        }),
+        Some(AutomationTarget::Send(_)) => Some(format!(
+            "sends to {}",
+            recipient.unwrap_or_else(|| unknown_agent(recipient_archived))
+        )),
         None => creator.map(|name| format!("sends to {name}, the session that created it")),
     };
     if matches!(automation.action, AutomationStoredAction::StoredActionCode(_)) {
@@ -478,6 +496,40 @@ mod tests {
         assert_eq!(
             crate::clock::measure(due_at, || next_run(&item, due_at)),
             ("now".into(), None)
+        );
+    }
+
+    #[test]
+    fn archived_and_unknown_sessions_never_show_raw_ids() {
+        use super::{ANOTHER_AGENT, ARCHIVED_AGENT, creator_of, target_session_id, target_text};
+
+        let missing = "ses_000000000099FixtureFixture";
+        let by_missing = json!({ "type": "session", "environmentId": HERE, "sessionId": missing });
+        let to_missing = Some(json!({ "type": "send", "sessionId": missing }));
+        let by_user = json!({ "type": "user" });
+
+        let self_auto = automation(by_missing.clone(), None);
+        assert_eq!(target_session_id(&self_auto), Some(missing));
+        assert_eq!(creator_of(&self_auto, HERE, None, true).unwrap().name, ARCHIVED_AGENT);
+        assert_eq!(creator_of(&self_auto, HERE, None, false).unwrap().name, ANOTHER_AGENT);
+        assert_eq!(
+            target_text(&self_auto, None, false, Some(ARCHIVED_AGENT)).as_deref(),
+            Some("Sends to an archived agent, the session that created it")
+        );
+
+        let send_auto = automation(by_user, to_missing);
+        assert_eq!(target_session_id(&send_auto), Some(missing));
+        assert_eq!(
+            target_text(&send_auto, None, true, None).as_deref(),
+            Some("Sends to an archived agent")
+        );
+        assert_eq!(
+            target_text(&send_auto, None, false, None).as_deref(),
+            Some("Sends to another agent")
+        );
+        assert_eq!(
+            target_text(&send_auto, Some("Display Desk"), true, None).as_deref(),
+            Some("Sends to Display Desk")
         );
     }
 }

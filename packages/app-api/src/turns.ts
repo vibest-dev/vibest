@@ -128,10 +128,65 @@ const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   },
 })
 
+const inBrackets = (text: string, from: number): readonly [string, number] | null => {
+  if (text[from] !== "(") return null
+
+  let depth = 0
+
+  for (let i = from; i < text.length; i += 1) {
+    if (text[i] === "(") depth += 1
+    else if (text[i] === ")") depth -= 1
+
+    if (depth === 0) return [text.slice(from + 1, i), i + 1]
+  }
+
+  return null
+}
+
+const trailingHarness = (text: string, from: number): number => {
+  if (text[from] !== " ") return from
+
+  const group = inBrackets(text, from + 1)
+
+  return group !== null && /^[a-z]+$/.test(group[0]) ? group[1] : from
+}
+
 export const noticeLine = (text: string): string => {
   const [first = ""] = text.split("\n")
+  let out = ""
+  let pos = 0
 
-  return first.replace(/ses_\w+ \((.+?)\)(?: \([a-z]+\))?(?=[ :])/g, "$1")
+  while (pos < first.length) {
+    const match = /ses_\w+ /.exec(first.slice(pos))
+
+    if (match === null) {
+      out += first.slice(pos)
+      break
+    }
+
+    const start = pos + match.index
+    const afterId = start + match[0].length
+    const title = inBrackets(first, afterId)
+
+    if (title === null) {
+      out += first.slice(pos, afterId)
+      pos = afterId
+      continue
+    }
+
+    const end = trailingHarness(first, title[1])
+    const next = first[end]
+
+    if (next === undefined || next === " " || next === ":" || next === "," || next === ".") {
+      out += first.slice(pos, start) + title[0]
+      pos = end
+    } else {
+      out += first.slice(pos, afterId)
+      pos = afterId
+    }
+  }
+
+  return out
 }
 
 export const shownActor = (sender: InboxItem.Info["sender"] | undefined): ShownActor => {

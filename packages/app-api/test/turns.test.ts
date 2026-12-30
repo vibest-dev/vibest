@@ -16,6 +16,18 @@ describe("the folded line of a notice of vibest", () => {
       "A message to ses_d50584810ffepO4BGhgWZHcPdu (Pickup time) was not delivered: it is archived",
       "A message to Pickup time was not delivered: it is archived",
     ],
+    [
+      "You can now message: ses_d50584810ffepO4BGhgWZHcPdu (agent Display Desk)",
+      "You can now message: agent Display Desk",
+    ],
+    [
+      "You can now message: ses_d50584810ffepO4BGhgWZHcPdu (agent Display Desk), ses_d50584810ffepO4BGhgWZHcPdv (agent Kiln (shop))",
+      "You can now message: agent Display Desk, agent Kiln (shop)",
+    ],
+    [
+      "You can now message: ses_d50584810ffepO4BGhgWZHcPdu (agent Display Desk) (pi).",
+      "You can now message: agent Display Desk.",
+    ],
     ["The pull request was merged (squash)", "The pull request was merged (squash)"],
   ])("begins with the name of the agent, without its id and program", (notice, line) => {
     expect(noticeLine(notice)).toBe(line)

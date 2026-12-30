@@ -58,16 +58,24 @@ const next = answers("nextRun", (i: { automation: HubAutomation; now: number }) 
 const past = answers("ago", (i: { at: number; now: number }) => ago(i.at, i.now))
 const counts = answers("runCounts", (i: { automation: HubAutomation }) => runCounts(i.automation))
 
-const madeBy = answers("creatorOf", (i: { automation: HubAutomation; scenario: Scenario; project: string }) => {
-  const creator = creatorOf(i.automation, groupOf(i.scenario, i.project))
+const madeBy = answers(
+  "creatorOf",
+  (i: { automation: HubAutomation; scenario: Scenario; project: string; archived?: boolean }) => {
+    const creator = creatorOf(i.automation, groupOf(i.scenario, i.project), undefined, i.archived ?? false)
 
-  return (
-    creator && { name: creator.name, opens: creator.opens?.session ? sessionKey(creator.opens.session.session) : null }
-  )
-})
+    return (
+      creator && {
+        name: creator.name,
+        opens: creator.opens?.session ? sessionKey(creator.opens.session.session) : null,
+      }
+    )
+  },
+)
 
-const target = answers("targetText", (i: { automation: HubAutomation; creator: Creator | null }) =>
-  targetText(i.automation, null, i.creator),
+const target = answers(
+  "targetText",
+  (i: { automation: HubAutomation; creator: Creator | null; recipientArchived?: boolean }) =>
+    targetText(i.automation, null, i.creator, i.recipientArchived ?? false),
 )
 
 const block = answers("fenced", (i: { text: string; language: string }) => fenced(i.text, i.language))
@@ -149,15 +157,29 @@ export const automations = () => [
     automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(32) } }),
     ...place,
   }),
-  madeBy("a session that is gone is named by its id and cannot be opened", {
+  madeBy("a session that is gone is named as another agent and cannot be opened", {
     automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(99) } }),
     ...place,
+  }),
+  madeBy("an archived creator is named as an archived agent and cannot be opened", {
+    automation: automation({ projectId: id("prj", 12), actor: { type: "session", ...sessionRef(99) } }),
+    ...place,
+    archived: true,
   }),
   madeBy("one that a person created names no session", { automation: automation(), ...place }),
   target("a prompt goes to the session that created the automation", { automation: automation(), creator }),
   target("or to a new session each time", {
     automation: automation({ target: { type: "run", agent: "reviewer" } }),
     creator,
+  }),
+  target("an unknown send target does not show its id", {
+    automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
+    creator: null,
+  }),
+  target("an archived send target says so", {
+    automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
+    creator: null,
+    recipientArchived: true,
   }),
   target("code sends only when it returns send", { automation: automation({ action: code }), creator }),
   target("a target that is gone is named", {

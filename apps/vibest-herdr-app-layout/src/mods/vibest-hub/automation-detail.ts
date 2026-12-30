@@ -10,6 +10,7 @@ import {
   runCounts,
   sessionToOpen,
   STATUS_TEXT,
+  targetSessionRef,
   targetText,
   triggerWithZone,
 } from "@vibest/state/automations"
@@ -37,14 +38,27 @@ export interface AutomationView {
   readonly tile: Element | null
   readonly busy: boolean
   nameOf(ref: SessionRef): string | null
+  isArchived(ref: SessionRef): boolean
   step(step: AutomationStep, cx: Context): void
+  remove(cx: Context): void
   close(cx: Context): void
 }
 
-const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | null, disconnected: boolean): Element => {
+const autoActions = (
+  t: Theme,
+  view: AutomationView,
+  opens: SessionOrStart | null,
+  disconnected: boolean,
+  targetArchived: boolean,
+): Element => {
   const { automation, group } = view
   const blocked = disconnected || view.busy
+  const active = automation.status === "active"
   const paused = automation.status === "paused"
+  const done = automation.status === "done"
+  const showToggle = active || (paused && !targetArchived)
+  const showRun = !done && !targetArchived
+  const showRemove = done || paused || targetArchived
 
   const toggle: { label: string; step: AutomationStep } = paused
     ? { label: "Resume", step: "resume" }
@@ -53,7 +67,7 @@ const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | nul
   return h_flex()
     .flex_wrap()
     .gap(INLINE_GAP)
-    .when(automation.status !== "done", (el) =>
+    .when(showToggle, (el) =>
       el.child(
         actionPill(
           t,
@@ -66,15 +80,17 @@ const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | nul
         ),
       ),
     )
-    .child(
-      actionPill(
-        t,
-        `automation-run-${automation.automationId}`,
-        controlName("Run now", automation.name),
-        "Run now",
-        false,
-        blocked || automation.status === "done",
-        (cx) => view.step("run", cx),
+    .when(showRun, (el) =>
+      el.child(
+        actionPill(
+          t,
+          `automation-run-${automation.automationId}`,
+          controlName("Run now", automation.name),
+          "Run now",
+          false,
+          blocked,
+          (cx) => view.step("run", cx),
+        ),
       ),
     )
     .when(group !== null && opens !== null, (el) =>
@@ -90,6 +106,19 @@ const autoActions = (t: Theme, view: AutomationView, opens: SessionOrStart | nul
         ),
       ),
     )
+    .when(showRemove, (el) =>
+      el.child(
+        actionPill(
+          t,
+          `automation-remove-${automation.automationId}`,
+          controlName("Remove", automation.name),
+          "Remove",
+          false,
+          blocked,
+          (cx) => view.remove(cx),
+        ),
+      ),
+    )
 }
 
 export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): Element => {
@@ -100,10 +129,31 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
   const id = automation.automationId
   const action = automation.action
-  const creator = creatorOf(automation, group, (ref) => view.nameOf(ref))
+
+  const creatorRef =
+    automation.actor.type === "session"
+      ? { environmentId: automation.environmentId, sessionId: automation.actor.sessionId }
+      : null
+
+  const creator = creatorOf(
+    automation,
+    group,
+    (ref) => view.nameOf(ref),
+    creatorRef !== null && view.isArchived(creatorRef),
+  )
+
   const opens = sessionToOpen(automation, group, creator)
   const recipient = recipientOf(automation)
-  const target = targetText(automation, recipient && view.nameOf(recipient), creator)
+
+  const target = targetText(
+    automation,
+    recipient && view.nameOf(recipient),
+    creator,
+    recipient !== null && view.isArchived(recipient),
+  )
+
+  const targetRef = targetSessionRef(automation)
+  const targetArchived = targetRef !== null && view.isArchived(targetRef)
   const output = outputOf(automation)
 
   const prose = (key: string, text: string): Element =>
@@ -176,7 +226,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
             .text_color(disconnected ? t.dim : t.foreground)
             .child(automation.name),
         )
-        .child(autoActions(t, view, opens, disconnected)),
+        .child(autoActions(t, view, opens, disconnected, targetArchived)),
     )
     .child(part(t, "When", v_flex().gap(2).children(when.map(line))))
     .when(target !== null, (el) => el.child(part(t, "Where", line(target!))))

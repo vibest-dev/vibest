@@ -152,6 +152,17 @@ export const runCounts = ({ runCount, failures }: HubAutomation): string => {
   return failures === 0 ? successful : `${successful} · ${counted(failures, "failure")} in a row`
 }
 
+export const ARCHIVED_AGENT = "an archived agent"
+export const ANOTHER_AGENT = "another agent"
+
+const unknownAgent = (archived: boolean): string => (archived ? ARCHIVED_AGENT : ANOTHER_AGENT)
+
+export const targetSessionRef = ({ target, actor, environmentId }: HubAutomation): SessionRef | null => {
+  if (target?.type === "send") return { environmentId, sessionId: target.sessionId }
+
+  return actor.type === "session" ? { environmentId, sessionId: actor.sessionId } : null
+}
+
 export interface Creator {
   readonly name: string
   readonly opens: SessionOrStart | null
@@ -170,6 +181,7 @@ export const creatorOf = (
   automation: HubAutomation,
   group: ProjectGroup | null,
   nameOf = (ref: SessionRef): string | null => runningName(group, ref),
+  archived = false,
 ): Creator | null => {
   if (automation.actor.type !== "session") return null
 
@@ -177,7 +189,7 @@ export const creatorOf = (
   const target = group === null ? null : attentionTarget(group, { ...automation, sessionId })
 
   return {
-    name: nameOf({ environmentId: automation.environmentId, sessionId }) ?? sessionId,
+    name: nameOf({ environmentId: automation.environmentId, sessionId }) ?? unknownAgent(archived),
     opens: target?.session ? target : null,
   }
 }
@@ -219,10 +231,15 @@ export const outputOf = (automation: HubAutomation): string | null => {
   return output
 }
 
-const destination = ({ target }: HubAutomation, recipient: string | null, creator: Creator | null): string | null => {
+const destination = (
+  { target }: HubAutomation,
+  recipient: string | null,
+  creator: Creator | null,
+  recipientArchived: boolean,
+): string | null => {
   if (target?.type === "run") return `starts a new ${target.agent} session each time`
 
-  if (target?.type === "send") return `sends to ${recipient ?? `session ${target.sessionId}`}`
+  if (target?.type === "send") return `sends to ${recipient ?? unknownAgent(recipientArchived)}`
 
   return creator === null ? null : `sends to ${creator.name}, the session that created it`
 }
@@ -231,10 +248,11 @@ export const targetText = (
   automation: HubAutomation,
   recipient: string | null,
   creator: Creator | null,
+  recipientArchived = false,
 ): string | null => {
   if (automation.invalidTarget !== undefined) return `Can't send: ${automation.invalidTarget}`
 
-  const where = destination(automation, recipient, creator)
+  const where = destination(automation, recipient, creator, recipientArchived)
 
   if (automation.action.type === "code")
     return where === null

@@ -35,10 +35,19 @@ pub fn answer(call: &str, input: &Value) -> Value {
         "creatorOf" => {
             let (environment_id, automation) = automation();
             let group = group(input);
-            let creator = creator_of(&automation, &environment_id, Some(&group));
+            let archived = input["archived"].as_bool().unwrap_or(false);
+            let creator = creator_of(&automation, &environment_id, Some(&group), archived);
             json!(creator.map(|creator| json!({ "name": creator.name, "opens": creator.opens.map(|s| s.widget()) })))
         }
-        "targetText" => json!(target_text(&automation().1, None, input["creator"]["name"].as_str())),
+        "targetText" => {
+            let archived = input["recipientArchived"].as_bool().unwrap_or(false);
+            json!(target_text(
+                &automation().1,
+                None,
+                archived,
+                input["creator"]["name"].as_str(),
+            ))
+        }
         "fenced" => json!(fenced(text(input, "text"), text(input, "language"))),
         _ => panic!("unknown call {call}"),
     }
