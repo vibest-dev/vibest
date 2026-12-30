@@ -1,4 +1,4 @@
-name: Walk · iOS Your devices Swift tests, prebuild, and light/dark screenshots
+name: Walk · iOS Your devices Swift tests, TS checks, prebuild, and light/dark screenshots
 
 on:
   push:
@@ -17,7 +17,7 @@ defaults:
 
 jobs:
   swift-and-prebuild:
-    name: Swift + prebuild · ses_d373a99bfffeE4Ln76xyK6OM3K
+    name: Swift + TS + prebuild · ses_d373a99bfffeE4Ln76xyK6OM3K
     runs-on: macos-26-intel
     timeout-minutes: 30
     env:
@@ -28,6 +28,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+
+      - name: Run TS format, lint, typecheck, and tests for app-api and vibest-mobile
+        run: |
+          mkdir -p walk-out
+          pnpm format:check
+          pnpm --filter @vibest/app-api --filter @vibest/mobile lint
+          pnpm --filter @vibest/app-api --filter @vibest/mobile typecheck
+          pnpm --filter @vibest/app-api --filter @vibest/mobile test | tee walk-out/ts-test.txt
 
       - name: Compile and run Swift fixture tests (push-sealed.json and your-devices.json)
         run: |
@@ -54,6 +62,10 @@ jobs:
           pnpm exec expo prebuild --platform ios --no-install
 
           {
+            echo "=== Main app Info.plist VibestPushKeychainGroup ==="
+            plutil -extract VibestPushKeychainGroup raw ios/Vibest/Info.plist
+            echo "=== Extension Info.plist VibestPushKeychainGroup ==="
+            plutil -extract VibestPushKeychainGroup raw ios/NotificationService/Info.plist
             echo "=== Main app entitlements ==="
             cat ios/Vibest/Vibest.entitlements
             echo "=== Extension entitlements ==="
@@ -61,6 +73,8 @@ jobs:
           } | tee ../../walk-out/prebuild-inspect.txt
 
           grep -q "com.apple.developer.applesignin" ios/Vibest/Vibest.entitlements
+          grep -q "keychain-access-groups" ios/Vibest/Vibest.entitlements
+          grep -q "keychain-access-groups" ios/NotificationService/NotificationService.entitlements
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -83,10 +97,75 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
 
+      - name: Patch walk-only launch-arg route and state harness (not in PR)
+        run: |
+          mkdir -p walk-out
+          node -e '
+            const fs = require("fs")
+
+            function patchFile(file, replacements) {
+              let text = fs.readFileSync(file, "utf8")
+              for (const [from, to] of replacements) {
+                if (!text.includes(from)) throw new Error("Missing anchor in " + file + ": " + from)
+                text = text.replace(from, to)
+              }
+              fs.writeFileSync(file, text, "utf8")
+            }
+
+            patchFile("apps/vibest-mobile/src/devices/demo.ts", [
+              [
+                `import type { AccountRecord, ServerPhone, TrustedPeer } from "./protocol.ts"`,
+                `import { Settings } from "react-native"\nimport type { AccountRecord, ActivePairing, ServerPhone, TrustedPeer } from "./protocol.ts"`,
+              ],
+              [
+                `export class DemoDevicesStore {\n  snapshot: DevicesSnapshot = BASE_EMPTY`,
+                `const demoPairingExisting = (): ActivePairing => ({\n  pairId: "77777777777777777777777777777777",\n  role: "existing",\n  peerPhoneId: IPAD_ID,\n  peerSealKeyFromServer: IPAD_SEAL,\n  ownNonce: "66".repeat(32),\n  ownCommit: "6c".repeat(32),\n  peerCommit: "5a".repeat(32),\n  peerLinkKey: IPAD_LINK,\n  peerSealKey: IPAD_SEAL,\n  peerName: "iPad",\n  code: "707 857",\n  stage: "confirm",\n})\n\nconst demoPairingNew = (stage: "committed" | "confirm"): ActivePairing => ({\n  pairId: "77777777777777777777777777777777",\n  role: "new",\n  peerPhoneId: OWN_ID,\n  peerSealKeyFromServer: OWN_SEAL,\n  ownNonce: "55".repeat(32),\n  ownCommit: "5a".repeat(32),\n  ...(stage === "confirm" && {\n    peerCommit: "6c".repeat(32),\n    peerLinkKey: OWN_LINK,\n    peerSealKey: OWN_SEAL,\n    peerName: "iPhone",\n    code: "707 857",\n  }),\n  stage,\n})\n\nconst walkInitialSnapshot = (): DevicesSnapshot => {\n  const state = Settings.get("walkState")\n  if (state === "waiting") {\n    return {\n      ...BASE_EMPTY,\n      account: { ...demoAccount(false), phoneId: IPAD_ID, linkKey: IPAD_LINK, sealKey: IPAD_SEAL },\n      serverPhones: demoPhones(),\n      pairings: [demoPairingNew("committed")],\n    }\n  }\n  if (state === "digits-new") {\n    return {\n      ...BASE_EMPTY,\n      account: { ...demoAccount(false), phoneId: IPAD_ID, linkKey: IPAD_LINK, sealKey: IPAD_SEAL },\n      serverPhones: demoPhones(),\n      pairings: [demoPairingNew("confirm")],\n    }\n  }\n  if (state === "digits-existing") {\n    return {\n      ...BASE_EMPTY,\n      account: demoAccount(false),\n      serverPhones: demoPhones(),\n      pairings: [demoPairingExisting()],\n    }\n  }\n  if (state === "list" || state === "remove") {\n    return {\n      ...BASE_EMPTY,\n      account: demoAccount(false),\n      serverPhones: demoPhones(),\n      trusted: demoTrusted(),\n    }\n  }\n  if (state === "unreachable") {\n    return {\n      ...BASE_EMPTY,\n      account: demoAccount(false),\n      serverPhones: [demoPhones()[0]!],\n      trusted: demoTrusted(),\n      serviceError: "Couldn'\''t reach the account service.",\n    }\n  }\n  return BASE_EMPTY\n}\n\nexport class DemoDevicesStore {\n  snapshot: DevicesSnapshot = walkInitialSnapshot()`,
+              ],
+              [
+                `  async sync(): Promise<boolean> {\n    if (this.snapshot.serviceError !== null) {`,
+                `  async sync(): Promise<boolean> {\n    if (Settings.get("walkState") === "unreachable") return false\n    if (this.snapshot.serviceError !== null) {`,
+              ],
+            ])
+
+            patchFile("apps/vibest-mobile/src/screens/devices.tsx", [
+              [
+                `import { ActivityIndicator, Alert, StyleSheet, View } from "react-native"`,
+                `import { ActivityIndicator, Alert, Settings, StyleSheet, View } from "react-native"`,
+              ],
+              [
+                `  useEffect(() => {\n    if (offered && accountPhoneId !== undefined) void sync()\n  }, [accountPhoneId, offered, sync])`,
+                `  useEffect(() => {\n    if (offered && accountPhoneId !== undefined) void sync()\n  }, [accountPhoneId, offered, sync])\n\n  useEffect(() => {\n    if (Settings.get("walkState") !== "remove") return\n    const timer = setTimeout(() => {\n      askRemove("10ba682c8ad13513971e8b56881aab8bd702bb807796eca81932c735a94d6e6d", "iPad")\n    }, 600)\n    return () => clearTimeout(timer)\n  }, [])`,
+              ],
+            ])
+
+            patchFile("apps/vibest-mobile/app/_layout.tsx", [
+              [
+                `import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme, useRootNavigationState } from "expo-router"`,
+                `import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme, useRootNavigationState, useRouter } from "expo-router"\nimport { useEffect, useRef } from "react"`,
+              ],
+              [
+                `import { LogBox, StyleSheet, View } from "react-native"`,
+                `import { LogBox, Settings, StyleSheet, View } from "react-native"`,
+              ],
+              [
+                `import { Connection } from "../src/connection.tsx"`,
+                `import { useComputers } from "../src/computers.ts"\nimport { Connection } from "../src/connection.tsx"`,
+              ],
+              [
+                `function Pages() {`,
+                `function WalkNav() {\n  const router = useRouter()\n  const navKey = useRootNavigationState()?.key\n  const { demo, showDemo } = useComputers()\n  const moved = useRef(false)\n  const route = Settings.get("walkRoute")\n\n  useEffect(() => {\n    if (moved.current || typeof route !== "string" || route === "" || !navKey) return\n    if (!demo) {\n      void showDemo()\n      return\n    }\n    moved.current = true\n    router.push(route as never)\n  }, [demo, navKey, route, router, showDemo])\n\n  return null\n}\n\nfunction Pages() {`,
+              ],
+              [
+                `        <NotificationOpener offered={devicesOffered} />`,
+                `        <NotificationOpener offered={devicesOffered} />\n        <WalkNav />`,
+              ],
+            ])
+          '
+          git diff apps/vibest-mobile/app/_layout.tsx apps/vibest-mobile/src/devices/demo.ts apps/vibest-mobile/src/screens/devices.tsx
+
       - name: Expo prebuild and CocoaPods
         working-directory: apps/vibest-mobile
         run: |
-          mkdir -p ../../walk-out
           jq --arg build "99" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
           mv "$RUNNER_TEMP/app.json" app.json
           pnpm exec expo prebuild --platform ios --no-install
@@ -116,54 +195,37 @@ jobs:
           sim_app=$(find "$RUNNER_TEMP/derived-sim/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
           sim_appex="$sim_app/PlugIns/NotificationService.appex"
           test -d "$sim_appex"
-          codesign -d --entitlements - "$sim_app" 2>&1 | tee ../../walk-out/simulator-entitlements.txt || true
 
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl status_bar "$udid" override --time "9:41"
           xcrun simctl install "$udid" "$sim_app"
 
-          shot() {
-            local url="$1"
-            local out="$2"
-            local wait_s="${3:-3}"
-            xcrun simctl openurl "$udid" "$url"
+          capture_pair() {
+            local route="$1"
+            local state="$2"
+            local name="$3"
+            local wait_s="${4:-7}"
+            xcrun simctl terminate "$udid" dev.vibest.mobile || true
+            sleep 1
+            xcrun simctl ui "$udid" appearance light
+            xcrun simctl launch "$udid" dev.vibest.mobile -walkRoute "$route" -walkState "$state"
             sleep "$wait_s"
-            xcrun simctl io "$udid" screenshot "../../walk-out/$out"
+            xcrun simctl io "$udid" screenshot "../../walk-out/${name}-light.png"
+            xcrun simctl ui "$udid" appearance dark
+            sleep 3
+            xcrun simctl io "$udid" screenshot "../../walk-out/${name}-dark.png"
           }
 
-          xcrun simctl ui "$udid" appearance light
-          xcrun simctl launch "$udid" dev.vibest.mobile
-          sleep 5
-
-          shot "vibest://demo?to=/settings" "settings-light.png" 6
-          shot "vibest://devices?state=signed-out" "signed-out-light.png" 3
-          shot "vibest://connect?state=offer" "connect-offer-light.png" 3
-          shot "vibest://connect?state=waiting" "waiting-light.png" 3
-          shot "vibest://connect?state=digits-new" "digits-new-light.png" 3
-          shot "vibest://devices?state=digits-existing" "digits-existing-light.png" 3
-          shot "vibest://devices?state=list" "list-light.png" 3
-          shot "vibest://devices?state=unreachable" "unreachable-light.png" 3
-
-          xcrun simctl ui "$udid" appearance dark
-          sleep 2
-          xcrun simctl io "$udid" screenshot "../../walk-out/unreachable-dark.png"
-
-          shot "vibest://devices?state=list" "list-dark.png" 3
-          shot "vibest://devices?state=digits-existing" "digits-existing-dark.png" 3
-          shot "vibest://connect?state=digits-new" "digits-new-dark.png" 3
-          shot "vibest://connect?state=waiting" "waiting-dark.png" 3
-          shot "vibest://connect?state=offer" "connect-offer-dark.png" 3
-          shot "vibest://devices?state=signed-out" "signed-out-dark.png" 3
-          shot "vibest://settings" "settings-dark.png" 3
-
-          xcrun simctl ui "$udid" appearance light
-          sleep 2
-          shot "vibest://devices?state=remove" "remove-light.png" 3
-
-          xcrun simctl ui "$udid" appearance dark
-          sleep 2
-          xcrun simctl io "$udid" screenshot "../../walk-out/remove-dark.png"
+          capture_pair "/settings" "signed-out" "settings" 9
+          capture_pair "/devices" "signed-out" "signed-out" 7
+          capture_pair "/connect" "signed-out" "connect-offer" 7
+          capture_pair "/connect" "waiting" "waiting" 7
+          capture_pair "/connect" "digits-new" "digits-new" 7
+          capture_pair "/devices" "digits-existing" "digits-existing" 7
+          capture_pair "/devices" "list" "list" 7
+          capture_pair "/devices" "unreachable" "unreachable" 7
+          capture_pair "/devices" "remove" "remove" 8
 
           ls -la ../../walk-out/
 
