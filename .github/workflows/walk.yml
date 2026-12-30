@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 200
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
