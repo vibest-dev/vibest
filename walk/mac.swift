@@ -66,6 +66,22 @@ case "key":
     CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)!.post(tap: .cghidEventTap)
 case "move":
     mouse(Double(args[2])!, Double(args[3])!, [.mouseMoved])
+case "drag":
+    let x1 = Double(args[2])!, y1 = Double(args[3])!, x2 = Double(args[4])!, y2 = Double(args[5])!
+    mouse(x1, y1, [.mouseMoved, .leftMouseDown])
+    for step in 1...8 {
+        let t = Double(step) / 8.0
+        mouse(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, [.leftMouseDragged])
+    }
+    mouse(x2, y2, [.leftMouseUp])
+case "cmdc":
+    let down = CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: true)!
+    down.flags = .maskCommand
+    down.post(tap: .cghidEventTap)
+    usleep(60000)
+    let up = CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: false)!
+    up.flags = .maskCommand
+    up.post(tap: .cghidEventTap)
 default:
     exit(2)
 }

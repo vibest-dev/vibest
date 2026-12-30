@@ -94,8 +94,30 @@ picture attention-form-file-light
 look dark
 picture attention-form-file-dark
 
-echo "== 2. Attention page: Show more expands long words"
+echo "== 1b. Drag across unfolded heading selects without folding; plain click folds"
 look light
+screencapture -x -o -l "$id" at.png
+head_at=$(./words at.png "Which branch")
+echo "heading at: ${head_at:-none}"
+if [ -n "$head_at" ]; then
+  read -r hx hy <<< "$head_at"
+  $mac drag $((X + hx - 20)) $((Y + hy)) $((X + hx + 120)) $((Y + hy))
+  sleep 1
+  $mac cmdc
+  sleep 0.5
+  pbpaste > "$OUT/copied-heading.txt"
+  echo "copied heading: $(cat "$OUT/copied-heading.txt")"
+  picture attention-heading-drag-light
+  press "$hx" "$hy"
+  picture attention-heading-fold-light
+fi
+
+echo "== 1c. Agent form does not repeat its first question"
+on "Where should" 520 190; sleep 1.5
+picture attention-agent-form-light
+
+echo "== 2. Attention page: Show more expands long words"
+on "Which branch" 520 120; sleep 1.5
 on "Show more" 420 270; sleep 1.5
 picture attention-show-more-light
 
