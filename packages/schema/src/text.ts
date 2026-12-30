@@ -40,6 +40,12 @@ export const firstLine = (text: string, mark: string = MARK): string => {
   return end === -1 ? text : `${text.slice(0, end).trimEnd()}${mark}`
 }
 
+export const markdownHeading = (text: string): string =>
+  /^ {0,3}#{1,6}[ \t]+(.+)$/m
+    .exec(text)?.[1]
+    ?.replace(/[ \t]+#+[ \t]*$/, "")
+    .trim() ?? ""
+
 export const cap = <A>(items: ReadonlyArray<A>, max: number) => ({
   shown: items.slice(0, max),
   more: Math.max(0, items.length - max),

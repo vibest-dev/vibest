@@ -304,7 +304,7 @@ describe("PushNotifier", () => {
         yield* sessions.closeExecution(LEAD, exec1.execution, "completed")
         const exec2 = yield* sessions.startExecution(LEAD, yield* Clock.currentTimeMillis)
         yield* sessions.closeExecution(LEAD, exec2.execution, "failed", { failure: { message: "boom" } })
-        yield* sessions.setStatus(LEAD, "error")
+        yield* sessions.setStatus(LEAD, "blocked")
         yield* sessions.insertSession(session(OTHER, { name: "Claude failure", harnessId: "claude" }), project, {
           cwd: "/work/Shop",
         })
@@ -373,6 +373,8 @@ describe("PushNotifier", () => {
         yield* requests.report(LEAD, { call: "form-1" })
         yield* Fiber.join(formFiber)
 
+        yield* sessions.setStatus(LEAD, "working")
+        yield* sessions.startExecution(LEAD, yield* Clock.currentTimeMillis)
         yield* sessions.setStatus(LEAD, "blocked")
         yield* env.advance("1 minute")
         yield* env.waitForCalls(3)
@@ -388,6 +390,38 @@ describe("PushNotifier", () => {
       }).pipe(Effect.provide(env.layer))
     },
   )
+
+  it.effect("batches two questions opened half a minute apart into one notification at the first minute", () => {
+    const env = setup()
+
+    return Effect.gen(function* () {
+      const { project } = yield* env.seedProjectAndSessions
+      const attention = yield* AttentionStore.Service
+      const phone = yield* env.registerPhone("iPhone", "tok-pair", KEY_A_IKM)
+
+      yield* attention.open(project, LEAD, { summary: "First question" }, { type: "user" })
+      yield* env.advance("30 seconds")
+      assert.isEmpty(env.calls)
+
+      yield* attention.open(project, HELPER, { summary: "Second question" }, { type: "user" })
+      yield* env.advance("29 seconds")
+      assert.isEmpty(env.calls)
+
+      yield* env.advance("1 second")
+      yield* env.waitForCalls(1)
+      assert.lengthOf(env.calls, 1)
+
+      assert.deepStrictEqual(yield* openPush(env.calls[0]!.sealed, phone.privateKey), {
+        title: "2 questions are waiting",
+        subtitle: "Shop",
+        body: "First question\nSecond question",
+        environmentId: testIdentity.id,
+      })
+
+      yield* env.advance("5 minutes")
+      assert.lengthOf(env.calls, 1)
+    }).pipe(Effect.provide(env.layer))
+  })
 
   it.effect("batches ten open questions into one notification and seals separately for each phone", () => {
     const env = setup()
@@ -488,11 +522,9 @@ describe("PushNotifier", () => {
     },
   )
 
-  it.effect("removes a phone's push registration when Apple reports 410 or BadDeviceToken", () => {
+  it.effect("removes a dead phone on 410 while keeping a good phone registered and ringing", () => {
     const env = setup((call) =>
-      call.token === "tok-gone"
-        ? { status: 410, body: { error: "gone" } }
-        : { status: 400, body: { reason: "BadDeviceToken" } },
+      call.token === "tok-gone" ? { status: 410, body: { error: "gone" } } : { status: 204 },
     )
 
     return Effect.gen(function* () {
@@ -500,29 +532,35 @@ describe("PushNotifier", () => {
       const attention = yield* AttentionStore.Service
       const remote = yield* RemoteStore.Service
 
-      const phoneA = yield* env.registerPhone("Phone A", "tok-gone", KEY_A_IKM)
-      const phoneB = yield* env.registerPhone("Phone B", "tok-bad", KEY_B_IKM)
+      const deadPhone = yield* env.registerPhone("Dead phone", "tok-gone", KEY_A_IKM)
+      const goodPhone = yield* env.registerPhone("Good phone", "tok-good", KEY_B_IKM)
 
-      yield* attention.open(project, LEAD, { summary: "First" }, { type: "user" })
+      const first = yield* attention.open(project, LEAD, { summary: "First" }, { type: "user" })
       yield* env.advance("1 minute")
       yield* env.waitForCalls(2)
       assert.lengthOf(env.calls, 2)
 
       const devices = yield* until(remote.devices, (rows) =>
-        rows.every((row) => row.pushToken === null && row.pushPublicKey === null),
+        rows.some((row) => row.id === deadPhone.deviceId && row.pushToken === null && row.pushPublicKey === null),
       )
 
       assert.deepStrictEqual(
         devices.map(({ id, pushToken, pushPublicKey }) => ({ id, pushToken, pushPublicKey })),
         [
-          { id: phoneA.deviceId, pushToken: null, pushPublicKey: null },
-          { id: phoneB.deviceId, pushToken: null, pushPublicKey: null },
+          { id: deadPhone.deviceId, pushToken: null, pushPublicKey: null },
+          { id: goodPhone.deviceId, pushToken: goodPhone.token, pushPublicKey: goodPhone.publicKey },
         ],
       )
 
-      yield* attention.open(project, LEAD, { summary: "Second" }, { type: "user" })
-      yield* env.advance("5 minutes")
-      assert.lengthOf(env.calls, 2)
+      const goodFirst = env.calls.find((call) => call.token === goodPhone.token)!
+      assert.strictEqual((yield* openPush(goodFirst.sealed, goodPhone.privateKey)).attentionId, first.attentionId)
+
+      const second = yield* attention.open(project, LEAD, { summary: "Second" }, { type: "user" })
+      yield* env.advance("1 minute")
+      yield* env.waitForCalls(3)
+      assert.lengthOf(env.calls, 3)
+      assert.strictEqual(env.calls[2]!.token, goodPhone.token)
+      assert.strictEqual((yield* openPush(env.calls[2]!.sealed, goodPhone.privateKey)).attentionId, second.attentionId)
     }).pipe(Effect.provide(env.layer))
   })
 

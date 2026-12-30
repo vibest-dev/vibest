@@ -1,5 +1,6 @@
 import type { Form } from "./form.ts"
 import type { Permission } from "./permission.ts"
+import { markdownHeading } from "./text.ts"
 
 export type Request = Permission.Info | Form.Info
 
@@ -13,12 +14,6 @@ const ACTIONS = new Map([
   ["web", "Access the web"],
   ["agent", "Start an agent"],
 ])
-
-export const markdownHeading = (text: string): string =>
-  /^ {0,3}#{1,6}[ \t]+(.+)$/m
-    .exec(text)?.[1]
-    ?.replace(/[ \t]+#+[ \t]*$/, "")
-    .trim() ?? ""
 
 export const askedLine = (request: Request, directory = ""): string => {
   if ("fields" in request) {

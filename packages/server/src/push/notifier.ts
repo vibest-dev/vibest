@@ -1,14 +1,12 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus, SessionChanged } from "@vibest/core/bus"
-import { archived, exitedAt, harnessIdOf, type SessionRow } from "@vibest/core/database/rows"
+import { archived, executionStateOf, exitedAt, type SessionRow } from "@vibest/core/database/rows"
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { Harnesses } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { PushSeal, type PushPayload } from "@vibest/core/push/seal"
 import * as Reactor from "@vibest/core/reactor"
 import type { DeviceRow } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { askedLine, WAITS_FOR_ANSWER } from "@vibest/schema/asked"
@@ -22,7 +20,7 @@ import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Layer, Option, Schema, Semaphore } from "effect"
+import { Clock, Duration, Effect, Layer, Option, Schema, Semaphore } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 
 import { Guests } from "../environment/guests.ts"
@@ -53,7 +51,6 @@ type ReadyItem =
   | {
       readonly kind: "attention"
       readonly key: string
-      readonly openedAt: number
       readonly projectId: Attention.Info["projectId"]
       readonly attentionId: Attention.ID
       readonly sessionTitle?: string | undefined
@@ -63,7 +60,6 @@ type ReadyItem =
   | {
       readonly kind: "session"
       readonly key: string
-      readonly openedAt: number
       readonly projectId: SessionRow["projectId"]
       readonly sessionId: Session.Id
       readonly sessionTitle: string
@@ -71,20 +67,13 @@ type ReadyItem =
       readonly body: string
     }
 
-const RelayReason = Schema.Struct({
-  reason: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
-})
-
-const decodeRelayReason = Schema.decodeUnknownOption(Schema.fromJsonString(RelayReason))
-
-const isGone = (status: number, body: string): boolean => {
-  if (status === 410) return true
-
-  const parsed = Option.getOrUndefined(decodeRelayReason(body))
-
-  return parsed?.reason === "BadDeviceToken" || parsed?.error === "BadDeviceToken"
-}
+const isTerminalBlocked = (session: SessionRow | undefined, hasRequest: boolean): boolean =>
+  session !== undefined &&
+  !archived(session) &&
+  exitedAt(session) === null &&
+  !hasRequest &&
+  session.status === "blocked" &&
+  executionStateOf(session) !== "failed"
 
 const projectNameOf = (directory: string | undefined): string | undefined => {
   if (directory === undefined || directory === "") return undefined
@@ -149,15 +138,8 @@ const payloadOf = (environmentId: Identity.Interface["id"], items: ReadonlyArray
   }
 }
 
-export interface Interface {
-  readonly flush: Effect.Effect<void>
-}
-
-export class Service extends Context.Service<Service, Interface>()("@vibest/server/PushNotifier") {}
-
 export const make = Effect.gen(function* () {
   const self = yield* Identity.Service
-  const harnesses = yield* Harnesses.Service
   const guests = yield* Guests.Service
   const attentionStore = yield* AttentionStore.Service
   const sessionStore = yield* SessionStore.Service
@@ -174,13 +156,7 @@ export const make = Effect.gen(function* () {
   let armedDueAt: number | undefined
 
   const pushTargets = Effect.map(guests.phones, (devices) => devices.filter(hasPush))
-
-  const isTerminalBlocked = (session: SessionRow | undefined, hasRequest: boolean): boolean =>
-    session !== undefined &&
-    !archived(session) &&
-    exitedAt(session) === null &&
-    !hasRequest &&
-    SessionLive.statusNow(harnesses.find(harnessIdOf(session)), session) === "blocked"
+  let hasRegisteredPhone = (yield* pushTargets).length > 0
 
   const cancelTimer = Effect.gen(function* () {
     if (armedDueAt === undefined) return
@@ -210,9 +186,7 @@ export const make = Effect.gen(function* () {
     HttpClientRequest.post(PUSH_RELAY_URL).pipe(
       HttpClientRequest.bodyJsonUnsafe({ token: device.pushToken, sealed }),
       http.execute,
-      Effect.flatMap((response) =>
-        Effect.map(response.text.pipe(Effect.orElseSucceed(() => "")), (body) => ({ status: response.status, body })),
-      ),
+      Effect.flatMap((response) => Effect.as(response.text.pipe(Effect.ignore), response.status)),
       Effect.timeout(REQUEST_TIMEOUT),
     )
 
@@ -232,14 +206,14 @@ export const make = Effect.gen(function* () {
 
       for (let attempt = 0; attempt <= RETRY_DELAYS.length; attempt++) {
         const result = yield* postOnce(device, sealed.value).pipe(
-          Effect.map((response) => ({ ok: true as const, ...response })),
+          Effect.map((status) => ({ ok: true as const, status })),
           Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
         )
 
         if (result.ok) {
           if (result.status >= 200 && result.status < 300) return
 
-          if (isGone(result.status, result.body)) {
+          if (result.status === 410) {
             yield* guests.removePush(device.id).pipe(Effect.catchTag("DeviceNotFound", () => Effect.void))
             yield* Effect.logWarning("removed gone push registration", {
               "device.id": device.id,
@@ -288,12 +262,26 @@ export const make = Effect.gen(function* () {
     const requestsById = new Map(openRequests.map((item) => [item.requestId, item] as const))
     const sessionsWithRequests = new Set(openRequests.map((item) => item.sessionId))
 
-    const liveSessions = new Map<Session.Id, SessionRow | undefined>()
+    const neededSessionIds = [
+      ...new Set(
+        [...pending.values()].flatMap((entry) => {
+          if (entry.kind === "attention") {
+            const sessionId = openAttention.get(entry.attentionId)?.sessionId
 
-    const loadSession = (id: Session.Id) =>
-      liveSessions.has(id)
-        ? Effect.succeed(liveSessions.get(id))
-        : Effect.tap(sessionStore.getSession(id), (row) => Effect.sync(() => void liveSessions.set(id, row)))
+            return sessionId === null || sessionId === undefined ? [] : [sessionId]
+          }
+
+          return [entry.sessionId]
+        }),
+      ),
+    ]
+
+    const sessionsById = new Map(
+      (neededSessionIds.length === 0
+        ? []
+        : yield* sessionStore.listSessions({ ids: neededSessionIds, stopped: true })
+      ).map((row) => [row.id, row] as const),
+    )
 
     const projectNames = new Map<string, string | undefined>()
 
@@ -312,12 +300,12 @@ export const make = Effect.gen(function* () {
         else pending.delete(key)
       } else if (entry.kind === "request") {
         const request = requestsById.get(entry.requestId)
-        const session = request === undefined ? undefined : yield* loadSession(request.sessionId)
+        const session = request === undefined ? undefined : sessionsById.get(request.sessionId)
 
         if (request !== undefined && session !== undefined && !archived(session)) activeEntries.push([key, entry])
         else pending.delete(key)
       } else {
-        const session = yield* loadSession(entry.sessionId)
+        const session = sessionsById.get(entry.sessionId)
 
         if (isTerminalBlocked(session, sessionsWithRequests.has(entry.sessionId))) activeEntries.push([key, entry])
         else pending.delete(key)
@@ -335,21 +323,15 @@ export const make = Effect.gen(function* () {
       return undefined
     }
 
-    const sessionIds = [
-      ...new Set(
-        activeEntries.flatMap(([, entry]) => {
-          if (entry.kind === "attention") {
-            const sessionId = openAttention.get(entry.attentionId)?.sessionId
-
-            return sessionId === null || sessionId === undefined ? [] : [sessionId]
-          }
-
-          return [entry.sessionId]
-        }),
-      ),
+    const requestSessionIds = [
+      ...new Set(activeEntries.flatMap(([, entry]) => (entry.kind === "request" ? [entry.sessionId] : []))),
     ]
 
-    const briefs = yield* sessionStore.sessionBriefs(sessionIds)
+    const briefs =
+      requestSessionIds.length === 0
+        ? new Map<string, { readonly directory: string }>()
+        : yield* sessionStore.sessionBriefs(requestSessionIds)
+
     const items: Array<ReadyItem> = []
 
     for (const [key, entry] of activeEntries.sort(
@@ -357,48 +339,35 @@ export const make = Effect.gen(function* () {
     )) {
       if (entry.kind === "attention") {
         const attention = openAttention.get(entry.attentionId)!
-        const session = attention.sessionId === null ? undefined : yield* loadSession(attention.sessionId)
+        const session = attention.sessionId === null ? undefined : sessionsById.get(attention.sessionId)
         const projectName = yield* loadProjectName(attention.projectId)
 
         items.push({
           kind: "attention",
           key,
-          openedAt: entry.openedAt,
           projectId: attention.projectId,
           attentionId: attention.attentionId,
           ...(session !== undefined && { sessionTitle: sessionTitleOf(session) }),
           ...(projectName !== undefined && { projectName }),
           body: attention.summary,
         })
-      } else if (entry.kind === "request") {
-        const request = requestsById.get(entry.requestId)!
-        const session = (yield* loadSession(entry.sessionId))!
-        const projectName = yield* loadProjectName(session.projectId)
-        const directory = briefs.get(session.id)?.directory ?? ""
-
-        items.push({
-          kind: "session",
-          key,
-          openedAt: entry.openedAt,
-          projectId: session.projectId,
-          sessionId: session.id,
-          sessionTitle: sessionTitleOf(session),
-          ...(projectName !== undefined && { projectName }),
-          body: askedLine(request.request, directory),
-        })
       } else {
-        const session = (yield* loadSession(entry.sessionId))!
+        const session = sessionsById.get(entry.sessionId)!
         const projectName = yield* loadProjectName(session.projectId)
+
+        const body =
+          entry.kind === "request"
+            ? askedLine(requestsById.get(entry.requestId)!.request, briefs.get(session.id)?.directory ?? "")
+            : WAITS_FOR_ANSWER
 
         items.push({
           kind: "session",
           key,
-          openedAt: entry.openedAt,
           projectId: session.projectId,
           sessionId: session.id,
           sessionTitle: sessionTitleOf(session),
           ...(projectName !== undefined && { projectName }),
-          body: WAITS_FOR_ANSWER,
+          body,
         })
       }
     }
@@ -420,7 +389,9 @@ export const make = Effect.gen(function* () {
         const targets = yield* pushTargets
 
         if (targets.length === 0) {
+          hasRegisteredPhone = false
           pending.clear()
+          rung.clear()
 
           return undefined
         }
@@ -439,12 +410,12 @@ export const make = Effect.gen(function* () {
     })
   })
 
-  const trackOpen = (key: string, entry: PendingEntry) =>
-    lock.withPermit(
-      Effect.gen(function* () {
-        if (pending.has(key) || rung.has(key)) return
+  const trackOpen = (key: string, entry: PendingEntry) => {
+    if (!hasRegisteredPhone) return Effect.void
 
-        if ((yield* pushTargets).length === 0) return
+    return lock.withPermit(
+      Effect.gen(function* () {
+        if (!hasRegisteredPhone || pending.has(key) || rung.has(key)) return
         const now = yield* Clock.currentTimeMillis
         pending.set(key, { ...entry, openedAt: Math.min(entry.openedAt, now) })
 
@@ -452,9 +423,12 @@ export const make = Effect.gen(function* () {
         yield* reschedule
       }),
     )
+  }
 
-  const trackClosed = (key: string) =>
-    lock.withPermit(
+  const trackClosed = (key: string) => {
+    if (!hasRegisteredPhone) return Effect.void
+
+    return lock.withPermit(
       Effect.gen(function* () {
         const removed = pending.delete(key)
         rung.delete(key)
@@ -462,13 +436,15 @@ export const make = Effect.gen(function* () {
         if (removed) yield* reschedule
       }),
     )
+  }
 
-  const onSessionChanged = (sessionId: string, created: number) =>
-    lock.withPermit(
+  const onSessionChanged = (sessionId: string, created: number) => {
+    if (!hasRegisteredPhone || !Schema.is(Session.Id)(sessionId)) return Effect.void
+
+    return lock.withPermit(
       Effect.gen(function* () {
+        if (!hasRegisteredPhone) return
         const key = blockedKey(sessionId)
-
-        if (!Schema.is(Session.Id)(sessionId)) return
         const session = yield* sessionStore.getSession(sessionId)
         const openRequests = yield* sessionRequests.open
         const hasRequest = openRequests.some((item) => item.sessionId === sessionId)
@@ -484,18 +460,20 @@ export const make = Effect.gen(function* () {
         }
 
         if (pending.has(key) || rung.has(key)) return
-
-        if ((yield* pushTargets).length === 0) return
         const now = yield* Clock.currentTimeMillis
         pending.set(key, { kind: "blocked", sessionId, openedAt: Math.min(created, now) })
         yield* reschedule
       }),
     )
+  }
 
   const onDeviceChanged = lock.withPermit(
     Effect.gen(function* () {
-      if ((yield* pushTargets).length > 0) return
+      hasRegisteredPhone = (yield* pushTargets).length > 0
+
+      if (hasRegisteredPhone) return
       pending.clear()
+      rung.clear()
       yield* cancelTimer
     }),
   )
@@ -540,20 +518,20 @@ export const make = Effect.gen(function* () {
     trackClosed(blockedKey(event.data.sessionId)),
   )
 
-  yield* reactor.on([EnvironmentEvent.DevicePushRemoved, EnvironmentEvent.DeviceRemoved], () => onDeviceChanged)
-
-  return Service.of({ flush: flush() })
+  yield* reactor.on(
+    [EnvironmentEvent.DevicePushSet, EnvironmentEvent.DevicePushRemoved, EnvironmentEvent.DeviceRemoved],
+    () => onDeviceChanged,
+  )
 })
 
-export const layer = Layer.effect(Service, make)
+export const layer = Layer.effectDiscard(make)
 
 export const node = LayerNode.make({
-  service: Service,
+  name: "@vibest/server/PushNotifier",
   layer,
   deps: [
     Bus.node,
     Identity.node,
-    Harnesses.node,
     Guests.node,
     AttentionStore.node,
     SessionStore.node,

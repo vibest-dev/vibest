@@ -1,4 +1,3 @@
-import { markdownHeading } from "@vibest/schema/asked"
 import { Text } from "@vibest/schema/text"
 
 import { githubPull, type PullState } from "./github-pull.ts"
@@ -199,7 +198,7 @@ export const issueParts = (issue: VibestIssue, links: IssueLinks): IssueParts =>
   return { agents, ended, files, pulls: linkedPulls, links: externalLinks }
 }
 
-export const artifactHeading = markdownHeading
+export const artifactHeading = Text.markdownHeading
 
 const plainText = (value: string): IssueText => ({ value, matches: [] })
 
