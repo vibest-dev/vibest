@@ -75,9 +75,11 @@ static SIDEBAR: Slot<Sidebar> = Slot::new();
 pub fn register(app: &mut Builder) {
     app.slot(&SIDEBAR)
         .slot(&chooser::CHOOSER)
+        .slot(&chooser::HOST_MENU)
         .layer(Layer::Menu, projects::draw_card)
         .layer(Layer::Menu, projects::draw_menu)
         .layer(Layer::Menu, draw_list_menu)
+        .layer(Layer::Menu, chooser::draw_menu)
         .layer(Layer::Dialog, chooser::draw)
         .on_poll(projects::tick)
         .on_poll(chooser::tick);

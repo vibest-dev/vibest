@@ -9,7 +9,7 @@ use vibest_state::folder_chooser::{DirState, HostOption, SuggestionsState};
 use vibest_state::model::HERE;
 use vibest_ui::stories::Story;
 
-use super::{CHOOSER, Chooser, StoryData};
+use super::{CHOOSER, Chooser, HOST_MENU, StoryData};
 
 const LOCAL_ID: &str = "env-local";
 const REMOTE_ID: &str = "env-devbox";
@@ -22,6 +22,7 @@ pub const STORIES: &[Story] = &[
     ("add-project-url", |app| open_story(app, Scene::Url)),
     ("add-project-denied", |app| open_story(app, Scene::Denied)),
     ("add-project-offline", |app| open_story(app, Scene::Offline)),
+    ("add-project-eight", |app| open_story(app, Scene::EightComputers)),
     ("add-project-one", |app| open_story(app, Scene::OneComputer)),
     ("add-project-older-vibest", |app| open_story(app, Scene::OlderVibest)),
 ];
@@ -32,6 +33,7 @@ enum Scene {
     Url,
     Denied,
     Offline,
+    EightComputers,
     OneComputer,
     OlderVibest,
 }
@@ -80,10 +82,45 @@ fn studio_host() -> HostOption {
     }
 }
 
+fn host(id: &str, label: &str, kind: EnvironmentInfoKind, offline: Option<&'static str>) -> HostOption {
+    HostOption {
+        environment_id: id.into(),
+        label: label.into(),
+        is_local: false,
+        kind,
+        offline,
+    }
+}
+
+fn eight_hosts() -> Vec<HostOption> {
+    vec![
+        studio_host(),
+        host("env-workstation", "workstation", EnvironmentInfoKind::Desktop, None),
+        host(
+            "env-archive",
+            "archive-box",
+            EnvironmentInfoKind::Server,
+            Some("Cannot be reached"),
+        ),
+        host("env-build", "build-linux", EnvironmentInfoKind::Linux, None),
+        local_host(),
+        host(
+            "env-runner",
+            "production-eu-west-runner",
+            EnvironmentInfoKind::Server,
+            None,
+        ),
+        devbox_host(),
+        host("env-mini", "mac-mini", EnvironmentInfoKind::MacMini, None),
+    ]
+}
+
 fn open_story(app: &mut App, scene: Scene) {
+    app[&HOST_MENU].close();
     let hosts = match scene {
         Scene::OneComputer => vec![local_host()],
         Scene::Offline => vec![local_host(), devbox_host(), studio_host()],
+        Scene::EightComputers => eight_hosts(),
         _ => vec![local_host(), devbox_host()],
     };
     let project_list = vec![
@@ -153,7 +190,7 @@ fn open_story(app: &mut App, scene: Scene) {
     );
 
     match scene {
-        Scene::Default | Scene::Offline | Scene::OneComputer | Scene::OlderVibest => {}
+        Scene::Default | Scene::Offline | Scene::EightComputers | Scene::OneComputer | Scene::OlderVibest => {}
         Scene::Deep => {
             chooser.state.on_suggestions(LOCAL_ID, SuggestionsState::Unsupported);
             chooser.state.on_dir_loaded(

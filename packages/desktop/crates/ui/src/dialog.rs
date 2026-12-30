@@ -10,8 +10,9 @@ use vibest_kernel::{App, Slot};
 use crate::motion;
 use crate::parts::{danger, solid};
 use crate::style::{
-    DIALOG_POPUP_PADDING, DIALOG_POPUP_ROUNDED, DIALOG_POPUP_SMALL_WIDTH, DIALOG_POPUP_TITLE, DIALOG_POPUP_TOP,
-    DIALOG_POPUP_WIDTH, INLINE_GAP, SPACING_4, TEXT_SM,
+    BORDER_LINE, DIALOG_FOOTER_GAP, DIALOG_FOOTER_PADDING_X, DIALOG_FOOTER_PADDING_Y, DIALOG_POPUP_PADDING,
+    DIALOG_POPUP_ROUNDED, DIALOG_POPUP_SMALL_WIDTH, DIALOG_POPUP_TITLE, DIALOG_POPUP_TOP, DIALOG_POPUP_WIDTH,
+    INLINE_GAP, OPACITY_DIALOG_FOOTER, SPACING_4, TEXT_SM,
 };
 use crate::theme::Palette;
 
@@ -61,24 +62,20 @@ impl Dialog<'_> {
             // The keyboard starts on a button when there is only this one.
             if self.yes.is_none() { no.autofocus() } else { no }
         });
-        let buttons = row()
-            .w_full()
-            .justify_end()
-            .gap(INLINE_GAP)
-            .children(no)
-            .children(self.yes);
+        let has_buttons = no.is_some() || self.yes.is_some();
+        let buttons =
+            has_buttons.then(|| footer(None, no.into_iter().chain(self.yes), &p).key(format!("{key}-buttons")));
         let body = col()
             .w_full()
+            .padding(DIALOG_POPUP_PADDING)
             .gap(SPACING_4)
             .child(col().w_full().gap(INLINE_GAP).child(title).children(words))
             .children(self.parts);
         let sheet = col()
             .w(max_width.min(width))
             .max_h(height)
-            .padding(DIALOG_POPUP_PADDING)
-            .gap(SPACING_4)
             .child(popover::fit_scroll(body))
-            .child(buttons.key(format!("{key}-buttons")));
+            .children(buttons);
         let sheet = popover::raised(k, sheet, DIALOG_POPUP_ROUNDED).transition(motion::sheet());
         let dialog = match self.is_alert {
             true => headless::Dialog::alert(key),
@@ -93,6 +90,28 @@ impl Dialog<'_> {
             .close_disabled(self.no.is_none())
             .content(sheet)
             .build(over);
+    }
+}
+
+/// The bottom band of a dialog, from edge to edge, with a line above and muted ground.
+/// `lead` stays on the left when present; `actions` sit at the right.
+pub fn footer(lead: Option<El>, actions: impl IntoIterator<Item = El>, p: &Palette) -> El {
+    let fill = p.muted.alpha(p.muted.a * OPACITY_DIALOG_FOOTER);
+    let band = row()
+        .w_full()
+        .px(DIALOG_FOOTER_PADDING_X)
+        .py(DIALOG_FOOTER_PADDING_Y)
+        .gap(DIALOG_FOOTER_GAP)
+        .center_y()
+        .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
+        .fill(fill)
+        .corners([0.0, 0.0, DIALOG_POPUP_ROUNDED, DIALOG_POPUP_ROUNDED]);
+    match lead {
+        Some(lead) => band
+            .child(lead)
+            .child(el().grow(1.0).shrink().min_w(0.0))
+            .children(actions),
+        None => band.justify_end().children(actions),
     }
 }
 

@@ -2,38 +2,38 @@
 
 use std::rc::Rc;
 
-use rune::{
-    Color, Cursor, Cx, El, FocusGroupAxis, FocusGroupMove, LiveRegion, ScrollSpec, Span, Tx, col, el, icon, rich, row,
-    text,
+use rune::{Color, Cx, El, LiveRegion, ScrollSpec, Span, Tx, col, el, icon, rich, row, text};
+use rune_kit::{
+    Button, ButtonVariant, ControlSize, Kit, KitCx as _, Menu, MenuItem, Placement, TextInput, headless, popover,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, TextInput, headless, popover};
 use vibest_kernel::App;
 use vibest_state::folder_chooser::{
     Action, ActionVerb, ChooserList, FolderNote, HostOption, InputKind, Row, RowMark, SuggestionsState, TreeLine,
     display_path, repo_name_from_url,
 };
-use vibest_ui::dialog::large;
+use vibest_ui::dialog::{footer as dialog_footer, large};
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::{faded, icon_button, machine_icon, solid};
 use vibest_ui::style::{
-    BORDER_FOCUS, BORDER_LINE, BUTTON_SM_PADDING, COMMAND_POPUP_ROUNDED, COMMAND_POPUP_WIDTH, DIALOG_POPUP_PADDING,
+    BORDER_LINE, BUTTON_PADDING, BUTTON_SM_PADDING, COMMAND_POPUP_ROUNDED, COMMAND_POPUP_WIDTH, DIALOG_POPUP_PADDING,
     DIALOG_POPUP_TITLE, INLINE_GAP, INPUT_HEIGHT, KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY,
-    LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_TINT_DARK, SIZE_ICON_SM,
-    SIZE_TILE_SM, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, SPACING_6, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    LIST_ROW_HEIGHT, LIST_ROW_PADDING, OPACITY_TINT_DARK, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE_SM, SPACING_0_5,
+    SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{icons, motion, tree};
 
 use super::{
-    BACK, CANCEL, CHOOSER, CLONE_URL, Chooser, DIALOG, FIELD, GO, HOSTS, LIST, close, current_hosts, enter_url_mode,
-    host_el_key, host_projects, leave_url_mode, on_field_change, on_key, press_row, project_group_at, row_el_key,
-    select_host, submit,
+    BACK, CANCEL, CHOOSER, CLONE_URL, Chooser, DIALOG, FIELD, GO, HOST_MENU, HOST_MENU_KEY, HOSTS, LIST, close,
+    current_hosts, enter_url_mode, host_el_key, host_projects, leave_url_mode, on_field_change, on_key, press_row,
+    project_group_at, row_el_key, select_host, submit,
 };
 use crate::projects;
 
 const DIALOG_HEIGHT: f32 = 656.0;
-const HOST_MAX_WIDTH: f32 = 260.0;
+const HOST_MAX_WIDTH: f32 = 240.0;
+const HOST_MENU_MIN_WIDTH: f32 = 220.0;
 const GO_MAX_WIDTH: f32 = 310.0;
 const PROGRESS_MAX_WIDTH: f32 = 470.0;
 
@@ -56,9 +56,9 @@ pub(super) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let sheet = col()
         .w(width)
         .h(height)
-        .py(DIALOG_POPUP_PADDING)
+        .pt(DIALOG_POPUP_PADDING)
         .on_key_preview(on_key)
-        .child(header(chooser, &hosts, &p))
+        .child(header(app, chooser, &hosts, &k, &p))
         .child(input_line(chooser, kind, &k))
         .child(scroll_body(app, chooser, listed, &k, &p))
         .child(status_line(chooser, action.as_ref(), &p))
@@ -75,109 +75,95 @@ pub(super) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .build(over);
 }
 
-fn header(chooser: &Chooser, hosts: &[HostOption], p: &Palette) -> El {
+pub(super) fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let Some(chooser) = app[&CHOOSER].as_ref() else {
+        return;
+    };
+    if chooser.cloning.is_some() || !app[&HOST_MENU].is_open() {
+        return;
+    }
+    let hosts = current_hosts(app, chooser.story.as_ref());
+    if hosts.len() <= 1 {
+        return;
+    }
+    let mut menu = Menu::new(HOST_MENU_KEY)
+        .label("Computer")
+        .placement(Placement::BottomEnd)
+        .min_width(HOST_MENU_MIN_WIDTH)
+        .max_width(SIZE_POPOVER)
+        .focus_return(HOSTS);
+    for host in hosts {
+        let selected = chooser.state.host_id == host.environment_id;
+        let item = MenuItem::new(host.label.as_str())
+            .key(host_el_key(&host.environment_id))
+            .icon(machine_icon(host.kind));
+        let item = match host.offline {
+            Some(why) => item.shortcut(why).a11y_description(why).disabled(true),
+            None => {
+                let picked = host.clone();
+                item.checked(selected)
+                    .on_select_tx(move |app: &mut App, tx: &mut Tx| select_host(app, picked.clone(), tx))
+            }
+        };
+        menu = menu.item(item);
+    }
+    menu.open_state(&app[&HOST_MENU], |app: &mut App| &mut app[&HOST_MENU])
+        .build_overlay(&for_menu(&cx.kit()), over);
+}
+
+fn header(app: &App, chooser: &Chooser, hosts: &[HostOption], k: &Kit, p: &Palette) -> El {
     let title = row()
         .h(LIST_ROW_HEIGHT)
         .center_y()
         .child(text("Add project").font(DIALOG_POPUP_TITLE).color(p.foreground));
-    let switches = (hosts.len() > 1).then(|| host_group(chooser, hosts, p));
+    let picker = host_picker(app, chooser, hosts, k);
     row()
         .w_full()
         .px(DIALOG_POPUP_PADDING)
         .pb(SPACING_3)
         .gap(SPACING_4)
-        .items_start()
+        .center_y()
         .justify_between()
         .child(title)
-        .children(switches)
+        .children(picker)
 }
 
-fn host_group(chooser: &Chooser, hosts: &[HostOption], p: &Palette) -> El {
+fn host_picker(app: &App, chooser: &Chooser, hosts: &[HostOption], k: &Kit) -> Option<El> {
+    if hosts.len() <= 1 {
+        return None;
+    }
+    let current = hosts
+        .iter()
+        .find(|h| h.environment_id == chooser.state.host_id)
+        .or_else(|| hosts.first())?;
     let is_busy = chooser.cloning.is_some();
-    let pills = hosts.iter().map(|host| {
-        let selected = chooser.state.host_id == host.environment_id;
-        let disabled = host.offline.is_some() || is_busy;
-        let tone = if selected { p.foreground } else { p.muted_foreground };
-        let label = match host.offline {
-            Some(why) => format!("{}, {why}", host.label),
-            None => host.label.clone(),
-        };
-        let mut pill = row()
-            .key(host_el_key(&host.environment_id))
-            .role("radio")
-            .label(label)
-            .checked(selected)
-            .focus_selected(selected)
-            .h(LIST_ROW_HEIGHT)
-            .px(BUTTON_SM_PADDING)
-            .gap(INLINE_GAP)
-            .center_y()
-            .radius(LIST_ROW_ROUNDED)
-            .max_w(HOST_MAX_WIDTH)
-            .child(icon(machine_icon(host.kind), SIZE_ICON_SM).color(tone).a11y_hidden())
-            .child(
-                text(host.label.as_str())
-                    .font(TEXT_SM_MEDIUM)
-                    .color(tone)
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0)
-                    .a11y_hidden(),
-            );
-        if let Some(why) = host.offline {
-            pill = pill.child(
-                text(why)
-                    .font(TEXT_XS)
-                    .color(p.muted_foreground)
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0)
-                    .a11y_hidden(),
-            );
-        }
-        if disabled {
-            pill.aria_disabled(true).opacity(OPACITY_DISABLED)
-        } else {
-            let picked = host.clone();
-            let pill = pill
-                .focusable(true)
-                .cursor(Cursor::Pointer)
-                .focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring)
-                .on_press(move |app: &mut App, tx: &mut Tx| select_host(app, picked.clone(), tx));
-            if selected {
-                pill.fill(p.selected)
-            } else {
-                pill.hover_fill(p.accent)
-            }
-        }
-    });
-    row()
+    let name = current.label.clone();
+    let label = format!("Choose computer: {}", current.label);
+    let button = Button::new(name.clone())
+        .variant(ButtonVariant::GhostMuted)
+        .icon(machine_icon(current.kind))
+        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+        .label_with(move |font, ink| text(name).font(font).color(ink).truncate().shrink().min_w(0.0))
+        .skin_with(faded)
+        .disabled(is_busy)
+        .build(k)
         .key(HOSTS)
-        .role("radiogroup")
-        .label("Computer")
-        .focus_group()
-        .focus_group_axis(FocusGroupAxis::Horizontal)
-        .focus_group_wrap(true)
-        .on_focus_group_move(|app: &mut App, mv: FocusGroupMove, tx: &mut Tx| {
-            let Some(env_id) = mv.key.as_deref().and_then(|key| key.strip_prefix("chooser-host-")) else {
-                return;
-            };
-            let host = {
-                let story = app[&CHOOSER].as_ref().and_then(|c| c.story.as_ref());
-                current_hosts(app, story)
-                    .into_iter()
-                    .find(|h| h.environment_id == env_id)
-            };
-            if let Some(host) = host {
-                select_host(app, host, tx);
-            }
-        })
-        .flex_wrap()
-        .justify_end()
-        .gap(SPACING_1)
+        .label(label)
+        .max_w(HOST_MAX_WIDTH)
         .shrink()
-        .min_w(0.0)
-        .children(pills)
+        .min_w(0.0);
+    if is_busy {
+        return Some(button.mr(-BUTTON_SM_PADDING));
+    }
+    Some(
+        Menu::new(HOST_MENU_KEY)
+            .trigger(button)
+            .open_state(&app[&HOST_MENU], |app: &mut App| &mut app[&HOST_MENU])
+            .build_trigger(k)
+            .mr(-BUTTON_SM_PADDING)
+            .shrink()
+            .min_w(0.0),
+    )
 }
 
 fn input_line(chooser: &Chooser, kind: InputKind, k: &Kit) -> El {
@@ -580,11 +566,10 @@ fn folder_note(chooser: &Chooser, key: &str, depth: u32, note: &FolderNote, p: &
 }
 
 fn status_line(chooser: &Chooser, action: Option<&Action>, p: &Palette) -> El {
-    let box_row = row().w_full().px(SPACING_6).pt(SPACING_2).gap(SPACING_3).center_y();
-    if chooser.cloning.is_some() {
-        return box_row.h(SPACING_6);
-    }
-    if let Some(error) = &chooser.clone_error {
+    let box_row = row().w_full().gap(SPACING_3).center_y();
+    let content = if chooser.cloning.is_some() {
+        box_row.h(TEXT_XS.line_height)
+    } else if let Some(error) = &chooser.clone_error {
         let path_el = action.filter(|a| !a.path.is_empty()).map(|a| {
             text(display_path(&a.path, chooser.state.home()))
                 .font(TEXT_XS)
@@ -598,48 +583,48 @@ fn status_line(chooser: &Chooser, action: Option<&Action>, p: &Palette) -> El {
             .wrap()
             .w_full()
             .live_region(LiveRegion::Assertive);
-        return col()
-            .w_full()
-            .px(SPACING_6)
-            .pt(SPACING_2)
-            .gap(SPACING_0_5)
-            .children(path_el)
-            .child(err_el);
-    }
-    let Some(action) = action else {
+        col().w_full().gap(SPACING_0_5).children(path_el).child(err_el)
+    } else if let Some(action) = action {
+        let note = chooser.state.say.as_deref().or(action.note.as_deref());
+        let note_tone = if action.refused || chooser.state.say.is_some() {
+            p.destructive_foreground
+        } else {
+            p.muted_foreground
+        };
+        let path_el = (!action.path.is_empty()).then(|| {
+            text(display_path(&action.path, chooser.state.home()))
+                .font(TEXT_XS)
+                .color(p.foreground)
+                .truncate_head()
+                .shrink()
+                .min_w(0.0)
+        });
+        let note_el = note.map(|words| {
+            text(words)
+                .font(TEXT_XS)
+                .color(note_tone)
+                .truncate()
+                .shrink()
+                .min_w(0.0)
+        });
+        box_row.min_h(TEXT_XS.line_height).children(path_el).children(note_el)
+    } else {
         let note = chooser.state.say.as_deref().unwrap_or("");
-        return box_row.min_h(SPACING_6).child(
+        box_row.min_h(TEXT_XS.line_height).child(
             text(note)
                 .font(TEXT_XS)
                 .color(p.muted_foreground)
                 .truncate()
                 .shrink()
                 .min_w(0.0),
-        );
+        )
     };
-    let note = chooser.state.say.as_deref().or(action.note.as_deref());
-    let note_tone = if action.refused || chooser.state.say.is_some() {
-        p.destructive_foreground
-    } else {
-        p.muted_foreground
-    };
-    let path_el = (!action.path.is_empty()).then(|| {
-        text(display_path(&action.path, chooser.state.home()))
-            .font(TEXT_XS)
-            .color(p.foreground)
-            .truncate_head()
-            .shrink()
-            .min_w(0.0)
-    });
-    let note_el = note.map(|words| {
-        text(words)
-            .font(TEXT_XS)
-            .color(note_tone)
-            .truncate()
-            .shrink()
-            .min_w(0.0)
-    });
-    box_row.min_h(SPACING_6).children(path_el).children(note_el)
+    col()
+        .w_full()
+        .px(DIALOG_POPUP_PADDING)
+        .pt(SPACING_2)
+        .pb(DIALOG_POPUP_PADDING)
+        .child(content)
 }
 
 fn footer(chooser: &Chooser, kind: InputKind, action: Option<&Action>, k: &Kit, p: &Palette) -> El {
@@ -654,6 +639,7 @@ fn footer(chooser: &Chooser, kind: InputKind, action: Option<&Action>, k: &Kit, 
             .on_press(enter_url_mode)
             .build(k)
             .key(CLONE_URL)
+            .ml(-BUTTON_PADDING)
     });
 
     let cancel = large("Cancel")
@@ -718,16 +704,7 @@ fn footer(chooser: &Chooser, kind: InputKind, action: Option<&Action>, k: &Kit, 
         .key(GO)
         .max_w(GO_MAX_WIDTH);
 
-    row()
-        .w_full()
-        .px(DIALOG_POPUP_PADDING)
-        .pt(SPACING_3)
-        .gap(INLINE_GAP)
-        .center_y()
-        .children(clone_btn)
-        .child(el().grow(1.0).shrink().min_w(0.0))
-        .child(cancel)
-        .child(go)
+    dialog_footer(clone_btn, [cancel, go], p)
 }
 
 fn button_keycap(keys: &str, is_solid: bool, ink: Color, p: &Palette) -> El {
