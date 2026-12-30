@@ -11,6 +11,8 @@
 mod asked;
 #[path = "chat/commands.rs"]
 mod commands;
+#[path = "chat/models.rs"]
+mod models;
 #[path = "chat/old.rs"]
 mod old;
 mod playing;

@@ -153,11 +153,15 @@ impl Store {
                                 chat.mark_delivered(message_id);
                             }
                         }),
-                        Ok(News::Connected(on)) => {
-                            Box::new(move |store| store.ask_again(|pane| pane.environment_id() == on))
-                        }
+                        Ok(News::Connected(on)) => Box::new(move |store| {
+                            store.ask_again(|pane| pane.environment_id() == on);
+                            store.reload_models(Some(&on));
+                        }),
                         Ok(_) => continue,
-                        Err(RecvError::Lagged(_)) => Box::new(|store| store.ask_again(|_| true)),
+                        Err(RecvError::Lagged(_)) => Box::new(|store| {
+                            store.ask_again(|_| true);
+                            store.reload_models(None);
+                        }),
                         Err(RecvError::Closed) => return,
                     };
                     if change.send(hear).await.is_err() {

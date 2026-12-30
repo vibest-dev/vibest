@@ -482,9 +482,9 @@ impl Store {
                         Box::new(move |store: &mut Self, pane: &RowId| store.take_usage(pane, usage))
                     }
                     Ok(News::Commands(of)) if of == pane => Box::new(Self::read_commands),
-                    Ok(News::Connected(on)) if pane.environment_id() == on => Box::new(Self::read_all),
+                    Ok(News::Connected(on)) if pane.environment_id() == on => Box::new(Self::refresh_chat),
                     Ok(_) => continue,
-                    Err(RecvError::Lagged(_)) => Box::new(Self::read_all),
+                    Err(RecvError::Lagged(_)) => Box::new(Self::refresh_chat),
                     Err(RecvError::Closed) => return,
                 };
                 let pane = pane.clone();
@@ -499,11 +499,6 @@ impl Store {
                 wake();
             }
         })
-    }
-
-    fn read_all(&mut self, pane: &RowId) {
-        self.refresh_chat(pane);
-        self.read_runs(pane);
     }
 
     /// Reads what waits, and the messages that came or changed.
