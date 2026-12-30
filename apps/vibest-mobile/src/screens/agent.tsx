@@ -8,7 +8,7 @@ import { RETRY_MS } from "@vibest/app-api/live"
 import { cardOf, useDisconnected } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
+import { sessionKey as sessionRefKey, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -24,6 +24,7 @@ import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
 import { Dock, useAsked } from "../chat/dock.tsx"
 import { DRAFTS, useDraftFiles } from "../chat/drafts.ts"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
+import { type KeptModel, rememberedModel, rememberModel } from "../chat/models.ts"
 import { withoutRepeatedPictures } from "../chat/picture.tsx"
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
@@ -130,7 +131,21 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const old = tooOld === "computer" ? name : hostName(environmentId)
   const needs = tooOld === null ? null : `Chat needs Vibest ${CHAT_SINCE} or newer on ${old}.`
 
-  const chat = useChat(detail?.session ?? session, conversation, DRAFTS)
+  const current = detail?.session ?? session
+  const modelKey = sessionRefKey(current)
+  const lastModel = useRef<KeptModel | null>(null)
+
+  if (current.model !== null)
+    lastModel.current = { provider: current.provider, model: current.model, variant: current.variant }
+
+  useEffect(() => {
+    if (current.model !== null) rememberModel(modelKey, current)
+  }, [current, modelKey])
+
+  const keptModel = current.model === null ? (lastModel.current ?? rememberedModel(modelKey)) : null
+  const chatSession = keptModel === null ? current : { ...current, ...keptModel }
+
+  const chat = useChat(chatSession, conversation, DRAFTS)
 
   useDraftFiles(sessionId, chat.draft.files, chat.attach)
 

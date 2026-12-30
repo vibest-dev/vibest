@@ -18,6 +18,7 @@ import { Nothing } from "../nothing.tsx"
 import { agentHref, issueHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
 import { Button, EmptyState, ListRow, RowPress, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
 import { askerOf, placeOf } from "./attention.tsx"
 import { ISSUE_TONE } from "./project.tsx"
 
@@ -44,7 +45,8 @@ function IssueRow({ issue }: { issue: PlacedIssue }) {
 function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }) {
   const theme = useTheme()
   const router = useRouter()
-  const asker = askerOf(item)
+  const { askers } = useHome()
+  const asker = askerOf(item, askers)
 
   const about = issue === undefined ? null : <IssueRow issue={issue} />
 
@@ -60,7 +62,7 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
     )
   }
 
-  const { environmentId, projectId, sessionId, title, harness } = asker.session
+  const { environmentId, projectId, sessionId, title, harness } = asker
 
   return (
     <Section>
