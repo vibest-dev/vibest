@@ -1,0 +1,19 @@
+{
+  "name": "@vibest/account",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.test.json",
+    "test": "node ./node_modules/vitest/vitest.mjs run --config vitest.config.ts apps/account",
+    "lint": "cd ../.. && oxlint apps/account"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261227.1",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "miniflare": "5.20261217.1",
+    "vitest": "catalog:"
+  }
+}
