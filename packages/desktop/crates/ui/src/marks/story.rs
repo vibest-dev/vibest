@@ -321,6 +321,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
                 words: &demo.words,
                 agent,
                 agents_open: demo.agents.is_open(),
+                is_sending: false,
                 send_count,
                 at,
                 width: fw,

@@ -8,12 +8,10 @@ use rune::{El, LiveRegion, Tx, WakeKey};
 use rune_kit::{Kit, MenuState};
 use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
-use vibest_state::identity::RowId;
-use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, floating_bar};
 
 use super::WEB;
-use super::field::{field_agent_of, settle_writing, stop_marking};
+use super::field::{Settle, field_agent_of, send_all, settle, stop_marking};
 use super::marks::{is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
 use super::page::Live;
 use crate::preview::Target;
@@ -26,20 +24,12 @@ struct SentNotice {
     until: f64,
 }
 
-struct QueuedSend {
-    file: PanelFile,
-    agent: RowId,
-    loaded: Option<(String, Option<String>)>,
-}
-
 /// Floating bar state shared across open live HTML targets.
 #[derive(Default)]
 pub(super) struct Bars {
     list_open: HashMap<Target, bool>,
     /// Review keys with an in-flight page comment send and the recipient's display name.
     sending_to: HashMap<String, String>,
-    /// Second send requested while a first message for the same review key is still in flight.
-    queued_send: HashMap<String, QueuedSend>,
     /// Review keys currently showing `"Sent to <agent>"` for 4 seconds.
     sent: HashMap<String, SentNotice>,
 }
@@ -73,21 +63,7 @@ pub(super) fn note_sending(app: &mut App, review_key: String, agent_name: String
     bars.sending_to.insert(review_key, agent_name);
 }
 
-pub(super) fn queue_send(
-    app: &mut App,
-    review_key: String,
-    file: PanelFile,
-    agent: RowId,
-    loaded: Option<(String, Option<String>)>,
-) {
-    app[&WEB]
-        .bars
-        .queued_send
-        .insert(review_key, QueuedSend { file, agent, loaded });
-}
-
-/// Advances in-flight send completions to `"Sent to <agent>"` (4 s), dispatches any queued second send, or announces
-/// failure, and expires old notices.
+/// Advances in-flight send completions to `"Sent to <agent>"` (4 s) or announces failure, and expires old notices.
 pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let finished: Vec<(String, String)> = app[&WEB]
@@ -101,31 +77,6 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         let succeeded = app[&STORE].review_send_succeeded(&key);
         app[&WEB].bars.sending_to.remove(&key);
         if succeeded {
-            let queued = app[&WEB].bars.queued_send.remove(&key);
-            if let Some(queued) = queued {
-                let can_follow = app[&STORE]
-                    .review(&key)
-                    .is_some_and(|review| review.writing.is_none() && !review.unsent().is_empty());
-                let follow_agent = can_follow
-                    .then(|| {
-                        let store = &app[&STORE];
-                        store
-                            .document_comment_agent(&key, &queued.file)
-                            .or_else(|| {
-                                store
-                                    .document_sessions(&queued.file)
-                                    .iter()
-                                    .find(|session| session.key() == queued.agent)
-                            })
-                            .cloned()
-                    })
-                    .flatten();
-                if let Some(agent) = follow_agent {
-                    super::sending::dispatch_send(app, key, queued.file, agent, queued.loaded);
-                    changed = true;
-                    continue;
-                }
-            }
             let until = now + SENT_FOR;
             app[&WEB].bars.sent.insert(
                 key,
@@ -136,7 +87,6 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             );
             tx.announce(format!("Sent to {agent_name}"), LiveRegion::Polite);
         } else {
-            app[&WEB].bars.queued_send.remove(&key);
             tx.announce("Couldn't send the comments", LiveRegion::Assertive);
         }
         changed = true;
@@ -181,8 +131,8 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     let list_open = count > 0 && is_list_open(app, id);
     let is_sending = app[&STORE].is_sending_comments(&review_key);
     let agent = field_agent_of(app, id, &live.file);
-    let can_send = !matches!(agent, FieldAgent::None);
-    let menu_key = matches!(agent, FieldAgent::Unchosen).then(|| id.key(crate::comments::AGENTS));
+    let can_send = !is_sending && !matches!(agent, FieldAgent::None);
+    let menu_key = (can_send && matches!(agent, FieldAgent::Unchosen)).then(|| id.key(crate::comments::AGENTS));
     let agents_open = id.comments(app).agents.is_open();
 
     let state = if live.pointing {
@@ -215,7 +165,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
 
     let actions = BarActions {
         on_toggle_list: Rc::new(move |app: &mut App, _| {
-            settle_writing(app, id, false);
+            settle(app, id, Settle::Keep);
             id.comments_mut(app).agents = MenuState::default();
             let open = !is_list_open(app, id);
             if open {
@@ -224,22 +174,15 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
                 app[&WEB].bars.list_open.remove(&id);
             }
         }),
-        on_send: Rc::new(move |app: &mut App, tx: &mut Tx| {
-            settle_writing(app, id, true);
-            close_list(app, id);
-            stop_marking(app, id);
-            super::sending::send_comments(app, id);
-            crate::comments::sync_target(app, id);
-            tx.focus_when_shown(rest_key(id), false);
-        }),
+        on_send: Rc::new(move |app: &mut App, tx: &mut Tx| send_all(app, id, tx)),
         on_toggle_agents: Rc::new(move |app: &mut App| {
-            settle_writing(app, id, false);
+            settle(app, id, Settle::Keep);
             close_list(app, id);
             let agents = &mut id.comments_mut(app).agents;
             *agents = MenuState::with_open(!agents.is_open());
         }),
         on_stop_marking: Rc::new(move |app: &mut App, tx: &mut Tx| {
-            settle_writing(app, id, false);
+            settle(app, id, Settle::Keep);
             close_list(app, id);
             stop_marking(app, id);
             tx.focus_when_shown(rest_key(id), false);

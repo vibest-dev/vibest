@@ -160,21 +160,24 @@ pub fn outline_rect(box_rect: [f32; 4]) -> [f32; 4] {
 }
 
 /// Computes the round number badge's viewport rectangle `[x, y, SIZE_TILE, SIZE_TILE]`, centred on `outline`'s
-/// upper-left corner, clamped `SPACING_1` inside the page, and offset side by side when another badge stands on the
-/// same spot.
+/// upper-left corner, clamped `SPACING_1` inside the visible page (so tall parts starting above the viewport still
+/// carry a number at their visible top), and offset side by side when another badge stands on the same spot.
 pub fn badge_rect_at(outline: [f32; 4], placement: Placement, occupied: &mut Vec<[f32; 2]>) -> Option<[f32; 4]> {
     if !placement.is_valid() {
         return None;
     }
-    let [ox, oy, _, _] = placement.rect_to_view(normalize_rect(outline));
+    let view_outline = placement.rect_to_view(normalize_rect(outline));
     let [vw, vh] = placement.viewport;
+    let viewport = [0.0, 0.0, vw, vh];
+    if !rects_intersect(view_outline, viewport) {
+        return None;
+    }
+    let [ox, oy, _, _] = view_outline;
     let half = SIZE_TILE / 2.0;
     let max_x = (vw - SIZE_TILE - SPACING_1).max(SPACING_1);
+    let max_y = (vh - SIZE_TILE - SPACING_1).max(SPACING_1);
     let mut px = (ox - half).clamp(SPACING_1, max_x);
-    let mut py = oy - half;
-    if py >= -half && py < SPACING_1 {
-        py = SPACING_1;
-    }
+    let py = (oy - half).clamp(SPACING_1, max_y);
     let step = SIZE_TILE + SPACING_0_5;
     let near = SIZE_TILE - SPACING_0_5;
     while occupied
@@ -185,10 +188,6 @@ pub fn badge_rect_at(outline: [f32; 4], placement: Placement, occupied: &mut Vec
     }
     px = px.min(max_x);
     let rect = [px, py, SIZE_TILE, SIZE_TILE];
-    let viewport = [0.0, 0.0, vw, vh];
-    if !rects_intersect(rect, viewport) {
-        return None;
-    }
     occupied.push([px, py]);
     Some(rect)
 }

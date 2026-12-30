@@ -8,14 +8,10 @@ mod tests;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use rune::{NativeView, Waker, encode_png_rgba8};
 
-use self::html::{
-    FixtureElement, elements_of, links_of, local_assets, test_fail, test_picture_bytes, test_picture_delay_ms,
-    test_picture_fail, title_of,
-};
+use self::html::{FixtureElement, elements_of, links_of, local_assets, test_fail, title_of};
 use crate::Event;
 
 /// Snapshot rendered by the plain stand-in box on Linux in developer-tools builds.
@@ -50,13 +46,9 @@ struct State {
     /// Marked elements keyed by mark number.
     kept: BTreeMap<u64, KeptEntry>,
     hovered: Option<String>,
-    picture_delay_ms: u64,
-    picture_fail: bool,
-    picture_bytes: Option<usize>,
     viewport: [f32; 2],
     loaded: bool,
     failed: bool,
-    is_gone: bool,
     reloads: u32,
     pictures: u32,
     scroll: [f32; 2],
@@ -246,12 +238,6 @@ pub struct Page {
     state: Arc<Mutex<State>>,
 }
 
-impl Drop for Page {
-    fn drop(&mut self) {
-        self.lock().is_gone = true;
-    }
-}
-
 impl Page {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -271,13 +257,9 @@ impl Page {
                 elements: vec![],
                 kept: BTreeMap::new(),
                 hovered: None,
-                picture_delay_ms: 0,
-                picture_fail: false,
-                picture_bytes: None,
                 viewport: [640.0, 480.0],
                 loaded: false,
                 failed: false,
-                is_gone: false,
                 reloads: 0,
                 pictures: 0,
                 scroll: [0.0, 0.0],
@@ -295,9 +277,6 @@ impl Page {
         state.elements.clear();
         state.kept.clear();
         state.hovered = None;
-        state.picture_delay_ms = 0;
-        state.picture_fail = false;
-        state.picture_bytes = None;
         state.loaded = false;
         state.failed = false;
         state.reloads = 0;
@@ -318,9 +297,6 @@ impl Page {
         state.elements.clear();
         state.kept.clear();
         state.hovered = None;
-        state.picture_delay_ms = 0;
-        state.picture_fail = false;
-        state.picture_bytes = None;
         state.loaded = false;
         state.failed = false;
         state.reloads += 1;
@@ -347,9 +323,6 @@ impl Page {
                         return;
                     }
                     state.title = title_of(&html);
-                    state.picture_delay_ms = test_picture_delay_ms(&html);
-                    state.picture_fail = test_picture_fail(&html);
-                    state.picture_bytes = test_picture_bytes(&html);
                     let base = state.showing.clone();
                     state.links = links_of(&base, &html);
                     state.elements = elements_of(&html);
@@ -514,41 +487,11 @@ impl Page {
         }
     }
 
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "tooling stand-in simulates WebKit's asynchronous snapshot callback"
-    )]
     pub fn picture(&self) {
-        let (delay_ms, fail, picture_bytes, viewport) = {
-            let state = self.lock();
-            (
-                state.picture_delay_ms,
-                state.picture_fail,
-                state.picture_bytes,
-                state.viewport,
-            )
-        };
-        let bytes = (!fail)
-            .then(|| match picture_bytes {
-                Some(len) => Some(vec![0u8; len]),
-                None => stand_in_png(viewport),
-            })
-            .flatten();
-        if delay_ms == 0 {
-            let mut state = self.lock();
-            state.pictures += 1;
-            state.tell(Event::Pictured(bytes));
-            return;
-        }
-        let shared = self.state.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(delay_ms));
-            let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            if !state.is_gone {
-                state.pictures += 1;
-                state.tell(Event::Pictured(bytes));
-            }
-        });
+        let mut state = self.lock();
+        let bytes = stand_in_png(state.viewport);
+        state.pictures += 1;
+        state.tell(Event::Pictured(bytes));
     }
 
     pub fn wear(&self, _: bool, _: f32) {}

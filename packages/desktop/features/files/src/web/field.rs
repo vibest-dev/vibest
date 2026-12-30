@@ -135,7 +135,7 @@ pub(super) fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
     let was_marking = app[&WEB].live.get(&id).is_some_and(|live| live.pointing);
     bar::close_list(app, id);
     if was_marking {
-        settle_writing(app, id, false);
+        settle(app, id, Settle::Keep);
     } else if let Some(key) = id.review_key(app) {
         bar::clear_sent(app, &key);
     }
@@ -157,46 +157,60 @@ pub(super) fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
     }
 }
 
-/// Keeps the active page comment's words into `ReviewStore` (or removes it if empty) and closes its field.
-pub(super) fn settle_writing(app: &mut App, id: Target, sent: bool) {
-    app[&WEB].marks.exit_sent.insert(id, sent);
-    id.comments_mut(app).agents = MenuState::default();
-    crate::comments::flush_target(app, id);
-    let Some(key) = id.review_key(app) else { return };
-    let is_page = app[&STORE]
-        .review(&key)
-        .and_then(|review| review.writing.as_ref())
-        .is_some_and(|comment| comment.page().is_some());
-    if is_page {
-        app[&STORE].keep_writing_comment(&key);
-        reconcile(app, id);
-        crate::comments::sync_target(app, id);
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Settle {
+    Keep,
+    Send,
+    Leave,
 }
 
-/// Settles any open page comment when leaving the live page (switching file, tab, Source, or closing the panel).
-pub(super) fn settle_on_leave(app: &mut App, id: Target) {
-    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+/// Keeps the active page comment's words into `ReviewStore` (or removes it if empty), closes its field, and resets
+/// overlays when leaving the page. Uses the kept file key on `Live` and checks `id.exists(app)` so closing an HTML
+/// tab after `Pages` has dropped its entry never indexes a removed view.
+pub(super) fn settle(app: &mut App, id: Target, mode: Settle) {
+    let file = app[&WEB].live.get(&id).map(|live| live.file.clone());
+    if mode == Settle::Leave && file.is_none() {
         return;
-    };
-    crate::comments::flush_target(app, id);
-    let key = doc_review_key(&file);
-    let is_page = app[&STORE]
-        .review(&key)
-        .and_then(|review| review.writing.as_ref())
-        .is_some_and(|comment| comment.page().is_some());
-    if is_page {
+    }
+    let alive = id.exists(app);
+    match mode {
+        Settle::Keep => {
+            app[&WEB].marks.exit_sent.insert(id, false);
+        }
+        Settle::Send => {
+            app[&WEB].marks.exit_sent.insert(id, true);
+        }
+        Settle::Leave => {}
+    }
+    if alive {
+        id.comments_mut(app).agents = MenuState::default();
+        crate::comments::flush_target(app, id);
+    }
+    let key = file
+        .as_ref()
+        .map(doc_review_key)
+        .or_else(|| alive.then(|| id.review_key(app)).flatten());
+    if let Some(key) = key
+        && app[&STORE]
+            .review(&key)
+            .and_then(|review| review.writing.as_ref())
+            .is_some_and(|comment| comment.page().is_some())
+    {
         app[&STORE].keep_writing_comment(&key);
         reconcile(app, id);
-        crate::comments::sync_target(app, id);
+        if alive {
+            crate::comments::sync_target(app, id);
+        }
     }
-    if let Some(live) = app[&WEB].live.get_mut(&id) {
-        live.pointing = false;
-        live.over = None;
+    if mode == Settle::Leave {
+        if let Some(live) = app[&WEB].live.get_mut(&id) {
+            live.pointing = false;
+            live.over = None;
+        }
+        app[&WEB].marks.hovered_badge.remove(&id);
+        app[&WEB].marks.exit_sent.remove(&id);
+        bar::close_list(app, id);
     }
-    app[&WEB].marks.hovered_badge.remove(&id);
-    app[&WEB].marks.exit_sent.remove(&id);
-    bar::close_list(app, id);
 }
 
 pub(super) fn widen_open(app: &mut App, id: Target, tx: &mut Tx) {
@@ -250,30 +264,43 @@ pub(super) fn remove_open(app: &mut App, id: Target, tx: &mut Tx) {
 }
 
 fn add_from_field(app: &mut App, id: Target, tx: &mut Tx) {
-    settle_writing(app, id, false);
+    settle(app, id, Settle::Keep);
     focus_layer(app, id, tx);
+}
+
+/// Settles any active page comment, closes marking UI, and sends all unsent comments for `id` (shared by the field
+/// and floating bar). Does nothing while another send for the same file is already in flight.
+pub(super) fn send_all(app: &mut App, id: Target, tx: &mut Tx) {
+    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+        return;
+    };
+    if app[&STORE].is_sending_comments(&doc_review_key(&file)) {
+        return;
+    }
+    settle(app, id, Settle::Send);
+    bar::close_list(app, id);
+    stop_marking(app, id);
+    super::sending::send_comments(app, id);
+    crate::comments::sync_target(app, id);
+    tx.focus_when_shown(rest_key(id), false);
 }
 
 fn send_from_field(app: &mut App, id: Target, tx: &mut Tx) {
     let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
         return;
     };
+    if app[&STORE].is_sending_comments(&doc_review_key(&file)) {
+        return;
+    }
     match field_agent_of(app, id, &file) {
         FieldAgent::Unchosen => {
             id.comments_mut(app).agents = MenuState::with_open(true);
         }
         FieldAgent::None => {
-            settle_writing(app, id, false);
+            settle(app, id, Settle::Keep);
             focus_layer(app, id, tx);
         }
-        FieldAgent::Chosen { .. } => {
-            settle_writing(app, id, true);
-            bar::close_list(app, id);
-            stop_marking(app, id);
-            super::sending::send_comments(app, id);
-            crate::comments::sync_target(app, id);
-            tx.focus_when_shown(rest_key(id), false);
-        }
+        FieldAgent::Chosen { .. } => send_all(app, id, tx),
     }
 }
 
@@ -305,7 +332,7 @@ pub(super) fn escape_layer(app: &mut App, id: Target, tx: &mut Tx) {
             .is_some_and(|comment| comment.page().is_some())
     });
     if has_open_field {
-        settle_writing(app, id, false);
+        settle(app, id, Settle::Keep);
         focus_layer(app, id, tx);
         return;
     }
@@ -389,6 +416,7 @@ fn build_open_field(app: &App, id: Target, live: &Live, viewport: [f32; 2], cx: 
             words: &state.words,
             agent: field_agent_of(app, id, &live.file),
             agents_open: state.agents.is_open(),
+            is_sending: app[&STORE].is_sending_comments(&review_key),
             send_count,
             at,
             width,

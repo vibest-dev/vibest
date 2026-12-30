@@ -7,6 +7,9 @@ mod marks;
 mod page;
 mod protocol;
 mod sending;
+#[cfg(test)]
+#[cfg(all(not(target_os = "macos"), feature = "tooling"))]
+mod tests;
 
 use std::collections::HashMap;
 
@@ -63,6 +66,16 @@ pub(crate) fn is_shown(app: &App, id: Target) -> bool {
 pub(super) fn shown(app: &App, id: Target) -> Option<PanelFile> {
     let is_shown = has_page(app, id) && !id.md_source(app);
     id.preview(app).file().filter(|_| is_shown).cloned()
+}
+
+/// Flushes locally typed edits on live HTML pages before `Pages::sync_tabs` can remove a closed tab's view.
+pub(crate) fn flush_live(app: &mut App) {
+    let ids: Vec<Target> = app[&WEB].live.keys().copied().collect();
+    for id in ids {
+        if id.exists(app) {
+            crate::comments::flush_target(app, id);
+        }
+    }
 }
 
 /// Follows drawn HTML targets, pauses file reading/watching when off-screen, reconciles marks with `ReviewStore`, and

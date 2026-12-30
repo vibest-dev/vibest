@@ -328,7 +328,7 @@ try {
         <p id="wide-short">Short lead.</p>
         <p id="right-aligned">Right column text</p>
         <p id="full-band">This single paragraph fills the full width of the viewport from left to right so neither side has 320 pixels free for the floating comment field.</p>
-        <article id="tall"><span>Tall block</span></article>
+        <article id="tall">This tall full-width block spans the viewport from left to right with enough words across the entire width so neither side has room beside it for the floating comment field.</article>
         <p id="near-bottom">Behind the bar initially</p>
       </body></html>`,
       800,

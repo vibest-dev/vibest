@@ -83,6 +83,8 @@ pub struct FieldView<'a> {
     pub agent: FieldAgent,
     /// Whether the recipient agent menu is open.
     pub agents_open: bool,
+    /// Whether another message for this file is currently being sent (disables Send until it finishes).
+    pub is_sending: bool,
     /// Total unsent comments including the current field (`1` -> `"Send"`, `N > 1` -> `"Send N"`).
     pub send_count: usize,
     /// Viewport top-left `[x, y]` of the floating field.
@@ -134,6 +136,7 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
     let on_narrow = actions.on_narrow.clone();
     let on_add_key = actions.on_add.clone();
     let on_send_key = actions.on_send.clone();
+    let is_sending = view.is_sending;
 
     let area = TextArea::new(view.words)
         .label("Comment")
@@ -178,7 +181,7 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
                         return true;
                     }
                     if event.mods == Mods::NONE {
-                        if !blank {
+                        if !blank && !is_sending {
                             (on_send_key)(app, tx);
                         }
                         return true;
@@ -215,7 +218,7 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
         .build(k)
         .key("page-field-add");
 
-    let send_disabled = matches!(view.agent, FieldAgent::None);
+    let send_disabled = view.is_sending || matches!(view.agent, FieldAgent::None);
     let on_send_btn = actions.on_send.clone();
     let send_btn = solid(Button::new(send_label))
         .control_size(ControlSize::Small)

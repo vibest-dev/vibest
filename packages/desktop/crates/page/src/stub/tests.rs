@@ -176,24 +176,6 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
 }
 
 #[test]
-fn stand_in_supports_picture_failure_marker() {
-    let slot = NativeView::new();
-    let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
-    page.open("index.html");
-    let _ = page.take_events();
-    page.answer(
-        0,
-        Some((
-            "index.html",
-            br#"<meta name="vibest-test-picture-fail"><p id="a">Hi</p>"#,
-        )),
-    );
-    assert_eq!(page.take_events(), [Event::Loaded]);
-    page.picture();
-    assert_eq!(page.take_events(), [Event::Pictured(None)]);
-}
-
-#[test]
 fn stand_in_emits_loaded_on_entry_404_matching_macos_webkit() {
     let slot = NativeView::new();
     let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");

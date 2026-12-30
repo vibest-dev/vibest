@@ -1,7 +1,6 @@
 //! Sending unsent comments for any open file (text, Markdown, or live HTML page), waiting for any in-flight page
 //! screenshots, drawing each part's outline and final sequential number at send time, checking the shared 25 MB
-//! attachment limit, queueing a second send while one is on its way, and forwarding one ordinary message through
-//! `ReviewStore`.
+//! attachment limit, and forwarding one ordinary message through `ReviewStore`.
 
 use std::sync::Arc;
 
@@ -11,8 +10,6 @@ use vibest_client::work::Watcher;
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, PageElement, PageRect, Place, document_message};
 use vibest_state::composer::{Attached, FILES_LIMIT, Letter, attach};
-use vibest_state::model::Session;
-use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::comments::{self, ReviewStore};
 use vibest_ui::marks::{Mark, draw_into_viewport_png};
 
@@ -33,52 +30,29 @@ struct SettledPage {
 
 /// Sends all unsent comments for `target`'s open file to the resolved/chosen agent as one ordinary message.
 ///
-/// If another message for the same file is already on its way, queues this send to follow as soon as the first one
-/// finishes. Waits for any page screenshots still being captured, draws each part's outline and final sequential
+/// Waits while another message for the same file is already on its way, captures the exact comments and recipient at
+/// press time, waits for any page screenshots still being captured, draws each part's outline and final sequential
 /// number onto its bare screenshot at send time, omits failed screenshots cleanly, and enforces the 25 MB limit.
 pub(crate) fn send_comments(app: &mut App, target: Target) {
     let Some(file) = target.file(app).cloned() else {
         return;
     };
     let key = doc_review_key(&file);
-    if app[&STORE].review(&key).is_some_and(|review| review.writing.is_some()) {
+    if app[&STORE].is_sending_comments(&key) || app[&STORE].review(&key).is_some_and(|review| review.writing.is_some())
+    {
         return;
     }
     let Some(agent) = target.agent(app).cloned() else {
         return;
     };
-    let has_unsent = app[&STORE]
-        .review(&key)
-        .is_some_and(|review| !review.unsent().is_empty());
-    if !has_unsent {
+    let went = app[&STORE].review(&key).map_or(vec![], |review| review.unsent());
+    if went.is_empty() {
         return;
     }
     let loaded = match target.preview(app).content() {
         Content::Text { text, document } => Some((text.clone(), document.clone())),
         _ => None,
     };
-    if app[&STORE].is_sending_comments(&key) {
-        bar::queue_send(app, key, file, agent.key(), loaded);
-        return;
-    }
-    dispatch_send(app, key, file, agent, loaded);
-}
-
-pub(super) fn dispatch_send(
-    app: &mut App,
-    key: String,
-    file: PanelFile,
-    agent: Session,
-    loaded: Option<(String, Option<String>)>,
-) {
-    if app[&STORE].is_sending_comments(&key) || app[&STORE].review(&key).is_some_and(|review| review.writing.is_some())
-    {
-        return;
-    }
-    let went = app[&STORE].review(&key).map_or(vec![], |review| review.unsent());
-    if went.is_empty() {
-        return;
-    }
     let page_infos: Vec<Option<PageSendInfo>> = went
         .iter()
         .map(|comment| {

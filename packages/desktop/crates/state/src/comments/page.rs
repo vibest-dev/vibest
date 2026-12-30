@@ -231,14 +231,6 @@ impl PageAnchor {
             about: None,
         }
     }
-
-    /// Viewport position of the mark right now. Returns `None` once the element is known and no longer in the page.
-    pub fn mark_at(&self, rect: Option<PageRect>) -> Option<[f32; 2]> {
-        if self.about.is_none() {
-            return Some(self.offset.array());
-        }
-        rect.map(|rect| [rect.x + self.offset.x, rect.y + self.offset.y])
-    }
 }
 
 /// Formats one page comment block for the agent message, matching `proposal.md` letter for letter.

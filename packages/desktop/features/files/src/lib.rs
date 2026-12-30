@@ -171,6 +171,7 @@ fn decode(app: &mut App, id: PageId) -> bool {
 
 fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    web::flush_live(app);
     let ids = Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]);
     for id in ids.iter().copied() {
         let item = app[&PAGE].shown(id);

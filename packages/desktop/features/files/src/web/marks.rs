@@ -128,15 +128,31 @@ pub(super) fn update_placed(marks: &mut PageMarks, mark_id: u64, rect: Option<[f
     prev_rect != Some(next) || prev_widen != Some(can_widen)
 }
 
+pub(super) fn has_pending_pictures(marks: &PageMarks, live: &Live) -> bool {
+    !live.pictured.is_empty()
+        || live.tracked.iter().any(|mark_id| {
+            marks
+                .pictures
+                .get(mark_id)
+                .is_some_and(|tx| tx.with(|snap| matches!(snap.picture, PictureState::Pending)))
+        })
+}
+
+pub(super) fn fail_picture(marks: &mut PageMarks, mark_id: u64) {
+    if let Some(tx) = marks.pictures.get(&mark_id) {
+        tx.update(|snap| {
+            if matches!(snap.picture, PictureState::Pending) {
+                snap.picture = PictureState::Failed;
+            }
+        });
+    }
+}
+
 pub(super) fn fail_pending_pictures(marks: &mut PageMarks, live: &mut Live) {
-    while let Some(pending) = live.pictured.pop_front() {
-        if let Some(tx) = marks.pictures.get(&pending.mark_id) {
-            tx.update(|snap| {
-                if matches!(snap.picture, PictureState::Pending) {
-                    snap.picture = PictureState::Failed;
-                }
-            });
-        }
+    let mut ids: Vec<u64> = live.pictured.drain(..).map(|pending| pending.mark_id).collect();
+    ids.extend(live.tracked.iter().copied());
+    for mark_id in ids {
+        fail_picture(marks, mark_id);
     }
 }
 

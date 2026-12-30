@@ -20,7 +20,7 @@ use vibest_ui::style::{EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use super::bar;
-use super::field;
+use super::field::{self, Settle};
 use super::marks::{self, PendingPicture};
 use super::protocol::{MarkSnapshot, Said, parse_said};
 use super::{WEB, key, shown};
@@ -117,7 +117,7 @@ fn unmount(app: &mut App, id: Target) {
         *count == 0
     });
     if empty {
-        field::settle_on_leave(app, id);
+        field::settle(app, id, Settle::Leave);
         app[&WEB].mounted.remove(&id);
         if let Some(live) = app[&WEB].live.get_mut(&id) {
             live.files.set_visible(false);
@@ -137,6 +137,8 @@ pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
         changed |= sync_target(app, id);
         if is_drawn(app, id) {
             changed |= hear(app, id, tx);
+        } else {
+            changed |= drain_background_pictures(app, id);
         }
     }
     changed
@@ -166,7 +168,7 @@ fn create_live(app: &App, file: PanelFile) -> Option<Live> {
 }
 
 fn drop_live(app: &mut App, id: Target) -> bool {
-    field::settle_on_leave(app, id);
+    field::settle(app, id, Settle::Leave);
     let Some(mut live) = app[&WEB].live.remove(&id) else {
         return false;
     };
@@ -174,6 +176,71 @@ fn drop_live(app: &mut App, id: Target) -> bool {
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&WEB].marks.exit_sent.remove(&id);
     bar::drop_target(app, id);
+    true
+}
+
+/// Drains pending screenshot and mark-snapshot callbacks while a page is off-screen (for example after switching to
+/// another project or tab) so an in-flight `Send` finishes instead of stalling.
+fn drain_background_pictures(app: &mut App, id: Target) -> bool {
+    let needs = {
+        let webs = &app[&WEB];
+        webs.live
+            .get(&id)
+            .is_some_and(|live| marks::has_pending_pictures(&webs.marks, live) && live.page.has_events())
+    };
+    if !needs {
+        return false;
+    }
+    let mut mark_updates: Vec<MarkUpdate> = vec![];
+    let mut missed: Vec<u64> = vec![];
+    {
+        let webs = &mut app[&WEB];
+        let Some(live) = webs.live.get_mut(&id) else {
+            return false;
+        };
+        for event in live.page.take_events() {
+            match event {
+                Event::Pictured(bytes) => marks::on_pictured(&mut webs.marks, live, bytes),
+                Event::Failed(why) => {
+                    live.entry_ok = false;
+                    live.phase = Phase::Failed(Problem::Unread(why));
+                    marks::fail_pending_pictures(&mut webs.marks, live);
+                    live.files.loaded();
+                }
+                Event::Said(words) => match parse_said(&words) {
+                    Some(Said::Kept(snap)) => {
+                        if let Some(view) = snap.view {
+                            live.view = Some(view);
+                        }
+                        mark_updates.push(MarkUpdate {
+                            file: live.file.clone(),
+                            snap,
+                            is_change: false,
+                        });
+                    }
+                    Some(Said::Changed(snap)) => {
+                        if let Some(view) = snap.view {
+                            live.view = Some(view);
+                        }
+                        mark_updates.push(MarkUpdate {
+                            file: live.file.clone(),
+                            snap,
+                            is_change: true,
+                        });
+                    }
+                    Some(Said::Missed { number }) => missed.push(number),
+                    _ => {}
+                },
+                Event::Asked { .. } | Event::Loaded => {}
+            }
+        }
+    }
+    for update in mark_updates {
+        marks::on_mark_snapshot(app, id, &update.file, update.snap, update.is_change);
+    }
+    for mark_id in missed {
+        marks::fail_picture(&mut app[&WEB].marks, mark_id);
+    }
     true
 }
 

@@ -62,6 +62,15 @@ impl Target {
         }
     }
 
+    pub(crate) fn exists(self, app: &App) -> bool {
+        match self {
+            Self::Page(id) => app[&PAGE].contains(id),
+            Self::Slot(slot) => app[&standalone::SLOTS]
+                .get(slot)
+                .is_some_and(standalone::Standalone::is_open),
+        }
+    }
+
     pub(crate) fn preview(self, app: &App) -> &Preview {
         match self {
             Self::Page(id) => app[&PAGE][id].page.preview(),

@@ -15,15 +15,15 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,200\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,240,200,260\">Team $10</article>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n  <button id=\"cta\" data-rect=\"20,420,200,60\">Start now</button>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,200\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,240,200,260\">Team $10</article>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n  <button id=\"cta\" data-rect=\"20,420,200,60\">Start now</button>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "2219856116 223 index.html\n"
+      "stdout": "223456789 310 index.html\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],
@@ -75,138 +75,133 @@
       "wait_s": 2
     },
     {
-      "t": 2.7,
+      "t": 2.6,
+      "type": "tap",
+      "key": "files-toggle-tree",
+      "wait_s": 2
+    },
+    {
+      "t": 3.0,
       "type": "tap",
       "key": "page-comment",
       "wait_s": 2
     },
     {
-      "t": 3.2,
-      "type": "key",
-      "name": "ArrowDown"
+      "t": 3.5,
+      "type": "tap",
+      "x": 840,
+      "y": 132
     },
     {
-      "t": 3.4,
-      "type": "key",
-      "name": "Enter"
-    },
-    {
-      "t": 3.8,
+      "t": 3.9,
       "type": "type",
       "text": "Shorter headline."
     },
     {
       "t": 4.8,
       "type": "tap",
+      "x": 840,
+      "y": 332
+    },
+    {
+      "t": 5.2,
+      "type": "type",
+      "text": "Keep one line."
+    },
+    {
+      "t": 6.0,
+      "type": "tap",
+      "x": 840,
+      "y": 532
+    },
+    {
+      "t": 6.4,
+      "type": "type",
+      "text": "Stronger contrast."
+    },
+    {
+      "t": 7.4,
+      "type": "tap",
       "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 5.3,
+      "t": 7.9,
       "type": "tap",
-      "key": "page-marks-capture",
+      "key": "page-marks-mark-2",
       "wait_s": 2
     },
     {
-      "t": 5.8,
+      "t": 8.3,
       "type": "type",
-      "text": "Say how many seats."
+      "text": " Crisp."
     },
     {
-      "t": 6.9,
-      "type": "tap",
-      "key": "page-field-add",
-      "wait_s": 2
-    },
-    {
-      "t": 7.5,
-      "type": "tap",
-      "key": "page-marks-mark-1",
-      "wait_s": 2
-    },
-    {
-      "t": 8.0,
-      "type": "type",
-      "text": " Keep it crisp."
-    },
-    {
-      "t": 8.9,
+      "t": 9.1,
       "type": "tap",
       "key": "page-field-agent",
       "wait_s": 2
     },
     {
-      "t": 9.4,
+      "t": 9.6,
       "type": "tap",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
       "wait_s": 2
     },
     {
-      "t": 9.8,
+      "t": 10.0,
       "type": "tap",
       "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 10.2,
+      "t": 10.5,
       "type": "tap",
       "key": "page-bar-count",
       "wait_s": 2
     },
     {
-      "t": 10.6,
+      "t": 11.0,
       "type": "tap",
-      "key": "page-bar-remove-2",
+      "key": "page-bar-remove-1",
       "wait_s": 2
     },
     {
-      "t": 11.4,
+      "t": 11.8,
       "type": "tap",
       "key": "page-bar-send",
       "wait_s": 2
     },
     {
-      "t": 11.8,
+      "t": 12.2,
       "type": "wait",
       "key": "page-bar-sent",
       "wait_s": 5
     }
   ],
   "frames": {
-    "3.0": [
+    "3.3": [
       "any(.elements[]; .key == \"page-marks-frame\")",
       "any(.elements[]; .key == \"page-bar\")",
       "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part of the page\")",
       "any(.elements[]; .key == \"page-bar-stop\")",
       "all(.elements[]; .key != \"comments-bar\")"
     ],
-    "4.6": [
-      "any(.elements[]; .key == \"page-marks-frame\")",
-      "any(.elements[]; .key == \"page-marks-open-outline\")",
-      "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Text “No card needed to start.”\")",
-      "any(.elements[]; .key == \"page-field-add\")",
-      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
-    ],
-    "6.6": [
-      "any(.elements[]; .key == \"page-marks-mark-1\")",
-      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send 2\")"
-    ],
-    "7.3": [
+    "7.1": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-marks-mark-2\")",
-      "any(.elements[]; .key == \"file-comments-site/index.html\")",
-      "any(.elements[]; .key == \"page-bar-count\" and .label == \"2 comments\")",
-      "any(.elements[]; .key == \"page-bar-send\" and (.disabled | not))",
-      "any(.elements[]; .key == \"page-bar-stop\")",
-      "all(.elements[]; .key != \"comments-bar\")"
+      "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Button “Start now”\")",
+      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send 3\")"
     ],
-    "11.1": [
+    "11.5": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
-      "all(.elements[]; .key != \"page-marks-mark-2\")",
+      "any(.elements[]; .key == \"page-marks-mark-2\")",
+      "all(.elements[]; .key != \"page-marks-mark-3\")",
       "any(.elements[]; .key == \"page-bar-list\")",
-      "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")",
-      "any(.elements[]; .key == \"page-bar-part-1\" and .text == \"Text “No card needed to start.”\")",
-      "any(.elements[]; (.text // \"\") | contains(\"Keep it crisp.\"))"
+      "any(.elements[]; .key == \"page-bar-count\" and .label == \"2 comments\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Crisp.\"))",
+      "any(.elements[]; .text == \"Stronger contrast.\")",
+      "all(.elements[]; (.text // \"\") != \"Shorter headline.\")"
     ]
   },
   "expect": [
@@ -215,7 +210,7 @@
     "all(.elements[]; .key != \"page-marks-frame\")",
     "all(.elements[]; .key != \"page-marks-mark-1\")",
     "all(.elements[]; .key != \"page-marks-mark-2\")",
-    "all(.elements[]; .key != \"file-comments-site/index.html\")",
+    "all(.elements[]; .key != \"page-marks-mark-3\")",
     "all(.elements[]; .key != \"page-bar-send\")",
     "all(.elements[]; .key != \"comments-bar\")"
   ]

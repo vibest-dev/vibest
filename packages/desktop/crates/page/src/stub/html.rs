@@ -43,23 +43,6 @@ pub(super) fn test_fail(html: &str) -> Option<String> {
     Some(reason.to_owned())
 }
 
-pub(super) fn test_picture_delay_ms(html: &str) -> u64 {
-    meta_tag(html, "vibest-test-picture-delay-ms")
-        .and_then(|tag| attr_value(tag, "content"))
-        .and_then(|ms| ms.trim().parse().ok())
-        .unwrap_or(0)
-}
-
-pub(super) fn test_picture_fail(html: &str) -> bool {
-    meta_tag(html, "vibest-test-picture-fail").is_some()
-}
-
-pub(super) fn test_picture_bytes(html: &str) -> Option<usize> {
-    meta_tag(html, "vibest-test-picture-bytes")
-        .and_then(|tag| attr_value(tag, "content"))
-        .and_then(|len| len.trim().parse().ok())
-}
-
 fn meta_tag<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
     let lower = html.to_ascii_lowercase();
     let at = lower.find(marker)?;
@@ -73,7 +56,6 @@ struct ParsedElement {
     id: Option<String>,
     nth: usize,
     text: String,
-    aria_label: Option<String>,
     explicit_rect: Option<[f32; 4]>,
 }
 
@@ -133,10 +115,6 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                 .map(str::trim)
                 .filter(|id| !id.is_empty())
                 .map(String::from);
-            let aria_label = attr_value(raw_tag, "aria-label")
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(String::from);
             let explicit_rect = attr_value(raw_tag, "data-rect").and_then(parse_rect_attr);
             let is_target = id.is_some()
                 || explicit_rect.is_some()
@@ -156,9 +134,7 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                         | "img"
                 );
             if is_target {
-                let text = if matches!(name.as_str(), "input" | "textarea" | "select")
-                    || attr_value(raw_tag, "contenteditable").is_some_and(|v| v != "false")
-                {
+                let text = if matches!(name.as_str(), "input" | "textarea" | "select") {
                     String::new()
                 } else {
                     inner_text_of(html, &lower, after_open, &name)
@@ -168,7 +144,6 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                     id,
                     nth,
                     text,
-                    aria_label,
                     explicit_rect,
                 });
             }
@@ -185,7 +160,6 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                 id,
                 nth,
                 text,
-                aria_label,
                 explicit_rect,
             } = elem;
             let count = *counts.get(&tag).unwrap_or(&1);
@@ -195,9 +169,8 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                 None => format!("body > {tag}"),
             };
             let rect = explicit_rect.unwrap_or([20.0, 20.0 + idx as f32 * 70.0, 280.0, 48.0]);
-            let label_words = aria_label.as_deref().unwrap_or(&text);
-            let kind = kind_for(&tag, !label_words.trim().is_empty()).to_owned();
-            let name = short_label(&kind, label_words);
+            let kind = kind_for(&tag, !text.trim().is_empty()).to_owned();
+            let name = short_label(&kind, &text);
             FixtureElement {
                 path,
                 tag,
@@ -267,43 +240,15 @@ fn parse_rect_attr(raw: &str) -> Option<[f32; 4]> {
 fn inner_text_of(html: &str, lower: &str, start: usize, tag: &str) -> String {
     let close = format!("</{tag}>");
     let end = lower[start..].find(&close).map_or(html.len(), |off| start + off);
-    let inner = &html[start..end];
+    let mut rest = &html[start..end];
     let mut out = String::new();
-    let mut skip_until: Option<String> = None;
-    let mut i = 0;
-    while i < inner.len() {
-        let rest = &inner[i..];
-        if let Some(end_tag) = &skip_until {
-            let lower_rest = rest.to_ascii_lowercase();
-            if let Some(found) = lower_rest.find(end_tag.as_str()) {
-                i += found + end_tag.len();
-                skip_until = None;
-                continue;
-            }
-            break;
-        }
-        if let Some(lt) = rest.find('<') {
-            out.push_str(&rest[..lt]);
-            let after_lt = &rest[lt + 1..];
-            let Some(gt) = after_lt.find('>') else { break };
-            let raw = &after_lt[..gt];
-            let name = raw
-                .trim_start_matches('/')
-                .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
-                .next()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            if !raw.starts_with('/') && matches!(name.as_str(), "script" | "style" | "textarea" | "select") {
-                skip_until = Some(format!("</{name}>"));
-            } else {
-                out.push(' ');
-            }
-            i += lt + 1 + gt + 1;
-        } else {
-            out.push_str(rest);
-            break;
-        }
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let Some(gt) = rest[lt + 1..].find('>') else { break };
+        out.push(' ');
+        rest = &rest[lt + 1 + gt + 1..];
     }
+    out.push_str(rest);
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
