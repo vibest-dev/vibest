@@ -457,7 +457,7 @@ impl<'a> Layer<'a> {
             let move_key = self.key.to_owned();
             surface = surface
                 .on_pointer_move_local(move |app: &mut App, ev: PointerEvent, tx: &mut Tx| {
-                    if is_drawing(app, &move_key) {
+                    if draft::is_drawing(app, &move_key) {
                         return;
                     }
                     let pt = placement.view_to_page([ev.x.clamp(0.0, vw), ev.y.clamp(0.0, vh)]);
