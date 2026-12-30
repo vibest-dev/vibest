@@ -17,6 +17,7 @@ import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
 import type { Command } from "@vibest/schema/command"
+import type { Device } from "@vibest/schema/device"
 import { EnvironmentIncompatible } from "@vibest/schema/environment"
 import { Id as EnvironmentId } from "@vibest/schema/environment-id"
 import { EndpointNotFound } from "@vibest/schema/error"
@@ -40,6 +41,8 @@ import { Context, type Duration, Effect, Layer, ManagedRuntime, Schema, Stream }
 import { Sse } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
+
+import { DeviceAddUnsupported, isEndpointNotFound } from "./connection-problem.ts"
 
 export const WebApi = HttpApi.make("server")
   .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -304,6 +307,13 @@ export interface FileRequest extends SessionRequest {
 export interface AutomationRequest {
   readonly automationId: string
   readonly environmentId: string
+}
+
+export interface AddDeviceRequest {
+  readonly environmentId: string
+  readonly computerName: string
+  readonly publicKey: string
+  readonly name: string
 }
 
 export interface PushRegistrationRequest {
@@ -656,6 +666,17 @@ export const promiseApi = (
         Effect.flatMap(VibestClient, (client) =>
           client["server.automation"]["automation.remove"]({ params: { automationId } }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    addDevice: ({ environmentId, computerName, publicKey, name }: AddDeviceRequest): Promise<Device.Added> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.device"]["device.add"]({
+            payload: { publicKey, name: name.slice(0, 80) },
+          }),
+        ).pipe(
+          Effect.catchIf(isEndpointNotFound, () => Effect.fail(DeviceAddUnsupported.of(computerName))),
+          on(target(environmentId)),
+        ),
       ),
     setPush: ({ environmentId, deviceId, token, publicKey }: PushRegistrationRequest): Promise<void> =>
       run(

@@ -1,4 +1,4 @@
-import { Predicate } from "effect"
+import { Data, Predicate } from "effect"
 import { HttpClientError } from "effect/http"
 
 export interface Problem {
@@ -30,6 +30,24 @@ const httpStatusOf = (error: Error): number | undefined => {
 
 const statusOf = (failure: Failure): number | undefined =>
   failure instanceof Error ? httpStatusOf(failure) : failure.status
+
+export const isEndpointNotFound = (failure: Failure): boolean => {
+  if (failure instanceof Error && Predicate.isTagged(failure, "EndpointNotFound")) return true
+
+  return statusOf(failure) === 404
+}
+
+export class DeviceAddUnsupported extends Data.TaggedError("DeviceAddUnsupported")<{
+  readonly computer: string
+  readonly message: string
+}> {
+  static of(computer: string) {
+    return new DeviceAddUnsupported({
+      computer,
+      message: `${computer} needs a newer Vibest. Scan its code instead.`,
+    })
+  }
+}
 
 export const isPushUnsupported = (failure: Failure): boolean => {
   if (failure instanceof Error) {

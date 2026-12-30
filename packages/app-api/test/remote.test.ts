@@ -1,3 +1,4 @@
+import { Forbidden } from "@vibest/protocol/errors"
 import { DeviceNotFound } from "@vibest/schema/device"
 import { Id as EnvironmentId } from "@vibest/schema/environment-id"
 import { EndpointNotFound } from "@vibest/schema/error"
@@ -6,7 +7,7 @@ import { FetchHttpClient } from "effect/http"
 import { describe, expect, it } from "vitest"
 
 import { type Heard, LiveEvents, promiseApi, remoteLayer, VibestClient } from "../src/api.ts"
-import { isPushUnsupported, tooOldOf } from "../src/connection-problem.ts"
+import { DeviceAddUnsupported, isPushUnsupported, tooOldOf } from "../src/connection-problem.ts"
 
 describe("remote client", () => {
   it("sends every request to the server URL with the bearer token", async () => {
@@ -106,6 +107,79 @@ describe("remote client", () => {
 
     expect(read?.data[0]?.parts).toEqual([text])
     expect(events.map((item) => item.type)).toEqual(["server.connected", "server.connected"])
+  })
+
+  it("adds a device and turns a 404 of an older Vibest into an upgrade message", async () => {
+    const environmentId = "00000000-0000-4000-8000-000000000001"
+    const deviceId = "00000000-0000-4000-8000-000000000009"
+    const publicKey = "3b".repeat(32)
+    const seen: { method: string; url: string; body: string | null }[] = []
+    let mode: "ok" | "endpoint-missing" | "plain-404" | "forbidden" = "ok"
+
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      seen.push({
+        method: init?.method ?? "GET",
+        url: String(input),
+        body: init?.body == null ? null : String(init.body),
+      })
+
+      if (mode === "endpoint-missing")
+        return Response.json(
+          Schema.encodeSync(EndpointNotFound)(new EndpointNotFound({ method: "POST", path: "/api/device" })),
+          { status: 404 },
+        )
+
+      if (mode === "plain-404") return new Response("not found", { status: 404 })
+
+      if (mode === "forbidden")
+        return Response.json(
+          Schema.encodeSync(Forbidden)(new Forbidden({ method: "device.add", message: "refused" })),
+          { status: 403 },
+        )
+
+      return Response.json({ deviceId, environmentId, name: "studio" })
+    }
+
+    const runtime = ManagedRuntime.make(
+      remoteLayer({ url: "http://192.168.1.5:4096", token: "secret" }, { expired: () => undefined }).pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+      ),
+    )
+
+    const api = promiseApi(runtime)
+    const request = { environmentId, computerName: "studio", publicKey, name: "iPad" }
+
+    const added = await api.addDevice(request)
+
+    const failed = () =>
+      api.addDevice(request).then(
+        () => null,
+        (error: Error) => error,
+      )
+
+    mode = "endpoint-missing"
+    const missing = await failed()
+
+    mode = "plain-404"
+    const plain = await failed()
+
+    mode = "forbidden"
+    const refused = await failed()
+
+    await runtime.dispose()
+
+    expect(added).toEqual({ deviceId, environmentId, name: "studio" })
+    expect(seen[0]).toEqual({
+      method: "POST",
+      url: "http://192.168.1.5:4096/api/device",
+      body: JSON.stringify({ publicKey, name: "iPad" }),
+    })
+    expect(missing).toBeInstanceOf(DeviceAddUnsupported)
+    expect(missing?.message).toBe("studio needs a newer Vibest. Scan its code instead.")
+    expect(plain).toBeInstanceOf(DeviceAddUnsupported)
+    expect(plain?.message).toBe("studio needs a newer Vibest. Scan its code instead.")
+    expect(refused).not.toBeInstanceOf(DeviceAddUnsupported)
+    expect((refused as { _tag?: string })._tag).toBe("Forbidden")
   })
 
   it("registers and removes device push tokens, and tells an older Vibest apart from an unknown device", async () => {

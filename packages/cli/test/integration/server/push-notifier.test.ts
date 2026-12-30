@@ -147,7 +147,7 @@ const setup = (respond: (call: RelayCall, attempt: number) => RelayAnswer = () =
       const keys = yield* derivePushKeyPair(fromHex(ikmHex))
       const publicKey = Base64.encode(keys.publicKey)
       const privateKey = Base64.encode(keys.privateKey)
-      const deviceId = yield* remote.addDevice({ publicKey: `iroh-${name}`, name })
+      const deviceId = (yield* remote.addDevice({ publicKey: `iroh-${name}`, name }))!
       yield* remote.setDevicePush(deviceId, { type: "apns", token, publicKey })
       yield* tick
 
