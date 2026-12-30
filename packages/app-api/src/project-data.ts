@@ -78,6 +78,11 @@ export interface ProjectData {
   readonly focus: Focus
 }
 
+export interface AttentionRead {
+  readonly count: number
+  readonly fetching: boolean
+}
+
 const useAttention = (environmentIds: readonly string[]) => {
   const { api } = useApp()
 
@@ -91,6 +96,15 @@ const useAttention = (environmentIds: readonly string[]) => {
     combine: (results) => ({
       pending: asked.filter((_, i) => results[i]?.isPending === true),
       unread: asked.filter((_, i) => results[i]?.isFetchedAfterMount !== true),
+      reads: new Map<string, AttentionRead>(
+        asked.map((environmentId, i) => [
+          environmentId,
+          {
+            count: results[i]?.dataUpdateCount ?? 0,
+            fetching: results[i]?.isFetching === true,
+          },
+        ]),
+      ),
       asks: results.flatMap((each) => each.data ?? []),
     }),
   })
@@ -158,13 +172,13 @@ export type { OpenAsk }
 export const useOpenAttention = () => {
   const groups = useGroups()
 
-  const { pending, unread, asks } = useAttention(
+  const { pending, unread, reads, asks } = useAttention(
     groups.flatMap(({ members }) => members.map(({ environmentId }) => environmentId)),
   )
 
   const open = useMemo(() => openAttention(groups, (member) => asksOf(asks, member)), [groups, asks])
 
-  return { loading: pending.length > 0, pending, unread, open }
+  return { loading: pending.length > 0, pending, unread, reads, open }
 }
 
 export interface Automations {

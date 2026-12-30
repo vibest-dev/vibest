@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import * as Notifications from "expo-notifications"
+import { useMemo } from "react"
 import { Linking } from "react-native"
 
 import { readPushPublicKey } from "./push-key.ts"
@@ -32,9 +33,8 @@ export interface PushDriver {
   readonly unregister: () => Promise<void>
   readonly getPublicKey: () => Promise<string | null>
   readonly onTokenChange: (listener: (token: string) => void) => () => void
-  readonly getLastResponse: () => PushResponse | null
+  readonly useLastResponse: () => PushResponse | null
   readonly clearLastResponse: () => void
-  readonly onResponse: (listener: (response: PushResponse) => void) => () => void
   readonly getPresented: () => Promise<readonly PresentedPush[]>
   readonly dismiss: (identifier: string) => Promise<void>
   readonly openSettings: () => Promise<void>
@@ -69,6 +69,12 @@ const responseOf = (response: Notifications.NotificationResponse | null): PushRe
 const tokenOf = (token: Notifications.DevicePushToken): string | null =>
   isString(token.data) && token.data.length > 0 ? token.data : null
 
+const useLastResponse = (): PushResponse | null => {
+  const response = Notifications.useLastNotificationResponse()
+
+  return useMemo(() => responseOf(response ?? null), [response])
+}
+
 export const pushDriver: PushDriver = {
   getPermission: async () => permissionOf(await Notifications.getPermissionsAsync()),
   requestPermission: async () =>
@@ -95,28 +101,13 @@ export const pushDriver: PushDriver = {
 
     return () => subscription.remove()
   },
-  getLastResponse: () => {
-    try {
-      return responseOf(Notifications.getLastNotificationResponse())
-    } catch {
-      return null
-    }
-  },
+  useLastResponse,
   clearLastResponse: () => {
     try {
       Notifications.clearLastNotificationResponse()
     } catch {
       return
     }
-  },
-  onResponse: (listener) => {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const mapped = responseOf(response)
-
-      if (mapped !== null) listener(mapped)
-    })
-
-    return () => subscription.remove()
   },
   getPresented: async () => {
     const notifications = await Notifications.getPresentedNotificationsAsync()

@@ -1,6 +1,6 @@
 import { useLive } from "@vibest/app-api/context"
 import { useUnsent } from "@vibest/app-api/draft"
-import { type OpenAsk, useGroups, useOpenAttention } from "@vibest/app-api/project-data"
+import { type AttentionRead, type OpenAsk, useGroups, useOpenAttention } from "@vibest/app-api/project-data"
 import type { Session } from "@vibest/schema/session"
 import { sessionKey, type VibestSession, type WatchedState } from "@vibest/state/vibest-model"
 import { createContext, createElement, type ReactNode, useContext, useMemo } from "react"
@@ -15,6 +15,7 @@ interface HomeView {
   readonly open: readonly OpenAsk[]
   readonly askers: ReadonlyMap<string, Session.Info>
   readonly unread: readonly string[]
+  readonly attentionReads: ReadonlyMap<string, AttentionRead>
   readonly loading: boolean
 }
 
@@ -23,7 +24,7 @@ const HomeContext = createContext<HomeView | null>(null)
 export function HomeProvider({ children }: { children: ReactNode }) {
   const state = useLive((each) => each)
   const groups = useGroups()
-  const { open, unread } = useOpenAttention()
+  const { open, unread, reads: attentionReads } = useOpenAttention()
 
   const unsent = useUnsent(
     state.sessions.map(({ session }) => session.sessionId),
@@ -61,8 +62,8 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   )
 
   const view = useMemo(
-    () => ({ state, home, open, askers, unread, loading }),
-    [askers, state, home, open, unread, loading],
+    () => ({ state, home, open, askers, unread, attentionReads, loading }),
+    [askers, attentionReads, state, home, open, unread, loading],
   )
 
   return createElement(HomeContext, { value: view }, children)

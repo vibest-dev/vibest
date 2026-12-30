@@ -28,11 +28,9 @@ export const unregisterForNotificationsAsync = async () => undefined
 
 export const addPushTokenListener = () => ({ remove: () => undefined })
 
-export const getLastNotificationResponse = () => null
+export const useLastNotificationResponse = () => null
 
 export const clearLastNotificationResponse = () => undefined
-
-export const addNotificationResponseReceivedListener = () => ({ remove: () => undefined })
 
 export const getPresentedNotificationsAsync = async () => []
 
