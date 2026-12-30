@@ -85,6 +85,8 @@ struct YourDevicesFixture: Decodable {
     let path: String
     let timestamp: Int64
     let body: String
+    let bodySha256: String
+    let signingText: String
     let authorization: String
   }
 
@@ -116,6 +118,20 @@ private func assertThrows(_ label: String, _ block: () throws -> Void) {
     return
   }
   fail("\(label): expected error, succeeded")
+}
+
+private func decodeBase64Url(_ text: String, expectedBytes: Int, _ label: String) -> Data {
+  var standard = text
+    .replacingOccurrences(of: "-", with: "+")
+    .replacingOccurrences(of: "_", with: "/")
+  let remainder = standard.count % 4
+  if remainder != 0 {
+    standard.append(String(repeating: "=", count: 4 - remainder))
+  }
+  guard let data = Data(base64Encoded: standard), data.count == expectedBytes else {
+    fail("\(label): invalid base64url length")
+  }
+  return data
 }
 
 private func sealForTest(_ payload: [String: String], recipientPublicKey: Curve25519.KeyAgreement.PublicKey) throws -> String {
@@ -189,6 +205,13 @@ private func verifyYourDevicesFixture(path: String) throws {
   )
   assertEqual(code, fixture.pairing.formatted, "pairCode")
 
+  let newSigningKey = try Curve25519.Signing.PrivateKey(rawRepresentation: newLinkPriv)
+  assertEqual(
+    DevicesCrypto.encodeHex(Data(SHA256.hash(data: Data(fixture.signedRequest.body.utf8)))),
+    fixture.signedRequest.bodySha256,
+    "signedRequest bodySha256"
+  )
+
   let auth = try DevicesCrypto.signRequest(
     linkPrivateKey: newLinkPriv,
     method: fixture.signedRequest.method,
@@ -196,7 +219,35 @@ private func verifyYourDevicesFixture(path: String) throws {
     timestamp: fixture.signedRequest.timestamp,
     body: Data(fixture.signedRequest.body.utf8)
   )
-  assertEqual(auth, fixture.signedRequest.authorization, "signedRequest authorization")
+  let expectedPrefix = "Ed25519 \(fixture.newDevice.phoneId).\(fixture.signedRequest.timestamp)."
+  assertEqual(auth.hasPrefix(expectedPrefix), true, "signedRequest authorization prefix")
+  let generatedSigB64 = String(auth.dropFirst(expectedPrefix.count))
+  assertEqual(generatedSigB64.count, 86, "signedRequest generated signature length")
+  let generatedSig = decodeBase64Url(generatedSigB64, expectedBytes: 64, "signedRequest generated signature")
+  let signingData = Data(fixture.signedRequest.signingText.utf8)
+  assertEqual(
+    newSigningKey.publicKey.isValidSignature(generatedSig, for: signingData),
+    true,
+    "signedRequest generated signature verifies"
+  )
+  assertEqual(
+    newSigningKey.publicKey.isValidSignature(generatedSig, for: Data("tampered".utf8)),
+    false,
+    "signedRequest generated signature rejects tampered message"
+  )
+
+  assertEqual(
+    fixture.signedRequest.authorization.hasPrefix(expectedPrefix),
+    true,
+    "fixture authorization prefix"
+  )
+  let fixtureSigB64 = String(fixture.signedRequest.authorization.dropFirst(expectedPrefix.count))
+  let fixtureSig = decodeBase64Url(fixtureSigB64, expectedBytes: 64, "fixture signature")
+  assertEqual(
+    newSigningKey.publicKey.isValidSignature(fixtureSig, for: signingData),
+    true,
+    "fixture signature verifies with CryptoKit"
+  )
 
   assertEqual(fixture.baseLetter.sealed.count, fixture.letterBase64Length, "baseLetter length")
   assertEqual(try DevicesCrypto.letterMode(sealed: fixture.baseLetter.sealed), DevicesCrypto.letterModeBase, "baseLetter mode")

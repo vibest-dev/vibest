@@ -209,21 +209,31 @@ export function YourDevicesProvider({
 
   const ownName = useMemo(() => (driver !== undefined ? driver.deviceName() : defaultDeviceName()), [driver])
 
-  const value = useMemo<YourDevicesState>(() => {
-    if (!active) return DISABLED_STATE
+  const actions = useMemo(() => {
+    if (!active) {
+      return {
+        signIn: DISABLED_STATE.signIn,
+        sync: DISABLED_STATE.sync,
+        allow: DISABLED_STATE.allow,
+        reject: DISABLED_STATE.reject,
+        confirmSameNumber: DISABLED_STATE.confirmSameNumber,
+        removeDevice: DISABLED_STATE.removeDevice,
+        signOut: DISABLED_STATE.signOut,
+        deleteAccount: DISABLED_STATE.deleteAccount,
+        turnOffNews: DISABLED_STATE.turnOffNews,
+        shareComputer: DISABLED_STATE.shareComputer,
+        clearRemoveMissed: DISABLED_STATE.clearRemoveMissed,
+      }
+    }
 
     if (liveStore === null) {
       return {
-        offered: true,
-        demo: true,
-        ownName,
-        snapshot,
-        signIn: (news) => demoStore.signIn(news),
+        signIn: (news: boolean) => demoStore.signIn(news),
         sync: () => demoStore.sync(),
-        allow: (pairId) => demoStore.allow(pairId),
-        reject: (pairId) => demoStore.reject(pairId),
-        confirmSameNumber: (pairId) => demoStore.confirmSameNumber(pairId),
-        removeDevice: (phoneId) => demoStore.removeDevice(phoneId),
+        allow: (pairId: string) => demoStore.allow(pairId),
+        reject: (pairId: string) => demoStore.reject(pairId),
+        confirmSameNumber: (pairId: string) => demoStore.confirmSameNumber(pairId),
+        removeDevice: (phoneId: string) => demoStore.removeDevice(phoneId),
         signOut: () => demoStore.signOut(),
         deleteAccount: () => demoStore.deleteAccount(),
         turnOffNews: () => demoStore.turnOffNews(),
@@ -233,23 +243,31 @@ export function YourDevicesProvider({
     }
 
     return {
-      offered: true,
-      demo: false,
-      ownName,
-      snapshot,
-      signIn: (news) => liveStore.signIn(news),
+      signIn: (news: boolean) => liveStore.signIn(news),
       sync: () => liveStore.sync(),
-      allow: (pairId) => liveStore.allow(pairId),
-      reject: (pairId) => liveStore.reject(pairId),
-      confirmSameNumber: (pairId) => liveStore.confirmSameNumber(pairId),
-      removeDevice: (phoneId) => liveStore.removeDevice(phoneId),
+      allow: (pairId: string) => liveStore.allow(pairId),
+      reject: (pairId: string) => liveStore.reject(pairId),
+      confirmSameNumber: (pairId: string) => liveStore.confirmSameNumber(pairId),
+      removeDevice: (phoneId: string) => liveStore.removeDevice(phoneId),
       signOut: () => liveStore.signOut(),
       deleteAccount: () => liveStore.deleteAccount(),
       turnOffNews: () => liveStore.turnOffNews(),
-      shareComputer: (computer) => liveStore.shareComputer(computer),
+      shareComputer: (computer: Computer) => liveStore.shareComputer(computer),
       clearRemoveMissed: () => liveStore.clearRemoveMissed(),
     }
-  }, [active, demoStore, liveStore, ownName, snapshot])
+  }, [active, demoStore, liveStore])
+
+  const value = useMemo<YourDevicesState>(() => {
+    if (!active) return DISABLED_STATE
+
+    return {
+      offered: true,
+      demo: liveStore === null,
+      ownName,
+      snapshot,
+      ...actions,
+    }
+  }, [actions, active, liveStore, ownName, snapshot])
 
   return <YourDevicesContext value={value}>{children}</YourDevicesContext>
 }

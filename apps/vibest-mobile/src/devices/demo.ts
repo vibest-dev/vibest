@@ -1,7 +1,7 @@
 import { DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { listeners } from "@vibest/app-api/listeners"
 
-import type { AccountRecord, ActivePairing, ServerPhone, TrustedPeer } from "./protocol.ts"
+import type { AccountRecord, ServerPhone, TrustedPeer } from "./protocol.ts"
 import type { DevicesSnapshot, RemoveMissed } from "./store.ts"
 
 const OWN_ID = "1325b850c2871916eae203f0efc3c8987f64e5e3cdb27679e6d1fa97808357e6"
@@ -43,38 +43,6 @@ const demoTrusted = () => ({
   } satisfies TrustedPeer,
 })
 
-const demoPairingExisting = (): ActivePairing => ({
-  pairId: "77777777777777777777777777777777",
-  role: "existing",
-  peerPhoneId: IPAD_ID,
-  peerSealKeyFromServer: IPAD_SEAL,
-  ownNonce: "66".repeat(32),
-  ownCommit: "6c".repeat(32),
-  peerCommit: "5a".repeat(32),
-  peerLinkKey: IPAD_LINK,
-  peerSealKey: IPAD_SEAL,
-  peerName: "iPad",
-  code: "707 857",
-  stage: "confirm",
-})
-
-const demoPairingNew = (stage: "committed" | "confirm"): ActivePairing => ({
-  pairId: "77777777777777777777777777777777",
-  role: "new",
-  peerPhoneId: OWN_ID,
-  peerSealKeyFromServer: OWN_SEAL,
-  ownNonce: "55".repeat(32),
-  ownCommit: "5a".repeat(32),
-  ...(stage === "confirm" && {
-    peerCommit: "6c".repeat(32),
-    peerLinkKey: OWN_LINK,
-    peerSealKey: OWN_SEAL,
-    peerName: "iPhone",
-    code: "707 857",
-  }),
-  stage,
-})
-
 const BASE_EMPTY: DevicesSnapshot = {
   account: null,
   serverPhones: [],
@@ -87,61 +55,6 @@ const BASE_EMPTY: DevicesSnapshot = {
   busy: false,
   syncing: false,
   waitingForComputers: false,
-}
-
-export type DemoPreviewState =
-  | "signed-out"
-  | "waiting"
-  | "digits-existing"
-  | "digits-new"
-  | "list"
-  | "remove"
-  | "unreachable"
-
-export const demoPreviewSnapshot = (preview: string | undefined): DevicesSnapshot | null => {
-  switch (preview) {
-    case "signed-out":
-      return BASE_EMPTY
-    case "waiting":
-      return {
-        ...BASE_EMPTY,
-        account: { ...demoAccount(false), phoneId: IPAD_ID, linkKey: IPAD_LINK, sealKey: IPAD_SEAL },
-        serverPhones: demoPhones(),
-        pairings: [demoPairingNew("committed")],
-      }
-    case "digits-existing":
-      return {
-        ...BASE_EMPTY,
-        account: demoAccount(false),
-        serverPhones: demoPhones(),
-        pairings: [demoPairingExisting()],
-      }
-    case "digits-new":
-      return {
-        ...BASE_EMPTY,
-        account: { ...demoAccount(false), phoneId: IPAD_ID, linkKey: IPAD_LINK, sealKey: IPAD_SEAL },
-        serverPhones: demoPhones(),
-        pairings: [demoPairingNew("confirm")],
-      }
-    case "list":
-    case "remove":
-      return {
-        ...BASE_EMPTY,
-        account: demoAccount(false),
-        serverPhones: demoPhones(),
-        trusted: demoTrusted(),
-      }
-    case "unreachable":
-      return {
-        ...BASE_EMPTY,
-        account: demoAccount(false),
-        serverPhones: [demoPhones()[0]!],
-        trusted: demoTrusted(),
-        serviceError: "Couldn't reach the account service.",
-      }
-    default:
-      return null
-  }
 }
 
 export class DemoDevicesStore {
