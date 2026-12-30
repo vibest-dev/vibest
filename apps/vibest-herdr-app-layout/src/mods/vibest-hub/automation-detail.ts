@@ -1,6 +1,7 @@
 import {
   ago,
   automationActions,
+  automationStatusText,
   creatorOf,
   fenced,
   type HubAutomation,
@@ -11,7 +12,6 @@ import {
   type ResolvedSession,
   runCounts,
   sessionToOpen,
-  STATUS_TEXT,
   targetText,
   triggerWithZone,
 } from "@vibest/state/automations"
@@ -123,15 +123,14 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const now = Date.now()
   const machine = environmentName(environmentPlace(state, automation.environmentId))
   const disconnected = isDisconnected(state, automation.environmentId)
-  const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
   const id = automation.automationId
   const action = automation.action
-
   const sessions = resolveAutomationSessions(automation, (ref) => view.resolve(ref))
   const creator = creatorOf(automation, group, sessions.creator)
   const opens = sessionToOpen(automation, group, sessions.target)
   const target = targetText(automation, sessions.recipient, creator)
   const targetArchived = sessions.target?.archived ?? false
+  const status = disconnected ? "disconnected" : automationStatusText(automation, now, targetArchived)
   const output = outputOf(automation)
 
   const prose = (key: string, text: string): Element =>
@@ -150,7 +149,7 @@ export const autoDetail = (t: Theme, state: VibestState, view: AutomationView): 
   const when = [
     triggerWithZone(automation),
     automation.trigger.type === "cron" ? `Cron ${automation.trigger.cron}` : null,
-    automation.status === "active" && !disconnected
+    automation.status === "active" && !disconnected && !targetArchived
       ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
       : null,
     automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,

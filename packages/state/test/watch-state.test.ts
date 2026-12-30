@@ -16,6 +16,7 @@ import {
   type Lists,
   listsRead,
   placed,
+  projectsRead,
   published,
   repliesOf,
   RECENT_REPLIES,
@@ -455,5 +456,26 @@ describe("placed", () => {
       ["gone", null],
       ["acp", "t9"],
     ])
+  })
+})
+
+describe("projectsRead", () => {
+  it("replaces one machine's projects with updated repository remotes while keeping sessions and other machines", () => {
+    const start = ready()
+    const base = start.state
+
+    const remoteProject = {
+      projectId: "p1",
+      directory: "/p",
+      archivedAt: null,
+      repositories: [{ path: "/p", identity: "github.com/acme/p1" }],
+    }
+
+    const withRemote = projectsRead(base, LOCAL, [remoteProject], NOW + 1)
+
+    expect(withRemote.sessions).toBe(base.sessions)
+    expect(withRemote.projects.find((p) => p.environmentId === LOCAL)?.project.repositories[0]?.identity).toBe(
+      "github.com/acme/p1",
+    )
   })
 })

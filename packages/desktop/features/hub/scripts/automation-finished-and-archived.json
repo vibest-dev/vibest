@@ -59,9 +59,61 @@
           "lastRunAt": 2,
           "lastOutcome": "failed",
           "lastOutput": "ses_000000000062FixtureFixture was archived; run a new session"
+        },
+        {
+          "automationId": "aut_000000000003FixtureFixture",
+          "name": "Watch the glaze",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000064FixtureFixture"
+          },
+          "timeZone": "UTC",
+          "failures": 0,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "nextDueAt": 1800300000000,
+          "trigger": {
+            "type": "every",
+            "every": "5m"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "Check the glaze."
+          },
+          "target": {
+            "type": "send",
+            "sessionId": "ses_000000000064FixtureFixture"
+          },
+          "status": "active",
+          "runCount": 0
         }
       ],
       "cursor": {}
+    },
+    "GET /api/session/ses_000000000064FixtureFixture 00000000-0000-4000-8000-000000000001": {
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000064FixtureFixture",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "parentSessionId": null,
+        "title": "Glaze watch",
+        "agent": "general",
+        "harness": "pi",
+        "provider": null,
+        "model": null,
+        "runtime": "hc",
+        "directory": "/work",
+        "terminal": null,
+        "to": [],
+        "task": null,
+        "execution": null,
+        "state": "archived",
+        "createdAt": 1799914860000,
+        "activeAt": 1799999700000
+      },
+      "reply": null
     },
     "DELETE /api/automation/aut_000000000002FixtureFixture": ""
   },
@@ -104,6 +156,16 @@
       "t": 3.2,
       "type": "tap",
       "key": "question-yes"
+    },
+    {
+      "t": 3.6,
+      "type": "tap",
+      "key": "automation-aut_000000000003FixtureFixture"
+    },
+    {
+      "t": 4.6,
+      "type": "tap",
+      "key": "automation-close"
     }
   ],
   "frames": {
@@ -123,7 +185,18 @@
       "all(.elements[]; .key != \"automation-open-aut_000000000002FixtureFixture\")",
       "any(.elements[]; .key == \"automation-remove-aut_000000000002FixtureFixture\")"
     ],
-    "3.0": ["any(.elements[]; .text == \"Remove Check the kiln?\")", "any(.elements[]; .key == \"question-yes\")"]
+    "3.0": ["any(.elements[]; .text == \"Remove Check the kiln?\")", "any(.elements[]; .key == \"question-yes\")"],
+    "4.4": [
+      "any(.elements[]; .text == \"Sends to Glaze watch\")",
+      "any(.elements[]; .text == \"Glaze watch · can't be opened\")",
+      "any(.elements[]; (.text // \"\") | contains(\"· Target archived\"))",
+      "all(.elements[]; .key != \"automations-active\")",
+      "all(.elements[]; (.text // \"\") | contains(\"Next run\") | not)",
+      "all(.elements[]; .key != \"automation-pause-aut_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"automation-run-aut_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"automation-open-aut_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"automation-remove-aut_000000000003FixtureFixture\")"
+    ]
   },
   "expect": [
     "all(.elements[]; .key != \"automation-detail\")",

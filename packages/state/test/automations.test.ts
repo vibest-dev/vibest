@@ -8,6 +8,7 @@ import {
   automationNow,
   automationSections,
   automationSessionRefs,
+  automationStatusText,
   type Creator,
   creatorOf,
   durationText,
@@ -131,6 +132,8 @@ describe("automation detail text", () => {
 
   it("says when an active one runs next, when another last ran, and that a run failed", () => {
     expect(automationNow(automation({ nextDueAt: 10 * MINUTE }), 0)).toBe("Next run in 10m")
+    expect(automationNow(automation({ nextDueAt: 10 * MINUTE }), 0, true)).toBe("Never ran")
+    expect(automationNow(automation({ nextDueAt: 10 * MINUTE, lastRunAt: 0 }), 3 * MINUTE, true)).toBe("Ran 3m ago")
     expect(automationNow(automation({ nextDueAt: 10 * MINUTE, lastOutcome: "failed" }), 0)).toBe("Last run failed")
     expect(automationNow(automation({ status: "paused" }), 0)).toBe("Never ran")
     expect(automationNow(automation({ status: "paused", lastOutcome: "failed" }), 0)).toBe("Last run failed")
@@ -323,7 +326,7 @@ describe("automation detail text", () => {
     })
   })
 
-  it("hides Run now and Resume on finished, expired paused one-time, and archived-target automations", () => {
+  it("hides Pause, Run now and Resume on finished, expired paused one-time, and archived-target automations", () => {
     const at = { type: "at", at: "2026-12-13T16:39:55.050Z" } as const
 
     const shown = (over: Partial<HubAutomation>, targetArchived: boolean) =>
@@ -333,7 +336,7 @@ describe("automation detail text", () => {
 
     const cases: ReadonlyArray<readonly [Partial<HubAutomation>, boolean, readonly string[]]> = [
       [{ status: "active" }, false, ["pause", "runNow"]],
-      [{ status: "active" }, true, ["pause", "remove"]],
+      [{ status: "active" }, true, ["remove"]],
       [{ status: "paused" }, false, ["resume", "runNow", "remove"]],
       [{ status: "paused" }, true, ["remove"]],
       [{ status: "paused", trigger: at, nextDueAt: MINUTE }, false, ["remove"]],
@@ -341,6 +344,26 @@ describe("automation detail text", () => {
     ]
 
     for (const [over, archived, names] of cases) expect(shown(over, archived)).toEqual(names)
+  })
+
+  it("groups archived-target automations and labels their status as Target archived", () => {
+    const active = automation({ automationId: "a", status: "active" })
+    const archived = automation({ automationId: "b", status: "active" })
+    const done = automation({ automationId: "c", status: "done" })
+
+    expect(
+      automationSections([active, archived, done], 0, (item) => item.automationId === "b").map((section) => [
+        section.title,
+        section.items.map((item) => item.automationId),
+      ]),
+    ).toEqual([
+      ["Active", ["a"]],
+      ["Target archived", ["b"]],
+      ["Finished", ["c"]],
+    ])
+    expect(automationStatusText(active, 0, false)).toBe("Active")
+    expect(automationStatusText(archived, 0, true)).toBe("Target archived")
+    expect(automationStatusText(done, 0, true)).toBe("Finished")
   })
 
   it("fences code with a fence longer than any backticks inside it", () => {

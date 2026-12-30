@@ -33,6 +33,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
             automation_sections(
                 automations.iter().map(|(at, automation)| (at.as_str(), automation)),
                 now,
+                |(_, each)| archived.contains(&each.name.as_str()),
             )
             .iter()
             .map(|section| {
@@ -52,7 +53,11 @@ pub fn answer(call: &str, input: &Value) -> Value {
             })
             .collect()
         }
-        "automationNow" => json!(automation_now(&automation().1, now())),
+        "automationNow" => json!(automation_now(
+            &automation().1,
+            now(),
+            input["targetArchived"].as_bool().unwrap_or(false),
+        )),
         "nextRun" => json!(next_run(&automation().1, now())),
         "ago" => json!(ago(arg(input, "at"), now())),
         "runCounts" => json!(run_counts(&automation().1)),
