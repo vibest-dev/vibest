@@ -29,6 +29,12 @@ pub(crate) struct Standalone {
     pub md_source: bool,
 }
 
+impl Standalone {
+    pub(crate) fn is_open(&self) -> bool {
+        self.wanted.is_some()
+    }
+}
+
 pub(crate) static SLOTS: Slot<[Standalone; 2]> = Slot::new();
 
 /// Points standalone slot `slot` (0 = front, 1 = right) at `file`, or clears it on `None` so reopening reads fresh.
