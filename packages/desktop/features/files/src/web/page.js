@@ -6,7 +6,7 @@ const boot = () => {
   const tell = (t, data) => webkit.messageHandlers.vibest.postMessage(JSON.stringify({ t, ...data }))
   const D = document
 
-  const NO_TEXT = new Set(["script", "style", "noscript", "template", "textarea", "select", "input"])
+  const NO_TEXT = new Set(["script", "style", "noscript", "template", "textarea", "select", "input", "iframe"])
 
   const BLOCKISH = new Set([
     "address",
@@ -65,7 +65,9 @@ const boot = () => {
     button: "Button",
     img: "Picture",
     picture: "Picture",
-    figure: "Picture",
+    canvas: "Picture",
+    video: "Picture",
+    iframe: "Embedded page",
     li: "Row",
     label: "Row",
     ul: "List",
@@ -101,26 +103,42 @@ const boot = () => {
 
     let out = ""
 
-    const walk = (node) => {
-      for (let c = node.firstChild; c && out.length < max; c = c.nextSibling) {
-        if (c.nodeType === 3) {
-          out += c.data
-        } else if (c.nodeType === 1) {
-          if (isEditable(c)) continue
+    const visit = (c) => {
+      if (out.length >= max) return
 
-          const display = getComputedStyle(c).display
+      if (c.nodeType === 3) {
+        out += c.data
+      } else if (c.nodeType === 1) {
+        if (isEditable(c)) return
 
-          if (display === "none") continue
+        const display = getComputedStyle(c).display
 
-          const gap = BLOCKISH.has(c.localName) || (display && display !== "inline" && display !== "contents")
+        if (display === "none") return
 
-          if (gap) out += " "
+        const gap = BLOCKISH.has(c.localName) || (display && display !== "inline" && display !== "contents")
 
+        if (gap) out += " "
+
+        if (c.localName === "slot") {
+          const assigned = c.assignedNodes?.()
+
+          if (assigned?.length) {
+            for (const n of assigned) visit(n)
+          } else {
+            walk(c)
+          }
+        } else {
           walk(c)
-
-          if (gap) out += " "
         }
+
+        if (gap) out += " "
       }
+    }
+
+    const walk = (node) => {
+      const root = node.shadowRoot || node
+
+      for (let c = root.firstChild; c && out.length < max; c = c.nextSibling) visit(c)
     }
 
     walk(el)
@@ -128,7 +146,15 @@ const boot = () => {
     return out.replace(/\s+/g, " ").trim()
   }
 
-  const wordsOf = (el) => (el.getAttribute("aria-label") || textOf(el, 400)).replace(/\s+/g, " ").trim()
+  const wordsOf = (el) => {
+    const aria = (el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim()
+
+    if (aria) return aria
+
+    if (el.localName === "iframe") return (el.getAttribute("title") || "").replace(/\s+/g, " ").trim()
+
+    return textOf(el, 400)
+  }
 
   const kindOf = (el) => {
     if (el.isContentEditable) return "Field"
@@ -139,9 +165,9 @@ const boot = () => {
 
     const w = wordsOf(el)
 
-    if (!w) return "Picture"
+    if (!w) return "Area"
 
-    return el.querySelector("h1,h2,h3,h4,h5,h6,p,li,div") ? "Area" : "Text"
+    return (el.shadowRoot || el).querySelector("h1,h2,h3,h4,h5,h6,p,li,div") ? "Area" : "Text"
   }
 
   const shortText = (s, n = 30) => {
@@ -172,7 +198,7 @@ const boot = () => {
 
     while (
       !isPage(el) &&
-      !el.matches("a,button,img,svg,video,canvas,input,textarea,select") &&
+      !el.matches("a,button,img,svg,video,canvas,iframe,input,textarea,select") &&
       getComputedStyle(el).display.startsWith("inline") &&
       el.parentElement &&
       !isPage(el.parentElement) &&
@@ -205,7 +231,11 @@ const boot = () => {
   const reachOf = (el) => {
     const b = el.getBoundingClientRect()
 
-    if (el.querySelector("div,p,ul,ol,li,img,svg,button,input,table,h1,h2,h3,h4,h5,h6") || !textOf(el, 400)) {
+    if (
+      el.shadowRoot ||
+      el.querySelector("div,p,ul,ol,li,img,svg,button,input,table,h1,h2,h3,h4,h5,h6") ||
+      !textOf(el, 400)
+    ) {
       return [b.left, b.right]
     }
 
@@ -633,6 +663,8 @@ const boot = () => {
       }
     },
     wheel(x, y, dx, dy) {
+      if (hoveredEl) emitOver(null)
+
       let el = D.elementFromPoint(x, y)
 
       while (el && el !== D.body && el !== D.documentElement && !scrolls(el, dx, dy)) el = el.parentElement

@@ -153,6 +153,12 @@ fn rects_intersect(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] <= b[0] + b[2] && a[0] + a[2] >= b[0] && a[1] <= b[1] + b[3] && a[1] + a[3] >= b[1]
 }
 
+fn rects_match(a: [f32; 4], b: [f32; 4]) -> bool {
+    let a = normalize_rect(a);
+    let b = normalize_rect(b);
+    (a[0] - b[0]).abs() <= 1.0 && (a[1] - b[1]).abs() <= 1.0 && (a[2] - b[2]).abs() <= 1.0 && (a[3] - b[3]).abs() <= 1.0
+}
+
 /// Expands an element's bounding box by `SPACING_1` on all four sides to form its outline rectangle.
 pub fn outline_rect(box_rect: [f32; 4]) -> [f32; 4] {
     let [x, y, w, h] = normalize_rect(box_rect);
@@ -444,6 +450,11 @@ impl<'a> Layer<'a> {
         }
 
         // Hover outline glides from part to part in FAST while marking and no field is open.
+        let hover_on_kept = self.hover.is_some_and(|hover| {
+            self.marks
+                .iter()
+                .any(|mark| !mark.is_open && rects_match(mark.rect, hover.rect))
+        });
         if self.active
             && open_mark.is_none()
             && self.gone_open.is_none()
@@ -462,7 +473,7 @@ impl<'a> Layer<'a> {
             root = root.child(self.capture_surface());
         }
 
-        // Name tag: open mark (with number, widen, remove), gone open mark, or hover target.
+        // Name tag: open mark (with number, widen, remove), gone open mark, or hover target (never over a kept mark).
         if let Some(mark) = open_mark {
             if let Some(tag) = paint_tag(
                 self.key,
@@ -498,6 +509,7 @@ impl<'a> Layer<'a> {
                 root = root.child(tag);
             }
         } else if self.active
+            && !hover_on_kept
             && let Some(hover) = self.hover
             && let Some(tag) = paint_tag(
                 self.key,

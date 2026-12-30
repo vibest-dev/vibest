@@ -347,3 +347,90 @@ async fn second_send_while_sending_waits_without_queueing_unsubmitted_words() {
         Some("Unsubmitted words.")
     );
 }
+
+#[tokio::test]
+async fn wheel_scroll_clears_hover_until_next_pointer_move() {
+    let vibestd = focus_fixture();
+    let (mut rt, _woken, _file, id) = open_html_tab(&vibestd).await;
+
+    fn step(rt: &mut Runtime<App>, t: &mut f64) {
+        for _ in 0..3 {
+            *t += 1.0 / 60.0;
+            rt.frame(*t);
+            rt.settle_all();
+        }
+    }
+
+    let mut t = 1.0;
+    rt.state[&WEB].live.get_mut(&id).expect("live page").pointing = true;
+    step(&mut rt, &mut t);
+
+    let capture = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-marks-capture"))
+        .expect("capture surface")
+        .rect;
+
+    rt.pointer_move(capture[0] + 60.0, capture[1] + 50.0);
+    step(&mut rt, &mut t);
+    assert!(rt.state[&WEB].live.get(&id).expect("live").over.is_some());
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-hover"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag"))
+    );
+
+    // First wheel scroll clears hover outline and tag without re-probing.
+    rt.wheel_xy(capture[0] + 60.0, capture[1] + 50.0, 0.0, -10.0);
+    step(&mut rt, &mut t);
+    assert!(rt.state[&WEB].live.get(&id).expect("live").over.is_none());
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("page-marks-hover"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("page-marks-tag"))
+    );
+    assert_eq!(
+        rt.state[&WEB].live.get(&id).expect("live").page.stand_in().scroll[1],
+        10.0
+    );
+
+    // Continued wheel scrolling keeps hover cleared.
+    rt.wheel_xy(capture[0] + 60.0, capture[1] + 50.0, 0.0, -10.0);
+    step(&mut rt, &mut t);
+    assert!(rt.state[&WEB].live.get(&id).expect("live").over.is_none());
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("page-marks-hover"))
+    );
+    assert_eq!(
+        rt.state[&WEB].live.get(&id).expect("live").page.stand_in().scroll[1],
+        20.0
+    );
+
+    // Next pointer move brings hover outline and tag back.
+    rt.pointer_move(capture[0] + 65.0, capture[1] + 40.0);
+    step(&mut rt, &mut t);
+    assert!(rt.state[&WEB].live.get(&id).expect("live").over.is_some());
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-hover"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag"))
+    );
+}

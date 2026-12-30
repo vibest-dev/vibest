@@ -367,6 +367,35 @@ try {
       const [scrolled] = (await page.takeMessages()).filter((m) => m.t === "kept")
 
       assert.ok(scrolled.rect[1] + scrolled.rect[3] <= 532, `expected scrolled up above bar, got rect=${scrolled.rect}`)
+
+      await page.evalJs("window.scrollTo(0, 0)")
+      await page.takeMessages()
+      await page.evalJs("vibest.over(40, 40)")
+
+      const [beforeWheel] = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.equal(beforeWheel.name, "Text “Short lead.”")
+
+      await page.evalJs("vibest.wheel(40, 40, 0, 120)")
+
+      const firstWheelOvers = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.equal(firstWheelOvers.length, 1)
+      assert.equal(firstWheelOvers[0].rect, null)
+      assert.equal(firstWheelOvers[0].name, "")
+      assert.ok((await page.evalJs("window.scrollY")) >= 100)
+
+      await page.evalJs("vibest.wheel(40, 40, 0, 80)")
+
+      const secondWheelOvers = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.equal(secondWheelOvers.length, 0)
+
+      await page.evalJs("vibest.over(50, 50)")
+
+      const [afterMove] = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.ok(afterMove && afterMove.rect !== null)
     } finally {
       await page.close()
     }
@@ -446,7 +475,106 @@ try {
     }
   }
 
-  console.log("page.js tests passed (3 suites)")
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
+        body { margin: 12px; font: 14px/20px sans-serif; }
+        plan-badge, slot-badge { display: block; margin-bottom: 8px; }
+        iframe { width: 240px; height: 40px; border: 1px solid #ccc; display: inline-block; margin: 0 8px 8px 0; }
+        #empty-box, #chart, #clip, #photo { display: inline-block; width: 60px; height: 30px; margin: 0 8px 8px 0; background: #eee; }
+      </style></head><body>
+        <plan-badge id="shadow-pill"></plan-badge>
+        <slot-badge id="slotted-pill">Slotted billing note</slot-badge>
+        <div>
+          <iframe id="titled-frame" title="Monthly seat estimate" srcdoc="<p>Estimate</p>"></iframe>
+          <iframe id="untitled-frame" srcdoc="<p>Bare</p>"></iframe>
+        </div>
+        <div id="empty-box"></div>
+        <canvas id="chart" width="60" height="30"></canvas>
+        <video id="clip" width="60" height="30"></video>
+        <img id="photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="60" height="30" />
+        <script>
+          class PlanBadge extends HTMLElement {
+            constructor() {
+              super()
+              const root = this.attachShadow({ mode: "open" })
+              root.innerHTML = "<style>.pill{padding:6px 10px}</style><div class=\\"pill\\"><strong>Annual billing</strong> saves 20% on every paid plan.</div>"
+            }
+          }
+          class SlotBadge extends HTMLElement {
+            constructor() {
+              super()
+              const root = this.attachShadow({ mode: "open" })
+              root.innerHTML = "<span>Prefix: <slot></slot></span>"
+            }
+          }
+          customElements.define("plan-badge", PlanBadge)
+          customElements.define("slot-badge", SlotBadge)
+        </script>
+      </body></html>`,
+    )
+
+    try {
+      await page.takeMessages()
+
+      const [px, py] = await page.centerOf("#shadow-pill")
+
+      await page.evalJs(`vibest.keep(1, [${px}, ${py}])`)
+
+      const [keptShadow] = (await page.takeMessages()).filter((m) => m.t === "kept")
+
+      assert.equal(keptShadow.about.text, "Annual billing saves 20% on every paid plan.")
+      assert.equal(keptShadow.about.name, "Area “Annual billing saves 20% on…”")
+
+      const [slx, sly] = await page.centerOf("#slotted-pill")
+
+      await page.evalJs(`vibest.over(${slx}, ${sly})`)
+
+      const [overSlotted] = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.equal(overSlotted.name, "Text “Prefix: Slotted billing note”")
+
+      const [tfx, tfy] = await page.centerOf("#titled-frame")
+
+      await page.evalJs(`vibest.over(${tfx}, ${tfy})`)
+
+      const [overTitled] = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.equal(overTitled.name, "Embedded page “Monthly seat estimate”")
+
+      const [ufx, ufy] = await page.centerOf("#untitled-frame")
+
+      await page.evalJs(`vibest.over(${ufx}, ${ufy})`)
+
+      const [overUntitled] = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.equal(overUntitled.name, "Embedded page")
+
+      const [ebx, eby] = await page.centerOf("#empty-box")
+
+      await page.evalJs(`vibest.over(${ebx}, ${eby})`)
+
+      const [overEmpty] = (await page.takeMessages()).filter((m) => m.t === "over")
+
+      assert.equal(overEmpty.name, "Area")
+
+      for (const selector of ["#chart", "#clip", "#photo"]) {
+        const [mx, my] = await page.centerOf(selector)
+
+        await page.evalJs(`vibest.over(${mx}, ${my})`)
+
+        const [overMedia] = (await page.takeMessages()).filter((m) => m.t === "over")
+
+        assert.equal(overMedia.name, "Picture", `expected Picture for ${selector}`)
+      }
+    } finally {
+      await page.close()
+    }
+  }
+
+  console.log("page.js tests passed (4 suites)")
 } finally {
   await browser.close()
 }

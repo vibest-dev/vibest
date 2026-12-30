@@ -120,7 +120,7 @@ pub(super) fn parse_said(words: &str) -> Option<Said> {
                 _ => match value.get("tag").and_then(Value::as_str) {
                     Some(tag) => {
                         let text = value.get("text").and_then(Value::as_str).unwrap_or_default();
-                        short_name(kind_for_tag(tag, !text.trim().is_empty()), text)
+                        short_name(kind_for_tag(tag), text)
                     }
                     None => String::new(),
                 },

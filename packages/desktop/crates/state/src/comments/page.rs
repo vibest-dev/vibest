@@ -155,7 +155,7 @@ impl PageElement {
             return self.name.clone();
         }
         let kind = if self.kind.is_empty() {
-            kind_for_tag(&self.tag, !self.text.trim().is_empty())
+            kind_for_tag(&self.tag)
         } else {
             self.kind.as_str()
         };
@@ -164,13 +164,14 @@ impl PageElement {
 }
 
 /// Human-readable kind name for an HTML tag, matching `page.js`.
-pub fn kind_for_tag(tag: &str, has_words: bool) -> &'static str {
+pub fn kind_for_tag(tag: &str) -> &'static str {
     match tag {
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "Heading",
         "p" => "Text",
         "a" => "Link",
         "button" => "Button",
-        "img" | "picture" | "figure" => "Picture",
+        "img" | "picture" | "canvas" | "video" => "Picture",
+        "iframe" => "Embedded page",
         "li" | "label" => "Row",
         "ul" | "ol" => "List",
         "pre" | "code" => "Code",
@@ -181,8 +182,7 @@ pub fn kind_for_tag(tag: &str, has_words: bool) -> &'static str {
         "table" => "Table",
         "article" => "Card",
         "svg" => "Icon",
-        _ if has_words => "Area",
-        _ => "Picture",
+        _ => "Area",
     }
 }
 
@@ -486,6 +486,14 @@ Too wide.
         );
         assert_eq!(short_name("Picture", "   "), "Picture");
         assert_eq!(short_name("Button", "Start now"), "Button “Start now”");
+        for tag in ["img", "picture", "canvas", "video"] {
+            assert_eq!(kind_for_tag(tag), "Picture");
+        }
+        assert_eq!(kind_for_tag("svg"), "Icon");
+        assert_eq!(kind_for_tag("iframe"), "Embedded page");
+        for tag in ["div", "figure", "plan-badge"] {
+            assert_eq!(kind_for_tag(tag), "Area");
+        }
     }
 
     #[test]

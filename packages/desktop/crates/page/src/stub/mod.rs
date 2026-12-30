@@ -479,6 +479,9 @@ impl Page {
             }
             state.emit_places();
         } else if let Some([_, _, dx, dy]) = parse_four_f32(trimmed, "vibest.wheel(") {
+            if state.hovered.is_some() {
+                state.emit_over(None);
+            }
             let x = (state.scroll[0] + dx).max(0.0).round();
             let y = (state.scroll[1] + dy).max(0.0).round();
             state.scroll = [x, y];

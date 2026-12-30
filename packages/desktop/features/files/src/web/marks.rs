@@ -591,11 +591,18 @@ pub(super) fn layer(
             }
         })
         .on_wheel(move |app, event, tx| {
-            if let Some(live) = app[&WEB].live.get(&id) {
+            if let Some(live) = app[&WEB].live.get_mut(&id) {
                 let WheelEvent { x, y, dx, dy, .. } = event;
+                let had_hover = live.over.take().is_some();
                 live.page.run(&format!("vibest.wheel({x}, {y}, {}, {})", -dx, -dy));
+                if had_hover {
+                    tx.animated();
+                } else {
+                    tx.live_only();
+                }
+            } else {
+                tx.live_only();
             }
-            tx.live_only();
             true
         })
         .build(k)

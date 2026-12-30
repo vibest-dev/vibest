@@ -12,9 +12,9 @@ use vibest_kernel::{App, Builder, Slot};
 use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
-    BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldView, Mark, Placement, badge_rect_at,
-    draw_into_png, draw_into_viewport_png, field, field_host, field_place, field_width, floating_bar, is_visible,
-    outline_rect, tag_place,
+    BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldView, HoverTarget, Layer, Mark,
+    Placement, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host, field_place, field_width,
+    floating_bar, is_visible, outline_rect, tag_place,
 };
 use crate::look;
 use crate::parts::written;
@@ -566,4 +566,95 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
             needed
         );
     }
+}
+
+#[test]
+fn hover_on_kept_mark_shows_outline_without_tag() {
+    #[derive(Default)]
+    struct HoverTest {
+        marks: Vec<Mark>,
+        hover: Option<HoverTarget>,
+    }
+
+    static STATE: Slot<HoverTest> = Slot::new();
+
+    fn register(app: &mut Builder) {
+        crate::register(app);
+        app.slot(&STATE);
+    }
+
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let state = &app[&STATE];
+            let overlay = Layer::new("test-marks", &state.marks, Placement::viewport([480.0, 320.0]))
+                .active(true)
+                .hover(state.hover.as_ref())
+                .build(&k);
+            el().size(480.0, 320.0).child(overlay)
+        })
+    }
+
+    let kept_rect = [40.0, 60.0, 140.0, 40.0];
+    let other_rect = [240.0, 60.0, 140.0, 40.0];
+    let mut app = App::new(&[register]);
+    app[&STATE].marks.push(sample_mark(1, kept_rect));
+    app[&STATE].hover = Some(HoverTarget {
+        rect: kept_rect,
+        name: "Button “Choose Team”".into(),
+    });
+
+    let mut rt = Runtime::new(app, view, (480.0, 320.0), Env::new(false, 1.0));
+    rt.core_mut().reduced_motion = true;
+    let mut t = 0.0;
+    let mut step = |rt: &mut Runtime<App>| {
+        rt.frame(t);
+        rt.settle_all();
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        t += 1.0 / 60.0;
+    };
+
+    // Hovering an element that already has a kept mark draws its outline and badge, with no hover tag.
+    step(&mut rt);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("test-marks-hover"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("test-marks-mark-1"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("test-marks-tag"))
+    );
+
+    // Hovering a different unmarked element shows both outline and name tag.
+    rt.state[&STATE].hover = Some(HoverTarget {
+        rect: other_rect,
+        name: "Button “Start”".into(),
+    });
+    step(&mut rt);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("test-marks-hover"))
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("test-marks-tag-name") && el.text.as_deref() == Some("Button “Start”"))
+    );
+
+    // Opening the kept mark still shows its active open-field tag.
+    rt.state[&STATE].marks[0].is_open = true;
+    rt.state[&STATE].hover = None;
+    step(&mut rt);
+    assert!(rt.elements().iter().any(
+        |el| el.key.as_deref() == Some("test-marks-tag-name") && el.text.as_deref() == Some("Text “Sample 1”")
+    ));
 }
