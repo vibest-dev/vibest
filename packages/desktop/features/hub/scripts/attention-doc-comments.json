@@ -113,11 +113,11 @@
     },
     {
       "words": ["files", "/home/project/artifacts/plan.md"],
-      "stdout": "---\ntitle: Rollout plan\n---\n\n# Rollout plan\n\nA staged rollout for two teams.\n\n- Ship stage one first\n- Enable stage two next week\n"
+      "stdout": "---\ntitle: Rollout plan\n---\n\n# Rollout plan\n\nA staged rollout for two teams across the release window, verifying each milestone in production with real traffic and clear rollback criteria before widening access to the remaining teams and every downstream environment next week.\n\n- Ship stage one first\n- Enable stage two next week\n"
     },
     {
       "words": ["files", "/home/project/src/app.rs"],
-      "stdout": "pub fn run(items: &[&str]) -> usize {\n    let mut total = 0;\n    for item in items {\n        total += item.len();\n    }\n    total\n}\n"
+      "stdout": "pub fn run(items: &[&str]) -> usize {\n    let mut total = 0;\n    for item in items {\n        let trimmed = item.trim();\n        total += trimmed.len();\n    }\n    let count = items.len();\n    total + count\n}"
     }
   ],
   "events": [
@@ -144,7 +144,7 @@
       "t": 1.8,
       "type": "drag",
       "key": "md-file-sheet--home-project-artifacts-plan.md-s0/b1",
-      "dx": -100,
+      "dx": -120,
       "wait_s": 2
     },
     {
@@ -174,7 +174,7 @@
     {
       "t": 5.7,
       "type": "tap",
-      "key": "code-plus-4",
+      "key": "code-plus-6",
       "wait_s": 2
     },
     {

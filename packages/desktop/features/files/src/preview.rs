@@ -435,7 +435,12 @@ fn code(app: &App, target: Target, bottom_inset: f32, cx: &mut Cx<App>, k: &Kit,
                 Some(FileMark::Hit(hit)) => format!("{name}, line {}", hit.line),
                 _ => name.into(),
             };
-            let marked = shown.marked.as_ref().map(|mark| shown.lines.byte_range(&mark.lines()));
+            let marked = shown.marked.as_ref().map(|mark| {
+                let range = shown.lines.byte_range(&mark.lines());
+                LineFill::new(range.start, range.end)
+                    .bg(p.terminal_selection)
+                    .radius(0.0)
+            });
             let style = code_font(&settings.terminal_font, settings.terminal_font_size as f32);
             let gutter = gutter_width(line_digits(shown.lines.gutter_line_count()), style);
             let mut code = CodeEditor::new(&shown.code)
@@ -452,18 +457,13 @@ fn code(app: &App, target: Target, bottom_inset: f32, cx: &mut Cx<App>, k: &Kit,
                 .scroll_bar(true)
                 .highlight_active_line(false)
                 .layout_handle(&shown.layout)
-                .line_fills(marked.map(|range| {
-                    LineFill::new(range.start, range.end)
-                        .bg(p.terminal_selection)
-                        .radius(0.0)
-                }))
                 .text_highlights(shown.find.code_highlights(p))
                 .folds(&shown.folds)
                 .on_fold_toggle(move |app: &mut App, line, _| {
                     toggle_fold(&mut target.shown_mut(app).folds, line);
                 })
                 .on_edit(move |app: &mut App| &mut target.shown_mut(app).code);
-            code = comments::attach_code(app, target, code, room_w, gutter, k, p);
+            code = comments::attach_code(app, target, code, marked, room_w, gutter, k, p);
             let (layout, scroll) = (shown.layout.clone(), target.code_scroll(shown));
             let mut built = code.build(k);
             narrow_gutter(&mut built, gutter, p.background.alpha(0.0), true);

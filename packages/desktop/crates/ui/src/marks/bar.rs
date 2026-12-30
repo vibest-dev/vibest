@@ -85,8 +85,6 @@ pub struct BarView<'a> {
     pub menu_key: Option<&'a str>,
     /// Unsent comment rows displayed when the list is open.
     pub items: &'a [ListItem],
-    /// Hide the Send button in the bar (used on pages opened from an Attention question).
-    pub hide_send: bool,
 }
 
 /// Ghost **Comment** button in a live HTML page header: message icon, fill `selected` while marking, tooltip
@@ -244,10 +242,9 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             can_send,
             agents_open,
         } => {
-            bar = bar.child(count_button(view.key, count, list_open, narrow, actions, k));
-            if !view.hide_send {
-                bar = bar.child(send_button(view, can_send, agents_open, actions, k));
-            }
+            bar = bar
+                .child(count_button(view.key, count, list_open, narrow, actions, k))
+                .child(send_button(view, can_send, agents_open, actions, k));
             if !narrow {
                 bar = bar.child(divider(p));
             }
@@ -259,10 +256,9 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
             can_send,
             agents_open,
         } => {
-            bar = bar.child(count_button(view.key, count, list_open, narrow, actions, k));
-            if !view.hide_send {
-                bar = bar.child(send_button(view, can_send, agents_open, actions, k));
-            }
+            bar = bar
+                .child(count_button(view.key, count, list_open, narrow, actions, k))
+                .child(send_button(view, can_send, agents_open, actions, k));
         }
         BarState::Sending => {
             bar = bar.child(

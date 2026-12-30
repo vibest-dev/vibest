@@ -517,7 +517,6 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
                     },
                     menu_key: None,
                     items: &[],
-                    hide_send: false,
                 },
                 &actions,
                 &k,
@@ -662,7 +661,7 @@ fn hover_on_kept_mark_shows_outline_without_tag() {
 }
 
 #[test]
-fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
+fn keep_only_field_hides_send_and_keeps_on_enter() {
     #[derive(Default)]
     struct State {
         words: TextEdit,
@@ -687,14 +686,6 @@ fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
                 on_narrow: Rc::new(|_, _| {}),
                 on_toggle_agents: Rc::new(|_| {}),
             };
-            let bar_actions = BarActions {
-                on_toggle_list: Rc::new(|_, _| {}),
-                on_send: Rc::new(|app: &mut App, _| app[&STATE].sent += 1),
-                on_toggle_agents: Rc::new(|_| {}),
-                on_stop_marking: Rc::new(|_, _| {}),
-                on_open_item: Rc::new(|_, _, _| {}),
-                on_remove_item: Rc::new(|_, _, _| {}),
-            };
             let f = field(
                 &FieldView {
                     key: "keep-field",
@@ -714,26 +705,8 @@ fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
                 &field_actions,
                 &k,
             );
-            let bar = floating_bar(
-                &BarView {
-                    key: "keep-bar",
-                    viewport: [480.0, 320.0],
-                    state: BarState::MarkingWithKept {
-                        count: 2,
-                        list_open: false,
-                        can_send: false,
-                        agents_open: false,
-                    },
-                    menu_key: None,
-                    items: &[],
-                    hide_send: true,
-                },
-                &bar_actions,
-                &k,
-            );
             el().size(480.0, 320.0)
                 .child(field_host("keep-host", [480.0, 320.0], false, Some(f)))
-                .child(bar)
         })
     }
 
@@ -745,7 +718,7 @@ fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
     rt.settle_all();
     rt.frame(1.0 / 60.0);
 
-    // KeepOnly field has Add and no Send or agent chooser; hide_send bar has count and stop and no Send.
+    // KeepOnly field has Add and no Send or agent chooser.
     assert!(
         rt.elements()
             .iter()
@@ -760,21 +733,6 @@ fn keep_only_field_and_bar_hide_send_and_keep_on_enter() {
         rt.elements()
             .iter()
             .all(|el| el.key.as_deref() != Some("page-field-agent"))
-    );
-    assert!(
-        rt.elements()
-            .iter()
-            .any(|el| el.key.as_deref() == Some("keep-bar-count"))
-    );
-    assert!(
-        rt.elements()
-            .iter()
-            .any(|el| el.key.as_deref() == Some("keep-bar-stop"))
-    );
-    assert!(
-        rt.elements()
-            .iter()
-            .all(|el| el.key.as_deref() != Some("keep-bar-send"))
     );
 
     // Bare Enter keeps via on_add and never calls on_send.

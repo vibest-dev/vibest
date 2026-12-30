@@ -371,8 +371,15 @@ fn clear_viewers(app: &mut App, viewers: Viewers) -> bool {
     changed
 }
 
-fn matching_question_link(links: &[AttentionLink], file: &PanelFile) -> Option<AttentionLink> {
+fn matching_question_link(links: &[AttentionLink], roots: &[String], file: &PanelFile) -> Option<AttentionLink> {
     let path = file.path.as_str();
+    let relative_to_roots: Vec<&str> = roots
+        .iter()
+        .filter_map(|root| {
+            let root = root.trim_end_matches('/');
+            path.strip_prefix(root)?.strip_prefix('/')
+        })
+        .collect();
     links
         .iter()
         .filter(|link| {
@@ -390,7 +397,13 @@ fn matching_question_link(links: &[AttentionLink], file: &PanelFile) -> Option<A
             if clean.is_empty() {
                 return None;
             }
-            let matches = path == clean || path.strip_suffix(clean).is_some_and(|prefix| prefix.ends_with('/'));
+            let matches = if clean.starts_with('/') {
+                path == clean
+            } else if !relative_to_roots.is_empty() {
+                relative_to_roots.contains(&clean)
+            } else {
+                path == clean || path.strip_suffix(clean).is_some_and(|prefix| prefix.ends_with('/'))
+            };
             matches.then_some((clean.len(), link))
         })
         .max_by_key(|(len, _)| *len)
@@ -411,8 +424,10 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
             && waiting_key(&waiting) == nav_ask
         {
+            let (env, proj, session) = context_of(&waiting);
+            let scope = scope_attention(&app[&STORE], env, proj, session);
             let links = super::links::in_place_links(app, &waiting);
-            if let Some(found) = matching_question_link(&links, &nav_file) {
+            if let Some(found) = matching_question_link(&links, &scope.roots, &nav_file) {
                 super::comments::record_opened_page(app, &nav_ask, &nav_file, &found);
                 matched_link = Some(found);
             }

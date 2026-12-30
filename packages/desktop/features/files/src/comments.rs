@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
-use rune::{Cx, El, Key, KeyEvent, SelectionChange, TextStyle, Tx};
+use rune::{Cx, El, Key, KeyEvent, LineFill, SelectionChange, TextStyle, Tx};
 use rune_kit::Kit;
 use rune_kit::code_editor::{CodeEditor, GutterEvent, GutterPhase};
 use rune_kit::line_selection::{LineEvent, LineSelection};
@@ -354,10 +354,12 @@ pub(crate) fn visible_rooms(app: &App, target: Target) -> Vec<(usize, f32)> {
 }
 
 /// Attaches line selection, `+` buttons, comment highlights, and inline comment rooms to a `CodeEditor`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn attach_code(
     app: &App,
     target: Target,
     mut code: CodeEditor,
+    marked: Option<LineFill>,
     room_w: f32,
     gutter: f32,
     k: &Kit,
@@ -368,7 +370,8 @@ pub(crate) fn attach_code(
     let key = target.review_key(app).unwrap_or_default();
     let review = app[&STORE].review(&key);
     let line_count = shown.line_count();
-    let (line_fills, gutter_fills) = code_fills(&shown.lines, review, target.places(app), &doc.line_selection, p);
+    let (comment_fills, gutter_fills) = code_fills(&shown.lines, review, target.places(app), &doc.line_selection, p);
+    let line_fills: Vec<LineFill> = marked.into_iter().chain(comment_fills).collect();
     code = code
         .line_fills(line_fills)
         .gutter_line_fills(gutter_fills)
