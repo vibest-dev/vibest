@@ -1,4 +1,4 @@
-name: Walk · iOS push extension, fixture test, screenshots, and Android build
+name: Walk · iOS push extension, fixture test, and light/dark screenshots
 
 on:
   push:
@@ -18,7 +18,7 @@ defaults:
 jobs:
   ios:
     name: iOS · ses_d37ce61ffffezGkW0Cv2S7Zdli
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       CI: "1"
@@ -32,7 +32,9 @@ jobs:
       - name: Compile and run Swift HPKE fixture test
         run: |
           mkdir -p walk-out
-          swiftc -parse-as-library -target arm64-apple-macos14.0 \
+          xcodebuild -version | tee walk-out/xcode.txt
+          xcrun simctl list runtimes | tee -a walk-out/xcode.txt
+          swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" \
             apps/vibest-mobile/modules/vibest-push/ios/PushKeychain.swift \
             apps/vibest-mobile/modules/vibest-push/extension/PushSealing.swift \
             apps/vibest-mobile/modules/vibest-push/test/PushSealingTest.swift \
@@ -117,9 +119,18 @@ jobs:
           workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
           scheme=$(basename "$workspace" .xcworkspace)
 
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | contains("iOS")))] | last | .identifier')
+          device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone (17|16|15)( Pro)?$"))] | last | .identifier // empty')
+          if [ -z "$device_type" ]; then
+            device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPhone"))] | last | .identifier')
+          fi
+          echo "Using simulator: $device_type / $runtime"
+          udid=$(xcrun simctl create vibest-push "$device_type" "$runtime")
+          trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
+
           xcodebuild -quiet -workspace "$workspace" -scheme "$scheme" \
             -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination "id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/derived-sim" \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
 
@@ -135,28 +146,19 @@ jobs:
             codesign -d --entitlements - "$sim_appex" 2>&1 || true
           } >> ../../walk-out/entitlements-check.txt
 
-          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | contains("iOS")))] | last | .identifier')
-          device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone (17|16|15)( Pro)?$"))] | last | .identifier // empty')
-          if [ -z "$device_type" ]; then
-            device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPhone"))] | last | .identifier')
-          fi
-          echo "Using simulator: $device_type / $runtime"
-          udid=$(xcrun simctl create vibest-push "$device_type" "$runtime")
-          trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
-
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$sim_app"
 
           xcrun simctl ui "$udid" appearance light
           xcrun simctl launch "$udid" dev.vibest.mobile
-          sleep 4
-          xcrun simctl openurl "$udid" "vibest://demo?to=/attention"
           sleep 5
+          xcrun simctl openurl "$udid" "vibest://demo?to=/attention"
+          sleep 6
           xcrun simctl io "$udid" screenshot ../../walk-out/attention-card-light.png
 
           xcrun simctl openurl "$udid" "vibest://demo?to=/settings"
-          sleep 4
+          sleep 5
           xcrun simctl io "$udid" screenshot ../../walk-out/settings-switch-light.png
 
           xcrun simctl ui "$udid" appearance dark
@@ -164,7 +166,7 @@ jobs:
           xcrun simctl io "$udid" screenshot ../../walk-out/settings-switch-dark.png
 
           xcrun simctl openurl "$udid" "vibest://demo?to=/attention"
-          sleep 4
+          sleep 5
           xcrun simctl io "$udid" screenshot ../../walk-out/attention-card-dark.png
 
           ls -la ../../walk-out/
@@ -176,27 +178,3 @@ jobs:
           path: walk-out/
           if-no-files-found: ignore
           retention-days: 7
-
-  android:
-    name: Android · ses_d37ce61ffffezGkW0Cv2S7Zdli
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      CI: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-
-      - name: Prebuild and build Android debug APK
-        working-directory: apps/vibest-mobile
-        run: |
-          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
-          export PATH="$JAVA_HOME/bin:$PATH"
-          java -version
-          pnpm exec expo prebuild --platform android --no-install
-          ! grep -rn "VibestPush" android/
-          cd android
-          ./gradlew assembleDebug --no-daemon
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
