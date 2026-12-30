@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use rune::{NativeView, Tx, Waker};
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::preview::{Content, is_html};
-use vibest_client::store::{Page as StorePage, STORE};
+use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_page::{Event, Page};
 use vibest_state::panel_state::PanelItem;
@@ -18,13 +18,14 @@ use vibest_state::panel_tabs::PanelFile;
 
 pub(crate) use self::view::view;
 use crate::preview::Target;
-use crate::{PAGE, standalone};
+use crate::standalone;
 
-/// Tiny script injected in our isolated content world to report and restore scroll position across reloads and tab flips.
-const SCROLL_SCRIPT: &str = r#"(() => {
+/// Isolated-world script: reports/restores scroll position across reloads, and captures only trusted user clicks on
+/// `a[href]` links (native navigation is otherwise cancelled, so page scripts can never trigger link opens).
+const PAGE_SCRIPT: &str = r##"(() => {
   "use strict";
   if (globalThis.vibest) return;
-  const tell = (at) => webkit.messageHandlers.vibest.postMessage(JSON.stringify(at));
+  const tell = (msg) => webkit.messageHandlers.vibest.postMessage(JSON.stringify(msg));
   let last = "";
   let waits = false;
   const report = () => {
@@ -32,7 +33,7 @@ const SCROLL_SCRIPT: &str = r#"(() => {
     const words = JSON.stringify([scrollX, scrollY]);
     if (words === last) return;
     last = words;
-    tell([scrollX, scrollY]);
+    tell({ t: "scroll", at: [scrollX, scrollY] });
   };
   const soon = () => {
     if (waits) return;
@@ -41,6 +42,40 @@ const SCROLL_SCRIPT: &str = r#"(() => {
   };
   addEventListener("scroll", soon, { capture: true, passive: true });
   addEventListener("load", soon, { capture: true });
+  addEventListener(
+    "click",
+    (event) => {
+      if (!event.isTrusted || event.button !== 0 || event.defaultPrevented) return;
+      const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+      let link = null;
+      for (const node of path) {
+        if (node instanceof Element && node.matches("a[href]")) {
+          link = node;
+          break;
+        }
+      }
+      if (!link && event.target instanceof Element) link = event.target.closest("a[href]");
+      if (!link) return;
+      const raw = (link.getAttribute("href") || "").trim();
+      if (!raw || raw.startsWith("#")) return;
+      const href = typeof link.href === "string" ? link.href : link.href?.baseVal || "";
+      if (!href) return;
+      try {
+        const dest = new URL(href, location.href);
+        if (
+          dest.origin === location.origin &&
+          dest.pathname === location.pathname &&
+          dest.search === location.search &&
+          dest.hash
+        ) {
+          return;
+        }
+      } catch {}
+      event.preventDefault();
+      tell({ t: "link", href });
+    },
+    { capture: true },
+  );
   globalThis.vibest = {
     restore(x, y) {
       let left = 60;
@@ -55,7 +90,7 @@ const SCROLL_SCRIPT: &str = r#"(() => {
     },
   };
   soon();
-})();"#;
+})();"##;
 
 /// Why the live page cannot be shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +99,14 @@ pub(super) enum Problem {
     Message(String),
     /// Unreadable or crashed page, drawn in `unread_tone`.
     Unread(String),
+}
+
+/// Lifecycle phase of the current load of a live page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Phase {
+    Loading,
+    Loaded,
+    Failed(Problem),
 }
 
 /// A live page currently mounted for one preview target.
@@ -76,11 +119,11 @@ pub(super) struct Live {
     files: PageFiles,
     /// The look and zoom last sent to the web view.
     pub(super) worn: RefCell<Option<Worn>>,
-    /// True once the current load has settled, so scroll updates belong to the person rather than a reset.
-    is_loaded: bool,
-    /// True once the page has finished loading at least once.
+    /// True only once the current load's entry file succeeded, so an empty 404 `Event::Loaded` never clears an error.
+    entry_ok: bool,
+    /// True once the page has finished loading at least once (preserved across in-place reloads to avoid flicker).
     pub(super) is_settled: bool,
-    pub(super) problem: Option<Problem>,
+    pub(super) phase: Phase,
 }
 
 /// How the page follows the app's theme and zoom.
@@ -90,6 +133,26 @@ pub(super) struct Worn {
     pub(super) zoom: f32,
 }
 
+/// Message posted by `PAGE_SCRIPT` from our isolated content world.
+enum PageMessage {
+    Scroll([f32; 2]),
+    Link(String),
+}
+
+fn parse_message(words: &str) -> Option<PageMessage> {
+    let value: serde_json::Value = serde_json::from_str(words).ok()?;
+    match value.get("t")?.as_str()? {
+        "scroll" => {
+            let at = value.get("at")?.as_array()?;
+            let x = at.first()?.as_f64()? as f32;
+            let y = at.get(1)?.as_f64()? as f32;
+            (x.is_finite() && y.is_finite()).then_some(PageMessage::Scroll([x, y]))
+        }
+        "link" => Some(PageMessage::Link(value.get("href")?.as_str()?.to_owned())),
+        _ => None,
+    }
+}
+
 /// The machine and the path of a file.
 type Key = (Option<String>, String);
 
@@ -97,6 +160,8 @@ type Key = (Option<String>, String);
 pub(crate) struct Webs {
     waker: Option<Waker>,
     live: HashMap<Target, Live>,
+    /// Live mount counts for drawn `file-page` elements; paired with `Store::visible()` as the single drawn test.
+    mounted: HashMap<Target, usize>,
     scroll: HashMap<Key, [f32; 2]>,
 }
 
@@ -121,7 +186,7 @@ pub(crate) fn has_page(app: &App, id: Target) -> bool {
 }
 
 pub(crate) fn is_shown(app: &App, id: Target) -> bool {
-    app[&WEB].live.contains_key(&id)
+    shown(app, id).is_some()
 }
 
 /// The file whose live page should be shown here.
@@ -130,72 +195,92 @@ fn shown(app: &App, id: Target) -> Option<PanelFile> {
     id.preview(app).file().filter(|_| is_shown).cloned()
 }
 
-fn is_target_visible(app: &App, id: Target) -> bool {
-    match id {
-        Target::Page(page_id) => app[&PAGE].shown(page_id).is_some(),
-        Target::Slot(slot) => {
-            *app[&STORE].page() == StorePage::Attention
-                && app[&standalone::SLOTS]
-                    .get(slot)
-                    .is_some_and(standalone::Standalone::is_open)
-        }
-    }
+/// True only when this target's view is mounted in the live Rune tree AND the window itself is visible.
+fn is_drawn(app: &App, id: Target) -> bool {
+    app[&STORE].visible() && app[&WEB].mounted.get(&id).copied().unwrap_or(0) > 0
 }
 
-/// Follows the HTML files on screen, toggles file watching by visibility, and handles page and file events.
+pub(super) fn mount(app: &mut App, id: Target) {
+    *app[&WEB].mounted.entry(id).or_default() += 1;
+    sync_target(app, id);
+}
+
+pub(super) fn unmount(app: &mut App, id: Target) {
+    let empty = app[&WEB].mounted.get_mut(&id).is_some_and(|count| {
+        *count = count.saturating_sub(1);
+        *count == 0
+    });
+    if empty {
+        app[&WEB].mounted.remove(&id);
+    }
+    sync_target(app, id);
+}
+
+/// Follows drawn HTML targets, pauses file reading/watching when off-screen, and handles page and file events.
 pub(crate) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
     let mut changed = false;
     if app[&WEB].live.keys().any(|id| !ids.contains(id)) {
         app[&WEB].live.retain(|id, _| ids.contains(id));
         changed = true;
     }
+    app[&WEB].mounted.retain(|id, _| ids.contains(id));
     for id in ids.iter().copied() {
-        let visible = is_target_visible(app, id);
-        if visible {
-            changed |= follow(app, id);
+        changed |= sync_target(app, id);
+        if is_drawn(app, id) {
+            changed |= hear(app, id, tx);
         }
-        if let Some(live) = app[&WEB].live.get_mut(&id) {
-            live.files.set_visible(visible);
-        }
-        changed |= hear(app, id, tx);
     }
     changed
 }
 
-/// Opens the live page for the file on screen, or drops it when switched to Source or another file.
-fn follow(app: &mut App, id: Target) -> bool {
+fn create_live(app: &App, file: PanelFile) -> Option<Live> {
+    let slot = NativeView::new();
+    let page = Page::new(&slot, PAGE_SCRIPT, app[&WEB].waker.clone()?)?;
+    let entry = folder_of(&file).1.to_owned();
+    page.open(&entry);
+    Some(Live {
+        files: PageFiles::new(&app[&STORE], &file),
+        file,
+        entry,
+        slot,
+        page,
+        worn: RefCell::new(None),
+        entry_ok: false,
+        is_settled: false,
+        phase: Phase::Loading,
+    })
+}
+
+/// Aligns `live[id]` with `shown(app, id)` and `is_drawn(app, id)`: never starts a page off-screen, drops stale pages
+/// when switched to Source or another file, and pauses watching/reads whenever hidden.
+fn sync_target(app: &mut App, id: Target) -> bool {
+    let drawn = is_drawn(app, id);
     let wanted = shown(app, id);
-    let has = app[&WEB].live.get(&id).map(|live| &live.file);
-    if match (&wanted, has) {
-        (Some(wanted), Some(has)) => wanted.same(has) && wanted.project == has.project,
+    let matches_current = match (&wanted, app[&WEB].live.get(&id)) {
+        (Some(wanted), Some(live)) => wanted.same(&live.file) && wanted.project == live.file.project,
         (None, None) => true,
         _ => false,
-    } {
-        return false;
-    }
-    let live = wanted.and_then(|file| {
-        let slot = NativeView::new();
-        let page = Page::new(&slot, SCROLL_SCRIPT, app[&WEB].waker.clone()?)?;
-        let entry = folder_of(&file).1.to_owned();
-        page.open(&entry);
-        Some(Live {
-            files: PageFiles::new(&app[&STORE], &file),
-            file,
-            entry,
-            slot,
-            page,
-            worn: RefCell::new(None),
-            is_loaded: false,
-            is_settled: false,
-            problem: None,
-        })
-    });
-    let webs = &mut app[&WEB];
-    match live {
-        Some(live) => webs.live.insert(id, live),
-        None => webs.live.remove(&id),
     };
-    true
+    let mut changed = false;
+    if !matches_current {
+        let live = if drawn {
+            wanted.and_then(|file| create_live(app, file))
+        } else {
+            None
+        };
+        let webs = &mut app[&WEB];
+        changed = match live {
+            Some(live) => {
+                webs.live.insert(id, live);
+                true
+            }
+            None => webs.live.remove(&id).is_some(),
+        };
+    }
+    if let Some(live) = app[&WEB].live.get_mut(&id) {
+        live.files.set_visible(drawn);
+    }
+    changed
 }
 
 fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
@@ -204,6 +289,7 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
         return false;
     }
     let mut links = vec![];
+    let mut resolved_links = vec![];
     let mut reloaded_slot = None;
     {
         let webs = &mut app[&WEB];
@@ -214,36 +300,44 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
             let is_entry = path == live.entry;
             match result {
                 ReadResult::Ready(bytes) => {
+                    if is_entry {
+                        live.entry_ok = true;
+                    }
                     live.page.answer(number, Some((path.as_str(), &bytes)));
                 }
                 ReadResult::TooLarge => {
-                    live.page.answer(number, None);
                     if is_entry {
-                        live.problem = Some(Problem::Message(
+                        live.entry_ok = false;
+                        live.phase = Phase::Failed(Problem::Message(
                             "This page is too large to preview (8 MB or more)".into(),
                         ));
                         live.files.loaded();
                     }
+                    live.page.answer(number, None);
                 }
                 ReadResult::Missing => {
-                    live.page.answer(number, None);
                     if is_entry {
-                        live.problem = Some(Problem::Unread("Cannot preview this file (it cannot be read)".into()));
+                        live.entry_ok = false;
+                        live.phase =
+                            Phase::Failed(Problem::Unread("Cannot preview this file (it cannot be read)".into()));
                         live.files.loaded();
                     }
+                    live.page.answer(number, None);
                 }
                 ReadResult::Unread(why) => {
-                    live.page.answer(number, None);
                     if is_entry {
-                        live.problem = Some(Problem::Unread(why));
+                        live.entry_ok = false;
+                        live.phase = Phase::Failed(Problem::Unread(why));
                         live.files.loaded();
                     }
+                    live.page.answer(number, None);
                 }
             }
         }
+        resolved_links.extend(live.files.take_links());
         if live.files.have_changed() {
-            live.is_loaded = false;
-            live.problem = None;
+            live.entry_ok = false;
+            live.phase = Phase::Loading;
             live.files.reloading();
             if live.is_settled {
                 live.page.reload();
@@ -259,26 +353,25 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
             match event {
                 Event::Asked { id, path } => live.files.read(id, path),
                 Event::Loaded => {
-                    live.is_loaded = true;
+                    if !live.entry_ok {
+                        continue;
+                    }
+                    live.phase = Phase::Loaded;
                     live.is_settled = true;
-                    live.problem = None;
                     live.files.loaded();
                     let [x, y] = *scroll;
                     if (x, y) != (0.0, 0.0) {
                         live.page.run(&format!("vibest.restore({x}, {y})"));
                     }
                 }
-                Event::Said(words) => {
-                    if live.is_loaded
-                        && let Ok(at) = serde_json::from_str::<[f32; 2]>(&words)
-                    {
-                        *scroll = at;
-                    }
-                }
-                Event::Link(url) => links.push(url),
+                Event::Said(words) => match parse_message(&words) {
+                    Some(PageMessage::Scroll(at)) if live.phase == Phase::Loaded => *scroll = at,
+                    Some(PageMessage::Link(href)) => links.push(href),
+                    _ => {}
+                },
                 Event::Failed(why) => {
-                    live.is_loaded = false;
-                    live.problem = Some(Problem::Unread(why));
+                    live.entry_ok = false;
+                    live.phase = Phase::Failed(Problem::Unread(why));
                     live.files.loaded();
                 }
             }
@@ -292,10 +385,14 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
     for url in links {
         follow_link(app, id, &url, tx);
     }
+    for path in resolved_links {
+        open_resolved_link(app, id, path);
+    }
     true
 }
 
-/// A link to another file inside the page's allowed folder opens that file; one to the web opens in the browser.
+/// External links open in the default browser; internal folder links are checked with the same confinement check as
+/// reading and watching before opening.
 fn follow_link(app: &mut App, id: Target, url: &str, tx: &mut Tx) {
     if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
         return vibest_ui::prose::open_url(app, url, tx);
@@ -303,13 +400,18 @@ fn follow_link(app: &mut App, id: Target, url: &str, tx: &mut Tx) {
     let Some(path) = vibest_page::path_of(url).filter(|path| is_inside(path)) else {
         return;
     };
+    if let Some(live) = app[&WEB].live.get_mut(&id) {
+        live.files.resolve_link(path);
+    }
+}
+
+fn open_resolved_link(app: &mut App, id: Target, path: String) {
     let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
         return;
     };
-    let root = folder_of(&file).0.to_owned();
-    let file = PanelFile {
-        path: format!("{root}{path}"),
-        ..file
-    };
-    app[&STORE].open_item(PanelItem::File(file), false);
+    let next = PanelFile { path, ..file };
+    match id {
+        Target::Page(_) => app[&STORE].open_item(PanelItem::File(next), false),
+        Target::Slot(slot) => standalone::navigate(app, slot, next),
+    }
 }

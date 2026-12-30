@@ -34,8 +34,6 @@ pub enum Event {
     Loaded,
     /// Our script says something, as JSON.
     Said(String),
-    /// The person pressed a link out of the page.
-    Link(String),
     /// Why there is no page.
     Failed(String),
 }
@@ -70,7 +68,7 @@ pub fn kind(path: &str) -> &'static str {
 }
 
 /// The address of a file of the page's folder.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(all(not(target_os = "macos"), not(feature = "tooling")), allow(dead_code))]
 fn address(path: &str) -> String {
     let mut address = String::from(HOME);
     for byte in path.bytes() {
