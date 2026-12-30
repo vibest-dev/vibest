@@ -176,157 +176,161 @@
       "text": "More room around this headline."
     },
     {
-      "t": 4.2,
+      "t": 4.9,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 4.9,
+      "t": 5.6,
       "type": "tap",
       "key": "hub-page-bar-0-tool-arrow",
       "wait_s": 2
     },
     {
-      "t": 5.3,
+      "t": 6.0,
       "type": "down",
       "x": 1040,
       "y": 344
     },
     {
-      "t": 5.45,
+      "t": 6.15,
       "type": "move",
       "x": 880,
       "y": 344
     },
     {
-      "t": 5.6,
+      "t": 6.3,
       "type": "move",
       "x": 734,
       "y": 344
     },
     {
-      "t": 5.9,
+      "t": 6.6,
       "type": "up",
       "x": 734,
       "y": 344
     },
     {
-      "t": 6.4,
+      "t": 7.1,
       "type": "type",
       "text": "Make this button primary."
     },
     {
-      "t": 7.2,
+      "t": 8.5,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 7.8,
+      "t": 9.0,
       "type": "key",
       "name": "p"
     },
     {
-      "t": 8.2,
+      "t": 9.4,
       "type": "down",
       "x": 630,
       "y": 514
     },
     {
-      "t": 8.3,
+      "t": 9.5,
       "type": "move",
       "x": 740,
       "y": 480
     },
     {
-      "t": 8.4,
+      "t": 9.6,
       "type": "move",
       "x": 880,
       "y": 514
     },
     {
-      "t": 8.5,
+      "t": 9.7,
       "type": "move",
       "x": 760,
       "y": 550
     },
     {
-      "t": 8.6,
+      "t": 9.8,
       "type": "move",
       "x": 640,
       "y": 520
     },
     {
-      "t": 8.85,
+      "t": 10.05,
       "type": "up",
       "x": 640,
       "y": 520
     },
     {
-      "t": 9.4,
+      "t": 10.6,
       "type": "tap",
       "key": "attention-dismiss",
       "wait_s": 2
     },
     {
-      "t": 10.1,
+      "t": 11.3,
       "type": "tap",
       "key": "question-no",
       "wait_s": 2
     },
     {
-      "t": 10.6,
+      "t": 11.8,
       "type": "tap",
       "key": "comment-words",
       "wait_s": 2
     },
     {
-      "t": 11.0,
+      "t": 12.2,
       "type": "type",
       "text": "Keep this line short."
     },
     {
-      "t": 11.8,
+      "t": 13.4,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 12.4,
+      "t": 13.9,
       "type": "tap",
       "key": "hub-page-bar-0-stop",
       "wait_s": 2
     },
     {
-      "t": 13.0,
+      "t": 14.5,
       "type": "tap",
       "key": "attention-card-comments",
       "wait_s": 2
     },
     {
-      "t": 13.8,
+      "t": 15.3,
       "type": "key",
       "name": "Escape"
     },
     {
-      "t": 14.3,
+      "t": 15.8,
       "type": "key",
       "name": "Escape"
     },
     {
-      "t": 15.0,
+      "t": 16.5,
       "type": "tap",
       "key": "att-att_000000000003FixtureFixture-build",
       "wait_s": 2
     },
     {
-      "t": 15.4,
+      "t": 16.9,
       "type": "wait",
       "key": "attention-said",
       "wait_s": 5
     }
   ],
   "frames": {
-    "2.75": ["any(.elements[]; .key == \"hub-page-marks-0-draft\")", "any(.elements[]; .key == \"hub-page-bar-0\")"],
-    "3.9": [
+    "2.75": [
+      "any(.elements[]; .key == \"hub-page-marks-0-draft\")",
+      "any(.elements[]; .key == \"hub-page-bar-0\")",
+      "any(.elements[]; (.text // \"\") == \"Draft\")"
+    ],
+    "4.7": [
       "any(.elements[]; .key == \"hub-page-marks-0-open-outline\")",
       "any(.elements[]; .key == \"hub-page-marks-0-tag-name\" and .text == \"Box around heading\")",
       "all(.elements[]; .key != \"hub-page-marks-0-tag-widen\")",
@@ -334,7 +338,7 @@
       "all(.elements[]; .key != \"page-field-send\")",
       "all(.elements[]; .key != \"page-field-agent\")"
     ],
-    "4.6": [
+    "5.3": [
       "any(.elements[]; .key == \"hub-page-marks-0-outline-1\")",
       "any(.elements[]; .key == \"hub-page-marks-0-mark-1\")",
       "any(.elements[]; .key == \"hub-page-bar-0-tool-point\")",
@@ -346,26 +350,29 @@
       "all(.elements[]; .key != \"hub-page-bar-0-send\")",
       "any(.elements[]; .key == \"attention-card-comments\" and .label == \"1 comment\")"
     ],
-    "6.9": [
+    "8.3": [
       "any(.elements[]; .key == \"hub-page-marks-0-open-outline\")",
       "any(.elements[]; .key == \"hub-page-marks-0-tag-name\" and .text == \"Arrow to button\")",
       "all(.elements[]; .key != \"hub-page-marks-0-tag-widen\")",
       "any(.elements[]; .key == \"hub-page-bar-0-hint\" and .text == \"Drag to where it points\")"
     ],
-    "9.8": [
+    "11.0": [
       "any(.elements[]; .key == \"question-yes\" and .label == \"Dismiss\")",
       "any(.elements[]; .key == \"question-no\" and .label == \"Cancel\")",
       "any(.elements[]; (.text // \"\") | contains(\"3 comments\"))"
     ],
-    "11.5": [
+    "13.2": [
       "any(.elements[]; .key == \"hub-page-marks-0-open-outline\")",
       "any(.elements[]; .key == \"hub-page-marks-0-tag-name\" and .text == \"Line at text\")",
       "any(.elements[]; .key == \"page-field-add\")"
     ],
-    "13.5": [
+    "15.0": [
       "all(.elements[]; .key != \"hub-page-bar-0\")",
       "any(.elements[]; .key == \"attention-comments-list\")",
       "any(.elements[]; .key == \"attention-card-comments\" and .label == \"3 comments\")",
+      "any(.elements[]; (.text // \"\") == \"More room around this headline.\")",
+      "any(.elements[]; (.text // \"\") == \"Make this button primary.\")",
+      "any(.elements[]; (.text // \"\") == \"Keep this line short.\")",
       "any(.elements[]; .key == \"attention-comment-part-1\" and .text == \"Box around heading\")",
       "any(.elements[]; .key == \"attention-comment-part-2\" and .text == \"Arrow to button\")",
       "any(.elements[]; .key == \"attention-comment-part-3\" and .text == \"Line at text\")"
