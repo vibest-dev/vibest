@@ -1,18 +1,13 @@
 export const HEX_32_PATTERN = /^[0-9a-f]{64}$/
 export const SEAL_KEY_PATTERN = /^[A-Za-z0-9+/]{43}=$/
 export const PUSH_TOKEN_PATTERN = /^(?:[0-9a-fA-F]{2}){32,128}$/
-export const PUSH_PLAINTEXT_BYTES = 2048
-export const PUSH_INFO = "vibest.push.v1"
+export const LETTER_SEALED_PATTERN = /^[A-Za-z0-9+/]{5462}==$/
+export const RING_SEALED_PATTERN = /^[A-Za-z0-9+/]{2795}=$/
 
 const AUTH_PATTERN = /^Ed25519 ([0-9a-f]{64})\.(\d{1,12})\.([A-Za-z0-9_-]{86})$/
 const PERSON_ID_PATTERN = /^p_[A-Za-z0-9_-]{16,64}$/
 const MAC_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const MAX_SKEW_SECONDS = 300
-const SPACE = 0x20
-const KEY_BYTES = 32
-const NONCE_BYTES = 12
-const EMPTY = new Uint8Array(0)
-const ZERO_SALT = new Uint8Array(32)
 export const encoder = new TextEncoder()
 export const decoder = new TextDecoder()
 
@@ -35,25 +30,6 @@ export const isString = (value: unknown): value is string => Object.prototype.to
 
 export const isBoolean = (value: unknown): value is boolean =>
   Object.prototype.toString.call(value) === "[object Boolean]"
-
-const u16be = (value: number): Uint8Array<ArrayBuffer> => Uint8Array.of((value >> 8) & 0xff, value & 0xff)
-
-const concat = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
-  let offset = 0
-
-  for (const part of parts) {
-    out.set(part, offset)
-    offset += part.byteLength
-  }
-
-  return out
-}
-
-const HPKE_V1 = encoder.encode("HPKE-v1")
-const KEM_SUITE_ID = concat(encoder.encode("KEM"), u16be(0x0020))
-const HPKE_SUITE_ID = concat(encoder.encode("HPKE"), u16be(0x0020), u16be(0x0001), u16be(0x0002))
-const PUSH_INFO_BYTES = encoder.encode(PUSH_INFO)
 
 export const encodeBase64 = (bytes: Uint8Array): string => {
   let binary = ""
@@ -130,16 +106,12 @@ export const verifyPhoneSignature = async (input: VerifySignatureInput): Promise
   }
 }
 
-const hmacKey = (raw: Uint8Array<ArrayBuffer>, usage: "sign" | "verify") =>
-  crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, [usage])
+const hmacKey = (secret: string, usage: "sign" | "verify") =>
+  crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [usage])
 
 export const signUnsubscribeToken = async (secret: string, personId: string): Promise<string> => {
   const mac = new Uint8Array(
-    await crypto.subtle.sign(
-      "HMAC",
-      await hmacKey(encoder.encode(secret), "sign"),
-      encoder.encode(`unsubscribe:${personId}`),
-    ),
+    await crypto.subtle.sign("HMAC", await hmacKey(secret, "sign"), encoder.encode(`unsubscribe:${personId}`)),
   )
 
   return `${personId}.${encodeBase64Url(mac)}`
@@ -157,7 +129,7 @@ export const verifyUnsubscribeToken = async (secret: string, token: string): Pro
   try {
     const ok = await crypto.subtle.verify(
       "HMAC",
-      await hmacKey(encoder.encode(secret), "verify"),
+      await hmacKey(secret, "verify"),
       decodeBase64(macText),
       encoder.encode(`unsubscribe:${personId}`),
     )
@@ -166,63 +138,4 @@ export const verifyUnsubscribeToken = async (secret: string, token: string): Pro
   } catch {
     return null
   }
-}
-
-const hmac = async (key: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> =>
-  new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(key, "sign"), data))
-
-const lExtract = (
-  suite: Uint8Array<ArrayBuffer>,
-  salt: Uint8Array<ArrayBuffer>,
-  label: string,
-  ikm: Uint8Array<ArrayBuffer>,
-) => hmac(salt.byteLength === 0 ? ZERO_SALT : salt, concat(HPKE_V1, suite, encoder.encode(label), ikm))
-
-const lExpand = async (
-  suite: Uint8Array<ArrayBuffer>,
-  prk: Uint8Array<ArrayBuffer>,
-  label: string,
-  info: Uint8Array<ArrayBuffer>,
-  len: number,
-) =>
-  new Uint8Array(
-    (await hmac(prk, concat(u16be(len), HPKE_V1, suite, encoder.encode(label), info, Uint8Array.of(1)))).subarray(
-      0,
-      len,
-    ),
-  )
-
-export const sealPushNotification = async (sealKeyBase64: string, payloadJson: string): Promise<string> => {
-  const recipientBytes = decodeBase64(sealKeyBase64)
-  const rawPayload = encoder.encode(payloadJson)
-
-  if (recipientBytes.byteLength !== KEY_BYTES || rawPayload.byteLength > PUSH_PLAINTEXT_BYTES)
-    throw new Error("Invalid push input")
-  const plaintext = new Uint8Array(PUSH_PLAINTEXT_BYTES)
-  plaintext.fill(SPACE)
-  plaintext.set(rawPayload)
-
-  const pair = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])
-
-  if (pair instanceof CryptoKey) throw new Error("Expected X25519 key pair")
-  const rawEnc = await crypto.subtle.exportKey("raw", pair.publicKey)
-
-  if (!(rawEnc instanceof ArrayBuffer)) throw new Error("Expected raw X25519 public key")
-  const enc = new Uint8Array(rawEnc)
-  const peer = await crypto.subtle.importKey("raw", recipientBytes, { name: "X25519" }, false, [])
-  const dh = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: peer }, pair.privateKey, 256))
-
-  if (dh.every((byte) => byte === 0)) throw new Error("Invalid shared secret")
-  const eaePrk = await lExtract(KEM_SUITE_ID, EMPTY, "eae_prk", dh)
-  const shared = await lExpand(KEM_SUITE_ID, eaePrk, "shared_secret", concat(enc, recipientBytes), KEY_BYTES)
-  const pskIdHash = await lExtract(HPKE_SUITE_ID, EMPTY, "psk_id_hash", EMPTY)
-  const infoHash = await lExtract(HPKE_SUITE_ID, EMPTY, "info_hash", PUSH_INFO_BYTES)
-  const context = concat(Uint8Array.of(0x00), pskIdHash, infoHash)
-  const secret = await lExtract(HPKE_SUITE_ID, shared, "secret", EMPTY)
-  const key = await lExpand(HPKE_SUITE_ID, secret, "key", context, KEY_BYTES)
-  const nonce = await lExpand(HPKE_SUITE_ID, secret, "base_nonce", context, NONCE_BYTES)
-  const aesKey = await crypto.subtle.importKey("raw", key, { name: "AES-GCM" }, false, ["encrypt"])
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, plaintext))
-
-  return encodeBase64(concat(enc, ciphertext))
 }

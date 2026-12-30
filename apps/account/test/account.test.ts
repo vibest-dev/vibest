@@ -1,7 +1,7 @@
 import type { Miniflare } from "miniflare"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 
-import { decodeBase64, encoder } from "../src/crypto.ts"
+import { decodeBase64, decodeHex, encodeHex, encoder, sha256Hex } from "../src/crypto.ts"
 import { signUnsubscribeToken } from "../src/index.ts"
 import {
   createHarness,
@@ -9,17 +9,29 @@ import {
   DEFAULT_NOW_MS,
   generateTestKeys,
   generateTestPhone,
-  importRawX25519PrivateKey,
-  makeLetter,
+  importFixturePhone,
+  makeLetterBase64,
   NEWS_SECRET,
-  openPushNotification,
-  PUSH_FIXTURE,
   PUSH_TOKEN_A,
   PUSH_TOKEN_B,
+  readYourDevicesFixture,
   signPhoneAuth,
   type SignTokenOptions,
   type TestKeys,
+  VALID_RING,
 } from "./fixture.ts"
+
+const concatBytes = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
+  let offset = 0
+
+  for (const part of parts) {
+    out.set(part, offset)
+    offset += part.byteLength
+  }
+
+  return out
+}
 
 describe("account service", () => {
   let mf: Miniflare
@@ -45,11 +57,107 @@ describe("account service", () => {
     ])
   })
 
-  it("matches the shared push-sealed fixture and decrypts its own HPKE push notifications", async () => {
-    const fixtureKey = await importRawX25519PrivateKey(decodeBase64(PUSH_FIXTURE.recipient.privateKey))
-    const fixturePayload = await openPushNotification(PUSH_FIXTURE.sealed, fixtureKey, PUSH_FIXTURE.recipient.publicKey)
+  it("matches the shared your-devices.json worked fixture for commits, digits, letters, and signed request", async () => {
+    const fixture = readYourDevicesFixture()
+    const harness = createHarness(db, keys)
+    const newPhone = await importFixturePhone(fixture.newDevice)
+    const existingPhone = await importFixturePhone(fixture.existingDevice)
+    const commitLabel = concatBytes(encoder.encode("vibest.pair.commit.v1"), Uint8Array.of(0x00))
+    const codeLabel = concatBytes(encoder.encode("vibest.pair.code.v1"), Uint8Array.of(0x00))
 
-    expect(fixturePayload).toEqual(PUSH_FIXTURE.payload)
+    expect(await sha256Hex(decodeHex(fixture.newDevice.linkKey))).toBe(fixture.newDevice.phoneId)
+    expect(await sha256Hex(decodeHex(fixture.existingDevice.linkKey))).toBe(fixture.existingDevice.phoneId)
+
+    const newCommit = await sha256Hex(
+      concatBytes(
+        commitLabel,
+        decodeHex(fixture.newDevice.linkKey),
+        decodeBase64(fixture.newDevice.sealKey),
+        decodeHex(fixture.newDevice.nonce),
+      ),
+    )
+
+    const existingCommit = await sha256Hex(
+      concatBytes(
+        commitLabel,
+        decodeHex(fixture.existingDevice.linkKey),
+        decodeBase64(fixture.existingDevice.sealKey),
+        decodeHex(fixture.existingDevice.nonce),
+      ),
+    )
+
+    expect(newCommit).toBe(fixture.newDevice.commit)
+    expect(existingCommit).toBe(fixture.existingDevice.commit)
+
+    const codeHashBuf = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        concatBytes(
+          codeLabel,
+          decodeHex(fixture.newDevice.linkKey),
+          decodeBase64(fixture.newDevice.sealKey),
+          decodeHex(fixture.newDevice.nonce),
+          decodeHex(fixture.existingDevice.linkKey),
+          decodeBase64(fixture.existingDevice.sealKey),
+          decodeHex(fixture.existingDevice.nonce),
+        ),
+      ),
+    )
+
+    expect(encodeHex(codeHashBuf)).toBe(fixture.pairing.codeHash)
+    const digits = String(new DataView(codeHashBuf.buffer).getUint32(0, false) % 1_000_000).padStart(6, "0")
+
+    expect(digits).toBe(fixture.pairing.digits)
+    expect(`${digits.slice(0, 3)} ${digits.slice(3)}`).toBe(fixture.pairing.formatted)
+    expect(decodeBase64(fixture.baseLetter.sealed)[0]).toBe(0x01)
+    expect(decodeBase64(fixture.baseLetter.sealed).byteLength).toBe(4096)
+    expect(decodeBase64(fixture.authLetter.sealed)[0]).toBe(0x02)
+    expect(decodeBase64(fixture.authLetter.sealed).byteLength).toBe(4096)
+    expect(await sha256Hex(encoder.encode(fixture.signedRequest.body))).toBe(fixture.signedRequest.bodySha256)
+
+    harness.setNowMs(fixture.signedRequest.timestamp * 1000)
+    expect((await harness.signInPhone(existingPhone, { sub: "fixture-person", pushToken: PUSH_TOKEN_A })).status).toBe(
+      200,
+    )
+    expect((await harness.signInPhone(newPhone, { sub: "fixture-person" })).status).toBe(200)
+
+    const fixtureSend = await harness.account.fetch(
+      new Request(`https://account.vibest.dev${fixture.signedRequest.path}`, {
+        method: fixture.signedRequest.method,
+        headers: {
+          authorization: fixture.signedRequest.authorization,
+          "content-type": "application/json",
+        },
+        body: fixture.signedRequest.body,
+      }),
+      harness.env,
+    )
+
+    expect(fixtureSend.status).toBe(201)
+    expect(harness.relayCalls).toHaveLength(0)
+
+    const existingInbox = (await (await harness.signedRequest(existingPhone, "GET", "/phones")).json()) as {
+      readonly letters: ReadonlyArray<{ readonly id: number; readonly sealed: string }>
+    }
+
+    expect(existingInbox.letters).toHaveLength(1)
+    expect(existingInbox.letters[0]!.sealed).toBe(fixture.baseLetter.sealed)
+
+    const sendAuth = await harness.signedRequest(
+      existingPhone,
+      "POST",
+      `/phones/${newPhone.id}/letters`,
+      JSON.stringify({ sealed: fixture.authLetter.sealed }),
+    )
+
+    expect(sendAuth.status).toBe(201)
+
+    const newInbox = (await (await harness.signedRequest(newPhone, "GET", "/phones")).json()) as {
+      readonly letters: ReadonlyArray<{ readonly id: number; readonly sealed: string }>
+    }
+
+    expect(newInbox.letters).toHaveLength(1)
+    expect(newInbox.letters[0]!.sealed).toBe(fixture.authLetter.sealed)
   })
 
   it("stores only the three schema tables, keeps email only with the news tick, and handles signing in twice", async () => {
@@ -110,8 +218,11 @@ describe("account service", () => {
     expect(secondBody.personId).toBe(firstBody.personId)
     expect(secondBody.news).toBe(true)
 
-    const queued = makeLetter(1)
-    expect((await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, queued)).status).toBe(201)
+    const queued = makeLetterBase64(1)
+    expect(
+      (await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, JSON.stringify({ sealed: queued })))
+        .status,
+    ).toBe(201)
 
     harness.advanceDays(3)
 
@@ -150,7 +261,7 @@ describe("account service", () => {
       seenOn: "2027-02-03",
     })
     expect(readBody.letters).toHaveLength(1)
-    expect(decodeBase64(readBody.letters[0]!.sealed)).toEqual(queued)
+    expect(readBody.letters[0]!.sealed).toBe(queued)
   })
 
   it("rejects wrong, expired, or mismatched Apple tokens and refreshes JWKS on key rotation", async () => {
@@ -259,12 +370,19 @@ describe("account service", () => {
 
     expect(tamperedBody.status).toBe(401)
     expect(
-      (await harness.signedRequest(bobPhone, "POST", `/phones/${alicePhone1.id}/letters`, makeLetter(7))).status,
+      (
+        await harness.signedRequest(
+          bobPhone,
+          "POST",
+          `/phones/${alicePhone1.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(7) }),
+        )
+      ).status,
     ).toBe(404)
     expect((await harness.signedRequest(bobPhone, "DELETE", `/phones/${alicePhone1.id}`)).status).toBe(404)
   })
 
-  it("delivers exact 4,096-byte letters once, rings via push relay when possible, and clears gone push tokens", async () => {
+  it("delivers exact 4,096-byte letters once, rings only when ring is supplied, and clears gone push tokens", async () => {
     const harness = createHarness(db, keys)
     const phone1 = await generateTestPhone()
     const phone2 = await generateTestPhone()
@@ -272,40 +390,64 @@ describe("account service", () => {
     expect((await harness.signInPhone(phone1, { sub: "alice", pushToken: PUSH_TOKEN_A })).status).toBe(200)
     expect((await harness.signInPhone(phone2, { sub: "alice" })).status).toBe(200)
 
+    const letter1 = makeLetterBase64(10)
+    const letter2 = makeLetterBase64(20)
+    const letter3 = makeLetterBase64(30)
+
     expect(
-      (await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, new Uint8Array(4095))).status,
+      (
+        await harness.signedRequest(
+          phone2,
+          "POST",
+          `/phones/${phone1.id}/letters`,
+          JSON.stringify({ sealed: letter1.slice(0, -4) }),
+        )
+      ).status,
     ).toBe(400)
     expect(
-      (await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, new Uint8Array(4097))).status,
-    ).toBe(413)
-    expect((await harness.signedRequest(phone1, "POST", `/phones/${phone1.id}/letters`, makeLetter(1))).status).toBe(
-      400,
-    )
+      (
+        await harness.signedRequest(
+          phone2,
+          "POST",
+          `/phones/${phone1.id}/letters`,
+          JSON.stringify({ sealed: letter1, ring: "bad-ring" }),
+        )
+      ).status,
+    ).toBe(400)
+    expect(
+      (await harness.signedRequest(phone1, "POST", `/phones/${phone1.id}/letters`, JSON.stringify({ sealed: letter1 })))
+        .status,
+    ).toBe(400)
 
-    const letter1 = makeLetter(10)
-    const letter2 = makeLetter(20)
-    const letter3 = makeLetter(30)
+    expect(
+      (await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, JSON.stringify({ sealed: letter1 })))
+        .status,
+    ).toBe(201)
+    expect(harness.relayCalls).toHaveLength(0)
 
-    expect((await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, letter1)).status).toBe(201)
-    expect((await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, letter2)).status).toBe(201)
-    expect(harness.relayCalls).toHaveLength(2)
-    expect(harness.relayCalls[0]!.token).toBe(PUSH_TOKEN_A)
+    expect(
+      (
+        await harness.signedRequest(
+          phone2,
+          "POST",
+          `/phones/${phone1.id}/letters`,
+          JSON.stringify({ sealed: letter2, ring: VALID_RING }),
+        )
+      ).status,
+    ).toBe(201)
+    expect(harness.relayCalls).toEqual([{ token: PUSH_TOKEN_A, sealed: VALID_RING }])
 
-    const decryptedRing = await openPushNotification(
-      harness.relayCalls[0]!.sealed,
-      phone1.sealPrivateKey,
-      phone1.sealKey,
-    )
-
-    expect(decryptedRing).toEqual({
-      title: "Vibest",
-      body: "A new device wants your computers",
-      environmentId: "",
-      screen: "devices",
-    })
-
-    expect((await harness.signedRequest(phone1, "POST", `/phones/${phone2.id}/letters`, letter3)).status).toBe(201)
-    expect(harness.relayCalls).toHaveLength(2)
+    expect(
+      (
+        await harness.signedRequest(
+          phone1,
+          "POST",
+          `/phones/${phone2.id}/letters`,
+          JSON.stringify({ sealed: letter3, ring: VALID_RING }),
+        )
+      ).status,
+    ).toBe(201)
+    expect(harness.relayCalls).toHaveLength(1)
 
     const firstFetch = await harness.signedRequest(phone1, "GET", "/phones")
 
@@ -321,8 +463,8 @@ describe("account service", () => {
     for (const item of firstData.phones) expect(Object.hasOwn(item, "pushToken")).toBe(false)
 
     expect(firstData.letters).toHaveLength(2)
-    expect(decodeBase64(firstData.letters[0]!.sealed)).toEqual(letter1)
-    expect(decodeBase64(firstData.letters[1]!.sealed)).toEqual(letter2)
+    expect(firstData.letters[0]!.sealed).toBe(letter1)
+    expect(firstData.letters[1]!.sealed).toBe(letter2)
 
     const secondFetch = await harness.signedRequest(phone1, "GET", "/phones")
 
@@ -331,15 +473,29 @@ describe("account service", () => {
 
     expect(secondData.letters).toEqual([])
 
-    harness.setRelayResponder(async () => new Response(JSON.stringify({ error: "retry" }), { status: 503 }))
-    expect((await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, makeLetter(40))).status).toBe(
-      201,
-    )
+    harness.setRelayResponder(async () => Response.json({ error: "retry" }, { status: 503 }))
+    expect(
+      (
+        await harness.signedRequest(
+          phone2,
+          "POST",
+          `/phones/${phone1.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(40), ring: VALID_RING }),
+        )
+      ).status,
+    ).toBe(201)
 
-    harness.setRelayResponder(async () => new Response(JSON.stringify({ error: "gone" }), { status: 410 }))
-    expect((await harness.signedRequest(phone2, "POST", `/phones/${phone1.id}/letters`, makeLetter(50))).status).toBe(
-      201,
-    )
+    harness.setRelayResponder(async () => Response.json({ error: "gone" }, { status: 410 }))
+    expect(
+      (
+        await harness.signedRequest(
+          phone2,
+          "POST",
+          `/phones/${phone1.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(50), ring: VALID_RING }),
+        )
+      ).status,
+    ).toBe(201)
 
     const afterGone = await harness.signedRequest(phone1, "GET", "/phones")
 
@@ -352,7 +508,7 @@ describe("account service", () => {
     expect(afterGoneData.letters).toHaveLength(2)
   })
 
-  it("renews push address immediately, advances seen_on at most once a week, and turns off news", async () => {
+  it("renews only via PATCH /phone, advances seen_on at most once a week, and turns off news", async () => {
     const harness = createHarness(db, keys)
     const phone = await generateTestPhone()
 
@@ -367,12 +523,23 @@ describe("account service", () => {
     expect(day6.status).toBe(200)
     expect(await day6.json()).toEqual({ seenOn: "2027-02-03", canRing: true })
 
-    harness.advanceDays(1)
+    harness.advanceDays(4)
 
-    const day7 = await harness.signedRequest(phone, "PATCH", "/phone", JSON.stringify({ pushToken: null, news: false }))
+    const readOnly = (await (await harness.signedRequest(phone, "GET", "/phones")).json()) as {
+      readonly phones: ReadonlyArray<{ readonly id: string; readonly seenOn: string }>
+    }
 
-    expect(day7.status).toBe(200)
-    expect(await day7.json()).toEqual({ seenOn: "2027-02-10", canRing: false })
+    expect(readOnly.phones[0]!.seenOn).toBe("2027-02-03")
+
+    const day10 = await harness.signedRequest(
+      phone,
+      "PATCH",
+      "/phone",
+      JSON.stringify({ pushToken: null, news: false }),
+    )
+
+    expect(day10.status).toBe(200)
+    expect(await day10.json()).toEqual({ seenOn: "2027-02-13", canRing: false })
 
     const person = await db
       .prepare("SELECT email, news_on FROM person WHERE apple_id = ?")
@@ -382,7 +549,7 @@ describe("account service", () => {
     expect(person).toEqual({ email: null, news_on: null })
   })
 
-  it("removes a phone with its letters and deletes an account with Apple token revocation", async () => {
+  it("removes a phone with its letters and deletes an account only when Apple's subject matches", async () => {
     const harness = createHarness(db, keys)
     const phone1 = await generateTestPhone()
     const phone2 = await generateTestPhone()
@@ -392,12 +559,26 @@ describe("account service", () => {
     expect((await harness.signInPhone(phone2, { sub: "alice" })).status).toBe(200)
     expect((await harness.signInPhone(phone3, { sub: "alice" })).status).toBe(200)
 
-    expect((await harness.signedRequest(phone1, "POST", `/phones/${phone2.id}/letters`, makeLetter(2))).status).toBe(
-      201,
-    )
-    expect((await harness.signedRequest(phone1, "POST", `/phones/${phone3.id}/letters`, makeLetter(3))).status).toBe(
-      201,
-    )
+    expect(
+      (
+        await harness.signedRequest(
+          phone1,
+          "POST",
+          `/phones/${phone2.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(2) }),
+        )
+      ).status,
+    ).toBe(201)
+    expect(
+      (
+        await harness.signedRequest(
+          phone1,
+          "POST",
+          `/phones/${phone3.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(3) }),
+        )
+      ).status,
+    ).toBe(201)
 
     expect((await harness.signedRequest(phone1, "DELETE", `/phones/${phone2.id}`)).status).toBe(204)
     expect((await harness.signedRequest(phone2, "GET", "/phones")).status).toBe(401)
@@ -412,6 +593,19 @@ describe("account service", () => {
         .status,
     ).toBe(400)
 
+    harness.registerAppleCode("missing-id-token-code", null)
+    expect(
+      (
+        await harness.signedRequest(
+          phone1,
+          "DELETE",
+          "/account",
+          JSON.stringify({ authorizationCode: "missing-id-token-code" }),
+        )
+      ).status,
+    ).toBe(400)
+    expect(harness.revocations).toHaveLength(0)
+
     harness.registerAppleCode("other-user-code", "someone-else")
     expect(
       (
@@ -423,6 +617,7 @@ describe("account service", () => {
         )
       ).status,
     ).toBe(400)
+    expect(harness.revocations).toHaveLength(0)
 
     harness.registerAppleCode("valid-delete-code", "alice", "rt_alice_123")
 
@@ -445,7 +640,7 @@ describe("account service", () => {
     expect(letters?.count).toBe(0)
   })
 
-  it("handles Apple notices for email-disabled, consent-revoked, and account-delete, plus news unsubscribe links", async () => {
+  it("handles Apple notices for email-disabled, consent-revoked, and account-deleted, plus news unsubscribe links", async () => {
     const harness = createHarness(db, keys)
     const alicePhone = await generateTestPhone()
     const bobPhone = await generateTestPhone()
@@ -468,7 +663,7 @@ describe("account service", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           payload: await harness.signNotice({
-            type: "account-delete",
+            type: "account-deleted",
             sub: "alice",
             privateKey: keys.rsaRogue.privateKey,
           }),
@@ -518,6 +713,7 @@ describe("account service", () => {
     )
 
     expect(badUnsub.status).toBe(400)
+    expect(await badUnsub.text()).toBe("Invalid link.")
 
     const validToken = await signUnsubscribeToken(NEWS_SECRET, alicePersonId)
 
@@ -551,7 +747,7 @@ describe("account service", () => {
       new Request("https://account.vibest.dev/apple/notifications", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ payload: await harness.signNotice({ type: "account-delete", sub: "alice" }) }),
+        body: JSON.stringify({ payload: await harness.signNotice({ type: "account-deleted", sub: "alice" }) }),
       }),
       harness.env,
     )
@@ -582,17 +778,37 @@ describe("account service", () => {
     expect((await harness.signInPhone(mixedOld, { sub: "mixed-person" })).status).toBe(200)
 
     expect(
-      (await harness.signedRequest(expiredNoNewsB, "POST", `/phones/${expiredNoNewsA.id}/letters`, makeLetter(1)))
-        .status,
+      (
+        await harness.signedRequest(
+          expiredNoNewsB,
+          "POST",
+          `/phones/${expiredNoNewsA.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(1) }),
+        )
+      ).status,
     ).toBe(201)
 
     harness.advanceDays(1)
     expect((await harness.signInPhone(mixedFresh, { sub: "mixed-person" })).status).toBe(200)
     expect(
-      (await harness.signedRequest(mixedOld, "POST", `/phones/${mixedFresh.id}/letters`, makeLetter(2))).status,
+      (
+        await harness.signedRequest(
+          mixedOld,
+          "POST",
+          `/phones/${mixedFresh.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(2) }),
+        )
+      ).status,
     ).toBe(201)
     expect(
-      (await harness.signedRequest(mixedFresh, "POST", `/phones/${mixedOld.id}/letters`, makeLetter(3))).status,
+      (
+        await harness.signedRequest(
+          mixedFresh,
+          "POST",
+          `/phones/${mixedOld.id}/letters`,
+          JSON.stringify({ sealed: makeLetterBase64(3) }),
+        )
+      ).status,
     ).toBe(201)
 
     harness.advanceDays(29)

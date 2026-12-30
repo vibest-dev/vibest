@@ -7,13 +7,12 @@ import { expect } from "vitest"
 import { APPLE_AUDIENCE, APPLE_ISSUER, APPLE_JWKS_URL, APPLE_REVOKE_URL, APPLE_TOKEN_URL } from "../src/apple.ts"
 import {
   decodeBase64,
+  decodeHex,
   decoder,
   encodeBase64,
   encodeBase64Url,
   encodeHex,
   encoder,
-  PUSH_INFO,
-  PUSH_PLAINTEXT_BYTES,
   sha256Hex,
 } from "../src/crypto.ts"
 import { createAccount, type Env, PUSH_RELAY_URL } from "../src/index.ts"
@@ -25,26 +24,77 @@ export const APPLE_TEAM_ID = "TEAM123456"
 export const NEWS_SECRET = "test-news-hmac-secret-0123456789abcdef"
 export const PUSH_TOKEN_A = "a3f90123456789abcdef0123456789abcdef0123456789abcdef0123456789ab"
 export const PUSH_TOKEN_B = "b4e80123456789abcdef0123456789abcdef0123456789abcdef0123456789cd"
+export const VALID_RING = `${"R".repeat(2795)}=`
 
-const RELAY_SEALED_PATTERN = /^[A-Za-z0-9+/]{2795}=$/
-const EMPTY = new Uint8Array(0)
-const ZERO_SALT = new Uint8Array(32)
 const MIGRATION_SQL = fs.readFileSync(path.join(import.meta.dirname, "../migrations/0001_initial.sql"), "utf8")
 
-export const PUSH_FIXTURE = JSON.parse(
-  fs.readFileSync(path.join(import.meta.dirname, "../../../packages/core/fixtures/push-sealed.json"), "utf8"),
-) as {
-  readonly recipient: { readonly privateKey: string; readonly publicKey: string }
-  readonly payload: Record<string, string>
-  readonly sealed: string
+const PKCS8_ED25519_PREFIX = Uint8Array.of(
+  0x30,
+  0x2e,
+  0x02,
+  0x01,
+  0x00,
+  0x30,
+  0x05,
+  0x06,
+  0x03,
+  0x2b,
+  0x65,
+  0x70,
+  0x04,
+  0x22,
+  0x04,
+  0x20,
+)
+
+export interface YourDevicesFixture {
+  readonly newDevice: {
+    readonly name: string
+    readonly linkPrivateKey: string
+    readonly linkKey: string
+    readonly phoneId: string
+    readonly sealKey: string
+    readonly nonce: string
+    readonly commit: string
+  }
+  readonly existingDevice: {
+    readonly name: string
+    readonly linkPrivateKey: string
+    readonly linkKey: string
+    readonly phoneId: string
+    readonly sealKey: string
+    readonly nonce: string
+    readonly commit: string
+  }
+  readonly pairing: {
+    readonly pairId: string
+    readonly codeHash: string
+    readonly digits: string
+    readonly formatted: string
+  }
+  readonly baseLetter: { readonly mode: number; readonly sealed: string }
+  readonly authLetter: { readonly mode: number; readonly sealed: string }
+  readonly signedRequest: {
+    readonly method: string
+    readonly path: string
+    readonly timestamp: number
+    readonly body: string
+    readonly bodySha256: string
+    readonly signingText: string
+    readonly authorization: string
+  }
 }
+
+export const readYourDevicesFixture = (): YourDevicesFixture =>
+  JSON.parse(
+    fs.readFileSync(path.join(import.meta.dirname, "../../../packages/core/fixtures/your-devices.json"), "utf8"),
+  ) as YourDevicesFixture
 
 export interface TestPhone {
   readonly id: string
   readonly linkKey: string
   readonly sealKey: string
   readonly signingPrivateKey: CryptoKey
-  readonly sealPrivateKey: CryptoKey
 }
 
 export interface RelayCall {
@@ -58,15 +108,15 @@ export interface RevokeCall {
 }
 
 export interface SignTokenOptions {
-  readonly sub?: string
-  readonly nonce?: string
-  readonly email?: string
-  readonly emailVerified?: boolean | string
-  readonly exp?: number
-  readonly iss?: string
-  readonly aud?: string
-  readonly kid?: string
-  readonly privateKey?: CryptoKey
+  readonly sub?: string | undefined
+  readonly nonce?: string | undefined
+  readonly email?: string | undefined
+  readonly emailVerified?: boolean | string | undefined
+  readonly exp?: number | undefined
+  readonly iss?: string | undefined
+  readonly aud?: string | undefined
+  readonly kid?: string | undefined
+  readonly privateKey?: CryptoKey | undefined
 }
 
 export interface NoticeOptions {
@@ -98,95 +148,6 @@ const concat = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> =>
   return out
 }
 
-const u16be = (value: number): Uint8Array<ArrayBuffer> => Uint8Array.of((value >> 8) & 0xff, value & 0xff)
-
-const HPKE_V1 = encoder.encode("HPKE-v1")
-const KEM_SUITE_ID = concat(encoder.encode("KEM"), u16be(0x0020))
-const HPKE_SUITE_ID = concat(encoder.encode("HPKE"), u16be(0x0020), u16be(0x0001), u16be(0x0002))
-const PUSH_INFO_BYTES = encoder.encode(PUSH_INFO)
-
-const hmacSha256 = async (keyBytes: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>) => {
-  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
-
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, data))
-}
-
-const labeledExtract = (
-  suiteId: Uint8Array<ArrayBuffer>,
-  salt: Uint8Array<ArrayBuffer>,
-  label: string,
-  ikm: Uint8Array<ArrayBuffer>,
-) => hmacSha256(salt.byteLength === 0 ? ZERO_SALT : salt, concat(HPKE_V1, suiteId, encoder.encode(label), ikm))
-
-const labeledExpand = async (
-  suiteId: Uint8Array<ArrayBuffer>,
-  prk: Uint8Array<ArrayBuffer>,
-  label: string,
-  info: Uint8Array<ArrayBuffer>,
-  length: number,
-) => {
-  const block = await hmacSha256(
-    prk,
-    concat(u16be(length), HPKE_V1, suiteId, encoder.encode(label), info, Uint8Array.of(1)),
-  )
-
-  return new Uint8Array(block.subarray(0, length))
-}
-
-export const importRawX25519PrivateKey = (raw32: Uint8Array): Promise<CryptoKey> => {
-  const prefix = Uint8Array.of(
-    0x30,
-    0x2e,
-    0x02,
-    0x01,
-    0x00,
-    0x30,
-    0x05,
-    0x06,
-    0x03,
-    0x2b,
-    0x65,
-    0x6e,
-    0x04,
-    0x22,
-    0x04,
-    0x20,
-  )
-
-  return crypto.subtle.importKey("pkcs8", concat(prefix, raw32), { name: "X25519" }, false, ["deriveBits"])
-}
-
-export const openPushNotification = async (
-  sealedBase64: string,
-  recipientPrivateKey: CryptoKey,
-  recipientPublicKeyBase64: string,
-): Promise<Record<string, string>> => {
-  const combined = decodeBase64(sealedBase64)
-  const enc = new Uint8Array(combined.subarray(0, 32))
-  const ciphertext = new Uint8Array(combined.subarray(32))
-  const recipientPubBytes = decodeBase64(recipientPublicKeyBase64)
-  const ephemeralPublicKey = await crypto.subtle.importKey("raw", enc, { name: "X25519" }, false, [])
-
-  const dh = new Uint8Array(
-    await crypto.subtle.deriveBits({ name: "X25519", public: ephemeralPublicKey }, recipientPrivateKey, 256),
-  )
-
-  const eaePrk = await labeledExtract(KEM_SUITE_ID, EMPTY, "eae_prk", dh)
-  const sharedSecret = await labeledExpand(KEM_SUITE_ID, eaePrk, "shared_secret", concat(enc, recipientPubBytes), 32)
-  const pskIdHash = await labeledExtract(HPKE_SUITE_ID, EMPTY, "psk_id_hash", EMPTY)
-  const infoHash = await labeledExtract(HPKE_SUITE_ID, EMPTY, "info_hash", PUSH_INFO_BYTES)
-  const context = concat(Uint8Array.of(0x00), pskIdHash, infoHash)
-  const secret = await labeledExtract(HPKE_SUITE_ID, sharedSecret, "secret", EMPTY)
-  const key = await labeledExpand(HPKE_SUITE_ID, secret, "key", context, 32)
-  const nonce = await labeledExpand(HPKE_SUITE_ID, secret, "base_nonce", context, 12)
-  const aesKey = await crypto.subtle.importKey("raw", key, { name: "AES-GCM" }, false, ["decrypt"])
-  const plaintext = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, aesKey, ciphertext))
-
-  expect(plaintext.byteLength).toBe(PUSH_PLAINTEXT_BYTES)
-
-  return JSON.parse(decoder.decode(plaintext)) as Record<string, string>
-}
-
 const toPem = (pkcs8: ArrayBuffer): string => {
   const base64 = encodeBase64(new Uint8Array(pkcs8))
   const lines: string[] = []
@@ -194,6 +155,23 @@ const toPem = (pkcs8: ArrayBuffer): string => {
   for (let i = 0; i < base64.length; i += 64) lines.push(base64.slice(i, i + 64))
 
   return `-----BEGIN PRIVATE KEY-----\n${lines.join("\n")}\n-----END PRIVATE KEY-----`
+}
+
+export const importFixturePhone = async (device: {
+  readonly linkPrivateKey: string
+  readonly linkKey: string
+  readonly phoneId: string
+  readonly sealKey: string
+}): Promise<TestPhone> => {
+  const signingPrivateKey = await crypto.subtle.importKey(
+    "pkcs8",
+    concat(PKCS8_ED25519_PREFIX, decodeHex(device.linkPrivateKey)),
+    { name: "Ed25519" },
+    false,
+    ["sign"],
+  )
+
+  return { id: device.phoneId, linkKey: device.linkKey, sealKey: device.sealKey, signingPrivateKey }
 }
 
 export const generateTestPhone = async (): Promise<TestPhone> => {
@@ -206,15 +184,9 @@ export const generateTestPhone = async (): Promise<TestPhone> => {
   const rawLinkKey = new Uint8Array(rawLinkBuf)
   const linkKey = encodeHex(rawLinkKey)
   const id = await sha256Hex(rawLinkKey)
-  const sealing = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])
+  const sealKey = encodeBase64(crypto.getRandomValues(new Uint8Array(32)))
 
-  if (sealing instanceof CryptoKey) throw new Error("Expected X25519 key pair")
-  const rawSealBuf = await crypto.subtle.exportKey("raw", sealing.publicKey)
-
-  if (!(rawSealBuf instanceof ArrayBuffer)) throw new Error("Expected raw X25519 key")
-  const sealKey = encodeBase64(new Uint8Array(rawSealBuf))
-
-  return { id, linkKey, sealKey, signingPrivateKey: signing.privateKey, sealPrivateKey: sealing.privateKey }
+  return { id, linkKey, sealKey, signingPrivateKey: signing.privateKey }
 }
 
 const generateRsaKeyPair = async (kid: string) => {
@@ -260,9 +232,23 @@ export const generateTestKeys = async (): Promise<TestKeys> => {
 
 export const createLocalD1 = async () => {
   const mf = new Miniflare({
-    modules: true,
-    script: "export default { fetch() { return new Response() } }",
-    d1Databases: ["DB"],
+    workers: [
+      {
+        config: {
+          name: "account-test",
+          compatibilityDate: "2026-12-17",
+          manifest: {
+            mainModule: "index.mjs",
+            modules: {
+              "index.mjs": { type: "esm", contents: "export default { fetch() { return new Response() } }" },
+            },
+          },
+          env: {
+            DB: { type: "d1", id: "account-test-db" },
+          },
+        },
+      },
+    ],
   })
 
   const db = (await mf.getD1Database("DB")) as D1Database
@@ -334,19 +320,19 @@ export const signPhoneAuth = async (
   return `Ed25519 ${phoneIdOverride ?? phone.id}.${timestampSeconds}.${encodeBase64Url(sig)}`
 }
 
-export const makeLetter = (seed: number): Uint8Array<ArrayBuffer> => {
+export const makeLetterBase64 = (seed: number): string => {
   const bytes = new Uint8Array(4096)
 
   for (let i = 0; i < bytes.byteLength; i += 1) bytes[i] = (seed + i * 31) & 0xff
 
-  return bytes
+  return encodeBase64(bytes)
 }
 
 export const createHarness = (db: D1Database, keys: TestKeys) => {
   let currentNowMs = DEFAULT_NOW_MS
   const activeJwks = [keys.rsaPrimary.publicJwk]
   let jwksFetches = 0
-  const validCodes = new Map<string, { readonly sub: string; readonly refreshToken: string }>()
+  const validCodes = new Map<string, { readonly sub: string | null; readonly refreshToken: string }>()
   const revocations: RevokeCall[] = []
   const relayCalls: RelayCall[] = []
   let relayResponder: (call: RelayCall) => Promise<Response> = async () => new Response(null, { status: 204 })
@@ -354,24 +340,21 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
   const now = () => currentNowMs
   const nowSeconds = () => Math.floor(currentNowMs / 1000)
 
-  const signIdentityToken = (options: SignTokenOptions = {}) => {
-    const payload = {
-      iss: options.iss ?? APPLE_ISSUER,
-      aud: options.aud ?? APPLE_AUDIENCE,
-      sub: options.sub ?? "001764.apple-user-1",
-      iat: nowSeconds() - 10,
-      exp: options.exp ?? nowSeconds() + 600,
-      nonce: options.nonce,
-      email: options.email,
-      email_verified: options.emailVerified,
-    }
-
-    return signRsaJwt(
+  const signIdentityToken = (options: SignTokenOptions = {}) =>
+    signRsaJwt(
       { alg: "RS256", kid: options.kid ?? keys.rsaPrimary.kid },
-      JSON.stringify(payload),
+      JSON.stringify({
+        iss: options.iss ?? APPLE_ISSUER,
+        aud: options.aud ?? APPLE_AUDIENCE,
+        sub: options.sub ?? "001764.apple-user-1",
+        iat: nowSeconds() - 10,
+        exp: options.exp ?? nowSeconds() + 600,
+        nonce: options.nonce,
+        email: options.email,
+        email_verified: options.emailVerified,
+      }),
       options.privateKey ?? keys.rsaPrimary.privateKey,
     )
-  }
 
   const signNotice = (options: NoticeOptions) => {
     const event = { type: options.type, sub: options.sub, event_time: nowSeconds() }
@@ -393,10 +376,7 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
     if (url === APPLE_JWKS_URL) {
       jwksFetches += 1
 
-      return new Response(JSON.stringify({ keys: activeJwks }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      })
+      return Response.json({ keys: activeJwks })
     }
 
     if (url === APPLE_TOKEN_URL) {
@@ -408,19 +388,14 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
       const code = params.get("code") ?? ""
       const entry = validCodes.get(code)
 
-      if (entry === undefined)
-        return new Response(JSON.stringify({ error: "invalid_grant" }), {
-          status: 400,
-          headers: { "content-type": "application/json" },
-        })
-
+      if (entry === undefined) return Response.json({ error: "invalid_grant" }, { status: 400 })
       validCodes.delete(code)
-      const idToken = await signIdentityToken({ sub: entry.sub })
 
-      return new Response(
-        JSON.stringify({ access_token: `at_${code}`, refresh_token: entry.refreshToken, id_token: idToken }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      )
+      return Response.json({
+        access_token: `at_${code}`,
+        refresh_token: entry.refreshToken,
+        ...(entry.sub !== null && { id_token: await signIdentityToken({ sub: entry.sub }) }),
+      })
     }
 
     if (url === APPLE_REVOKE_URL) {
@@ -435,8 +410,6 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
 
     if (url === PUSH_RELAY_URL) {
       const body = JSON.parse(String(init?.body ?? "{}")) as RelayCall
-
-      expect(RELAY_SEALED_PATTERN.test(body.sealed)).toBe(true)
       relayCalls.push(body)
 
       return relayResponder(body)
@@ -459,10 +432,10 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
     phone: TestPhone,
     method: string,
     pathname: string,
-    body?: string | Uint8Array<ArrayBuffer>,
+    body?: string,
     options?: { readonly timestampOffsetSeconds?: number; readonly phoneIdOverride?: string },
   ) => {
-    const bodyBytes = body === undefined ? new Uint8Array(0) : body instanceof Uint8Array ? body : encoder.encode(body)
+    const bodyBytes = body === undefined ? new Uint8Array(0) : encoder.encode(body)
 
     const authorization = await signPhoneAuth(
       phone,
@@ -475,8 +448,7 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
 
     const headers = new Headers({ authorization })
 
-    if (body !== undefined)
-      headers.set("content-type", body instanceof Uint8Array ? "application/octet-stream" : "application/json")
+    if (body !== undefined) headers.set("content-type", "application/json")
 
     return account.fetch(
       new Request(`https://account.vibest.dev${pathname}`, {
@@ -520,6 +492,9 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
     env,
     account,
     now,
+    setNowMs: (ms: number) => {
+      currentNowMs = ms
+    },
     advanceDays: (days: number) => {
       currentNowMs += days * DAY_MS
     },
@@ -527,7 +502,7 @@ export const createHarness = (db: D1Database, keys: TestKeys) => {
       activeJwks.push(keys.rsaRotated.publicJwk)
     },
     getJwksFetches: () => jwksFetches,
-    registerAppleCode: (code: string, sub: string, refreshToken = `rt_${code}`) => {
+    registerAppleCode: (code: string, sub: string | null, refreshToken = `rt_${code}`) => {
       validCodes.set(code, { sub, refreshToken })
     },
     setRelayResponder: (fn: (call: RelayCall) => Promise<Response>) => {

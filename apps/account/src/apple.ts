@@ -1,4 +1,6 @@
-import { decodeBase64, decoder, encodeBase64Url, encoder, isString } from "./crypto.ts"
+import { createRemoteJWKSet, customFetch, importPKCS8, jwtVerify, SignJWT } from "jose"
+
+import { isString } from "./crypto.ts"
 
 export const APPLE_ISSUER = "https://appleid.apple.com"
 export const APPLE_AUDIENCE = "dev.vibest.mobile"
@@ -6,7 +8,6 @@ export const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
 export const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token"
 export const APPLE_REVOKE_URL = "https://appleid.apple.com/auth/revoke"
 
-const JWKS_TTL_MS = 3_600_000
 const CLIENT_SECRET_TTL_SECONDS = 300
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
@@ -33,150 +34,55 @@ export type RevokeResult = "ok" | "invalid_code" | "upstream_error"
 
 const nonEmpty = (value: unknown): value is string => isString(value) && value !== ""
 
-const parseEvent = (raw: string): AppleNotificationEvent | null => {
-  try {
-    const value = JSON.parse(raw)
+const isNotificationEvent = (value: unknown): value is AppleNotificationEvent =>
+  value instanceof Object &&
+  Object.prototype.toString.call(value) === "[object Object]" &&
+  "type" in value &&
+  "sub" in value &&
+  nonEmpty(value.type) &&
+  nonEmpty(value.sub)
 
-    return Object.prototype.toString.call(value) === "[object Object]" && nonEmpty(value.type) && nonEmpty(value.sub)
-      ? { type: value.type, sub: value.sub }
-      : null
-  } catch {
-    return null
-  }
+const signClientSecret = async (config: AppleConfig, nowSeconds: number): Promise<string> => {
+  const key = await importPKCS8(config.APPLE_KEY.replaceAll("\\n", "\n"), "ES256")
+
+  return new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: config.APPLE_KEY_ID })
+    .setIssuer(config.APPLE_TEAM_ID)
+    .setSubject(APPLE_AUDIENCE)
+    .setAudience(APPLE_ISSUER)
+    .setIssuedAt(nowSeconds)
+    .setExpirationTime(nowSeconds + CLIENT_SECRET_TTL_SECONDS)
+    .sign(key)
 }
 
-const parseJwks = (text: string): ReadonlyMap<string, JsonWebKey> | null => {
-  try {
-    const value = JSON.parse(text)
-
-    if (Object.prototype.toString.call(value) !== "[object Object]" || !Array.isArray(value.keys)) return null
-    const keys = new Map<string, JsonWebKey>()
-
-    for (const item of value.keys) {
-      if (
-        Object.prototype.toString.call(item) === "[object Object]" &&
-        item.kty === "RSA" &&
-        nonEmpty(item.kid) &&
-        isString(item.n) &&
-        isString(item.e) &&
-        (item.alg === undefined || item.alg === "RS256")
-      )
-        keys.set(item.kid, { kty: "RSA", n: item.n, e: item.e, alg: "RS256", ext: true })
-    }
-
-    return keys
-  } catch {
-    return null
-  }
-}
-
-const signAppleClientSecret = async (config: AppleConfig, nowSeconds: number): Promise<string> => {
-  const pem = config.APPLE_KEY.replaceAll("\\n", "\n")
-    .replace(/-----(?:BEGIN|END) [^-]+-----/g, "")
-    .replaceAll(/\s+/g, "")
-
-  const key = await crypto.subtle.importKey("pkcs8", decodeBase64(pem), { name: "ECDSA", namedCurve: "P-256" }, false, [
-    "sign",
-  ])
-
-  const header = encodeBase64Url(encoder.encode(JSON.stringify({ alg: "ES256", kid: config.APPLE_KEY_ID })))
-
-  const claims = encodeBase64Url(
-    encoder.encode(
-      JSON.stringify({
-        iss: config.APPLE_TEAM_ID,
-        iat: nowSeconds,
-        exp: nowSeconds + CLIENT_SECRET_TTL_SECONDS,
-        aud: APPLE_ISSUER,
-        sub: APPLE_AUDIENCE,
-      }),
-    ),
-  )
-
-  const input = `${header}.${claims}`
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(input)))
-
-  return `${input}.${encodeBase64Url(sig)}`
-}
-
-export const createAppleClient = (fetcher: FetchLike, now: () => number) => {
-  let cachedJwks: { readonly expiresAt: number; readonly keys: ReadonlyMap<string, JsonWebKey> } | undefined
-
-  const findJwk = async (kid: string): Promise<JsonWebKey | null> => {
-    if (cachedJwks !== undefined && now() < cachedJwks.expiresAt) {
-      const hit = cachedJwks.keys.get(kid)
-
-      if (hit !== undefined) return hit
-    }
-
-    try {
-      const response = await fetcher(APPLE_JWKS_URL, { method: "GET" })
-
-      if (!response.ok) return null
-      const keys = parseJwks(await response.text())
-
-      if (keys === null) return null
-      cachedJwks = { expiresAt: now() + JWKS_TTL_MS, keys }
-
-      return keys.get(kid) ?? null
-    } catch {
-      return null
-    }
-  }
+export const createAppleClient = (fetcher: FetchLike, now: () => number, cooldownDuration = 30_000) => {
+  const jwks = createRemoteJWKSet(new URL(APPLE_JWKS_URL), {
+    cooldownDuration,
+    [customFetch]: (url, init) => fetcher(url, init),
+  })
 
   const verifyJwt = async (token: string, requireExp: boolean): Promise<VerifiedAppleJwt | null> => {
-    const parts = token.split(".")
-
-    if (parts.length !== 3) return null
-    const [head, body, sig] = parts
-
-    if (head === undefined || body === undefined || sig === undefined) return null
-
     try {
-      const header = JSON.parse(decoder.decode(decodeBase64(head)))
-      const payload = JSON.parse(decoder.decode(decodeBase64(body)))
-
-      if (
-        Object.prototype.toString.call(header) !== "[object Object]" ||
-        header.alg !== "RS256" ||
-        !nonEmpty(header.kid) ||
-        Object.prototype.toString.call(payload) !== "[object Object]"
-      )
-        return null
-
-      if (payload.iss !== APPLE_ISSUER || payload.aud !== APPLE_AUDIENCE) return null
-
-      const nowSeconds = Math.floor(now() / 1000)
-      const expValid = Number.isFinite(payload.exp) && Number(payload.exp) > nowSeconds
-
-      if (requireExp ? !expValid : payload.exp !== undefined && !expValid) return null
-
-      const jwk = await findJwk(header.kid)
-
-      if (jwk === null) return null
-
-      const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, [
-        "verify",
-      ])
-
-      const valid = await crypto.subtle.verify(
-        { name: "RSASSA-PKCS1-v1_5" },
-        key,
-        decodeBase64(sig),
-        encoder.encode(`${head}.${body}`),
-      )
-
-      if (!valid) return null
+      const { payload } = await jwtVerify(token, jwks, {
+        issuer: APPLE_ISSUER,
+        audience: APPLE_AUDIENCE,
+        algorithms: ["RS256"],
+        currentDate: new Date(now()),
+        ...(requireExp && { requiredClaims: ["exp"] }),
+      })
 
       const emailOk = payload.email_verified !== false && payload.email_verified !== "false"
+      let events: AppleNotificationEvent | null = null
 
-      const events = isString(payload.events)
-        ? parseEvent(payload.events)
-        : Object.prototype.toString.call(payload.events) === "[object Object]" &&
-            nonEmpty(payload.events.type) &&
-            nonEmpty(payload.events.sub)
-          ? { type: payload.events.type, sub: payload.events.sub }
-          : null
+      if (isString(payload.events)) {
+        try {
+          const parsed = JSON.parse(payload.events)
+
+          if (isNotificationEvent(parsed)) events = { type: parsed.type, sub: parsed.sub }
+        } catch {}
+      } else if (isNotificationEvent(payload.events)) {
+        events = { type: payload.events.type, sub: payload.events.sub }
+      }
 
       return {
         sub: nonEmpty(payload.sub) ? payload.sub : null,
@@ -195,7 +101,7 @@ export const createAppleClient = (fetcher: FetchLike, now: () => number) => {
     expectedAppleId: string,
   ): Promise<RevokeResult> => {
     try {
-      const clientSecret = await signAppleClientSecret(config, Math.floor(now() / 1000))
+      const clientSecret = await signClientSecret(config, Math.floor(now() / 1000))
 
       const tokenResponse = await fetcher(APPLE_TOKEN_URL, {
         method: "POST",
@@ -216,13 +122,10 @@ export const createAppleClient = (fetcher: FetchLike, now: () => number) => {
 
       const data = JSON.parse(await tokenResponse.text())
 
-      if (Object.prototype.toString.call(data) !== "[object Object]") return "upstream_error"
+      if (Object.prototype.toString.call(data) !== "[object Object]" || !nonEmpty(data.id_token)) return "invalid_code"
+      const verified = await verifyJwt(data.id_token, true)
 
-      if (nonEmpty(data.id_token)) {
-        const verified = await verifyJwt(data.id_token, true)
-
-        if (verified === null || verified.sub !== expectedAppleId) return "invalid_code"
-      }
+      if (verified === null || verified.sub !== expectedAppleId) return "invalid_code"
 
       const refresh = nonEmpty(data.refresh_token) ? data.refresh_token : null
       const token = refresh ?? (nonEmpty(data.access_token) ? data.access_token : null)

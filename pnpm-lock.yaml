@@ -263,6 +263,10 @@ importers:
         version: link:../tools/typescript
 
   apps/account:
+    dependencies:
+      jose:
+        specifier: 6.2.18
+        version: 6.2.18
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20261227.1

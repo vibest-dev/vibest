@@ -24,12 +24,13 @@ formats.
 - `POST /signin` — verify Apple identity token and phone signature; create or find person, create or update phone
 - `GET /phones` — list the person's phones (`id`, `linkKey`, `sealKey`, `canRing`, `seenOn`) and fetch-and-delete this
   phone's letters
-- `POST /phones/:id/letters` — deliver an exact 4,096-byte letter to another phone of the same person and ring it via
-  the push relay when it has a push address
+- `POST /phones/:id/letters` — store an exact 4,096-byte sealed letter for another phone of the same person and, when
+  the caller includes a sender-sealed `ring` block and the recipient has a push address, forward it to the push relay
 - `PATCH /phone` — renew push address, `seen_on` (at most once every 7 days), or turn off news
 - `DELETE /phones/:id` — remove a phone of the same person and its letters
-- `DELETE /account` — exchange and revoke Apple's authorization code, then delete the person and all phones and letters
-- `POST /apple/notifications` — verify Apple server-to-server notices (`consent-revoked`, `account-delete`,
+- `DELETE /account` — exchange and revoke Apple's authorization code (matching the person's subject), then delete the
+  person and all phones and letters
+- `POST /apple/notifications` — verify Apple server-to-server notices (`consent-revoked`, `account-deleted`,
   `email-disabled`)
 - `GET` / `POST /unsubscribe` — turn off news with a signed token from an email link
 
@@ -38,7 +39,7 @@ formats.
 Not deployed. `wrangler.jsonc` configures no route, no `database_id`, disables `workers_dev` and `preview_urls`, and
 holds no keys. Before deploying:
 
-1. Create the D1 database `vibest-account` in the EU (`--location=weur`) in Cloudflare, add its `database_id` to
+1. Create the D1 database `vibest-account` in the EU (`--jurisdiction=eu`) in Cloudflare, add its `database_id` to
    `wrangler.jsonc`, and apply `migrations/0001_initial.sql`.
 2. Create a Sign in with Apple private key in the Apple Developer account and set Worker secrets `APPLE_KEY`,
    `APPLE_KEY_ID`, `APPLE_TEAM_ID`, and a random `NEWS_SECRET`.
