@@ -16,7 +16,7 @@ use vibest_state::start::{chosen_harness, names, with_task};
 use super::Store;
 use super::chat::files;
 use super::launch::{StartRefusal, Task};
-use crate::cores::Fix;
+use crate::cores::{Fix, Refusal};
 
 impl Store {
     /// What the field of the start page in use is kept under.
@@ -145,6 +145,35 @@ impl Store {
             }
         }
         cleared
+    }
+
+    /// Updates local herdr-core launch refusals to what is needed now (for instance Start once Install placed `hc`).
+    pub(super) fn replace_core_refusals(&mut self, next: Fix) {
+        let Some(local) = self.snapshot.state.local_environment_id.as_deref() else {
+            return;
+        };
+        for start in &mut self.starts {
+            if let Some(refused) = start.refused.as_mut()
+                && refused.environment_id == local
+                && Fix::of_message(&refused.why).is_some()
+            {
+                refused.why = next.line().to_owned();
+            }
+        }
+    }
+
+    /// Keeps any local herdr-core refusal on New session aligned with a fresh probe of this computer's core.
+    pub fn sync_core_refusals(&mut self, version: &Result<String, Refusal>) {
+        match version {
+            Ok(_) => {
+                self.clear_core_refusals();
+            }
+            Err(refusal) => {
+                if let Some(next) = Fix::of(refusal) {
+                    self.replace_core_refusals(next);
+                }
+            }
+        }
     }
 
     /// Starts an agent with what is in the field of a start page, linked to the issue that it was begun for. It comes

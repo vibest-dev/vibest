@@ -119,7 +119,7 @@ pub fn diff_view(
     let view = view.decorate_row(move |_, meta, mut row| {
         match meta.kind {
             DiffRowKind::Line => {
-                fit_line(&mut row, plus_room, wraps);
+                fit_line(&mut row, meta, plus_room, wraps);
                 select_by_numbers(&mut row, edit);
             }
             // The hunk header after the expand buttons stays on one line.
@@ -197,11 +197,11 @@ fn select_to(state: &mut DiffState, row: DiffRowMeta, side: Side) {
 }
 
 /// DiffView caches each visible line and puts a line with comments next to its notes in an extra row.
-fn fit_line(line: &mut El, plus_room: f32, wraps: bool) {
+fn fit_line(line: &mut El, meta: DiffRowMeta, plus_room: f32, wraps: bool) {
     line.expand_memo();
     for part in &mut line.children {
         match part.key.as_deref() {
-            Some("line") => fit_line(part, plus_room, wraps),
+            Some("line") => fit_line(part, meta, plus_room, wraps),
             Some("gutter") => {
                 part.set_pr(plus_room);
                 if let Some(plus) = part
@@ -210,6 +210,9 @@ fn fit_line(line: &mut El, plus_room: f32, wraps: bool) {
                     .find(|child| child.key.as_deref() == Some("plus"))
                 {
                     plus.set_ml(PLUS_INSET);
+                    if let Some(number) = meta.new_line.or(meta.old_line) {
+                        plus.set_label(format!("Comment on line {number}"));
+                    }
                 }
             }
             Some("code") => {
@@ -232,5 +235,59 @@ fn fit_line(line: &mut El, plus_room: f32, wraps: bool) {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Cx, col};
+    use rune_kit::Kit;
+    use rune_kit::diff::{DiffLine, DiffState, LineRef, Side, parse};
+    use vibest_kernel::testing::Window;
+    use vibest_kernel::{App, Builder, Slot};
+
+    use super::*;
+
+    #[test]
+    fn diff_margin_plus_names_its_line_for_screen_readers() {
+        static DIFF: Slot<DiffState> = Slot::new();
+        fn register(app: &mut Builder) {
+            app.slot(&DIFF);
+        }
+        fn view(app: &App, _: &mut Cx<App>) -> El {
+            let k = Kit::neutral(false);
+            col().w_full().h_full().child(diff_view(
+                app,
+                &k,
+                |app| &app[&DIFF],
+                |app| &mut app[&DIFF],
+                |view| view.on_comment(|_: &mut App, _, _| {}),
+            ))
+        }
+
+        let patch = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n";
+        let mut app = App::new(&[register]);
+        app[&DIFF].set_files(parse(patch));
+        app[&DIFF].set_cursor(Some(DiffLine {
+            file: 0,
+            at: LineRef::new(Side::New, 2),
+        }));
+
+        let mut rt = Window::new(app, view, (640.0, 320.0));
+        rt.settle();
+
+        let plus_el = |row: &str| {
+            let suffix = format!("/{row}/gutter/plus");
+            rt.elements()
+                .into_iter()
+                .find(|el| !el.exiting && el.path.ends_with(&suffix))
+                .expect("margin plus element")
+        };
+        assert_eq!(plus_el("df0.c1").label.as_deref(), Some("Comment on line 1"));
+        assert_eq!(plus_el("df0.o2").label.as_deref(), Some("Comment on line 2"));
+
+        let cursor_plus = plus_el("df0.n2");
+        assert_eq!(cursor_plus.role, "button");
+        assert_eq!(cursor_plus.label.as_deref(), Some("Comment on line 2"));
     }
 }

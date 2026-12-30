@@ -1,9 +1,10 @@
 //! An agent started from the start page, over a vibestd played from memory.
 
 #![allow(
+    clippy::disallowed_methods,
     clippy::expect_used,
     clippy::unwrap_used,
-    reason = "a test reads its fixture, and ends where something is not as it should be"
+    reason = "a test reads its fixture, creates a temp bin dir, and ends where something is not as it should be"
 )]
 
 mod playing;
@@ -323,4 +324,121 @@ async fn start_refusal_stays_tied_to_the_computer_that_refused() {
     assert_eq!(store.start().unwrap().environment_id, LOCAL);
     assert_eq!(store.start_refusal(&vibest, LOCAL), None);
     assert_eq!(store.start_refusal(&vibest, REMOTE), Some(("pi", missing)));
+}
+
+#[tokio::test]
+async fn installing_herdr_core_offers_start_when_core_does_not_answer_yet() {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    const LAUNCH: &str = "POST /api/session/launch";
+    const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+
+    static RAN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    fn bin_dir() -> PathBuf {
+        std::env::temp_dir().join(format!("vibest-start-hc-install-{}", std::process::id()))
+    }
+
+    fn fake_shell(line: &str) -> Result<String, String> {
+        let dir = bin_dir();
+        if line.contains("vibest-path[") {
+            return Ok(format!("vibest-path[{}]", dir.display()));
+        }
+        RAN.lock().unwrap().push(line.to_owned());
+        if line.contains("releases.herdr.dev/core/install.sh") {
+            std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+            std::fs::write(dir.join("hc"), "").map_err(|error| error.to_string())?;
+        }
+        Ok(String::new())
+    }
+
+    struct Cleanup(PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    RAN.lock().unwrap().clear();
+    let _cleanup = Cleanup(bin_dir());
+    std::fs::remove_dir_all(bin_dir()).ok();
+
+    let vibestd = vibestd_with_pi();
+    let missing = "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (hc is not installed; install it with curl -fsSL https://releases.herdr.dev/core/install.sh | sh))";
+    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
+    vibestd.data().answers.insert(
+        LAUNCH.into(),
+        json!({ "_tag": "SessionLaunchError", "message": missing }),
+    );
+
+    let (work, woken) = playing::work();
+    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+    let news = live.news();
+    tokio::spawn(live.run());
+    let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| "/nowhere/core.sock".into())).with_shell(fake_shell);
+    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(&json!([])), work);
+    store.follow_news(news);
+    until(&woken, || {
+        if store.has_news() {
+            store.poll();
+        }
+        let state = &store.snapshot().state;
+        let is_here = |on: &&str| state.local_environment_id.as_deref() == Some(*on);
+        let mut unread = reading(state, &List::Earlier).filter(is_here);
+        let has_read = unread.all(|on| why_unread(state, on, List::Sessions).is_some());
+        !store.groups().is_empty() && state.note.is_empty() && has_read
+    })
+    .await;
+
+    let cards = ProjectKey::repository("h/cards");
+    store.open_start(&cards, None);
+    let key = store.start_field().unwrap();
+    until(&woken, || {
+        store.poll();
+        store.start_harness(&cards).is_some()
+    })
+    .await;
+
+    let letter = Letter {
+        text: "Check README.md".into(),
+        files: vec![],
+    };
+    store.send_chat(&key, letter).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.has_returned()
+    })
+    .await;
+    let (_, why) = store.start_refusal(&cards, LOCAL).expect("missing herdr-core refusal");
+    assert_eq!(Fix::of_message(why), Some(Fix::Install));
+    store.take_events();
+
+    assert!(store.fix_core(Fix::Install));
+    until(&woken, || {
+        store.poll();
+        store.core_fixing().is_none()
+    })
+    .await;
+
+    let pin: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../herdr-core-sdk/schema/hc-version.json")).unwrap();
+    let version = pin["version"].as_str().unwrap();
+    let ran = RAN.lock().unwrap().clone();
+    assert!(
+        ran.iter().any(|line| line.contains(&format!("HC_VERSION={version}"))),
+        "install should pin HC_VERSION={version}, ran: {ran:?}"
+    );
+    assert!(ran.iter().any(|line| line == "hc server start"));
+
+    let (_, why) = store
+        .start_refusal(&cards, LOCAL)
+        .expect("start refusal stays until herdr-core runs");
+    assert_eq!(Fix::of_message(why), Some(Fix::Start));
+
+    let events = store.take_events();
+    assert!(events.contains(&Event::CoreFixed {
+        fix: Fix::Install,
+        result: Err("herdr-core is not running on this computer.".into()),
+    }));
 }

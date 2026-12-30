@@ -4,7 +4,7 @@
 //! herdr-core on this computer for all but the terminals themselves: where a session's terminal is, what a person does
 //! when there is no core, and calls. They install it, start it or update it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde_json::Value;
 use vibest_api::types::SessionInfo;
 pub use vibest_terminal::cores::Refusal;
-use vibest_terminal::cores::{Cores as Connections, Env, INSTALL, START, UPDATE};
+use vibest_terminal::cores::{Cores as Connections, Env, INSTALL_URL, START, UPDATE, install};
 use vibest_terminal::hc::Core;
 use vibest_terminal::place::{Place, Unreachable, place};
 
@@ -37,7 +37,7 @@ impl Fix {
 
     /// What helps against an error message from vibestd when no local herdr-core answers or it is incompatible.
     pub fn of_message(why: &str) -> Option<Self> {
-        if why.contains(INSTALL) {
+        if why.contains(INSTALL_URL) {
             Some(Self::Install)
         } else if why.contains(START) {
             Some(Self::Start)
@@ -60,7 +60,7 @@ impl Fix {
     /// The command that does it.
     pub fn line(self) -> &'static str {
         match self {
-            Self::Install => INSTALL,
+            Self::Install => install(),
             Self::Start => START,
             Self::Update => UPDATE,
         }
@@ -103,7 +103,20 @@ pub async fn newest(exec: &Exec) -> Result<String, String> {
 /// until it has ended.
 pub type Shell = fn(&str) -> Result<String, String>;
 
-pub(crate) type FixFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
+/// What this computer's herdr-core needs once a fix finishes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CoreState {
+    Running,
+    Needs(Fix),
+    Other,
+}
+
+pub(crate) struct FixOutcome {
+    pub(crate) result: Result<String, String>,
+    pub(crate) state: CoreState,
+}
+
+pub(crate) type FixFuture = Pin<Box<dyn Future<Output = FixOutcome> + Send>>;
 
 /// Has the shell say where it looks for programs, marked, for its start files can write too.
 const ASK_FOLDERS: &str = "printf 'vibest-path[%s]' \"$PATH\" >&2";
@@ -135,10 +148,15 @@ impl Cores {
     pub fn with_shell(self, shell: Shell) -> Self {
         let folders = Arc::new(OnceLock::new());
         let shared = folders.clone();
+        let local_bin = (self.env)("HOME")
+            .filter(|home| !home.is_empty())
+            .map(|home| PathBuf::from(home).join(".local/bin"));
         Self {
             shell: Some(shell),
             folders,
-            connections: self.connections.with_installed(move || is_installed(shell, &shared)),
+            connections: self
+                .connections
+                .with_installed(move || is_installed(shell, &shared, local_bin.as_deref())),
             ..self
         }
     }
@@ -170,13 +188,28 @@ impl Cores {
 
     /// Whether the window runs what helps, or only shows the command.
     pub fn can_fix(&self) -> bool {
-        self.shell.is_some() || !self.played["herdr-core.fix"].is_null()
+        self.shell.is_some()
+            || [
+                "herdr-core.fix",
+                "herdr-core.fix.install",
+                "herdr-core.fix.start",
+                "herdr-core.fix.update",
+            ]
+            .iter()
+            .any(|key| !self.played[*key].is_null())
     }
 
-    /// Does what helps, and answers which version runs then, or what stood in the way. None where the window runs
-    /// nothing. The terminals look for their core themselves.
+    /// Does what helps, and answers which version runs then, or what stood in the way, along with what is needed now.
+    /// None where the window runs nothing. The terminals look for their core themselves.
     pub(crate) fn fix(&self, fix: Fix) -> Option<FixFuture> {
-        let played = &self.played["herdr-core.fix"];
+        let key = match fix {
+            Fix::Install => "herdr-core.fix.install",
+            Fix::Start => "herdr-core.fix.start",
+            Fix::Update => "herdr-core.fix.update",
+        };
+        let played = Some(&self.played[key])
+            .filter(|value| !value.is_null())
+            .unwrap_or(&self.played["herdr-core.fix"]);
         if !played.is_null() {
             let played = played.clone();
             return Some(Box::pin(async move {
@@ -185,15 +218,28 @@ impl Cores {
                     tokio::time::sleep(Duration::from_millis(after)).await;
                 }
                 if let Some(error) = played["error"].as_str() {
-                    Err(error.to_owned())
+                    let state = match played["next"].as_str() {
+                        Some("install") => CoreState::Needs(Fix::Install),
+                        Some("start") => CoreState::Needs(Fix::Start),
+                        Some("update") => CoreState::Needs(Fix::Update),
+                        Some("running" | "none") => CoreState::Running,
+                        _ => CoreState::Needs(fix),
+                    };
+                    FixOutcome {
+                        result: Err(error.to_owned()),
+                        state,
+                    }
                 } else {
-                    Ok(played["result"].as_str().unwrap_or_default().to_owned())
+                    FixOutcome {
+                        result: Ok(played["result"].as_str().unwrap_or_default().to_owned()),
+                        state: CoreState::Running,
+                    }
                 }
             }));
         }
         let (cores, shell) = (self.clone(), self.shell?);
         Some(Box::pin(async move {
-            blocking(move || {
+            let ran = blocking(move || {
                 let wrote = shell(fix.line())?;
                 match fix {
                     Fix::Install => shell(Fix::Start.line()),
@@ -201,8 +247,18 @@ impl Cores {
                 }
             })
             .await
-            .map_err(reason)?;
-            cores.version().await.map_err(|refusal| refusal.why)
+            .map_err(reason);
+            let checked = cores.version().await;
+            let state = match &checked {
+                Ok(_) => CoreState::Running,
+                Err(refusal) => Fix::of(refusal).map_or(CoreState::Other, CoreState::Needs),
+            };
+            let result = match (ran, checked) {
+                (Ok(_), Ok(version)) => Ok(version),
+                (Ok(_), Err(refusal)) => Err(refusal.why),
+                (Err(why), _) => Err(why),
+            };
+            FixOutcome { result, state }
         }))
     }
 
@@ -285,9 +341,11 @@ fn shell_folders(shell: Shell, folders: &OnceLock<Vec<PathBuf>>) -> &[PathBuf] {
 
 /// Whether the shell that would start herdr-core finds it now. The shell itself is asked only once, for it is slow to
 /// start and a missing core is looked for again and again.
-fn is_installed(shell: Shell, folders: &OnceLock<Vec<PathBuf>>) -> bool {
+fn is_installed(shell: Shell, folders: &OnceLock<Vec<PathBuf>>, local_bin: Option<&Path>) -> bool {
     shell_folders(shell, folders)
         .iter()
+        .map(PathBuf::as_path)
+        .chain(local_bin)
         .any(|folder| folder.join("hc").is_file())
 }
 
@@ -329,9 +387,7 @@ mod tests {
 
     #[test]
     fn fix_of_message_recognizes_missing_stopped_and_outdated_herdr_core() {
-        let missing = format!(
-            "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (hc is not installed; install it with {INSTALL}))"
-        );
+        let missing = "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (hc is not installed; install it with curl -fsSL https://releases.herdr.dev/core/install.sh | sh))";
         let stopped =
             format!("the runtime hc is offline (no herdr-core answers at /tmp/core.sock (start one with {START}))");
         let old_gen = "the runtime hc is blocked (herdr-core 0.1.0 speaks protocol generation 0, vibest needs 1: update herdr-core)";
@@ -339,13 +395,25 @@ mod tests {
         let missing_methods = "the runtime hc is blocked (herdr-core 0.1.18 lacks methods vibest calls (terminal.resize): update herdr-core)";
         let newer_gen =
             "the runtime hc is blocked (herdr-core 0.9.0 speaks protocol generation 2, vibest speaks 1: update vibest)";
-        assert_eq!(Fix::of_message(&missing), Some(Fix::Install));
+        assert_eq!(Fix::of_message(missing), Some(Fix::Install));
+        assert_eq!(Fix::of_message(Fix::Install.line()), Some(Fix::Install));
         assert_eq!(Fix::of_message(&stopped), Some(Fix::Start));
         assert_eq!(Fix::of_message(old_gen), Some(Fix::Update));
         assert_eq!(Fix::of_message(old_ver), Some(Fix::Update));
         assert_eq!(Fix::of_message(missing_methods), Some(Fix::Update));
         assert_eq!(Fix::of_message(newer_gen), None);
         assert_eq!(Fix::of_message("pi is not on PATH"), None);
+    }
+
+    #[test]
+    fn install_command_pins_the_herdr_core_version() {
+        let pin: Value =
+            serde_json::from_str(include_str!("../../../../herdr-core-sdk/schema/hc-version.json")).unwrap();
+        let version = pin["version"].as_str().unwrap();
+        assert_eq!(
+            Fix::Install.line(),
+            format!("curl -fsSL https://releases.herdr.dev/core/install.sh | env HC_VERSION={version} sh")
+        );
     }
 
     #[tokio::test]

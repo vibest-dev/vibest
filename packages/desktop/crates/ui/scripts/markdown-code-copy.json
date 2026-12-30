@@ -3,6 +3,12 @@
   "scene": "markdown",
   "events": [
     {
+      "t": 0.0,
+      "type": "wait",
+      "key": "math",
+      "wait_s": 5
+    },
+    {
       "t": 0.1,
       "type": "resize",
       "dw": -400,

@@ -3,14 +3,20 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::hc::{self, Core, Mismatch};
 use crate::place::{Place, default_socket};
 
-pub const INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
+pub const INSTALL_URL: &str = "https://releases.herdr.dev/core/install.sh";
 pub const START: &str = "hc server start";
 pub const UPDATE: &str = "hc update";
+
+/// The shell command that installs the herdr-core release Vibest is pinned to.
+pub fn install() -> &'static str {
+    static COMMAND: OnceLock<String> = OnceLock::new();
+    COMMAND.get_or_init(|| format!("curl -fsSL {INSTALL_URL} | env HC_VERSION={} sh", hc::core_version()))
+}
 
 /// Why there is no live terminal, and the command that helps.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,20 +100,25 @@ impl Cores {
         if let Some(core) = open.get(socket).filter(|core| !core.is_closed()) {
             return Ok(core.clone());
         }
-        let core = Core::connect(socket).map_err(|_| self.no_answer(socket))?;
+        let core = Core::connect(socket).map_err(|error| self.no_answer(&error))?;
         hc::check(&core.hello).map_err(too_different)?;
         open.insert(socket.to_owned(), core.clone());
         Ok(core)
     }
 
-    fn no_answer(&self, socket: &Path) -> Refusal {
+    fn no_answer(&self, error: &anyhow::Error) -> Refusal {
+        eprintln!("herdr-core: {error:#}");
         let is_installed = self.installed.as_ref().is_none_or(|installed| installed());
-        Refusal {
-            why: format!(
-                "Live terminal needs herdr-core, and none answers at {}.",
-                socket.display()
-            ),
-            fix: Some(if is_installed { START } else { INSTALL }),
+        if is_installed {
+            Refusal {
+                why: "herdr-core is not running on this computer.".into(),
+                fix: Some(START),
+            }
+        } else {
+            Refusal {
+                why: "herdr-core is not installed on this computer.".into(),
+                fix: Some(install()),
+            }
         }
     }
 }
@@ -131,14 +142,34 @@ fn too_different(why: Mismatch) -> Refusal {
 mod tests {
     use super::*;
 
+    fn pinned_version() -> String {
+        let pin: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../herdr-core-sdk/schema/hc-version.json")).unwrap();
+        pin["version"].as_str().unwrap().to_owned()
+    }
+
     #[test]
     fn a_core_that_is_installed_is_started_and_another_installed() {
         let nowhere = Cores::new(|name| (name == "HC_SOCKET").then(|| "/nowhere/core.sock".into()));
-        let fix = |installed| {
+        let refusal = |installed| {
             let cores = nowhere.clone().with_installed(move || installed);
-            cores.local().err().and_then(|refusal| refusal.fix)
+            cores.local().err().unwrap()
         };
-        assert_eq!(fix(true), Some(START));
-        assert_eq!(fix(false), Some(INSTALL));
+
+        let stopped = refusal(true);
+        assert_eq!(stopped.why, "herdr-core is not running on this computer.");
+        assert_eq!(stopped.fix, Some(START));
+        assert!(!stopped.why.contains(".sock"));
+        assert!(!stopped.why.contains("/nowhere"));
+
+        let missing = refusal(false);
+        let expected = format!(
+            "curl -fsSL https://releases.herdr.dev/core/install.sh | env HC_VERSION={} sh",
+            pinned_version()
+        );
+        assert_eq!(missing.why, "herdr-core is not installed on this computer.");
+        assert!(!missing.why.contains(".sock"));
+        assert!(!missing.why.contains("/nowhere"));
+        assert_eq!(missing.fix, Some(expected.as_str()));
     }
 }

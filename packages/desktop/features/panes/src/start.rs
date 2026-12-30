@@ -303,7 +303,7 @@ pub fn roles(app: &App, project: &ProjectKey) -> Vec<MenuEntry> {
                     store.choose_role(&project, None);
                 }
             });
-        row.description(&role.description).help(&role.description)
+        row.description(&role.description).wrap(true).help(&role.description)
     });
     rows.map(MenuEntry::item).collect()
 }

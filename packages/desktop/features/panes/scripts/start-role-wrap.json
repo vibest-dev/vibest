@@ -1,0 +1,64 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/agent": {
+      "data": [
+        {
+          "agentId": "coordinator",
+          "description": "plans, directs, reviews and summarizes the work; does not change code itself",
+          "plugin": "vibest"
+        },
+        {
+          "agentId": "general",
+          "description": "does the work itself; may start other sessions when the task splits",
+          "plugin": "vibest"
+        },
+        {
+          "agentId": "explorer",
+          "description": "finds where things are in the code and answers with paths and lines; changes nothing",
+          "plugin": "vibest"
+        },
+        {
+          "agentId": "planner",
+          "description": "reads the code and returns a plan someone else can implement, with risks and open questions; changes nothing",
+          "plugin": "vibest"
+        },
+        {
+          "agentId": "reviewer",
+          "description": "reads a change against its task or plan and reports the problems with file and line; changes no code",
+          "plugin": "vibest"
+        }
+      ],
+      "cursor": {},
+      "invalid": []
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "session.new"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "start-role",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"role-coordinator\")",
+    "any(.elements[]; .key == \"role-reviewer\")",
+    "first(.elements[] | select(.key == \"rows\") | .rect[2]) <= 360.5",
+    "first(.elements[] | select(.key == \"role-planner\") | .rect[2]) <= 360.5",
+    "first(.elements[] | select((.text // \"\") | contains(\"returns a plan someone else can implement\")) | .rect[3]) >= 30",
+    "first(.elements[] | select(.key == \"start-page-github.com/acme/vibest\") | .rect) as $page | first(.elements[] | select(.key == \"rows\") | .rect) as $menu | $menu[0] + $menu[2] <= $page[0] + $page[2]"
+  ],
+  "settings": {
+    "colorMode": "light"
+  }
+}
