@@ -96,13 +96,13 @@ export function Connect({
   return (
     <Screen footer={action} form>
       <Head
+        note={store.demoOnly ? undefined : "Or run `vibest environment invite` there."}
         text={
           store.demoOnly
             ? "The web preview runs the demo only. Connect from the phone app."
-            : "Run `vibest environment invite`, then scan the code."
+            : "On your computer, open Settings, then Environments, and scan the code."
         }
       />
-      {store.demoOnly ? null : <Txt kind="small">No QR code? Update Vibest there first.</Txt>}
       {problem === "" ? null : (
         <Callout
           action={
@@ -147,7 +147,7 @@ export function Connect({
   )
 }
 
-function Head({ text }: { text: string }) {
+function Head({ text, note }: { text: string; note?: string }) {
   return (
     <View style={styles.head}>
       <Txt accessibilityRole="header" kind="title">
@@ -156,6 +156,11 @@ function Head({ text }: { text: string }) {
       <Txt color={useTheme().mutedForeground}>
         <Coded>{text}</Coded>
       </Txt>
+      {note === undefined ? null : (
+        <Txt kind="small">
+          <Coded>{note}</Coded>
+        </Txt>
+      )}
     </View>
   )
 }

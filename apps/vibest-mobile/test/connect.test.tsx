@@ -93,6 +93,10 @@ describe("Connect", () => {
     const connected = open(store)
     const user = userEvent.setup()
 
+    const first = screen.getByText("On your computer, open Settings, then Environments, and scan the code.")
+
+    expect(first.nextElementSibling?.textContent).toBe("Or run vibest environment invite there.")
+
     SCANNED.data = LINK
     await user.click(screen.getByRole("button", { name: "Scan the code" }))
     await user.click(await screen.findByRole("button", { name: "Camera" }))
@@ -117,9 +121,13 @@ describe("Connect", () => {
 
     await user.type(screen.getByLabelText("Link"), LINK)
     await user.click(screen.getByRole("button", { name: "Connect" }))
-    await screen.findByText(/This code was used or is too old/)
+    await screen.findByText("This code was used or is too old. Make a new one on your computer.")
     expect(saved).toEqual([])
     expect(screen.getByRole("button", { name: "Scan the code" })).toBeTruthy()
+    await user.clear(screen.getByLabelText("Link"))
+    await user.type(screen.getByLabelText("Link"), "not a code")
+    await user.click(screen.getByRole("button", { name: "Connect" }))
+    await screen.findByText("This is not a code of Vibest.")
   })
 
   it("asks before it uses a link another app opened", async () => {
@@ -328,7 +336,7 @@ it("a computer that does not answer while it is removed still lists this phone, 
     () =>
       expect(told).toHaveBeenCalledWith(
         "Removed from this phone only",
-        expect.stringContaining("vibest device remove"),
+        "mini was offline, so it still lists this phone. Remove it there, in Settings or with vibest device remove.",
       ),
     4000,
   )
