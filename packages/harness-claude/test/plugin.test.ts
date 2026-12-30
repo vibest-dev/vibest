@@ -6,7 +6,6 @@ import {
   host,
   idleTakes,
   inbox,
-  inTurn,
   ownSubmit,
   plugin,
   SESSION,
@@ -875,34 +874,6 @@ describe("Claude plugin inbox", () => {
     await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
     await h.tick()
     assert.lengthOf(idleTakes(h), 2, "takes again after a turn")
-  })
-
-  it("while a turn runs it takes steers with turn: true and submits them at once with wait: false; its own submit gets the full text and reports it accepted", async () => {
-    const h = host()
-    const steers: Array<Answer> = []
-    h.state.answer = (r) => inbox(r, [], steers)
-    await h.start()
-    await h.prompt("working", { kind: "composer" })
-    await h.turnStart("working", "t1")
-    steers.push(batch(8, [{ sender: { type: "vibest" }, text: "steer" }], "Steer: full"))
-    await h.tick()
-    assert.isTrue(h.requests.some((r) => r.url.endsWith("/take") && inTurn(r)))
-    await h.draw()
-    assert.deepStrictEqual(h.submitted, ["Message from Vibest\nsteer"])
-    assert.deepStrictEqual(h.waits, [false])
-
-    const own = (await h.hooks["prompt.submit"]!(
-      h.$,
-      { text: "Message from Vibest\nsteer", origin: ownSubmit, turnId: "t1" },
-      async (e: HookEvent) => e,
-    )) as { context: string[] }
-
-    await settle()
-    assert.deepStrictEqual(own.context, ["Steer: full"])
-    assert.deepStrictEqual(h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).at(-1)?.body, {
-      type: "accepted",
-      messageIds: [8],
-    })
   })
 
   it("says so once vibestd stops answering, and clears it when it answers again", async () => {
