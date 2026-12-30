@@ -18,8 +18,10 @@
     }
   ],
   "expect": [
-    "all(.elements[]; (.key // \"\") | startswith(\"question-body-\") | not)",
-    "[.elements[] | select(.text == \"Which notes layout?\")] | length == 1",
-    "[.elements[] | select(.text == \"Ship the app?\")] | length == 1"
+    "any(.elements[]; .key == \"attention-view\")",
+    "any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .text == \"Which notes layout?\")",
+    "any(.elements[]; .text == \"Ship the app?\")"
   ]
 }

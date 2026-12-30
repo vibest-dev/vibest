@@ -475,28 +475,19 @@ describe("vibest-context-menu items", () => {
     expect(open?.kind === "action" && open.action).toEqual({ kind: "open-file", file })
   })
 
-  it("builds file toolbar popup items for Markdown preview/source, code soft-wrap, and local/remote paths", () => {
+  it("builds file toolbar popup items for code soft-wrap and local/remote paths without duplicating Markdown view toggle", () => {
     const items = fileToolbarContextItems({
       fullPath: "/repo/README.md",
       relPath: "README.md",
       on: null,
-      isMarkdown: true,
-      mdSource: false,
       hasEditor: false,
       softWrap: true,
       git: true,
       isMac: true,
     })
 
-    expect(labels(items)).toEqual([
-      "View source",
-      "Show changes",
-      "---",
-      "Copy relative path",
-      "Copy path",
-      "Reveal in Finder",
-    ])
-    expect(items[1]?.kind === "action" && items[1].action).toEqual({ kind: "show-panel-changes" })
+    expect(labels(items)).toEqual(["Show changes", "---", "Copy relative path", "Copy path", "Reveal in Finder"])
+    expect(items[0]?.kind === "action" && items[0].action).toEqual({ kind: "show-panel-changes" })
 
     expect(
       labels(
@@ -504,23 +495,13 @@ describe("vibest-context-menu items", () => {
           fullPath: "/repo/README.md",
           relPath: "README.md",
           on: null,
-          isMarkdown: true,
-          mdSource: true,
           hasEditor: true,
           softWrap: true,
           git: true,
           isMac: true,
         }),
       ),
-    ).toEqual([
-      "Preview Markdown",
-      "Disable soft wrap",
-      "Show changes",
-      "---",
-      "Copy relative path",
-      "Copy path",
-      "Reveal in Finder",
-    ])
+    ).toEqual(["Disable soft wrap", "Show changes", "---", "Copy relative path", "Copy path", "Reveal in Finder"])
 
     expect(
       labels(
@@ -528,8 +509,6 @@ describe("vibest-context-menu items", () => {
           fullPath: "/remote/src/app.ts",
           relPath: null,
           on: "mac-mini",
-          isMarkdown: false,
-          mdSource: false,
           hasEditor: true,
           softWrap: false,
           git: true,
@@ -544,8 +523,6 @@ describe("vibest-context-menu items", () => {
           fullPath: "/notes/cover.png",
           relPath: "cover.png",
           on: null,
-          isMarkdown: false,
-          mdSource: false,
           hasEditor: false,
           softWrap: false,
           git: false,

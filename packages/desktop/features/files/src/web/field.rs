@@ -24,34 +24,34 @@ use crate::preview::Target;
 fn button_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-comment".into(),
-        Target::Slot(slot) => format!("hub-page-comment-{slot}"),
+        Target::Slot => "hub-page-comment-0".into(),
     }
 }
 
 fn preview_button_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-preview".into(),
-        Target::Slot(slot) => format!("hub-page-preview-{slot}"),
+        Target::Slot => "hub-page-preview-0".into(),
     }
 }
 
 pub(super) fn field_key(id: Target, mark_id: u64) -> String {
     match id {
         Target::Page(_) => format!("page-field-{mark_id}"),
-        Target::Slot(slot) => format!("hub-page-field-{slot}-{mark_id}"),
+        Target::Slot => format!("hub-page-field-0-{mark_id}"),
     }
 }
 
 fn field_host_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-field-host".into(),
-        Target::Slot(slot) => format!("hub-page-field-host-{slot}"),
+        Target::Slot => "hub-page-field-host-0".into(),
     }
 }
 
 /// The **Comment** toggle button in a live HTML page header, or the **Preview** button in its Source header.
 pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
-    if !super::has_page(app, id) {
+    if id == Target::Slot || !super::has_page(app, id) {
         return None;
     }
     if id.md_source(app) {
@@ -75,7 +75,7 @@ pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
 
 /// Handles `C` when the panel (not the page or any text field) has the keyboard.
 pub(crate) fn on_key(app: &mut App, id: Target, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.mods != Mods::NONE || tx.text_focused() {
+    if id == Target::Slot || event.mods != Mods::NONE || tx.text_focused() {
         return false;
     }
     let Key::Text(ch) = &event.key else {

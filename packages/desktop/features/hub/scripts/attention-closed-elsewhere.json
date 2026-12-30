@@ -242,9 +242,19 @@
       "text": "Take beta."
     },
     {
-      "t": 2.6,
+      "t": 2.4,
       "type": "tap",
-      "key": "resolve-att_000000000003FixtureFixture"
+      "key": "ask-att_000000000003FixtureFixture"
+    },
+    {
+      "t": 2.9,
+      "type": "tap",
+      "key": "attention-dismiss"
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
     }
   ],
   "expect": [

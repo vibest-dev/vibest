@@ -188,6 +188,6 @@
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-keep\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-go\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-wait\")",
-    "any(.elements[]; .key == \"attention-open-att_000000000002FixtureFixture\")"
+    "any(.elements[]; .key == \"attention-open-session\")"
   ]
 }

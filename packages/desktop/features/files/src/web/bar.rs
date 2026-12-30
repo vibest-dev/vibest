@@ -37,7 +37,7 @@ pub(super) struct Bars {
 fn bar_key(id: Target) -> String {
     match id {
         Target::Page(_) => "page-bar".into(),
-        Target::Slot(slot) => format!("hub-page-bar-{slot}"),
+        Target::Slot => "hub-page-bar-0".into(),
     }
 }
 

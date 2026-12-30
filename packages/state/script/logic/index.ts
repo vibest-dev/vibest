@@ -1,3 +1,4 @@
+import { attentionLinksCases } from "./attention-links.ts"
 import { attention } from "./attention.ts"
 import { automations } from "./automations.ts"
 import { branch } from "./branch.ts"
@@ -21,6 +22,7 @@ import { zoom } from "./zoom.ts"
 
 export const logic = () => ({
   attention: attention(),
+  "attention-links": attentionLinksCases(),
   automations: automations(),
   branch: branch(),
   changes: changes(),

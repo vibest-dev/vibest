@@ -8,6 +8,7 @@ mod input;
 mod scenario;
 
 mod attention;
+mod attention_links;
 mod automations;
 mod branch;
 mod changes;
@@ -135,7 +136,7 @@ macro_rules! modules {
 }
 
 modules! {
-    attention automations branch changes confirm_text file_meta git_refs library machine_links panel_data panel_state
+    attention attention_links automations branch changes confirm_text file_meta git_refs library machine_links panel_data panel_state
     panel_tabs project_card project_page pulls start status worktrees
 }
 

@@ -110,16 +110,16 @@ export function SettingsSheet({
   const hasSearch = settings.some(({ options }) => options.length > MANY_CHOICES)
 
   const rows =
-    settings.reduce((sum, { options }) => sum + Math.max(1, options.length) + 1, 0) +
+    settings.reduce((sum, { options }, index) => sum + Math.max(1, options.length) + (index === 0 ? 0 : 1), 0) +
     (fill === null ? 0 : 2) +
     (note === null ? 0 : 1)
 
   const tall = hasSearch ? "whole" : rows > FITS_ROWS
 
   return (
-    <Sheet onClose={onClose} open={open} tall={tall} title={name}>
-      {settings.map((setting) => (
-        <Choices key={setting.label} onChoose={chat.change} setting={setting} />
+    <Sheet onClose={onClose} open={open} tall={tall} title="Model">
+      {settings.map((setting, index) => (
+        <Choices key={setting.label} onChoose={chat.change} setting={setting} titled={index > 0} />
       ))}
       {fill === null ? null : (
         <Section title="Context">

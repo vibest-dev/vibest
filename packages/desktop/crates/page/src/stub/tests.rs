@@ -173,6 +173,11 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
                 .into()
         )]
     );
+
+    page.run("vibest.inset(136)");
+    assert_eq!(page.stand_in().inset, 136.0);
+    page.run("vibest.inset(0)");
+    assert_eq!(page.stand_in().inset, 0.0);
 }
 
 #[test]

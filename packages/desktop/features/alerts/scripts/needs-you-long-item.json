@@ -124,10 +124,15 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "resolve-att_000000000002FixtureFixture"
+      "key": "ask-att_000000000002FixtureFixture"
     },
     {
-      "t": 1.1,
+      "t": 1.0,
+      "type": "tap",
+      "key": "attention-dismiss"
+    },
+    {
+      "t": 1.5,
       "type": "tap",
       "key": "message-1",
       "wait_s": 2
@@ -135,9 +140,9 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"overview-attention-view\")",
+    "any(.elements[]; .key == \"attention-back\")",
     "any(.elements[]; .key == \"question-body-att_000000000099FixtureFixture\")",
-    "any(.elements[]; .key == \"attention-more-att_000000000099FixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\")",
-    "first(.elements[] | select(.key == \"overview-ask-att_000000000099FixtureFixture\") | .rect) as $ask | first(.elements[] | select(.key == \"overview\") | .rect) as $ov | $ask[1] >= $ov[1] - 1 and $ask[1] < $ov[1] + $ov[3]"
+    "any(.elements[]; .text == \"Approve the token rollout plan\")"
   ]
 }

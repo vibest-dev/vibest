@@ -103,7 +103,7 @@ fn cancel_escape_target(app: &mut App, target: Target, tx: &mut Tx) {
             app[&PAGE][id].selection = None;
             None
         }
-        Target::Slot(_) => None,
+        Target::Slot => None,
     };
     app[&STORE].stop_writing_comment(&key);
     crate::web::reconcile(app, target);
@@ -200,7 +200,7 @@ pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
     sync_agent_target(app, target);
     let revealed = match target {
         Target::Page(id) => reveal(app, id, tx),
-        Target::Slot(_) => false,
+        Target::Slot => false,
     };
     revealed || outcome.any()
 }
@@ -639,11 +639,10 @@ pub(crate) fn bar_target(app: &App, target: Target, k: &Kit, p: &Palette) -> Opt
 }
 
 pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let targets = app[&PAGE].visible().map(Target::Page).chain(
-        (0..2)
-            .filter(|&slot| app[&standalone::SLOTS][slot].is_open())
-            .map(Target::Slot),
-    );
+    let targets = app[&PAGE]
+        .visible()
+        .map(Target::Page)
+        .chain(app[&standalone::SLOT].is_open().then_some(Target::Slot));
     for target in targets {
         let state = target.comments(app);
         if !state.agents.is_open() {

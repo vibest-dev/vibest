@@ -9,10 +9,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-mod dock;
 mod pictures;
-
-pub use dock::{Dock, FormParts, parts, split};
 
 pub type Data = Map<String, Value>;
 

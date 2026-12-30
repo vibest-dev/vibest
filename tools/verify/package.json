@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "verify": "bun src/verify.ts",
+    "test": "bun test test",
     "typecheck": "tsrs --noEmit --fast",
     "lint": "cd ../.. && oxlint tools/verify"
   },

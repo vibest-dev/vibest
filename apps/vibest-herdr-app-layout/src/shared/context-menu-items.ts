@@ -34,7 +34,6 @@ export type ContextMenuAction =
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
   | { readonly kind: "show-panel-changes"; readonly target?: ChangesTarget }
-  | { readonly kind: "files-toggle-md" }
   | { readonly kind: "files-toggle-wrap" }
   | { readonly kind: "archive-project"; readonly projectKey: string }
   | { readonly kind: "set-project-color"; readonly projectKey: string; readonly color: Hex | null }
@@ -587,8 +586,6 @@ export interface FileToolbarContextInput {
   readonly fullPath: string
   readonly relPath: string | null
   readonly on: string | null
-  readonly isMarkdown: boolean
-  readonly mdSource: boolean
   readonly hasEditor: boolean
   readonly softWrap: boolean
   readonly git: boolean
@@ -596,18 +593,8 @@ export interface FileToolbarContextInput {
 }
 
 export const fileToolbarContextItems = (input: FileToolbarContextInput): ContextMenuItem[] => {
-  const { fullPath, relPath, on, isMarkdown, mdSource, hasEditor, softWrap, git, isMac } = input
+  const { fullPath, relPath, on, hasEditor, softWrap, git, isMac } = input
   const top: ContextMenuItem[] = []
-
-  if (isMarkdown) {
-    top.push({
-      kind: "action",
-      id: "file-toolbar-toggle-md",
-      label: mdSource ? "Preview Markdown" : "View source",
-      icon: "file-text",
-      action: { kind: "files-toggle-md" },
-    })
-  }
 
   if (hasEditor) {
     top.push({
