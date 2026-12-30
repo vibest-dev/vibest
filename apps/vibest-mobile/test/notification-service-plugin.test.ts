@@ -3,16 +3,74 @@ import module from "node:module"
 import os from "node:os"
 import path from "node:path"
 
-import type * as ConfigPlugins from "expo/config-plugins"
 import { describe, expect, it } from "vitest"
 
 import { readPushPublicKey } from "../src/push-key.ts"
 
 const require = module.createRequire(import.meta.url)
 
-const { IOSConfig } = require("expo/config-plugins") as typeof ConfigPlugins
+interface BuildPhaseRef {
+  readonly value: string
+  readonly comment: string
+}
 
-type XcodeProject = ReturnType<typeof ConfigPlugins.IOSConfig.XcodeUtils.getPbxproj>
+interface NativeTarget {
+  readonly name: string
+  readonly buildConfigurationList: string
+  readonly productReference: string
+  readonly buildPhases: readonly BuildPhaseRef[]
+  readonly dependencies: readonly BuildPhaseRef[]
+}
+
+interface BuildConfig {
+  readonly name: string
+  readonly buildSettings: Readonly<Record<string, string | number | readonly string[] | undefined>>
+}
+
+interface PbxFileRef {
+  readonly path?: string
+  readonly lastKnownFileType?: string
+}
+
+interface PbxBuildFile {
+  readonly fileRef?: string
+  readonly settings?: { readonly ATTRIBUTES: readonly string[] }
+}
+
+interface PbxSourcesPhase {
+  readonly files: readonly BuildPhaseRef[]
+}
+
+interface XcodeProject {
+  readonly writeSync: () => string
+  readonly hash: {
+    readonly project: {
+      readonly objects: {
+        readonly PBXSourcesBuildPhase: Readonly<Record<string, PbxSourcesPhase>>
+        readonly PBXFileReference: Readonly<Record<string, PbxFileRef>>
+        readonly PBXBuildFile: Readonly<Record<string, PbxBuildFile>>
+      }
+    }
+  }
+}
+
+interface ConfigPluginsModule {
+  readonly IOSConfig: {
+    readonly Target: {
+      readonly getNativeTargets: (project: XcodeProject) => readonly (readonly [string, NativeTarget])[]
+    }
+    readonly XcodeUtils: {
+      readonly getPbxproj: (projectRoot: string) => XcodeProject
+      readonly getBuildConfigurationsForListId: (
+        project: XcodeProject,
+        configurationListId: string,
+      ) => readonly (readonly [string, BuildConfig])[]
+      readonly unquote: (value: string) => string
+    }
+  }
+}
+
+const { IOSConfig } = require("expo/config-plugins") as ConfigPluginsModule
 
 interface EntitlementsPlist {
   readonly "aps-environment"?: string
