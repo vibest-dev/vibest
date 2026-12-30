@@ -1,14 +1,12 @@
-import { useQueries } from "@tanstack/react-query"
-import { useApp, useLive } from "@vibest/app-api/context"
+import { useLive } from "@vibest/app-api/context"
 import { useUnsent } from "@vibest/app-api/draft"
 import { type OpenAsk, useGroups, useOpenAttention } from "@vibest/app-api/project-data"
-import { endedKey } from "@vibest/app-api/queries"
 import type { Session } from "@vibest/schema/session"
-import { isDisconnected, sessionKey, type VibestSession, type WatchedState } from "@vibest/state/vibest-model"
-import { createContext, createElement, type ReactNode, useContext, useEffect, useMemo } from "react"
+import { sessionKey, type VibestSession, type WatchedState } from "@vibest/state/vibest-model"
+import { createContext, createElement, type ReactNode, useContext, useMemo } from "react"
 
 import { DRAFTS } from "./chat/drafts.ts"
-import { rememberModel } from "./chat/models.ts"
+import { useEndedSessions } from "./ended.ts"
 import { askKey, type Home, homeOf, lineOf } from "./home.ts"
 
 interface HomeView {
@@ -22,14 +20,9 @@ interface HomeView {
 const HomeContext = createContext<HomeView | null>(null)
 
 export function HomeProvider({ children }: { children: ReactNode }) {
-  const { api } = useApp()
   const state = useLive((each) => each)
   const groups = useGroups()
   const { open, unread } = useOpenAttention()
-
-  useEffect(() => {
-    for (const { session } of state.sessions) rememberModel(sessionKey(session), session)
-  }, [state.sessions])
 
   const unsent = useUnsent(
     state.sessions.map(({ session }) => session.sessionId),
@@ -49,19 +42,17 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     [listed, open],
   )
 
-  const ended = useQueries({
-    queries: askEnvironments.map((environmentId) => ({
-      queryKey: endedKey(environmentId),
-      queryFn: () => api.ended(environmentId),
-      enabled: !isDisconnected(state, environmentId),
-    })),
-    combine: (results) =>
-      results.flatMap((each) =>
-        (each.data ?? []).filter((session) => session.state !== "running" && session.state !== "archived"),
-      ),
-  })
+  const { sessions: ended } = useEndedSessions(askEnvironments, state)
 
-  const askers = useMemo(() => new Map(ended.map((session) => [sessionKey(session), session])), [ended])
+  const askers = useMemo(
+    () =>
+      new Map(
+        ended.flatMap((session) =>
+          session.state !== "running" && session.state !== "archived" ? [[sessionKey(session), session] as const] : [],
+        ),
+      ),
+    [ended],
+  )
 
   const loading = state.environments.some(
     ({ environmentId, status }) =>
