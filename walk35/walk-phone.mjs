@@ -218,30 +218,32 @@ const phoneLink = fs.readFileSync(path.join(OUT, "invite-secret.txt"), "utf8").t
 await adb("shell", "cmd", "uimode", "night", "no")
 
 for (const name of ["allergen-card.png"]) {
-  await adb("push", path.join(PHOTOS, name), `/sdcard/Download/${name}`)
-  await adb(
-    "shell",
-    "content",
-    "call",
-    "--uri",
-    "content://media/external/file",
-    "--method",
-    "scan_file",
-    "--arg",
-    `/sdcard/Download/${name}`,
-  )
-  await adb(
-    "shell",
-    "am",
-    "broadcast",
-    "-a",
-    "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-    "-d",
-    `file:///sdcard/Download/${name}`,
-  )
+  for (const dir of ["Download", "Pictures"]) {
+    await adb("push", path.join(PHOTOS, name), `/sdcard/${dir}/${name}`)
+    await adb(
+      "shell",
+      "content",
+      "call",
+      "--uri",
+      "content://media/external/file",
+      "--method",
+      "scan_file",
+      "--arg",
+      `/sdcard/${dir}/${name}`,
+    )
+    await adb(
+      "shell",
+      "am",
+      "broadcast",
+      "-a",
+      "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+      "-d",
+      `file:///sdcard/${dir}/${name}`,
+    )
+  }
 }
 
-await sleep(4000)
+await sleep(6000)
 await adb("install", "-r", APK)
 await adb("shell", "pm", "clear", APP)
 
@@ -267,7 +269,13 @@ try {
     await tapNode(leadRow, "Open Vibest/bakery")
     await sleep(1200)
     nodes = await dumpUI()
-    nodes = await attachFile(nodes, "allergen-card.png")
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      nodes = await attachFile(nodes, "allergen-card.png")
+      if (nodes.some((n) => /Remove allergen-card/i.test(txt(n)))) break
+      await sleep(3000)
+      nodes = await dumpUI()
+    }
     const miEdit = findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")
 
     if (miEdit) {
