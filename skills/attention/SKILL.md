@@ -27,8 +27,7 @@ vibest attention resolve <id> -- '<message>'  # the caller answers that one item
 - The person can always answer in their own words, whatever the ui offers; read the message you get, not only the exits
   you wrote.
 
-## The ui
+## The form
 
-The ui is optional. To write one, read the a2ui skill (`vibest skill get a2ui`) and pass the file with `--ui <file>`
-(or `--ui -` for stdin). vibest compiles it when you open the item; when it does not fit, nothing is recorded and you
-get the compiler's error. Fix the file and open again.
+Ask with a form: the a2ui skill (`vibest skill get a2ui`) says how to write one. Without it the person sees only the summary
+and an empty answer field.

@@ -1,7 +1,6 @@
 # Built-in skills
 
-Each skill lives in `<name>/SKILL.md` with `name` and `description` in frontmatter. Generate `a2ui` with the
-`packages/a2ui` codegen task.
+Each skill lives in `<name>/SKILL.md` with `name` and `description` in frontmatter.
 
 - `packages/cli/script/build-harnesses.ts` copies skill directories into the Claude, Pi, Antigravity and OpenCode
   bundles. Grok uses `vibest skill get <name>` instead.
