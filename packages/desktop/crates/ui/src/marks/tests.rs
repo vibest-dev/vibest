@@ -477,6 +477,8 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
 
 #[test]
 fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
+    const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+
     #[derive(Default)]
     struct BarTest {
         width: f32,
@@ -522,35 +524,46 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
         })
     }
 
+    let _fonts = rune::text::with_fonts(&[GEIST_REGULAR, super::png::GEIST_MEDIUM], (look::SANS, look::MONO));
     let mut app = App::new(&[register]);
     app[&STATE].width = 240.0;
-    app[&STATE].count = 2;
     let mut rt = Runtime::new(app, view, (240.0, 320.0), Env::new(false, 1.0));
+    rt.add_static_font(GEIST_REGULAR);
+    rt.add_static_font(super::png::GEIST_MEDIUM);
+    rt.set_font_families(look::SANS, look::MONO);
     rt.core_mut().reduced_motion = true;
-    rt.frame(0.0);
-    rt.settle_all();
-    rt.frame(1.0 / 60.0);
 
-    let bar_el = rt
-        .elements()
-        .into_iter()
-        .find(|el| el.key.as_deref() == Some("test-bar"))
-        .expect("narrow bar");
-    assert!(
-        bar_el.rect[2] <= 240.0 - 2.0 * SPACING_2 + 0.5,
-        "bar should fit inside 240px viewport: {:?}",
-        bar_el.rect
-    );
-    let label_el = rt
-        .elements()
-        .into_iter()
-        .find(|el| el.text.as_deref() == Some("2 comments"))
-        .expect("2 comments label");
-    let needed = written("2 comments", TEXT_SM_MEDIUM);
-    assert!(
-        label_el.rect[2] >= needed - 1.0,
-        "2 comments should fit without truncation at 240px wide (got {:.1}, needed {:.1})",
-        label_el.rect[2],
-        needed
-    );
+    let mut t = 0.0;
+    for (count, expected) in [(2, "2 comments"), (10, "10 comments")] {
+        rt.state[&STATE].count = count;
+        rt.frame(t);
+        rt.settle_all();
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        t += 1.0 / 60.0;
+
+        let bar_el = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("test-bar"))
+            .expect("narrow bar");
+        assert!(
+            bar_el.rect[2] <= 240.0 - 2.0 * SPACING_2 + 0.5,
+            "bar should fit inside 240px viewport for {expected}: {:?}",
+            bar_el.rect
+        );
+        let label_el = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.text.as_deref() == Some(expected))
+            .expect("comment count label");
+        let needed = written(expected, TEXT_SM_MEDIUM);
+        assert!(
+            !label_el.text_cut && label_el.rect[2] >= needed - 1.0,
+            "{expected} should fit without truncation at 240px wide (cut={}, got {:.1}, needed {:.1})",
+            label_el.text_cut,
+            label_el.rect[2],
+            needed
+        );
+    }
 }

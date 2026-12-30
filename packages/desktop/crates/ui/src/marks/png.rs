@@ -11,7 +11,7 @@ use super::paint::{paint_badge, paint_outline};
 use super::{Mark, Placement};
 use crate::theme::Palette;
 
-const GEIST_MEDIUM: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
+pub(super) const GEIST_MEDIUM: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
 
 struct ExportState {
     bg: Pixels,
