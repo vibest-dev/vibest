@@ -69,8 +69,16 @@ run_task() {
     ! grep -q 'called Tx::live_only, but' "$out.txt" || fail
   }
   expected() {
+    local rc=0
     while IFS= read -r wanted; do
-      jq -e "$wanted" "$1" > /dev/null || { echo "  not so: $wanted"; fail; }
+      rc=0
+      jq -e "$wanted" "$1" > /dev/null || rc=$?
+      if [ "$rc" -eq 1 ] || [ "$rc" -eq 4 ]; then
+        echo "  not so: $wanted"
+        fail
+      elif [ "$rc" -ne 0 ]; then
+        fail
+      fi
     done
   }
 

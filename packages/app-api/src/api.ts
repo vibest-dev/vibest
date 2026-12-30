@@ -19,6 +19,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { Command } from "@vibest/schema/command"
 import type { Device } from "@vibest/schema/device"
 import { EnvironmentIncompatible } from "@vibest/schema/environment"
+import { Id as EnvironmentId } from "@vibest/schema/environment-id"
 import { EndpointNotFound } from "@vibest/schema/error"
 import { EventStream } from "@vibest/schema/event-stream"
 import type { Form } from "@vibest/schema/form"
@@ -313,6 +314,18 @@ export interface AddDeviceRequest {
   readonly computerName: string
   readonly publicKey: string
   readonly name: string
+}
+
+export interface PushRegistrationRequest {
+  readonly environmentId: string
+  readonly deviceId: string
+  readonly token: string
+  readonly publicKey: string
+}
+
+export interface PushRemovalRequest {
+  readonly environmentId: string
+  readonly deviceId: string
 }
 
 export type IssueDetail = typeof Issue.Result.Encoded
@@ -664,6 +677,23 @@ export const promiseApi = (
           Effect.catchIf(isEndpointNotFound, () => Effect.fail(DeviceAddUnsupported.of(computerName))),
           on(target(environmentId)),
         ),
+      ),
+    setPush: ({ environmentId, deviceId, token, publicKey }: PushRegistrationRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.device"]["device.push.set"]({
+            params: { deviceId: EnvironmentId.make(deviceId) },
+            payload: { type: "apns", token, publicKey },
+          }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    removePush: ({ environmentId, deviceId }: PushRemovalRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.device"]["device.push.remove"]({
+            params: { deviceId: EnvironmentId.make(deviceId) },
+          }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
       ),
     resolveAttention: ({ attentionId, projectId, environmentId, message }: ResolveRequest): Promise<void> =>
       run(

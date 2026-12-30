@@ -49,6 +49,16 @@ export class DeviceAddUnsupported extends Data.TaggedError("DeviceAddUnsupported
   }
 }
 
+export const isPushUnsupported = (failure: Failure): boolean => {
+  if (failure instanceof Error) {
+    if (Predicate.isTagged(failure, "EndpointNotFound")) return true
+
+    if (Predicate.isTagged(failure, "DeviceNotFound")) return false
+  }
+
+  return statusOf(failure) === 404
+}
+
 const textOf = (failure: Failure): string => {
   if (!(failure instanceof Error)) return ""
 
