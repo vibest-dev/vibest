@@ -55,7 +55,6 @@ pub(super) struct Choice {
     pub key: Option<AskKey>,
     pub evidence_key: Option<EvidenceKey>,
     pub is_open: bool,
-    pub dismissed: bool,
 }
 
 /// An item or an agent that was shown, as it was when it last waited.
@@ -176,12 +175,4 @@ pub(super) fn waiting_key(waiting: &Waiting) -> AskKey {
 
 pub(super) fn find<'o, 'g, 's>(listed: &'o [Waiting<'g, 's>], key: Option<&AskKey>) -> Option<&'o Waiting<'g, 's>> {
     listed.iter().find(|each| Some(&waiting_key(each)) == key)
-}
-
-/// The selected one, else the first of the list.
-pub(super) fn chosen<'o, 'g, 's>(
-    listed: &'o [Waiting<'g, 's>],
-    selected: Option<&AskKey>,
-) -> Option<&'o Waiting<'g, 's>> {
-    find(listed, selected).or(listed.first())
 }

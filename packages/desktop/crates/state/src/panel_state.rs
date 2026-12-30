@@ -586,11 +586,9 @@ impl PanelState {
     }
 
     /// Opens an item from a question as an ordinary tab without creating a split: in another visible pane when the
-    /// panel is split, otherwise in Overview's pane.
+    /// panel is split, otherwise in Overview's pane. If an unkept preview of that item was opened in Overview's pane
+    /// before the panel was split, moves it to the other pane; a kept tab stays where it is.
     pub fn open_evidence(&mut self, item: PanelItem) {
-        if self.focus_open(&item) {
-            return;
-        }
         let overview = self.layout.place_of(&OVERVIEW).unwrap_or(FIRST).to_owned();
         let shown: Vec<&str> = self.layout.tree.shown().into_iter().map(|(id, _)| id).collect();
         let target = self
@@ -598,9 +596,19 @@ impl PanelState {
             .tree
             .recent()
             .find(|id| *id != overview && shown.contains(id))
-            .map_or(overview, str::to_owned);
+            .map_or_else(|| overview.clone(), str::to_owned);
+        if let Some(open_id) = self.layout.place_of(&item).map(str::to_owned) {
+            if self.is_kept_tab(&item) || open_id != overview || open_id == target {
+                self.focus_open(&item);
+                return;
+            }
+            if let Some(at) = self.layout.places.get(&open_id).and_then(|place| place.position(&item)) {
+                self.layout.take(&open_id, at);
+            }
+        }
         if let PanelItem::File(file) = &item
             && let Some(old) = self.preview.replace(file.clone()).map(PanelItem::File)
+            && !old.same(&item)
             && let Some(old_id) = self.layout.place_of(&old).map(str::to_owned)
         {
             if old_id == target {

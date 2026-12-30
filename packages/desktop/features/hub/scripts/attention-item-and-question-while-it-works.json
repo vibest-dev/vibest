@@ -136,6 +136,11 @@
       "t": 1.8,
       "type": "tap",
       "key": "attention"
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "ask-ses_2ab7c0315001Qm4RtY8uIoPaSd"
     }
   ],
   "expect": [

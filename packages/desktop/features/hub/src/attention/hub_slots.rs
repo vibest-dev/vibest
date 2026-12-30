@@ -89,21 +89,22 @@ pub(super) fn sync_hub_viewers(app: &mut App) -> bool {
     let Some(viewers) = app[&ATTENTION].viewers else {
         return false;
     };
-    let active = (*app[&STORE].page() == Page::Attention)
-        .then(|| {
-            let store = &app[&STORE];
-            let (_, shown) = app[&ATTENTION].listed(&Place::Page, store);
-            shown.map(|waiting| {
-                let owner = evidence_key(store, &waiting);
-                let (front, right) = app[&ATTENTION]
-                    .hub_evidence
-                    .get(&owner)
-                    .map_or((None, None), |slot| (slot.front.clone(), slot.right.clone()));
-                (waiting.group().clone(), [front, right])
-            })
+    if *app[&STORE].page() != Page::Attention || app[&ATTENTION].hub_evidence.is_empty() {
+        return clear_hub_viewers(app, viewers);
+    }
+    let active = {
+        let store = &app[&STORE];
+        let (_, shown) = app[&ATTENTION].listed(&Place::Page, store);
+        shown.and_then(|waiting| {
+            let owner = evidence_key(store, &waiting);
+            let slot = app[&ATTENTION].hub_evidence.get(&owner)?;
+            if slot.front.is_none() && slot.right.is_none() {
+                return None;
+            }
+            Some((waiting.group().key.clone(), [slot.front.clone(), slot.right.clone()]))
         })
-        .flatten();
-    let Some((group, targets)) = active else {
+    };
+    let Some((group_key, targets)) = active else {
         return clear_hub_viewers(app, viewers);
     };
     let mut changed = false;
@@ -129,41 +130,47 @@ pub(super) fn sync_hub_viewers(app: &mut App) -> bool {
                     number,
                 } => {
                     changed |= (viewers.sync_file)(app, slot, None);
-                    let target = match app[&STORE].github_for(&group, &environment_id, &project_id) {
-                        Ok(Some(github)) => Some((
-                            group.key.clone(),
-                            environment_id.clone(),
-                            project_id.clone(),
-                            github,
-                            Pull {
-                                url: url.clone(),
-                                repository: repository.clone(),
-                                tab: FilePull {
-                                    number: *number,
-                                    state: PullState::Open,
-                                    environment_id: Some(environment_id.clone()),
-                                    project_id: Some(project_id.clone()),
+                    let target = app[&STORE].group_of(&group_key).and_then(|group| {
+                        match app[&STORE].github_for(group, &environment_id, &project_id) {
+                            Ok(Some(github)) => Some((
+                                group.key.clone(),
+                                environment_id.clone(),
+                                project_id.clone(),
+                                github,
+                                Pull {
+                                    url: url.clone(),
+                                    repository: repository.clone(),
+                                    tab: FilePull {
+                                        number: *number,
+                                        state: PullState::Open,
+                                        environment_id: Some(environment_id.clone()),
+                                        project_id: Some(project_id.clone()),
+                                    },
                                 },
-                            },
-                        )),
-                        Ok(None) | Err(_) => None,
-                    };
+                            )),
+                            Ok(None) | Err(_) => None,
+                        }
+                    });
                     changed |= (viewers.sync_pull)(app, slot, target);
                 }
                 EvidenceKind::Document { path, artifact } | EvidenceKind::Picture { path, artifact } => {
                     changed |= (viewers.sync_pull)(app, slot, None);
                     if *artifact
-                        && exact_member(&group, &environment_id, &project_id)
+                        && app[&STORE]
+                            .group_of(&group_key)
+                            .and_then(|group| exact_member(group, &environment_id, &project_id))
                             .is_some_and(|m| out_of_core(&app[&STORE].snapshot().state, &m.place).is_none())
                     {
                         let mut cache = std::mem::take(&mut app[&ATTENTION].evidence);
                         cache.ensure_folder(&app[&STORE], &environment_id, &project_id, false);
                         app[&ATTENTION].evidence = cache;
                     }
-                    let file = match resolve_evidence_file(app, &group, &environment_id, &project_id, path, *artifact) {
-                        ResolvedFile::Ready(file) => Some(file),
-                        ResolvedFile::Loading | ResolvedFile::Unavailable(_) => None,
-                    };
+                    let file = app[&STORE].group_of(&group_key).and_then(|group| {
+                        match resolve_evidence_file(app, group, &environment_id, &project_id, path, *artifact) {
+                            ResolvedFile::Ready(file) => Some(file),
+                            ResolvedFile::Loading | ResolvedFile::Unavailable(_) => None,
+                        }
+                    });
                     changed |= (viewers.sync_file)(app, slot, file);
                 }
             },

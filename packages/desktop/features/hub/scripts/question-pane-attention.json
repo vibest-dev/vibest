@@ -234,6 +234,10 @@
     }
   ],
   "frames": {
+    "0.5": [
+      "any(.elements[]; .key == \"attention-list\")",
+      "all(.elements[]; .key != \"question-pane\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
+    ],
     "1.0": [
       "any(.elements[]; .key == \"attention-list\")",
       "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
@@ -269,7 +273,8 @@
   },
   "expect": [
     "any(.elements[]; .key == \"attention-list\")",
-    "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\" and .text != \"1 left\")"
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+    "all(.elements[]; .key != \"ask-att_000000000003FixtureFixture\")",
+    "all(.elements[]; .key != \"question-pane\" and ((.key // \"\") | startswith(\"question-body-\") | not) and .text != \"1 left\")"
   ]
 }

@@ -211,3 +211,41 @@ fn open_item_preview_focuses_existing_kept_tab_for_list_items_without_duplicate(
         assert_eq!(panel.layout.places[FIRST].active(), &OVERVIEW);
     }
 }
+
+#[test]
+fn open_evidence_moves_unkept_preview_from_overview_to_other_pane_after_split_but_keeps_kept_tab() {
+    let mut panel = PanelState::default();
+    let preview = file("/proj/artifacts/prices.md");
+    let kept = file("/proj/artifacts/kept.md");
+
+    // Open an unkept preview beside Overview before splitting, then return to Overview and split the panel.
+    panel.open_evidence(preview.clone());
+    assert_eq!(panel.layout.place_of(&preview), Some(FIRST));
+    panel.open_item(OVERVIEW, true);
+    panel
+        .layout
+        .move_tab(&PanelItem::Tab(PanelTab::Agents), FIRST, TabDrop::Edge(Side::Down));
+    let other = panel
+        .layout
+        .place_of(&PanelItem::Tab(PanelTab::Agents))
+        .unwrap()
+        .to_owned();
+    assert_ne!(other, FIRST);
+
+    // Clicking the preview's name again moves it into the other pane without covering Overview.
+    panel.open_evidence(preview.clone());
+    assert_eq!(panel.layout.place_of(&preview), Some(other.as_str()));
+    assert!(panel.shows_item(&OVERVIEW));
+    assert!(panel.shows_item(&preview));
+    assert_eq!(panel.layout.tree.shown().len(), 2);
+
+    // A kept tab in Overview's pane stays where the user put it.
+    panel.open_item(OVERVIEW, true);
+    panel.open_item(kept.clone(), true);
+    assert_eq!(panel.layout.place_of(&kept), Some(FIRST));
+    assert!(panel.is_kept_tab(&kept));
+    panel.open_item(OVERVIEW, true);
+    panel.open_evidence(kept.clone());
+    assert_eq!(panel.layout.place_of(&kept), Some(FIRST));
+    assert!(panel.shows_item(&kept));
+}

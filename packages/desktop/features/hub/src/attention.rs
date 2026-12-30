@@ -21,9 +21,7 @@ use vibest_ui::style::{SIZE_READ, SPACING_0_5};
 use vibest_ui::tile::Arriving;
 use vibest_ui::{messages, reading as scroll_memory};
 
-use self::choice::{
-    Choice, EvidenceKey, Known, Place, chosen, evidence_key, find, item_evidence_key, key_of, waiting_key,
-};
+use self::choice::{Choice, EvidenceKey, Known, Place, evidence_key, find, item_evidence_key, key_of, waiting_key};
 use self::evidence::{EvidenceMenu, PanelSlots, PendingPanelOpen, drain_panel_closes, ensure_evidence_loaded};
 use self::hub_slots::{HubEvidence, sync_hub_viewers};
 use self::item::answer_key;
@@ -67,8 +65,6 @@ pub(crate) struct Attention {
     pub asking: Option<Asking>,
     pub pulls_fn: Option<fn(&App) -> &[PullRow]>,
     pub viewers: Option<Viewers>,
-    /// The project the person comes from, until an item is chosen on the page.
-    from: Option<ProjectKey>,
     sent: Vec<Sent>,
     /// What is written and chosen in an item, wherever it is shown.
     pub forms: HashMap<AskKey, Form>,
@@ -133,24 +129,21 @@ impl Attention {
         let prev_ev = is_another.then(|| choice.evidence_key.take()).flatten();
         choice.key = Some(ask);
         choice.is_open = true;
-        choice.dismissed = false;
         if let Some(prev_ev) = prev_ev {
             self.note_left(&place, prev_ev);
         }
         if is_another {
             self.leave();
         }
-        self.from = None;
         self.followed = None;
     }
 
-    fn close_place(&mut self, place: Place, dismissed: bool) {
+    fn close_place(&mut self, place: Place) {
         let prev_ev = self.choices.get(&place).and_then(|c| c.evidence_key.clone());
         if let Some(choice) = self.choices.get_mut(&place) {
             choice.key = None;
             choice.evidence_key = None;
             choice.is_open = false;
-            choice.dismissed = dismissed;
         }
         if let Some(prev) = prev_ev {
             self.note_left(&place, prev);
@@ -166,8 +159,7 @@ impl Attention {
             .is_some_and(|choice| choice.is_open && choice.key.as_ref() == Some(&ask));
         if is_same {
             self.scroll_to = None;
-            let dismissed = place == Place::Page;
-            self.close_place(place, dismissed);
+            self.close_place(place);
             return;
         }
         self.select(place, ask.clone());
@@ -289,7 +281,7 @@ impl Attention {
             || known.any(|(key, known)| known.is_closed && !known.has_unsent(self.forms.get(key)))
     }
 
-    /// Chooses what is shown in the place on screen, advances to the next waiting item when an open one closes, and
+    /// Follows what is open in the place on screen, closes it once answered or gone without unfolding the next, and
     /// reads the form of an item the first time.
     fn follow(&mut self, store: &Store) {
         self.forms.values_mut().for_each(Form::take);
@@ -297,13 +289,6 @@ impl Attention {
         if self.at != at {
             self.leave();
             self.at = at;
-        }
-        if self.at != Some(Place::Page) {
-            self.from = store.group().map(|group| group.key.clone());
-            // Re-entering the Attention page opens the first waiting item fresh unless explicitly dismissed there.
-            if let Some(page) = self.choices.get_mut(&Place::Page) {
-                page.dismissed = false;
-            }
         }
         let waiting = store.waiting();
         for (key, known) in &mut self.known {
@@ -350,17 +335,7 @@ impl Attention {
         let choice = self.choices.entry(at.clone()).or_default();
         let previous_ev = choice.evidence_key.clone();
         let selected = choice.key.as_ref();
-        let next = match &at {
-            Place::Page if choice.dismissed && !choice.is_open => None,
-            Place::Page => {
-                // Opened from a project, the page begins with an item of that one.
-                let from = self.from.take();
-                let is_own = |each: &&Waiting| from.as_ref() == Some(&each.group().key);
-                let own: Vec<Waiting> = listed.iter().filter(is_own).copied().collect();
-                chosen(&own, selected).or(chosen(&listed, selected)).copied()
-            }
-            Place::Overview(_) => choice.is_open.then(|| find(&listed, selected)).flatten().copied(),
-        };
+        let next = choice.is_open.then(|| find(&listed, selected)).flatten().copied();
         let Some(next) = next else {
             choice.key = None;
             choice.evidence_key = None;

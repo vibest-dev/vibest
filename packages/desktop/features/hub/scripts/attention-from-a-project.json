@@ -18,7 +18,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"question-body-att_000000000020FixtureFixture\")",
+    "all(.elements[]; (.key // \"\") | startswith(\"question-body-\") | not)",
     "[.elements[] | select(.text == \"Which notes layout?\")] | length == 1",
     "[.elements[] | select(.text == \"Ship the app?\")] | length == 1"
   ]

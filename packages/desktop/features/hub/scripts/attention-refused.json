@@ -15,10 +15,15 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "resolve-att_00000000001fFixtureFixture"
+      "key": "ask-att_00000000001fFixtureFixture"
     },
     {
       "t": 1.1,
+      "type": "tap",
+      "key": "resolve-att_00000000001fFixtureFixture"
+    },
+    {
+      "t": 1.6,
       "type": "tap",
       "key": "resolve-att_00000000001fFixtureFixture"
     }

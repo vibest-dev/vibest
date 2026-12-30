@@ -143,6 +143,7 @@ async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
         let id = "att_000000000002FixtureFixture";
         let (store, woken) = asking(&vibestd, &json!([ask(id)])).await;
         let (mut shown, key) = (Attention::default(), (HERE.to_owned(), id.to_owned()));
+        shown.select(Place::Page, key.clone());
         let field = written(&mut shown, &store, &woken, &key).await;
         *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
         let message = reply(&shown, &key);
@@ -159,6 +160,7 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
     let vibestd = focus();
     let (store, woken) = asking(&vibestd, &json!([ask(first)])).await;
     let (mut shown, key) = (Attention::default(), (HERE.to_owned(), first.to_owned()));
+    shown.select(Place::Page, key.clone());
     let field = written(&mut shown, &store, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
 
@@ -178,6 +180,7 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     let (closed, _woken) = asking(&after, &json!([ask(newer)])).await;
 
     let mut shown = Attention::default();
+    shown.select(Place::Page, key.clone());
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
     assert!(!is_closed(&shown, &key));
@@ -185,14 +188,15 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     assert!(is_closed(&shown, &key) && shown.current() == Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
     shown.told(&key);
-    shown.select(Place::Page, other.clone());
+    shown.select(Place::Page, other);
     shown.follow(&closed);
     assert!(!is_closed(&shown, &key) && !shown.forms.contains_key(&key));
 
     let mut shown = Attention::default();
+    shown.select(Place::Page, key.clone());
     written(&mut shown, &open, &woken, &key).await;
     shown.follow(&closed);
-    assert_eq!(shown.current(), Some(&other));
+    assert_eq!(shown.current(), None);
 }
 
 #[tokio::test]
@@ -244,18 +248,24 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
     let (open, woken) = asking(&before, &json!([ask(first)])).await;
     let (mut closed, _woken) = asking(&after, &json!([ask(newer)])).await;
     let mut shown = Attention::default();
+    shown.select(Place::Page, key.clone());
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
 
-    // It is closed while the person is on another page, so they are told once they are back.
-    for selected in [key, other] {
-        closed.open(Page::Home);
-        shown.follow(&closed);
-        closed.open(Page::Attention);
-        shown.follow(&closed);
-        assert_eq!(shown.current(), Some(&selected));
-        shown.told(&selected);
-    }
+    // It is closed while the person is on another page, so they are told once they are back; leaving again drops it
+    // without unfolding the next item.
+    closed.open(Page::Home);
+    shown.follow(&closed);
+    closed.open(Page::Attention);
+    shown.follow(&closed);
+    assert_eq!(shown.current(), Some(&key));
+    shown.told(&key);
+    closed.open(Page::Home);
+    shown.follow(&closed);
+    closed.open(Page::Attention);
+    shown.follow(&closed);
+    assert_eq!(shown.current(), None);
+    assert_eq!(alone(&shown, &Place::Page, &closed), (vec![other], None));
 }
 
 #[tokio::test]
@@ -302,7 +312,7 @@ async fn overview_shares_forms_with_the_page_stays_across_tabs_and_does_not_auto
     assert!(!shown.choices[&overview].is_open);
     assert_eq!(alone(&shown, &overview, &store), (vec![other.clone()], None));
 
-    // Unfolding the remaining item and clicking its row a second time folds it cleanly (on Overview and Page).
+    // Unfolding and folding the remaining item works cleanly in both Overview and Page; entering Page unfolds none.
     shown.toggle(overview.clone(), other.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&other));
@@ -312,13 +322,13 @@ async fn overview_shares_forms_with_the_page_stays_across_tabs_and_does_not_auto
     assert_eq!(alone(&shown, &overview, &store), (vec![other.clone()], None));
     store.open(Page::Attention);
     shown.follow(&store);
-    assert_eq!(shown.current(), Some(&other));
-    shown.toggle(Place::Page, other.clone());
-    shown.follow(&store);
     assert_eq!(shown.current(), None);
     shown.toggle(Place::Page, other.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&other));
+    shown.toggle(Place::Page, other);
+    shown.follow(&store);
+    assert_eq!(shown.current(), None);
 }
 
 #[tokio::test]

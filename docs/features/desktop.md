@@ -257,10 +257,9 @@ through them, the open name stays marked, resting the pointer shows a small prev
 opened for a question close with it, and right-clicking offers "Open to the right" from 800 points when you ask for a split.
 What you wrote and chose stays when the question is folded, when you switch tabs or projects, and between Overview and
 Attention. The same goes for an agent whose conversation stands beside Overview: answer it there, and what you wrote here is
-not lost. Opening the notice that somebody needs you, clicking Overview's waiting count, picking an item from an issue or
-the command list, or opening an item from the peek of a session brings Overview up and unfolds the question there, scrolled
-into view. A panel saved with an open question comes back with that question unfolded, and one saved with the old Attention
-tab comes back with Overview.
+not lost. Opening the notice that somebody needs you, clicking Overview's waiting count, or opening an item from the peek of
+a session brings Overview up and unfolds the question there, scrolled into view. A panel saved with an open question comes
+back with that question unfolded, and one saved with the old Attention tab comes back with Overview.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
@@ -341,10 +340,12 @@ refuses, the page says what GitHub said.
 ## Attention and Automation
 
 Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first, in
-one centered column (at most 760 points wide) on one card that scrolls as one. A click on a row unfolds the question under
-its row in the list — drawn the same way as in Overview, with its words, **To look at**, form, field and buttons, and
-leading words cut after four whole lines with "Show more"; another row takes its place so one question is unfolded at a
-time, a second click folds it, and the arrow keys move between rows. Clicking a name under "To look at" opens it in place
+one centered column (at most 760 points wide) on one card that scrolls as one. Opening Attention leaves rows folded until a
+click, the arrow keys, or something that leads to a question unfolds it. A click on a row unfolds the question under its row
+in the list — drawn the same way as in Overview, with its words, **To look at**, form, field and buttons, and leading words
+cut after four whole lines with "Show more"; another row takes its place so one question is unfolded at a time, a second
+click folds it, the arrow keys move between rows, and after a question is answered or closed the next waiting item does not
+unfold by itself. Clicking a name under "To look at" opens it in place
 of the list with a back button (going back returns to the list with the question unfolded, at the same scroll position and
 with what you typed), Left and Right step through them, hover previews never cover the buttons, and right-clicking offers
 "Open to the right" from 800 points. An agent you started waits when it asks you something and when it failed, one that an

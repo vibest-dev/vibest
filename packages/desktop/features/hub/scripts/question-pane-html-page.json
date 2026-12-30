@@ -143,6 +143,12 @@
       "wait_s": 2
     },
     {
+      "t": 0.75,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture",
+      "wait_s": 2
+    },
+    {
       "t": 1.25,
       "type": "tap",
       "key": "ev-doc-demo-index.html",
