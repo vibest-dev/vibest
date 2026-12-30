@@ -113,7 +113,8 @@ describe("stopped and restarting agents", () => {
     restarted = false
 
     act(() => {
-      if (live !== undefined) app.push(DEMO_MACHINE, { type: "session.updated", data: { session: live } })
+      if (live !== undefined)
+        app.push(DEMO_MACHINE, { type: "session.updated", data: { session: { ...live, state: "open" } } })
       app.push(DEMO_MACHINE, { type: "server.connected", data: { stream: "demo" } })
     })
 
