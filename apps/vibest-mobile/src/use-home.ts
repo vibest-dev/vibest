@@ -24,7 +24,8 @@ const HomeContext = createContext<HomeView | null>(null)
 export function HomeProvider({ children }: { children: ReactNode }) {
   const state = useLive((each) => each)
   const groups = useGroups()
-  const { open, unread, reads: attentionReads } = useOpenAttention()
+  const { open, unread, reads } = useOpenAttention()
+  const attentionReads = useMemo(() => new Map(reads.map((read) => [read.environmentId, read] as const)), [reads])
 
   const unsent = useUnsent(
     state.sessions.map(({ session }) => session.sessionId),

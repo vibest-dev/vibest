@@ -79,12 +79,14 @@ export interface ProjectData {
 }
 
 export interface AttentionRead {
+  readonly environmentId: string
   readonly count: number
   readonly fetching: boolean
 }
 
 const useAttention = (environmentIds: readonly string[]) => {
   const { api } = useApp()
+  const queryClient = useQueryClient()
 
   const asked = [...new Set(environmentIds)]
 
@@ -96,15 +98,11 @@ const useAttention = (environmentIds: readonly string[]) => {
     combine: (results) => ({
       pending: asked.filter((_, i) => results[i]?.isPending === true),
       unread: asked.filter((_, i) => results[i]?.isFetchedAfterMount !== true),
-      reads: new Map<string, AttentionRead>(
-        asked.map((environmentId, i) => [
-          environmentId,
-          {
-            count: results[i]?.dataUpdateCount ?? 0,
-            fetching: results[i]?.isFetching === true,
-          },
-        ]),
-      ),
+      reads: asked.map((environmentId, i): AttentionRead => ({
+        environmentId,
+        count: queryClient.getQueryState(attentionKey(environmentId))?.dataUpdateCount ?? 0,
+        fetching: results[i]?.isFetching === true,
+      })),
       asks: results.flatMap((each) => each.data ?? []),
     }),
   })
