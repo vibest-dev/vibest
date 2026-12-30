@@ -143,27 +143,34 @@ fn device_row(app: &App, devices: &Devices, device: &Device, now_ms: i64, k: &Ki
         .build(k)
         .key(format!("remove-device-{id}"))
         .label(format!("Remove {name}"));
-    Row::own(format!("device-{id}"), &name, remove).about(device_status(app, device, now_ms))
+    let (status, next) = device_status_with_next(device, now_ms);
+    clock::note_change(app, next);
+    Row::own(format!("device-{id}"), &name, remove).about(status)
 }
 
-fn device_status(app: &App, device: &Device, now_ms: i64) -> String {
+fn device_status_with_next(device: &Device, now_ms: i64) -> (String, Option<i64>) {
     if device.connected {
-        return "Connected".into();
+        return ("Connected".into(), None);
     }
     let Some(used_at) = device.used_at.as_ref().map(|at| millis(at) as i64) else {
-        return "Not connected".into();
+        return ("Not connected".into(), None);
     };
     match local_days_since_with_next(used_at, now_ms) {
-        Some((days, next)) => {
-            clock::note_change(app, next);
+        Some((days, next)) => (
             match days {
                 days if days <= 0 => "Last used today".into(),
                 1 => "Last used yesterday".into(),
                 days => format!("Last used {days} days ago"),
-            }
-        }
-        None => "Not connected".into(),
+            },
+            next,
+        ),
+        None => ("Not connected".into(), None),
     }
+}
+
+#[cfg(test)]
+fn device_status(device: &Device, now_ms: i64) -> String {
+    device_status_with_next(device, now_ms).0
 }
 
 fn ask_remove(app: &mut App, (id, name): (String, String)) {
