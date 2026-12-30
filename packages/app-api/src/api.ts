@@ -316,6 +316,11 @@ export interface AddDeviceRequest {
   readonly name: string
 }
 
+export interface RemoveDeviceRequest {
+  readonly environmentId: string
+  readonly deviceId: string
+}
+
 export interface PushRegistrationRequest {
   readonly environmentId: string
   readonly deviceId: string
@@ -675,6 +680,18 @@ export const promiseApi = (
           }),
         ).pipe(
           Effect.catchIf(isEndpointNotFound, () => Effect.fail(DeviceAddUnsupported.of(computerName))),
+          on(target(environmentId)),
+        ),
+      ),
+    removeDevice: ({ environmentId, deviceId }: RemoveDeviceRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.device"]["device.remove"]({
+            params: { deviceId: EnvironmentId.make(deviceId) },
+          }),
+        ).pipe(
+          Effect.catchTag("DeviceNotFound", () => Effect.void),
+          Effect.asVoid,
           on(target(environmentId)),
         ),
       ),
