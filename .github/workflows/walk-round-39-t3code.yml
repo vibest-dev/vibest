@@ -24,6 +24,7 @@ jobs:
           cp walk39/walk-t3.mjs "$RUNNER_TEMP/"
           cd "$RUNNER_TEMP"
           npm install --no-fund --no-audit t3@0.1.18 playwright-core sharp
+          node node_modules/playwright-core/cli.js install ffmpeg
           export PATH="$RUNNER_TEMP/bin:$RUNNER_TEMP/node_modules/.bin:$PATH"
           export BROWSER="$RUNNER_TEMP/bin/xdg-open"
           printf '%s\n' '#!/bin/bash' 'echo "$@" > "$RUNNER_TEMP/url"' > "$BROWSER"
