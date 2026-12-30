@@ -1,4 +1,4 @@
-name: Walk · iOS push extension, double prebuild, and light/dark screenshots
+name: Walk · iOS push light/dark simulator screenshots
 
 on:
   push:
@@ -16,74 +16,6 @@ defaults:
     shell: bash
 
 jobs:
-  swift-and-prebuild:
-    name: Swift + double prebuild · ses_d37ce61ffffezGkW0Cv2S7Zdli
-    runs-on: macos-26-intel
-    timeout-minutes: 30
-    env:
-      CI: "1"
-      LANG: en_US.UTF-8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-
-      - name: Compile and run Swift HPKE fixture test
-        run: |
-          mkdir -p walk-out
-          swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" \
-            apps/vibest-mobile/modules/vibest-push/ios/PushKeychain.swift \
-            apps/vibest-mobile/modules/vibest-push/extension/PushSealing.swift \
-            apps/vibest-mobile/modules/vibest-push/test/PushSealingTest.swift \
-            -o "$RUNNER_TEMP/push-sealing-test"
-          "$RUNNER_TEMP/push-sealing-test" packages/core/fixtures/push-sealed.json | tee walk-out/swift-test.txt
-
-      - name: Run expo prebuild twice and verify idempotency and Info.plists
-        working-directory: apps/vibest-mobile
-        run: |
-          jq --arg build "98" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
-          mv "$RUNNER_TEMP/app.json" app.json
-          pnpm exec expo prebuild --platform ios --no-install
-
-          jq --arg build "99" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
-          mv "$RUNNER_TEMP/app.json" app.json
-          pnpm exec expo prebuild --platform ios --no-install
-
-          node -e '
-            const { IOSConfig } = require("expo/config-plugins")
-            const project = IOSConfig.XcodeUtils.getPbxproj(".")
-            const targets = IOSConfig.Target.getNativeTargets(project)
-            const names = targets.map(([, t]) => IOSConfig.XcodeUtils.unquote(t.name))
-            const extTargets = targets.filter(([, t]) => IOSConfig.XcodeUtils.unquote(t.name) === "NotificationService")
-            if (extTargets.length !== 1) throw new Error("Expected 1 NotificationService target, got " + extTargets.length)
-            const configs = IOSConfig.XcodeUtils.getBuildConfigurationsForListId(project, extTargets[0][1].buildConfigurationList)
-            const builds = configs.map(([, c]) => [IOSConfig.XcodeUtils.unquote(c.name), c.buildSettings.CURRENT_PROJECT_VERSION])
-            console.log(JSON.stringify({ names, builds }, null, 2))
-            for (const [, ver] of builds) {
-              if (IOSConfig.XcodeUtils.unquote(String(ver)) !== "99") throw new Error("Expected build 99, got " + ver)
-            }
-          ' | tee ../../walk-out/double-prebuild.txt
-
-          {
-            echo "=== Main app Info.plist VibestPushKeychainGroup ==="
-            plutil -extract VibestPushKeychainGroup raw ios/Vibest/Info.plist
-            echo "=== Extension Info.plist VibestPushKeychainGroup ==="
-            plutil -extract VibestPushKeychainGroup raw ios/NotificationService/Info.plist
-            echo "=== Main app entitlements ==="
-            cat ios/Vibest/Vibest.entitlements
-            echo "=== Extension entitlements ==="
-            cat ios/NotificationService/NotificationService.entitlements
-          } | tee ../../walk-out/prebuild-inspect.txt
-
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ios-push-swift-prebuild
-          path: walk-out/
-          if-no-files-found: ignore
-          retention-days: 7
-
   simulator-screenshots:
     name: Simulator screenshots · ses_d37ce61ffffezGkW0Cv2S7Zdli
     runs-on: macos-26-intel
@@ -97,11 +29,39 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
 
-      - name: Enable notifications constant for simulator screenshots
+      - name: Enable notifications constant and walk launch-arg route helper
         run: |
           mkdir -p walk-out
           sed -i '' 's/export const NOTIFICATIONS_OFFERED = false/export const NOTIFICATIONS_OFFERED = true/' apps/vibest-mobile/src/notifications.tsx
           grep -n 'export const NOTIFICATIONS_OFFERED = true' apps/vibest-mobile/src/notifications.tsx
+
+          node -e '
+            const fs = require("node:fs")
+            const file = "apps/vibest-mobile/app/_layout.tsx"
+            let text = fs.readFileSync(file, "utf8")
+            const replaceExact = (from, to) => {
+              if (!text.includes(from)) throw new Error("Missing snippet: " + from)
+              text = text.replace(from, to)
+            }
+            replaceExact(
+              `import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme, useRootNavigationState } from "expo-router"`,
+              `import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme, useRootNavigationState, useRouter } from "expo-router"\nimport { useEffect, useRef } from "react"`,
+            )
+            replaceExact(
+              `import { LogBox, StyleSheet, View } from "react-native"`,
+              `import { LogBox, Settings, StyleSheet, View } from "react-native"\nimport { useComputers } from "../src/computers.ts"`,
+            )
+            replaceExact(
+              `function Pages() {`,
+              `function WalkNav() {\n  const router = useRouter()\n  const navKey = useRootNavigationState()?.key\n  const { demo, showDemo } = useComputers()\n  const moved = useRef(false)\n  const route = Settings.get("walkRoute")\n\n  useEffect(() => {\n    if (moved.current || typeof route !== "string" || route === "" || !navKey) return\n    if (!demo) {\n      void showDemo()\n      return\n    }\n    moved.current = true\n    if (route === "/settings") router.push("/settings")\n    else router.replace(route)\n  }, [demo, navKey, route, router, showDemo])\n\n  return null\n}\n\nfunction Pages() {`,
+            )
+            replaceExact(
+              `        <NotificationOpener />`,
+              `        <NotificationOpener />\n        <WalkNav />`,
+            )
+            fs.writeFileSync(file, text, "utf8")
+          '
+          git diff apps/vibest-mobile/app/_layout.tsx
 
       - name: Expo prebuild and CocoaPods
         working-directory: apps/vibest-mobile
@@ -135,38 +95,31 @@ jobs:
           sim_app=$(find "$RUNNER_TEMP/derived-sim/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
           sim_appex="$sim_app/PlugIns/NotificationService.appex"
           test -d "$sim_appex"
-          {
-            echo "=== Simulator Release build (CODE_SIGN_IDENTITY=-) ==="
-            echo "App VibestPushKeychainGroup: $(plutil -extract VibestPushKeychainGroup raw "$sim_app/Info.plist")"
-            echo "Ext VibestPushKeychainGroup: $(plutil -extract VibestPushKeychainGroup raw "$sim_appex/Info.plist")"
-            echo "--- codesign simulator app ---"
-            codesign -d --entitlements - "$sim_app" 2>&1 || true
-            echo "--- codesign simulator extension ---"
-            codesign -d --entitlements - "$sim_appex" 2>&1 || true
-          } | tee ../../walk-out/simulator-entitlements.txt
 
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$sim_app"
 
           xcrun simctl ui "$udid" appearance light
-          xcrun simctl launch "$udid" dev.vibest.mobile
-          sleep 5
-          xcrun simctl openurl "$udid" "vibest://demo?to=/attention"
-          sleep 6
+          xcrun simctl launch "$udid" dev.vibest.mobile -walkRoute /attention
+          sleep 10
           xcrun simctl io "$udid" screenshot ../../walk-out/attention-card-light.png
 
-          xcrun simctl openurl "$udid" "vibest://settings"
-          sleep 5
+          xcrun simctl ui "$udid" appearance dark
+          sleep 4
+          xcrun simctl io "$udid" screenshot ../../walk-out/attention-card-dark.png
+
+          xcrun simctl terminate "$udid" dev.vibest.mobile || true
+          sleep 2
+
+          xcrun simctl ui "$udid" appearance light
+          xcrun simctl launch "$udid" dev.vibest.mobile -walkRoute /settings
+          sleep 8
           xcrun simctl io "$udid" screenshot ../../walk-out/settings-switch-light.png
 
           xcrun simctl ui "$udid" appearance dark
-          sleep 3
+          sleep 4
           xcrun simctl io "$udid" screenshot ../../walk-out/settings-switch-dark.png
-
-          xcrun simctl openurl "$udid" "vibest://attention"
-          sleep 5
-          xcrun simctl io "$udid" screenshot ../../walk-out/attention-card-dark.png
 
           ls -la ../../walk-out/
 
