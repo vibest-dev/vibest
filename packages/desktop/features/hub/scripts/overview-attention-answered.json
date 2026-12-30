@@ -191,9 +191,9 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 2\")",
-    "any(.elements[]; .text == \"2 waiting for you\")",
-    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
-    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"question-pane\" and .key != \"attention-back\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
+    "any(.elements[]; .key == \"overview-attention-view\")",
+    "any(.elements[]; .key == \"attention-back\")",
+    "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")"
   ]
 }

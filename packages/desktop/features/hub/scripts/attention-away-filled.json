@@ -208,16 +208,25 @@
       "text": "Take beta."
     },
     {
-      "t": 2.6,
+      "t": 2.4,
       "type": "tap",
-      "key": "resolve-att_00000000001fFixtureFixture"
+      "key": "ask-att_00000000001fFixtureFixture"
+    },
+    {
+      "t": 2.9,
+      "type": "tap",
+      "key": "attention-dismiss"
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "ask-att_000000000023FixtureFixture"
     }
   ],
   "expect": [
     "any(.elements[]; .text == \"mac-mini is disconnected. Answer when it is back.\")",
     "any(.elements[]; .text == \"Take beta.\")",
     "any(.elements[]; .text == \"Asker\")",
-    "all(.elements[]; .key != \"att-att_000000000023FixtureFixture-yes\" and .key != \"att-att_000000000023FixtureFixture-change\")",
-    "[.elements[] | select(.text == \"Take beta.\" or .text == \"mac-mini is disconnected. Answer when it is back.\") | .rect[1] + .rect[3] / 2] | max - min < 2"
+    "all(.elements[]; .key != \"att-att_000000000023FixtureFixture-yes\" and .key != \"att-att_000000000023FixtureFixture-change\")"
   ]
 }

@@ -212,7 +212,7 @@ pub fn scope_workflow(store: &Store, at: &WorkflowRef) -> Scope {
     scope
 }
 
-/// Scope for Hub Markdown (Attention items, waiting agent details, and Automation prompts).
+/// Scope for Hub Markdown (waiting agent details and Automation prompts).
 pub fn scope_hub(store: &Store, environment_id: &str, project_id: &str, session: Option<&Session>) -> Scope {
     let group = project_of(store.groups(), environment_id, project_id);
     let member = group.and_then(|g| {
@@ -234,6 +234,14 @@ pub fn scope_hub(store: &Store, environment_id: &str, project_id: &str, session:
         .clone()
         .or_else(|| Some(member.project.project.directory.clone()));
     member_scope(machine, base, session_dir.as_deref(), Some((group, member)))
+}
+
+/// Scope for Attention file links and thumbnails: searches the Vibest project folder first, then the session's
+/// worktree, then the project's repository folder, on the computer the item comes from.
+pub fn scope_attention(store: &Store, environment_id: &str, project_id: &str, session: Option<&Session>) -> Scope {
+    let mut scope = scope_hub(store, environment_id, project_id, session);
+    scope.prefer_project_base = true;
+    scope
 }
 
 fn document_owner<'a>(
