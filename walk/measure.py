@@ -86,22 +86,80 @@ def tap_key(key):
     ask_socket("input", events=[{"type": "tap", "key": key}])
 
 
-def wait_for_key_pred(pred, desc, timeout=20.0):
+def find_el(els, pred):
+    for el in els:
+        k = el.get("key") or ""
+        if pred(k):
+            return k, el
+    return None, None
+
+
+def tap_project_row_if_needed(els):
+    pk, _ = find_el(els, lambda k: k.startswith("project-") and k != "project-rows")
+    if pk:
+        log(f"  expanding project row {pk}")
+        tap_key(pk)
+        time.sleep(0.6)
+        return True
+    return False
+
+
+def wait_and_select_row(pred, desc, timeout=25.0):
     end = time.monotonic() + timeout
+    expanded = False
     while time.monotonic() < end:
         els = tree_elements()
-        for el in els:
-            k = el.get("key") or ""
-            if pred(k):
-                return k, el
-        time.sleep(0.25)
+        k, el = find_el(els, pred)
+        if k:
+            tap_key(k)
+            time.sleep(0.6)
+            return k, el
+        has_group_rows = any((e.get("key") or "").startswith("session-row-") for e in els)
+        if has_group_rows and not expanded:
+            expanded = tap_project_row_if_needed(els)
+        time.sleep(0.3)
     keys = [el.get("key") for el in tree_elements() if el.get("key")][:60]
     raise RuntimeError(f"timed out waiting for {desc}; present keys: {keys}")
 
 
-def wait_for_key(key, timeout=20.0):
-    _, el = wait_for_key_pred(lambda k: k == key, f"key {key!r}", timeout=timeout)
-    return el
+def select_lead_session(env_id, ses_id, timeout=20.0):
+    ses_row_key = f"session-row-session:{env_id}:{ses_id}"
+    pane_prefix = f"pane-session:{env_id}:{ses_id}"
+    chat_btn = f"pane-chat-session:{env_id}:{ses_id}"
+    term_btn = f"pane-terminal-session:{env_id}:{ses_id}"
+    end = time.monotonic() + timeout
+    tapped_project = False
+    while time.monotonic() < end:
+        els = tree_elements()
+        keys = {el.get("key") or "" for el in els}
+        if pane_prefix in keys or chat_btn in keys or term_btn in keys:
+            return
+        if ses_row_key in keys:
+            tap_key(ses_row_key)
+            time.sleep(0.6)
+            continue
+        if not tapped_project:
+            tapped_project = tap_project_row_if_needed(els)
+        time.sleep(0.3)
+    keys = [el.get("key") for el in tree_elements() if el.get("key")][:60]
+    raise RuntimeError(f"timed out selecting lead session {ses_id}; present keys: {keys}")
+
+
+def terminal_click_point(win_x, win_y, win_w, win_h):
+    els = tree_elements()
+    for target in ("screen", "grid"):
+        for el in els:
+            if el.get("key") == target and isinstance(el.get("rect"), list) and len(el["rect"]) == 4:
+                rx, ry, rw, rh = el["rect"]
+                if rw > 40 and rh > 40:
+                    return int(win_x + rx + rw / 2), int(win_y + ry + rh / 2)
+    for el in els:
+        k = el.get("key") or ""
+        if k.startswith("terminal-") and isinstance(el.get("rect"), list) and len(el["rect"]) == 4:
+            rx, ry, rw, rh = el["rect"]
+            if rw > 40 and rh > 40:
+                return int(win_x + rx + rw / 2), int(win_y + ry + rh / 2)
+    return win_x + int(win_w * 0.42), win_y + int(win_h * 0.5)
 
 
 def ps_cpu_seconds(pid):
@@ -583,27 +641,19 @@ def main():
                     if actual_phys:
                         all_results["placements"].append(actual_phys)
 
-                    # Ensure project rows are visible in sidebar
-                    ses_row_key = f"session-row-session:{env_id}:{ses_id}"
-                    els = tree_elements()
-                    if not any(el.get("key") == ses_row_key for el in els):
-                        for el in els:
-                            if (el.get("key") or "").startswith("project-"):
-                                tap_key(el["key"])
-                                time.sleep(0.5)
-                                break
-                    wait_for_key(ses_row_key)
+                    # Ensure the lead session pane is ready
+                    select_lead_session(env_id, ses_id, timeout=20.0)
 
                     # -------- CASE 1: Lead's terminal writing steadily (front & behind) --------
                     log(f"[{variant} r{round_num}] Case 1: terminal_front & terminal_behind")
                     (TMP / "printer_lines.txt").unlink(missing_ok=True)
                     printer_addr = hc_spawn_terminal(WALK / "printer.py")
-                    term_row_key, _ = wait_for_key_pred(
+                    term_row_key, _ = wait_and_select_row(
                         lambda k: k.startswith("session-row-terminal:") and k.endswith(f"/{printer_addr}"),
                         f"terminal row /{printer_addr}",
                         timeout=20.0,
                     )
-                    tap_key(term_row_key)
+                    log(f"  selected {term_row_key}")
                     speed("front", client.pid)
                     time.sleep(2.5)
                     if round_num == 1:
@@ -637,8 +687,7 @@ def main():
 
                     # -------- CASE 2: Chat streaming (front & behind) --------
                     log(f"[{variant} r{round_num}] Case 2: chat_front & chat_behind")
-                    tap_key(ses_row_key)
-                    time.sleep(0.8)
+                    select_lead_session(env_id, ses_id, timeout=20.0)
                     chat_btn = f"pane-chat-session:{env_id}:{ses_id}"
                     if any(el.get("key") == chat_btn for el in tree_elements()):
                         tap_key(chat_btn)
@@ -714,17 +763,17 @@ def main():
                     heard_file.write_text("")
                     posted_file.write_text("")
                     echo_addr = hc_spawn_terminal(WALK / "echo.py")
-                    echo_row_key, _ = wait_for_key_pred(
+                    echo_row_key, _ = wait_and_select_row(
                         lambda k: k.startswith("session-row-terminal:") and k.endswith(f"/{echo_addr}"),
                         f"echo terminal row /{echo_addr}",
                         timeout=20.0,
                     )
-                    tap_key(echo_row_key)
+                    log(f"  selected {echo_row_key}")
                     speed("front", client.pid)
                     time.sleep(4.0)
-                    # Click inside the terminal pane to ensure keyboard focus
-                    click_x = 20 + int(win_w * 0.6)
-                    click_y = 30 + int(win_h * 0.5)
+                    # Click inside the actual terminal pane rect to ensure keyboard focus
+                    click_x, click_y = terminal_click_point(20, 30, win_w, win_h)
+                    log(f"  clicking terminal pane at ({click_x}, {click_y})")
                     speed("click", click_x, click_y)
                     time.sleep(0.5)
                     # Probe 1 key to verify echo.py receives keyboard input
@@ -732,7 +781,8 @@ def main():
                     if not heard_file.read_text().strip():
                         log("  probe key not heard, clicking again")
                         speed("front", client.pid)
-                        speed("click", 20 + int(win_w * 0.5), 30 + int(win_h * 0.5))
+                        click_x, click_y = terminal_click_point(20, 30, win_w, win_h)
+                        speed("click", click_x, click_y)
                         time.sleep(0.4)
                         speed_json("keys_only", 1, 100, str(TMP / "probe.txt"))
                     log(f"  probe heard lines: {len(heard_file.read_text().splitlines())}")
@@ -863,8 +913,13 @@ def write_summary(res):
                     lat_str = f"int {fmt(ip50)} ({fmt(ip95)})"
             else:
                 lat_str = "—"
+            whys = collections.Counter()
+            for x in items:
+                for wk, wv in (x["obs"].get("whole_why") or {}).items():
+                    whys[wk] += wv
+            why_str = ", ".join(f"{k}:{v}" for k, v in whys.most_common(3)) or "—"
             lines.append(
-                f"| {label} | `{v}` | {cpu_str} | {fmt(ws, '%')} | {fmt(gpu, '', 3)} | {fmt(drawn, '', 0)} ({fmt(fps)}) | {fmt(part, '', 0)} / {fmt(whole, '', 0)} | {fmt(dmg, '%')} | {fmt(mem)} ({fmt(peak)}) | {lat_str} |"
+                f"| {label} | `{v}` | {cpu_str} | {fmt(ws, '%')} | {fmt(gpu, '', 3)} | {fmt(drawn, '', 0)} ({fmt(fps)}) | {fmt(part, '', 0)} / {fmt(whole, '', 0)} ({why_str}) | {fmt(dmg, '%')} | {fmt(mem)} ({fmt(peak)}) | {lat_str} |"
             )
 
     summary = "\n".join(lines) + "\n"
