@@ -17,7 +17,7 @@ use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::comments::WORDS;
 use vibest_ui::marks::{
     self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, Layer, Mark, MarkShape, Placement, StepKey, active_preview, field_width,
-    normalize_rect, outline_rect,
+    outline_rect,
 };
 
 use super::WEB;
@@ -453,8 +453,8 @@ fn shape_kind(shape: &MarkShape) -> PageShape {
 fn keep_shape_args(shape: &MarkShape) -> Option<(&'static str, [f32; 4], [f32; 2])> {
     match shape {
         MarkShape::Point => None,
-        MarkShape::Box { rect } => {
-            let r = normalize_rect(*rect);
+        MarkShape::Box { .. } => {
+            let r = shape.bounds()?;
             Some(("box", r, [r[0] + 28.0_f32.min(r[2] / 2.0), r[1] + r[3]]))
         }
         MarkShape::Arrow { to, .. } => Some(("arrow", shape.bounds()?, *to)),

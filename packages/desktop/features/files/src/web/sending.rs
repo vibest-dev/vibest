@@ -11,7 +11,7 @@ use vibest_kernel::App;
 use vibest_state::comments::{Comment, PageElement, PageRect, Place, document_message};
 use vibest_state::composer::{Attached, FILES_LIMIT, Letter, attach};
 use vibest_ui::comments::{self, ReviewStore};
-use vibest_ui::marks::{Mark, MarkShape, draw_into_viewport_png};
+use vibest_ui::marks::{Mark, draw_into_viewport_png};
 
 use super::bar;
 use super::marks::{self, BarePicture, PictureSnapshot, PictureState};
@@ -196,6 +196,7 @@ fn attach_picture(files: &mut Vec<Attached>, name: String, bytes: Arc<[u8]>) -> 
 #[cfg(test)]
 mod tests {
     use rune::encode_png_rgba8;
+    use vibest_ui::marks::MarkShape;
     use vibest_ui::theme::LIGHT;
 
     use super::*;
