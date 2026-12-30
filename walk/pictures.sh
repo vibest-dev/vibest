@@ -104,34 +104,22 @@ herdr-app do layout.resize --id right-panel --px 440 > /dev/null
 press 1204 $((H - 33))
 on "Fast checkout" 100 225
 
-echo "== 1. Add project and computer menu"
+echo "== 1. Add project"
 herdr-app do vibest-sidebar.add-project > /dev/null; sleep 2
 picture add-project-light
 on "This Mac" 850 98; sleep 1
 picture add-project-menu-light
 look dark
 picture add-project-menu-dark
-# Escape closes only the menu, leaving Add project open.
 key 53; sleep 1
 picture add-project-dark
-# Test keyboard selection in the menu to a long-named computer.
-on "This Mac" 850 98; sleep 1
-key 125; key 125; key 125; key 125; key 125; key 36; sleep 2
 look light
-picture add-project-long-name-light
+# Press Down twice to verify statusLine when a folder is selected.
+key 125; key 125; sleep 1
+picture add-project-selected-light
 herdr-app do overlay.close > /dev/null; sleep 1
 
-echo "== 2. New issue dialog"
-look light
-on "api" 51 284; sleep 1.5
-on "Issues" 990 26; sleep 1.5
-on "New issue" 1020 420; sleep 1.5
-picture new-issue-light
-look dark
-picture new-issue-dark
-herdr-app do overlay.close > /dev/null; sleep 1
-
-echo "== 3. Hand off dialog"
+echo "== 2. Hand off dialog"
 look light
 on "shop" 57 179; sleep 1
 righton "Fast checkout" 100 225; sleep 1
@@ -140,37 +128,11 @@ picture handoff-light
 look dark
 picture handoff-dark
 look light
-on "Pi" 450 280; sleep 2
-on "local" 480 310; sleep 1.5
+on "Pi" 450 320; sleep 2
+on "local" 480 350; sleep 1.5
 picture handoff-confirm-light
 look dark
 picture handoff-confirm-dark
 herdr-app do overlay.close > /dev/null; sleep 1
-
-echo "== 4. Update dialog"
-look light
-herdr-app do mod.open --name vibest-update > /dev/null; sleep 2
-picture update-light
-look dark
-picture update-dark
-herdr-app do overlay.close > /dev/null; sleep 1
-
-echo "== 5. First-start dialog"
-osascript -e 'tell application "Herdr" to quit' || kill "$pid"
-sleep 2
-vibest server stop > /dev/null 2>&1 || true
-sleep 2
-mv "$HOME/.vibest" "$HOME/.vibest-bak"
-mkdir -p "$HOME/.vibest"
-echo '{"defaultVibestHarness":"claude","plugins":["-vibest.runtime-herdr","-vibest.runtime-rex"]}' > "$HOME/.vibest/vibest.json"
-vibest server start > /dev/null 2>&1
-sleep 2
-echo '{"frame.welcomed":"skipped","layout":"vibest"}' > "$to/shared.json"
-look light
-open -n --env HERDR_RELEASES_URL=http://127.0.0.1:9 "$HOME/Applications/Herdr.app"; sleep 10; place
-herdr-app do layout.switch --name vibest > /dev/null; sleep 5
-picture first-start-light
-look dark
-picture first-start-dark
 herdr-app ls > "$OUT/layout-ls.txt"
 vibest server stop > /dev/null 2>&1 || true

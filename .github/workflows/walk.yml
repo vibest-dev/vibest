@@ -22,15 +22,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: The desktop client of main, as desktop-app.yml built it
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          run=${APP_RUN:-$(gh run list --workflow desktop-app.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')}
-          gh run view "$run" --json headSha,displayTitle
-          gh run download "$run" -n Vibest.app -D "$RUNNER_TEMP/app"
-          mkdir -p ~/Applications && ditto -x -k "$RUNNER_TEMP"/app/*.zip ~/Applications
-          xattr -dr com.apple.quarantine ~/Applications/Vibest.app; ls ~/Applications
       - name: Vibest, its layout and the Herdr app
         run: |
           pnpm --filter @vibest/cli build:archive darwin-arm64 "$RUNNER_TEMP/pkg"
