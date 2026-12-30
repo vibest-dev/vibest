@@ -50,14 +50,16 @@ say "the projects"
 for p in shop api help; do
   mkdir -p ~/Projects/$p
   [ $p = shop ] && cp -R "$kit/shop/." ~/Projects/shop/ || echo "# $p" > ~/Projects/$p/README.md
-  (cd ~/Projects/$p && git init -q -b main && git config user.name "Sam Fern" && git config user.email sam@fernway.example && git add -A && git commit -q -m "Start $p" && git remote add origin https://git.fernway.example/$p.git)
+  remote="https://git.fernway.example/$p.git"
+  [ $p = shop ] && remote="https://github.com/fernway/shop.git"
+  (cd ~/Projects/$p && git init -q -b main && git config user.name "Sam Fern" && git config user.email sam@fernway.example && git add -A && git commit -q -m "Start $p" && git remote add origin "$remote")
 done
 
 say linux-box
 # The second computer is a second home on this Mac; ssh leads there.
 mkdir -p "$box/Projects"
 git clone -q ~/Projects/shop "$box/Projects/shop"
-git -C "$box/Projects/shop" remote set-url origin https://git.fernway.example/shop.git
+git -C "$box/Projects/shop" remote set-url origin https://github.com/fernway/shop.git
 git -C "$box/Projects/shop" config user.name "Sam Fern"; git -C "$box/Projects/shop" config user.email sam@fernway.example
 there="env HOME='$box' VIBEST_HOME='$box/.vibest' HC_SOCKET='$box/hc.sock' XDG_RUNTIME_DIR='$box/r' XDG_STATE_HOME='$box/s' TMPDIR='$box/tmp' PI_CODING_AGENT_DIR='$box/.pi/agent' ZDOTDIR='$box' PATH='$PATH'"
 cp "$HOME/.zshenv" "$box/.zshenv"; cp "$HOME/.zshenv" "$box/.bash_profile"
