@@ -1,0 +1,52 @@
+# The pictures of the README (../how-to.md). On a branch walk/<name>, never merged. Everything here is public: scripted model, no
+# sign-in, no key.
+name: Walk
+on:
+  push:
+    branches: ["walk/**"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pictures:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      OUT: ${{ github.workspace }}/walk-out
+      APP_RUN: "52655407102" # 9481391d1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: The desktop client of main, as desktop-app.yml built it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=${APP_RUN:-$(gh run list --workflow desktop-app.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')}
+          gh run view "$run" --json headSha,displayTitle
+          gh run download "$run" -n Vibest.app -D "$RUNNER_TEMP/app"
+          mkdir -p ~/Applications && ditto -x -k "$RUNNER_TEMP"/app/*.zip ~/Applications
+          xattr -dr com.apple.quarantine ~/Applications/Vibest.app; ls ~/Applications
+      - name: Vibest, its layout and the Herdr app
+        run: |
+          pnpm --filter @vibest/cli build:archive darwin-arm64 "$RUNNER_TEMP/pkg"
+          pnpm --filter vibest-herdr-app-layout build
+          mkdir -p ~/vibest ~/.local/bin && tar -xzf "$RUNNER_TEMP/pkg/vibest-darwin-arm64.tar.gz" -C ~/vibest
+          ln -sf ~/vibest/bin/vibest ~/.local/bin/vibest
+          curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+      - name: The world
+        run: sudo scutil --set HostName sams-mac; mkdir -p "$OUT"; env -u CI -u GITHUB_ACTIONS bash walk/world.sh 2>&1 | tee "$OUT/world.log"
+      - name: The pictures
+        run: env -u CI -u GITHUB_ACTIONS bash walk/pictures.sh 2>&1 | tee "$OUT/pictures.log"
+      - if: always()
+        run: cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null; true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures
+          path: walk-out/
+          if-no-files-found: ignore
