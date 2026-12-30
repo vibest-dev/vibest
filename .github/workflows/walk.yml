@@ -9,26 +9,8 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  app:
-    name: Phone app (Android repaired) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          submodules: false
-      - uses: ./.github/actions/setup
-      - run: bash walk35/app.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-after-apk
-          path: app/vibest.apk
-          if-no-files-found: error
-          retention-days: 7
-
   walk-before:
-    name: Android walk before (main APK, light) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
+    name: Android walk before (d3374e2bf APK, light) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,9 +24,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg zbar-tools python3-pil lsof fonts-dejavu-core
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 52667171029
+          run-id: 52680495134
           github-token: ${{ github.token }}
-          name: android-main-apk
+          name: android-after-apk
           path: kit
       - name: Start agents at computer
         run: |
@@ -96,8 +78,7 @@ jobs:
           retention-days: 7
 
   walk-after:
-    name: Android walk after (repaired APK, light) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
-    needs: app
+    name: Android walk after (7a09dcb17 APK, light) · ses_d3ad7e3c9ffefutBG1D7jkrd4u
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -111,6 +92,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg zbar-tools python3-pil lsof fonts-dejavu-core
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          run-id: 52693406396
+          github-token: ${{ github.token }}
           name: android-after-apk
           path: kit
       - name: Start agents at computer
