@@ -144,11 +144,11 @@ picture 05-issue-open-light
 
 echo "== 6. Attention page: dark mode (closed and file open)"
 look dark
-key escape; sleep 1.5
+key 53; sleep 1.5
 picture 06-wide-dark
 on "prices.md" 660 175; sleep 2.5
 picture 07-file-open-dark
-key escape; sleep 1
+key 53; sleep 1
 
 echo "== 7. Attention page: plain question without form (program's own Answer field)"
 look light
@@ -162,18 +162,19 @@ W=600 H=775; place; sleep 1.5
 picture 09-narrow-600-light
 on "1 of" 100 22; sleep 1.5
 picture 10-narrow-600-flyout-light
-key escape; sleep 1
+key 53; sleep 1
 
 echo "== 9. Inside a project: Overview landing -> project Attention view (< Overview) -> file open"
 herdr-app do layout.show --id sidebar > /dev/null; sleep 1
 W=1240 H=775; place; sleep 1.5
 on "Fast checkout" 100 225; sleep 2.5
+press 820 26; sleep 1.5
 picture 11-overview-landing-light
 on "Which branch" 960 440; sleep 2
 picture 12-overview-attention-narrow-light
 on "prices.md" 960 200; sleep 2.5
 picture 13-overview-file-open-light
-key escape; sleep 1
+key 53; sleep 1
 herdr-app do layout.resize --id right-panel --px 920 > /dev/null; sleep 1.5
 picture 14-overview-attention-wide-light
 

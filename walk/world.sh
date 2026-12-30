@@ -15,8 +15,11 @@ say programs
 npm install --prefix "$tools" --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0 @opencode/cli@2.5.1 @anthropic-ai/claude-code-darwin-arm64@2.1.358 2>&1 | tail -2
 chmod +x "$tools/node_modules/@anthropic-ai/claude-code-darwin-arm64/claude"
 ln -sf "$tools/node_modules/.bin/pi" "$tools/node_modules/.bin/opencode" "$tools/node_modules/@anthropic-ai/claude-code-darwin-arm64/claude" "$bin/"
-curl -fsSL https://releases.herdr.dev/core/0.1.22/herdr-core-macos-aarch64.tar.gz | tar xz -C "$tools"
-ln -sf "$tools/herdr-core" "$bin/hc"; ln -sf "$tools/herdr-core" "$bin/herdr-core"
+if [ ! -x "$bin/herdr-core" ]; then
+  curl -fsSL https://releases.herdr.dev/core/0.1.23/herdr-core-macos-aarch64.tar.gz | tar xz -C "$tools"
+  ln -sf "$tools/herdr-core" "$bin/herdr-core"
+fi
+ln -sf "$bin/herdr-core" "$bin/hc"
 curl -fsSL https://x.ai/cli/unified/agent-host-2.0.25-macos-aarch64.gz | gzip -dc > "$bin/grok"; chmod +x "$bin/grok"
 mkdir -p "$tools/agy"
 curl -fsSL https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.4/agy_cli_mac_arm64.tar.gz | tar xz -C "$tools/agy"
