@@ -9,7 +9,7 @@ use vibest_client::store::{STORE, doc_review_key};
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, FieldSide};
 use vibest_state::panel_tabs::PanelFile;
-use vibest_ui::comments::{self, WORDS};
+use vibest_ui::comments::{self, ReviewStore, WORDS};
 use vibest_ui::marks::{
     self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, Placement, field, field_host,
     field_width, outline_rect,

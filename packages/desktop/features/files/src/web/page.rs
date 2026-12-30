@@ -26,6 +26,9 @@ use super::{WEB, key, shown};
 use crate::preview::Target;
 use crate::{PAGE, standalone};
 
+/// Isolated-world script injected into live HTML pages. `textOf` with its two tag sets is adapted from Prototypie,
+/// `apps/native/crates/proto-web/src/mac/annotate.js` at `fae719262` (MIT); changed to skip form fields, editable
+/// elements, and hidden nodes and to treat non-inline computed display values as block boundaries.
 const PAGE_SCRIPT: &str = include_str!("page.js");
 
 /// The room the page is in, whose size says what is seen of it.
@@ -556,6 +559,12 @@ fn body(id: Target, live: &Live, _size: [f32; 2], p: &Palette) -> El {
             })
             .child(text(label).font(TEXT_XS).color(p.foreground))
     });
+    let files_el = selectable(text(files).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
+    let files_el = if snap.pictures > 0 {
+        files_el.key(format!("page-pictured-{}", snap.pictures))
+    } else {
+        files_el
+    };
     let box_el = card(p)
         .key("page-standin")
         .role("region")
@@ -577,9 +586,7 @@ fn body(id: Target, live: &Live, _size: [f32; 2], p: &Palette) -> El {
                 .key(format!("page-path-{}", snap.path)),
         )
         .child(status_el)
-        .child(selectable(
-            text(files).font(TEXT_XS).color(p.muted_foreground).wrap().w_full(),
-        ))
+        .child(files_el)
         .child(selectable(
             text(scroll).font(TEXT_XS).color(p.muted_foreground).wrap().w_full(),
         ))

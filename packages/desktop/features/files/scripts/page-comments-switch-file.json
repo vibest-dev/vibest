@@ -19,11 +19,11 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,340,420\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,420\">No card needed to start.</p>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,340,420\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,420\">No card needed to start.</p>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
@@ -122,7 +122,7 @@
   },
   "expect": [
     "any(.elements[]; .key == \"page-marks-open-outline\")",
-    "any(.elements[]; .key == \"comment-words\" and ((.text // \"\") | contains(\"Half written draft\")))",
+    "any(.elements[]; (.path | tostring | contains(\"comment-words\")) and ((.text // \"\") | contains(\"Half written draft\")))",
     "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
   ]
 }

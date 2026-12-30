@@ -34,17 +34,17 @@
       "text": "Make the gap between cards wider."
     },
     {
-      "t": 2.3,
+      "t": 3.1,
       "type": "tap",
       "key": "page-field-add"
     },
     {
-      "t": 2.7,
+      "t": 3.5,
       "type": "key",
       "name": "Escape"
     },
     {
-      "t": 3.0,
+      "t": 3.9,
       "type": "wheel",
       "key": "marks-page-scroll",
       "dx": 0,
@@ -76,7 +76,7 @@
       "any(.elements[]; .key == \"marks-demo-field-5\")",
       "any(.elements[]; .key == \"page-field-foot\" and .rect[3] < 1)"
     ],
-    "2.1": [
+    "2.95": [
       "any(.elements[]; .key == \"marks-demo-tag-name\" and (.text // \"\") == \"Area “Starter tier Team tier”\")",
       "all(.elements[]; .key != \"marks-demo-tag-widen\")",
       "any(.elements[]; .key == \"page-field-foot\" and .rect[3] >= 24)",
@@ -84,12 +84,12 @@
       "any(.elements[]; .key == \"page-field-add\")",
       "any(.elements[]; .key == \"page-field-send\" and .label == \"Send 5\")"
     ],
-    "2.5": [
+    "3.3": [
       "any(.elements[]; .key == \"marks-demo-mark-5\")",
       "all(.elements[]; .key != \"marks-demo-field-5\")",
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Marking\")) and ((.text // \"\") | contains(\"Marks: 5\")))"
     ],
-    "2.85": [
+    "3.7": [
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Off\")))",
       "all(.elements[]; .key != \"marks-demo-capture\")",
       "all(.elements[]; .key != \"marks-demo-frame\")"

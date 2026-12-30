@@ -15,11 +15,11 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,300,200\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,240,300,260\">Team $10</article>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,200\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,240,200,260\">Team $10</article>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,300,200\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,240,300,260\">Team $10</article>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,200\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,240,200,260\">Team $10</article>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
@@ -163,6 +163,12 @@
       "t": 11.5,
       "type": "tap",
       "key": "comments-send",
+      "wait_s": 2
+    },
+    {
+      "t": 12.1,
+      "type": "tap",
+      "key": "comments",
       "wait_s": 2
     }
   ],

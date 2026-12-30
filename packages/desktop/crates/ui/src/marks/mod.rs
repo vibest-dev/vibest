@@ -170,7 +170,7 @@ pub fn badge_rect_at(outline: [f32; 4], placement: Placement, occupied: &mut Vec
     let max_x = (vw - SIZE_TILE - SPACING_1).max(SPACING_1);
     let mut px = (ox - half).clamp(SPACING_1, max_x);
     let mut py = oy - half;
-    if py > -half && py < SPACING_1 {
+    if py >= -half && py < SPACING_1 {
         py = SPACING_1;
     }
     let step = SIZE_TILE + SPACING_0_5;
@@ -391,7 +391,7 @@ impl<'a> Layer<'a> {
             .key(self.key)
             .absolute(0.0, 0.0)
             .size(vw, vh)
-            .clip_rounded(0.0)
+            .clip_soft(0.0)
             .occludes(false)
             .child_exit(Transition::none())
             .child(

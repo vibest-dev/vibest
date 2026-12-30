@@ -17,7 +17,10 @@ use crate::style::{
 };
 use crate::theme::Palette;
 
-const BADGE_POP: &[Beat] = &[Beat::new(0.0).scale(0.3).opacity(0.0), Beat::new(MEDIUM).easing(POP)];
+const BADGE_POP: &[Beat] = &[
+    Beat::new(0.0).scale(0.3).opacity(0.0),
+    Beat::new(MEDIUM as f64).easing(POP),
+];
 const TAG_BTN: f32 = 18.0;
 const BAR_CLEAR: f32 = 60.0;
 

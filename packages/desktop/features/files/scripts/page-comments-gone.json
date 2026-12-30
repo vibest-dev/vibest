@@ -15,16 +15,16 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing v1</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,300,120\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,160,300,320\">Team $10</article>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing v1</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,120\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,160,200,320\">Team $10</article>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
       "once": true,
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing v1</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,300,120\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,160,300,320\">Team $10</article>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing v1</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,120\">No card needed to start.</p>\n  <article id=\"team\" data-rect=\"20,160,200,320\">Team $10</article>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing v2</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,300,120\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing v2</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,120\">No card needed to start.</p>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],

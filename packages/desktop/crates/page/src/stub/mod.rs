@@ -26,6 +26,7 @@ pub struct StandIn {
     pub links: Vec<(String, String)>,
     pub loaded: bool,
     pub reloads: u32,
+    pub pictures: u32,
     pub scroll: [f32; 2],
 }
 
@@ -55,6 +56,7 @@ struct State {
     failed: bool,
     is_gone: bool,
     reloads: u32,
+    pictures: u32,
     scroll: [f32; 2],
 }
 
@@ -274,6 +276,7 @@ impl Page {
                 failed: false,
                 is_gone: false,
                 reloads: 0,
+                pictures: 0,
                 scroll: [0.0, 0.0],
             })),
         })
@@ -294,6 +297,7 @@ impl Page {
         state.loaded = false;
         state.failed = false;
         state.reloads = 0;
+        state.pictures = 0;
         state.scroll = [0.0, 0.0];
         state.ask(path.to_owned(), true);
     }
@@ -515,7 +519,9 @@ impl Page {
         };
         let bytes = (!fail).then(|| stand_in_png(viewport)).flatten();
         if delay_ms == 0 {
-            self.lock().tell(Event::Pictured(bytes));
+            let mut state = self.lock();
+            state.pictures += 1;
+            state.tell(Event::Pictured(bytes));
             return;
         }
         let shared = self.state.clone();
@@ -523,6 +529,7 @@ impl Page {
             std::thread::sleep(Duration::from_millis(delay_ms));
             let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
             if !state.is_gone {
+                state.pictures += 1;
                 state.tell(Event::Pictured(bytes));
             }
         });
@@ -563,6 +570,7 @@ impl Page {
             links: state.links.clone(),
             loaded: state.loaded,
             reloads: state.reloads,
+            pictures: state.pictures,
             scroll: state.scroll,
         }
     }

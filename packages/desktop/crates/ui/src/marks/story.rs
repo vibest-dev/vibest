@@ -173,7 +173,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
     let placement = Placement::new(demo.scroll, 1.0, [VIEW_W, VIEW_H]);
 
     let comment_toggle = pill("Comment", demo.active)
-        .on_press(|app: &mut App, tx: &mut Tx| toggle_marking(app, tx))
+        .on_press(toggle_marking)
         .build(&k)
         .key("marks-tool-point");
     let open_text = demo
@@ -217,7 +217,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
             let Some(idx) = part_at(at) else { return };
             open_new_part(app, idx, tx);
         })
-        .on_press(|app, number, tx| open_mark(app, number, tx))
+        .on_press(open_mark)
         .on_badge_hover(|app, number, inside, _| {
             let demo = &mut app[&DEMO];
             if inside {
@@ -226,8 +226,8 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
                 demo.hovered_badge = None;
             }
         })
-        .on_widen(|app, tx| widen_open(app, tx))
-        .on_remove(|app, tx| remove_open(app, tx))
+        .on_widen(widen_open)
+        .on_remove(remove_open)
         .on_hover(|app, at, _| {
             app[&DEMO].hover_idx = at.and_then(part_at);
         })
@@ -255,7 +255,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
                 }
             }
         })
-        .on_escape(|app, tx| escape_layer(app, tx))
+        .on_escape(escape_layer)
         .build(&k);
 
     let field_el = demo.open_number.and_then(|number| {
@@ -303,9 +303,9 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
                 demo.active = false;
                 tx.focus_when_shown("marks-demo-rest", false);
             }),
-            on_escape: Rc::new(|app: &mut App, tx: &mut Tx| escape_layer(app, tx)),
-            on_widen: Rc::new(|app: &mut App, tx: &mut Tx| widen_open(app, tx)),
-            on_narrow: Rc::new(|app: &mut App, tx: &mut Tx| narrow_open(app, tx)),
+            on_escape: Rc::new(escape_layer),
+            on_widen: Rc::new(widen_open),
+            on_narrow: Rc::new(narrow_open),
             on_toggle_agents: Rc::new(|app: &mut App| {
                 let open = !app[&DEMO].agents.is_open();
                 app[&DEMO].agents = MenuState::with_open(open);

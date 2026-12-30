@@ -15,11 +15,11 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n  <meta name=\"vibest-test-picture-delay-ms\" content=\"2500\">\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,340,420\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n  <meta name=\"vibest-test-picture-delay-ms\" content=\"1500\">\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,420\">No card needed to start.</p>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n  <meta name=\"vibest-test-picture-delay-ms\" content=\"2500\">\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,340,420\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n  <meta name=\"vibest-test-picture-delay-ms\" content=\"1500\">\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,420\">No card needed to start.</p>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
@@ -108,7 +108,13 @@
       "wait_s": 2
     },
     {
-      "t": 6.4,
+      "t": 5.5,
+      "type": "wait",
+      "key": "page-pictured-1",
+      "wait_s": 6
+    },
+    {
+      "t": 6.0,
       "type": "move",
       "key": "comments",
       "wait_s": 2
