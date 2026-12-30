@@ -1,5 +1,5 @@
 import type { ExecutionOutcome } from "@vibest/schema/event"
-import { formatDelivery, type InboxRow } from "@vibest/schema/session"
+import { formatDelivery, type InboxRow, senderHead } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 
 import { paragraphs, SPILLED, WAKE_LINE } from "../inbox/spill.ts"
@@ -170,32 +170,78 @@ export const isRootFirstInput = (message: T.Message) =>
 
 type Recognise = (message: T.Read, rows: ReadonlyArray<Row>) => ReadonlyArray<Row>
 
-const byText =
-  (shownIn: (message: T.Read) => string, formOf: (row: Row) => string): Recognise =>
-  (message, rows) => {
-    let rest = paragraphs(shownIn(message))
-    const found: Array<{ readonly row: Row; readonly place: number }> = []
+const mask = (text: string, place: number, length: number) =>
+  `${text.slice(0, place)}\n\n${"\0".repeat(Math.max(1, length - 4))}\n\n${text.slice(place + length)}`
 
-    for (const row of rows) {
-      const form = paragraphs(formOf(row))
-      const place = rest.indexOf(form)
+const locate = (haystack: string, rows: ReadonlyArray<Row>, formOf: (row: Row) => string) => {
+  let rest = paragraphs(haystack)
+  const found: Array<{ readonly row: Row; readonly place: number }> = []
 
-      if (place === -1) continue
-      found.push({ row, place })
-      rest = `${rest.slice(0, place)}\n\n${"\0".repeat(Math.max(1, form.length - 4))}\n\n${rest.slice(place + form.length)}`
-    }
+  for (const row of rows) {
+    const form = paragraphs(formOf(row))
+    const place = rest.indexOf(form)
 
-    return found.toSorted((a, b) => a.place - b.place).map(({ row }) => row)
+    if (place === -1) continue
+    found.push({ row, place })
+    rest = mask(rest, place, form.length)
   }
+
+  return found.toSorted((a, b) => a.place - b.place)
+}
+
+const shownForm = (row: Row) => formatDelivery(detailOf([row]))
+
+const isShortUser = (row: Row) =>
+  row.sender.type === "user" &&
+  row.text.trim() !== "" &&
+  shownForm(row) === `${senderHead(row.sender)}\n${row.text.trim()}`
+
+const byDelivered: Recognise = (message, rows) => {
+  const shown = textOf(message)
+
+  if (message.given === undefined) {
+    const direct = locate(shown, rows, (row) => row.text)
+
+    return (direct.length > 0 ? direct : locate(shown, rows, shownForm)).map(({ row }) => row)
+  }
+
+  if ([WAKE_LINE, SPILLED].some((line) => message.given!.includes(line))) return []
+
+  const fromContext = locate(message.given, rows, (row) => row.text)
+  const matched = new Set(fromContext.map(({ row }) => row))
+  const shortUsers = rows.filter((row) => !matched.has(row) && isShortUser(row))
+
+  if (shortUsers.length === 0) return fromContext.map(({ row }) => row)
+
+  let rest = paragraphs(shown)
+  const fallbackPlace = rest.length
+  const placed: Array<{ readonly row: Row; readonly place: number }> = []
+
+  for (const { row } of fromContext) {
+    const form = paragraphs(shownForm(row))
+    const place = rest.indexOf(form)
+
+    placed.push({ row, place: place === -1 ? fallbackPlace : place })
+
+    if (place !== -1) rest = mask(rest, place, form.length)
+  }
+
+  for (const row of shortUsers) {
+    const form = paragraphs(shownForm(row))
+    const place = rest.indexOf(form)
+
+    if (place === -1) continue
+    placed.push({ row, place })
+    rest = mask(rest, place, form.length)
+  }
+
+  return placed.toSorted((a, b) => a.place - b.place).map(({ row }) => row)
+}
 
 const byId: Recognise = ({ messageIds = [] }, rows) => messageIds.flatMap((id) => rows.filter((row) => row.id === id))
 
 const RECOGNISED: ReadonlyArray<Recognise> = [
-  byText(textOf, (row) => formatDelivery(detailOf([row]))),
-  byText(
-    (message) => message.given ?? textOf(message),
-    (row) => row.text,
-  ),
+  byDelivered,
   (message, rows) =>
     [WAKE_LINE, SPILLED].some((line) => `${textOf(message)}\n${message.given ?? ""}`.includes(line)) ? rows : [],
   (_message, rows) => rows.filter(({ sender, text }) => sender.type === "user" && text.startsWith("/")).slice(0, 1),

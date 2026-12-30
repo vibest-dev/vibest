@@ -312,31 +312,30 @@ export const layer = Layer.effect(
       stretch: PluginHarness.TranscriptStretch,
       messageId: string,
     ) {
-      const read = readIn(file, stretch)
-
-      if (read[0]?.role !== "assistant" || stretch.from === 0) return { messages: read.slice(0, 2), at: 0 }
+      if (stretch.messages[0]?.role !== "assistant" || stretch.from === 0)
+        return { messages: readIn(file, stretch).slice(0, 2), at: 0 }
 
       let current = stretch
 
       while (current.from > 0) {
         current = yield* current.earlier(0)
-        const seen = readIn(file, current)
-        const index = seen.findIndex((m) => m.id === messageId)
+        const { messages } = current
+        const index = messages.findIndex((m) => m.id === messageId)
 
         if (index === -1) break
 
-        const prompt = seen
+        const prompt = messages
           .slice(0, index)
           .findLastIndex(({ role, parts }) => role === "user" && !parts.some(({ type }) => type === "dynamic-tool"))
 
         if (prompt !== -1 || current.from === 0) {
           const start = prompt === -1 ? 0 : prompt
 
-          return { messages: seen.slice(start, index + 2), at: index - start }
+          return { messages: readIn(file, current).slice(start, index + 2), at: index - start }
         }
       }
 
-      return { messages: read.slice(0, 2), at: 0 }
+      return { messages: readIn(file, stretch).slice(0, 2), at: 0 }
     })
 
     const contentOf =
@@ -432,9 +431,8 @@ export const layer = Layer.effect(
         const isAsked = (part: T.Part) => refOf(part) === ref
         const hasBegun = ({ role }: T.Read) => recorded !== undefined && role === "assistant"
         const stretch = yield* readStretch(file, reader, at.offset, hasBegun)
-        const read = readIn(file, stretch)
 
-        if (read[0]?.id !== messageId) return yield* notFound
+        if (stretch.messages[0]?.id !== messageId) return yield* notFound
         const { messages: turnContext, at: targetIndex } = yield* withTurnPrompt(file, stretch, messageId)
         const { placed } = yield* inTheirTurns(sessionId, turnContext)
         const target = placed[targetIndex]!
