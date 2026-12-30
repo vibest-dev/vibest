@@ -136,6 +136,7 @@ async fn set_page_anchor_updates_element_without_clobbering_typed_words() {
             nth: 0,
             count: 1,
             text: "Team $10".into(),
+            ..PageElement::default()
         },
     ));
     assert_eq!(store.review_turn(), turn_before);

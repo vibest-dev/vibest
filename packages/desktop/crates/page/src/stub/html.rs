@@ -1,5 +1,5 @@
 //! Fixture HTML scanning for the non-macOS stand-in: titles, local assets, links, test meta hooks, and clickable
-//! element rects/selectors/indices matching `page.js` and `crates/state/src/comments/page.rs`.
+//! element rects/selectors/names/indices matching `page.js` and `crates/state/src/comments/page.rs`.
 
 use std::collections::HashMap;
 
@@ -12,6 +12,8 @@ pub(super) struct FixtureElement {
     pub(super) nth: usize,
     pub(super) count: usize,
     pub(super) text: String,
+    pub(super) kind: String,
+    pub(super) name: String,
     /// Page-space bounding rectangle `[x, y, width, height]`.
     pub(super) rect: [f32; 4],
 }
@@ -65,6 +67,7 @@ struct ParsedElement {
     id: Option<String>,
     nth: usize,
     text: String,
+    aria_label: Option<String>,
     explicit_rect: Option<[f32; 4]>,
 }
 
@@ -124,12 +127,27 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                 .map(str::trim)
                 .filter(|id| !id.is_empty())
                 .map(String::from);
+            let aria_label = attr_value(raw_tag, "aria-label")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from);
             let explicit_rect = attr_value(raw_tag, "data-rect").and_then(parse_rect_attr);
             let is_target = id.is_some()
                 || explicit_rect.is_some()
                 || matches!(
                     name.as_str(),
-                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "article" | "section" | "button" | "li"
+                    "h1" | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                        | "p"
+                        | "article"
+                        | "section"
+                        | "button"
+                        | "li"
+                        | "a"
+                        | "img"
                 );
             if is_target {
                 let text = if matches!(name.as_str(), "input" | "textarea" | "select")
@@ -144,6 +162,7 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                     id,
                     nth,
                     text,
+                    aria_label,
                     explicit_rect,
                 });
             }
@@ -160,6 +179,7 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                 id,
                 nth,
                 text,
+                aria_label,
                 explicit_rect,
             } = elem;
             let count = *counts.get(&tag).unwrap_or(&1);
@@ -169,16 +189,62 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
                 None => format!("body > {tag}"),
             };
             let rect = explicit_rect.unwrap_or([20.0, 20.0 + idx as f32 * 70.0, 280.0, 48.0]);
+            let label_words = aria_label.as_deref().unwrap_or(&text);
+            let kind = kind_for(&tag, !label_words.trim().is_empty()).to_owned();
+            let name = short_label(&kind, label_words);
             FixtureElement {
                 path,
                 tag,
                 nth,
                 count,
                 text,
+                kind,
+                name,
                 rect,
             }
         })
         .collect()
+}
+
+fn kind_for(tag: &str, has_words: bool) -> &'static str {
+    match tag {
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "Heading",
+        "p" => "Text",
+        "a" => "Link",
+        "button" => "Button",
+        "img" | "picture" | "figure" => "Picture",
+        "li" | "label" => "Row",
+        "ul" | "ol" => "List",
+        "pre" | "code" => "Code",
+        "input" | "textarea" | "select" => "Field",
+        "header" => "Header",
+        "footer" => "Footer",
+        "nav" => "Menu",
+        "table" => "Table",
+        "article" => "Card",
+        "svg" => "Icon",
+        _ if has_words => "Area",
+        _ => "Picture",
+    }
+}
+
+fn short_label(kind: &str, raw: &str) -> String {
+    let words: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.is_empty() {
+        return kind.to_owned();
+    }
+    let short = match words.char_indices().nth(30) {
+        Some((end, _)) => {
+            let head = &words[..end];
+            let cut = match head.rfind(char::is_whitespace) {
+                Some(space) => head[..space].trim_end(),
+                None => head,
+            };
+            format!("{}…", if cut.is_empty() { head } else { cut })
+        }
+        None => words,
+    };
+    format!("{kind} “{short}”")
 }
 
 fn parse_rect_attr(raw: &str) -> Option<[f32; 4]> {

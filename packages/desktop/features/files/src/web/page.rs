@@ -86,7 +86,7 @@ pub(super) struct Worn {
 /// Message posted by `page.js` (or the Linux stand-in) from our isolated content world.
 enum Said {
     Over {
-        rect: [f32; 4],
+        rect: Option<[f32; 4]>,
     },
     Kept {
         number: u64,
@@ -137,7 +137,10 @@ fn parse_said(words: &str) -> Option<Said> {
     let value: Value = serde_json::from_str(words).ok()?;
     match value.get("t")?.as_str()? {
         "over" => Some(Said::Over {
-            rect: parse_f32_4(value.get("rect")?)?,
+            rect: match value.get("rect") {
+                Some(Value::Null) | None => None,
+                Some(rect) => parse_f32_4(rect),
+            },
         }),
         "kept" => {
             let about = value.get("about")?;
@@ -149,6 +152,8 @@ fn parse_said(words: &str) -> Option<Said> {
                     nth: usize::try_from(about.get("nth")?.as_u64()?).ok()?,
                     count: usize::try_from(about.get("count")?.as_u64()?).ok()?,
                     text: about.get("text")?.as_str()?.to_owned(),
+                    kind: about.get("kind").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                    name: about.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
                 },
                 rect: parse_f32_4(value.get("rect")?)?,
             })
@@ -385,7 +390,7 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                 }
                 Event::Said(words) => match parse_said(&words) {
                     Some(Said::Over { rect }) => {
-                        live.over = live.pointing.then_some(rect);
+                        live.over = if live.pointing { rect } else { None };
                     }
                     Some(Said::Kept { number, about, rect }) => {
                         kept_events.push(KeptEvent {

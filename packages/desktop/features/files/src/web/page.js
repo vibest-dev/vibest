@@ -1,9 +1,10 @@
 // Our script in a live page, in a world the page cannot see. It draws nothing and never reads what is typed into
-// fields: it reports which element is at a point, tracks where marked elements stand as the page scrolls or changes,
-// and forwards only trusted clicks on links.
+// fields: it picks parts, names them in plain words, chooses where the comment field opens, tracks marked parts as the
+// page scrolls or changes, steps between parts from the keyboard, and forwards only trusted clicks on links.
 //
 // `textOf` with its two tag sets is adapted from Prototypie, apps/native/crates/proto-web/src/mac/annotate.js at
-// fae719262 (MIT); changed: it skips form fields and editable elements so user input is never read.
+// fae719262 (MIT); changed: it skips form fields, editable elements, and hidden nodes so user input is never read, and
+// treats non-inline computed display values as block boundaries.
 ;(() => {
   "use strict"
   if (globalThis.vibest) return
@@ -55,8 +56,49 @@
     "tr",
     "ul",
   ])
+  const KINDS = {
+    h1: "Heading",
+    h2: "Heading",
+    h3: "Heading",
+    h4: "Heading",
+    h5: "Heading",
+    h6: "Heading",
+    p: "Text",
+    a: "Link",
+    button: "Button",
+    img: "Picture",
+    picture: "Picture",
+    figure: "Picture",
+    li: "Row",
+    label: "Row",
+    ul: "List",
+    ol: "List",
+    pre: "Code",
+    code: "Code",
+    input: "Field",
+    textarea: "Field",
+    select: "Field",
+    header: "Header",
+    footer: "Footer",
+    nav: "Menu",
+    table: "Table",
+    article: "Card",
+    svg: "Icon",
+  }
+  const STEP_SELECTOR = "h1,h2,h3,h4,h5,h6,p,a,button,img,article,li"
+  const OUTLINE_PAD = 4
+  const FIELD_GAP = 8
+  const FIELD_MAX_W = 320
+  const FIELD_TALL = 74
+  const BAR_ROOM = 60
+  const NAME_ROOM = 32
+  const TALL_PART = 170
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+  const isPage = (el) => !el || el === D.body || el === D.documentElement
   const isEditable = (el) => Boolean(el && (NO_TEXT.has(el.localName) || el.isContentEditable))
-  // Text content without script, style, or user-editable fields, with spaces at block boundaries; stops early.
+
+  // Text content without script, style, hidden nodes, or user-editable fields, with spaces at block boundaries.
   const textOf = (el, max) => {
     if (!el || isEditable(el)) return ""
     let out = ""
@@ -76,6 +118,136 @@
     }
     walk(el)
     return out.replace(/\s+/g, " ").trim()
+  }
+
+  // Visible words for naming a part: author aria-label if set, else `textOf` (never reads typed input values).
+  const wordsOf = (el) => (el.getAttribute("aria-label") || textOf(el, 400)).replace(/\s+/g, " ").trim()
+  const kindOf = (el) => {
+    if (el.isContentEditable) return "Field"
+    const known = KINDS[el.localName]
+    if (known) return known
+    const w = wordsOf(el)
+    if (!w) return "Picture"
+    return el.querySelector("h1,h2,h3,h4,h5,h6,p,li,div") ? "Area" : "Text"
+  }
+  const shortText = (s, n = 30) => {
+    const chars = Array.from(s)
+    if (chars.length <= n) return s
+    const head = chars.slice(0, n).join("")
+    const cut = head.replace(/\s+\S*$/, "")
+    return (cut || head) + "…"
+  }
+  const labelOf = (el, n = 30) => {
+    const k = kindOf(el)
+    const w = shortText(wordsOf(el), n)
+    return w ? `${k} “${w}”` : k
+  }
+
+  // What a person means at (x, y): a whole line of text rather than one inline word, a drawing rather than one path.
+  const pick = (x, y) => {
+    let el = D.elementFromPoint(x, y)
+    if (!el) return null
+    el = el.closest("svg")?.parentElement?.closest("button,a,.tile,.block") || el.closest("svg") || el
+    el = el.closest("button,a") || el
+    while (
+      !isPage(el) &&
+      !el.matches("a,button,img") &&
+      getComputedStyle(el).display.startsWith("inline") &&
+      el.parentElement &&
+      !isPage(el.parentElement) &&
+      textOf(el.parentElement, 400).length > textOf(el, 400).length
+    ) {
+      el = el.parentElement
+    }
+    return isPage(el) ? null : el
+  }
+
+  // Nearest ancestor (before body/html) whose box is meaningfully larger than `el`.
+  const wider = (el) => {
+    let up = el?.parentElement
+    if (!up) return null
+    const a = el.getBoundingClientRect()
+    while (up && !isPage(up)) {
+      const b = up.getBoundingClientRect()
+      if (b.width - a.width > 7 || b.height - a.height > 7) return up
+      up = up.parentElement
+    }
+    return null
+  }
+
+  // Horizontal reach of a part's words, so empty space inside a wide text box counts as free.
+  const reachOf = (el) => {
+    const b = el.getBoundingClientRect()
+    if (el.querySelector("div,p,ul,ol,li,img,svg,button,input,table,h1,h2,h3,h4,h5,h6") || !textOf(el, 400)) {
+      return [b.left, b.right]
+    }
+    const r = D.createRange()
+    r.selectNodeContents(el)
+    const all = [...r.getClientRects()].filter((rect) => rect.width > 0)
+    return all.length
+      ? [Math.min(...all.map((rect) => rect.left)), Math.max(...all.map((rect) => rect.right))]
+      : [b.left, b.right]
+  }
+
+  // How many sampled points of a candidate field box would hide words or pictures of other parts.
+  const hides = (el, x, y, w, h) => {
+    let n = 0
+    for (let v = y + 4; v < y + h; v += 12) {
+      for (let u = x + 4; u < x + w; u += 16) {
+        const e = D.elementFromPoint(u, v)
+        if (!e || isPage(e) || e === el || e.contains(el) || el.contains(e)) continue
+        const [left, right] = reachOf(e)
+        if (u > left - 4 && u < right + 4) n++
+      }
+    }
+    return n
+  }
+
+  const viewportSize = () => {
+    const root = D.scrollingElement ?? D.documentElement
+    return [root.clientWidth, root.clientHeight]
+  }
+
+  // Decides once where a 320x74 field opens for `el`, returning `{ side, dx, dy }` relative to its outline corner.
+  const placeField = (el, clickPt) => {
+    const [W, vh] = viewportSize()
+    const H = vh - BAR_ROOM
+    const w = Math.min(FIELD_MAX_W, Math.max(160, W - 2 * FIELD_GAP))
+    const b = el.getBoundingClientRect()
+    const r = {
+      x: b.x - OUTLINE_PAD,
+      y: b.y - OUTLINE_PAD,
+      w: b.width + 2 * OUTLINE_PAD,
+      h: b.height + 2 * OUTLINE_PAD,
+    }
+    const p = { x: clickPt[0], y: clickPt[1] }
+    const [left, right] = reachOf(el)
+    const last = Math.max(FIELD_GAP, W - w - FIELD_GAP)
+    const near = clamp(p.x - 28, FIELD_GAP, last)
+    const top = r.h > TALL_PART ? p.y - 20 : r.y
+    const tops = r.h > TALL_PART ? [top] : [top, r.y + r.h - FIELD_TALL]
+    const beside = [
+      ...(right + FIELD_GAP <= last
+        ? tops.map((y) => ["right", Math.max(right + FIELD_GAP, Math.min(r.x + r.w + FIELD_GAP, last)), y])
+        : []),
+      ...(left - FIELD_GAP - w >= FIELD_GAP ? tops.map((y) => ["left", left - FIELD_GAP - w, y]) : []),
+    ]
+    const free = beside.find(([, x, y]) => y >= FIELD_GAP && y + FIELD_TALL <= H && !hides(el, x, y, w, FIELD_TALL))
+    if (free) {
+      return { side: free[0], dx: free[1] - r.x, dy: free[2] - r.y }
+    }
+    const low = r.y + r.h + FIELD_GAP
+    const how =
+      r.h > TALL_PART && p.y < r.y + r.h - 30
+        ? "at"
+        : low + FIELD_TALL < H
+          ? "below"
+          : r.y - 36 - FIELD_TALL > 0
+            ? "above"
+            : "at"
+    const y = how === "below" ? low : how === "above" ? r.y - NAME_ROOM - FIELD_TALL : p.y + 18
+    const x = how !== "at" && hides(el, last, y, w, FIELD_TALL) < hides(el, near, y, w, FIELD_TALL) ? last : near
+    return { side: how, dx: x - r.x, dy: y - r.y }
   }
 
   // A selector that finds the element again: from the nearest unique id down, by place among siblings of the same tag.
@@ -109,19 +281,29 @@
       nth: same.indexOf(el),
       count: same.length,
       text: textOf(el, 400),
+      kind: kindOf(el),
+      name: labelOf(el),
     }
   }
-  const at = (x, y) => D.elementFromPoint(x, y) ?? D.documentElement
+  const isVisibleRect = (el) => {
+    if (!el || !el.isConnected) return false
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0
+  }
 
-  // Marked elements tracked by stable mark id.
+  // Marked elements tracked by stable mark id, plus the currently hovered/keyboard-focused part.
   const kept = new Map()
+  let hoveredEl = null
   let last = ""
   let waits = false
   const places = () => {
     waits = false
-    const marks = [...kept].map(([number, { el }]) => ({ number, rect: el?.isConnected ? rectOf(el) : null }))
-    const root = D.scrollingElement ?? D.documentElement
-    const said = { at: [scrollX, scrollY], view: [root.clientWidth, root.clientHeight], marks }
+    const marks = [...kept].map(([number, { el }]) => ({
+      number,
+      rect: isVisibleRect(el) ? rectOf(el) : null,
+      canWiden: isVisibleRect(el) && Boolean(wider(el)),
+    }))
+    const said = { at: [scrollX, scrollY], view: viewportSize(), marks }
     const words = JSON.stringify(said)
     if (words === last) return
     last = words
@@ -185,13 +367,120 @@
     )
   }
 
+  const emitOver = (el) => {
+    hoveredEl = el && !isPage(el) ? el : null
+    if (!hoveredEl) {
+      tell("over", { rect: null, name: "", canWiden: false })
+      return
+    }
+    tell("over", { rect: rectOf(hoveredEl), name: labelOf(hoveredEl), canWiden: Boolean(wider(hoveredEl)) })
+  }
+
+  const keepElement = (number, el, clickPt) => {
+    const [, vh] = viewportSize()
+    const b0 = el.getBoundingClientRect()
+    const hid = b0.bottom - (vh - 70)
+    let pt = clickPt
+    if (hid > 0 && b0.height < vh / 2) {
+      const beforeY = scrollY
+      scrollBy({ top: hid, behavior: "instant" })
+      pt = [pt[0], pt[1] - (scrollY - beforeY)]
+    }
+    const r = rectOf(el)
+    const place = placeField(el, pt)
+    kept.set(number, { el, was: [], at: [pt[0] - r[0], pt[1] - r[1]] })
+    tell("kept", {
+      number,
+      about: about(el),
+      rect: r,
+      place,
+      canWiden: Boolean(wider(el)),
+      canNarrow: false,
+      view: viewportSize(),
+    })
+    soon()
+  }
+
+  const emitChanged = (number, entry) => {
+    const r = rectOf(entry.el)
+    const pt = [r[0] + entry.at[0], r[1] + entry.at[1]]
+    const place = placeField(entry.el, pt)
+    tell("changed", {
+      number,
+      about: about(entry.el),
+      rect: r,
+      place,
+      canWiden: Boolean(wider(entry.el)),
+      canNarrow: entry.was.length > 0,
+      view: viewportSize(),
+    })
+    soon()
+  }
+
   globalThis.vibest = {
-    over: (x, y) => tell("over", { rect: rectOf(at(x, y)) }),
+    over(x, y) {
+      emitOver(pick(x, y))
+    },
+    clearOver() {
+      hoveredEl = null
+    },
+    step(dir) {
+      if (dir === "up") {
+        const up = hoveredEl && wider(hoveredEl)
+        if (up) emitOver(up)
+        return
+      }
+      const delta = dir === "prev" ? -1 : 1
+      const all = [...D.body.querySelectorAll(STEP_SELECTOR)].filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"
+      })
+      if (!all.length) return
+      let i = hoveredEl ? all.indexOf(hoveredEl) : -1
+      if (i < 0) i = all.findIndex((el) => el.getBoundingClientRect().top >= 0) - delta
+      const next = all[clamp(i + delta, 0, all.length - 1)]
+      if (!next) return
+      const [, vh] = viewportSize()
+      const b = next.getBoundingClientRect()
+      if (b.top < 40 || b.bottom > vh - 70) scrollBy({ top: b.top - vh / 3, behavior: "instant" })
+      emitOver(next)
+    },
     keep(number, place) {
-      const el = at(place[0], place[1])
-      kept.set(number, { el })
-      tell("kept", { number, about: about(el), rect: rectOf(el), view: [innerWidth, innerHeight] })
-      soon()
+      const el = pick(place[0], place[1])
+      if (!el) {
+        tell("missed", { number })
+        return
+      }
+      keepElement(number, el, place)
+    },
+    keepOver(number) {
+      if (!hoveredEl || !isVisibleRect(hoveredEl)) {
+        tell("missed", { number })
+        return
+      }
+      const r = hoveredEl.getBoundingClientRect()
+      keepElement(number, hoveredEl, [r.x + Math.min(24, r.width / 2), r.y + Math.min(r.height, 40)])
+    },
+    widen(number) {
+      const entry = kept.get(number)
+      const up = entry && isVisibleRect(entry.el) && wider(entry.el)
+      if (!up) return
+      const a = entry.el.getBoundingClientRect()
+      const b = up.getBoundingClientRect()
+      entry.was.push(entry.el)
+      entry.at = [entry.at[0] + a.x - b.x, entry.at[1] + a.y - b.y]
+      entry.el = up
+      emitChanged(number, entry)
+    },
+    narrow(number) {
+      const entry = kept.get(number)
+      const prev = entry?.was.pop()
+      if (!prev || !isVisibleRect(prev)) return
+      const a = entry.el.getBoundingClientRect()
+      const b = prev.getBoundingClientRect()
+      entry.at = [entry.at[0] + a.x - b.x, entry.at[1] + a.y - b.y]
+      entry.el = prev
+      emitChanged(number, entry)
     },
     forget(number) {
       kept.delete(number)
@@ -203,7 +492,7 @@
         try {
           el = D.querySelector(path)
         } catch {}
-        kept.set(number, { el })
+        kept.set(number, { el, was: [], at: [0, 0] })
       }
       last = ""
       soon()
@@ -211,12 +500,16 @@
     reveal(number) {
       const entry = kept.get(number)
       if (entry?.el?.isConnected) {
-        entry.el.scrollIntoView({ block: "nearest", inline: "nearest" })
+        const [, vh] = viewportSize()
+        const b = entry.el.getBoundingClientRect()
+        if (b.top < 40 || b.bottom > vh - 80) {
+          scrollTo({ top: scrollY + b.top - Math.max(48, (vh - b.height) / 2.5), behavior: "instant" })
+        }
         soon()
       }
     },
     wheel(x, y, dx, dy) {
-      let el = at(x, y)
+      let el = D.elementFromPoint(x, y)
       while (el && el !== D.body && el !== D.documentElement && !scrolls(el, dx, dy)) el = el.parentElement
       if (!el || el === D.body) el = D.scrollingElement ?? D.documentElement
       el.scrollBy({ left: dx, top: dy, behavior: "instant" })

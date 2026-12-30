@@ -23,7 +23,10 @@ use crate::panel_tabs::PanelFile;
 use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
-pub use self::page::{CHANGED_PART, PageAnchor, PageElement, PagePoint, PageRect, cut_quote, line_of};
+pub use self::page::{
+    CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageElement, PagePoint, PageRect, cut_quote,
+    kind_for_tag, line_of, short_name,
+};
 pub use self::passage::{CHANGED_PASSAGE, Passage, short_quote};
 pub use self::text_lines::{TextLines, format_line_range};
 
@@ -246,22 +249,20 @@ impl Comment {
                 (false, true) => format!("{}, {CHANGED_PASSAGE}", passage.file),
                 (false, false) => CHANGED_PASSAGE.into(),
             },
-            Anchor::Page(page) => match (&page.about, place.and_then(Place::page).is_some(), with_file) {
-                (None, _, _) => page.file.clone(),
-                (Some(about), true, true) => format!("{}, {}", page.file, about.path),
-                (Some(about), true, false) => about.path.clone(),
-                (Some(_), false, true) => format!("{}, {CHANGED_PART}", page.file),
-                (Some(_), false, false) => CHANGED_PART.into(),
+            Anchor::Page(page) => match (&page.about, place.and_then(Place::page).is_some()) {
+                (None, _) => page.file.clone(),
+                (Some(about), true) => about.display_name(),
+                (Some(_), false) => GONE_PART.into(),
             },
         }
     }
 
-    fn sort_key(&self) -> (&str, usize) {
+    fn sort_key(&self) -> (&str, u8, usize) {
         match &self.anchor {
-            Anchor::Lines(line) => (&line.path, line.lines.start.number),
-            Anchor::TextLines(lines) => (&lines.file, lines.start),
-            Anchor::Passage(passage) => (&passage.file, passage.offset),
-            Anchor::Page(page) => (&page.file, usize::try_from(self.id).unwrap_or(usize::MAX)),
+            Anchor::Page(page) => (&page.file, 0, usize::try_from(self.id).unwrap_or(usize::MAX)),
+            Anchor::Lines(line) => (&line.path, 1, line.lines.start.number),
+            Anchor::TextLines(lines) => (&lines.file, 1, lines.start),
+            Anchor::Passage(passage) => (&passage.file, 1, passage.offset),
         }
     }
 }

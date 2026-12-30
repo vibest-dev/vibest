@@ -78,17 +78,17 @@ fn stand_in_asks_for_entry_and_assets_then_loads_and_restores_scroll() {
 }
 
 #[test]
-fn stand_in_answers_over_keep_find_forget_and_picture() {
+fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     let slot = NativeView::new();
     let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
-    page.set_size([320.0, 240.0]);
+    page.set_size([640.0, 480.0]);
     page.open("index.html");
     let _ = page.take_events();
     page.answer(
         0,
         Some((
             "index.html",
-            br#"<html><body><p id="lead" data-rect="20,20,200,40">No card needed.</p><article id="team" data-rect="20,80,200,50">Team $10</article></body></html>"#,
+            br#"<html><body><section id="wrap" data-rect="10,70,260,100"><article id="team" data-rect="20,80,200,50">Team $10</article></section><p id="lead" data-rect="20,20,200,40">No card needed.</p></body></html>"#,
         )),
     );
     assert_eq!(page.take_events(), [Event::Loaded]);
@@ -96,7 +96,16 @@ fn stand_in_answers_over_keep_find_forget_and_picture() {
     page.run("vibest.over(40, 95)");
     assert_eq!(
         page.take_events(),
-        [Event::Said(r#"{"t":"over","rect":[20,80,200,50]}"#.into())]
+        [Event::Said(
+            r#"{"t":"over","rect":[20,80,200,50],"name":"Card “Team $10”","canWiden":true}"#.into()
+        )]
+    );
+
+    // Clicking empty page reports `missed`.
+    page.run("vibest.keep(99, [600, 400])");
+    assert_eq!(
+        page.take_events(),
+        [Event::Said(r#"{"t":"missed","number":99}"#.into())]
     );
 
     page.run("vibest.keep(7, [40, 95])");
@@ -105,16 +114,33 @@ fn stand_in_answers_over_keep_find_forget_and_picture() {
     assert_eq!(
         events[0],
         Event::Said(
-            r##"{"t":"kept","number":7,"about":{"path":"#team","tag":"article","nth":0,"count":1,"text":"Team $10"},"rect":[20,80,200,50],"view":[320,240]}"##
+            r##"{"t":"kept","number":7,"about":{"path":"#team","tag":"article","nth":0,"count":1,"text":"Team $10","kind":"Card","name":"Card “Team $10”"},"rect":[20,80,200,50],"place":{"side":"right","dx":216,"dy":0},"canWiden":true,"canNarrow":false,"view":[640,480]}"##
                 .into()
         )
     );
     assert_eq!(
         events[1],
         Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[320,240],"marks":[{"number":7,"rect":[20,80,200,50]}]}"#.into()
+            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":[20,80,200,50],"canWiden":true}]}"#
+                .into()
         )
     );
+
+    page.run("vibest.widen(7)");
+    let widened = page.take_events();
+    assert!(
+        matches!(&widened[0], Event::Said(s) if s.contains(r##""t":"changed""##) && s.contains(r##""path":"#wrap""##) && s.contains(r##""canNarrow":true"##))
+    );
+
+    page.run("vibest.narrow(7)");
+    let narrowed = page.take_events();
+    assert!(
+        matches!(&narrowed[0], Event::Said(s) if s.contains(r##""t":"changed""##) && s.contains(r##""path":"#team""##) && s.contains(r##""canNarrow":false"##))
+    );
+
+    page.run("vibest.step('next')");
+    let stepped = page.take_events();
+    assert!(matches!(&stepped[0], Event::Said(s) if s.contains(r##""t":"over""##) && s.contains("No card needed.")));
 
     page.picture();
     let pic = page.take_events();
@@ -134,7 +160,7 @@ fn stand_in_answers_over_keep_find_forget_and_picture() {
     assert_eq!(
         page.take_events(),
         [Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[320,240],"marks":[{"number":7,"rect":null},{"number":8,"rect":[20,20,200,40]}]}"#
+            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":null,"canWiden":false},{"number":8,"rect":[20,20,200,40],"canWiden":false}]}"#
                 .into()
         )]
     );
@@ -143,7 +169,8 @@ fn stand_in_answers_over_keep_find_forget_and_picture() {
     assert_eq!(
         page.take_events(),
         [Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[320,240],"marks":[{"number":8,"rect":[20,20,200,40]}]}"#.into()
+            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":8,"rect":[20,20,200,40],"canWiden":false}]}"#
+                .into()
         )]
     );
 }

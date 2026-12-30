@@ -4,11 +4,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::panel_tabs::file_name;
 
-/// What stands for an element of an HTML page that is no longer there.
+/// What stands in the agent message for an element of an HTML page that is no longer there.
 pub const CHANGED_PART: &str = "this part has changed since";
+
+/// What stands on screen (list, tag, card) when the element of a comment is no longer on the page.
+pub const GONE_PART: &str = "This part is gone";
 
 /// Maximum characters of an element's text quoted in the message.
 const QUOTE: usize = 200;
+
+/// Maximum characters of an element's words shown in its on-screen name.
+const NAME_WORDS: usize = 30;
 
 /// A 2D point in logical CSS pixels with total equality (normalizing `-0.0` to `0.0`).
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -78,6 +84,46 @@ impl PartialEq for PageRect {
 
 impl Eq for PageRect {}
 
+/// Which side of the marked part the comment field was placed on by `page.js`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldSide {
+    Right,
+    Left,
+    #[default]
+    Below,
+    Above,
+    At,
+}
+
+/// Field offset `[dx, dy]` relative to the part's outline upper-left corner, chosen once when the part is marked or
+/// changed so the field follows scrolling without jumping while typing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FieldPlace {
+    pub side: FieldSide,
+    pub dx: f32,
+    pub dy: f32,
+}
+
+impl FieldPlace {
+    pub fn new(side: FieldSide, dx: f32, dy: f32) -> Self {
+        Self {
+            side,
+            dx: normalize_zero(dx),
+            dy: normalize_zero(dy),
+        }
+    }
+}
+
+impl PartialEq for FieldPlace {
+    fn eq(&self, other: &Self) -> bool {
+        self.side == other.side
+            && normalize_zero(self.dx).to_bits() == normalize_zero(other.dx).to_bits()
+            && normalize_zero(self.dy).to_bits() == normalize_zero(other.dy).to_bits()
+    }
+}
+
+impl Eq for FieldPlace {}
+
 fn normalize_zero(v: f32) -> f32 {
     if v == 0.0 { 0.0 } else { v }
 }
@@ -94,6 +140,73 @@ pub struct PageElement {
     pub count: usize,
     /// Visible words inside the element (without scripts, styles, or form inputs).
     pub text: String,
+    /// Human-readable kind (`Heading`, `Button`, `Text`, `Picture`, ...).
+    #[serde(default)]
+    pub kind: String,
+    /// Human-readable label shown on screen (kind plus first words, never the CSS path).
+    #[serde(default)]
+    pub name: String,
+}
+
+impl PageElement {
+    /// Human-readable name shown on tags, cards, and the list (never the CSS selector path).
+    pub fn display_name(&self) -> String {
+        if !self.name.is_empty() {
+            return self.name.clone();
+        }
+        let kind = if self.kind.is_empty() {
+            kind_for_tag(&self.tag, !self.text.trim().is_empty())
+        } else {
+            self.kind.as_str()
+        };
+        short_name(kind, &self.text)
+    }
+}
+
+/// Human-readable kind name for an HTML tag, matching `page.js`.
+pub fn kind_for_tag(tag: &str, has_words: bool) -> &'static str {
+    match tag {
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "Heading",
+        "p" => "Text",
+        "a" => "Link",
+        "button" => "Button",
+        "img" | "picture" | "figure" => "Picture",
+        "li" | "label" => "Row",
+        "ul" | "ol" => "List",
+        "pre" | "code" => "Code",
+        "input" | "textarea" | "select" => "Field",
+        "header" => "Header",
+        "footer" => "Footer",
+        "nav" => "Menu",
+        "table" => "Table",
+        "article" => "Card",
+        "svg" => "Icon",
+        _ if has_words => "Area",
+        _ => "Picture",
+    }
+}
+
+/// Formats `kind` plus the first words of `text` (cut at a word boundary before 30 characters), or `kind` alone when
+/// `text` is empty.
+pub fn short_name(kind: &str, text: &str) -> String {
+    let words = collapse_spaces(text);
+    if words.is_empty() {
+        return kind.to_owned();
+    }
+    format!("{kind} “{}”", cut_words(&words, NAME_WORDS))
+}
+
+fn cut_words(text: &str, limit: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(limit) else {
+        return text.into();
+    };
+    let head = &text[..end];
+    let cut = match head.rfind(char::is_whitespace) {
+        Some(space) => head[..space].trim_end(),
+        None => head,
+    };
+    let kept = if cut.is_empty() { head } else { cut };
+    format!("{kept}…")
 }
 
 /// An element of a live HTML page that a comment hangs on.
@@ -248,6 +361,8 @@ mod tests {
                 nth: 1,
                 count: 2,
                 text: "Team $10 Shared projects. Per person, each month.".into(),
+                kind: "Card".into(),
+                name: "Card “Team $10 Shared projects. Per…”".into(),
             },
             "Say how many people it is for.",
         );
@@ -259,6 +374,8 @@ mod tests {
                 nth: 2,
                 count: 3,
                 text: "Enterprise".into(),
+                kind: "Card".into(),
+                name: "Card “Enterprise”".into(),
             },
             "Add contact link.",
         );
@@ -270,6 +387,8 @@ mod tests {
                 nth: 0,
                 count: 1,
                 text: "No card needed to start.".into(),
+                kind: "Text".into(),
+                name: "Text “No card needed to start.”".into(),
             },
             "Shorter.",
         );
@@ -281,6 +400,8 @@ mod tests {
                 nth: 0,
                 count: 1,
                 text: "No card needed to start.".into(),
+                kind: "Text".into(),
+                name: "Text “No card needed to start.”".into(),
             },
             "Bring this back.",
         );
@@ -292,6 +413,8 @@ mod tests {
                 nth: 0,
                 count: 1,
                 text: "Old banner".into(),
+                kind: "Area".into(),
+                name: "Area “Old banner”".into(),
             },
             "Check spacing.",
         );
@@ -303,6 +426,8 @@ mod tests {
                 nth: 0,
                 count: 1,
                 text: "Whole page text".into(),
+                kind: "Area".into(),
+                name: "Area “Whole page text”".into(),
             },
             "Too wide.",
         );
@@ -310,17 +435,14 @@ mod tests {
         let present = Place::Page(PageRect::from_array([0.0, 0.0, 100.0, 40.0]));
         assert_eq!(
             team.location_label(Some(&present), true),
-            "index.html, #plans > article:nth-of-type(2)"
+            "Card “Team $10 Shared projects. Per…”"
         );
         assert_eq!(
             team.location_label(Some(&present), false),
-            "#plans > article:nth-of-type(2)"
+            "Card “Team $10 Shared projects. Per…”"
         );
-        assert_eq!(
-            gone_with_pic.location_label(None, true),
-            "index.html, this part has changed since"
-        );
-        assert_eq!(gone_with_pic.location_label(None, false), "this part has changed since");
+        assert_eq!(gone_with_pic.location_label(None, true), GONE_PART);
+        assert_eq!(gone_with_pic.location_label(None, false), GONE_PART);
 
         let msg = document_message(
             "/work/artifacts/pricing/index.html",
@@ -365,6 +487,58 @@ Too wide.
     }
 
     #[test]
+    fn short_name_cuts_at_a_word_before_thirty_chars_and_falls_back_to_kind() {
+        assert_eq!(
+            short_name("Heading", "The open source alternative to everything"),
+            "Heading “The open source alternative…”"
+        );
+        assert_eq!(short_name("Picture", "   "), "Picture");
+        assert_eq!(short_name("Button", "Start now"), "Button “Start now”");
+    }
+
+    #[test]
+    fn page_comments_sort_before_source_line_comments_in_creation_order() {
+        let mut review = Review::default();
+        let mut line = Comment::on_text_lines("index.html".into(), 4..=4, PAGE).unwrap();
+        line.text = "Source note".into();
+        review.writing = Some(line);
+        review.keep_writing();
+
+        let first_page = page_comment(
+            1,
+            PageElement {
+                path: "#team".into(),
+                tag: "article".into(),
+                nth: 1,
+                count: 2,
+                text: "Team $10".into(),
+                ..PageElement::default()
+            },
+            "First page note",
+        );
+        review.writing = Some(first_page);
+        review.keep_writing();
+
+        let second_page = page_comment(
+            2,
+            PageElement {
+                path: "#lead".into(),
+                tag: "p".into(),
+                nth: 0,
+                count: 1,
+                text: "No card needed to start.".into(),
+                ..PageElement::default()
+            },
+            "Second page note",
+        );
+        review.writing = Some(second_page);
+        review.keep_writing();
+
+        let texts: Vec<&str> = review.comments.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(texts, ["First page note", "Second page note", "Source note"]);
+    }
+
+    #[test]
     fn a_page_that_a_script_changed_gives_no_line_and_long_quotes_cut_at_200_chars() {
         assert_eq!(
             line_of(
@@ -375,6 +549,7 @@ Too wide.
                     nth: 1,
                     count: 3,
                     text: String::new(),
+                    ..PageElement::default()
                 }
             ),
             None
@@ -388,6 +563,7 @@ Too wide.
                     nth: 0,
                     count: 1,
                     text: String::new(),
+                    ..PageElement::default()
                 }
             ),
             None
@@ -408,6 +584,7 @@ Too wide.
                 nth: 0,
                 count: 1,
                 text: "No card needed to start.".into(),
+                ..PageElement::default()
             },
             "Keep this",
         );
