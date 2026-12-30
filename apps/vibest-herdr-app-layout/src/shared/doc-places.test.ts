@@ -1,9 +1,10 @@
 import { type Comment, commentOnTextLines, commentPlaceInText, type Place, writeText } from "@vibest/state/comments"
 import { LOCAL, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import type { PanelFile } from "@vibest/state/panel-file"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import { DocumentPlaces } from "./doc-places.ts"
+import { DocumentPlaces, FileModes } from "./doc-places.ts"
 import { ReviewController } from "./review-controller.ts"
 
 const fakeTextarea = () => {
@@ -127,5 +128,25 @@ describe("DocumentPlaces", () => {
     controller.keep()
     expect(buildUi().agent).toEqual({ name: "Lead", machine: null })
     expect(buildUi().agentOptions).toHaveLength(1)
+  })
+})
+
+describe("FileModes", () => {
+  it("tracks Preview and Source per open file without leaking to other files", () => {
+    const modes = new FileModes()
+    const readme: Pick<PanelFile, "on" | "path"> = { on: null, path: "/work/README.md" }
+    const library: Pick<PanelFile, "on" | "path"> = { on: null, path: "/home/project/artifacts/summary.md" }
+    const remote: Pick<PanelFile, "on" | "path"> = { on: "mini", path: "/work/README.md" }
+
+    expect(modes.isSource(readme)).toBe(false)
+    expect(modes.isSource(library)).toBe(false)
+
+    expect(modes.toggle(readme)).toBe(true)
+    expect(modes.isSource(readme)).toBe(true)
+    expect(modes.isSource(library)).toBe(false)
+    expect(modes.isSource(remote)).toBe(false)
+
+    modes.set(readme, false)
+    expect(modes.isSource(readme)).toBe(false)
   })
 })

@@ -33,7 +33,7 @@ import {
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { VibestFeed } from "../../shared/vibest-feed.ts"
-import { markSeen, SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
+import { markSeen, SharedVibestState, startFeed, takeProjectsRefresh } from "../../shared/vibest-source.ts"
 import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { topbarState } from "./topbar-state.ts"
@@ -132,6 +132,9 @@ export default class Topbar extends View {
     if (isKeyCopy()) {
       this.showBadge()
       this.owner?.machinesChanged(JSON.stringify(machines()))
+      const refreshEnv = takeProjectsRefresh()
+
+      if (refreshEnv !== null) this.owner?.readProjects(refreshEnv)
 
       return div()
     }

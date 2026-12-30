@@ -217,6 +217,22 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   )
 
+  const changePush = (deviceId: Environment.Id, push: Device.PushInput | null) =>
+    Effect.gen(function* () {
+      yield* phones
+
+      const device =
+        push === null ? yield* remoteStore.removeDevicePush(deviceId) : yield* remoteStore.setDevicePush(deviceId, push)
+
+      if (device === undefined)
+        return yield* DeviceNotFound.of(
+          deviceId,
+          (yield* devices).map((row) => row.deviceId),
+        )
+
+      return { deviceId, name: device.name }
+    })
+
   return {
     listen: Effect.fn("Guests.listen")(({ port, token }: { readonly port: number; readonly token: string }) =>
       Deferred.succeed(
@@ -286,31 +302,11 @@ const make = Effect.gen(function* () {
       return { deviceId, name: device.name }
     }),
 
-    setPush: Effect.fn("Guests.setPush")(function* (deviceId: Environment.Id, push: Device.PushInput) {
-      yield* phones
-      const device = yield* remoteStore.setDevicePush(deviceId, push)
+    setPush: Effect.fn("Guests.setPush")((deviceId: Environment.Id, push: Device.PushInput) =>
+      changePush(deviceId, push),
+    ),
 
-      if (device === undefined)
-        return yield* DeviceNotFound.of(
-          deviceId,
-          (yield* devices).map((row) => row.deviceId),
-        )
-
-      return { deviceId, name: device.name }
-    }),
-
-    removePush: Effect.fn("Guests.removePush")(function* (deviceId: Environment.Id) {
-      yield* phones
-      const device = yield* remoteStore.removeDevicePush(deviceId)
-
-      if (device === undefined)
-        return yield* DeviceNotFound.of(
-          deviceId,
-          (yield* devices).map((row) => row.deviceId),
-        )
-
-      return { deviceId, name: device.name }
-    }),
+    removePush: Effect.fn("Guests.removePush")((deviceId: Environment.Id) => changePush(deviceId, null)),
   }
 })
 

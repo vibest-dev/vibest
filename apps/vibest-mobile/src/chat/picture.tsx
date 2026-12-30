@@ -88,11 +88,10 @@ export function Picture({ file, instead }: { file: Attached; instead: ReactNode 
 
 const NAMED_TALLEST = 360
 
-export function NamedPicture({ path, name }: { path: string; name: string }) {
-  const content = useFile(path)
+export function FilePicture({ content, name, fallback }: { content: Content; name: string; fallback: ReactNode }) {
   const [size, setSize] = useState({ width: WIDEST, height: 150 })
 
-  if (content.failed) return <Txt>{name}</Txt>
+  if (content.failed) return fallback
 
   const { width, height } = size
   const maxHeight = Math.min(height, NAMED_TALLEST)
@@ -114,6 +113,10 @@ export function NamedPicture({ path, name }: { path: string; name: string }) {
       )}
     </PictureButton>
   )
+}
+
+export function NamedPicture({ path, name }: { path: string; name: string }) {
+  return <FilePicture content={useFile(path)} fallback={<Txt>{name}</Txt>} name={name} />
 }
 
 const SMALL = 72

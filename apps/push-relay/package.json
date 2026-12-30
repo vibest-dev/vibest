@@ -1,0 +1,20 @@
+{
+  "name": "@vibest/push-relay",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config vitest.config.ts apps/push-relay",
+    "lint": "cd ../.. && oxlint apps/push-relay"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261227.1",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
+  }
+}

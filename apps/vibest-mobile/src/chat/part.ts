@@ -1,4 +1,5 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { SessionRequest } from "@vibest/app-api/api"
 import { useApp } from "@vibest/app-api/context"
 import type { Attached, Place } from "@vibest/app-api/turns"
 import { Transcript } from "@vibest/schema/transcript"
@@ -47,12 +48,17 @@ export const useAttached = ({ place, url }: Attached): Content => {
 
 const FRESH_MS = 60_000
 
-export const useFile = (path: string): Content => {
+export const fileKeyPrefix = (environmentId: string, sessionId: string) => ["file", environmentId, sessionId] as const
+
+export const useFileAt = (
+  { environmentId, sessionId }: SessionRequest,
+  path: string,
+  options?: { readonly enabled?: boolean; readonly retry?: boolean },
+): Content => {
   const { api } = useApp()
-  const { environmentId, sessionId } = useChatPlace()
 
   const read = useQuery({
-    queryKey: ["file", environmentId, sessionId, path],
+    queryKey: [...fileKeyPrefix(environmentId, sessionId), path],
     queryFn: async () => {
       const content = await api.file({ sessionId, environmentId, path })
 
@@ -60,7 +66,11 @@ export const useFile = (path: string): Content => {
     },
     staleTime: FRESH_MS,
     gcTime: OUT_OF_SIGHT_MS,
+    ...(options?.enabled !== undefined && { enabled: options.enabled }),
+    ...(options?.retry !== undefined && { retry: options.retry }),
   })
 
   return { url: read.data ?? null, failed: read.isError }
 }
+
+export const useFile = (path: string): Content => useFileAt(useChatPlace(), path)

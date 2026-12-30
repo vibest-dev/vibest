@@ -25,6 +25,7 @@ interface RowView {
   readonly tile: Element | null
   readonly on: boolean
   readonly now: number
+  readonly targetArchived?: boolean
   choose(cx: Context): void
 }
 
@@ -86,7 +87,7 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
         .flex_none()
         .text_size(META)
         .text_color(failed ? destructiveColor(t) : t.muted)
-        .child(disconnected ? "Disconnected" : automationNow(automation, now)),
+        .child(disconnected ? "Disconnected" : automationNow(automation, now, view.targetArchived)),
     )
 }
 
