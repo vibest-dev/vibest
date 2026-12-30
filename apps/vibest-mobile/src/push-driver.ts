@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect"
 import * as Notifications from "expo-notifications"
 
-import { readPushPublicKey } from "./push-key.ts"
+import { readPushPublicKey } from "./push-key"
 
 export type PermissionState = "undetermined" | "granted" | "denied"
 
