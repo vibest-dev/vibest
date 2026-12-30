@@ -153,9 +153,7 @@ export const askFacts = (t: Theme, props: AskFactsProps): Element => {
         .items_center()
         .gap(INLINE_GAP)
         .when(who !== null, (el) => el.child(who!))
-        .when(subagent !== null && subagent !== "", (el) =>
-          el.child(div().text_size(META).text_color(t.muted).child(subagent!)),
-        )
+        .when(Boolean(subagent), (el) => el.child(div().text_size(META).text_color(t.muted).child(subagent!)))
         .child(div().text_size(META).text_color(t.muted).child(`on ${machine}`))
         .when(issueLink !== null, (el) => el.child(issueLink!)),
     )

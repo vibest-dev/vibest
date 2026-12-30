@@ -663,9 +663,9 @@ export class InlineAttention {
     const subagent =
       "agent" in item
         ? agentForm
-          ? agentForm.metadata.subagent
+          ? (agentForm.metadata.subagent ?? null)
           : request && "subagent" in request
-            ? request.subagent
+            ? (request.subagent ?? null)
             : null
         : null
 
@@ -745,6 +745,20 @@ export class InlineAttention {
             send: (message, cx) => this.send(scope, item, message, cx),
           })
 
+    const startHeadingPress = (position: { readonly x: number; readonly y: number }, clickCount: number): void => {
+      this.headingDown = position
+      this.headingDragged = clickCount > 1
+    }
+
+    const markHeadingDrag = (position: { readonly x: number; readonly y: number }): void => {
+      if (
+        this.headingDown !== null &&
+        Math.hypot(position.x - this.headingDown.x, position.y - this.headingDown.y) > HEADING_DRAG_SLOP
+      ) {
+        this.headingDragged = true
+      }
+    }
+
     const head = button(`ask-${id}`, headSummary || "Attention")
       .w_full()
       .min_h(HEADING_HEIGHT)
@@ -755,19 +769,8 @@ export class InlineAttention {
       .rounded(MENU_ITEM_RADIUS)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .on_mouse_down("left", (e) => {
-        this.headingDown = e.position
-        this.headingDragged = e.click_count > 1
-      })
-      .on_mouse_move((e) => {
-        if (
-          this.headingDown !== null &&
-          e.pressed_button === "left" &&
-          Math.hypot(e.position.x - this.headingDown.x, e.position.y - this.headingDown.y) > HEADING_DRAG_SLOP
-        ) {
-          this.headingDragged = true
-        }
-      })
+      .on_mouse_down("left", (e) => startHeadingPress(e.position, e.click_count))
+      .on_key_down(() => this.clearHeadingPress())
       .on_click((e, cx) => {
         const dragged = this.headingDragged
 
@@ -785,6 +788,7 @@ export class InlineAttention {
           .line_height(BODY_LINE)
           .font_medium()
           .text_color(tone)
+          .on_mouse_down("left", (e) => startHeadingPress(e.position, e.click_count))
           .child(plain(`attention-summary-${id}`, fullSummary)),
       )
       .child(
@@ -811,7 +815,17 @@ export class InlineAttention {
         raisedSurface(t, v_flex().id(`overview-ask-${id}`).flex_none().w_full())
           .track_focus(this.cardFocus)
           .my(2)
-          .child(v_flex().w_full().p(CARD_PART_GAP).child(head))
+          .child(
+            v_flex()
+              .w_full()
+              .p(CARD_PART_GAP)
+              .on_window_mouse_move((e) => markHeadingDrag(e.position))
+              .on_window_mouse_up("left", (e) => {
+                markHeadingDrag(e.position)
+                this.headingDown = null
+              })
+              .child(head),
+          )
           .child(div().w_full().h(1).bg(t.border))
           .child(
             v_flex().id(`attention-open-body-${id}`).w_full().p(CARD_INSET_X).gap(INLINE_GAP).child(facts).child(body),
