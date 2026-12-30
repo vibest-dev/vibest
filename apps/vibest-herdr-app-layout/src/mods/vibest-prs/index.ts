@@ -1,15 +1,4 @@
-import {
-  type Comment,
-  commentOnDiff,
-  commentPlaceInDiff,
-  type LinePlace,
-  pullAgent,
-  pullDiffLayout,
-  type PullFilePatch,
-  pullLineAt,
-  pullReviewKey,
-  unsentComments,
-} from "@vibest/state/comments"
+import { pullAgent } from "@vibest/state/comments"
 import { type Act, type Errand, isFollowed, LOOKS, type PullNext } from "@vibest/state/finish"
 import { githubPull, type PullState } from "@vibest/state/github-pull"
 import type { PanelFile } from "@vibest/state/panel-file"
@@ -26,10 +15,10 @@ import {
   toggleFold,
 } from "@vibest/state/pulls"
 import { pullTask } from "@vibest/state/start"
-import { environmentDown, sessionKey, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
+import { sessionKey, type VibestState } from "@vibest/state/vibest-model"
 import { InputState, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type MouseButtonEvent, type Task, View } from "gpui-kit"
-import { checking, exec, nextCommand, notify, openOverlay, panes, settings } from "herdr"
+import { checking, exec, nextCommand, openOverlay, panes, settings } from "herdr"
 
 import {
   besideLayout,
@@ -40,9 +29,8 @@ import {
   RecentListOpen,
   WIDE_LIST_ROWS,
 } from "../../shared/beside.ts"
-import { type CommentsUi, diffLinesUi } from "../../shared/comments-ui.ts"
-import type { DiffLines } from "../../shared/diff-view.ts"
 import { ASKED, Errands, workerAt } from "../../shared/errands.ts"
+import { memberWorktreePlace, unavailableFolderReason } from "../../shared/evidence-resolve.ts"
 import { GitHub, GitHubNotice, type GitHubPlace, type PullNow } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -56,26 +44,19 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
+import { type LoadedPullPatch, loadPullPatch, pullReviewUi, READING_PATCH } from "../../shared/pull-comments.ts"
+import { type PullSection, type PullStep, pullView } from "../../shared/pull-view.ts"
 import { ReviewController } from "../../shared/review-controller.ts"
-import { sendPullComments } from "../../shared/send-comments.ts"
-import { showSession, startWithTask } from "../../shared/session-ui.ts"
+import { startWithTask } from "../../shared/session-ui.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { DIALOG_WIDTH } from "../../shared/tokens.ts"
-import { sendMessage, SharedVibestState } from "../../shared/vibest-source.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import { type PullPatch, type PullSection, type PullStep, pullView } from "./pull-view.ts"
 import { type FilterMenu, type PullListUi, pullListView } from "./view.ts"
 
-const folderUnavailable = (state: VibestState): string => {
-  const id = panelProject(state).member?.environmentId
-  const invited = state.environments.find((each) => each.environmentId === id && each.target.type === "iroh")
-
-  return (
-    (id && environmentDown(state, id)) ||
-    (invited ? `Files are read over SSH; ${invited.name} has none` : "Folder unavailable")
-  )
-}
+const folderUnavailable = (state: VibestState): string =>
+  unavailableFolderReason(state, panelProject(state).member?.environmentId)
 
 const CHILD = "prs"
 const REFRESH = 60_000
@@ -125,17 +106,6 @@ class ProjectPulls {
   readonly blockers = new Set<string>()
   readonly agents = new Set<string>()
 }
-
-interface LoadedPullPatch extends PullPatch {
-  readonly files: readonly PullFilePatch[]
-}
-
-interface PullCommentsResult {
-  readonly comments: CommentsUi | null
-  readonly lines: DiffLines | undefined
-}
-
-const READING: LoadedPullPatch = { reading: true, diff: null, files: [] }
 
 class PullPage {
   readonly feed = new Feed<PullNow>()
@@ -227,83 +197,6 @@ export default class PullRequests extends View {
     cx.notify()
   }
 
-  private placeInFiles(comment: Comment, files: readonly PullFilePatch[], loaded: boolean): LinePlace | null {
-    if (comment.anchor.kind !== "line") return null
-
-    const { path, line } = comment.anchor
-
-    if (!loaded) return { kind: "line", group: null, line, row: -1 }
-
-    const file = files.find((each) => each.path === path)
-
-    return file ? commentPlaceInDiff(comment, file.lines) : null
-  }
-
-  private flatRowOf(
-    comment: Comment,
-    files: readonly PullFilePatch[],
-  ): { readonly row: number; readonly place: LinePlace } | null {
-    if (comment.anchor.kind !== "line") return null
-
-    const { path } = comment.anchor
-    const file = files.find((each) => each.path === path)
-
-    if (!file) return null
-
-    const place = commentPlaceInDiff(comment, file.lines)
-
-    return place === null ? null : { row: file.startRow + place.row, place }
-  }
-
-  private sendPullComments(
-    reviewKey: string,
-    page: PullPage,
-    detail: PullDetail,
-    github: GitHubPlace,
-    repository: string,
-    agent: VibestSession,
-    cx: Context,
-  ): void {
-    const { chosen } = panelProject(this.feed.state)
-
-    if (!chosen || this.reviews.sending || this.reviews.review.writing !== null) return
-
-    const went = unsentComments(this.reviews.review)
-
-    if (went.length === 0) return
-
-    const fallback = page.patch && !page.patch.reading ? page.patch.files : []
-
-    this.reviews.sending = true
-    this.cx.spawn(async (task) => {
-      const refused = await sendPullComments(
-        { number: detail.number, title: detail.title, head: detail.head },
-        went,
-        () => this.github.diff(github, repository, detail.number),
-        fallback,
-        async (message, fresh) => {
-          if (fresh !== null) {
-            page.patch = {
-              reading: false,
-              diff: fresh.diff.rows.length > 0 ? fresh.diff : null,
-              files: fresh.files,
-            }
-          }
-
-          await sendMessage(agent.session, message)
-          this.reviews.sent(reviewKey, went)
-          showSession(agent, chosen.group)
-        },
-      )
-
-      if (refused !== null) notify({ title: refused, level: "error" })
-
-      this.reviews.sending = false
-      task.notify()
-    })
-    cx.notify()
-  }
-
   private pullComments(
     t: Theme,
     now: number,
@@ -312,17 +205,11 @@ export default class PullRequests extends View {
     github: GitHubPlace,
     repository: string,
     url: string,
-  ): PullCommentsResult {
+  ) {
     const detail = page.feed.value?.detail ?? null
-
-    if (detail === null) return { comments: null, lines: undefined }
-
     const state = this.feed.state
     const { chosen, groups, sessions } = panelProject(state)
-    const reviewKey = pullReviewKey(url)
-
-    this.reviews.show(reviewKey)
-    const branch = page.feed.value?.isCrossRepository ? "" : detail.head
+    const branch = detail === null || page.feed.value?.isCrossRepository ? "" : detail.head
     const worktrees = page.feed.value?.worktrees ?? []
     const tree = branch === "" ? undefined : worktrees.find((each) => each.branch === branch)
 
@@ -332,47 +219,23 @@ export default class PullRequests extends View {
 
     const fallbackAgent = chosen ? pullAgent(chosen.group, branch, worker) : null
     const focus = focusedVibestSession(groups, sessions, panes())
-    const openSessionKey = focus === null ? null : sessionKey(focus.session.session)
-    const loaded = page.patch !== null && !page.patch.reading
-    const files = loaded ? page.patch!.files : []
 
-    const comments = this.reviews.ui({
+    return pullReviewUi({
+      t,
+      cx: this.cx,
       state,
-      sessions: chosen?.group.sessions ?? [],
+      group: chosen?.group ?? null,
+      detail,
+      url,
+      repository,
+      github: this.github,
+      place: github,
+      page,
+      reviews: this.reviews,
       fallbackAgent,
-      openSessionKey,
-      placeOf: (comment) => this.placeInFiles(comment, files, loaded),
-      showEditorInBar: true,
-      onOpen: (_comment, cx) => {
-        page.section = "changes"
-        cx.notify()
-      },
-      onEdit: (id, cx) => {
-        page.section = "changes"
-        this.reviews.edit(id)
-        cx.notify()
-      },
-      onSend: (agent, cx) => this.sendPullComments(reviewKey, page, detail, github, repository, agent, cx),
+      openSessionKey: focus === null ? null : sessionKey(focus.session.session),
       now,
     })
-
-    if (page.section !== "changes" || !loaded || page.patch?.diff === null) {
-      return { comments, lines: undefined }
-    }
-
-    const rowOf = (comment: Comment) => this.flatRowOf(comment, files)
-
-    const createAt = (index: number): Comment | null => {
-      const at = pullLineAt(files, index)
-
-      return at === null ? null : commentOnDiff(at.file.path, at.file.lines, at.lineIndex)
-    }
-
-    const lines = diffLinesUi(t, this.reviews.lineMarks(rowOf), (index, cx) => {
-      if (this.reviews.pressLine(index, { rowOf, createAt })) cx.notify()
-    })
-
-    return { comments, lines }
   }
 
   private renderPull(
@@ -387,12 +250,14 @@ export default class PullRequests extends View {
 
     if (!doc.pull || !ref) return null
 
-    const page = this.pages.get(doc.path) ?? new PullPage()
+    const pageKey = `${place.project}:${doc.path}`
+    const page = this.pages.get(pageKey) ?? new PullPage()
 
-    this.pages.set(doc.path, page)
+    this.pages.set(pageKey, page)
     const before = page.feed.value
 
-    if (page.section === "changes" && page.patch === null) this.readPatch(page, github, ref.repository, doc.pull.number)
+    if (page.section === "changes" && page.patch === null)
+      loadPullPatch(this.cx, this.github, github, ref.repository, doc.pull.number, page)
 
     page.feed.load(
       this.cx,
@@ -426,7 +291,7 @@ export default class PullRequests extends View {
       startAgent: () => this.startAgent(page, place),
       notice: page.feed.notice,
       section: page.section,
-      patch: page.patch ?? READING,
+      patch: page.patch ?? READING_PATCH,
       lines,
       comments,
       width,
@@ -443,7 +308,7 @@ export default class PullRequests extends View {
         cx.notify()
       },
       refresh: (cx) => {
-        if (page.patch !== READING && page.patch?.diff === null) page.patch = null
+        if (page.patch !== READING_PATCH && page.patch?.diff === null) page.patch = null
         page.feed.refresh(cx)
       },
     })
@@ -478,10 +343,80 @@ export default class PullRequests extends View {
       .child(content)
   }
 
+  private renderUnavailablePull(t: Theme, now: number, doc: PanelFile, edge: PageEdge | null): Element {
+    const envId = doc.pull?.environmentId
+
+    return pullView(t, {
+      now,
+      url: doc.path,
+      number: doc.pull?.number ?? 0,
+      state: doc.pull?.state ?? "open",
+      detail: null,
+      notice: unavailableFolderReason(this.feed.state, envId),
+      step: null,
+      follow: null,
+      refused: null,
+      startAgent: null,
+      section: "description",
+      patch: READING_PATCH,
+      comments: null,
+      width: this.width,
+      edge,
+      resize: () => undefined,
+      select: () => undefined,
+      refresh: () => undefined,
+    })
+  }
+
+  private pullTargetPlace(
+    fallback: Place | null,
+    file: PanelFile,
+  ): { readonly place: Place; readonly github: GitHubPlace } | null {
+    const envId = file.pull?.environmentId
+    const projId = file.pull?.projectId
+
+    if (envId !== undefined && projId !== undefined) {
+      const group = panelProject(this.feed.state).chosen?.group
+      const exact = group ? memberWorktreePlace(group, envId, projId) : null
+
+      if (!exact || exact.github.length === 0) return null
+
+      return {
+        place: exact,
+        github: { on: exact.on, cwd: exact.root, owners: exact.owners, repositories: exact.github },
+      }
+    }
+
+    if (!fallback?.github.length) return null
+
+    return {
+      place: fallback,
+      github: { on: fallback.on, cwd: fallback.root, owners: fallback.owners, repositories: fallback.github },
+    }
+  }
+
   render(): Element {
     const t = themeColors()
     const now = Date.now()
     const place = panelOpen(CHILD) ? worktreePlace(this.feed.state) : null
+    const panel = readPanel()
+    const keptDoc = visibleDoc(panel)
+
+    if (keptDoc?.pull) {
+      const target = this.pullTargetPlace(place, keptDoc)
+
+      if (target !== null) {
+        if (this.errands.someEnded(this.feed.state)) for (const page of this.pages.values()) page.feed.next = 0
+
+        const shown = this.renderPull(t, now, target.place, target.github, keptDoc, null)
+
+        if (shown !== null) return this.wrap(t, shown)
+      }
+
+      if (keptDoc.pull.environmentId !== undefined && keptDoc.pull.projectId !== undefined) {
+        return this.wrap(t, this.renderUnavailablePull(t, now, keptDoc, null))
+      }
+    }
 
     if (!place?.github.length)
       return this.wrap(
@@ -498,14 +433,6 @@ export default class PullRequests extends View {
     if (this.errands.someEnded(this.feed.state)) for (const page of this.pages.values()) page.feed.next = 0
 
     const github: GitHubPlace = { on: place.on, cwd: place.root, owners: place.owners, repositories: place.github }
-    const panel = readPanel()
-    const keptDoc = visibleDoc(panel)
-
-    if (keptDoc?.pull) {
-      const shown = this.renderPull(t, now, place, github, keptDoc, null)
-
-      if (shown !== null) return this.wrap(t, shown)
-    }
 
     const project = this.projects.get(place.project) ?? new ProjectPulls()
 
@@ -545,28 +472,40 @@ export default class PullRequests extends View {
 
     if (!openPull?.pull) return this.wrap(t, makeList(null, false), true)
 
+    const openTarget = this.pullTargetPlace(place, openPull)
+
     if (isNarrowList(this.pageWidth)) {
-      const narrow = this.renderPull(t, now, place, github, openPull, {
+      const backEdge: PageEdge = {
         kind: "back",
         onBack: (cx) => {
           listBackPanel("prs")
           cx.notify()
         },
-      })
+      }
+
+      const narrow =
+        openTarget === null
+          ? this.renderUnavailablePull(t, now, openPull, backEdge)
+          : this.renderPull(t, now, openTarget.place, openTarget.github, openPull, backEdge)
 
       return this.wrap(t, narrow ?? makeList(null, false), true)
     }
 
     const shownList = listShown(panel, "prs")
 
-    const detail = this.renderPull(t, now, place, github, openPull, {
+    const toggleEdge: PageEdge = {
       kind: "toggle",
       shown: shownList,
       onToggle: (cx) => {
         toggleListPanel("prs")
         cx.notify()
       },
-    })
+    }
+
+    const detail =
+      openTarget === null
+        ? this.renderUnavailablePull(t, now, openPull, toggleEdge)
+        : this.renderPull(t, now, openTarget.place, openTarget.github, openPull, toggleEdge)
 
     if (detail === null) return this.wrap(t, makeList(null, false), true)
 
@@ -690,21 +629,6 @@ export default class PullRequests extends View {
       }
 
       page.acting = false
-      task.notify()
-    })
-  }
-
-  readPatch(page: PullPage, github: GitHubPlace, repository: string, number: number): void {
-    page.patch = READING
-    this.cx.spawn(async (task) => {
-      const raw = await this.github.diff(github, repository, number).catch(() => "")
-      const layout = pullDiffLayout(raw)
-
-      page.patch = {
-        reading: false,
-        diff: layout.diff.rows.length > 0 ? layout.diff : null,
-        files: layout.files,
-      }
       task.notify()
     })
   }

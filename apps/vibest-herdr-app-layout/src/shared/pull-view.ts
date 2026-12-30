@@ -5,15 +5,16 @@ import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { backButton, listToggleButton, type PageEdge } from "../../shared/beside.ts"
-import { actionPill, iconPlace, tintedBadge } from "../../shared/card.ts"
-import { lineCounts as rowLineCounts } from "../../shared/changed-file.ts"
-import { type CommentsUi, commentsView, hasComments } from "../../shared/comments-ui.ts"
-import { controlName } from "../../shared/control-name.ts"
-import { button, readable, tabItem } from "../../shared/controls.ts"
-import { type DiffLines, diffView } from "../../shared/diff-view.ts"
-import { BADGE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
+import { backButton, listToggleButton, type PageEdge } from "./beside.ts"
+import { actionPill, iconPlace, tintedBadge } from "./card.ts"
+import { lineCounts as rowLineCounts } from "./changed-file.ts"
+import { type CommentsUi, commentsView, hasComments } from "./comments-ui.ts"
+import { controlName } from "./control-name.ts"
+import { button, readable, tabItem } from "./controls.ts"
+import { type DiffLines, diffView } from "./diff-view.ts"
+import { BADGE_ICON, icon, iconButton, INLINE_ICON } from "./icon-button.ts"
+import { lineCounts, pullIcon } from "./pull-chrome.ts"
+import { BODY, META, monoFont, TITLE } from "./text-size.ts"
 import {
   destructiveColor,
   destructiveFill,
@@ -21,7 +22,7 @@ import {
   successIconColor,
   type Theme,
   warningIconColor,
-} from "../../shared/theme-colors.ts"
+} from "./theme-colors.ts"
 import {
   CARD_INSET_Y,
   cardTab,
@@ -33,8 +34,7 @@ import {
   RADIUS,
   SECTION_GAP,
   TOOLBAR_HEIGHT,
-} from "../../shared/tokens.ts"
-import { lineCounts, pullIcon } from "./view.ts"
+} from "./tokens.ts"
 
 export type PullSection = "description" | "changes" | "commits" | "checks" | "reviews"
 
@@ -59,7 +59,7 @@ export interface PullUi {
   readonly step: PullStep | null
   readonly follow: PullStep | null
   readonly refused: string | null
-  readonly startAgent: () => void
+  readonly startAgent: (() => void) | null
   readonly section: PullSection
   readonly patch: PullPatch
   readonly lines?: DiffLines
@@ -382,12 +382,16 @@ const stepLine = (t: Theme, ui: PullUi, startButton: Element | null): Element =>
     )
 
 export const pullView = (t: Theme, ui: PullUi): Element => {
-  const { detail } = ui
+  const { detail, startAgent } = ui
   const state = detail?.state ?? ui.state
   const color = pullToneColor(t, state)
-  const startInHeader = Boolean(detail) && ui.width >= HEADER_START_MIN
-  const startInSteps = Boolean(detail) && !startInHeader
-  const startButton = actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)
+  const startInHeader = Boolean(detail && startAgent) && ui.width >= HEADER_START_MIN
+  const startInSteps = Boolean(detail && startAgent) && !startInHeader
+
+  const startButton =
+    startAgent === null
+      ? null
+      : actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, startAgent)
 
   const header = h_flex()
     .flex_none()
@@ -414,7 +418,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .flex_none()
         .gap(INLINE_GAP)
         .items_center()
-        .when(startInHeader, (el) => el.child(startButton))
+        .when(startInHeader && startButton !== null, (el) => el.child(startButton!))
         .child(
           h_flex()
             .flex_none()

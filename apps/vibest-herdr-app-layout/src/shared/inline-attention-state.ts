@@ -97,6 +97,12 @@ export class InlineAttentionState {
     this.scrollGoal = { kind: "section" }
   }
 
+  reveal(scope: string): void {
+    const key = this.openKey(scope)
+
+    if (key !== null) this.scrollGoal = { kind: "item", key, waitingForForm: false }
+  }
+
   answered(scope: string, key: string): void {
     if (this.openKey(scope) === key) this.openByScope.set(scope, null)
 
@@ -176,59 +182,5 @@ export class InlineAttentionState {
     this.seenClosed = nextClosed
 
     return previous !== null && previous !== nextClosed ? previous : null
-  }
-}
-
-const HEADING_DRAG_SLOP = 3
-
-interface HeadingPress {
-  readonly key: string
-  readonly x: number
-  readonly y: number
-  dragged: boolean
-  selected: boolean
-}
-
-export class HeadingPressTracker {
-  private press: HeadingPress | null = null
-
-  start(key: string, x: number, y: number, clickCount: number): void {
-    this.press = { key, x, y, dragged: clickCount > 1, selected: false }
-  }
-
-  move(key: string, x: number, y: number): void {
-    if (this.press?.key !== key) return
-
-    if (Math.hypot(x - this.press.x, y - this.press.y) > HEADING_DRAG_SLOP) this.press.dragged = true
-  }
-
-  release(key: string, x: number, y: number, clickCount: number): void {
-    if (this.press?.key !== key) return
-
-    if (clickCount > 1 || Math.hypot(x - this.press.x, y - this.press.y) > HEADING_DRAG_SLOP) {
-      this.press.dragged = true
-    }
-  }
-
-  selected(key: string): void {
-    if (this.press?.key === key) this.press.selected = true
-  }
-
-  takeFold(key: string, clickCount: number): boolean {
-    const press = this.press
-
-    this.press = null
-
-    if (clickCount === 0) return true
-
-    if (clickCount > 1) return false
-
-    if (press !== null && press.key === key && (press.dragged || press.selected)) return false
-
-    return true
-  }
-
-  clear(): void {
-    this.press = null
   }
 }

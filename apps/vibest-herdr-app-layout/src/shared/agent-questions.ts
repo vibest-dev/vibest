@@ -118,7 +118,7 @@ export interface AgentBodyOptions {
   answer(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void
 }
 
-export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element => {
+export const agentInlineBody = (t: Theme, options: AgentBodyOptions, evidence: Element | null = null): Element => {
   const { group, item, draft, isClosed, status, isBeside, bodies, inputs, answer } = options
   const { agent, facts } = item
   const { session } = agent
@@ -310,5 +310,10 @@ export const agentInlineBody = (t: Theme, options: AgentBodyOptions): Element =>
       ),
     )
 
-  return v_flex().w_full().gap(12).child(fieldsCol).child(dock.child(actions))
+  return v_flex()
+    .w_full()
+    .gap(12)
+    .child(fieldsCol)
+    .when(evidence !== null, (el) => el.child(evidence!))
+    .child(dock.child(actions))
 }

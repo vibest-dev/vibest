@@ -183,6 +183,26 @@ another mod's folder, so `build.ts` empties `dist/`, bundles each `src/mods/*/in
 `dist/mods/<name>/main.js`, inlining what it uses from `src/shared/`, with `gpui-kit`, `gpui-base` and `herdr` left
 external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
+Herdr runtime limits to keep in mind when writing a mod:
+
+- **Virtual list rows (`uniform_list` / `RowList`)**: elements are rebuilt inside the renderer callback during layout on
+  every frame, and `on_click`, `on_mouse_down` and other element handlers throw there. Use `on_item_click` on the list,
+  or a plain scrolling column (`overflow_y_scrollbar().track_scroll(handle)`) when rows hold interactive controls.
+  `ScrollHandle.scroll_to_item(index)` targets direct children of the tracked container by zero-based index.
+- **No state creation in `render()`**: `InputState.new`, `TextareaState.new`, `ScrollHandle.new` and `cx.focus_handle()`
+  throw if called during `render()` (or inside a virtual-list renderer). Create persistent handles in `init()`, or
+  create dynamic inputs from an async task (`Inputs` in `src/shared/inputs.ts`) and release them in `close()`.
+- **Keyboard and pointer behavior**: `Tab` and `Shift-Tab` arrive as focus actions rather than `on_key_down` keys.
+  Inside a clickable heading that holds a selectable `TextView`, Herdr 0.1.21 fires `on_click` before the element's
+  `on_mouse_up`, reports `on_selection_change` only after painting, and counts keyboard activation as `click_count === 1`,
+  while a pointer drag that ends inside bounds still fires `on_click` and bubbles `mouse_down` to the window drag
+  region. Record the press origin in `on_mouse_down`, observe pointer motion and release passively with
+  `on_window_mouse_move` and `on_window_mouse_up` on a plain flex wrapper (without relying on `pressed_button` or
+  `on_mouse_move` propagation past `TextView`), consume the drag flag in `on_click`, and track focus on the card inside
+  an outer `on_mouse_down("left", stop_propagation)`.
+- **Tests**: Vitest has no runtime `herdr`, `gpui-kit` or `gpui-base` module, so keep tested logic free of runtime
+  imports from those three and inject host callbacks at the mod boundary.
+
 ## vibest data
 
 `topbar-keys` owns the single event stream on every page. Other mods read the shared values
@@ -249,7 +269,7 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once. Overview keeps the last branch and numbers of each folder and shows them until git has answered again.
 
-Attention lists open items and agent requests in one centered column grouped by project, newest first within each project. Rows stay folded until clicked or walked with the arrow keys, unfolding one question at a time in its row (and leaving the rest folded after an answer). Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** (or the agent name in the unfolded row) takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
+Attention lists open items and agent requests in one centered column grouped by project, newest first within each project. Rows stay folded until clicked or walked with the arrow keys, unfolding one question at a time in its row (and leaving the rest folded after an answer). Leading words longer than four lines fold between whole blocks behind **Show more**. Pull requests, documents and pictures named in the question or attached to its issue appear under **To look at**: clicking one opens it in place of the list with a back button on the Attention page, or as a preview tab in Overview that closes when the question is folded or answered unless kept. Clicking the issue number opens that issue in its project's Issues panel. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** (or the agent name in the unfolded row) takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
 
 In a project's Overview (`vibest-agents`), what waits for that project on all its machines stands below the project's
 facts, using the same inline rows, forms and answers from `src/shared/`. Because Herdr gives each mod its own

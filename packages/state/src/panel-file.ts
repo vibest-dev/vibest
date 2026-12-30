@@ -8,13 +8,21 @@ export interface FileIssue {
   readonly environmentId: string
 }
 
+export interface FilePull {
+  readonly number: number
+  readonly state: PullState
+  readonly environmentId?: string
+  readonly projectId?: string
+}
+
 export interface PanelFile {
   readonly path: string
   readonly on: string | null
   readonly project?: { readonly directory: string; readonly label: string }
   readonly shownAt?: number
-  readonly pull?: { readonly number: number; readonly state: PullState }
+  readonly pull?: FilePull
   readonly issue?: FileIssue
+  readonly evidence?: true
 }
 
 export const issueFile = (
