@@ -98,6 +98,8 @@ pub struct ChangesPage {
     finding: Option<Job<Result<Option<BranchPull>, String>>>,
     /// How many errands of agents were over at the last look.
     errands_over: usize,
+    /// Shown repository already checked once on this opening for a newly added remote.
+    checked_remote: Option<String>,
 }
 
 fn wanted(store: &Store) -> Option<Option<Target>> {
@@ -147,7 +149,7 @@ impl ChangesPage {
             self.errands_over = store.errands_over();
             self.pull.1.at = None;
             if self.following.is_some() {
-                self.refresh(store);
+                self.reload(store);
             }
         }
         match self.following.take() {
@@ -183,9 +185,6 @@ impl ChangesPage {
         let mut news = vec![];
         if let Some(done) = self.committing.as_mut().and_then(Job::take) {
             self.committing = None;
-            if self.has_unknown_remote(store) {
-                self.read_projects(store);
-            }
             self.reload(store);
             match done {
                 Ok(message) => news.push(News::Committed(message)),
@@ -262,6 +261,7 @@ impl ChangesPage {
         let Some(mut target) = wanted else {
             self.following = None;
             self.loading = None;
+            self.checked_remote = None;
             return;
         };
         if let Some(target) = &mut target
@@ -281,13 +281,11 @@ impl ChangesPage {
             self.problem = None;
             self.refused = None;
             self.open = None;
+            self.checked_remote = None;
             self.leave_patch();
             self.comments.leave();
         }
         if !same || !stays || self.following.is_none() {
-            if self.has_unknown_remote(store) {
-                self.read_projects(store);
-            }
             self.reload(store);
         }
     }
@@ -307,21 +305,26 @@ impl ChangesPage {
         }
     }
 
-    fn has_unknown_remote(&self, store: &Store) -> bool {
-        self.target.as_ref().is_some_and(|target| {
-            target
-                .place
-                .repositories
-                .iter()
-                .any(|repo| store.remote_of(&target.place, &repo.path).is_none())
-        })
+    fn check_added_remote(&mut self, store: &Store) {
+        if let (Some(target), Some(read)) = (&self.target, &self.read)
+            && let Some((list, _)) = read.worktree()
+            && read.base.as_deref().is_some_and(|base| base.starts_with("origin/"))
+            && store.remote_of(&target.place, &list.path).is_none()
+            && self.checked_remote.as_deref() != Some(list.path.as_str())
+        {
+            self.checked_remote = Some(list.path.clone());
+            self.read_projects(store);
+        }
     }
 
     fn wants_pull(&self, store: &Store) -> bool {
+        if self.asked.is_none() || self.following.is_none() || self.finding.is_some() {
+            return false;
+        }
         let Some(key) = self.read.as_ref().map(Read::key) else {
             return false;
         };
-        self.finding.is_none() && self.pull_place(store).is_some() && (self.pull.0 != key || self.pull.1.at.is_none())
+        self.pull_place(store).is_some() && (self.pull.0 != key || self.pull.1.at.is_none())
     }
 
     /// Reads the changes now, and from then on whenever there may be others.
@@ -370,6 +373,7 @@ impl ChangesPage {
             Ok((read, patches)) => {
                 self.problem = None;
                 self.show(store, read, patches);
+                self.check_added_remote(store);
                 self.find_pull(store);
             }
             Err(problem) => self.problem = Some(problem),

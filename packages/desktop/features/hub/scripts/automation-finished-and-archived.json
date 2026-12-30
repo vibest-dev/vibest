@@ -189,6 +189,8 @@
     "4.4": [
       "any(.elements[]; .text == \"Sends to Glaze watch\")",
       "any(.elements[]; .text == \"Glaze watch · can't be opened\")",
+      "any(.elements[]; (.text // \"\") | contains(\"· Target archived\"))",
+      "all(.elements[]; .key != \"automations-active\")",
       "all(.elements[]; (.text // \"\") | contains(\"Next run\") | not)",
       "all(.elements[]; .key != \"automation-pause-aut_000000000003FixtureFixture\")",
       "all(.elements[]; .key != \"automation-run-aut_000000000003FixtureFixture\")",

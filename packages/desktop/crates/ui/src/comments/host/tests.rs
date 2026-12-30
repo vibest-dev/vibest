@@ -23,7 +23,6 @@ impl Default for FakeStore {
                 projects: vec![],
                 sessions: vec![],
                 earlier: Default::default(),
-                archived_titles: Default::default(),
                 local_environment_id: None,
                 environments: vec![],
                 local_kind: None,

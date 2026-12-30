@@ -281,7 +281,7 @@ fn unwrap_html_block<'a>(
                     pos = body;
                     continue;
                 }
-                let end = find_details_close(block, after).map_or(block.len(), |close| close.start);
+                let end = find_matching_close(block, after, "details").map_or(block.len(), |close| close.start);
                 changed |= separate_details_body(block, after, Some(end), edits);
                 break;
             }
@@ -332,58 +332,16 @@ fn skip_ascii_ws(slice: &str, pos: usize) -> usize {
 }
 
 fn details_header_end(block: &str, open_details: bool, after_open: usize) -> Option<usize> {
-    if !open_details {
-        return find_summary_close(block, after_open).map(|close| close.end);
-    }
-    let next = skip_ascii_ws(block, after_open);
-    if let Some((sum_len, Token::Summary)) = block.get(next..).and_then(|s| parse_html_at(s, true)) {
-        return find_summary_close(block, next + sum_len).map(|close| close.end);
-    }
-    Some(after_open)
-}
-
-fn find_summary_close(block: &str, mut i: usize) -> Option<Range<usize>> {
-    let bytes = block.as_bytes();
-    while i < bytes.len() {
-        if bytes[i] == b'<'
-            && let Some(tag) = scan_raw_tag(&block[i..], false)
-        {
-            match tag {
-                RawTag::Comment(len) => i += len,
-                RawTag::Element { len, name, closing, .. } => {
-                    if closing && name == "summary" {
-                        return Some(i..i + len);
-                    }
-                    i += len;
-                }
-            }
-        } else {
-            i += 1;
+    let summary_start = if !open_details {
+        after_open
+    } else {
+        let next = skip_ascii_ws(block, after_open);
+        match block.get(next..).and_then(|s| parse_html_at(s, true)) {
+            Some((sum_len, Token::Summary)) => next + sum_len,
+            _ => return Some(after_open),
         }
-    }
-    None
-}
-
-fn find_details_close(block: &str, mut i: usize) -> Option<Range<usize>> {
-    let (bytes, mut depth) = (block.as_bytes(), 1usize);
-    while i < bytes.len() {
-        if bytes[i] == b'<'
-            && let Some((len, Token::Details(open))) = parse_html_at(&block[i..], true)
-        {
-            if open {
-                depth += 1;
-            } else {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i..i + len);
-                }
-            }
-            i += len;
-        } else {
-            i += 1;
-        }
-    }
-    None
+    };
+    find_matching_close(block, summary_start, "summary").map(|close| close.end)
 }
 
 fn separate_details_body(block: &str, after: usize, inner_end: Option<usize>, edits: &mut Vec<HtmlEdit>) -> bool {
@@ -401,22 +359,24 @@ fn separate_details_body(block: &str, after: usize, inner_end: Option<usize>, ed
 fn find_matching_close(block: &str, mut i: usize, wanted: &str) -> Option<Range<usize>> {
     let (bytes, mut depth) = (block.as_bytes(), 1usize);
     while i < bytes.len() {
-        if bytes[i] == b'<'
-            && let Some((len, tok)) = parse_html_at(&block[i..], true)
-        {
-            match tok {
-                Token::Open(name, _) if name == wanted => depth += 1,
-                Token::Close(name) if name == wanted => {
-                    depth -= 1;
+        match (bytes[i] == b'<').then(|| scan_raw_tag(&block[i..], false)).flatten() {
+            Some(RawTag::Comment(len)) => i += len,
+            Some(RawTag::Element {
+                len,
+                name,
+                closing,
+                self_closing,
+                ..
+            }) => {
+                if !self_closing && name == wanted {
+                    depth = if closing { depth - 1 } else { depth + 1 };
                     if depth == 0 {
                         return Some(i..i + len);
                     }
                 }
-                _ => {}
+                i += len;
             }
-            i += len;
-        } else {
-            i += 1;
+            None => i += 1,
         }
     }
     None
@@ -813,63 +773,27 @@ mod tests {
 
     #[test]
     fn normalizes_details_bodies_with_or_without_a_blank_line_after_summary() {
-        let tight_html = concat!(
-            "<details>\n",
-            "<summary>January tea and print budget</summary>\n",
-            "<p><strong>Total budget:</strong> £48 across four evenings.<br/>Includes 40 printed flyers.</p>\n",
-            "</details>\n",
+        let check = |src, want| assert_eq!(apply_html_edits(src, &html_edits(src)).0, want);
+        check(
+            "<details>\n<summary>B</summary>\n<p><strong>T:</strong> £48.<br/>F.</p>\n</details>\n",
+            "<details>\n<summary>B</summary>\n\n**T:** £48.<br/>F.\n\n</details>\n",
         );
-        let out = apply_html_edits(tight_html, &html_edits(tight_html)).0;
-        assert_eq!(
-            out,
-            concat!(
-                "<details>\n",
-                "<summary>January tea and print budget</summary>\n\n",
-                "**Total budget:** £48 across four evenings.<br/>Includes 40 printed flyers.\n\n",
-                "</details>\n",
-            )
+        check(
+            "<details>\n<summary>B</summary>\n\n<p><b>T</b></p>\n</details>\n",
+            "<details>\n<summary>B</summary>\n\n**T**\n\n</details>\n",
         );
-
-        let spaced_html = concat!(
-            "<details>\n",
-            "<summary>January tea and print budget</summary>\n\n",
-            "<p><strong>Total budget:</strong> £48.<br/>Tea.</p>\n",
-            "</details>\n",
+        check(
+            "<details>\n<summary>N</summary>\n**Bold**\n</details>\n",
+            "<details>\n<summary>N</summary>\n\n**Bold**\n</details>\n",
         );
-        let out = apply_html_edits(spaced_html, &html_edits(spaced_html)).0;
-        assert_eq!(
-            out,
-            concat!(
-                "<details>\n",
-                "<summary>January tea and print budget</summary>\n\n",
-                "**Total budget:** £48.<br/>Tea.\n\n",
-                "</details>\n",
-            )
+        check(
+            "<details>\n<p><em>Only</em></p>\n</details>\n",
+            "<details>\n\n*Only*\n\n</details>\n",
         );
-
-        let tight_markdown = "<details>\n<summary>Notes</summary>\n**Bold** item\n</details>\n";
-        let out = apply_html_edits(tight_markdown, &html_edits(tight_markdown)).0;
-        assert_eq!(
-            out,
-            "<details>\n<summary>Notes</summary>\n\n**Bold** item\n</details>\n"
+        check(
+            "<details open>\n<summary>S</summary>\n<table><tr><th>A</th></tr><tr><td><b>3</b></td></tr></table>\n</details>\n",
+            "<details open>\n<summary>S</summary>\n\n| A |\n| --- |\n| **3** |\n\n</details>\n",
         );
-
-        let tight_table = concat!(
-            "<details open>\n",
-            "<summary>Stock</summary>\n",
-            "<table><tr><th>Title</th><th>Stock</th></tr><tr><td>Salt</td><td><b>3</b></td></tr></table>\n",
-            "</details>\n",
-        );
-        let out = apply_html_edits(tight_table, &html_edits(tight_table)).0;
-        assert!(
-            out.contains("| Title | Stock |\n| --- | --- |\n| Salt | **3** |"),
-            "{out}"
-        );
-
-        let no_summary = "<details>\n<p><em>Only body</em></p>\n</details>\n";
-        let out = apply_html_edits(no_summary, &html_edits(no_summary)).0;
-        assert_eq!(out, "<details>\n\n*Only body*\n\n</details>\n");
-
         assert!(html_edits("<details>\n<summary>Empty</summary>\n</details>\n").is_empty());
     }
 }

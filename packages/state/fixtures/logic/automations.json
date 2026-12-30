@@ -385,6 +385,21 @@
               "runNow": true,
               "remove": false
             }
+          }
+        ]
+      },
+      {
+        "title": "Target archived",
+        "shown": 9007199254740991,
+        "items": [
+          {
+            "name": "paused",
+            "buttons": {
+              "pause": false,
+              "resume": false,
+              "runNow": false,
+              "remove": true
+            }
           },
           {
             "name": "later",
@@ -401,15 +416,6 @@
         "title": "Paused",
         "shown": 5,
         "items": [
-          {
-            "name": "paused",
-            "buttons": {
-              "pause": false,
-              "resume": false,
-              "runNow": false,
-              "remove": true
-            }
-          },
           {
             "name": "upcoming",
             "buttons": {

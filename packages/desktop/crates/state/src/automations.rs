@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::Serialize;
 use vibest_api::types::{
     AutomationActor, AutomationInfo, AutomationOutcome, AutomationStatus, AutomationStoredAction, AutomationTarget,
-    AutomationTrigger, SessionState,
+    AutomationTrigger, SessionInfo, SessionState,
 };
 
 use crate::attention::attention_target;
@@ -81,8 +81,14 @@ pub fn trigger_with_zone(automation: &AutomationInfo) -> String {
     }
 }
 
-pub fn status_text(status: AutomationStatus) -> &'static str {
-    match status {
+pub fn status_text(automation: &AutomationInfo, now: i64, target_archived: bool) -> &'static str {
+    if is_over(automation, now) {
+        return "Finished";
+    }
+    if target_archived {
+        return "Target archived";
+    }
+    match automation.status {
         AutomationStatus::Active => "Active",
         AutomationStatus::Paused => "Paused",
         AutomationStatus::Done => "Finished",
@@ -173,17 +179,22 @@ pub struct AutomationSection<'a> {
 pub fn automation_sections<'a>(
     automations: impl IntoIterator<Item = PlacedAutomation<'a>>,
     now: i64,
+    target_archived: impl Fn(&PlacedAutomation<'a>) -> bool,
 ) -> Vec<AutomationSection<'a>> {
     let (mut over, open): (Vec<_>, Vec<_>) = automations.into_iter().partition(|(_, each)| is_over(each, now));
-    let (mut active, mut paused): (Vec<_>, Vec<_>) = open
+    let (mut archived, live): (Vec<_>, Vec<_>) = open.into_iter().partition(|item| target_archived(item));
+    let (mut active, mut paused): (Vec<_>, Vec<_>) = live
         .into_iter()
         .partition(|(_, each)| each.status == AutomationStatus::Active);
     let updated = |each: &AutomationInfo| millis(&each.updated_at) as i64;
+    let latest = |each: &AutomationInfo| at(each.last_run_at.as_ref()).unwrap_or_else(|| updated(each));
     active.sort_by_key(|(_, each)| due(each).unwrap_or(i64::MAX));
+    archived.sort_by_key(|(_, each)| std::cmp::Reverse(latest(each)));
     paused.sort_by_key(|(_, each)| std::cmp::Reverse(updated(each)));
-    over.sort_by_key(|(_, each)| std::cmp::Reverse(at(each.last_run_at.as_ref()).unwrap_or_else(|| updated(each))));
+    over.sort_by_key(|(_, each)| std::cmp::Reverse(latest(each)));
     [
         ("Active", None, active),
+        ("Target archived", None, archived),
         ("Paused", Some(5), paused),
         ("Finished", Some(0), over),
     ]
@@ -335,46 +346,11 @@ fn lists_known_complete(state: &Watched, environment_id: &str) -> bool {
     loaded(List::Sessions) && loaded(List::Earlier) && environment_down(state, environment_id).is_none()
 }
 
-fn resolve_archived_title(state: &Watched, environment_id: &str, selector: &str) -> ResolvedSession {
-    let mut matched: Option<(&str, &str)> = None;
-    let mut ambiguous = false;
-    for (row, title) in &state.archived_titles {
-        let Some((at, id)) = row.session_ids() else {
-            continue;
-        };
-        if at != environment_id {
-            continue;
-        }
-        if id == selector {
-            return ResolvedSession {
-                id: Some(id.into()),
-                name: Some(title_for(title, id)),
-                is_archived: true,
-            };
-        }
-        if !id.starts_with(selector) {
-            continue;
-        }
-        match matched {
-            None => matched = Some((id, title.as_str())),
-            Some((first, _)) if first != id => ambiguous = true,
-            Some(_) => {}
-        }
-    }
-    if ambiguous {
-        return ResolvedSession::default();
-    }
-    match matched {
-        Some((id, title)) => ResolvedSession {
-            id: Some(id.into()),
-            name: Some(title_for(title, id)),
-            is_archived: true,
-        },
-        None => ResolvedSession {
-            id: None,
-            name: None,
-            is_archived: lists_known_complete(state, environment_id),
-        },
+pub fn resolved_session(session: &SessionInfo) -> ResolvedSession {
+    ResolvedSession {
+        id: Some(session.session_id.to_string()),
+        name: Some(title_for(&session.title, session.session_id.as_str())),
+        is_archived: session.state == SessionState::Archived,
     }
 }
 
@@ -382,13 +358,22 @@ fn resolve_archived_title(state: &Watched, environment_id: &str, selector: &str)
 pub fn resolve_session(state: &Watched, environment_id: &str, selector: &str) -> ResolvedSession {
     let all = state.sessions.iter().chain(state.earlier.values().map(AsRef::as_ref));
     match match_session(all, environment_id, selector) {
-        PrefixMatch::One(session) => ResolvedSession {
-            id: Some(session.id().into()),
-            name: Some(session_title(session)),
-            is_archived: session.session.state == SessionState::Archived,
-        },
+        PrefixMatch::One(session) => resolved_session(&session.session),
         PrefixMatch::Ambiguous => ResolvedSession::default(),
-        PrefixMatch::None => resolve_archived_title(state, environment_id, selector),
+        PrefixMatch::None => ResolvedSession {
+            id: None,
+            name: None,
+            is_archived: lists_known_complete(state, environment_id),
+        },
+    }
+}
+
+/// The session id this automation sends to: its send target when set, otherwise its creator.
+pub fn automation_target_id(automation: &AutomationInfo) -> Option<&str> {
+    match (&automation.target, &automation.actor) {
+        (Some(AutomationTarget::Send(send)), _) => Some(send.session_id.as_str()),
+        (_, AutomationActor::Session(actor)) => Some(actor.session_id.as_str()),
+        _ => None,
     }
 }
 
@@ -420,18 +405,25 @@ impl AutomationSessions {
     }
 }
 
-pub fn automation_sessions(state: &Watched, environment_id: &str, automation: &AutomationInfo) -> AutomationSessions {
+pub fn resolve_automation_sessions(
+    automation: &AutomationInfo,
+    mut resolve: impl FnMut(&str) -> ResolvedSession,
+) -> AutomationSessions {
     let creator_id = match &automation.actor {
         AutomationActor::Session(actor) => Some(actor.session_id.as_str()),
         _ => None,
     };
-    let creator = creator_id.map(|id| resolve_session(state, environment_id, id));
+    let creator = creator_id.map(&mut resolve);
     let recipient = match &automation.target {
         Some(AutomationTarget::Send(send)) if creator_id == Some(send.session_id.as_str()) => creator.clone(),
-        Some(AutomationTarget::Send(send)) => Some(resolve_session(state, environment_id, send.session_id.as_str())),
+        Some(AutomationTarget::Send(send)) => Some(resolve(send.session_id.as_str())),
         _ => None,
     };
     AutomationSessions { creator, recipient }
+}
+
+pub fn automation_sessions(state: &Watched, environment_id: &str, automation: &AutomationInfo) -> AutomationSessions {
+    resolve_automation_sessions(automation, |id| resolve_session(state, environment_id, id))
 }
 
 /// The session that created an automation.
@@ -679,8 +671,8 @@ mod tests {
         assert_eq!(last_run_text(&pending, 1000), "now · failed");
 
         pending.status = AutomationStatus::Done;
-        assert_eq!(status_text(pending.status), "Finished");
-        let sections = automation_sections([(HERE, &pending)], 1000);
+        assert_eq!(status_text(&pending, 1000, false), "Finished");
+        let sections = automation_sections([(HERE, &pending)], 1000, |_| false);
         assert_eq!(sections.len(), 1);
         assert_eq!(sections[0].title, "Finished");
     }
@@ -754,23 +746,15 @@ mod tests {
     }
 
     #[test]
-    fn archiving_a_session_keeps_its_title_and_hides_pause_and_next_run() {
-        use super::{automation_actions, automation_now, resolve_session};
-        use crate::watch::apply_event;
-        use vibest_api::types::Event;
+    fn archived_target_uses_target_archived_status_and_hides_pause_and_next_run() {
+        use super::{
+            automation_actions, automation_now, automation_sections, resolve_automation_sessions, resolved_session,
+            status_text,
+        };
+        use vibest_api::types::SessionInfo;
 
-        let mut state = state_with_sessions();
-        let archived: Event = serde_json::from_value(json!({
-            "type": "session.updated",
-            "eventId": "evt_000000000001FixtureFixture",
-            "createdAt": 2,
-            "environmentId": HERE,
-            "data": { "session": session_json(TARGET, "Target", "archived") },
-        }))
-        .unwrap();
-        assert!(apply_event(&mut state, &archived, 2));
-
-        let resolved = resolve_session(&state, HERE, "ses_000000000002");
+        let archived: SessionInfo = serde_json::from_value(session_json(TARGET, "Target", "archived")).unwrap();
+        let resolved = resolved_session(&archived);
         assert!(resolved.is_archived);
         assert_eq!(resolved.name.as_deref(), Some("Target"));
 
@@ -779,11 +763,16 @@ mod tests {
             Some(json!({ "type": "send", "sessionId": TARGET })),
         );
         item.next_due_at = Some(serde_json::from_value(json!(600_000)).unwrap());
-        let actions = automation_actions(&item, 0, resolved.is_archived);
-        assert!(!actions.pause);
-        assert!(!actions.resume);
-        assert!(!actions.run_now);
-        assert!(actions.remove);
-        assert_eq!(automation_now(&item, 0, resolved.is_archived), "Never ran");
+        let sessions = resolve_automation_sessions(&item, |_| resolved.clone());
+        assert!(sessions.target_archived());
+        assert_eq!(status_text(&item, 0, true), "Target archived");
+
+        let sections = automation_sections([(HERE, &item)], 0, |_| true);
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0].title, "Target archived");
+
+        let actions = automation_actions(&item, 0, true);
+        assert!(!actions.pause && !actions.resume && !actions.run_now && actions.remove);
+        assert_eq!(automation_now(&item, 0, true), "Never ran");
     }
 }

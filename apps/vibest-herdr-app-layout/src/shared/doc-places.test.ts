@@ -1,5 +1,6 @@
 import { type Comment, commentOnTextLines, commentPlaceInText, type Place, writeText } from "@vibest/state/comments"
 import { LOCAL, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import type { PanelFile } from "@vibest/state/panel-file"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
@@ -133,9 +134,9 @@ describe("DocumentPlaces", () => {
 describe("FileModes", () => {
   it("tracks Preview and Source per open file without leaking to other files", () => {
     const modes = new FileModes()
-    const readme = { on: null, path: "/work/README.md" }
-    const library = { on: null, path: "/home/project/artifacts/summary.md" }
-    const remote = { on: "mini", path: "/work/README.md" }
+    const readme: Pick<PanelFile, "on" | "path"> = { on: null, path: "/work/README.md" }
+    const library: Pick<PanelFile, "on" | "path"> = { on: null, path: "/home/project/artifacts/summary.md" }
+    const remote: Pick<PanelFile, "on" | "path"> = { on: "mini", path: "/work/README.md" }
 
     expect(modes.isSource(readme)).toBe(false)
     expect(modes.isSource(library)).toBe(false)

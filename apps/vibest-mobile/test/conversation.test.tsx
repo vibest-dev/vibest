@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
-import { ChangesScreen } from "../src/screens/changes.tsx"
+import { ChangesScreen, refreshChanges } from "../src/screens/changes.tsx"
 import { mount } from "./harness.tsx"
 import { previewed } from "./picked.ts"
 
@@ -196,8 +196,11 @@ describe("the conversation of an agent", () => {
     expect(screen.getByText(/const clock = fakeClock/)).toBeTruthy()
   })
 
-  it("shows an added picture as an image without line counts, falls back when unread, and marks other binaries", async () => {
-    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+  it("shows an added picture as an image without line counts, reloads it on refresh, falls back when unread, and marks other binaries", async () => {
+    const png1 = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1])
+    const png2 = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 2])
+    let shotBytes = png1
+    let shotReads = 0
 
     const app = mount({
       changes: async () => [
@@ -227,7 +230,11 @@ describe("the conversation of an agent", () => {
         },
       ],
       file: async ({ path }) => {
-        if (path === "assets/shot.png") return png
+        if (path === "assets/shot.png") {
+          shotReads += 1
+
+          return shotBytes
+        }
 
         throw new Error("cannot read")
       },
@@ -245,9 +252,18 @@ describe("the conversation of an agent", () => {
     const picture = await screen.findByLabelText("Image shot.png")
 
     await waitFor(() => expect(picture.getAttribute("aria-disabled")).not.toBe("true"))
+    const firstSrc = picture.querySelector("img")?.getAttribute("src")
+
+    expect(firstSrc).toBeTruthy()
+    expect(shotReads).toBe(1)
     expect(await screen.findByText("Image file")).toBeTruthy()
     expect(screen.getByText("Binary file")).toBeTruthy()
     expect(screen.queryByText("This file has no lines to show.")).toBeNull()
+
+    shotBytes = png2
+    await refreshChanges(app.queryClient, { environmentId: DEMO_MACHINE, sessionId: DEMO.chats.retry })
+    await waitFor(() => expect(picture.querySelector("img")?.getAttribute("src")).not.toBe(firstSrc))
+    expect(shotReads).toBe(2)
   })
 
   it("shows the way back to the end as soon as one has scrolled up", async () => {

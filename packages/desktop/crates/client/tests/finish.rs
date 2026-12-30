@@ -706,13 +706,21 @@ async fn refreshing_changes_picks_up_a_remote_added_while_open() {
     let mut fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
     let project_with_remote = fixture["steps"][2]["lists"]["projects"][0].clone();
     fixture["steps"][2]["lists"]["projects"][0]["repositories"][0]["identity"] = Value::Null;
-    let exec = Exec::fake(|command| {
+    let has_remote_base = Arc::new(AtomicBool::new(false));
+    let pull_queries = Arc::new(AtomicUsize::new(0));
+    let remote_base = has_remote_base.clone();
+    let queries = pull_queries.clone();
+    let exec = Exec::fake(move |command| {
         if asks(command, "pullRequests(headRefName: \"fix/retry\"") {
+            queries.fetch_add(1, Ordering::Relaxed);
             replied(&json!({ "pullRequests": { "nodes": [] } }))
         } else if is(command, "worktree") {
             tree()
         } else if is(command, "--format=%(refname)%09%(symref)") {
-            said("refs/remotes/origin/main\t\n")
+            match remote_base.load(Ordering::Relaxed) {
+                true => said("refs/remotes/origin/main\t\n"),
+                false => said("refs/heads/main\t\n"),
+            }
         } else if is(command, "--name-status") && !is(command, "--cached") {
             said("M\0src/retry.ts\0")
         } else if is(command, "--numstat") && !is(command, "--cached") {
@@ -737,6 +745,7 @@ async fn refreshing_changes_picks_up_a_remote_added_while_open() {
     .await;
     assert!(changes.next(&store).is_none());
 
+    has_remote_base.store(true, Ordering::Relaxed);
     vibestd.data().answers.insert(
         format!("GET /api/project {LOCAL}"),
         json!({ "data": [project_with_remote], "cursor": {} }),
@@ -752,4 +761,10 @@ async fn refreshing_changes_picks_up_a_remote_added_while_open() {
         panic!("expected push and pull request action after remote was added");
     };
     assert_eq!(errand.label, "Commit, push and open a pull request");
+
+    let queries_while_shown = pull_queries.load(Ordering::Relaxed);
+    store.show_tab(PanelTab::Overview);
+    changes.poll(&mut store);
+    assert!(!changes.has_news(&store));
+    assert_eq!(pull_queries.load(Ordering::Relaxed), queries_while_shown);
 }

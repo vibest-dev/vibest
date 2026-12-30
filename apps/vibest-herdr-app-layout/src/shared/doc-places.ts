@@ -6,17 +6,15 @@ export type FindCommentPlace = (comment: Comment, rawText: string, markdown: str
 const fileModeKey = (file: Pick<PanelFile, "on" | "path">): string => `${file.on ?? ""}:${file.path}`
 
 export class FileModes {
-  private readonly sources = new Map<string, boolean>()
+  private readonly sources = new Set<string>()
 
   isSource(file: Pick<PanelFile, "on" | "path"> | null): boolean {
-    return file !== null && (this.sources.get(fileModeKey(file)) ?? false)
+    return file !== null && this.sources.has(fileModeKey(file))
   }
 
   set(file: Pick<PanelFile, "on" | "path">, source: boolean): void {
-    const key = fileModeKey(file)
-
-    if (source) this.sources.set(key, true)
-    else this.sources.delete(key)
+    if (source) this.sources.add(fileModeKey(file))
+    else this.sources.delete(fileModeKey(file))
   }
 
   toggle(file: Pick<PanelFile, "on" | "path">): boolean {

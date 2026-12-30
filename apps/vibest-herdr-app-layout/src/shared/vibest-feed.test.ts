@@ -621,11 +621,11 @@ it("asks how another computer is reached again when the window's machines change
 it("re-reads one machine's projects on demand so a newly added remote appears", async () => {
   const frames = [stream(connected(LOCAL))]
 
-  const baseProject = {
+  const baseProject: Rows["projects"][number] = {
     projectId: "prj_1",
     directory: "/work/shop",
     archivedAt: null,
-    repositories: [{ path: "/work/shop", identity: null as string | null }],
+    repositories: [{ path: "/work/shop", identity: null }],
   }
 
   let identity: string | null = null

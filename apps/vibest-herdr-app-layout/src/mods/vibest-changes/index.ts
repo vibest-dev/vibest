@@ -139,6 +139,7 @@ export default class Changes extends View {
   refused: string | null = null
   github = new GitHub(exec)
   asked: Asked | null = null
+  checkedRemote: string | null = null
   errands = new Errands()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -205,12 +206,7 @@ export default class Changes extends View {
     this.error = null
     this.refused = null
     this.at = 0
-
-    if (next !== null && this.hasUnknownRemote(next.place)) requestProjectsRefresh(next.place.environmentId)
-  }
-
-  hasUnknownRemote(place: Place): boolean {
-    return place.repositories.some((repo) => this.remote(place, repo.path) === null)
+    this.checkedRemote = null
   }
 
   setGroups(groups: FileGroup[]): void {
@@ -290,6 +286,19 @@ export default class Changes extends View {
         this.commenting.followSeen(judged, now)
         this.setGroups(groups)
         this.base = base
+
+        const here = this.worktree()
+
+        if (
+          here !== null &&
+          base?.startsWith("origin/") &&
+          this.remote(here.place, here.path) === null &&
+          this.checkedRemote !== here.path
+        ) {
+          this.checkedRemote = here.path
+          requestProjectsRefresh(here.place.environmentId)
+        }
+
         this.findPull()
         this.open = keptFile(this.groups, this.open)
 
@@ -526,6 +535,8 @@ export default class Changes extends View {
   }
 
   findPull(): void {
+    if (!panelShows(CHILD)) return
+
     const where = this.pullPlace()
 
     if (where === null) return
@@ -746,17 +757,18 @@ export default class Changes extends View {
       this.follow(place)
       setPanelFocus(CHILD, this.rowList.focused || this.writing)
 
-      if (this.errands.someEnded(this.feed.state)) {
-        if (this.target !== null) requestProjectsRefresh(this.target.place.environmentId)
-        this.readAgain()
-      }
+      if (this.errands.someEnded(this.feed.state)) this.readAgain()
 
-      if (this.target !== null && panelShows(CHILD) && this.due()) this.refresh()
+      if (panelShows(CHILD)) {
+        if (this.target !== null && this.due()) this.refresh()
 
-      const where = this.pullPlace()
+        const where = this.pullPlace()
 
-      if (where !== null && (this.asked?.key !== where.key || (!this.asked.answered && this.asked.at === 0))) {
-        this.findPull()
+        if (where !== null && (this.asked?.key !== where.key || (!this.asked.answered && this.asked.at === 0))) {
+          this.findPull()
+        }
+      } else {
+        this.checkedRemote = null
       }
     }
 

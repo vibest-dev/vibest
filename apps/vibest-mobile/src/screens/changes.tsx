@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { SessionRequest } from "@vibest/app-api/api"
 import { useApp } from "@vibest/app-api/context"
 import { type DiffLine, diffOf } from "@vibest/app-api/diff"
@@ -10,7 +10,7 @@ import { isImageFile } from "@vibest/state/file-meta"
 import { useMemo, useState } from "react"
 import { StyleSheet, Text, View } from "react-native"
 
-import { useFileAt } from "../chat/part.ts"
+import { fileKeyPrefix, useFileAt } from "../chat/part.ts"
 import { FilePicture } from "../chat/picture.tsx"
 import { Sideways } from "../chat/sideways.tsx"
 import { DiffLines, Fold, LineCounts } from "../chat/step.tsx"
@@ -188,8 +188,15 @@ function Files({ changes, place }: { changes: readonly Vcs.FileDiff[]; place: Se
   )
 }
 
+export const refreshChanges = (queryClient: QueryClient, { environmentId, sessionId }: SessionRequest) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: changesKey(environmentId, sessionId) }),
+    queryClient.invalidateQueries({ queryKey: fileKeyPrefix(environmentId, sessionId) }),
+  ])
+
 export function ChangesScreen({ environmentId, sessionId }: SessionRequest) {
   const { api } = useApp()
+  const queryClient = useQueryClient()
   const away = useDisconnected(environmentId)
 
   const read = useQuery({
@@ -199,7 +206,7 @@ export function ChangesScreen({ environmentId, sessionId }: SessionRequest) {
   })
 
   const refresh = async () => {
-    await read.refetch()
+    await refreshChanges(queryClient, { environmentId, sessionId })
   }
 
   const body = () => {

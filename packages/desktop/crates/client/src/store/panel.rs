@@ -241,10 +241,7 @@ impl Store {
 
     /// Opens a file at these lines.
     pub fn open_file(&mut self, mut file: PanelFile, lines: Option<FileMark>) {
-        file.as_text = lines.is_some()
-            && (crate::preview::is_image(&file.path)
-                || crate::preview::is_markdown(&file.path)
-                || crate::preview::is_html(&file.path));
+        file.as_text = lines.is_some() && crate::preview::is_image(&file.path);
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
     }

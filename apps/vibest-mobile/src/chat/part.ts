@@ -48,6 +48,8 @@ export const useAttached = ({ place, url }: Attached): Content => {
 
 const FRESH_MS = 60_000
 
+export const fileKeyPrefix = (environmentId: string, sessionId: string) => ["file", environmentId, sessionId] as const
+
 export const useFileAt = (
   { environmentId, sessionId }: SessionRequest,
   path: string,
@@ -56,7 +58,7 @@ export const useFileAt = (
   const { api } = useApp()
 
   const read = useQuery({
-    queryKey: ["file", environmentId, sessionId, path],
+    queryKey: [...fileKeyPrefix(environmentId, sessionId), path],
     queryFn: async () => {
       const content = await api.file({ sessionId, environmentId, path })
 

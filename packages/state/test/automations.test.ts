@@ -4,11 +4,11 @@ import {
   ANOTHER_AGENT,
   ARCHIVED_AGENT,
   ARCHIVED_OUTPUT,
-  archivedSessionSummaries,
   automationActions,
   automationNow,
   automationSections,
   automationSessionRefs,
+  automationStatusText,
   type Creator,
   creatorOf,
   durationText,
@@ -346,14 +346,24 @@ describe("automation detail text", () => {
     for (const [over, archived, names] of cases) expect(shown(over, archived)).toEqual(names)
   })
 
-  it("turns recorded archived titles into archived session summaries", () => {
-    const summaries = archivedSessionSummaries({ "env_local:ses_abc111": "Kiln watch" })
+  it("groups archived-target automations and labels their status as Target archived", () => {
+    const active = automation({ automationId: "a", status: "active" })
+    const archived = automation({ automationId: "b", status: "active" })
+    const done = automation({ automationId: "c", status: "done" })
 
-    expect(resolveSession(summaries, { environmentId: "env_local", sessionId: "ses_abc1" }, true)).toEqual({
-      id: "ses_abc111",
-      name: "Kiln watch",
-      archived: true,
-    })
+    expect(
+      automationSections([active, archived, done], 0, (item) => item.automationId === "b").map((section) => [
+        section.title,
+        section.items.map((item) => item.automationId),
+      ]),
+    ).toEqual([
+      ["Active", ["a"]],
+      ["Target archived", ["b"]],
+      ["Finished", ["c"]],
+    ])
+    expect(automationStatusText(active, 0, false)).toBe("Active")
+    expect(automationStatusText(archived, 0, true)).toBe("Target archived")
+    expect(automationStatusText(done, 0, true)).toBe("Finished")
   })
 
   it("fences code with a fence longer than any backticks inside it", () => {

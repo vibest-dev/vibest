@@ -54,7 +54,6 @@ pub fn empty_state(note: &str) -> Watched {
         projects: vec![],
         sessions: vec![],
         earlier: HashMap::new(),
-        archived_titles: HashMap::new(),
         local_environment_id: None,
         environments: vec![],
         local_kind: None,
@@ -109,7 +108,6 @@ fn put_session(state: &mut Watched, s: &SessionInfo, before: Option<&[Session]>)
     let mut next = session(s, state.local_environment_id.as_deref(), prev);
     // The list has only sessions that have not ended.
     next.is_starting = !next.is_live() && (before.is_some() || prev.is_some_and(|prev| prev.still_starts(s)));
-    state.archived_titles.remove(&next.key());
     if next.is_live() {
         state.earlier.remove(&next.key());
         upsert(&mut state.sessions, next, same);
@@ -192,9 +190,6 @@ pub fn with_inventory(state: &mut Watched, local_environment_id: &str, environme
     state.harnesses.clear();
     state.lists.clear();
     state.keep_sessions(|s| known.contains(s.environment_id()));
-    state
-        .archived_titles
-        .retain(|id, _| known.contains(id.environment_id()));
     state.projects.retain(|p| known.contains(p.environment_id.as_str()));
     state.replies.retain(|r| known.contains(r.environment_id.as_str()));
     state.issues.retain(|i| known.contains(i.environment_id.as_str()));
@@ -240,16 +235,7 @@ pub fn earlier_read(state: &mut Watched, environment_id: &str, sessions: &[Sessi
         .map(Session::id)
         .collect();
     for info in sessions {
-        if info.state == SessionState::Archived {
-            if !info.title.is_empty() {
-                state.archived_titles.insert(
-                    RowId::session(&info.environment_id, &info.session_id),
-                    info.title.clone(),
-                );
-            }
-            continue;
-        }
-        if running.contains(info.session_id.as_str()) {
+        if info.state == SessionState::Archived || running.contains(info.session_id.as_str()) {
             continue;
         }
         let earlier = session(info, state.local_environment_id.as_deref(), None);
@@ -293,11 +279,6 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         Event::SessionUpdated(e) => {
             let s = &e.data.session;
             if s.state == SessionState::Archived {
-                if !s.title.is_empty() {
-                    state
-                        .archived_titles
-                        .insert(RowId::session(&s.environment_id, &s.session_id), s.title.clone());
-                }
                 remove_session(state, &s.environment_id, &s.session_id);
             } else {
                 put_session(state, s, None);
@@ -316,9 +297,6 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         }
         Event::SessionRemoved(e) => {
             remove_session(state, &e.environment_id, &e.data.session_id);
-            state
-                .archived_titles
-                .remove(&RowId::session(&e.environment_id, &e.data.session_id));
         }
         Event::ProjectRemoved(e) => {
             let (project_id, environment_id) = (e.data.project_id.as_str(), e.environment_id.as_str());
@@ -347,7 +325,6 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         Event::EnvironmentRemoved(e) => {
             let id = e.data.environment_id.as_str();
             without_environment(state, id);
-            state.archived_titles.retain(|row, _| row.environment_id() != id);
             state.environments.retain(|e| e.environment_id.as_str() != id);
             state.issues.retain(|i| i.environment_id != id);
             state.replies.retain(|r| r.environment_id != id);

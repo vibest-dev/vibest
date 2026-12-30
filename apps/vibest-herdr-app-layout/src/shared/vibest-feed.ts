@@ -203,7 +203,7 @@ export class VibestFeed {
           if (!this.stopped && !this.order?.held.has(environmentId))
             this.set(projectsRead(this.state, environmentId, projects, Date.now()))
         },
-        () => undefined,
+        (): void => undefined,
       )
       .finally(() => {
         this.projectReads.delete(environmentId)

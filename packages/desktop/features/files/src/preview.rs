@@ -193,26 +193,14 @@ impl Shown {
     }
 
     fn follow_file(&mut self, file: Option<&PanelFile>, version: u64, content: &Content, image: Option<Image>) {
-        let same_file = self.file.as_ref().zip(file).is_some_and(|(was, now)| was.same(now));
-        let jumped_to_source = self
-            .file
-            .as_ref()
-            .zip(file)
-            .is_some_and(|(was, now)| !was.as_text && now.as_text);
-        if !same_file {
+        if !self.file.as_ref().zip(file).is_some_and(|(was, now)| was.same(now)) {
             *self = Shown {
                 file: file.cloned(),
-                md_source: file.is_some_and(|file| file.as_text),
                 is_unwrapped: self.is_unwrapped,
                 ..Shown::default()
             };
-        } else {
-            if jumped_to_source {
-                self.md_source = true;
-            }
-            if self.file.as_ref() != file {
-                self.file = file.cloned();
-            }
+        } else if self.file.as_ref() != file {
+            self.file = file.cloned();
         }
         self.version = version;
         self.image = image;
@@ -721,42 +709,35 @@ mod tests {
             text: text.into(),
             document: Some(text.into()),
         };
-        let file = |path: &str, as_text: bool| PanelFile {
+        let file = |path: &str| PanelFile {
             path: path.into(),
-            as_text,
             ..PanelFile::default()
         };
-
         let mut shown = Shown::default();
-        let readme = file("/work/README.md", false);
+        let readme = file("/work/README.md");
         shown.follow_file(Some(&readme), 1, &doc("# Readme\n"), None);
         assert!(!shown.md_source);
-
         shown.md_source = true;
-        let revisited = PanelFile {
-            shown_at: Some(2),
-            ..readme.clone()
-        };
-        shown.follow_file(Some(&revisited), 2, &doc("# Readme\nUpdated\n"), None);
+        shown.follow_file(
+            Some(&PanelFile {
+                shown_at: Some(2),
+                ..readme
+            }),
+            2,
+            &doc("# Readme\n"),
+            None,
+        );
         assert!(shown.md_source);
-
-        let library_doc = file("/home/project/artifacts/summary.md", false);
-        shown.follow_file(Some(&library_doc), 3, &doc("# Summary\n"), None);
+        shown.follow_file(
+            Some(&file("/home/project/artifacts/summary.md")),
+            3,
+            &doc("# S\n"),
+            None,
+        );
         assert!(!shown.md_source);
-
-        let at_line = file("/work/site/index.html", true);
-        shown.follow_file(Some(&at_line), 4, &doc("<h1>Page</h1>\n"), None);
-        assert!(shown.md_source);
-
-        shown.md_source = false;
-        shown.follow_file(Some(&at_line), 5, &doc("<h1>Page v2</h1>\n"), None);
-        assert!(!shown.md_source);
-
-        let next_doc = file("/work/GUIDE.md", false);
-        shown.follow_file(Some(&next_doc), 6, &doc("# Guide\n"), None);
-        assert!(!shown.md_source);
-
         shown.mark(FileMark::Lines(1..=1));
         assert!(shown.md_source);
+        shown.follow_file(Some(&file("/work/GUIDE.md")), 4, &doc("# Guide\n"), None);
+        assert!(!shown.md_source);
     }
 }

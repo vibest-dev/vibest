@@ -50,14 +50,16 @@ const sections = answers(
   (i: { automations: readonly HubAutomation[]; now: number; archived?: readonly string[] }) => {
     const archived = new Set(i.archived ?? [])
 
-    return automationSections(i.automations, i.now).map(({ title, shown, items }) => ({
-      title,
-      shown,
-      items: items.map((item) => ({
-        name: item.name,
-        buttons: automationActions(item, i.now, archived.has(item.name)),
-      })),
-    }))
+    return automationSections(i.automations, i.now, (item) => archived.has(item.name)).map(
+      ({ title, shown, items }) => ({
+        title,
+        shown,
+        items: items.map((item) => ({
+          name: item.name,
+          buttons: automationActions(item, i.now, archived.has(item.name)),
+        })),
+      }),
+    )
   },
 )
 

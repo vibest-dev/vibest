@@ -198,14 +198,19 @@ describe("phone automations", () => {
     })
 
     const list = app.show(<AutomationList />)
+
+    await screen.findByText("Target archived")
     const row = await button("PR gate")
 
-    await waitFor(() => expect(within(row).getByText(/Never ran/)).toBeTruthy())
+    expect(within(row).getByText(/Never ran/)).toBeTruthy()
+    expect(screen.queryByText("Active")).toBeNull()
     expect(within(row).queryByText(/Next run/)).toBeNull()
     list.unmount()
 
     app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
     expect(await screen.findByText("Kiln monitor")).toBeTruthy()
+    expect(screen.getByText("Target archived")).toBeTruthy()
+    expect(screen.queryByText("Active")).toBeNull()
     expect(screen.queryByText(/Next run/)).toBeNull()
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull()

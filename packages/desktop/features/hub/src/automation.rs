@@ -4,13 +4,12 @@
 //! The Automation page (herdr-app vibest-hub): every automation, the active ones first, and beside them the selected one
 //! with what it does and how it went.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
 use vibest_api::types::{
     AutomationActor, AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTarget, AutomationTrigger,
-    SessionState,
 };
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
@@ -21,8 +20,9 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
     AutomationActions, AutomationSection, AutomationSessions, PlacedAutomation, ResolvedSession, ago,
-    automation_actions, automation_now, automation_sections, creator_of, ends, fenced, has_failed, last_run_text,
-    next_run, output_of, resolve_session, run_counts, status_text, target_text, trigger_label, trigger_with_zone,
+    automation_actions, automation_now, automation_sections, automation_target_id, creator_of, ends, fenced,
+    has_failed, last_run_text, next_run, output_of, resolve_automation_sessions, resolve_session, resolved_session,
+    run_counts, status_text, target_text, trigger_label, trigger_with_zone,
 };
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
@@ -58,8 +58,9 @@ pub(crate) struct Automation {
     /// The sections that show all their rows.
     unfolded: BTreeSet<&'static str>,
     sent: Vec<Sent>,
-    looked_up: HashMap<Key, Option<ResolvedSession>>,
-    looking: HashMap<Key, Job<Option<ResolvedSession>>>,
+    past: HashMap<Key, ResolvedSession>,
+    asked: HashSet<Key>,
+    reading: Vec<Job<Option<(Key, ResolvedSession)>>>,
     list_width: ListWidth,
 }
 
@@ -69,8 +70,9 @@ impl Default for Automation {
             selected: None,
             unfolded: BTreeSet::new(),
             sent: vec![],
-            looked_up: HashMap::new(),
-            looking: HashMap::new(),
+            past: HashMap::new(),
+            asked: HashSet::new(),
+            reading: vec![],
             list_width: ListWidth::of(LIST_WIDTH),
         }
     }
@@ -134,88 +136,57 @@ fn resolve_in_hub(app: &App, environment_id: &str, selector: &str) -> ResolvedSe
     if resolved.name.is_some() {
         return resolved;
     }
-    if let Some(Some(known)) = app[&AUTOMATION]
-        .looked_up
+    app[&AUTOMATION]
+        .past
         .get(&(environment_id.into(), selector.into()))
-    {
-        return known.clone();
-    }
-    resolved
+        .cloned()
+        .unwrap_or(resolved)
 }
 
 fn sessions_in_hub(app: &App, environment_id: &str, info: &AutomationInfo) -> AutomationSessions {
-    let creator_id = match &info.actor {
-        AutomationActor::Session(actor) => Some(actor.session_id.as_str()),
-        _ => None,
-    };
-    let creator = creator_id.map(|id| resolve_in_hub(app, environment_id, id));
-    let recipient = match &info.target {
-        Some(AutomationTarget::Send(send)) if creator_id == Some(send.session_id.as_str()) => creator.clone(),
-        Some(AutomationTarget::Send(send)) => Some(resolve_in_hub(app, environment_id, send.session_id.as_str())),
-        _ => None,
-    };
-    AutomationSessions { creator, recipient }
+    resolve_automation_sessions(info, |id| resolve_in_hub(app, environment_id, id))
 }
 
-fn session_refs(environment_id: &str, info: &AutomationInfo) -> Vec<Key> {
-    let mut refs = vec![];
-    if let AutomationActor::Session(actor) = &info.actor {
-        refs.push((environment_id.into(), actor.session_id.to_string()));
-    }
-    if let Some(AutomationTarget::Send(send)) = &info.target {
-        let key = (environment_id.into(), send.session_id.to_string());
-        if !refs.contains(&key) {
-            refs.push(key);
-        }
-    }
-    refs
-}
-
-fn look_up_selected(app: &mut App) {
+fn read_missing(app: &mut App) {
     if !matches!(app[&STORE].page(), Page::Automation) {
         return;
     }
-    let Some((environment_id, automation_id)) = app[&AUTOMATION].selected.clone() else {
-        return;
-    };
-    let missing: Vec<Key> = {
-        let store = &app[&STORE];
-        let snapshot = store.snapshot();
-        if is_disconnected(&snapshot.state, &environment_id) {
-            return;
+    let snapshot = app[&STORE].snapshot();
+    let selected = app[&AUTOMATION].selected.as_ref();
+    let mut wanted = vec![];
+    for (env, list) in snapshot
+        .automations
+        .iter()
+        .filter(|(env, _)| !is_disconnected(&snapshot.state, env))
+    {
+        for info in list {
+            let is_selected = selected.is_some_and(|(at, id)| at == env && id == info.automation_id.as_str());
+            if is_selected {
+                if let AutomationActor::Session(actor) = &info.actor {
+                    wanted.push((env.clone(), actor.session_id.to_string()));
+                }
+                if let Some(AutomationTarget::Send(send)) = &info.target {
+                    wanted.push((env.clone(), send.session_id.to_string()));
+                }
+            } else if info.status == AutomationStatus::Active
+                && let Some(target) = automation_target_id(info)
+                && !resolve_session(&snapshot.state, env, target).is_archived
+            {
+                wanted.push((env.clone(), target.to_string()));
+            }
         }
-        let Some(info) = snapshot
-            .automations
-            .get(&environment_id)
-            .and_then(|list| list.iter().find(|item| item.automation_id.as_str() == automation_id))
-        else {
-            return;
-        };
-        let hub = &app[&AUTOMATION];
-        session_refs(&environment_id, info)
-            .into_iter()
-            .filter(|key| {
-                !hub.looked_up.contains_key(key)
-                    && !hub.looking.contains_key(key)
-                    && resolve_session(&snapshot.state, &key.0, &key.1).name.is_none()
-            })
-            .collect()
-    };
-    for key in missing {
+    }
+    wanted.retain(|(env, id)| resolve_session(&snapshot.state, env, id).name.is_none());
+    for key in wanted {
+        if !app[&AUTOMATION].asked.insert(key.clone()) {
+            continue;
+        }
         let (client, target, selector) = (app[&STORE].client().clone(), Target::environment(&key.0), key.1.clone());
         let job = app[&STORE].work().start(async move {
             let session = client.session_get(&target, &selector).await.ok()?.session;
-            let name = match session.title.as_str() == session.session_id.as_str() {
-                true => "Untitled session".into(),
-                false => session.title.clone(),
-            };
-            Some(ResolvedSession {
-                id: Some(session.session_id.to_string()),
-                name: Some(name),
-                is_archived: session.state == SessionState::Archived,
-            })
+            Some((key, resolved_session(&session)))
         });
-        app[&AUTOMATION].looking.insert(key, job);
+        app[&AUTOMATION].reading.push(job);
     }
 }
 
@@ -240,21 +211,14 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
-    let ready: Vec<Key> = app[&AUTOMATION]
-        .looking
-        .iter()
-        .filter(|(_, job)| job.is_ready())
-        .map(|(key, _)| key.clone())
-        .collect();
-    for key in ready {
-        if let Some(mut job) = app[&AUTOMATION].looking.remove(&key)
-            && let Some(found) = job.take()
-        {
-            app[&AUTOMATION].looked_up.insert(key, found);
+    let hub = &mut app[&AUTOMATION];
+    for mut job in hub.reading.extract_if(.., |job| job.is_ready()) {
+        if let Some((key, found)) = job.take().flatten() {
+            hub.past.insert(key, found);
             has_changed = true;
         }
     }
-    look_up_selected(app);
+    read_missing(app);
     has_changed
 }
 
@@ -279,7 +243,10 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
             &k.ext::<Palette>(),
         ),
         false => {
-            let sections = automation_sections(all.iter().copied(), now).into_iter();
+            let sections = automation_sections(all.iter().copied(), now, |&(environment_id, info)| {
+                sessions_in_hub(app, environment_id, info).target_archived()
+            })
+            .into_iter();
             let list = sections.map(|section| section_of(app, section, now, k)).collect();
             let detail = chosen.map(|item| detail(app, cx, *item, now, k));
             list_and_detail(
@@ -462,7 +429,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
     let status = if is_away {
         "disconnected"
     } else {
-        status_text(info.status)
+        status_text(info, now, target_archived)
     };
     let close = icon_button(&icons::X, "Close details", false)
         .on_press(|app: &mut App| app[&AUTOMATION].selected = None)

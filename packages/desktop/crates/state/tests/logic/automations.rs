@@ -33,6 +33,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
             automation_sections(
                 automations.iter().map(|(at, automation)| (at.as_str(), automation)),
                 now,
+                |(_, each)| archived.contains(&each.name.as_str()),
             )
             .iter()
             .map(|section| {
