@@ -18,7 +18,7 @@ use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
 use vibest_client::start::Started;
-use vibest_client::store::{Event, STORE, Store};
+use vibest_client::store::{Event, Page, STORE, Store};
 use vibest_feature_panes::{Chats, Terminals};
 use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -81,8 +81,6 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
-            question_pane: vibest_feature_hub::question_pane,
-            step_evidence: vibest_feature_hub::step_evidence,
             show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
             show_last_reply: vibest_feature_chat::show_last_reply,
@@ -203,9 +201,35 @@ pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     }
 }
 
-/// Escape that nothing on the page wants leads back to the project, also while the sidebar is hidden.
-pub fn on_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
-    event.key == Key::Escape && event.mods == Mods::default() && app[&STORE].leave_page()
+pub(super) fn step_panel_evidence(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.mods != Mods::default() || !app[&STORE].in_panel() {
+        return false;
+    }
+    match event.key {
+        Key::Left => vibest_feature_hub::step_evidence(app, false, -1, tx),
+        Key::Right => vibest_feature_hub::step_evidence(app, false, 1, tx),
+        _ => false,
+    }
+}
+
+/// Escape that nothing on the page wants closes an open Attention document or leads back to the project; Left and Right
+/// step through a question's "To look at" items on Attention or while the person is in a project's panel.
+pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.mods != Mods::default() {
+        return false;
+    }
+    if *app[&STORE].page() == Page::Attention {
+        return match event.key {
+            Key::Escape => vibest_feature_hub::close_attention_evidence(app) || app[&STORE].leave_page(),
+            Key::Left => vibest_feature_hub::step_evidence(app, true, -1, tx),
+            Key::Right => vibest_feature_hub::step_evidence(app, true, 1, tx),
+            _ => false,
+        };
+    }
+    if event.key == Key::Escape && app[&STORE].leave_page() {
+        return true;
+    }
+    step_panel_evidence(app, event, tx)
 }
 
 /// Takes what came from other threads and from the person's files, and has the window follow it.

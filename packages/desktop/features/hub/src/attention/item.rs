@@ -1,26 +1,23 @@
-//! The shared content of an open attention item and its answer bar, used by both the page Attention and a project's
-//! question pane.
+//! The shared content of an open attention item and its answer bar, used by both the page Attention and an unfolded
+//! question in Overview.
 
 use std::borrow::Cow;
 
 use rune::{Cx, El, col, el, row, text};
 use rune_kit::{Button, Kit};
 use vibest_api::types::IssueInfo;
-use vibest_client::live::now;
 use vibest_client::model::asker;
 use vibest_client::prose_files::scope_hub;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::attention::attention_target;
-use vibest_state::automations::ago;
 use vibest_state::focus::OpenAsk;
 use vibest_state::model::{HERE_WITHIN, Session, environment_place};
-use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::pill;
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INPUT_PADDING,
-    RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, BUTTON_ICON_XS_SIZE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED,
+    INLINE_GAP, INPUT_PADDING, RADIUS_SM, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, lines};
@@ -29,13 +26,17 @@ use super::choice::key_of;
 use super::{ANSWER_FIELD, ATTENTION, TEXT_WIDTH, asks_form, is_away, why_away};
 use crate::{form, part, prose_in};
 
-/// Measures the available Markdown text width and visible height inside the open question pane.
+/// Measures the available Markdown text width and visible height inside an unfolded question.
 pub(super) fn pane_size(cx: &Cx<App>, id: &str) -> (f32, f32) {
     let width = cx
         .layout_size(&format!("question-words-box-{id}"))
-        .or_else(|| cx.layout_size("question-pane").map(|[w, h]| [w - 2.0 * SPACING_3, h]))
+        .or_else(|| cx.layout_size("asks").map(|[w, h]| [w - 2.0 * SPACING_3, h]))
+        .or_else(|| cx.layout_size("overview").map(|[w, h]| [w - 2.0 * SPACING_3, h]))
         .map_or(TEXT_WIDTH, |[w, _]| w.min(TEXT_WIDTH));
-    let height = cx.layout_size("question-pane").map_or(400.0, |[_, h]| h);
+    let height = cx
+        .layout_size("attention-list")
+        .or_else(|| cx.layout_size("overview"))
+        .map_or(400.0, |[_, h]| h);
     (width, height)
 }
 
@@ -152,17 +153,17 @@ pub(super) fn issue_link(
     link
 }
 
-/// The session that asks, when, on which machine, optionally its issue number and (on the page Attention) its project.
+/// The session that asks, on which machine, its optional issue link, and the dismiss/resolve action for open items.
+/// The unfolded row header above already shows the agent's tile and relative age.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn asked_by(
     app: &App,
     asker: Option<&Session>,
     open_key: Option<String>,
     on: &str,
-    at: f64,
     is_named: bool,
     issue: Option<El>,
-    project: Option<&str>,
+    resolve_btn: Option<El>,
     k: &Kit,
 ) -> El {
     let p = k.ext::<Palette>();
@@ -203,18 +204,28 @@ pub(super) fn asked_by(
     let fallback_open = open_key
         .filter(|_| who.is_none())
         .and_then(|key| asker.and_then(|session| open_link(store, session, key, &p)));
-    row()
-        .w_full()
+    let left = row()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .min_h(if resolve_btn.is_some() {
+            BUTTON_ICON_XS_SIZE
+        } else {
+            0.0
+        })
         .flex_wrap()
         .gap(INLINE_GAP)
         .center_y()
-        .children(asker.map(|session| tile(row_of(&session.session.harness), SIZE_ICON, None, k)))
         .children(who)
         .children(fallback_open)
-        .child(fact(ago(at as i64, now())))
         .child(fact(format!("on {machine}")))
-        .children(issue)
-        .children(project.map(|label| fact(label.to_owned())))
+        .children(issue);
+    row()
+        .w_full()
+        .items_start()
+        .gap(INLINE_GAP)
+        .child(left)
+        .children(resolve_btn)
 }
 
 pub(super) fn target_session<'a>(store: &'a Store, ask: &'a OpenAsk) -> Option<&'a Session> {
@@ -297,7 +308,7 @@ pub(crate) struct Typed<'a> {
     pub words: Cow<'a, str>,
 }
 
-/// The answer bar pinned at the bottom of the question pane: its field (when there is one) and its buttons.
+/// The answer bar of an open question: its field (when there is one) and its buttons.
 pub(crate) fn answer_bar(first: Option<El>, buttons: Vec<El>, is_wrong: bool, typed: Option<Typed>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     if typed.is_none() {

@@ -201,6 +201,6 @@
     "any(.elements[]; .key == \"page-standin\")",
     "any(.elements[]; (.text // \"\") == \"Pricing details\")",
     "any(.elements[]; (.text // \"\") == \"Loaded\")",
-    "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+    "all(.elements[]; .key != \"question-pane\")"
   ]
 }

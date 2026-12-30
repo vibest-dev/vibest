@@ -19,7 +19,8 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"ask-att_000000000022FixtureFixture\" and .focused and .itemSelected)",
-    "[.elements[] | select(.text == \"And the changelog?\")] | length == 2",
+    "any(.elements[]; .key == \"question-body-att_000000000022FixtureFixture\")",
+    "[.elements[] | select(.text == \"And the changelog?\")] | length == 1",
     "[.elements[] | select(.text == \"Ship the app?\")] | length == 1"
   ]
 }

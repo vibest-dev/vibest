@@ -173,7 +173,7 @@
     {
       "t": 3.4,
       "type": "tap",
-      "key": "ev-pic-after.svg"
+      "key": "tab-overview"
     },
     {
       "t": 3.8,
@@ -183,25 +183,26 @@
       "dur": 0.1
     },
     {
-      "t": 4.2,
-      "type": "tap",
-      "key": "ev-doc-prices.md",
-      "wait_s": 2
-    },
-    {
-      "t": 4.7,
+      "t": 4.3,
       "type": "secondary-click",
       "key": "ev-pic-after.svg",
       "wait_s": 2
     },
     {
-      "t": 5.0,
+      "t": 4.8,
       "type": "tap",
       "key": "attention-open-right",
       "wait_s": 2
     }
   ],
   "frames": {
+    "1.1": [
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-place-\"))] | length == 1",
+      "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"ev-doc-prices.md\")",
+      "any(.elements[]; .key == \"ev-pic-after.svg\")",
+      "all(.elements[]; .key != \"question-pane\" and .key != \"panel-divider\")"
+    ],
     "1.8": [
       "any(.elements[]; .key == \"question-quick-look-card\")",
       "any(.elements[]; (.text // \"\") | contains(\"Live carrier lookup\"))",
@@ -209,28 +210,33 @@
       "first(.elements[] | select(.key == \"question-quick-look-card\") | .rect) as $ql | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($ql[0] + $ql[2] <= $ans[0] + 1) or ($ql[1] + $ql[3] <= $ans[1] + 1)"
     ],
     "2.5": [
-      "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-place-\"))] | length == 1",
+      "any(.elements[]; .key == \"tab-overview\")",
+      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/prices.md\" and .itemSelected)",
       "any(.elements[]; (.text // \"\") | contains(\"Live carrier lookup\"))",
-      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+      "all(.elements[]; .key != \"question-pane\" and .key != \"panel-divider\")"
     ],
     "3.1": [
-      "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-place-\"))] | length == 1",
+      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\" and .itemSelected)",
       "any(.elements[]; .key == \"file-image\")",
-      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+      "all(.elements[]; .key != \"question-pane\" and .key != \"panel-divider\")"
     ],
     "5.5": [
-      "any(.elements[]; .key == \"tab-library\")",
-      "any(.elements[]; (.text // \"\") | contains(\"Live carrier lookup\"))",
-      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-place-\"))] | length == 2",
+      "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+      "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\" and .itemSelected)",
       "any(.elements[]; .key == \"file-image\")",
       "all(.elements[]; (.text // \"\") | contains(\"Can't read this folder\") | not)",
-      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
-      "first(.elements[] | select(.key == \"question-pane\") | .rect) as $q | first(.elements[] | select(.key == \"panel-column\") | .rect) as $col | ($q[2] - $col[2] | fabs) < 2"
+      "all(.elements[]; .key != \"question-pane\")"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"tab-library\")",
-    "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\")",
-    "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+    "[.elements[] | select((.key // \"\") | startswith(\"panel-place-\"))] | length == 2",
+    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-file-:/home/project/artifacts/after.svg\" and .itemSelected)",
+    "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
+    "all(.elements[]; .key != \"question-pane\")"
   ]
 }

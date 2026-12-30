@@ -222,7 +222,8 @@
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
+    "all(.elements[]; .key != \"question-pane\")",
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "any(.elements[]; .text == \"Take beta.\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\" and .disabled)"

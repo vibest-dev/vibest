@@ -36,7 +36,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
 pub use attention::{
-    attention_view, overview_section, question_pane, show_ask, show_session_ask, show_waiting, step_evidence,
+    attention_view, close_attention_evidence, overview_section, show_ask, show_session_ask, show_waiting, step_evidence,
 };
 
 const PAGE_X: f32 = SPACING_4;

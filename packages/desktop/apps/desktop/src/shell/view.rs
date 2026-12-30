@@ -215,7 +215,13 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     }
     let projects = |cx: &mut Cx<App>, bar: Bar| {
         let projects = vibest_feature_panes::view(app, cx, bar);
-        col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
+        col()
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .on_key_preview(super::step_panel_evidence)
+            .child(projects)
     };
     let main = |contents| pane(&k, contents).key("main").grow(1.0).shrink();
     let main = match (store.page(), store.project().and(Some(mode))) {

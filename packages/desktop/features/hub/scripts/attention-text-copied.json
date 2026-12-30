@@ -173,22 +173,27 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "att-att_000000000002FixtureFixture-note"
+      "key": "ask-att_000000000002FixtureFixture"
     },
     {
       "t": 1.1,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-note"
+    },
+    {
+      "t": 1.6,
       "type": "drag",
       "key": "att-att_000000000002FixtureFixture-text/b0",
       "to": "att-att_000000000002FixtureFixture-text/b1"
     },
     {
-      "t": 1.8,
+      "t": 2.3,
       "type": "key",
       "name": "c",
       "cmd": true
     },
     {
-      "t": 2.1,
+      "t": 2.6,
       "type": "key",
       "name": "v",
       "cmd": true

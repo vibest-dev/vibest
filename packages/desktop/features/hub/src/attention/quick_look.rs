@@ -1,5 +1,5 @@
 //! Hover quick-look cards for "To look at" chips (pull requests, documents, pictures) and I-N issue links. Positioned
-//! beside the panel (over the conversation) when there is room, or above the question pane so it never covers buttons.
+//! beside the panel (over the conversation) when there is room, or above the hovered chip so it never covers buttons.
 
 use rune::{Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, Placement};
@@ -26,13 +26,13 @@ use vibest_ui::{hover, icons};
 use super::ATTENTION;
 use super::choice::{Place, waiting_key};
 use super::evidence::{ResolvedFile, exact_member, resolve_evidence_file, waiting_project_id};
-use super::pane::evidence_of;
+use super::inline::evidence_of;
 
 const CARD_WIDTH: f32 = 420.0;
 const CARD_MAX_HEIGHT: f32 = 420.0;
 const PIC_MAX_HEIGHT: f32 = 340.0;
 
-/// What hover trigger is currently active on the question pane.
+/// What hover trigger is currently active on an unfolded question.
 pub(super) enum Hovered<'a> {
     Evidence {
         waiting: Waiting<'a, 'a>,
@@ -44,12 +44,12 @@ pub(super) enum Hovered<'a> {
     },
 }
 
-/// Resolves the active hover key (if it belongs to a question pane chip or issue link).
+/// Resolves the active hover key (if it belongs to an unfolded question's chip or issue link).
 pub(super) fn hovered<'a>(app: &'a App) -> Option<(String, Hovered<'a>)> {
     let anchor = hover::open(app)?;
     let store = &app[&STORE];
     let place = Place::on_screen(store)?;
-    let (_, shown) = app[&ATTENTION].listed(&place, store, false);
+    let (_, shown) = app[&ATTENTION].listed(&place, store);
     let shown = shown?;
     let ask_key = waiting_key(&shown);
     let issue_anchor = format!("issue-look-{}", ask_key.1);
@@ -79,21 +79,16 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let panel_rect = cx.layout_with("panel-column", |r| r);
-    let question_rect = cx.layout_with("question-pane", |r| r);
+    let panel_rect = cx.layout_with("panel-places", |r| r);
     let chip_rect = cx.layout_with(&anchor_element_key(&target), |r| r);
 
-    // Place to the left of the panel in split mode when there is room, else strictly above the question pane so the
-    // preview never covers the answer bar or buttons.
+    // Place to the left of the panel in split mode when there is room, else above the chip so it never covers buttons.
     let in_split = *store.page() != Page::Attention && store.panel_mode() == PanelMode::Split;
     let beside_panel = in_split && panel_rect.is_some_and(|[px, _, _, _]| px >= CARD_WIDTH + 20.0);
 
-    let max_h = if beside_panel {
-        CARD_MAX_HEIGHT
-    } else if let Some([_, qy, _, _]) = question_rect {
-        (qy - 48.0).clamp(120.0, CARD_MAX_HEIGHT)
-    } else {
-        CARD_MAX_HEIGHT
+    let max_h = match (beside_panel, chip_rect) {
+        (false, Some([_, y, _, _])) => (y - 48.0).clamp(120.0, CARD_MAX_HEIGHT),
+        _ => CARD_MAX_HEIGHT,
     };
 
     let body = match &target {
@@ -115,13 +110,9 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .anchor_rect([px, cy, 1.0, ch])
             .placement(Placement::LeftEnd)
             .gutter(SPACING_3);
-    } else if let Some([qx, qy, qw, _]) = question_rect {
-        let (ax, aw) = match chip_rect {
-            Some([cx, _, cw, _]) => (cx, cw),
-            None => (qx + 12.0, qw.min(200.0)),
-        };
+    } else if let Some([cx, cy, cw, _]) = chip_rect {
         card = card
-            .anchor_rect([ax, qy, aw, 1.0])
+            .anchor_rect([cx, cy, cw, 1.0])
             .placement(Placement::TopStart)
             .gutter(SPACING_1_5);
     } else {

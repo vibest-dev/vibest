@@ -92,6 +92,15 @@ fn a_saved_panel_with_the_attention_tab_comes_back_with_overview() {
 }
 
 #[test]
+fn a_saved_panel_with_an_open_question_keeps_it_across_serialization() {
+    let mut panel = PanelState::default();
+    assert!(!json!(&panel).as_object().unwrap().contains_key("openQuestion"));
+    panel.open_question = Some(("env_1".into(), "att_1".into()));
+    let restored: PanelState = serde_json::from_value(json!(&panel)).unwrap();
+    assert_eq!(restored.open_question, Some(("env_1".into(), "att_1".into())));
+}
+
+#[test]
 fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
     let mut panel = PanelState::default();
     panel.layout.move_tab(&AGENTS, FIRST, TabDrop::Edge(Side::Right));

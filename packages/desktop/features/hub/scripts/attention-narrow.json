@@ -8,11 +8,16 @@
       "t": 0.1,
       "type": "tap",
       "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-att_00000000001fFixtureFixture"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"attention-list\")",
-    "any(.elements[]; .key == \"question-pane\")",
-    "first(.elements[] | select(.key == \"attention-list\") | .rect) as $list | first(.elements[] | select(.key == \"question-pane\") | .rect) as $q | $list[1] + $list[3] <= $q[1]"
+    "any(.elements[]; .key == \"question-body-att_00000000001fFixtureFixture\")",
+    "all(.elements[]; .key != \"question-pane\")"
   ]
 }

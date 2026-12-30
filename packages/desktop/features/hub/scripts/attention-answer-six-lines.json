@@ -189,60 +189,65 @@
     {
       "t": 0.6,
       "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
       "key": "att-att_000000000002FixtureFixture-note"
     },
     {
-      "t": 1,
+      "t": 1.5,
       "type": "type",
       "text": "First the fix"
     },
     {
-      "t": 2.2,
+      "t": 2.7,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 2.5,
+      "t": 3.0,
       "type": "type",
       "text": "then the tests"
     },
     {
-      "t": 3.7,
+      "t": 4.2,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 4,
+      "t": 4.5,
       "type": "type",
       "text": "then the notes"
     },
     {
-      "t": 5.2,
+      "t": 5.7,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 5.5,
+      "t": 6.0,
       "type": "type",
       "text": "then the tag"
     },
     {
-      "t": 6.6,
+      "t": 7.1,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 6.8999999999999995,
+      "t": 7.4,
       "type": "type",
       "text": "then the release"
     },
     {
-      "t": 8.3,
+      "t": 8.8,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 8.600000000000001,
+      "t": 9.1,
       "type": "type",
       "text": "and tell me"
     }

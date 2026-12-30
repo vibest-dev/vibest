@@ -173,15 +173,20 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "att-att_000000000002FixtureFixture-change"
+      "key": "ask-att_000000000002FixtureFixture"
     },
     {
       "t": 1.1,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-change"
+    },
+    {
+      "t": 1.6,
       "type": "type",
       "text": "Take beta."
     },
     {
-      "t": 2.1,
+      "t": 2.6,
       "type": "tap",
       "key": "att-att_000000000002FixtureFixture-change"
     }
