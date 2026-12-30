@@ -12,7 +12,7 @@ use vibest_client::live::now;
 use vibest_client::panel_pages::PageId;
 use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::comments::{Anchor, Comment, Place};
 use vibest_state::model::Session;
@@ -29,7 +29,7 @@ use vibest_ui::comments::{
 use vibest_ui::style::SPACING_4;
 use vibest_ui::theme::Palette;
 
-use crate::preview::{self, Target};
+use crate::preview::Target;
 use crate::{PAGE, standalone};
 
 pub(crate) const AGENTS: &str = "doc-comments-agents";
@@ -48,10 +48,6 @@ pub(crate) fn font(app: &App) -> TextStyle {
     code_font(&settings.terminal_font, settings.terminal_font_size as f32)
 }
 
-fn actions(id: PageId) -> CommentActions {
-    actions_target(Target::Page(id))
-}
-
 pub(crate) fn actions_target(target: Target) -> CommentActions {
     let mut actions = CommentHooks {
         store: &STORE,
@@ -60,13 +56,14 @@ pub(crate) fn actions_target(target: Target) -> CommentActions {
         edit: Rc::new(move |app: &mut App, number, tx| edit_target(app, target, number, tx)),
         open: Rc::new(move |app: &mut App, number, tx| open_target(app, target, number, tx)),
         send: Rc::new(move |app: &mut App| {
+            if target == Target::Slot {
+                return;
+            }
             crate::web::send_comments(app, target);
             sync_target(app, target);
         }),
         after_change: Rc::new(move |app: &mut App| {
-            if let Target::Page(id) = target {
-                app[&PAGE][id].selection = None;
-            }
+            target.doc_mut(app).selection = None;
             crate::web::reconcile(app, target);
             sync_target(app, target);
         }),
@@ -77,15 +74,13 @@ pub(crate) fn actions_target(target: Target) -> CommentActions {
     .actions();
     let keep = actions.keep;
     actions.keep = Rc::new(move |app: &mut App| {
-        if let Target::Page(id) = target {
-            app[&PAGE][id].selection = None;
-        }
+        target.doc_mut(app).selection = None;
         (keep)(app);
     });
     actions
 }
 
-fn cancel_escape_target(app: &mut App, target: Target, tx: &mut Tx) {
+pub(crate) fn cancel_escape_target(app: &mut App, target: Target, tx: &mut Tx) {
     let Some(key) = target.review_key(app) else {
         return;
     };
@@ -93,23 +88,22 @@ fn cancel_escape_target(app: &mut App, target: Target, tx: &mut Tx) {
         .review(&key)
         .and_then(|review| review.writing.as_ref())
         .is_some_and(|comment| comment.id == 0 && comment.passage().is_some());
-    let restore = match target {
-        Target::Page(id) if is_new_passage => app[&PAGE][id]
+    let restore = if is_new_passage {
+        target
+            .doc_mut(app)
             .selection
             .take()
             .filter(|saved| saved.key == key)
-            .and_then(|saved| saved.single_piece),
-        Target::Page(id) => {
-            app[&PAGE][id].selection = None;
-            None
-        }
-        Target::Slot => None,
+            .and_then(|saved| saved.single_piece)
+    } else {
+        target.doc_mut(app).selection = None;
+        None
     };
     app[&STORE].stop_writing_comment(&key);
     crate::web::reconcile(app, target);
     sync_target(app, target);
-    if let (Target::Page(id), Some((piece_key, range))) = (target, restore) {
-        app[&PAGE][id].suppressed_selection = Some((piece_key.clone(), range.clone()));
+    if let Some((piece_key, range)) = restore {
+        target.doc_mut(app).suppressed_selection = Some((piece_key.clone(), range.clone()));
         tx.select_text(piece_key, range);
     }
 }
@@ -146,6 +140,9 @@ pub(crate) fn sync_places_target(app: &mut App, target: Target) {
 }
 
 fn sync_agent_target(app: &mut App, target: Target) {
+    if target == Target::Slot {
+        return;
+    }
     let key = target.review_key(app).unwrap_or_default();
     let data_version = target.data_version(app);
     CommentBox::sync_agent_in(
@@ -198,40 +195,36 @@ pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
         sync_places_target(app, target);
     }
     sync_agent_target(app, target);
-    let revealed = match target {
-        Target::Page(id) => reveal(app, id, tx),
-        Target::Slot => false,
-    };
+    let revealed = reveal(app, target, tx);
     revealed || outcome.any()
 }
 
 /// Opens the inline comment editor when a pointer selection finishes on words of a Markdown document, keeping the
 /// chosen words marked for Cmd+C copying and Escape dismissal.
-pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionChange, tx: &mut Tx) {
+pub(crate) fn on_selection(app: &mut App, target: Target, md_key: &str, change: &SelectionChange, tx: &mut Tx) {
     if change.dragging() {
         return;
     }
     let Some(selection) = change.selection() else {
-        app[&PAGE][id].suppressed_selection = None;
+        target.doc_mut(app).suppressed_selection = None;
         return;
     };
     let (file, doc, selected) = {
-        let files = &app[&PAGE][id];
-        let Some(file) = files.page.file().cloned() else {
+        let Some(file) = target.file(app).cloned() else {
             return;
         };
         let Content::Text {
             document: Some(doc), ..
-        } = files.page.preview().content()
+        } = target.preview(app).content()
         else {
             return;
         };
-        let Some(selected) = selected_passage(&files.preview.rendered(), doc, md_key, selection) else {
+        let Some(selected) = selected_passage(&target.shown(app).rendered(), doc, md_key, selection) else {
             return;
         };
         (file, doc.clone(), selected)
     };
-    if let Some(suppressed) = app[&PAGE][id].suppressed_selection.take()
+    if let Some(suppressed) = target.doc_mut(app).suppressed_selection.take()
         && selected.single_piece.as_ref() == Some(&suppressed)
     {
         return;
@@ -239,31 +232,25 @@ pub fn on_selection(app: &mut App, id: PageId, md_key: &str, change: &SelectionC
     let Some(comment) = Comment::on_passage(file_name(&file.path).into(), selected.quote, selected.range, &doc) else {
         return;
     };
-    CommentBox::flush_in(
-        app,
-        &STORE,
-        move |app| &app[&PAGE][id].comments,
-        move |app| &mut app[&PAGE][id].comments,
-    );
-    let key = doc_review_key(&file);
+    flush_target(app, target);
+    let key = target.review_key_for(app, &file);
     app[&STORE].write_comment(&key, comment);
-    app[&PAGE][id].selection = Some(SavedSelection {
+    target.doc_mut(app).selection = Some(SavedSelection {
         key,
         copy_text: selected.copy_text,
         single_piece: selected.single_piece,
     });
-    sync(app, id);
+    sync_target(app, target);
     tx.scroll_into_view(EDITOR);
     tx.focus_when_shown(WORDS, false);
 }
 
-fn write_on_lines(app: &mut App, id: PageId, lines: RangeInclusive<usize>, tx: &mut Tx) {
+fn write_on_lines(app: &mut App, target: Target, lines: RangeInclusive<usize>, tx: &mut Tx) {
     let (file, text) = {
-        let files = &app[&PAGE][id];
-        let Some(file) = files.page.file().cloned() else {
+        let Some(file) = target.file(app).cloned() else {
             return;
         };
-        let Content::Text { text, .. } = files.page.preview().content() else {
+        let Content::Text { text, .. } = target.preview(app).content() else {
             return;
         };
         (file, text.clone())
@@ -271,26 +258,21 @@ fn write_on_lines(app: &mut App, id: PageId, lines: RangeInclusive<usize>, tx: &
     let Some(comment) = Comment::on_text_lines(file_name(&file.path).into(), lines.clone(), &text) else {
         return;
     };
-    CommentBox::flush_in(
-        app,
-        &STORE,
-        move |app| &app[&PAGE][id].comments,
-        move |app| &mut app[&PAGE][id].comments,
-    );
-    app[&PAGE][id].selection = None;
-    app[&PAGE][id].line_selection = LineSelection::default();
-    let caret = app[&PAGE][id].preview.code.focus;
-    app[&PAGE][id].preview.code.set_caret(caret);
-    app[&PAGE][id].preview.unfold_lines(&lines);
-    let key = doc_review_key(&file);
+    flush_target(app, target);
+    target.doc_mut(app).selection = None;
+    target.doc_mut(app).line_selection = LineSelection::default();
+    let caret = target.shown(app).code.focus;
+    target.shown_mut(app).code.set_caret(caret);
+    target.shown_mut(app).unfold_lines(&lines);
+    let key = target.review_key_for(app, &file);
     app[&STORE].write_comment(&key, comment);
-    sync(app, id);
+    sync_target(app, target);
     tx.scroll_into_view(EDITOR);
     tx.focus_when_shown(WORDS, false);
 }
 
-fn on_code_gutter(app: &mut App, id: PageId, ev: GutterEvent) -> bool {
-    let line_count = app[&PAGE][id].preview.line_count();
+fn on_code_gutter(app: &mut App, target: Target, ev: GutterEvent) -> bool {
+    let line_count = target.shown(app).line_count();
     if line_count == 0 {
         return true;
     }
@@ -302,147 +284,154 @@ fn on_code_gutter(app: &mut App, id: PageId, ev: GutterEvent) -> bool {
         anchor_line: ev.anchor_line.min(line_count - 1),
         ..ev
     };
-    let files = &mut app[&PAGE][id];
     if ev.phase == GutterPhase::Up {
-        let unselect =
-            clamped.line == clamped.anchor_line && matches!(files.line_selection, LineSelection::Unselecting { .. });
+        let unselect = clamped.line == clamped.anchor_line
+            && matches!(target.doc(app).line_selection, LineSelection::Unselecting { .. });
         if unselect {
-            files.line_selection = LineSelection::default();
-            let caret = files.preview.code.focus;
-            files.preview.code.set_caret(caret);
+            target.doc_mut(app).line_selection = LineSelection::default();
+            let caret = target.shown(app).code.focus;
+            target.shown_mut(app).code.set_caret(caret);
         } else {
-            let synced = lines_of_edit_selection(&files.preview.code, &files.preview.lines);
-            let _ = files.line_selection.step(LineEvent::Set(synced), |_| None);
+            let synced = lines_of_edit_selection(&target.shown(app).code, &target.shown(app).lines);
+            let _ = target
+                .doc_mut(app)
+                .line_selection
+                .step(LineEvent::Set(synced), |_| None);
         }
     } else {
-        let _ = files.line_selection.step(clamped.to_line_event(), |&n| Some(n));
+        let _ = target
+            .doc_mut(app)
+            .line_selection
+            .step(clamped.to_line_event(), |&n| Some(n));
     }
     false
 }
 
-fn on_code_hover(app: &mut App, id: PageId, hovered: Option<usize>, tx: &mut Tx) {
-    let line_count = app[&PAGE][id].preview.line_count();
+fn on_code_hover(app: &mut App, target: Target, hovered: Option<usize>, tx: &mut Tx) {
+    let line_count = target.shown(app).line_count();
     let next = hovered.filter(|&line| line < line_count);
-    if app[&PAGE][id].hovered_line != next {
-        app[&PAGE][id].hovered_line = next;
+    if target.doc(app).hovered_line != next {
+        target.doc_mut(app).hovered_line = next;
     } else {
         tx.live_only();
     }
 }
 
-fn on_code_key(app: &mut App, id: PageId, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let files = &app[&PAGE][id];
-    if !files.preview.code.focused {
+fn on_code_key(app: &mut App, target: Target, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if !target.shown(app).code.focused {
         return false;
     }
-    let line_count = files.preview.line_count();
-    let Some(range) = selected_line_range(&files.line_selection, line_count) else {
+    let line_count = target.shown(app).line_count();
+    let Some(range) = selected_line_range(&target.doc(app).line_selection, line_count) else {
         return false;
     };
     match event.key {
         Key::Enter => {
-            write_on_lines(app, id, range, tx);
+            write_on_lines(app, target, range, tx);
             true
         }
         Key::Escape => {
-            let files = &mut app[&PAGE][id];
-            files.line_selection = LineSelection::default();
-            let caret = files.preview.code.focus;
-            files.preview.code.set_caret(caret);
+            target.doc_mut(app).line_selection = LineSelection::default();
+            let caret = target.shown(app).code.focus;
+            target.shown_mut(app).code.set_caret(caret);
             true
         }
         _ => false,
     }
 }
 
-/// Sorted `(0-based source line, total height)` spans of visible inline comment rooms for `id`.
-pub(crate) fn visible_rooms(app: &App, id: PageId) -> Vec<(usize, f32)> {
-    let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-    let Some(key) = files.page.review_key() else {
+/// Sorted `(0-based source line, total height)` spans of visible inline comment rooms for `target`.
+pub(crate) fn visible_rooms(app: &App, target: Target) -> Vec<(usize, f32)> {
+    let Some(key) = target.review_key(app) else {
         return vec![];
     };
     visible_room_spans(
-        store.review(&key),
-        &files.places,
-        files.preview.folds(),
-        &files.room_heights,
+        app[&STORE].review(&key),
+        target.places(app),
+        target.shown(app).folds(),
+        &target.doc(app).room_heights,
     )
 }
 
 /// Attaches line selection, `+` buttons, comment highlights, and inline comment rooms to a `CodeEditor`.
-pub fn attach_code(
+pub(crate) fn attach_code(
     app: &App,
-    id: PageId,
+    target: Target,
     mut code: CodeEditor,
     room_w: f32,
     gutter: f32,
     k: &Kit,
     p: &Palette,
 ) -> CodeEditor {
-    let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-    let key = files.page.review_key().unwrap_or_default();
-    let review = store.review(&key);
-    let line_count = files.preview.line_count();
-    let (line_fills, gutter_fills) = code_fills(&files.preview.lines, review, &files.places, &files.line_selection, p);
+    let shown = target.shown(app);
+    let doc = target.doc(app);
+    let key = target.review_key(app).unwrap_or_default();
+    let review = app[&STORE].review(&key);
+    let line_count = shown.line_count();
+    let (line_fills, gutter_fills) = code_fills(&shown.lines, review, target.places(app), &doc.line_selection, p);
     code = code
         .line_fills(line_fills)
         .gutter_line_fills(gutter_fills)
-        .on_gutter_press(move |app: &mut App, ev: GutterEvent, _| on_code_gutter(app, id, ev))
+        .on_gutter_press(move |app: &mut App, ev: GutterEvent, _| on_code_gutter(app, target, ev))
         .on_input_selection(move |app: &mut App, _| {
-            let files = &mut app[&PAGE][id];
-            if !files.line_selection.tracking() && files.line_selection.selected().is_some() {
-                files.line_selection = LineSelection::default();
+            let line_sel = &mut target.doc_mut(app).line_selection;
+            if !line_sel.tracking() && line_sel.selected().is_some() {
+                *line_sel = LineSelection::default();
             }
         })
-        .on_line_hover(move |app: &mut App, line: Option<usize>, tx: &mut Tx| on_code_hover(app, id, line, tx))
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| on_code_key(app, id, event, tx));
-    for line in plus_lines(files.hovered_line, &files.line_selection, line_count) {
+        .on_line_hover(move |app: &mut App, line: Option<usize>, tx: &mut Tx| on_code_hover(app, target, line, tx))
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| on_code_key(app, target, event, tx));
+    for line in plus_lines(doc.hovered_line, &doc.line_selection, line_count) {
         let button = plus_button(line, k, p, move |app: &mut App, tx: &mut Tx| {
-            let count = app[&PAGE][id].preview.line_count();
+            let count = target.shown(app).line_count();
             if tx.mods().shift
-                && let Some(anchor) =
-                    lines_of_edit_selection(&app[&PAGE][id].preview.code, &app[&PAGE][id].preview.lines)
-                        .map(|sel| sel.start as usize)
+                && let Some(anchor) = lines_of_edit_selection(&target.shown(app).code, &target.shown(app).lines)
+                    .map(|sel| sel.start as usize)
             {
                 if line < count {
-                    let target = line + 1;
-                    let files = &mut app[&PAGE][id];
-                    let bytes = files
-                        .preview
+                    let goal = line + 1;
+                    let bytes = target
+                        .shown(app)
                         .lines
-                        .byte_range(&(anchor.min(target)..=anchor.max(target)));
-                    files.preview.code.focused = true;
-                    if target >= anchor {
-                        files.preview.code.set_selection(bytes.start, bytes.end);
-                    } else {
-                        files.preview.code.set_selection(bytes.end, bytes.start);
+                        .byte_range(&(anchor.min(goal)..=anchor.max(goal)));
+                    {
+                        let shown = target.shown_mut(app);
+                        shown.code.focused = true;
+                        if goal >= anchor {
+                            shown.code.set_selection(bytes.start, bytes.end);
+                        } else {
+                            shown.code.set_selection(bytes.end, bytes.start);
+                        }
                     }
-                    let synced = lines_of_edit_selection(&files.preview.code, &files.preview.lines);
-                    let _ = files.line_selection.step(LineEvent::Set(synced), |_| None);
+                    let synced = lines_of_edit_selection(&target.shown(app).code, &target.shown(app).lines);
+                    let _ = target
+                        .doc_mut(app)
+                        .line_selection
+                        .step(LineEvent::Set(synced), |_| None);
                 }
                 return;
             }
-            if let Some(range) = comment_range_for(&app[&PAGE][id].line_selection, line, count) {
-                write_on_lines(app, id, range, tx);
+            if let Some(range) = comment_range_for(&target.doc(app).line_selection, line, count) {
+                write_on_lines(app, target, range, tx);
             }
         });
         code = code.line_button(line, button);
     }
-    let unwrapped_width = (!files.preview.wraps()).then(|| (room_w - gutter - SPACING_4).max(160.0));
-    let actions = actions(id);
+    let unwrapped_width = (!shown.wraps()).then(|| (room_w - gutter - SPACING_4).max(160.0));
+    let actions = actions_target(target);
     let (rooms, _) = code_rooms(
         review,
-        &files.places,
-        files.preview.folds(),
-        &files.comments,
-        &files.room_heights,
+        target.places(app),
+        shown.folds(),
+        target.comments(app),
+        &doc.room_heights,
         unwrapped_width,
         font(app),
         &actions,
         move |app: &mut App, room_key: RoomKey, measured: f32, tx: &mut Tx| {
-            let prev = app[&PAGE][id].room_heights.get(&room_key).copied();
+            let prev = target.doc(app).room_heights.get(&room_key).copied();
             if prev.is_none_or(|old| (old - measured).abs() > 0.5) {
-                app[&PAGE][id].room_heights.insert(room_key, measured);
+                target.doc_mut(app).room_heights.insert(room_key, measured);
             } else {
                 tx.live_only();
             }
@@ -476,10 +465,8 @@ fn ensure_mode_for(app: &mut App, target: Target, number: u64) {
 
 pub(crate) fn edit_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
     flush_target(app, target);
-    if let Target::Page(id) = target {
-        app[&PAGE][id].selection = None;
-        app[&PAGE][id].line_selection = LineSelection::default();
-    }
+    target.doc_mut(app).selection = None;
+    target.doc_mut(app).line_selection = LineSelection::default();
     ensure_mode_for(app, target, number);
     let is_page_comment = target.review_key(app).is_some_and(|key| {
         let is_page = app[&STORE]
@@ -493,14 +480,14 @@ pub(crate) fn edit_target(app: &mut App, target: Target, number: u64, tx: &mut T
     sync_target(app, target);
     if is_page_comment {
         crate::web::reveal_mark(app, target, number);
-    } else if let Target::Page(id) = target {
-        app[&PAGE][id].comments.reveal = Some(number);
-        reveal(app, id, tx);
+    } else {
+        target.comments_mut(app).reveal = Some(number);
+        reveal(app, target, tx);
     }
     tx.focus_when_shown(WORDS, false);
 }
 
-fn open_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
+pub(crate) fn open_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
     ensure_mode_for(app, target, number);
     let is_page_comment = target
         .review_key(app)
@@ -510,20 +497,18 @@ fn open_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
         edit_target(app, target, number, tx);
         return;
     }
-    if let Target::Page(id) = target {
-        app[&PAGE][id].comments.reveal = Some(number);
-        reveal(app, id, tx);
-    }
+    target.comments_mut(app).reveal = Some(number);
+    reveal(app, target, tx);
 }
 
-fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
-    let in_code = preview::is_code(app, id);
-    let target = {
-        let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-        let Some(number) = files.comments.reveal else {
+fn reveal(app: &mut App, target: Target, tx: &mut Tx) -> bool {
+    let in_code = target.is_code(app);
+    let wanted = {
+        let store = &app[&STORE];
+        let Some(number) = target.comments(app).reveal else {
             return false;
         };
-        let Some(key) = files.page.review_key() else {
+        let Some(key) = target.review_key(app) else {
             return false;
         };
         let Some(review) = store.review(&key) else {
@@ -532,7 +517,7 @@ fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
         let Some(comment) = review.get(number) else {
             return false;
         };
-        let Some(place) = files.places.get(&comment.id) else {
+        let Some(place) = target.places(app).get(&comment.id) else {
             return false;
         };
         let unfold = match (in_code, place) {
@@ -543,13 +528,14 @@ fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
         let writing_id = review.writing.as_ref().map(|writing| writing.id);
         Some((scroll_key(comment, writing_id), writing_id == Some(comment.id), unfold))
     };
-    let Some((target_key, focus_editor, unfold)) = target else {
+    let Some((target_key, focus_editor, unfold)) = wanted else {
         return false;
     };
     if let Some(range) = unfold {
-        app[&PAGE][id].preview.unfold_lines(&range);
+        target.shown_mut(app).unfold_lines(&range);
+        target.shown_mut(app).go_to(range.start().saturating_sub(1));
     }
-    app[&PAGE][id].comments.reveal = None;
+    target.comments_mut(app).reveal = None;
     tx.scroll_into_view(target_key);
     if focus_editor {
         tx.focus_when_shown(WORDS, false);
@@ -557,11 +543,11 @@ fn reveal(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     true
 }
 
-pub fn notes(app: &App, id: PageId, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)>, bool) {
-    let (files, store) = (&app[&PAGE][id], &app[&STORE]);
-    let key = files.page.review_key().unwrap_or_default();
-    let review = store.review(&key);
-    let copy_on_empty = files
+pub(crate) fn notes(app: &App, target: Target, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)>, bool) {
+    let key = target.review_key(app).unwrap_or_default();
+    let review = app[&STORE].review(&key);
+    let copy_on_empty = target
+        .doc(app)
         .selection
         .as_ref()
         .filter(|saved| saved.key == key)
@@ -573,14 +559,14 @@ pub fn notes(app: &App, id: PageId, doc: &str, k: &Kit) -> (Vec<(NoteAnchor, El)
                 .and_then(Comment::passage)
                 .map(|passage| passage.quote.clone())
         });
-    let actions = actions(id);
-    let rendered = files.preview.rendered();
+    let actions = actions_target(target);
+    let rendered = target.shown(app).rendered();
     doc_notes(
         review,
-        &files.places,
+        target.places(app),
         &rendered,
         doc,
-        &files.comments,
+        target.comments(app),
         font(app),
         copy_on_empty,
         &actions,
@@ -593,30 +579,26 @@ pub fn bar(app: &App, id: PageId, k: &Kit, p: &Palette) -> Option<El> {
 }
 
 pub(crate) fn bar_target(app: &App, target: Target, k: &Kit, p: &Palette) -> Option<El> {
-    if crate::web::is_shown(app, target) {
+    if target == Target::Slot || crate::web::is_shown(app, target) {
         return None;
     }
     let store = &app[&STORE];
     let key = target.review_key(app)?;
     let review = store.review(&key)?;
     let away_writing = review.writing.as_ref().is_some_and(|comment| {
-        let Target::Page(id) = target else {
-            return true;
-        };
-        let files = &app[&PAGE][id];
-        if preview::is_code(app, id) {
-            return !is_writing_placed(review, &files.places, files.preview.folds());
+        if target.is_code(app) {
+            return !is_writing_placed(review, target.places(app), target.shown(app).folds());
         }
         let Content::Text {
             document: Some(doc), ..
-        } = files.page.preview().content()
+        } = target.preview(app).content()
         else {
             return true;
         };
-        let Some(range) = files.places.get(&comment.id).and_then(Place::passage) else {
+        let Some(range) = target.places(app).get(&comment.id).and_then(Place::passage) else {
             return true;
         };
-        note_anchor(&files.preview.rendered(), doc, range).is_none()
+        note_anchor(&target.shown(app).rendered(), doc, range).is_none()
     });
     let menu_key = target.key(AGENTS);
     let actions = actions_target(target);

@@ -4,6 +4,7 @@ use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
 use rune_kit::headless::{TooltipEffect, TooltipEvent};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
+use vibest_state::attention_links::same_attention_link;
 
 use super::ATTENTION;
 use super::comments;
@@ -80,11 +81,17 @@ pub(crate) fn open_target(
 ) {
     app[&ATTENTION].said = None;
     let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
+    let among_link = match &target {
+        OpenTarget::Link(link) => Some(link.clone()),
+        OpenTarget::Issue(_) => None,
+        OpenTarget::File(_) => scope.open.as_ref().and_then(|was| was.among_link.clone()),
+    };
     scope.selected = Some(ask.clone());
     scope.reveal_link = None;
     scope.close_flyout();
     scope.open = Some(OpenThing {
         target,
+        among_link,
         unfolded: false,
         return_to,
     });
@@ -251,11 +258,12 @@ fn step_link(app: &mut App, place: &Place, delta: isize) -> bool {
         let (_, shown) = app[&ATTENTION].listed(place, store);
         let shown = shown?;
         let open = app[&ATTENTION].scopes.get(place).and_then(|s| s.open.as_ref())?;
+        let active = open.among_link.as_ref()?;
         let links = in_place_links(app, &shown);
         if links.len() < 2 {
             return None;
         }
-        let at = links.iter().position(|l| open.target.matches_link(l))?;
+        let at = links.iter().position(|l| same_attention_link(active, l))?;
         let target = at.checked_add_signed(delta)?;
         Some((waiting_key(&shown), links.get(target)?.clone()))
     })();

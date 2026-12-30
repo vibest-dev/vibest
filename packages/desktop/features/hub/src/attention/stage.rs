@@ -7,7 +7,7 @@ use rune_kit::{Kit, popover};
 use vibest_client::prose_files::{FoundFile, PROSE_FILES, scope_attention};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, same_attention_link};
 use vibest_state::focus::Waiting;
 use vibest_state::markdown_files::ImageFile;
 use vibest_ui::icons;
@@ -38,6 +38,8 @@ const SWITCH_BOTTOM: f32 = 68.0;
 /// Bottom scroll padding so the end of the open thing scrolls clear of the floating card (and switcher when shown).
 const INSET_CARD: f32 = 76.0;
 const INSET_WITH_SWITCH: f32 = 136.0;
+/// Minimum vertical room above the floating card before flipping the comment list below the count button.
+const MIN_POPOVER_ABOVE: f32 = 104.0;
 const NO_GITHUB: &str =
     "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests.";
 
@@ -53,7 +55,11 @@ pub(crate) fn stage_view(
     let key = waiting_key(waiting);
     let [stage_w, stage_h] = cx.layout_size("attention-stage").unwrap_or([640.0, 520.0]);
     let links = in_place_links(app, waiting);
-    let among = links.len() >= 2 && links.iter().any(|link| open.target.matches_link(link));
+    let among = links.len() >= 2
+        && open
+            .among_link
+            .as_ref()
+            .is_some_and(|active| links.iter().any(|link| same_attention_link(active, link)));
     let bottom_inset = if among { INSET_WITH_SWITCH } else { INSET_CARD };
 
     let seen = col()
@@ -70,28 +76,47 @@ pub(crate) fn stage_view(
         .scopes
         .get(place)
         .is_some_and(|scope| scope.comments_list_open);
-    let switcher = (among && !open.unfolded && !comments_open)
-        .then(|| thumbnail_strip(app, place, waiting, &key, &links, &open.target, stage_w, k, &p));
+    let switcher = (among && !open.unfolded && !comments_open).then(|| {
+        thumbnail_strip(
+            app,
+            place,
+            waiting,
+            &key,
+            &links,
+            open.among_link.as_ref(),
+            stage_w,
+            k,
+            &p,
+        )
+    });
 
     let card_w = (stage_w - 2.0 * SPACING_4).clamp(160.0, CARD_MAX_W);
     let card_h = cx.layout_size("attention-card").map_or(HANDLE_H, |[_, h]| h);
+    let card_top = (stage_h - SPACING_4 - card_h).max(0.0);
+    let room_above = card_top - SPACING_4 - SPACING_2;
+    let room_below = card_h - HANDLE_H - SPACING_2;
+    let opens_above = !open.unfolded || room_above >= MIN_POPOVER_ABOVE || room_above >= room_below;
     let comments_pop = comments_open
         .then(|| {
-            let max_h = (stage_h - card_h - 2.0 * SPACING_4 - SPACING_2)
-                .min(stage_h * 0.5)
-                .max(80.0);
+            let room = if opens_above { room_above } else { room_below };
+            let max_h = room.min(stage_h * 0.5).max(80.0);
             comments::list_popover(app, place, &key, card_w, max_h, k, &p)
         })
         .flatten()
         .map(|list| {
-            let bottom = (SPACING_4 + card_h + SPACING_2).min((stage_h - 100.0 - SPACING_2).max(SPACING_4));
-            row()
+            let inner = row().w(card_w).justify_end().child(list);
+            let dock = row()
                 .key("attention-comments-dock")
                 .w_full()
                 .justify_center()
                 .paint_order(4)
-                .pin(Some(0.0), None, Some(0.0), Some(bottom))
-                .child(row().w(card_w).justify_end().child(list))
+                .child(inner);
+            if opens_above {
+                dock.pin(Some(0.0), None, Some(0.0), Some(SPACING_4 + card_h + SPACING_2))
+            } else {
+                let top = card_top + HANDLE_H + SPACING_1;
+                dock.pin(Some(0.0), Some(top), Some(0.0), None)
+            }
         });
 
     let card = floating_card(
@@ -102,6 +127,7 @@ pub(crate) fn stage_view(
         &key,
         open.unfolded,
         comments_open,
+        opens_above,
         card_w,
         stage_h,
         k,
@@ -189,7 +215,7 @@ fn thumbnail_strip(
     waiting: &Waiting,
     ask: &AskKey,
     links: &[AttentionLink],
-    active: &OpenTarget,
+    active: Option<&AttentionLink>,
     stage_w: f32,
     k: &Kit,
     p: &Palette,
@@ -203,7 +229,7 @@ fn thumbnail_strip(
         .iter()
         .enumerate()
         .map(|(idx, link)| {
-            let is_open = active.matches_link(link);
+            let is_open = active.is_some_and(|open| same_attention_link(open, link));
             let label = display_name(app, link);
             let inner = if link.kind == AttentionLinkKind::Picture {
                 picture_thumb(app, &scope, &rev, &link.target, is_open, p)
@@ -322,6 +348,7 @@ fn floating_card(
     ask: &AskKey,
     unfolded: bool,
     comments_open: bool,
+    opens_above: bool,
     card_w: f32,
     stage_h: f32,
     k: &Kit,
@@ -348,7 +375,7 @@ fn floating_card(
     } else {
         preview
     };
-    let comments_btn = comments::pill_button(place, kept_comments, comments_open, true, p);
+    let comments_btn = comments::pill_button(place, kept_comments, comments_open, opens_above, p);
     let handle = match comments_btn {
         None => row()
             .key("attention-card-handle")

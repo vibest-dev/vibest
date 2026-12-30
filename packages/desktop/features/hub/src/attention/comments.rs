@@ -11,7 +11,10 @@ use vibest_client::preview::{Content, read_file};
 use vibest_client::store::{AskKey, STORE, attention_review_key};
 use vibest_kernel::App;
 use vibest_state::attention_links::AttentionLink;
-use vibest_state::comments::{Comment, GONE_PART, PageElement, attention_page_comments_message, distinct_file_names};
+use vibest_state::comments::{
+    Anchor, Comment, GONE_PART, PageElement, attention_file_comments_message, distinct_file_names, format_line_range,
+    short_quote,
+};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::dialog;
 use vibest_ui::icons;
@@ -55,7 +58,7 @@ pub(crate) struct CardComment {
 pub(crate) struct CollectedPage {
     pub review_key: String,
     pub file: PanelFile,
-    pub loaded_html: Option<String>,
+    pub loaded_text: Option<(String, Option<String>)>,
     pub comments: Vec<(Comment, bool)>,
 }
 
@@ -166,7 +169,7 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
     out
 }
 
-/// All unsent page comments across every page opened from `ask`, numbered sequentially `1..=N`.
+/// All unsent comments across every HTML page, Markdown document, and code file opened from `ask`, numbered `1..=N`.
 pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     let reviews: Vec<_> = ordered_reviews(app, ask)
         .into_iter()
@@ -175,19 +178,38 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     let paths: Vec<&str> = reviews.iter().map(|entry| entry.file.path.as_str()).collect();
     let labels = distinct_file_names(&paths);
     let multi_page = reviews.len() > 1;
+    let place_fn = app[&ATTENTION].viewers.map(|viewers| viewers.comment_place);
     let mut out = vec![];
     let mut number = 0usize;
     for (entry, name) in reviews.into_iter().zip(labels) {
+        let is_open_here = app[&ATTENTION]
+            .viewers
+            .and_then(|viewers| (viewers.loaded_text)(app, &entry.review_key))
+            .is_some();
         for comment in entry.review.comments.iter().filter(|comment| comment.is_unsent()) {
             number += 1;
-            let part = match comment.page() {
-                Some(page) if is_gone(app, page.mark_id) => GONE_PART.to_owned(),
-                Some(page) => page
+            let part = match &comment.anchor {
+                Anchor::Page(page) if is_gone(app, page.mark_id) => GONE_PART.to_owned(),
+                Anchor::Page(page) => page
                     .about
                     .as_ref()
                     .map(PageElement::display_name)
                     .unwrap_or_else(|| name.clone()),
-                None => name.clone(),
+                Anchor::TextLines(lines) => match is_open_here {
+                    true => {
+                        let place = place_fn.and_then(|f| f(app, &entry.review_key, comment.id));
+                        comment.location_label(place.as_ref(), false)
+                    }
+                    false => format_line_range(&(lines.start..=lines.end)),
+                },
+                Anchor::Passage(passage) => match is_open_here {
+                    true => {
+                        let place = place_fn.and_then(|f| f(app, &entry.review_key, comment.id));
+                        comment.location_label(place.as_ref(), false)
+                    }
+                    false => format!("“{}”", short_quote(&passage.quote)),
+                },
+                Anchor::Lines(_) => name.clone(),
             };
             let subtitle = if multi_page { format!("{name} · {part}") } else { part };
             out.push(CardComment {
@@ -204,10 +226,10 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     out
 }
 
-/// Snapshots every unsent page comment across all opened pages of `ask` so an async answer job can format them once.
+/// Snapshots every unsent comment across all opened files of `ask` so an async answer job can format them once.
 pub(crate) fn collect_for_answer(app: &mut App, ask: &AskKey) -> Vec<CollectedPage> {
     flush(app);
-    let loaded = app[&ATTENTION].viewers.map(|viewers| viewers.loaded_html);
+    let loaded = app[&ATTENTION].viewers.map(|viewers| viewers.loaded_text);
     let mut collected = vec![];
     for entry in ordered_reviews(app, ask) {
         let unsent: Vec<(Comment, bool)> = entry
@@ -223,33 +245,33 @@ pub(crate) fn collect_for_answer(app: &mut App, ask: &AskKey) -> Vec<CollectedPa
         if unsent.is_empty() {
             continue;
         }
-        let html = loaded.and_then(|f| f(app, &entry.review_key));
+        let text = loaded.and_then(|f| f(app, &entry.review_key));
         collected.push(CollectedPage {
             review_key: entry.review_key,
             file: entry.file,
-            loaded_html: html,
+            loaded_text: text,
             comments: unsent,
         });
     }
     collected
 }
 
-/// Reads any non-open page HTML needed for line numbers one page at a time and formats all collected comments into
-/// plain text blocks.
+/// Reads any non-open file text needed for line numbers or passage matching one file at a time and formats all
+/// collected comments into plain text blocks.
 pub(crate) async fn format_collected(exec: Exec, pages: &[CollectedPage]) -> String {
     let paths: Vec<&str> = pages.iter().map(|page| page.file.path.as_str()).collect();
     let labels = distinct_file_names(&paths);
     let mut out = String::new();
     for (page, label) in pages.iter().zip(&labels) {
-        let html: Cow<'_, str> = match &page.loaded_html {
-            Some(html) => Cow::Borrowed(html.as_str()),
+        let (body, doc): (Cow<'_, str>, Option<Cow<'_, str>>) = match &page.loaded_text {
+            Some((text, document)) => (Cow::Borrowed(text.as_str()), document.as_deref().map(Cow::Borrowed)),
             None => match read_file(&exec, &page.file).await {
-                Content::Text { text, .. } => Cow::Owned(text),
-                _ => Cow::Borrowed(""),
+                Content::Text { text, document } => (Cow::Owned(text), document.map(Cow::Owned)),
+                _ => (Cow::Borrowed(""), None),
             },
         };
         let entries: Vec<(&Comment, bool)> = page.comments.iter().map(|(comment, gone)| (comment, *gone)).collect();
-        out += &attention_page_comments_message(label, &html, &entries);
+        out += &attention_file_comments_message(label, &body, doc.as_deref(), &entries);
     }
     out
 }

@@ -716,7 +716,7 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         comments::CollectedPage {
             review_key: key_a.clone(),
             file: file_a.clone(),
-            loaded_html: Some(html_a.into()),
+            loaded_text: Some((html_a.into(), None)),
             comments: store
                 .review(&key_a)
                 .unwrap()
@@ -728,7 +728,7 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         comments::CollectedPage {
             review_key: key_b.clone(),
             file: file_b.clone(),
-            loaded_html: None,
+            loaded_text: None,
             comments: store
                 .review(&key_b)
                 .unwrap()

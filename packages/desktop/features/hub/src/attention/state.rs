@@ -12,7 +12,7 @@ use vibest_client::pulls_page::Pull;
 use vibest_client::store::{AskKey, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, same_attention_link};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_tabs::{FilePull, IssueRef, PanelFile, PanelTab, file_name};
@@ -102,16 +102,6 @@ pub(crate) enum OpenTarget {
 }
 
 impl OpenTarget {
-    pub fn matches_link(&self, link: &AttentionLink) -> bool {
-        match self {
-            Self::Link(open) => same_attention_link(open, link),
-            Self::File(_) => false,
-            Self::Issue(at) => {
-                link.kind == AttentionLinkKind::Issue && (link.number == Some(at.number) || link.target == at.issue_id)
-            }
-        }
-    }
-
     pub fn name(&self) -> String {
         match self {
             Self::Link(link) => link.name.clone(),
@@ -145,6 +135,9 @@ impl ReturnLink {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenThing {
     pub target: OpenTarget,
+    /// Place among the question's in-place links, kept separate from `target` so in-page navigation keeps the
+    /// thumbnail strip and Left/Right stepping (taking the destination's place when the question links it too).
+    pub among_link: Option<AttentionLink>,
     pub unfolded: bool,
     /// Pressed link or issue chip that opened this view; `None` when switched from thumbnails or arrow keys.
     pub return_to: Option<ReturnLink>,
@@ -378,6 +371,32 @@ fn clear_viewers(app: &mut App, viewers: Viewers) -> bool {
     changed
 }
 
+fn matching_question_link(links: &[AttentionLink], file: &PanelFile) -> Option<AttentionLink> {
+    let path = file.path.as_str();
+    links
+        .iter()
+        .filter(|link| {
+            matches!(
+                link.kind,
+                AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document
+            )
+        })
+        .filter_map(|link| {
+            let clean = link
+                .target
+                .split_once('#')
+                .map_or(link.target.as_str(), |(before, _)| before)
+                .trim_start_matches("./");
+            if clean.is_empty() {
+                return None;
+            }
+            let matches = path == clean || path.strip_suffix(clean).is_some_and(|prefix| prefix.ends_with('/'));
+            matches.then_some((clean.len(), link))
+        })
+        .max_by_key(|(len, _)| *len)
+        .map(|(_, link)| link.clone())
+}
+
 /// Keeps the standalone file, pull request, and issue viewers in step with whatever Attention has open on screen.
 pub(crate) fn sync_viewers(app: &mut App) -> bool {
     let Some(viewers) = app[&ATTENTION].viewers else {
@@ -385,33 +404,35 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
     };
     let mut changed = false;
     if let Some((nav_ask, nav_file)) = (viewers.take_navigated_file)(app) {
-        let known_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
-        if let Some(place) = app[&ATTENTION].active_place(&app[&STORE])
+        let mut matched_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
+        let active_place = app[&ATTENTION].active_place(&app[&STORE]);
+        if matched_link.is_none()
+            && let Some(place) = active_place.as_ref()
+            && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
+            && waiting_key(&waiting) == nav_ask
+        {
+            let links = super::links::in_place_links(app, &waiting);
+            if let Some(found) = matching_question_link(&links, &nav_file) {
+                super::comments::record_opened_page(app, &nav_ask, &nav_file, &found);
+                matched_link = Some(found);
+            }
+        }
+        if let Some(place) = active_place
             && app[&ATTENTION]
                 .scopes
                 .get(&place)
                 .is_some_and(|scope| scope.selected.as_ref() == Some(&nav_ask) && scope.open.is_some())
         {
-            let target = match known_link {
-                Some(link) => {
-                    app[&ATTENTION].file_lookup = Some(FileLookup {
-                        key: (nav_ask.clone(), link.target.clone()),
-                        job: None,
-                        result: Some(FoundFile::Ready(nav_file, None)),
-                    });
-                    OpenTarget::Link(link)
-                }
-                None => {
-                    app[&ATTENTION].file_lookup = None;
-                    OpenTarget::File(nav_file)
-                }
-            };
+            app[&ATTENTION].file_lookup = None;
             if let Some(open) = app[&ATTENTION]
                 .scopes
                 .get_mut(&place)
                 .and_then(|scope| scope.open.as_mut())
             {
-                open.target = target;
+                open.target = OpenTarget::File(nav_file);
+                if let Some(link) = matched_link {
+                    open.among_link = Some(link);
+                }
             }
             changed = true;
         }
