@@ -1,0 +1,59 @@
+name: Walk README agent icon pictures
+
+on:
+  push:
+    branches:
+      - walk/readme-agent-icons
+  workflow_dispatch:
+
+jobs:
+  build-and-capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Noto CJK font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+
+      - name: Setup Python and SVG font tools
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fonttools and uharfbuzz
+        run: python3 -m pip install 'fonttools[woff]' uharfbuzz
+
+      - name: Generate 12 README SVGs
+        run: |
+          mkdir -p out/svgs
+          OUT_DIR=out/svgs python3 tools/readme-pictures/make.py
+          python3 -c '
+          import pathlib, xml.etree.ElementTree as ET
+          files = sorted(pathlib.Path("out/svgs").glob("*.svg"))
+          assert len(files) == 12, f"Expected 12 SVGs, got {len(files)}: {[f.name for f in files]}"
+          for f in files:
+            ET.parse(f)
+            sz = f.stat().st_size
+            assert sz < 500 * 1024, f"{f.name} is {sz} bytes (>= 500 kB)"
+            print(f"OK {f.name}: {sz} bytes ({sz/1024:.1f} kB)")
+          '
+
+      - name: Setup Node and Playwright
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Render verification screenshots
+        run: |
+          npm install --no-save --prefix /tmp/pw playwright
+          NODE_PATH=/tmp/pw/node_modules node tools/readme-pictures/render-proof.mjs out
+
+      - name: Upload SVGs and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: readme-agent-icons-build
+          path: out
+          retention-days: 7
