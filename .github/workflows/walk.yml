@@ -1,0 +1,112 @@
+name: Round 35 · away from the desk (Android main + live iroh)
+on:
+  push:
+    branches: ["walk/round-35-away-phone"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    name: Phone app (Android main) · ses_d3b2302e0ffeT9fdDfR0ICqkUa
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: bash walk35/app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-main-apk
+          path: app/vibest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  walk:
+    name: Android away from desk (v0.0.12 + main APK) · ses_d3b2302e0ffeT9fdDfR0ICqkUa
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg zbar-tools python3-pil lsof fonts-dejavu-core
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-main-apk
+          path: kit
+      - name: Start agents at computer before leaving desk
+        run: |
+          export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 walk35/setup-computer.py
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+            adb shell settings put system show_touches 1
+            OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" node walk35/walk-phone.mjs
+      - if: always()
+        name: Resize screenshots & final terminal verification
+        run: |
+          export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$PATH"
+          mkdir -p walk-out/sheets
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          {
+            echo "=== bakery: vibest ls --all ==="
+            (cd "$HOME/bakery" && vibest ls --all) || true
+            echo "=== bakery: vibest attention ls ==="
+            (cd "$HOME/bakery" && vibest attention ls) || true
+            echo "=== bakery: vibest issue ls ==="
+            (cd "$HOME/bakery" && vibest issue ls) || true
+            echo "=== bakery: vibest environment ls ==="
+            (cd "$HOME/bakery" && vibest environment ls) || true
+            echo "=== bakery: git status & files ==="
+            (cd "$HOME/bakery" && git status -s && echo "--- menu.md ---" && cat menu.md && echo "--- cutoff.txt ---" && cat cutoff.txt && echo "--- oat-milk.txt ---" && (cat oat-milk.txt 2>/dev/null || echo missing) && echo "--- allergens.md ---" && (cat allergens.md 2>/dev/null || echo missing)) || true
+            echo "=== events: vibest ls --all ==="
+            (cd "$HOME/events" && vibest ls --all) || true
+            echo "=== events: git status & tasting.md ==="
+            (cd "$HOME/events" && git status -s && echo "--- tasting.md ---" && cat tasting.md) || true
+          } > walk-out/terminal-final.txt 2>&1 || true
+          rm -f walk-out/invite-secret.txt
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: round-35-away-phone
+          path: |
+            walk-out/sheets/
+            walk-out/qr-rendered.png
+            walk-out/phone-part1.mp4
+            walk-out/phone-part2.mp4
+            walk-out/*.txt
+            walk-out/*.json
+            walk-out/model.log
+          if-no-files-found: ignore
+          retention-days: 7
