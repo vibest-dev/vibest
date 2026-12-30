@@ -1,4 +1,4 @@
-// Round 35 Pass 2: complete away-from-the-desk Android walk on origin/main APK (79348fa) over live iroh.
+// Round 35 Pass 3: Answer forms (online + 30s offline test), wide chalkboard photo (pre-send lightbox, 38s offline + nav, post-send wide aspect + lightbox), bakery Changes, force-stop draft+photo survival, and server restart log capture.
 import childProcess from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -141,8 +141,7 @@ const waitUntilGone = async (pred, timeoutMs = 30_000, label = "gone") => {
 }
 
 const typeText = async (s) => {
-  const encoded = s.replaceAll(" ", "%s")
-  await adb("shell", "input", "text", encoded)
+  await adb("shell", "input", "text", s.replaceAll(" ", "%s"))
 }
 
 const back = async () => {
@@ -162,11 +161,6 @@ const navUp = async (nodes) => {
   return await dumpUI()
 }
 
-const swipeUp = async () => {
-  await adb("shell", "input", "swipe", "540", "1750", "540", "600", "300")
-  await sleep(600)
-}
-
 const setNetwork = async (on) => {
   const mode = on ? "enable" : "disable"
   await adb("shell", "svc", "wifi", mode)
@@ -178,27 +172,6 @@ const waitAndroidNetUp = async (timeoutMs = 45_000) => {
   while (Date.now() - start < timeoutMs) {
     const r = await adb("shell", "dumpsys", "connectivity")
     if (!/Active default network: none/.test(r.out)) return Date.now() - start
-    await sleep(250)
-  }
-  return null
-}
-
-const peerConnected = async () => {
-  const r = await sh("vibest", ["environment", "ls"])
-  if (!r.ok) return false
-  try {
-    const parsed = JSON.parse(r.stdout)
-    const guests = parsed.guests ?? parsed.data?.guests ?? []
-    return guests.some((g) => g.connected === true)
-  } catch {
-    return /connected/i.test(r.stdout)
-  }
-}
-
-const waitPeer = async (wanted, timeoutMs = 45_000) => {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
-    if ((await peerConnected()) === wanted) return Date.now() - start
     await sleep(250)
   }
   return null
@@ -218,44 +191,32 @@ const tapTab = async (nodes, tabName) => {
   return await dumpUI()
 }
 
-const attachPhoto = async (nodes, fileName, snapPrefix) => {
-  const addBtn =
-    findNode(nodes, (n) => n.rid === "add-files") ??
-    findNode(nodes, (n) => /add photos|attach/i.test(txt(n)))
-  if (!addBtn) {
-    say(`WARNING: add-files button not found for ${fileName}`)
-    return await dumpUI()
-  }
+const attachChalkboard = async (nodes, snapPrefix) => {
+  const addBtn = findNode(nodes, (n) => n.rid === "add-files") ?? findNode(nodes, (n) => /add photos|attach/i.test(txt(n)))
+  if (!addBtn) return await dumpUI()
   await tapNode(addBtn, "Attach (+)")
   await sleep(600)
-  nodes = await snap(`${snapPrefix}-menu`, true)
-
+  nodes = await dumpUI()
   const filesBtn = findNode(nodes, (n) => /choose files/i.test(txt(n)))
   if (filesBtn) {
     await tapNode(filesBtn, "Choose files")
     await sleep(1800)
-    nodes = await snap(`${snapPrefix}-files-picker`, true)
-    let fileNode = findAny(nodes, (n) => n.text.includes(fileName) || n.desc.includes(fileName))
+    nodes = await snap(`${snapPrefix}-picker`, true)
+    let fileNode = findAny(nodes, (n) => n.text.includes("chalkboard-wide.png") || n.desc.includes("chalkboard-wide.png"))
     if (!fileNode) {
-      const roots = findAny(nodes, (n) => /show roots/i.test(txt(n)))
-      if (roots) {
-        await tapNode(roots, "Show roots")
-        await sleep(700)
+      const imgsChip = findAny(nodes, (n) => /^Images$/i.test(n.text.trim()))
+      if (imgsChip) {
+        await tapNode(imgsChip, "Images chip")
+        await sleep(1200)
         nodes = await dumpUI()
-        const dl = findAny(nodes, (n) => /^Downloads$/i.test(n.text.trim()))
-        if (dl) {
-          await tapNode(dl, "Downloads")
-          await sleep(1000)
-          nodes = await dumpUI()
-          fileNode = findAny(nodes, (n) => n.text.includes(fileName) || n.desc.includes(fileName))
-        }
+        fileNode = findAny(nodes, (n) => n.text.includes("chalkboard-wide.png") || n.desc.includes("chalkboard-wide.png"))
       }
     }
     if (fileNode) {
-      await tapNode(fileNode, `Select ${fileName}`)
-      await sleep(1200)
+      await tapNode(fileNode, "Select chalkboard-wide.png")
+      await sleep(1300)
     } else {
-      say(`WARNING: could not locate ${fileName} in picker`)
+      say("WARNING: chalkboard-wide.png not found in picker")
       await back()
     }
   }
@@ -263,133 +224,89 @@ const attachPhoto = async (nodes, fileName, snapPrefix) => {
 }
 
 const phoneLink = fs.readFileSync(path.join(OUT, "invite-secret.txt"), "utf8").trim()
-say(`Loaded decoded QR link (${phoneLink.length} chars)`)
 
-for (const fname of ["chalkboard-wide.png", "allergen-card.png"]) {
-  const src = path.join(PHOTOS, fname)
-  await adb("push", src, `/sdcard/Pictures/${fname}`)
-  await adb("push", src, `/sdcard/Download/${fname}`)
-  await adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", `file:///sdcard/Pictures/${fname}`)
-  await adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", `file:///sdcard/Download/${fname}`)
-}
+// Push ONLY chalkboard-wide.png so it is at the top of Recent and Images!
+await adb("push", path.join(PHOTOS, "chalkboard-wide.png"), "/sdcard/Pictures/chalkboard-wide.png")
+await adb("push", path.join(PHOTOS, "chalkboard-wide.png"), "/sdcard/Download/chalkboard-wide.png")
+await adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Pictures/chalkboard-wide.png")
+await adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/chalkboard-wide.png")
 await sleep(2000)
 
 await adb("install", "-r", APK)
 await adb("shell", "pm", "clear", APP)
 
-const startRec = (file) =>
-  childProcess.spawn("adb", ["shell", "screenrecord", "--bit-rate", "1600000", "--time-limit", "178", file], {
-    stdio: "ignore",
-  })
-
-let rec1 = startRec("/sdcard/phone-part1.mp4")
+const rec1 = childProcess.spawn("adb", ["shell", "screenrecord", "--bit-rate", "1600000", "--time-limit", "178", "/sdcard/phone-p3-1.mp4"], {
+  stdio: "ignore",
+})
 let rec2 = null
-let rec3 = null
-
-const leadPattern = /Vibest\/bakery|Lead Saturday bakery prep|Weekend Menu/i
 
 try {
-  // === 1. Cold launch & pair via decoded QR link ===
-  const tLaunch = Date.now()
+  // 1. Launch & pair
   await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
   await waitFor((n) => /connect|scan|demo/i.test(txt(n)), 60_000, "Connect screen")
-  timings.cold_launch_ms = Date.now() - tLaunch
-  let nodes = await snap("01-connect")
-
-  const tLink = Date.now()
   await adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${phoneLink}'`, APP)
-  await waitFor((n) => n.rid === "connect-go" || /connect to this/i.test(txt(n)), 25_000, "Connect confirm")
-  timings.link_to_confirm_ms = Date.now() - tLink
-  nodes = await snap("02-connect-confirm")
-
-  const goBtn = findNode(nodes, (n) => n.rid === "connect-go") ?? findNode(nodes, (n) => hasExact(n, /^Connect$/i))
-  const tPair = Date.now()
-  await tapNode(goBtn, "Connect confirm")
-  await sleep(350)
-  await snap("02b-right-after-connect")
+  await waitFor((n) => n.rid === "connect-go", 25_000, "Connect confirm")
+  let nodes = await dumpUI()
+  await tapNode(findNode(nodes, (n) => n.rid === "connect-go"), "Connect confirm")
   await waitFor((n) => /pickup cutoff|oat milk|Vibest\/bakery/i.test(txt(n)), 45_000, "Agents home")
-  timings.pair_to_home_ms = Date.now() - tPair
   await sleep(900)
-  nodes = await snap("03-home-with-questions")
+  nodes = await snap("01-home")
 
-  const envPaired = await sh("vibest", ["environment", "ls"])
-  fs.writeFileSync(path.join(OUT, "env-ls-paired.txt"), `exit=${envPaired.code}\n${envPaired.out}\n`)
-
-  // === 2. Projects tab -> bakery (verify #2050 F200: project questions + Done label + Earlier Friday Prep) ===
+  // 2. Projects -> bakery -> tap Pantry directly (exact rid/text) -> Answer Pantry's oat milk question!
   nodes = await tapTab(nodes, "Projects")
-  nodes = await snap("04-projects-list")
-
   const bakeryRow = findNode(nodes, (n) => /\bbakery\b/i.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 1900)
   if (bakeryRow) {
     await tapNode(bakeryRow, "bakery project")
     await sleep(900)
-    nodes = await snap("05-project-bakery")
+    nodes = await snap("02-project-bakery")
 
-    // Scroll down briefly to check Earlier / Friday Prep, then scroll back up
-    await swipeUp()
-    await snap("05b-project-bakery-scrolled")
-    await adb("shell", "input", "swipe", "540", "600", "540", "1750", "300")
-    await sleep(600)
-    nodes = await dumpUI()
-
-    // Answer Pantry's oat milk question directly from Projects -> bakery (verifying #2050 F200!)
-    const oatRow = findNode(nodes, (n) => /oat milk/i.test(txt(n)) && n.bounds[1] > 180)
-    if (oatRow) {
-      await tapNode(oatRow, "Pantry oat milk question from bakery")
+    const pantryRow = findNode(nodes, (n) => n.rid === "agent-Pantry" || hasExact(n, /^Pantry$/i))
+    if (pantryRow) {
+      await tapNode(pantryRow, "Open Pantry from bakery project")
       await sleep(900)
-      nodes = await snap("06-pantry-question")
+      nodes = await snap("03-pantry-opened-from-project")
       const order12 = findNode(nodes, (n) => hasExact(n, /^Order 12 cartons$/i))
       if (order12) {
         const tAns1 = Date.now()
         await tapNode(order12, "Order 12 cartons")
-        await waitUntilGone((n) => hasExact(n, /^Order 12 cartons$/i), 20_000, "Pantry form dismissed")
+        await waitUntilGone((n) => hasExact(n, /^Order 12 cartons$/i), 20_000, "Pantry question answered")
         timings.answer_pantry_ms = Date.now() - tAns1
         await sleep(1200)
-        nodes = await snap("07-after-pantry-answer")
+        nodes = await snap("03b-after-pantry-answered")
       }
     }
-
-    // Open Issues inside bakery to check Done vs Closed on I-3
-    const issuesBtn = findNode(nodes, (n) => /\bIssues\b/i.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 1900)
-    if (issuesBtn) {
-      await tapNode(issuesBtn, "bakery Issues")
-      await sleep(900)
-      nodes = await snap("08-bakery-issues")
-      nodes = await navUp(nodes)
-    }
-    nodes = await navUp(nodes)
+    nodes = await navUp(await dumpUI())
   }
 
-  // === 3. Attention tab -> open Menu's I-1 cutoff question -> test offline on Answer screen -> reconnect & answer with note ===
-  nodes = await tapTab(nodes, "Attention")
-  nodes = await snap("09-attention-tab")
+  // 3. Attention tab -> open Menu's I-1 cutoff question -> test 30s OFFLINE on Answer screen -> tap 15:00 offline -> reconnect -> answer with custom note!
+  nodes = await tapTab(await dumpUI(), "Attention")
+  nodes = await snap("04-attention-one-left")
 
-  const cutoffItem = findNode(nodes, (n) => /pickup cutoff/i.test(txt(n)) && n.bounds[1] > 180)
-  if (cutoffItem) {
-    await tapNode(cutoffItem, "Open Menu pickup cutoff question")
+  const cutoffRow = findNode(nodes, (n) => /^ask-/.test(n.rid) && /pickup cutoff/i.test(txt(n))) ?? findNode(nodes, (n) => /Which Saturday pickup cutoff/i.test(txt(n)) && n.bounds[1] > 180)
+  if (cutoffRow) {
+    await tapNode(cutoffRow, "Open Menu pickup cutoff Answer screen")
     await sleep(900)
-    nodes = await snap("10-menu-question-form")
+    nodes = await snap("05-answer-screen-online")
 
-    // Test what happens on Answer screen when network drops for 18 s and user taps 15:00 while offline!
-    say("=== OFFLINE TEST ON ANSWER SCREEN (18s) ===")
+    say("=== 30s OFFLINE TEST ON REAL ANSWER SCREEN ===")
     await setNetwork(false)
-    await sleep(18_000)
-    nodes = await snap("10a-answer-screen-offline-18s")
+    await sleep(30_000)
+    nodes = await snap("05a-answer-screen-offline-30s")
     const btn15Off = findNode(nodes, (n) => hasExact(n, /^15:00$/i))
-    note("answer_btn15_enabled_while_offline", btn15Off?.enabled ?? null)
+    note("answer_screen_offline_banner_at_30s", nodes.some((n) => /no internet|offline|last seen|does not answer/i.test(txt(n))))
+    note("answer_btn15_enabled_at_30s_offline", btn15Off?.enabled ?? null)
     if (btn15Off) {
       await tapNode(btn15Off, "Tap 15:00 while offline")
-      await sleep(2500)
-      nodes = await snap("10b-answer-tapped-offline")
+      await sleep(3000)
+      nodes = await snap("05b-answer-tapped-while-offline")
     }
 
-    // Reconnect before giving the real answer with custom note
+    say("=== RECONNECT ON ANSWER SCREEN ===")
     await setNetwork(true)
-    await waitAndroidNetUp(30_000)
-    await sleep(4000)
-    nodes = await snap("10c-answer-screen-after-reconnect")
+    timings.answer_reconnect_net_ms = await waitAndroidNetUp(30_000)
+    await sleep(4500)
+    nodes = await snap("05c-answer-screen-reconnected")
 
-    // If still on Answer screen, type custom note and press 15:00
     const noteField = findNode(nodes, (n) => n.cls === "android.widget.EditText")
     if (noteField) {
       await tapNode(noteField, "Notes for Menu")
@@ -398,337 +315,179 @@ try {
       await sleep(500)
       await back()
       await sleep(400)
-      nodes = await snap("10d-menu-question-typed")
+      nodes = await snap("05d-answer-typed-online")
     }
     const btn15 = findNode(nodes, (n) => hasExact(n, /^15:00$/i))
     if (btn15) {
       const tAns2 = Date.now()
-      await tapNode(btn15, "Choose 15:00 (online)")
-      await waitUntilGone((n) => hasExact(n, /^15:00$/i), 20_000, "Menu form submitted")
+      await tapNode(btn15, "Tap 15:00 online")
+      await waitUntilGone((n) => hasExact(n, /^15:00$/i), 20_000, "Menu answer submitted")
       timings.answer_menu_ms = Date.now() - tAns2
-      await sleep(2000)
-      nodes = await snap("11-attention-after-answer")
+      await sleep(1800)
+      nodes = await snap("06-attention-empty")
     }
   }
 
-  // Check Agents home now with 0 open Attention items (verify F174 fix: no green "Nothing needs you" above replies!)
-  nodes = await tapTab(nodes, "Agents")
-  await sleep(1800)
-  nodes = await snap("12-home-zero-attention")
+  // 4. Agents tab with 0 Attention items (verify F174 fix: no green "Nothing needs you" above replies!)
+  nodes = await tapTab(await dumpUI(), "Agents")
+  await sleep(1500)
+  nodes = await snap("07-home-zero-attention")
 
-  // === 4. Open Menu colleague chat -> check Changes on bakery (has origin remote -> check publish button!) ===
-  const menuRow = findNode(nodes, (n) => n.rid === "agent-Menu" || (/\bMenu\b/.test(txt(n)) && !/bakery/i.test(n.text) && n.bounds[1] > 180 && n.bounds[1] < 1900))
+  // 5. Open Menu colleague chat -> check answered reply + bakery Changes (with origin remote!)
+  const menuRow = findNode(nodes, (n) => n.rid === "agent-Menu" || hasExact(n, /^Menu$/i))
   if (menuRow) {
     await tapNode(menuRow, "Open Menu chat")
-    await waitFor((n) => /15:00|cutoff\.txt|menu\.md|file/i.test(txt(n)), 20_000, "Menu chat loaded")
+    await waitFor((n) => /15:00|cutoff\.txt|file/i.test(txt(n)), 20_000, "Menu chat after answer")
     await sleep(900)
-    nodes = await snap("13-menu-chat-after-answer")
+    nodes = await snap("08-menu-chat-answered")
 
-    // Check Changes on bakery (WITH origin remote -> verify publish button + diff!)
     const filesPill = findNode(nodes, (n) => /\d+\s+files?/i.test(txt(n)) && n.bounds[1] > 260)
     if (filesPill) {
-      const tChanges = Date.now()
-      await tapNode(filesPill, "Open bakery Changes")
+      const tChg = Date.now()
+      await tapNode(filesPill, "Open Menu bakery Changes")
       await waitFor((n) => /menu\.md|cutoff\.txt/i.test(txt(n)), 15_000, "bakery changes")
-      timings.open_bakery_changes_ms = Date.now() - tChanges
+      timings.open_bakery_changes_ms = Date.now() - tChg
       await sleep(800)
-      nodes = await snap("14-bakery-changes-with-remote")
+      nodes = await snap("09-bakery-changes")
       nodes = await navUp(nodes)
     }
-    nodes = await navUp(nodes)
+    nodes = await navUp(await dumpUI())
   }
 
-  // === 5. Open Vibest/bakery lead chat -> expand steps -> attach WIDE chalkboard photo -> 68s SIGNAL LOSS #1 ===
+  // Rotate video
+  await adb("shell", "sh", "-c", "kill -2 $(pidof screenrecord) 2>/dev/null || true")
+  await sleep(1000)
+  try { rec1.kill() } catch {}
+  rec2 = childProcess.spawn("adb", ["shell", "screenrecord", "--bit-rate", "1600000", "--time-limit", "178", "/sdcard/phone-p3-2.mp4"], {
+    stdio: "ignore",
+  })
+
+  // 6. Open Vibest/bakery lead -> attach WIDE chalkboard-wide.png -> preview thumbnail -> type caption -> 38s OFFLINE + nav -> reconnect -> send -> lightbox!
   nodes = await dumpUI()
-  const leadRow = findNode(nodes, (n) => n.rid === "agent-Vibest/bakery" || (leadPattern.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 1900))
+  const leadRow = findNode(nodes, (n) => n.rid === "agent-Vibest/bakery" || /Vibest\/bakery/i.test(txt(n)))
   if (leadRow) {
-    const tLead = Date.now()
-    await tapNode(leadRow, "Open Vibest/bakery lead chat")
-    await waitFor((n) => /Menu|chalkboard|steps/i.test(txt(n)), 20_000, "Lead chat loaded")
-    timings.open_lead_chat_ms = Date.now() - tLead
-    await sleep(800)
-    nodes = await snap("15-lead-chat")
+    await tapNode(leadRow, "Open Vibest/bakery lead")
+    await waitFor((n) => n.rid === "message" || /chalkboard|Menu/i.test(txt(n)), 20_000, "Lead chat")
+    await sleep(900)
+    nodes = await snap("10-lead-chat-after-menu-report")
 
-    // Expand tool steps or waiting messages if present
-    const stepsBtn = findNode(nodes, (n) => /steps|messages waiting/i.test(txt(n)) && n.bounds[1] > 250)
-    if (stepsBtn) {
-      await tapNode(stepsBtn, "Expand steps/waiting")
-      await sleep(700)
-      nodes = await snap("15b-lead-expanded")
-      await tapNode(stepsBtn, "Collapse steps/waiting")
-      await sleep(500)
-      nodes = await dumpUI()
-    }
+    nodes = await attachChalkboard(nodes, "11-chalkboard")
+    nodes = await snap("11b-chalkboard-attached")
 
-    // Attach wide 1200x400 chalkboard-wide.png
-    nodes = await attachPhoto(nodes, "chalkboard-wide.png", "16-chalkboard")
-    nodes = await snap("17-chalkboard-attached")
-
-    // Tap attached photo thumbnail BEFORE sending (F67 pre-send full preview!)
     const thumb = findNode(nodes, (n) => /Image chalkboard-wide\.png/i.test(txt(n)))
+    note("chalkboard_attached_in_composer", Boolean(thumb))
     if (thumb) {
       await tapNode(thumb, "Preview chalkboard thumbnail before send")
       await sleep(900)
-      await snap("17b-chalkboard-pre-send-preview")
+      await snap("11c-chalkboard-pre-send-lightbox")
       await back()
       await sleep(600)
       nodes = await dumpUI()
     }
 
-    // Draft caption WITHOUT sending yet
     const msgInput = findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")
     if (msgInput) {
-      await tapNode(msgInput, "Lead message composer")
+      await tapNode(msgInput, "Composer")
       await sleep(400)
       await typeText("Check this chalkboard photo and add Gate 4 to menu.md")
-      await sleep(600)
-      await back()
       await sleep(500)
-      nodes = await snap("18-draft-with-chalkboard-before-offline")
+      await back()
+      await sleep(400)
+      nodes = await snap("12-draft-with-chalkboard")
     }
 
-    // Rotate screenrecord to part 2 before 68s offline window
-    await adb("shell", "sh", "-c", "kill -2 $(pidof screenrecord) 2>/dev/null || true")
-    await sleep(1200)
-    try { rec1?.kill() } catch {}
-    rec2 = startRec("/sdcard/phone-part2.mp4")
-
-    // === SIGNAL LOSS #1: 68 seconds (Wi-Fi + mobile data OFF) ===
-    say("=== SIGNAL LOSS #1: 68s offline mid-draft with chalkboard photo ===")
-    const tOff = Date.now()
+    // 38s OFFLINE WITH PHOTO ATTACHED -> navigate away & back while offline!
+    say("=== 38s OFFLINE WITH CHALKBOARD PHOTO IN COMPOSER ===")
     await setNetwork(false)
-    await sleep(6000)
-    nodes = await snap("19a-offline-6s")
-    await sleep(30_000)
-    nodes = await snap("19b-offline-36s")
-    await sleep(33_000)
-    nodes = await snap("19c-offline-69s")
-    timings.offline1_duration_ms = Date.now() - tOff
+    await sleep(38_000)
+    nodes = await snap("13a-offline-38s-with-photo")
+    note("photo_visible_during_38s_offline", nodes.some((n) => /Image chalkboard-wide/i.test(txt(n))))
 
-    // Navigate Back to Agents and reopen Vibest/bakery while STILL offline!
     nodes = await navUp(nodes)
     await sleep(800)
-    nodes = await snap("19d-offline-agents-list")
-    const leadOff = findNode(nodes, (n) => n.rid === "agent-Vibest/bakery" || (leadPattern.test(txt(n)) && n.bounds[1] > 180))
+    nodes = await snap("13b-offline-agents-list")
+    const leadOff = findNode(nodes, (n) => n.rid === "agent-Vibest/bakery" || /Vibest\/bakery/i.test(txt(n)))
     if (leadOff) {
-      await tapNode(leadOff, "Reopen lead while offline")
+      await tapNode(leadOff, "Reopen Vibest/bakery while offline")
       await sleep(1000)
-      nodes = await snap("19e-offline-reopened-chat")
+      nodes = await snap("13c-offline-reopened-chat")
+      note("draft_text_survived_offline_nav", nodes.some((n) => /Gate 4/i.test(n.text)))
+      note("draft_photo_survived_offline_nav", nodes.some((n) => /Image chalkboard-wide/i.test(txt(n))))
     }
 
-    // === SIGNAL RETURNS #1 ===
-    say("=== SIGNAL RETURNS #1 ===")
-    const tBack = Date.now()
+    // Reconnect and send chalkboard photo + caption!
+    say("=== RECONNECT AND SEND WIDE CHALKBOARD PHOTO ===")
+    const tRec = Date.now()
     await setNetwork(true)
-    timings.reconnect1_net_up_ms = await waitAndroidNetUp(30_000)
-    await waitUntilGone((n) => /no internet|offline|last seen|does not answer|reconnect/i.test(txt(n)), 45_000, "offline banner #1")
-    timings.reconnect1_banner_cleared_ms = Date.now() - tBack
-    await sleep(1000)
-    nodes = await snap("20-reconnected-draft-check")
+    timings.reconnect_net_up_ms = await waitAndroidNetUp(30_000)
+    await waitUntilGone((n) => /no internet|offline|last seen|does not answer/i.test(txt(n)), 45_000, "offline banner gone")
+    timings.reconnect_banner_gone_ms = Date.now() - tRec
+    await sleep(800)
+    nodes = await snap("14-reconnected")
 
-    const hasDraftText = nodes.some((n) => /Gate 4|chalkboard/i.test(n.text))
-    const hasDraftImg = nodes.some((n) => /Image chalkboard-wide/i.test(txt(n)))
-    note("draft_text_survived_offline_nav", hasDraftText)
-    note("draft_photo_survived_offline_nav", hasDraftImg)
-
-    if (!hasDraftImg) {
-      say("Re-attaching chalkboard-wide.png after offline navigation")
-      nodes = await attachPhoto(nodes, "chalkboard-wide.png", "20b-reattach")
-    }
-    if (!hasDraftText) {
-      const mi = findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")
-      if (mi) {
-        await tapNode(mi, "Retype caption")
-        await sleep(300)
-        await typeText("Check this chalkboard photo and add Gate 4 to menu.md")
-        await sleep(500)
-        await back()
-        await sleep(400)
-        nodes = await dumpUI()
-      }
+    if (!nodes.some((n) => /Image chalkboard-wide/i.test(txt(n)))) {
+      say("Photo did not survive offline nav; re-attaching chalkboard-wide.png to test send + wide render")
+      nodes = await attachChalkboard(nodes, "14b-reattach")
     }
     const sendBtn = findNode(nodes, (n) => n.rid === "send-or-stop" || hasExact(n, /^Send$/i))
     if (sendBtn && sendBtn.enabled) {
       const tSend = Date.now()
-      await tapNode(sendBtn, "Send chalkboard photo + caption")
-      await waitFor((n) => /saw the photo|updated menu\.md/i.test(txt(n)), 35_000, "Chalkboard photo reply")
-      timings.send_chalkboard_reply_ms = Date.now() - tSend
-      await sleep(900)
-      nodes = await snap("21-chalkboard-sent-and-replied")
+      await tapNode(sendBtn, "Send wide chalkboard photo + caption")
+      await waitFor((n) => /I saw the photo|updated menu\.md/i.test(txt(n)), 35_000, "Wide chalkboard photo reply")
+      timings.send_wide_chalkboard_ms = Date.now() - tSend
+      await sleep(1000)
+      nodes = await snap("15-wide-chalkboard-sent-in-chat")
 
-      // Tap sent wide chalkboard photo in chat to inspect full lightbox!
       const sentPic = findNode(nodes, (n) => /Image chalkboard-wide\.png/i.test(txt(n)))
       if (sentPic) {
-        await tapNode(sentPic, "Open sent chalkboard photo lightbox")
+        await tapNode(sentPic, "Open sent wide chalkboard lightbox")
         await sleep(900)
-        await snap("21b-chalkboard-sent-lightbox")
+        await snap("15b-wide-chalkboard-sent-lightbox")
         await back()
         await sleep(600)
+        nodes = await dumpUI()
       }
     }
-    nodes = await navUp(await dumpUI())
-  }
 
-  // === 6. Start a new agent from Issue I-2 (check Model sheet compactness with 2 models!) & move I-1 to In review ===
-  nodes = await tapTab(nodes, "Projects")
-  const bakery2 = findNode(nodes, (n) => /\bbakery\b/i.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 1900)
-  if (bakery2) {
-    await tapNode(bakery2, "bakery project")
-    await sleep(800)
-    nodes = await dumpUI()
-    const issuesBtn2 = findNode(nodes, (n) => /\bIssues\b/i.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 1900)
-    if (issuesBtn2) {
-      await tapNode(issuesBtn2, "bakery Issues")
-      await sleep(900)
-      nodes = await dumpUI()
-
-      // 6a. Issue I-2 -> Start an agent -> open Model picker (verify F199 compact sheet) -> choose Local Fast -> Start agent
-      const i2 = findNode(nodes, (n) => /almond croissant|I-2/i.test(txt(n)) && n.bounds[1] > 180)
-      if (i2) {
-        await tapNode(i2, "Issue I-2")
-        await sleep(800)
-        nodes = await snap("22-issue-i2-detail")
-
-        const startIssueBtn = findNode(nodes, (n) => /Start an agent/i.test(txt(n)))
-        if (startIssueBtn) {
-          await tapNode(startIssueBtn, "Start an agent on I-2")
-          await sleep(900)
-          nodes = await snap("23-new-agent-from-i2")
-
-          const modelRow = findNode(nodes, (n) => n.rid === "model" || /^Model/i.test(txt(n)))
-          if (modelRow) {
-            await tapNode(modelRow, "Open Model picker")
-            await sleep(700)
-            nodes = await snap("23b-model-picker-sheet")
-            const fastOpt = findNode(nodes, (n) => /Local Fast/i.test(txt(n)))
-            if (fastOpt) {
-              await tapNode(fastOpt, "Choose Local Fast")
-              await sleep(600)
-            } else {
-              await back()
-            }
-            nodes = await dumpUI()
-          }
-
-          const startBtn = findNode(nodes, (n) => n.rid === "start-agent" || hasExact(n, /^Start agent$/i))
-          if (startBtn && startBtn.enabled) {
-            const tI2 = Date.now()
-            await tapNode(startBtn, "Start agent on I-2")
-            await waitFor((n) => /allergens\.md|tree-nut/i.test(txt(n)), 35_000, "I-2 agent reply")
-            timings.start_agent_i2_ms = Date.now() - tI2
-            await sleep(900)
-            nodes = await snap("24-i2-agent-replied")
-            nodes = await navUp(nodes)
-            await sleep(800)
-            nodes = await snap("24b-issue-i2-linked")
-          }
-        }
-        nodes = await navUp(await dumpUI())
-      }
-
-      // 6b. Issue I-1 -> move status to In review + Signal loss #2 (15s) while on I-1
-      nodes = await dumpUI()
-      const i1 = findNode(nodes, (n) => /pickup cutoff|I-1/i.test(txt(n)) && n.bounds[1] > 180)
-      if (i1) {
-        await tapNode(i1, "Issue I-1")
-        await sleep(800)
-        nodes = await snap("25-issue-i1-before-move")
-
-        const statusBtn = findNode(nodes, (n) => /In progress|Status/i.test(txt(n)) && n.clickable)
-        if (statusBtn) {
-          await tapNode(statusBtn, "Status picker on I-1")
-          await sleep(700)
-          nodes = await snap("25b-issue-status-sheet")
-          const inRev = findNode(nodes, (n) => /In review/i.test(txt(n)))
-          if (inRev) {
-            const tMove = Date.now()
-            await tapNode(inRev, "Move I-1 to In review")
-            await waitFor((n) => /In review/i.test(txt(n)), 15_000, "I-1 moved to In review")
-            timings.move_issue_ms = Date.now() - tMove
-            await sleep(800)
-            nodes = await snap("26-issue-i1-in-review")
-          }
-        }
-
-        // Signal loss #2 (15 s) while viewing Issue I-1
-        say("=== SIGNAL LOSS #2 (15s) on Issue I-1 ===")
-        await setNetwork(false)
-        await sleep(15_000)
-        nodes = await snap("26b-issue-i1-offline")
-        const tRec2 = Date.now()
-        await setNetwork(true)
-        timings.reconnect2_net_up_ms = await waitAndroidNetUp(30_000)
-        await waitUntilGone((n) => /no internet|offline|last seen|does not answer/i.test(txt(n)), 30_000, "offline banner #2")
-        timings.reconnect2_banner_cleared_ms = Date.now() - tRec2
-        await sleep(800)
-        await snap("26c-issue-i1-reconnected")
-        nodes = await navUp(await dumpUI())
-      }
-      nodes = await navUp(await dumpUI())
-    }
-    nodes = await navUp(await dumpUI())
-  }
-
-  // Rotate screenrecord to part 3
-  await adb("shell", "sh", "-c", "kill -2 $(pidof screenrecord) 2>/dev/null || true")
-  await sleep(1200)
-  try { rec2?.kill() } catch {}
-  rec3 = startRec("/sdcard/phone-part3.mp4")
-
-  // === 7. Unsent draft + Computer-side vibest server restart --yes + Force-stop cold relaunch ===
-  nodes = await tapTab(await dumpUI(), "Agents")
-  const leadAgain = findNode(nodes, (n) => n.rid === "agent-Vibest/bakery" || (leadPattern.test(txt(n)) && n.bounds[1] > 180))
-  if (leadAgain) {
-    await tapNode(leadAgain, "Open Vibest/bakery for restart + draft test")
-    await sleep(800)
-    nodes = await dumpUI()
-    const comp = findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")
-    if (comp) {
-      await tapNode(comp, "Type unsent draft")
+    // 7. Test unsent draft + photo across am force-stop relaunch (BEFORE any server restart!)
+    nodes = await attachChalkboard(nodes, "16-force-stop-attach")
+    const mi2 = findNode(nodes, (n) => n.rid === "message" || n.cls === "android.widget.EditText")
+    if (mi2) {
+      await tapNode(mi2, "Type draft before force-stop")
       await sleep(300)
       await typeText("Remember to lock the back door before 17:00")
       await sleep(500)
       await back()
       await sleep(400)
     }
-    await snap("27-before-server-restart")
+    await snap("16b-before-force-stop")
 
-    say("=== Computer-side vibest server restart --yes ===")
-    const tSrv = Date.now()
-    const srvRes = await sh("vibest", ["server", "restart", "--yes"])
-    fs.writeFileSync(path.join(OUT, "server-restart.txt"), `exit=${srvRes.code}\n${srvRes.out}\n`)
-    await sleep(6000)
-    timings.server_restart_total_ms = Date.now() - tSrv
-    nodes = await snap("28-after-server-restart")
-    note("draft_survived_server_restart", nodes.some((n) => /lock the back door/i.test(n.text)))
-
-    // Force-stop Android app and cold relaunch -> measure paired cold launch & draft survival!
-    say("=== Force-stop & cold relaunch ===")
+    say("=== FORCE-STOP & COLD RELAUNCH (BEFORE SERVER RESTART) ===")
     await adb("shell", "am", "force-stop", APP)
     await sleep(1000)
     const tCold = Date.now()
     await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
-    await waitFor((n) => /Vibest\/bakery|Menu|bakery/i.test(txt(n)), 45_000, "Paired cold relaunch")
+    await waitFor((n) => /Vibest\/bakery/i.test(txt(n)), 45_000, "Cold relaunch home")
     timings.paired_cold_relaunch_ms = Date.now() - tCold
     await sleep(1000)
-    nodes = await snap("29-cold-relaunch-home")
+    nodes = await snap("17-after-force-stop-home")
 
-    const leadPost = findNode(nodes, (n) => n.rid === "agent-Vibest/bakery" || (leadPattern.test(txt(n)) && n.bounds[1] > 180))
+    const leadPost = findNode(nodes, (n) => n.rid === "agent-Vibest/bakery" || /Vibest\/bakery/i.test(txt(n)))
     if (leadPost) {
       await tapNode(leadPost, "Reopen Vibest/bakery after force-stop")
       await sleep(900)
-      nodes = await snap("30-draft-after-force-stop")
-      note("draft_survived_force_stop", nodes.some((n) => /lock the back door/i.test(n.text)))
+      nodes = await snap("18-after-force-stop-chat")
+      note("draft_text_survived_force_stop", nodes.some((n) => /lock the back door/i.test(n.text)))
+      note("draft_photo_survived_force_stop", nodes.some((n) => /Image chalkboard-wide/i.test(txt(n))))
     }
   }
 } finally {
   await setNetwork(true).catch(() => {})
   await adb("shell", "sh", "-c", "kill -2 $(pidof screenrecord) 2>/dev/null || true")
   await sleep(1500)
-  for (const r of [rec1, rec2, rec3]) {
-    try { r?.kill() } catch {}
-  }
-  for (const f of ["phone-part1.mp4", "phone-part2.mp4", "phone-part3.mp4"]) {
+  try { rec1?.kill() } catch {}
+  try { rec2?.kill() } catch {}
+  for (const f of ["phone-p3-1.mp4", "phone-p3-2.mp4"]) {
     await adb("pull", `/sdcard/${f}`, path.join(OUT, f))
   }
   fs.writeFileSync(path.join(OUT, "phone-timings.json"), JSON.stringify(timings, null, 2) + "\n")
@@ -748,5 +507,5 @@ try {
       )
       .join("\n\n") + "\n",
   )
-  say("Android Round 35 Pass 2 finished.", JSON.stringify(timings))
+  say("Android Round 35 Pass 3 finished.", JSON.stringify(timings))
 }

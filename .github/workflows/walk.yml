@@ -87,13 +87,12 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: round-35-away-phone-2
+          name: round-35-away-phone-3
           path: |
             walk-out/sheets/
             walk-out/qr-rendered.png
-            walk-out/phone-part1.mp4
-            walk-out/phone-part2.mp4
-            walk-out/phone-part3.mp4
+            walk-out/phone-p3-1.mp4
+            walk-out/phone-p3-2.mp4
             walk-out/*.txt
             walk-out/*.json
             walk-out/model.log
