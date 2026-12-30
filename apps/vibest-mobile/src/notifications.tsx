@@ -1,27 +1,23 @@
 import { isPushUnsupported } from "@vibest/app-api/connection-problem"
 import { useApp } from "@vibest/app-api/context"
 import type { Way } from "@vibest/app-api/fleet"
+import type { Computer } from "@vibest/app-api/pairing"
+import type { AttentionRead, OpenAsk } from "@vibest/app-api/project-data"
 import { Id as EnvironmentId } from "@vibest/schema/environment-id"
-import { Schema } from "effect"
+import { isAsking } from "@vibest/state/project-focus"
+import type { VibestSession } from "@vibest/state/vibest-model"
+import { Predicate, Schema } from "effect"
 import { useRouter } from "expo-router"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { useAppOpen } from "./app-open.ts"
 import { useComputers } from "./computers.ts"
-import { type Home, waitingIn } from "./home.ts"
 import { Icon, ICONS } from "./icon.tsx"
 import { useListTab } from "./list-tab.ts"
 import { IOS } from "./platform.ts"
-import { changePreferences, usePreferences } from "./preferences.ts"
-import {
-  type PermissionState,
-  type PresentedPush,
-  type PushData,
-  type PushDriver,
-  pushDriver,
-  type PushResponse,
-} from "./push-driver"
+import { changePreferences, readPreferences, usePreferences } from "./preferences.ts"
+import { type PermissionState, type PresentedPush, type PushData, type PushDriver, pushDriver } from "./push-driver"
 import { agentHref, askHref, ATTENTION } from "./routes.ts"
 import { radius, space, useTheme } from "./theme.ts"
 import { Button, Txt } from "./ui.tsx"
@@ -31,6 +27,24 @@ import { useWide } from "./wide.ts"
 export const NOTIFICATIONS_OFFERED = false
 
 const isDeviceId = Schema.is(EnvironmentId)
+
+const isPushRemoved = (error: Error): boolean => isPushUnsupported(error) || Predicate.isTagged(error, "DeviceNotFound")
+
+const recordRegistered = (environmentId: string, registered: boolean): void => {
+  const before = readPreferences().notificationsRegistered ?? []
+
+  if (registered) {
+    if (before.includes(environmentId)) return
+
+    changePreferences({ notificationsRegistered: [...before, environmentId] })
+
+    return
+  }
+
+  if (!before.includes(environmentId)) return
+
+  changePreferences({ notificationsRegistered: before.filter((each) => each !== environmentId) })
+}
 
 const WAY_TEXT: Readonly<Record<Way, string | undefined>> = {
   direct: undefined,
@@ -66,34 +80,71 @@ export const closedNotificationIds = (
   presented: readonly PresentedPush[],
   readyEnvironments: ReadonlySet<string>,
   allReady: boolean,
-  home: Home,
+  asks: readonly OpenAsk[],
+  askingSessions: readonly VibestSession[],
 ): readonly string[] =>
   presented.flatMap(({ identifier, data }) => {
-    if (data === null || data.environmentId === undefined) return allReady && waitingIn(home) === 0 ? [identifier] : []
+    if (data === null || data.environmentId === undefined)
+      return allReady && asks.length === 0 && askingSessions.length === 0 ? [identifier] : []
 
     if (!readyEnvironments.has(data.environmentId)) return []
 
     if (data.attentionId !== undefined)
-      return home.asks.some(
-        ({ ask }) => ask.environmentId === data.environmentId && ask.attentionId === data.attentionId,
-      )
+      return asks.some(({ ask }) => ask.environmentId === data.environmentId && ask.attentionId === data.attentionId)
         ? []
         : [identifier]
 
     if (data.sessionId !== undefined)
-      return home.needsYou.some(
-        ({ session }) =>
-          session.session.environmentId === data.environmentId && session.session.sessionId === data.sessionId,
+      return askingSessions.some(
+        ({ session }) => session.environmentId === data.environmentId && session.sessionId === data.sessionId,
       )
         ? []
         : [identifier]
 
     const stillOpen =
-      home.asks.some(({ ask }) => ask.environmentId === data.environmentId) ||
-      home.needsYou.some(({ session }) => session.session.environmentId === data.environmentId)
+      asks.some(({ ask }) => ask.environmentId === data.environmentId) ||
+      askingSessions.some(({ session }) => session.environmentId === data.environmentId)
 
     return stillOpen ? [] : [identifier]
   })
+
+type Desired = "on" | "off" | "pending"
+
+interface FreshBaseline {
+  readonly lists: ReadonlyMap<string, number>
+  readonly attention: ReadonlyMap<string, number>
+}
+
+const initialBaseline = (
+  attentionReads: ReadonlyMap<string, AttentionRead>,
+  unread: readonly string[],
+): FreshBaseline => ({
+  lists: new Map(),
+  attention: new Map(
+    [...attentionReads.entries()].flatMap(([environmentId, read]) =>
+      unread.includes(environmentId) ? [[environmentId, read.count] as const] : [],
+    ),
+  ),
+})
+
+const snapshotBaseline = (
+  environmentIds: readonly string[],
+  listReads: (environmentId: string) => number,
+  attentionReads: ReadonlyMap<string, AttentionRead>,
+): FreshBaseline => ({
+  lists: new Map(environmentIds.map((environmentId) => [environmentId, listReads(environmentId)] as const)),
+  attention: new Map(
+    [...attentionReads.entries()].map(([environmentId, read]) => [environmentId, read.count] as const),
+  ),
+})
+
+interface SyncTrack {
+  readonly epoch: Map<string, number>
+  readonly sent: Map<string, string>
+  readonly removing: Set<string>
+  hadOn: boolean
+  unregistered: boolean
+}
 
 export interface NotificationsState {
   readonly offered: boolean
@@ -130,16 +181,20 @@ export function NotificationsProvider({
   children: ReactNode
 }) {
   const { api } = useApp()
-  const { list, way, onConnected } = useComputers()
-  const { state, home, unread } = useHome()
+  const { list, way, listReads, onConnected } = useComputers()
+  const { state, home, unread, attentionReads } = useHome()
   const open = useAppOpen()
   const { notifications, notificationsPrompted } = usePreferences()
   const enabled = notifications === true
   const prompted = notificationsPrompted === true
-  const [permission, setPermission] = useState<PermissionState>("undetermined")
+  const [permission, setPermission] = useState<PermissionState | null>(null)
   const [busy, setBusy] = useState(false)
   const [unsupported, setUnsupported] = useState<ReadonlySet<string>>(() => new Set())
-  const active = offered && enabled && permission === "granted"
+
+  const desired: Desired =
+    !offered || !enabled ? "off" : permission === null ? "pending" : permission === "granted" ? "on" : "off"
+
+  const active = desired === "on"
 
   const connectedIds = useMemo(
     () =>
@@ -159,9 +214,17 @@ export function NotificationsProvider({
 
   const connectedDirectKey = connectedDirect.map((computer) => `${computer.id}:${computer.deviceId}`).join(",")
 
-  const latest = useRef({ api, list, way, connectedDirect, active, driver })
+  const latest = useRef({ api, list, way, connectedDirect, desired, driver })
 
-  latest.current = { api, list, way, connectedDirect, active, driver }
+  latest.current = { api, list, way, connectedDirect, desired, driver }
+
+  const track = useRef<SyncTrack>({
+    epoch: new Map(),
+    sent: new Map(),
+    removing: new Set(),
+    hadOn: false,
+    unregistered: false,
+  })
 
   const markUnsupported = useCallback((environmentId: string, needsNewer: boolean) => {
     setUnsupported((before) => {
@@ -176,63 +239,103 @@ export function NotificationsProvider({
     })
   }, [])
 
-  const registerOne = useCallback(
-    async (environmentId: string, tokenOverride?: string) => {
+  const sync = useCallback(
+    async (
+      targets: readonly Computer[],
+      options: {
+        readonly token?: string
+        readonly desired?: "on" | "off"
+        readonly forceUnregister?: boolean
+      } = {},
+    ) => {
       const current = latest.current
+      const wanted = options.desired ?? current.desired
 
-      if (!current.active) return
+      if (wanted === "pending") return
 
-      const computer = current.list.find((each) => each.id === environmentId)
+      const direct = targets.filter(
+        (computer) => isDeviceId(computer.deviceId) && current.way(computer.id) === "direct",
+      )
 
-      if (computer === undefined || !isDeviceId(computer.deviceId) || current.way(environmentId) !== "direct") return
+      if (wanted === "off") {
+        track.current.sent.clear()
+        setUnsupported((before) => (before.size === 0 ? before : new Set()))
 
-      const [token, publicKey] = await Promise.all([
-        tokenOverride === undefined ? current.driver.getToken() : Promise.resolve(tokenOverride),
-        current.driver.getPublicKey(),
-      ])
+        const registered = readPreferences().notificationsRegistered ?? []
 
-      if (token === null || publicKey === null) return
+        const shouldUnregister =
+          !track.current.unregistered &&
+          (options.forceUnregister === true || registered.length > 0 || track.current.hadOn)
 
-      try {
-        await current.api.setPush({
-          environmentId: computer.id,
-          deviceId: computer.deviceId,
-          token,
-          publicKey,
-        })
-        markUnsupported(computer.id, false)
-      } catch (error) {
-        if (error instanceof Error && isPushUnsupported(error)) markUnsupported(computer.id, true)
+        if (shouldUnregister) track.current.unregistered = true
+
+        const toRemove = direct.filter(
+          (computer) => registered.includes(computer.id) && !track.current.removing.has(computer.id),
+        )
+
+        await Promise.allSettled([
+          ...toRemove.map(async (computer) => {
+            track.current.removing.add(computer.id)
+
+            try {
+              await current.api.removePush({ environmentId: computer.id, deviceId: computer.deviceId })
+              recordRegistered(computer.id, false)
+            } catch (error) {
+              if (error instanceof Error && isPushRemoved(error)) recordRegistered(computer.id, false)
+            } finally {
+              track.current.removing.delete(computer.id)
+            }
+          }),
+          ...(shouldUnregister ? [current.driver.unregister()] : []),
+        ])
+
+        return
       }
-    },
-    [markUnsupported],
-  )
 
-  const registerAll = useCallback(
-    async (tokenOverride?: string) => {
-      const current = latest.current
-
-      if (!current.active || current.connectedDirect.length === 0) return
+      if (direct.length === 0) return
 
       const [token, publicKey] = await Promise.all([
-        tokenOverride === undefined ? current.driver.getToken() : Promise.resolve(tokenOverride),
+        options.token === undefined ? current.driver.getToken() : Promise.resolve(options.token),
         current.driver.getPublicKey(),
       ])
 
-      if (token === null || publicKey === null) return
+      if (token === null || publicKey === null || latest.current.desired !== "on") return
+
+      track.current.hadOn = true
+      track.current.unregistered = false
+
+      const toSend = direct.flatMap((computer) => {
+        const epoch = track.current.epoch.get(computer.id) ?? 0
+        const signature = `${epoch}:${computer.deviceId}:${token}:${publicKey}`
+
+        if (track.current.sent.get(computer.id) === signature) return []
+
+        track.current.sent.set(computer.id, signature)
+
+        return [{ computer, signature }]
+      })
+
+      if (toSend.length === 0) return
 
       await Promise.allSettled(
-        current.connectedDirect.map(async (computer) => {
+        toSend.map(async ({ computer, signature }) => {
           try {
-            await current.api.setPush({
+            await latest.current.api.setPush({
               environmentId: computer.id,
               deviceId: computer.deviceId,
               token,
               publicKey,
             })
+            recordRegistered(computer.id, true)
             markUnsupported(computer.id, false)
           } catch (error) {
-            if (error instanceof Error && isPushUnsupported(error)) markUnsupported(computer.id, true)
+            if (error instanceof Error && isPushUnsupported(error)) {
+              markUnsupported(computer.id, true)
+
+              return
+            }
+
+            if (track.current.sent.get(computer.id) === signature) track.current.sent.delete(computer.id)
           }
         }),
       )
@@ -261,37 +364,77 @@ export function NotificationsProvider({
   }, [driver, offered, open])
 
   useEffect(() => {
-    if (!active) return
+    if (!offered || desired === "pending") return
 
-    void registerAll()
-  }, [active, connectedDirectKey, registerAll])
+    void sync(latest.current.connectedDirect)
+  }, [connectedDirectKey, desired, offered, sync])
+
+  useEffect(() => {
+    if (!offered) return
+
+    return onConnected((environmentId) => {
+      track.current.epoch.set(environmentId, (track.current.epoch.get(environmentId) ?? 0) + 1)
+
+      const computer = latest.current.list.find((each) => each.id === environmentId)
+
+      if (computer !== undefined) void sync([computer])
+    })
+  }, [offered, onConnected, sync])
 
   useEffect(() => {
     if (!active) return
 
-    const stopConnected = onConnected((environmentId) => {
-      void registerOne(environmentId)
+    return driver.onTokenChange((token) => {
+      void sync(latest.current.connectedDirect, { token })
     })
+  }, [active, driver, sync])
 
-    const stopToken = driver.onTokenChange((token) => {
-      void registerAll(token)
-    })
+  const [wasOpen, setWasOpen] = useState(open)
+  const [prevListReads, setPrevListReads] = useState(() => listReads)
+  const [baseline, setBaseline] = useState<FreshBaseline>(() => initialBaseline(attentionReads, unread))
 
-    return () => {
-      stopConnected()
-      stopToken()
-    }
-  }, [active, driver, onConnected, registerAll, registerOne])
+  if (prevListReads !== listReads) {
+    setPrevListReads(() => listReads)
+    setBaseline((before) => ({ ...before, lists: new Map() }))
+  }
 
-  const readyEnvironments = useMemo(
-    () =>
-      new Set(
-        state.environments.flatMap(({ environmentId, status }) =>
-          status === "connected" && !unread.includes(environmentId) ? [environmentId] : [],
+  if (wasOpen !== open) {
+    setWasOpen(open)
+
+    if (open) {
+      setBaseline(
+        snapshotBaseline(
+          state.environments.map(({ environmentId }) => environmentId),
+          listReads,
+          attentionReads,
         ),
-      ),
-    [state.environments, unread],
-  )
+      )
+    }
+  }
+
+  const askingSessions = useMemo(() => state.sessions.filter(isAsking), [state.sessions])
+
+  const readyEnvironments = useMemo(() => {
+    const ready = new Set<string>()
+
+    for (const { environmentId, status } of state.environments) {
+      if (status !== "connected") continue
+
+      if (listReads(environmentId) <= (baseline.lists.get(environmentId) ?? 0)) continue
+
+      const read = attentionReads.get(environmentId)
+
+      if (
+        read !== undefined &&
+        (read.fetching || unread.includes(environmentId) || read.count <= (baseline.attention.get(environmentId) ?? 0))
+      )
+        continue
+
+      ready.add(environmentId)
+    }
+
+    return ready
+  }, [attentionReads, baseline, listReads, state, unread])
 
   const allReady =
     state.environments.length > 0 &&
@@ -302,7 +445,7 @@ export function NotificationsProvider({
     "|",
     ...home.asks.map(({ ask }) => `${ask.environmentId}:${ask.attentionId}`),
     "|",
-    ...home.needsYou.map(({ session }) => `${session.session.environmentId}:${session.session.sessionId}`),
+    ...askingSessions.map(({ session }) => `${session.environmentId}:${session.sessionId}`),
   ].join(",")
 
   useEffect(() => {
@@ -313,7 +456,7 @@ export function NotificationsProvider({
     void driver.getPresented().then((presented) => {
       if (cancelled) return
 
-      const ids = closedNotificationIds(presented, readyEnvironments, allReady, home)
+      const ids = closedNotificationIds(presented, readyEnvironments, allReady, home.asks, askingSessions)
 
       if (ids.length > 0) void Promise.allSettled(ids.map((id) => driver.dismiss(id)))
     })
@@ -321,7 +464,7 @@ export function NotificationsProvider({
     return () => {
       cancelled = true
     }
-  }, [allReady, clearKey, driver, enabled, home, offered, open, readyEnvironments])
+  }, [allReady, askingSessions, clearKey, driver, enabled, home.asks, offered, open, readyEnvironments])
 
   const dismissCard = useCallback(() => {
     changePreferences({ notificationsPrompted: true })
@@ -345,31 +488,24 @@ export function NotificationsProvider({
 
     try {
       changePreferences({ notifications: false })
-      setUnsupported(new Set())
-
-      const current = latest.current
-
-      await Promise.allSettled(
-        current.connectedDirect.map((computer) =>
-          current.api.removePush({ environmentId: computer.id, deviceId: computer.deviceId }),
-        ),
-      )
-      await driver.unregister()
+      await sync(latest.current.connectedDirect, { desired: "off", forceUnregister: true })
     } finally {
       setBusy(false)
     }
-  }, [driver])
+  }, [sync])
 
   const openSettings = useCallback(() => driver.openSettings(), [driver])
 
   const needsUpgrade = useCallback((environmentId: string) => unsupported.has(environmentId), [unsupported])
+
+  const shownPermission = permission ?? "undetermined"
 
   const value = useMemo<NotificationsState>(
     () => ({
       offered,
       enabled,
       active,
-      permission,
+      permission: shownPermission,
       prompted,
       busy,
       driver,
@@ -388,8 +524,8 @@ export function NotificationsProvider({
       needsUpgrade,
       offered,
       openSettings,
-      permission,
       prompted,
+      shownPermission,
       turnOff,
       turnOn,
     ],
@@ -430,48 +566,43 @@ export function NotificationsCard() {
   )
 }
 
-export function NotificationOpener() {
+function ActiveNotificationOpener({ driver }: { driver: PushDriver }) {
   const router = useRouter()
   const wide = useWide()
   const { show } = useListTab()
-  const { offered, driver } = useNotifications()
-  const handled = useRef(new Set<string>())
+  const response = driver.useLastResponse()
   const nav = useRef({ router, wide, show })
 
   nav.current = { router, wide, show }
 
   useEffect(() => {
-    if (!offered) return
+    if (response === null) return
 
-    const open = (response: PushResponse) => {
-      if (handled.current.has(response.identifier)) return
-      handled.current.add(response.identifier)
-      driver.clearLastResponse()
+    driver.clearLastResponse()
 
-      const href = pushHrefOf(response.data)
-      const current = nav.current
+    const href = pushHrefOf(response.data)
+    const current = nav.current
 
-      if (href === ATTENTION && current.wide !== null) {
-        current.show("attention")
+    if (href === ATTENTION && current.wide !== null) {
+      current.show("attention")
 
-        if (!current.wide.shown) current.wide.toggle()
+      if (!current.wide.shown) current.wide.toggle()
 
-        if (current.router.canDismiss()) current.router.dismissAll()
+      if (current.router.canDismiss()) current.router.dismissAll()
 
-        return
-      }
-
-      current.router.push(href)
+      return
     }
 
-    const initial = driver.getLastResponse()
-
-    if (initial !== null) open(initial)
-
-    return driver.onResponse(open)
-  }, [driver, offered])
+    current.router.push(href)
+  }, [driver, response])
 
   return null
+}
+
+export function NotificationOpener() {
+  const { offered, driver } = useNotifications()
+
+  return offered ? <ActiveNotificationOpener driver={driver} /> : null
 }
 
 const styles = StyleSheet.create({

@@ -13,6 +13,7 @@ export interface Computers {
   readonly showDemo: () => Promise<void>
   readonly leaveDemo: () => Promise<boolean>
   readonly lastAnswer: (environmentId: string) => number | null
+  readonly listReads: (environmentId: string) => number
   readonly hostName: (environmentId: string) => string
   readonly way: (environmentId: string) => Way
   readonly onConnected: (listener: (environmentId: string) => void) => () => void

@@ -1,9 +1,11 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { PushRegistrationRequest, PushRemovalRequest } from "@vibest/app-api/api"
+import type { Api, PushRegistrationRequest, PushRemovalRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { DEMO_DEVICE } from "@vibest/app-api/demo-data"
 import { EndpointNotFound } from "@vibest/schema/error"
+import { RECONNECTING } from "@vibest/state/watch-state"
+import { useSyncExternalStore } from "react"
 import { AppState, type AppStateStatus } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -17,6 +19,36 @@ import { closeMounted, open } from "./harness.tsx"
 
 const PUBLIC_KEY = "Qw9LmFlmUUWmsbonQCRIe9ZvA6LdV313U8aNfX0AwAw="
 
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void
+
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+
+  return { promise, resolve }
+}
+
+const mockAppState = () => {
+  const listeners = new Set<(next: AppStateStatus) => void>()
+  let current: AppStateStatus = "active"
+
+  vi.spyOn(AppState, "currentState", "get").mockImplementation(() => current)
+  vi.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+    listeners.add(listener)
+
+    return { remove: () => void listeners.delete(listener) }
+  })
+
+  return (next: AppStateStatus) => {
+    act(() => {
+      current = next
+
+      for (const listener of listeners) listener(next)
+    })
+  }
+}
+
 const makeDriver = (
   initial: {
     permission?: PermissionState
@@ -28,7 +60,7 @@ const makeDriver = (
   } = {},
 ) => {
   const tokenListeners = new Set<(token: string) => void>()
-  const responseListeners = new Set<(response: PushResponse) => void>()
+  const responseListeners = new Set<() => void>()
 
   const state = {
     permission: initial.permission ?? ("undetermined" as PermissionState),
@@ -49,6 +81,20 @@ const makeDriver = (
     dismissed: new Array<string>(),
   }
 
+  const subscribeResponse = (listener: () => void) => {
+    responseListeners.add(listener)
+
+    return () => {
+      responseListeners.delete(listener)
+    }
+  }
+
+  const notifyResponse = () => {
+    for (const listener of responseListeners) listener()
+  }
+
+  const useLastResponse = () => useSyncExternalStore(subscribeResponse, () => state.lastResponse)
+
   const driver: PushDriver = {
     getPermission: async () => {
       state.calls.getPermission += 1
@@ -64,6 +110,10 @@ const makeDriver = (
     getToken: async () => {
       state.calls.getToken += 1
 
+      if (state.token !== null) {
+        for (const listener of tokenListeners) listener(state.token)
+      }
+
       return state.token
     },
     unregister: async () => {
@@ -77,17 +127,11 @@ const makeDriver = (
         tokenListeners.delete(listener)
       }
     },
-    getLastResponse: () => state.lastResponse,
+    useLastResponse,
     clearLastResponse: () => {
       state.calls.clearLastResponse += 1
       state.lastResponse = null
-    },
-    onResponse: (listener) => {
-      responseListeners.add(listener)
-
-      return () => {
-        responseListeners.delete(listener)
-      }
+      notifyResponse()
     },
     getPresented: async () => [...state.presented],
     dismiss: async (identifier) => {
@@ -111,13 +155,16 @@ const makeDriver = (
       for (const listener of tokenListeners) listener(token)
     },
     emitResponse: (response: PushResponse) => {
-      for (const listener of responseListeners) listener(response)
+      if (state.lastResponse?.identifier === response.identifier) return
+
+      state.lastResponse = response
+      notifyResponse()
     },
   }
 }
 
 afterEach(async () => {
-  changePreferences({ notifications: false, notificationsPrompted: false })
+  changePreferences({ notifications: false, notificationsPrompted: false, notificationsRegistered: [] })
   vi.restoreAllMocks()
   await closeMounted()
 })
@@ -127,12 +174,16 @@ describe("phone notifications", () => {
     expect(NOTIFICATIONS_OFFERED).toBe(false)
 
     const registered: PushRegistrationRequest[] = []
+    const removed: PushRemovalRequest[] = []
     const fake = makeDriver({ permission: "granted" })
 
     const app = open(
       {
         setPush: async (request) => {
           registered.push(request)
+        },
+        removePush: async (request) => {
+          removed.push(request)
         },
       },
       undefined,
@@ -159,17 +210,22 @@ describe("phone notifications", () => {
       suppressForeground: 0,
     })
     expect(registered).toEqual([])
+    expect(removed).toEqual([])
   })
 
-  it("shows the Attention card once, dismisses it on Not now, and turns on and registers on Turn on", async () => {
+  it("shows the Attention card once, dismisses it on Not now, and turns on and registers once per computer on Turn on", async () => {
     const user = userEvent.setup()
     const registered: PushRegistrationRequest[] = []
+    const removed: PushRemovalRequest[] = []
     const fake = makeDriver({ permission: "undetermined", requestResult: "granted" })
 
     const app = open(
       {
         setPush: async (request) => {
           registered.push(request)
+        },
+        removePush: async (request) => {
+          removed.push(request)
         },
       },
       undefined,
@@ -185,6 +241,7 @@ describe("phone notifications", () => {
     expect(screen.queryByTestId("notifications-card")).toBeNull()
     expect(fake.state.calls.requestPermission).toBe(0)
     expect(registered).toEqual([])
+    expect(removed).toEqual([])
     first.unmount()
 
     const reopened = app.show(<AttentionScreen />)
@@ -206,6 +263,7 @@ describe("phone notifications", () => {
     await waitFor(() =>
       expect(registered.map((each) => each.environmentId).sort()).toEqual([DEMO_MACHINE, DEMO_SERVER]),
     )
+    expect(registered).toHaveLength(2)
     expect(registered).toEqual(
       expect.arrayContaining([
         { environmentId: DEMO_MACHINE, deviceId: DEMO_DEVICE, token: "apns-token-1", publicKey: PUBLIC_KEY },
@@ -214,7 +272,7 @@ describe("phone notifications", () => {
     )
   })
 
-  it("toggles in Settings, re-registers on reconnection and token change, and removes and unregisters when turned off", async () => {
+  it("toggles in Settings, re-registers once on reconnection and token change, and removes and unregisters when turned off", async () => {
     const user = userEvent.setup()
     const registered: PushRegistrationRequest[] = []
     const removed: PushRemovalRequest[] = []
@@ -238,21 +296,27 @@ describe("phone notifications", () => {
     await screen.findByText("Notifications")
     expect(screen.getByText("One switch for all directly connected environments.")).toBeTruthy()
 
-    const toggle = screen.getByLabelText("Ring when an agent needs you")
-
-    await user.click(toggle)
+    await user.click(screen.getByLabelText("Ring when an agent needs you"))
     await waitFor(() => expect(registered).toHaveLength(2))
+
+    act(() => app.push(DEMO_MACHINE, { type: "server.connected", data: { stream: "demo" } }))
+    await waitFor(() => expect(registered).toHaveLength(3))
+    expect(registered.at(-1)).toEqual({
+      environmentId: DEMO_MACHINE,
+      deviceId: DEMO_DEVICE,
+      token: "apns-token-1",
+      publicKey: PUBLIC_KEY,
+    })
 
     fake.state.token = "apns-token-2"
     act(() => app.push(DEMO_MACHINE, { type: "server.connected", data: { stream: "demo" } }))
     await waitFor(() =>
-      expect(registered).toContainEqual({
-        environmentId: DEMO_MACHINE,
-        deviceId: DEMO_DEVICE,
-        token: "apns-token-2",
-        publicKey: PUBLIC_KEY,
-      }),
+      expect(registered.flatMap((each) => (each.token === "apns-token-2" ? [each.environmentId] : [])).sort()).toEqual([
+        DEMO_MACHINE,
+        DEMO_SERVER,
+      ]),
     )
+    expect(registered).toHaveLength(5)
 
     act(() => fake.emitToken("apns-token-3"))
     await waitFor(() =>
@@ -261,6 +325,7 @@ describe("phone notifications", () => {
         DEMO_SERVER,
       ]),
     )
+    expect(registered).toHaveLength(7)
 
     await user.click(screen.getByLabelText("Ring when an agent needs you"))
     await waitFor(() => expect(fake.state.calls.unregister).toBe(1))
@@ -268,18 +333,112 @@ describe("phone notifications", () => {
     expect(removed.every((each) => each.deviceId === DEMO_DEVICE)).toBe(true)
   })
 
+  it("sends nothing when never turned on, and removes an away computer once it returns after turning off", async () => {
+    const user = userEvent.setup()
+    const registered: PushRegistrationRequest[] = []
+    const removed: PushRemovalRequest[] = []
+    const fake = makeDriver({ permission: "granted", requestResult: "granted" })
+
+    const app = open(
+      {
+        setPush: async (request) => {
+          registered.push(request)
+        },
+        removePush: async (request) => {
+          removed.push(request)
+        },
+      },
+      undefined,
+      undefined,
+      { offered: true, driver: fake.driver },
+    )
+
+    app.show(<SettingsScreen />)
+    await screen.findByText("Notifications")
+
+    act(() => app.push(DEMO_MACHINE, { type: "server.connected", data: { stream: "demo" } }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(registered).toEqual([])
+    expect(removed).toEqual([])
+    expect(fake.state.calls.unregister).toBe(0)
+
+    await user.click(screen.getByLabelText("Ring when an agent needs you"))
+    await waitFor(() => expect(registered).toHaveLength(2))
+
+    const server = app.fleet.members.find(({ computer }) => computer.id === DEMO_SERVER)!
+
+    act(() => {
+      server.live.pause()
+      server.live.set({ ...server.live.getSnapshot(), note: RECONNECTING })
+    })
+
+    await user.click(screen.getByLabelText("Ring when an agent needs you"))
+    await waitFor(() => expect(removed.map((each) => each.environmentId)).toEqual([DEMO_MACHINE]))
+    expect(fake.state.calls.unregister).toBe(1)
+
+    act(() => server.live.resume())
+    await waitFor(() => expect(removed.map((each) => each.environmentId).sort()).toEqual([DEMO_MACHINE, DEMO_SERVER]))
+    expect(fake.state.calls.unregister).toBe(1)
+
+    act(() => app.push(DEMO_SERVER, { type: "server.connected", data: { stream: "demo" } }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(removed).toHaveLength(2)
+  })
+
+  it("removes registrations and unregisters when permission is taken away in iPhone Settings", async () => {
+    const user = userEvent.setup()
+    const setAppState = mockAppState()
+    const registered: PushRegistrationRequest[] = []
+    const removed: PushRemovalRequest[] = []
+    const fake = makeDriver({ permission: "undetermined", requestResult: "granted" })
+
+    const app = open(
+      {
+        setPush: async (request) => {
+          registered.push(request)
+        },
+        removePush: async (request) => {
+          removed.push(request)
+        },
+      },
+      undefined,
+      undefined,
+      { offered: true, driver: fake.driver },
+    )
+
+    app.show(<SettingsScreen />)
+    await screen.findByText("Notifications")
+    await user.click(screen.getByLabelText("Ring when an agent needs you"))
+    await waitFor(() => expect(registered).toHaveLength(2))
+
+    const server = app.fleet.members.find(({ computer }) => computer.id === DEMO_SERVER)!
+
+    act(() => {
+      server.live.pause()
+      server.live.set({ ...server.live.getSnapshot(), note: RECONNECTING })
+    })
+
+    fake.state.permission = "denied"
+    setAppState("background")
+    setAppState("active")
+
+    await screen.findByText("Off in iPhone Settings")
+    await waitFor(() => expect(removed.map((each) => each.environmentId)).toEqual([DEMO_MACHINE]))
+    expect(fake.state.calls.unregister).toBe(1)
+
+    act(() => server.live.resume())
+    await waitFor(() => expect(removed.map((each) => each.environmentId).sort()).toEqual([DEMO_MACHINE, DEMO_SERVER]))
+    expect(fake.state.calls.unregister).toBe(1)
+  })
+
   it("explains iOS refusal in Settings, opens iPhone Settings, and updates when permission is later granted", async () => {
     const user = userEvent.setup()
     const fake = makeDriver({ permission: "undetermined", requestResult: "denied" })
-    const appStateListeners = new Set<(next: AppStateStatus) => void>()
-    let appState: AppStateStatus = "active"
-
-    vi.spyOn(AppState, "currentState", "get").mockImplementation(() => appState)
-    vi.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
-      appStateListeners.add(listener)
-
-      return { remove: () => void appStateListeners.delete(listener) }
-    })
+    const setAppState = mockAppState()
 
     const app = open(undefined, undefined, undefined, { offered: true, driver: fake.driver })
 
@@ -295,16 +454,8 @@ describe("phone notifications", () => {
     expect(fake.state.calls.openSettings).toBe(2)
 
     fake.state.permission = "granted"
-    act(() => {
-      appState = "background"
-
-      for (const listener of appStateListeners) listener("background")
-    })
-    act(() => {
-      appState = "active"
-
-      for (const listener of appStateListeners) listener("active")
-    })
+    setAppState("background")
+    setAppState("active")
 
     await waitFor(() => expect(screen.queryByText("Off in iPhone Settings")).toBeNull())
     expect(screen.queryByTestId("open-notification-settings")).toBeNull()
@@ -451,10 +602,12 @@ describe("phone notifications", () => {
         data: { environmentId: DEMO_SERVER, projectId: DEMO.infra, sessionId: DEMO.backups },
       }),
     )
-    expect(app.pushed).toEqual([
-      `/ask/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.ask}`,
-      `/agent/${DEMO_SERVER}/${DEMO.infra}/${DEMO.backups}`,
-    ])
+    await waitFor(() =>
+      expect(app.pushed).toEqual([
+        `/ask/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.ask}`,
+        `/agent/${DEMO_SERVER}/${DEMO.infra}/${DEMO.backups}`,
+      ]),
+    )
 
     act(() =>
       fake.emitResponse({
@@ -462,11 +615,141 @@ describe("phone notifications", () => {
         data: { environmentId: DEMO_MACHINE },
       }),
     )
-    expect(app.pushed.at(-1)).toBe("/attention")
+    await waitFor(() => expect(app.pushed.at(-1)).toBe("/attention"))
   })
 
-  it("clears delivered notifications for closed items when opened while keeping open and offline ones", async () => {
+  it("keeps notifications when returning from background while fresh lists are held back, and ignores failed agents", async () => {
     changePreferences({ notifications: true, notificationsPrompted: true })
+
+    const setAppState = mockAppState()
+    const fake = makeDriver({ permission: "granted" })
+    let holdAttention = false
+    const heldMiniAttention = deferred<Awaited<ReturnType<Api["attention"]>>>()
+    const heldServerAttention = deferred<Awaited<ReturnType<Api["attention"]>>>()
+    let miniAttentionRequested = false
+    let serverAttentionRequested = false
+
+    const app = open(
+      {
+        attention: async (environmentId) => {
+          const rows = await app.api.attention(environmentId)
+
+          if (holdAttention && environmentId === DEMO_MACHINE) {
+            miniAttentionRequested = true
+
+            return heldMiniAttention.promise
+          }
+
+          if (holdAttention && environmentId === DEMO_SERVER) {
+            serverAttentionRequested = true
+
+            return heldServerAttention.promise
+          }
+
+          return rows
+        },
+      },
+      undefined,
+      undefined,
+      { offered: true, driver: fake.driver },
+    )
+
+    app.show(<AttentionScreen />)
+    await screen.findByText("Approve the web UI spec?")
+    await screen.findByText("Where should the nightly backups go?")
+
+    const mini = app.fleet.members.find(({ computer }) => computer.id === DEMO_MACHINE)!
+    const server = app.fleet.members.find(({ computer }) => computer.id === DEMO_SERVER)!
+    const realLists = mini.live.api.lists
+    const initialLists = await realLists(DEMO_MACHINE, true)
+    const heldLists = deferred<Awaited<ReturnType<Api["lists"]>>>()
+    let listsRequested = false
+
+    vi.spyOn(mini.live.api, "lists").mockImplementation(() => {
+      listsRequested = true
+
+      return heldLists.promise
+    })
+
+    const initialAsks = await app.api.attention(DEMO_MACHINE)
+    const initialServerAsks = await app.api.attention(DEMO_SERVER)
+
+    const freshAsk = {
+      ...initialAsks[0]!,
+      attentionId: "att_opened_while_away",
+      summary: "Ship the migration?",
+      updatedAt: Date.now(),
+    }
+
+    const freshMiniLists = {
+      ...initialLists,
+      sessions: initialLists.sessions.map((session) =>
+        session.sessionId === DEMO.runner ? { ...session, needs: "answer" as const } : session,
+      ),
+    }
+
+    const serverListsBefore = server.live.listReads.get(DEMO_SERVER) ?? 0
+
+    setAppState("background")
+    await act(async () => {
+      app.fleet.pause()
+      await new Promise((done) => setTimeout(done, 0))
+    })
+
+    fake.state.presented = [
+      {
+        identifier: "ask-while-away",
+        data: { environmentId: DEMO_MACHINE, projectId: DEMO.vibest, attentionId: freshAsk.attentionId },
+      },
+      {
+        identifier: "session-while-away",
+        data: { environmentId: DEMO_MACHINE, projectId: DEMO.vibest, sessionId: DEMO.runner },
+      },
+      {
+        identifier: "closed-while-away",
+        data: { environmentId: DEMO_MACHINE, projectId: DEMO.vibest, attentionId: "att_closed_while_away" },
+      },
+      {
+        identifier: "failed-agent",
+        data: { environmentId: DEMO_SERVER, projectId: DEMO.vibestOnServer, sessionId: DEMO.flaky },
+      },
+    ]
+
+    holdAttention = true
+    setAppState("active")
+    act(() => app.fleet.resume())
+
+    await waitFor(() => expect(listsRequested && miniAttentionRequested && serverAttentionRequested).toBe(true))
+    await waitFor(() => expect(server.live.listReads.get(DEMO_SERVER) ?? 0).toBeGreaterThan(serverListsBefore))
+    expect(fake.state.dismissed).toEqual([])
+
+    await act(async () => {
+      heldServerAttention.resolve(initialServerAsks)
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(fake.state.dismissed).toEqual(["failed-agent"]))
+
+    await act(async () => {
+      heldMiniAttention.resolve([...initialAsks, freshAsk])
+      await Promise.resolve()
+    })
+    await screen.findByText("Ship the migration?")
+    expect(fake.state.dismissed).toEqual(["failed-agent"])
+
+    await act(async () => {
+      heldLists.resolve(freshMiniLists)
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect([...fake.state.dismissed].sort()).toEqual(["closed-while-away", "failed-agent"]))
+    expect(fake.state.presented.map((each) => each.identifier).sort()).toEqual(["ask-while-away", "session-while-away"])
+  })
+
+  it("clears notifications answered elsewhere and keeps grouped notifications while any question stays open", async () => {
+    changePreferences({ notifications: true, notificationsPrompted: true })
+
+    const setAppState = mockAppState()
+    let backupAskResolvedElsewhere = false
 
     const fake = makeDriver({
       permission: "granted",
@@ -478,6 +761,10 @@ describe("phone notifications", () => {
         {
           identifier: "closed-ask",
           data: { environmentId: DEMO_MACHINE, projectId: DEMO.vibest, attentionId: "att_answered_elsewhere" },
+        },
+        {
+          identifier: "server-ask",
+          data: { environmentId: DEMO_SERVER, projectId: DEMO.infra, attentionId: DEMO.backupAsk },
         },
         {
           identifier: "open-session",
@@ -492,20 +779,62 @@ describe("phone notifications", () => {
           data: { environmentId: DEMO_LAPTOP, projectId: DEMO.notes, attentionId: "att_sleeping" },
         },
         {
-          identifier: "grouped-open",
-          data: { environmentId: DEMO_MACHINE },
+          identifier: "grouped-server",
+          data: { environmentId: DEMO_SERVER },
         },
       ],
     })
 
-    const app = open(undefined, undefined, undefined, { offered: true, driver: fake.driver })
+    const app = open(
+      {
+        attention: async (environmentId) => {
+          const rows = await app.api.attention(environmentId)
+
+          return environmentId === DEMO_SERVER && backupAskResolvedElsewhere
+            ? rows.filter((ask) => ask.attentionId !== DEMO.backupAsk)
+            : rows
+        },
+      },
+      undefined,
+      undefined,
+      { offered: true, driver: fake.driver },
+    )
 
     app.show(<AttentionScreen />)
     await screen.findByText("Approve the web UI spec?")
 
     await waitFor(() => expect([...fake.state.dismissed].sort()).toEqual(["closed-ask", "closed-session"]))
     expect(fake.state.presented.map((each) => each.identifier).sort()).toEqual([
-      "grouped-open",
+      "grouped-server",
+      "offline-ask",
+      "open-ask",
+      "open-session",
+      "server-ask",
+    ])
+
+    setAppState("background")
+    await act(async () => {
+      app.fleet.pause()
+      await new Promise((done) => setTimeout(done, 0))
+    })
+    backupAskResolvedElsewhere = true
+    setAppState("active")
+    act(() => app.fleet.resume())
+
+    await waitFor(() => expect(fake.state.dismissed).toContain("server-ask"))
+    expect(fake.state.presented.map((each) => each.identifier).sort()).toEqual([
+      "grouped-server",
+      "offline-ask",
+      "open-ask",
+      "open-session",
+    ])
+
+    await act(async () => {
+      await app.api.markSeen({ environmentId: DEMO_SERVER, sessionId: DEMO.backups })
+    })
+
+    await waitFor(() => expect(fake.state.dismissed).toContain("grouped-server"))
+    expect(fake.state.presented.map((each) => each.identifier).sort()).toEqual([
       "offline-ask",
       "open-ask",
       "open-session",
