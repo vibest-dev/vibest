@@ -1,0 +1,64 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "answers": {
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "harnessId": "opencode",
+          "binary": "opencode",
+          "status": {
+            "type": "available"
+          },
+          "listing": {
+            "type": "pending"
+          },
+          "switchModel": "session"
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/harness/opencode/model": {
+      "data": [
+        { "modelId": "local", "name": "Local", "default": false, "provider": "local" },
+        { "modelId": "local-large", "name": "Local Large", "default": false, "provider": "local" },
+        { "modelId": "m-2", "name": "GLM 5.4", "default": false, "provider": "openrouter" },
+        { "modelId": "m-3", "name": "Kimi K3", "default": false, "provider": "openrouter" },
+        { "modelId": "m-4", "name": "Qwen 4", "default": false, "provider": "openrouter" },
+        { "modelId": "m-5", "name": "DeepSeek V4", "default": false, "provider": "openrouter" },
+        { "modelId": "m-6", "name": "MiniMax M3", "default": false, "provider": "openrouter" },
+        { "modelId": "m-7", "name": "Mistral Large 4", "default": false, "provider": "openrouter" },
+        { "modelId": "m-8", "name": "Llama 5", "default": false, "provider": "openrouter" },
+        { "modelId": "m-9", "name": "Grok 4.7", "default": false, "provider": "openrouter" }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "menu": "session.new"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "start-runs-github.com/acme/vibest"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .focused and (.path | tostring | contains(\"choices-field\")))",
+    "any(.elements[]; .text == \"Local Large\")",
+    "all(.elements[]; .key != \"chat-models\")"
+  ]
+}

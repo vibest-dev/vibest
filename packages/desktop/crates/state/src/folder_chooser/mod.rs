@@ -39,7 +39,28 @@ impl HostOption {
     }
 }
 
-/// Every computer known to vibestd: this computer first, then the linked ones.
+/// Orders computers for the chooser menu: this computer first, then the others that can be reached,
+/// then the rest, each group by name.
+pub fn sort_hosts(hosts: &mut [HostOption]) {
+    hosts.sort_by(|a, b| {
+        let group = |host: &HostOption| {
+            if host.is_local {
+                0
+            } else if host.offline.is_none() {
+                1
+            } else {
+                2
+            }
+        };
+        group(a)
+            .cmp(&group(b))
+            .then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+            .then_with(|| a.label.cmp(&b.label))
+            .then_with(|| a.environment_id.cmp(&b.environment_id))
+    });
+}
+
+/// Every computer known to vibestd: this computer first, then reachable ones, then the rest, each by name.
 pub fn hosts(state: &Watched, kind_of: impl Fn(&str) -> EnvironmentInfoKind) -> Vec<HostOption> {
     let mut out = vec![];
     if let Some(local_id) = state.local_environment_id.as_deref() {
@@ -72,6 +93,7 @@ pub fn hosts(state: &Watched, kind_of: impl Fn(&str) -> EnvironmentInfoKind) -> 
             offline,
         });
     }
+    sort_hosts(&mut out);
     out
 }
 

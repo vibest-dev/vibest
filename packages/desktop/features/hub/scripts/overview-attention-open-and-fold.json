@@ -186,20 +186,19 @@
     "0.6": [
       "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 3\")",
       "any(.elements[]; .text == \"3 waiting for you\")",
-      "all(.elements[]; .key != \"question-pane\")"
+      "all(.elements[]; .key != \"question-pane\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
     ],
     "2.6": [
-      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
-      "all(.elements[]; .key != \"question-pane-att_000000000002FixtureFixture\")"
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"question-body-att_000000000002FixtureFixture\" and .key != \"question-pane\")"
     ],
     "3.1": [
-      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
       "any(.elements[]; .text == \"Take beta.\")",
       "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
-      "all(.elements[]; .key != \"resolve-att_000000000002FixtureFixture\")",
-      "any(.elements[]; .key == \"attention-pane-resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
+      "any(.elements[]; .key == \"resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
       "any(.elements[]; .key == \"resolve-att_000000000003FixtureFixture\" and .label == \"Resolve\")",
-      "all(.elements[]; .text != \"In progress\" and .text != \"I-4 Issue 4\" and .key != \"attention-back\")",
+      "all(.elements[]; .text != \"In progress\" and .text != \"I-4 Issue 4\" and .key != \"attention-back\" and .key != \"question-pane\")",
       "all(.elements[]; .key != \"attention-open-att_000000000002FixtureFixture\")"
     ]
   },
@@ -209,6 +208,6 @@
     "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
     "any(.elements[]; .key == \"resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
     "any(.elements[]; .key == \"resolve-att_000000000003FixtureFixture\" and .label == \"Resolve\")",
-    "all(.elements[]; .key != \"question-pane\" and .key != \"attention-back\")"
+    "all(.elements[]; .key != \"question-pane\" and .key != \"attention-back\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
   ]
 }

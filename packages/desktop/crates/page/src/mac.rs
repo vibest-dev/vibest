@@ -9,14 +9,14 @@ use std::rc::Rc;
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
     NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSEventModifierFlags, NSImage, NSMenu,
     NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
-    NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSRect, NSString, NSURL, NSURLRequest, ns_string,
+    NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSRect, NSSet, NSString, NSURL, NSURLRequest, ns_string,
 };
 use objc2_web_kit::{
     WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation,
@@ -427,6 +427,11 @@ fn configuration(mtm: MainThreadMarker, delegate: &Delegate, script: &str) -> Re
     unsafe {
         let config = WKWebViewConfiguration::new(mtm);
         config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
+        // Close WebKit preconnect and http/ws loads in Page::allowsLoadFromURL while keeping custom schemes.
+        if config.respondsToSelector(sel!(_setAllowedNetworkHosts:)) {
+            let none = NSSet::<NSString>::new();
+            let _: () = msg_send![&*config, _setAllowedNetworkHosts: &*none];
+        }
         config.preferences().setJavaScriptCanOpenWindowsAutomatically(false);
         config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(delegate)), ns_string!("vibest-page"));
         let scripts = config.userContentController();
@@ -477,7 +482,6 @@ fn load(view: &WKWebView, url: &str) {
 fn without_place(url: &str) -> &str {
     url.split('#').next().unwrap_or_default()
 }
-
 fn png(image: &NSImage) -> Option<Vec<u8>> {
     let bitmap = NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?;
     // SAFETY: empty options dictionary has no typed entries.

@@ -125,12 +125,12 @@ In herdr-app, a bell beside Overview shows how much waits in the open project, o
 and requests, with the same forms and answers. An unsent draft is there in both places. When its item closes elsewhere, the
 tab lists it as **Closed elsewhere** with your words until you have opened it and left.
 
-Select an item on the left to see who asked and answer its form on the right. The final answer field and buttons stay in view. A blocked
-button explains what is missing, and **Try again** reloads a form that failed to load. An answer resumes a stopped
-session. If someone else closes the item, the unsent draft stays until the user sees **Closed elsewhere** and leaves
-or selects another item. Only an item without a form, or whose form cannot be drawn, also shows the session's task.
-An item can also be resolved without an answer. A disconnected environment's items stay grey and cannot be answered
-(M26). The Issues tab lists only issues and its badge counts open issues.
+Click a row to unfold it in place, see who asked and answer its form; a second click folds it, and one row unfolds at
+a time. A blocked button explains what is missing, and **Try again** reloads a form that failed to load. An answer
+resumes a stopped session. If someone else closes the item, the unsent draft stays until the user sees **Closed
+elsewhere** and leaves or selects another item. Only an item without a form, or whose form cannot be drawn, also shows
+the session's task. An item can also be resolved without an answer. A disconnected environment's items stay grey and
+cannot be answered (M26). The Issues tab lists only issues and its badge counts open issues.
 
 ## S14. Several repositories
 

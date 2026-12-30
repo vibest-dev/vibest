@@ -36,8 +36,7 @@ export const Route = createRootRoute({
       { name: "color-scheme", content: "light dark" },
       {
         name: "description",
-        content:
-          "Vibest lets Claude Code, Grok Build, Pi, Antigravity and OpenCode work on one project together. You talk to one, it starts the others, and they write to each other.",
+        content: "Local first. Works with the coding agents you already have.",
       },
     ],
     links: [

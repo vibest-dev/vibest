@@ -328,7 +328,7 @@
   ],
   "expect": [
     "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")",
-    "any(.elements[]; .text == \"Run the retry test\")"
+    "any(.elements[]; .key == \"ask-ses_000000000020FixtureFixture\")",
+    "all(.elements[]; (.key // \"\") | startswith(\"question-body-\") | not)"
   ]
 }

@@ -658,9 +658,8 @@ pub(crate) fn bar_target(app: &App, target: Target, k: &Kit, p: &Palette) -> Opt
 
 pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let targets = app[&PAGE].visible().map(Target::Page).chain(
-        [0, 1]
-            .into_iter()
-            .filter(|&slot| app[&standalone::SLOTS][slot].wanted.is_some())
+        (0..2)
+            .filter(|&slot| app[&standalone::SLOTS][slot].is_open())
             .map(Target::Slot),
     );
     for target in targets {

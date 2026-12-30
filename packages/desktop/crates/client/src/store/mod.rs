@@ -512,7 +512,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
-        self.doing = Doing::of(&self.snapshot.state);
+        self.doing = Doing::of(&self.snapshot.state, &self.groups);
         self.follow_remotes();
         self.sort_groups();
         for group in &self.groups {

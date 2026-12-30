@@ -8,7 +8,9 @@ use vibest_client::work::{Job, Patience, StreamJob};
 use vibest_kernel::App;
 use vibest_state::folder_chooser::{DirState, InputKind, SuggestionsState, clone_error_line, normalize_path, row_path};
 
-use super::{CHOOSER, HostProjects, LIST, begin_host, current_hosts, finish_added, host_projects, row_el_key};
+use super::{
+    CHOOSER, HOST_MENU, HostProjects, LIST, begin_host, current_hosts, finish_added, host_projects, row_el_key,
+};
 
 pub(super) struct DirJob {
     pub(super) host_id: String,
@@ -437,6 +439,7 @@ pub(super) fn start_project_clone(app: &mut App, host_id: String, url: String, d
             send.send(CloneMessage::Failed("Clone ended unexpectedly.".into()));
         }
     });
+    app[&HOST_MENU].close();
     if let Some(chooser) = app[&CHOOSER].as_mut() {
         chooser.clone_error = None;
         chooser.cloning = Some(Cloning {

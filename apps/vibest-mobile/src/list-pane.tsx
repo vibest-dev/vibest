@@ -93,7 +93,8 @@ export function ListPane() {
   const wide = useWide()
   const insets = useSafeAreaInsets()
   const besideWindowButtons = useSafeAreaInsets({ cornerAdaptation: "horizontal" })
-  const { home } = useHome()
+  const { state, home } = useHome()
+  const connected = state.environments.some(({ status }) => status === "connected")
   const groups = useGroups()
   const { demo } = useComputers()
   const chosen = useChosen()
@@ -142,7 +143,14 @@ export function ListPane() {
         </Txt>
         {demo ? <DemoMark onPress={() => place.open(SETTINGS)} /> : null}
         <IconButton label="Settings" name={ICONS.settings} onPress={() => place.open(SETTINGS)} />
-        {IOS ? <IconButton label="New agent" name={ICONS.add} onPress={() => router.push(newAgentHref())} /> : null}
+        {IOS ? (
+          <IconButton
+            disabled={!connected}
+            label="New agent"
+            name={ICONS.add}
+            onPress={() => router.push(newAgentHref())}
+          />
+        ) : null}
         <IconButton label="Hide the list" name={ICONS.hideList} onPress={wide.toggle} />
       </View>
       {showSearch && tab.search !== null ? (

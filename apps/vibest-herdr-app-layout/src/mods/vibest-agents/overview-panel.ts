@@ -21,7 +21,6 @@ import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
-  CARD_STACK_GAP,
   HEADING_HEIGHT,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
@@ -209,11 +208,11 @@ export const overviewBody = (
   if (working > 0 || openIssues > 0) addSection(elsewhere(t, working, openIssues))
 
   const base = children.length
-  const rendered = ui.overviewAttention.render(t, state, ui.groups, group, now, ui.overviewVisible)
+  const rendered = ui.overviewAttention.renderOverview(t, state, ui.groups, group, now, ui.overviewVisible)
 
   rendered.elements.forEach((el, index) => {
     if (index === 0) addSection(el)
-    else children.push(el.mt(CARD_STACK_GAP))
+    else children.push(el.mt(2))
   })
 
   const headingIndex = rendered.headingOffset === null ? null : base + rendered.headingOffset

@@ -130,18 +130,38 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "project-github.com/me/shop"
+      "key": "project-github.com/me/shop",
+      "wait_s": 5
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
+      "wait_s": 5
+    },
+    {
+      "t": 1.4,
+      "type": "wait",
+      "key": "chat-named-c41:5/0:table:docs/page.svg",
+      "wait_s": 5
+    },
+    {
+      "t": 1.5,
+      "type": "wait",
+      "key": "src/retry.rs",
+      "wait_s": 5
     },
     {
       "t": 2.2,
       "type": "tap",
       "key": "chat-named-c41:5/0:table:docs/page.svg",
-      "wait_s": 2
+      "wait_s": 5
+    },
+    {
+      "t": 2.6,
+      "type": "wait",
+      "key": "file-image",
+      "wait_s": 5
     },
     {
       "t": 3.6,
@@ -151,6 +171,12 @@
       "t": 3.8,
       "type": "key",
       "name": "Enter"
+    },
+    {
+      "t": 4.2,
+      "type": "wait",
+      "key": "file-code",
+      "wait_s": 5
     }
   ],
   "frames": {

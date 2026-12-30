@@ -5,7 +5,7 @@ import { readStored, writeStored } from "./storage"
 
 const NAME = "last-seen-1"
 
-const LISTS = new Set<unknown>(["attention", "issues", "issue", "automations"])
+const LISTS = new Set<unknown>(["attention", "issues", "issue", "automations", "ended"])
 
 export const readLastSeen = (queryClient: QueryClient): LastSeen => {
   for (const list of LISTS) queryClient.setQueryDefaults([list], { gcTime: Number.POSITIVE_INFINITY })

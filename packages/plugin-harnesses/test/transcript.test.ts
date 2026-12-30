@@ -442,6 +442,11 @@ describe("transcript decoders", () => {
       ...bash(0, "vibest run --title 'Review it' -- explain vibest run --help", JSON.stringify(ack)),
       ...bash(1, "vibest run --help", "Start a session on a task"),
       ...bash(2, 'vibest run --title "Refused" -- x', JSON.stringify(ack), true),
+      ...bash(
+        3,
+        "vibest run --harness pi --title Menu -- check it",
+        JSON.stringify({ sessionId: "ses_3", environmentId: null }),
+      ),
     ])
 
     const agy = agyMessages([
@@ -464,8 +469,18 @@ describe("transcript decoders", () => {
     const launches = (messages: ReadonlyArray<T.Message>) =>
       messages.flatMap((m) => m.parts).flatMap((p) => (p.type === "data-vibest-session" ? [p.data] : []))
 
-    assert.deepStrictEqual(kinds(claude), ["dynamic-tool", "data-vibest-session", "dynamic-tool", "dynamic-tool"])
-    assert.deepStrictEqual(launches(claude), [{ sessionId: "ses_1", environmentId: null, title: "Review it" }])
+    assert.deepStrictEqual(kinds(claude), [
+      "dynamic-tool",
+      "data-vibest-session",
+      "dynamic-tool",
+      "dynamic-tool",
+      "dynamic-tool",
+      "data-vibest-session",
+    ])
+    assert.deepStrictEqual(launches(claude), [
+      { sessionId: "ses_1", environmentId: null, title: "Review it" },
+      { sessionId: "ses_3", environmentId: null, title: "Menu" },
+    ])
     assert.deepStrictEqual(kinds(agy), ["dynamic-tool", "data-vibest-session"])
     assert.deepStrictEqual(launches(agy), [{ sessionId: "ses_2", environmentId: "env_2", title: "Agy" }])
     assert.lengthOf(await validated([...claude, ...agy]), claude.length + agy.length)

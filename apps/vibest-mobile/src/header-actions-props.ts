@@ -4,6 +4,7 @@ export interface HeaderAction {
   readonly label: string
   readonly icon: Extract<IconName, object>
   readonly onPress: () => void
+  readonly disabled?: boolean
 }
 
 export interface HeaderActionsProps {

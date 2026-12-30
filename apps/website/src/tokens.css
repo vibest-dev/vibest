@@ -8,6 +8,7 @@
   --card: light-dark(#ffffff, #191919);
   --popover: light-dark(#ffffff, #1d1d1d);
   --raised: light-dark(#ffffff, #1d1d1d);
+  --muted: light-dark(#0000000a, #ffffff0a);
   --accent: light-dark(#0000000a, #ffffff0a);
   --selected: light-dark(#0000000f, #ffffff14);
   --pressed: light-dark(#00000010, #ffffff0d);

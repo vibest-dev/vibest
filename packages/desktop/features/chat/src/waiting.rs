@@ -34,13 +34,23 @@ const OTHERS: &str = "waiting";
 pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
     let page = app[&CHATS].pages.get(pane);
     let is_open = page.is_some_and(|page| page.open.contains(OTHERS));
-    list(pane, &app[&STORE].chat(pane)?.waiting, is_open, k, p)
+    let chat = app[&STORE].chat(pane)?;
+    list(pane, &chat.waiting, |id| chat.is_delivered(id), is_open, k, p)
 }
 
-pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p: &Palette) -> Option<El> {
+pub fn list(
+    pane: &RowId,
+    waiting: &[SessionInboxItem],
+    is_delivered: impl Fn(i64) -> bool,
+    is_open: bool,
+    k: &Kit,
+    p: &Palette,
+) -> Option<El> {
     let (own, others) = split(waiting);
     let rows = |name: &str, messages: &[&SessionInboxItem]| {
-        let rows = messages.iter().map(|each| message(pane, each, k, p));
+        let rows = messages
+            .iter()
+            .map(|each| message(pane, each, is_delivered(each.id), k, p));
         let list = framed(col(), p)
             .key(format!("chat-{name}-{pane}"))
             .w_full()
@@ -92,14 +102,14 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 }
 
 /// One of somebody else says whose it is. One that was not delivered says why.
-fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
+fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> El {
     let words = text(summary(message))
         .font(TEXT_SM)
         .color(p.muted_foreground)
         .truncate();
     let words = words.grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
     let line = match Sender::from(&message.sender) {
-        Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, k, p))),
+        Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p))),
         Sender::Session { title, .. } | Sender::System(title) => {
             let from = single_line(&title).font(TEXT_SM).color(p.foreground);
             row().center_y().child(from.max_w_frac(FROM_MAX)).child(words)
@@ -117,7 +127,7 @@ fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El
 }
 
 /// What the person can do with a message of theirs.
-fn own(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> {
+fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> Vec<El> {
     let id = message.id;
     let button = |name: &str, words: &str, press: fn(&mut Store, &RowId, i64)| {
         let pane = pane.clone();
@@ -138,16 +148,19 @@ fn own(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El
         return vec![];
     }
     let waits_for_the_end = message.delivery == SessionInboxItemDelivery::Queue;
-    let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
-    let back = button("back", "Take back", Store::take_back);
-    // Both go below the words together.
-    let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     let waits = (!waits_for_the_end).then(|| {
         text("Waiting for the next step")
             .font(TEXT_XS)
             .color(p.muted_foreground)
             .wrap()
     });
+    if is_delivered {
+        return waits.into_iter().collect();
+    }
+    let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
+    let back = button("back", "Take back", Store::take_back);
+    // Both go below the words together.
+    let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     waits.into_iter().chain([buttons]).collect()
 }
 

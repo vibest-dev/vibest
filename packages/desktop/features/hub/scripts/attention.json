@@ -5,11 +5,16 @@
       "t": 0.1,
       "type": "tap",
       "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-att_00000000001fFixtureFixture"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
-    "all(.elements[]; .key != \"resolve-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\" and .label == \"Resolve\")",
     "any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")",
     "any(.elements[]; .key == \"resolve-att_000000000020FixtureFixture\" and .label == \"Resolve\")",
     "any(.elements[]; .key == \"ask-att_000000000022FixtureFixture\")",
@@ -18,8 +23,7 @@
     "all(.elements[]; .key != \"ask-att_000000000021FixtureFixture\")",
     "all(.elements[]; (.text // \"\") | contains(\"Decisions, reviews and blockers\") | not)",
     "any(.elements[]; .text == \"No agent asked this, so there is no one to answer. Resolve it when it is done.\")",
-    "any(.elements[]; .key == \"question-pane-att_00000000001fFixtureFixture\")",
-    "any(.elements[]; .key == \"attention-pane-resolve-att_00000000001fFixtureFixture\" and .label == \"Resolve\")",
-    "first(.elements[] | select(.key == \"attention-list\") | .rect) as $list | first(.elements[] | select(.key == \"question-pane\") | .rect) as $q | $list[1] + $list[3] <= $q[1]"
+    "any(.elements[]; .key == \"question-body-att_00000000001fFixtureFixture\")",
+    "all(.elements[]; .key != \"question-pane\")"
   ]
 }

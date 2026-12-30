@@ -115,7 +115,7 @@ export const titleOf = (dialect: Dialect, toolName: string, input: Schema.Json) 
 
 const RUN = /^\s*vibest\s+run\b/
 
-const RUN_TITLE = /--title\s+(?:"([^"]+)"|'([^']+)')/
+const RUN_TITLE = /--title(?:\s+|=)(?:"([^"]+)"|'([^']+)'|([^\s"']+))/
 
 const decodeAck = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -137,7 +137,11 @@ const launchOf = (input: Schema.Json, output: () => string): T.Launch | undefine
 
   const title = RUN_TITLE.exec(command)
 
-  return { sessionId: ack.sessionId, environmentId: ack.environmentId ?? null, title: title?.[1] ?? title?.[2] ?? null }
+  return {
+    sessionId: ack.sessionId,
+    environmentId: ack.environmentId ?? null,
+    title: title?.[1] ?? title?.[2] ?? title?.[3] ?? null,
+  }
 }
 
 type At = string | number | undefined

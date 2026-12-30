@@ -249,16 +249,16 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once. Overview keeps the last branch and numbers of each folder and shows them until git has answered again.
 
-Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
+Attention lists open items and agent requests in one centered column grouped by project, newest first within each project. Rows stay folded until clicked or walked with the arrow keys, unfolding one question at a time in its row (and leaving the rest folded after an answer). Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** (or the agent name in the unfolded row) takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
 
 In a project's Overview (`vibest-agents`), what waits for that project on all its machines stands below the project's
-facts, folded until clicked, using the same forms and answers from `src/shared/`. Because Herdr gives each mod its own
+facts, using the same inline rows, forms and answers from `src/shared/`. Because Herdr gives each mod its own
 memory, unsent answers stay in memory in the place where they were typed (surviving folding, unfolding and changing tabs
 there) and are not exchanged between Overview and the sidebar's Attention page.
 
-Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
-form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
-see **Closed elsewhere** and leave or choose another item.
+Attention explains a blocked answer and lets you retry a failed form load. An answer resumes a stopped session. If
+someone else closes the item, your unsent draft stays until you see **Closed elsewhere** and leave or choose another
+item.
 
 The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
 A press anywhere on the card gives it the keyboard, so a drag that begins beside the text can be copied too.

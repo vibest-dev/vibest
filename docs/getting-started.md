@@ -15,7 +15,7 @@ Or do it yourself:
 1. Install Vibest.
 
    ```sh
-   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
+   curl -fsSL https://vibest.dev/install.sh | sh
    ```
 
    If your terminal does not find `vibest` afterwards, paste the line for your shell and open a new terminal:

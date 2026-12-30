@@ -26,7 +26,7 @@ use crate::{MACHINE, comments, preview, web};
 pub(crate) struct Standalone {
     /// The file Attention asked this slot to show, so periodic sync does not undo in-viewer link navigation.
     synced: Option<PanelFile>,
-    pub(crate) wanted: Option<PanelFile>,
+    wanted: Option<PanelFile>,
     pub preview: Preview,
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
@@ -34,6 +34,12 @@ pub(crate) struct Standalone {
     pub comments: CommentBox,
     pub places: HashMap<u64, Place>,
     pub data_version: u64,
+}
+
+impl Standalone {
+    pub(crate) fn is_open(&self) -> bool {
+        self.wanted.is_some()
+    }
 }
 
 pub(crate) static SLOTS: Slot<[Standalone; 2]> = Slot::new();

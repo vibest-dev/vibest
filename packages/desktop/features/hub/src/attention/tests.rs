@@ -16,6 +16,9 @@ use vibest_client::fake::{FakeVibestd, page};
 use vibest_client::live::Live;
 use vibest_client::work::Work;
 
+use vibest_state::evidence::Evidence;
+
+use super::hub_slots::HubTarget;
 use super::*;
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
@@ -122,9 +125,9 @@ fn is_closed(page: &Attention, key: &AskKey) -> bool {
     page.known.get(key).is_some_and(|known| known.is_closed)
 }
 
-/// What the list of a place has where there is no room beside it, and what stands there in its place.
+/// What the list of a place has, and which of it is currently open.
 fn alone(page: &Attention, place: &Place, store: &Store) -> (Vec<AskKey>, Option<AskKey>) {
-    let (listed, shown) = page.listed(place, store, false);
+    let (listed, shown) = page.listed(place, store);
     (
         listed.iter().map(waiting_key).collect(),
         shown.as_ref().map(waiting_key),
@@ -140,6 +143,7 @@ async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
         let id = "att_000000000002FixtureFixture";
         let (store, woken) = asking(&vibestd, &json!([ask(id)])).await;
         let (mut shown, key) = (Attention::default(), (HERE.to_owned(), id.to_owned()));
+        shown.select(Place::Page, key.clone());
         let field = written(&mut shown, &store, &woken, &key).await;
         *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
         let message = reply(&shown, &key);
@@ -156,6 +160,7 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
     let vibestd = focus();
     let (store, woken) = asking(&vibestd, &json!([ask(first)])).await;
     let (mut shown, key) = (Attention::default(), (HERE.to_owned(), first.to_owned()));
+    shown.select(Place::Page, key.clone());
     let field = written(&mut shown, &store, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
 
@@ -175,6 +180,7 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     let (closed, _woken) = asking(&after, &json!([ask(newer)])).await;
 
     let mut shown = Attention::default();
+    shown.select(Place::Page, key.clone());
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
     assert!(!is_closed(&shown, &key));
@@ -182,14 +188,15 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     assert!(is_closed(&shown, &key) && shown.current() == Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
     shown.told(&key);
-    shown.select(Place::Page, other.clone());
+    shown.select(Place::Page, other);
     shown.follow(&closed);
     assert!(!is_closed(&shown, &key) && !shown.forms.contains_key(&key));
 
     let mut shown = Attention::default();
+    shown.select(Place::Page, key.clone());
     written(&mut shown, &open, &woken, &key).await;
     shown.follow(&closed);
-    assert_eq!(shown.current(), Some(&other));
+    assert_eq!(shown.current(), None);
 }
 
 #[tokio::test]
@@ -206,28 +213,28 @@ async fn a_request_closed_after_folding_in_overview_stays_until_it_was_said() {
         store.show_tab(PanelTab::Overview);
     }
     let mut shown = Attention::default();
-    shown.toggle_overview(project.clone(), key.clone());
+    shown.toggle(overview.clone(), key.clone());
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    shown.toggle_overview(project.clone(), key.clone());
+    shown.toggle(overview.clone(), key.clone());
     shown.follow(&closed);
     let both = vec![other.clone(), key.clone()];
     assert_eq!(alone(&shown, &overview, &closed), (both, None));
 
     // Neither another one nor the page Attention lets go of words that nobody saw were not sent.
-    shown.toggle_overview(project.clone(), other.clone());
+    shown.toggle(overview.clone(), other.clone());
     shown.follow(&closed);
     closed.open(Page::Attention);
     shown.follow(&closed);
-    closed.open(Page::Project(project.clone()));
+    closed.open(Page::Project(project));
     shown.follow(&closed);
-    shown.toggle_overview(project.clone(), key.clone());
+    shown.toggle(overview.clone(), key.clone());
     shown.follow(&closed);
     assert_eq!(alone(&shown, &overview, &closed).1, Some(key.clone()));
     assert_eq!(reply(&shown, &key), "Use main.");
 
     shown.told(&key);
-    shown.toggle_overview(project, key.clone());
+    shown.toggle(overview.clone(), key.clone());
     shown.follow(&closed);
     assert_eq!(alone(&shown, &overview, &closed), (vec![other], None));
     assert!(!shown.forms.contains_key(&key));
@@ -241,22 +248,28 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
     let (open, woken) = asking(&before, &json!([ask(first)])).await;
     let (mut closed, _woken) = asking(&after, &json!([ask(newer)])).await;
     let mut shown = Attention::default();
+    shown.select(Place::Page, key.clone());
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
 
-    // It is closed while the person is on another page, so they are told once they are back.
-    for selected in [key, other] {
-        closed.open(Page::Home);
-        shown.follow(&closed);
-        closed.open(Page::Attention);
-        shown.follow(&closed);
-        assert_eq!(shown.current(), Some(&selected));
-        shown.told(&selected);
-    }
+    // It is closed while the person is on another page, so they are told once they are back; leaving again drops it
+    // without unfolding the next item.
+    closed.open(Page::Home);
+    shown.follow(&closed);
+    closed.open(Page::Attention);
+    shown.follow(&closed);
+    assert_eq!(shown.current(), Some(&key));
+    shown.told(&key);
+    closed.open(Page::Home);
+    shown.follow(&closed);
+    closed.open(Page::Attention);
+    shown.follow(&closed);
+    assert_eq!(shown.current(), None);
+    assert_eq!(alone(&shown, &Place::Page, &closed), (vec![other], None));
 }
 
 #[tokio::test]
-async fn overview_shares_forms_with_the_page_stays_across_tabs_and_advances_when_answered() {
+async fn overview_shares_forms_with_the_page_stays_across_tabs_and_does_not_auto_unfold_next() {
     let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
     let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
     let vibestd = focus();
@@ -270,11 +283,11 @@ async fn overview_shares_forms_with_the_page_stays_across_tabs_and_advances_when
     store.open(Page::Project(project.clone()));
     store.show_tab(PanelTab::Overview);
     shown.follow(&store);
-    let overview = Place::Overview(project.clone());
+    let overview = Place::Overview(project);
     assert!(shown.at.as_ref() == Some(&overview) && !shown.choices[&overview].is_open);
 
-    // Opening in the question pane shows the draft written on the page; switching tabs keeps it open.
-    shown.toggle_overview(project.clone(), key.clone());
+    // Unfolding in Overview shows the draft written on the page; switching tabs keeps it unfolded.
+    shown.toggle(overview.clone(), key.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
@@ -283,11 +296,11 @@ async fn overview_shares_forms_with_the_page_stays_across_tabs_and_advances_when
     assert_eq!(shown.at.as_ref(), Some(&overview));
     assert_eq!(shown.current(), Some(&key));
 
-    // Switching to another keeps the first draft; answering brings the next waiting item into the same place.
-    shown.toggle_overview(project.clone(), other.clone());
+    // Switching to another keeps the first draft; answering leaves the next question folded.
+    shown.toggle(overview.clone(), other.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&other));
-    shown.toggle_overview(project.clone(), key.clone());
+    shown.toggle(overview.clone(), key.clone());
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
@@ -295,15 +308,27 @@ async fn overview_shares_forms_with_the_page_stays_across_tabs_and_advances_when
     shown.forms.remove(&key);
     store.answered(key);
     shown.follow(&store);
-    assert_eq!(shown.current(), Some(&other));
-    assert!(shown.choices[&overview].is_open);
-
-    // Putting it away closes the question pane cleanly.
-    shown.put_away(overview.clone());
-    shown.follow(&store);
     assert_eq!(shown.current(), None);
     assert!(!shown.choices[&overview].is_open);
-    assert_eq!(alone(&shown, &overview, &store), (vec![other], None));
+    assert_eq!(alone(&shown, &overview, &store), (vec![other.clone()], None));
+
+    // Unfolding and folding the remaining item works cleanly in both Overview and Page; entering Page unfolds none.
+    shown.toggle(overview.clone(), other.clone());
+    shown.follow(&store);
+    assert_eq!(shown.current(), Some(&other));
+    shown.toggle(overview.clone(), other.clone());
+    shown.follow(&store);
+    assert_eq!(shown.current(), None);
+    assert_eq!(alone(&shown, &overview, &store), (vec![other.clone()], None));
+    store.open(Page::Attention);
+    shown.follow(&store);
+    assert_eq!(shown.current(), None);
+    shown.toggle(Place::Page, other.clone());
+    shown.follow(&store);
+    assert_eq!(shown.current(), Some(&other));
+    shown.toggle(Place::Page, other);
+    shown.follow(&store);
+    assert_eq!(shown.current(), None);
 }
 
 #[tokio::test]
@@ -317,7 +342,7 @@ async fn overview_count_falls_back_to_section_after_open_item_was_answered_on_th
     store.open(Page::Project(project.clone()));
     store.show_tab(PanelTab::Overview);
     let mut shown = Attention::default();
-    shown.toggle_overview(project.clone(), key.clone());
+    shown.toggle(overview.clone(), key.clone());
     written(&mut shown, &store, &woken, &key).await;
 
     // Answer the item on the sidebar Attention page while Overview still remembers it as open.
@@ -347,15 +372,11 @@ async fn switching_or_putting_away_project_question_queues_closing_its_panel_evi
     shown.select(overview.clone(), key);
     shown.follow(&store);
     assert!(shown.close_in_panel.is_empty());
-
-    // Switching from A to B queues closing what A opened in the panel.
-    shown.select(overview.clone(), other);
+    shown.select(overview.clone(), other.clone());
     assert_eq!(shown.close_in_panel, vec![(project.clone(), ev_key)]);
     shown.close_in_panel.clear();
     shown.follow(&store);
-
-    // Putting away B queues closing what B opened in the panel.
-    shown.put_away(overview);
+    shown.toggle(overview, other);
     assert_eq!(shown.close_in_panel, vec![(project, ev_other)]);
 }
 
@@ -497,7 +518,7 @@ async fn open_to_right_on_already_kept_split_tab_never_closes_or_replaces_it() {
     let (mut store, _woken) = asking(&vibestd, &json!([ask(first), ask(newer)])).await;
     let project = ProjectKey::repository("h/focus");
     let overview = Place::Overview(project.clone());
-    store.open(Page::Project(project.clone()));
+    store.open(Page::Project(project));
     store.show_tab(PanelTab::Overview);
 
     let kept_item = vibest_state::panel_state::PanelItem::File(vibest_state::panel_tabs::PanelFile {
@@ -535,37 +556,25 @@ async fn open_to_right_on_already_kept_split_tab_never_closes_or_replaces_it() {
         kept_item.clone(),
         true,
     );
-    assert!(
-        shown.panel_opened[&ev_key]
-            .right
-            .as_ref()
-            .is_some_and(|opened| !opened.owned)
-    );
+    assert!(shown.panel_opened[&ev_key].right.as_ref().is_some_and(|o| !o.owned));
     assert!(store.panel().shows_item(&kept_item));
-
     // Opening another report to the right creates its own split instead of replacing the user's kept tab.
     evidence::open_panel_item_for(&mut shown, &mut store, &ev_key, own_chip, own_item.clone(), true);
-    assert!(
-        shown.panel_opened[&ev_key]
-            .right
-            .as_ref()
-            .is_some_and(|opened| opened.owned)
-    );
-    assert!(store.panel().shows_item(&own_item));
-    assert!(store.panel().shows_item(&kept_item));
+    assert!(shown.panel_opened[&ev_key].right.as_ref().is_some_and(|o| o.owned));
+    assert!(store.panel().shows_item(&own_item) && store.panel().shows_item(&kept_item));
 
     // Switching to the next question closes only what the question itself opened; the kept split tab stays.
-    shown.select(overview.clone(), other);
+    shown.select(overview.clone(), other.clone());
     for (proj, owner) in std::mem::take(&mut shown.close_in_panel) {
         evidence::close_panel_opened_in(&mut shown, &mut store, &proj, &owner);
     }
     assert!(!store.panel().shows_item(&own_item));
     assert!(store.panel().shows_item(&kept_item));
 
-    // Putting away while pointing at the already-kept tab also leaves the kept split tab intact.
+    // Folding while pointing at the already-kept tab also leaves the kept split tab intact.
     shown.follow(&store);
     evidence::open_panel_item_for(&mut shown, &mut store, &ev_other, kept_chip, kept_item.clone(), true);
-    shown.put_away(overview);
+    shown.toggle(overview, other);
     for (proj, owner) in std::mem::take(&mut shown.close_in_panel) {
         evidence::close_panel_opened_in(&mut shown, &mut store, &proj, &owner);
     }
@@ -659,7 +668,7 @@ async fn plain_click_on_kept_pull_library_or_issue_focuses_kept_tab_lights_chip_
         shown.select(overview.clone(), key.clone());
         shown.follow(&store);
 
-        // If the question previously owned a preview in PRs, switching to a kept PR clears the owned preview.
+        // If the question previously owned an ordinary preview tab for another PR, switching to a kept PR closes it.
         if list_tab == PanelTab::Prs {
             let owned_chip = evidence::OpenedChip::Evidence(EvidenceKind::Pull {
                 repository: "h/focus".into(),
@@ -667,7 +676,8 @@ async fn plain_click_on_kept_pull_library_or_issue_focuses_kept_tab_lights_chip_
                 url: "https://github.com/h/focus/pull/43".into(),
             });
             evidence::open_panel_item_for(&mut shown, &mut store, &ev_key, owned_chip, owned_pull.clone(), false);
-            assert!(store.panel().lists.open(PanelTab::Prs).is_some());
+            assert!(store.panel().shows_item(&owned_pull));
+            assert_eq!(store.panel().lists.open(PanelTab::Prs), None);
         }
 
         // Plain click on the kept item's chip focuses its kept tab and opens no second preview inside its list tab.
@@ -679,6 +689,9 @@ async fn plain_click_on_kept_pull_library_or_issue_focuses_kept_tab_lights_chip_
             kept_item.clone(),
             false,
         );
+        if list_tab == PanelTab::Prs {
+            assert!(!store.panel().shows_item(&owned_pull));
+        }
         assert_eq!(store.panel().lists.open(list_tab), None);
         assert!(store.panel().shows_item(&kept_item));
         assert!(
@@ -704,4 +717,79 @@ async fn plain_click_on_kept_pull_library_or_issue_focuses_kept_tab_lights_chip_
         assert!(store.panel().shows_item(&kept_item));
         assert_eq!(store.panel().lists.open(list_tab), None);
     }
+}
+
+#[tokio::test]
+async fn saved_open_question_restores_unfolded_in_overview_after_restart() {
+    let id = "att_000000000002FixtureFixture";
+    let key = (HERE.to_owned(), id.to_owned());
+    let vibestd = focus();
+    let (mut store, _woken) = asking(&vibestd, &json!([ask(id)])).await;
+    let project = ProjectKey::repository("h/focus");
+    let overview = Place::Overview(project.clone());
+    store.open(Page::Project(project.clone()));
+    store.update_panel(&project, |panel| panel.open_question = Some(key.clone()));
+
+    let mut shown = Attention::default();
+    shown.follow(&store);
+    assert_eq!(shown.current(), Some(&key));
+    assert!(shown.choices[&overview].is_open);
+
+    // A saved question that is no longer waiting clears cleanly.
+    store.answered(key);
+    let mut fresh = Attention::default();
+    fresh.follow(&store);
+    assert_eq!(fresh.current(), None);
+    assert!(!fresh.choices[&overview].is_open);
+}
+
+#[tokio::test]
+async fn evidence_opens_in_other_pane_when_split_without_adding_a_pane_and_closes_with_question() {
+    use vibest_state::evidence::EvidenceKind;
+    use vibest_state::panel_state::{FIRST, PanelItem, TabDrop};
+    use vibest_state::panel_tabs::PanelFile;
+    use vibest_state::split_layout::Side;
+
+    let id = "att_000000000002FixtureFixture";
+    let key = (HERE.to_owned(), id.to_owned());
+    let ev_key = item_evidence_key(&key);
+    let vibestd = focus();
+    let (mut store, _woken) = asking(&vibestd, &json!([ask(id)])).await;
+    let project = ProjectKey::repository("h/focus");
+    store.open(Page::Project(project.clone()));
+    store.update_panel(&project, |panel| {
+        panel
+            .layout
+            .move_tab(&PanelItem::Tab(PanelTab::Agents), FIRST, TabDrop::Edge(Side::Down));
+    });
+    assert_eq!(store.panel().layout.tree.shown().len(), 2);
+
+    let overview = Place::Overview(project);
+    let mut shown = Attention::default();
+    shown.toggle(overview.clone(), key.clone());
+    shown.follow(&store);
+
+    let doc = PanelItem::File(PanelFile {
+        path: "/home/project/artifacts/prices.md".into(),
+        ..Default::default()
+    });
+    let chip = evidence::OpenedChip::Evidence(EvidenceKind::Document {
+        path: "artifacts/prices.md".into(),
+        artifact: true,
+    });
+    evidence::open_panel_item_for(&mut shown, &mut store, &ev_key, chip, doc.clone(), false);
+
+    assert_eq!(store.panel().layout.tree.shown().len(), 2);
+    assert!(store.panel().shows_item(&PanelItem::Tab(PanelTab::Overview)));
+    assert!(store.panel().shows_item(&doc));
+    assert_ne!(store.panel().layout.place_of(&doc), Some(FIRST));
+
+    shown.toggle(overview, key);
+    for (proj, owner) in std::mem::take(&mut shown.close_in_panel) {
+        evidence::close_panel_opened_in(&mut shown, &mut store, &proj, &owner);
+    }
+    assert_eq!(store.panel().layout.tree.shown().len(), 2);
+    assert!(!store.panel().shows_item(&doc));
+    assert!(store.panel().shows_item(&PanelItem::Tab(PanelTab::Overview)));
+    assert!(store.panel().shows_item(&PanelItem::Tab(PanelTab::Agents)));
 }

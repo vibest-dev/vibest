@@ -9,10 +9,10 @@ import type { ScrollHandle } from "gpui-base"
 import type { Context, Element, FocusHandle, KeyEvent, MouseButtonEvent } from "gpui-kit"
 
 import type { ChangesTarget } from "../../shared/changes-target.ts"
+import type { InlineAttention } from "../../shared/inline-attention.ts"
 import type { WorkContextState } from "./context.ts"
 import type { IssueState } from "./issue-state.ts"
 import type { Library } from "./library.ts"
-import type { OverviewAttention } from "./overview-attention.ts"
 import type { ReadyUi } from "./ready-panel.ts"
 
 export type ListedSession = VibestSession["session"]
@@ -31,7 +31,7 @@ export interface InspectorUi {
   readonly attention: readonly VibestAttention[]
   readonly groups: readonly ProjectGroup[]
   readonly projectTile: Element | null
-  readonly overviewAttention: OverviewAttention
+  readonly overviewAttention: InlineAttention
   readonly overviewScroll: ScrollHandle
   readonly overviewVisible: boolean
   readonly ready: ReadyUi

@@ -1,7 +1,7 @@
 import { useCallback, useRef } from "react"
 
 import { launchMail, triggerHop, useScene, type SceneEvent } from "./scene"
-import { HarnessTile, SceneControl, SendIcon, WorkingStatus, type HarnessId } from "./Sprite"
+import { HarnessTile, MakerMark, SceneControl, SendIcon, WorkingStatus, type HarnessId } from "./Sprite"
 
 const emptyCells = [
   "1/1",
@@ -233,9 +233,7 @@ export const WorkSection = () => {
                 data-rest={block.rest}
                 style={{ gridArea: block.gridArea, ...block.delays }}
               >
-                <svg aria-hidden="true">
-                  <use href={`#${block.who}`} />
-                </svg>
+                <MakerMark who={block.who} />
                 <b className={block.labelClass}>{block.label}</b>
               </div>
             ))}

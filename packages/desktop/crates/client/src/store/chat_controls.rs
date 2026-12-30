@@ -21,7 +21,7 @@ use super::Store;
 /// What an agent runs with, beside what its session says.
 #[derive(Default)]
 pub(super) struct Running {
-    is_asked: bool,
+    asked: Option<ModelsOf>,
     /// What the session said when the person chose another model, and what they chose: it shows until the session says
     /// something else.
     chosen: Option<(Option<SessionModel>, SessionModel)>,
@@ -141,25 +141,52 @@ impl Store {
         }
     }
 
-    /// Reads what belongs to the model of the agent in a pane, unless that was done.
+    /// Reads what belongs to the model of the agent in a pane, unless that was done for its current harness and
+    /// provider.
     pub(super) fn know_runs(&mut self, pane: &RowId) {
         let now = self.session_at(pane).and_then(|session| in_use(&session.session));
+        let key = self.models_key(pane);
         let Some(reading) = self.reading_mut(pane) else { return };
         let is_changed = reading.running.chosen.take_if(|(was, _)| *was != now).is_some();
-        if is_changed || !reading.running.is_asked {
+        if is_changed || reading.running.asked.is_none() {
             self.read_runs(pane);
+        } else if let Some(key) = key.filter(|key| reading.running.asked.as_ref() != Some(key)) {
+            self.read_models(key.clone());
+            if let Some(reading) = self.reading_mut(pane) {
+                reading.running.asked = Some(key);
+            }
         }
     }
 
     pub(super) fn read_runs(&mut self, pane: &RowId) {
         if let Some(key) = self.models_key(pane) {
-            self.read_models(key);
+            self.read_models(key.clone());
             if let Some(reading) = self.reading_mut(pane) {
-                reading.running.is_asked = true;
+                reading.running.asked = Some(key);
             }
         }
         self.read_usage(pane);
         self.read_commands(pane);
+    }
+
+    /// Drops cached models and start choices for a reconnected machine, and re-reads them for open conversations.
+    pub(super) fn reload_models(&mut self, environment_id: Option<&str>) {
+        let matches = |on: &str| environment_id.is_none_or(|id| id == on);
+        self.models.retain(|(on, _, _), _| !matches(on));
+        self.choices_read.retain(|(on, _)| !matches(on));
+        for (pane, reading) in &mut self.chats {
+            if matches(pane.environment_id()) {
+                reading.running.asked = None;
+            }
+        }
+        let shown: Vec<_> = self
+            .shown_chats()
+            .filter(|pane| matches(pane.environment_id()))
+            .cloned()
+            .collect();
+        for pane in shown {
+            self.read_runs(&pane);
+        }
     }
 
     /// What cannot be read leaves what is there, here and in `read_commands`.
@@ -242,6 +269,12 @@ impl Store {
         let pane = pane.clone();
         let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
             Ok(letter) => store.give_back(&pane, letter),
+            Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {
+                if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                    chat.show_if_waiting(message_id);
+                }
+                store.refresh_chat(&pane);
+            }
             Err(error) => {
                 if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
                     chat.hide(message_id, false);

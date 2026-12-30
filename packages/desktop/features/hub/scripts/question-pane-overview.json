@@ -287,7 +287,7 @@
     {
       "t": 2.3,
       "type": "tap",
-      "key": "attention-next",
+      "key": "ask-att_000000000003FixtureFixture",
       "wait_s": 2
     },
     {
@@ -306,7 +306,7 @@
     {
       "t": 4.3,
       "type": "tap",
-      "key": "attention-put-away"
+      "key": "ask-att_000000000003FixtureFixture"
     },
     {
       "t": 4.7,
@@ -323,39 +323,49 @@
   ],
   "frames": {
     "1.1": [
-      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
       "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
-      "any(.elements[]; .key == \"attention-pane-resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
-      "any(.elements[]; .text == \"3 left\")",
+      "any(.elements[]; .key == \"resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
       "any(.elements[]; .key == \"ev-doc-prices.md\")",
-      "any(.elements[]; .key == \"ev-pic-after.svg\")"
+      "any(.elements[]; .key == \"ev-pic-after.svg\")",
+      "all(.elements[]; .key != \"question-pane\")"
     ],
     "1.6": [
       "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
-      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")"
+      "all(.elements[]; .key != \"question-pane\")"
+    ],
+    "2.1": [
+      "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+      "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")"
     ],
     "2.7": [
-      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
       "any(.elements[]; .key == \"attention-more-att_000000000003FixtureFixture\" and .label == \"Show more\")",
       "all(.elements[]; (.text // \"\") | contains(\"What changes\") | not)",
       "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-where\")",
       "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-phone\")",
-      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-build\")"
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-build\")",
+      "all(.elements[]; .key != \"question-pane\")"
     ],
     "3.3": [
-      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
       "any(.elements[]; .key == \"attention-more-att_000000000003FixtureFixture\" and .label == \"Show less\")",
       "any(.elements[]; (.text // \"\") | contains(\"What changes\"))",
-      "first(.elements[] | select(.key == \"question-pane\") | .rect[3]) as $qh | first(.elements[] | select(.key == \"panel-column\") | .rect[3]) as $ph | $qh <= $ph * 0.67 + 2"
+      "all(.elements[]; .key != \"question-pane\" and .key != \"question-body-scroll-att_000000000003FixtureFixture\")"
     ],
     "4.0": [
-      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
       "any(.elements[]; .key == \"attention-more-att_000000000003FixtureFixture\" and .label == \"Show less\")"
+    ],
+    "4.5": [
+      "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"question-pane\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
-    "any(.elements[]; .text == \"2 left\")",
-    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")"
+    "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 2\")",
+    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
+    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
+    "all(.elements[]; .key != \"question-pane\" and ((.key // \"\") | startswith(\"question-body-\") | not))"
   ]
 }

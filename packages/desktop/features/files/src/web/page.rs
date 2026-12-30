@@ -9,7 +9,7 @@ use rune_kit::Kit;
 use serde_json::Value;
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::{Page as StorePage, STORE, doc_review_key};
 use vibest_kernel::App;
 use vibest_page::{Event, Page};
 use vibest_state::comments::PageElement;
@@ -23,7 +23,7 @@ use vibest_ui::theme::Palette;
 use super::marks::{self, PendingPicture};
 use super::{WEB, key, shown};
 use crate::preview::Target;
-use crate::standalone;
+use crate::{PAGE, standalone};
 
 const PAGE_SCRIPT: &str = include_str!("page.js");
 
@@ -173,9 +173,16 @@ fn parse_said(words: &str) -> Option<Said> {
     }
 }
 
-/// True only when this target's view is mounted in the live Rune tree AND the window itself is visible.
+/// True only when this target's view is mounted in the live Rune tree, the window is visible, and the target still
+/// belongs to the screen currently shown (never indexing `Pages` for a removed or other-project tab).
 fn is_drawn(app: &App, id: Target) -> bool {
-    app[&STORE].visible() && app[&WEB].mounted.get(&id).copied().unwrap_or(0) > 0
+    if !app[&STORE].visible() || app[&WEB].mounted.get(&id).copied().unwrap_or(0) == 0 {
+        return false;
+    }
+    match id {
+        Target::Page(page_id) => app[&PAGE].visible().any(|visible| visible == page_id),
+        Target::Slot(_) => *app[&STORE].page() == StorePage::Attention,
+    }
 }
 
 fn mount(app: &mut App, id: Target) {
@@ -190,8 +197,10 @@ fn unmount(app: &mut App, id: Target) {
     });
     if empty {
         app[&WEB].mounted.remove(&id);
+        if let Some(live) = app[&WEB].live.get_mut(&id) {
+            live.files.set_visible(false);
+        }
     }
-    sync_target(app, id);
 }
 
 pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
@@ -243,10 +252,15 @@ fn drop_live(app: &mut App, id: Target) -> bool {
     true
 }
 
-/// Aligns `live[id]` with `shown(app, id)` and `is_drawn(app, id)`: never starts a page off-screen, drops stale pages
-/// when switched to Source or another file, and pauses watching/reads whenever hidden.
+/// Aligns `live[id]` with `shown(app, id)` only while drawn; an undrawn target is paused without asking for its
+/// preview or panel place.
 fn sync_target(app: &mut App, id: Target) -> bool {
-    let drawn = is_drawn(app, id);
+    if !is_drawn(app, id) {
+        if let Some(live) = app[&WEB].live.get_mut(&id) {
+            live.files.set_visible(false);
+        }
+        return false;
+    }
     let wanted = shown(app, id);
     let matches_current = match (&wanted, app[&WEB].live.get(&id)) {
         (Some(wanted), Some(live)) => wanted.same(&live.file) && wanted.project == live.file.project,
@@ -255,11 +269,7 @@ fn sync_target(app: &mut App, id: Target) -> bool {
     };
     let mut changed = false;
     if !matches_current {
-        let next = if drawn {
-            wanted.and_then(|file| create_live(app, file))
-        } else {
-            None
-        };
+        let next = wanted.and_then(|file| create_live(app, file));
         let had = drop_live(app, id);
         changed = match next {
             Some(live) => {
@@ -270,7 +280,7 @@ fn sync_target(app: &mut App, id: Target) -> bool {
         };
     }
     if let Some(live) = app[&WEB].live.get_mut(&id) {
-        live.files.set_visible(drawn);
+        live.files.set_visible(true);
     }
     changed
 }

@@ -18,6 +18,8 @@ const TINT_DARK_ALPHA = "29"
 const ALERT_BORDER_ALPHA = "52"
 const ALERT_FILL_ALPHA = "0a"
 const ALERT_DARK_DEFAULT_FILL: Color = "#ffffff06"
+const DIALOG_FOOTER_BG_LIGHT: Color = "#00000007"
+const DIALOG_FOOTER_BG_DARK: Color = "#ffffff07"
 const CLEAR_COLOR: Color = "#00000000"
 
 export type AlertTone = "default" | "warning" | "error"
@@ -62,6 +64,9 @@ export const pressedColor = (t: Pick<ColorPalette, "background">): Color => (isL
 
 export const controlBorderColor = (t: Pick<ColorPalette, "background">): Color =>
   isLight(t) ? CONTROL_BORDER_LIGHT : CONTROL_BORDER_DARK
+
+export const dialogFooterBg = (t: Pick<ColorPalette, "background">): Color =>
+  isLight(t) ? DIALOG_FOOTER_BG_LIGHT : DIALOG_FOOTER_BG_DARK
 
 const withAlphaHex = (hex: Color, alpha: string): Color => {
   const body = hex.startsWith("#") ? hex.slice(1, 7) : hex.slice(0, 6)

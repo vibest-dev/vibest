@@ -1,11 +1,11 @@
-import { h_flex, Input, InputState, v_flex } from "gpui-base"
+import { Input, InputState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { closeOverlay, notify, props, setShared } from "herdr"
 
-import { actionPill } from "../../shared/card.ts"
+import { dialogButton, dialogFooter } from "../../shared/dialog-footer.ts"
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { BUTTON_HEIGHT, CARD_RADIUS, DIALOG_PAD, INLINE_GAP } from "../../shared/tokens.ts"
+import { BUTTON_HEIGHT, CARD_RADIUS, DIALOG_HEADER_PAD_B, DIALOG_PAD, DIALOG_PANEL_PAD_T } from "../../shared/tokens.ts"
 import { createIssue } from "../../shared/vibest-source.ts"
 import { SIGNAL } from "../../shared/view-state-slots.ts"
 
@@ -66,32 +66,56 @@ export default class NewIssue extends View {
     const t = themeColors()
 
     return v_flex()
-      .size_full()
-      .p(DIALOG_PAD)
-      .gap(16)
+      .id("vibest-new-issue")
+      .w_full()
+      .min_h(0)
       .text_color(t.foreground)
-      .child(div().font_semibold().text_size(TITLE).child("New issue"))
       .child(
-        Input.new(this.title)
-          .accessibility_label("Title")
-          .h(BUTTON_HEIGHT)
+        div()
           .flex_none()
-          .px(12)
-          .rounded(CARD_RADIUS)
-          .border(1)
-          .border_color(t.input)
-          .text_size(BODY),
+          .px(DIALOG_PAD)
+          .pt(DIALOG_PAD)
+          .pb(DIALOG_HEADER_PAD_B)
+          .font_semibold()
+          .text_size(TITLE)
+          .child("New issue"),
       )
       .child(
-        h_flex()
-          .justify_end()
-          .gap(INLINE_GAP)
-          .child(actionPill(t, "issue-cancel", "Cancel", "Cancel", false, false, () => this.dismiss()))
+        v_flex()
+          .id("new-issue-body")
+          .w_full()
+          .min_h(0)
+          .overflow_y_scroll()
+          .px(DIALOG_PAD)
+          .pt(DIALOG_PANEL_PAD_T)
+          .pb(DIALOG_PAD)
           .child(
-            actionPill(t, "issue-create", "Create", "Create", true, this.title.value().trim() === "", () =>
-              this.create(),
-            ),
+            Input.new(this.title)
+              .accessibility_label("Title")
+              .h(BUTTON_HEIGHT)
+              .flex_none()
+              .px(12)
+              .rounded(CARD_RADIUS)
+              .border(1)
+              .border_color(t.input)
+              .text_size(BODY),
           ),
+      )
+      .child(
+        dialogFooter(t, {
+          trailing: [
+            dialogButton(t, "issue-cancel", "Cancel", "Cancel", false, false, () => this.dismiss()),
+            dialogButton(
+              t,
+              "issue-create",
+              "Create",
+              "Create",
+              true,
+              this.creating || this.title.value().trim() === "",
+              () => this.create(),
+            ),
+          ],
+        }),
       )
   }
 }

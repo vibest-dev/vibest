@@ -72,6 +72,6 @@
   "expect": [
     "any(.elements[]; .key == \"message-1\")",
     "any(.elements[]; .text == \"Runner needs you\")",
-    "(first(.elements[] | select(.key == \"message-1\") | .rect)) as $message | first(.elements[] | select((.key // \"\") | startswith(\"attention-answer-att_\")) | .rect) as $answer | $message[1] + $message[3] <= $answer[1]"
+    "(first(.elements[] | select(.key == \"message-1\") | .rect)) as $message | first(.elements[] | select((.key // \"\") | startswith(\"attention-answer-att_\")) | .rect) as $answer | ($message[1] + $message[3] <= $answer[1] or $answer[1] + $answer[3] <= $message[1] or $message[0] + $message[2] <= $answer[0] or $answer[0] + $answer[2] <= $message[0])"
   ]
 }

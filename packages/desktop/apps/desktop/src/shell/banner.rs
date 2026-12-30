@@ -25,7 +25,7 @@ use vibest_ui::theme::Palette;
 use super::FRAME;
 
 /// How the README installs vibest.
-const INSTALL: &str = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh";
+const INSTALL: &str = "curl -fsSL https://vibest.dev/install.sh | sh";
 
 /// What became of starting vibest from here.
 #[derive(Clone, Copy, PartialEq)]

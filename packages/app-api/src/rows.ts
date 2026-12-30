@@ -100,10 +100,41 @@ const answersOf = ({ state, content }: Step): readonly string[] =>
 
 const groupKey = ({ id }: Item) => `${id}/group`
 
-const picturesUnder = (fold: string, items: readonly Item[]): readonly Row[] => {
-  const files = items.flatMap((item) =>
-    item.type === "step" || item.type === "files" ? item.files.filter(isPicture) : [],
+const SENT_REF = /^file:(\d+\/[^/]+)$/
+
+const SENT_READ = /(?:^|\/)projects\/[^/]+\/sessions\/([^/]+)\/files\/(\d+\/[^/]+)$/
+
+const sentPicturesIn = (items: readonly Item[]): ReadonlySet<string> =>
+  new Set(
+    items.flatMap((item) =>
+      item.type === "files" && item.mine && item.sent
+        ? item.files.flatMap((file) => {
+            const ref = isPicture(file) ? SENT_REF.exec(file.place?.part ?? "")?.[1] : undefined
+
+            return ref === undefined ? [] : [ref]
+          })
+        : [],
+    ),
   )
+
+const readsSentPicture = (item: Item, sent: ReadonlySet<string>, sessionId?: string): boolean => {
+  if (item.type !== "step" || item.kind !== "read" || sent.size === 0) return false
+  const match = SENT_READ.exec(item.title.replaceAll("\\", "/"))
+
+  return match !== null && (sessionId === undefined || match[1] === sessionId) && sent.has(match[2]!)
+}
+
+const picturesUnder = (
+  fold: string,
+  items: readonly Item[],
+  sent: ReadonlySet<string>,
+  sessionId?: string,
+): readonly Row[] => {
+  const files = items.flatMap((item) => {
+    if (readsSentPicture(item, sent, sessionId)) return []
+
+    return item.type === "step" || item.type === "files" ? item.files.filter(isPicture) : []
+  })
 
   const folds = [fold, ...items.map(groupKey)]
 
@@ -114,8 +145,9 @@ const picturesUnder = (fold: string, items: readonly Item[]): readonly Row[] => 
 
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
 
-export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] => {
+export const turnRows = (turn: Turn, open: ReadonlySet<string>, sessionId?: string): readonly Row[] => {
   const { items, endedAt, startedAt, result, outcome } = turn
+  const sent = sentPicturesIn(items)
   const over = endedAt !== null
   const steps = items.filter(isWork)
   const lastText = items.findLastIndex(({ type }) => type === "text")
@@ -167,7 +199,8 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
         },
       })
 
-    if (at === firstFolded && !open.has(worked)) rows.push(...picturesUnder(worked, items.filter(belongs)))
+    if (at === firstFolded && !open.has(worked))
+      rows.push(...picturesUnder(worked, items.filter(belongs), sent, sessionId))
 
     if (folds && belongs(item, at) && !open.has(worked)) {
       at += 1
@@ -191,7 +224,7 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
         },
       })
 
-      if (!open.has(group)) rows.push(...picturesUnder(group, together))
+      if (!open.has(group)) rows.push(...picturesUnder(group, together, sent, sessionId))
     }
 
     if (end === at || open.has(group))

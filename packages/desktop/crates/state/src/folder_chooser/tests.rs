@@ -488,3 +488,28 @@ fn hides_near_section_while_host_has_no_projects() {
     assert!(chooser.list("https://github.com/org/repo.git", &empty, &[]).shows_near);
     assert!(chooser.list("", &one, &[]).shows_near);
 }
+
+#[test]
+fn sort_hosts_puts_local_first_then_reachable_then_offline_by_name() {
+    let option = |id: &str, label: &str, is_local: bool, offline: Option<&'static str>| HostOption {
+        environment_id: id.into(),
+        label: label.into(),
+        is_local,
+        kind: EnvironmentInfoKind::Server,
+        offline,
+    };
+    let mut list = vec![
+        option("env-5", "studio", false, Some("Cannot be reached")),
+        option("env-4", "workstation", false, None),
+        option("env-6", "archive-box", false, Some("Cannot be reached")),
+        option("env-2", "Build-Linux", false, None),
+        option("env-1", HERE, true, None),
+        option("env-3", "devbox", false, None),
+    ];
+    sort_hosts(&mut list);
+    let labels: Vec<&str> = list.iter().map(|h| h.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        vec![HERE, "Build-Linux", "devbox", "workstation", "archive-box", "studio"]
+    );
+}

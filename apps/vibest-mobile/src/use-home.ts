@@ -1,16 +1,19 @@
 import { useLive } from "@vibest/app-api/context"
 import { useUnsent } from "@vibest/app-api/draft"
 import { type OpenAsk, useGroups, useOpenAttention } from "@vibest/app-api/project-data"
+import type { Session } from "@vibest/schema/session"
 import { sessionKey, type VibestSession, type WatchedState } from "@vibest/state/vibest-model"
 import { createContext, createElement, type ReactNode, useContext, useMemo } from "react"
 
 import { DRAFTS } from "./chat/drafts.ts"
+import { useEndedSessions } from "./ended.ts"
 import { askKey, type Home, homeOf, lineOf } from "./home.ts"
 
 interface HomeView {
   readonly state: WatchedState
   readonly home: Home
   readonly open: readonly OpenAsk[]
+  readonly askers: ReadonlyMap<string, Session.Info>
   readonly loading: boolean
 }
 
@@ -28,12 +31,35 @@ export function HomeProvider({ children }: { children: ReactNode }) {
 
   const home = useMemo(() => homeOf(state, groups, open, unsent), [state, groups, open, unsent])
 
+  const listed = useMemo(() => new Set(state.sessions.map((each) => sessionKey(each.session))), [state.sessions])
+
+  const askEnvironments = useMemo(
+    () => [
+      ...new Set(
+        open.flatMap(({ ask }) => (ask.sessionId !== null && !listed.has(askKey(ask)) ? [ask.environmentId] : [])),
+      ),
+    ],
+    [listed, open],
+  )
+
+  const { sessions: ended } = useEndedSessions(askEnvironments, state)
+
+  const askers = useMemo(
+    () =>
+      new Map(
+        ended.flatMap((session) =>
+          session.state !== "running" && session.state !== "archived" ? [[sessionKey(session), session] as const] : [],
+        ),
+      ),
+    [ended],
+  )
+
   const loading = state.environments.some(
     ({ environmentId, status }) =>
       status === "connecting" || (status === "connected" && unread.includes(environmentId)),
   )
 
-  const view = useMemo(() => ({ state, home, open, loading }), [state, home, open, loading])
+  const view = useMemo(() => ({ state, home, open, askers, loading }), [askers, state, home, open, loading])
 
   return createElement(HomeContext, { value: view }, children)
 }

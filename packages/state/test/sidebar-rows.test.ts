@@ -191,6 +191,27 @@ describe("sidebarRows", () => {
     ])
   })
 
+  it("shows working when a lead rests and its helper works, keeping needs-you, error, and unread done ahead", () => {
+    const workingHelper = agent("h", "Checkout", { parentSessionId: "lead", status: "working" })
+    const blockedHelper = agent("hb", "Review", { parentSessionId: "lead", status: "blocked" })
+    const doneHelper = agent("hd", "Notices", { parentSessionId: "lead", status: "done" })
+
+    expect(drawn(inputOf(stateOf([agent("lead", "Lead"), workingHelper])))).toEqual(["shop, working", "site"])
+    expect(drawn(inputOf(stateOf([agent("lead", "Lead", { status: "done" }), workingHelper])))).toEqual([
+      "shop, done",
+      "site",
+    ])
+    expect(drawn(inputOf(stateOf([agent("lead", "Lead", { status: "error" }), workingHelper])))).toEqual([
+      "shop, error",
+      "site",
+    ])
+    expect(drawn(inputOf(stateOf([agent("lead", "Lead", { status: "done" }), blockedHelper])))).toEqual([
+      "shop, blocked",
+      "site",
+    ])
+    expect(drawn(inputOf(stateOf([agent("lead", "Lead"), doneHelper])))).toEqual(["shop", "site"])
+  })
+
   it("moves a pinned agent out of its project, which then speaks only for the rows it still has", () => {
     const state = stateOf([PLAN, REVIEW, DOCS])
     const rows = sidebarRows(inputOf(state, { folded: [KEY], pinned: ["b"], shown: "b" }))

@@ -3,9 +3,11 @@ import { MINI, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { emptyState } from "@vibest/state/watch-state"
 import { expect, it, vi } from "vitest"
 
-import { askKey, AttentionSelection } from "./attention-selection.ts"
+import { askKey } from "./attention-selection.ts"
 import { readRequests } from "./hub-data.ts"
-import { fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
+import { InlineAttentionState } from "./inline-attention-state.ts"
+import { KeptDrafts } from "./kept-drafts.ts"
+import { fieldPrompt, fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
 import { VibestdError } from "./refusal.ts"
 
 const ref = { environmentId: MINI, sessionId: "ses_1", requestId: "r1", createdAt: 10 }
@@ -116,11 +118,21 @@ it("requires a named plan decision and sends feedback only with the choice that 
 it("keeps the draft open through a failed read and a retry, until a successful read confirms closure", async () => {
   const agent = sessionOf({ ...ref, status: "blocked" })
   const state = { ...emptyState(""), sessions: [agent] }
-  const selection = new AttentionSelection()
+  const selection = new InlineAttentionState()
   const draft = new QuestionAnswer(ref, question)
-  const filled = (key: string) => key === askKey(ref) && draft.filled
-  const follow = (refs: readonly (typeof ref)[]) => selection.follow(waiting(state, [], refs), filled, () => true)
-  follow([ref])
+  const drafts = new KeptDrafts((key) => key === askKey(ref) && draft.filled)
+
+  const sync = (refs: readonly (typeof ref)[]) => {
+    const open = waiting(state, [], refs)
+    const unlisted = new Set(drafts.unlisted(open))
+    const items = [...unlisted, ...open]
+    const visible = selection.syncVisible("page", items, (item) => unlisted.has(item))
+
+    return { ...visible, closed: items.some((item) => askKey(item) === visible.openKey && unlisted.has(item)) }
+  }
+
+  selection.toggle("page", askKey(ref))
+  sync([ref])
   draft.write(question.fields[0], "Still working")
 
   const failed = await readRequests(
@@ -132,33 +144,43 @@ it("keeps the draft open through a failed read and a retry, until a successful r
   )
 
   expect(failed.status).toBe("failed")
-  follow(failed.refs)
-  expect(selection.closed).toBe(false)
+  expect(sync(failed.refs)).toMatchObject({ openKey: askKey(ref), closed: false })
   const retry = await readRequests(agent.session, async () => [question], failed.refs)
   expect(retry.status).toBe("ready")
-  follow(retry.refs)
-  expect(selection.closed).toBe(false)
+  expect(sync(retry.refs)).toMatchObject({ openKey: askKey(ref), closed: false })
   expect(draft.words.get("where")).toBe("Still working")
   const closed = await readRequests(agent.session, async (): Promise<[]> => [], retry.refs)
-  follow(closed.refs)
-  expect(selection.closed).toBe(true)
+  expect(sync(closed.refs)).toMatchObject({ openKey: askKey(ref), closed: true })
 })
 
 it("keeps a closed draft apart from the next question in the same session", async () => {
   const agent = sessionOf({ ...ref, status: "blocked" })
   const state = { ...emptyState(""), sessions: [agent] }
-  const selection = new AttentionSelection()
+  const selection = new InlineAttentionState()
   const draft = new QuestionAnswer(ref, question)
-  const filled = (key: string) => key === askKey(ref) && draft.filled
-  const first = selection.follow(waiting(state, [], [ref]), filled, () => true)
+  const drafts = new KeptDrafts((key) => key === askKey(ref) && draft.filled)
+
+  selection.toggle("page", askKey(ref))
+  drafts.unlisted(waiting(state, [], [ref]))
   draft.write(question.fields[0], "Not sent")
+
   const next = waiting(state, [], [{ ...ref, requestId: "r2" }])
-  expect(selection.follow(next, filled, () => true)).toBe(first)
-  expect(selection.closed).toBe(true)
+  const kept = new Set(drafts.unlisted(next))
+
+  expect(selection.syncVisible("page", [...kept, ...next], (item) => kept.has(item))).toEqual({
+    openKey: askKey(ref),
+    forgotten: null,
+  })
   expect(draft.words.get("where")).toBe("Not sent")
-  selection.leave()
-  expect(selection.follow(next, filled, () => true)).toBe(next[0])
-  expect(selection.closed).toBe(false)
+
+  const forgotten = selection.leave()
+
+  expect(forgotten).toBe(askKey(ref))
+  drafts.forget(forgotten!)
+  expect(selection.syncVisible("page", [...drafts.unlisted(next), ...next], () => false)).toEqual({
+    openKey: null,
+    forgotten: null,
+  })
 
   const reply = vi.fn(async () => {
     throw new VibestdError("FormNotFound", "Gone")
@@ -169,4 +191,36 @@ it("keeps a closed draft apart from the next question in the same session", asyn
   expect(reply).toHaveBeenCalledTimes(1)
   expect(draft.status).toBe("closed")
   expect(draft.filled).toBe(true)
+})
+
+it("omits a form field's heading or description when it already stands in the card heading", () => {
+  const first = {
+    key: "q0",
+    type: "string",
+    title: "Placement",
+    description: "Where should the delivery day show?",
+  } as const
+
+  const second = { key: "q1", type: "string", title: "Fallback", description: "Keep the fallback?" } as const
+
+  expect(fieldPrompt(first, true, first.description, false)).toEqual({
+    title: "Placement",
+    description: null,
+    mutedTitle: true,
+  })
+  expect(fieldPrompt(second, false, first.description, false)).toEqual({
+    title: "Fallback",
+    description: "Keep the fallback?",
+    mutedTitle: true,
+  })
+  expect(fieldPrompt({ key: "q0", type: "string", title: "Confirm" }, true, "Confirm", false)).toEqual({
+    title: null,
+    description: null,
+    mutedTitle: false,
+  })
+  expect(fieldPrompt(first, true, first.description, true)).toEqual({
+    title: "Placement",
+    description: first.description,
+    mutedTitle: true,
+  })
 })
