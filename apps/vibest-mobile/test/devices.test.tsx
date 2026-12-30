@@ -511,6 +511,7 @@ describe("your devices", () => {
       await screen.findByText("Already use Vibest on another phone?")
       await user.click(screen.getByTestId("connect-apple-sign-in"))
       await screen.findByText("Open Vibest on your iPhone")
+      await waitFor(() => expect(server.letters.length).toBe(1))
       expect(driverN.appleCalls[0]?.requestEmail).toBe(false)
       await user.click(screen.getByTestId("scan-instead"))
       await screen.findByText("Scan the code")
