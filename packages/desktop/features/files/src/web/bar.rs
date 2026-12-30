@@ -11,7 +11,7 @@ use vibest_kernel::App;
 use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, floating_bar};
 
 use super::WEB;
-use super::field::{Settle, field_agent_of, send_all, settle, stop_marking};
+use super::field::{Settle, field_agent_of, focus_layer, send_all, settle, stop_marking};
 use super::marks::{is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
 use super::page::Live;
 use crate::preview::Target;
@@ -199,7 +199,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
                 crate::comments::edit_target(app, id, comment_id, tx);
             }
         }),
-        on_remove_item: Rc::new(move |app: &mut App, comment_id: u64, _| {
+        on_remove_item: Rc::new(move |app: &mut App, comment_id: u64, tx: &mut Tx| {
             let Some(key) = id.review_key(app) else { return };
             app[&STORE].remove_comment(&key, comment_id);
             reconcile(app, id);
@@ -207,8 +207,11 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
             let has_unsent = app[&STORE]
                 .review(&key)
                 .is_some_and(|review| review.comments.iter().any(|c| c.is_unsent()));
-            if !has_unsent {
+            if has_unsent {
+                tx.focus_when_shown(format!("{}-count", bar_key(id)), false);
+            } else {
                 close_list(app, id);
+                focus_layer(app, id, tx);
             }
         }),
     };

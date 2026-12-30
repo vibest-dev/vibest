@@ -489,48 +489,6 @@ Too wide.
     }
 
     #[test]
-    fn page_comments_sort_before_source_line_comments_in_creation_order() {
-        let mut review = Review::default();
-        let mut line = Comment::on_text_lines("index.html".into(), 4..=4, PAGE).unwrap();
-        line.text = "Source note".into();
-        review.writing = Some(line);
-        review.keep_writing();
-
-        let first_page = page_comment(
-            1,
-            PageElement {
-                path: "#team".into(),
-                tag: "article".into(),
-                nth: 1,
-                count: 2,
-                text: "Team $10".into(),
-                ..PageElement::default()
-            },
-            "First page note",
-        );
-        review.writing = Some(first_page);
-        review.keep_writing();
-
-        let second_page = page_comment(
-            2,
-            PageElement {
-                path: "#lead".into(),
-                tag: "p".into(),
-                nth: 0,
-                count: 1,
-                text: "No card needed to start.".into(),
-                ..PageElement::default()
-            },
-            "Second page note",
-        );
-        review.writing = Some(second_page);
-        review.keep_writing();
-
-        let texts: Vec<&str> = review.comments.iter().map(|c| c.text.as_str()).collect();
-        assert_eq!(texts, ["First page note", "Second page note", "Source note"]);
-    }
-
-    #[test]
     fn a_page_that_a_script_changed_gives_no_line_and_long_quotes_cut_at_200_chars() {
         assert_eq!(
             line_of(

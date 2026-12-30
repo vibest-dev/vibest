@@ -23,7 +23,7 @@
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "823456789 160 index.html\n"
+      "stdout": "4063328102 156 index.html\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],

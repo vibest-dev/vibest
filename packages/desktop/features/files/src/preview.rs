@@ -403,17 +403,24 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
 }
 
 /// What is around the file stays when another one takes its place: only the sheet is another.
-pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    view_target(app, Target::Page(id), cx, k, p)
+pub fn view(app: &App, id: PageId, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    view_target(app, Target::Page(id), round_bottom_right, cx, k, p)
 }
 
-pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+pub(crate) fn view_target(
+    app: &App,
+    target: Target,
+    round_bottom_right: bool,
+    cx: &mut Cx<App>,
+    k: &Kit,
+    p: &Palette,
+) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
     let sheet = part()
         .key(target.sheet_key(shown))
-        .child(at_once(content(app, target, cx, k, p)));
+        .child(at_once(content(app, target, round_bottom_right, cx, k, p)));
     let sheet = until_turned(at_once(sheet), preview.is_late());
     let bar = match target {
         Target::Page(id) if shown.find.is_open && is_text(app, id) => {
@@ -430,14 +437,14 @@ pub(crate) fn view_target(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, 
         .child(part().key(target.room_key()).child(sheet))
 }
 
-fn content(app: &App, target: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+fn content(app: &App, target: Target, round_bottom_right: bool, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = target.shown(app);
     let preview = target.preview(app);
     let message = |words: &str, tone| {
         let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().key("file-message").w_full().padding(EDGE).child(words)
     };
-    if let Some(page) = crate::web::view(app, target, cx, k, p) {
+    if let Some(page) = crate::web::view(app, target, round_bottom_right, cx, k, p) {
         return page;
     }
     match preview.content() {

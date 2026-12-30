@@ -1,7 +1,7 @@
 //! JSON messages posted from our isolated-world script (`page.js` or the Linux developer-tools stand-in).
 
 use serde_json::Value;
-use vibest_state::comments::{FieldPlace, FieldSide, PageElement};
+use vibest_state::comments::{FieldPlace, FieldSide, PageElement, kind_for_tag, short_name};
 use vibest_ui::marks::HoverTarget;
 
 /// Message posted by `page.js` from our isolated content world.
@@ -115,7 +115,16 @@ pub(super) fn parse_said(words: &str) -> Option<Said> {
                 Some(Value::Null) | None => None,
                 Some(rect) => parse_f32_4(rect),
             };
-            let name = value.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let name = match value.get("name").and_then(Value::as_str) {
+                Some(name) if !name.is_empty() => name.to_owned(),
+                _ => match value.get("tag").and_then(Value::as_str) {
+                    Some(tag) => {
+                        let text = value.get("text").and_then(Value::as_str).unwrap_or_default();
+                        short_name(kind_for_tag(tag, !text.trim().is_empty()), text)
+                    }
+                    None => String::new(),
+                },
+            };
             Some(Said::Over {
                 target: rect.map(|rect| HoverTarget { rect, name }),
             })

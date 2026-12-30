@@ -77,6 +77,8 @@ pub(super) struct Live {
     pub(super) tracked: HashSet<u64>,
     /// Pending `page.picture()` snapshots in FIFO order.
     pub(super) pictured: VecDeque<PendingPicture>,
+    /// `Asked` and `Loaded` events that arrived alongside a background picture drain and wait until the page is shown.
+    deferred: Vec<Event>,
 }
 
 /// How the page is drawn: its composited screenshots follow these too.
@@ -135,11 +137,7 @@ pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
     app[&WEB].mounted.retain(|id, _| ids.contains(id));
     for id in ids.iter().copied() {
         changed |= sync_target(app, id);
-        if is_drawn(app, id) {
-            changed |= hear(app, id, tx);
-        } else {
-            changed |= drain_background_pictures(app, id);
-        }
+        changed |= hear(app, id, is_drawn(app, id), tx);
     }
     changed
 }
@@ -164,6 +162,7 @@ fn create_live(app: &App, file: PanelFile) -> Option<Live> {
         over: None,
         tracked: HashSet::new(),
         pictured: VecDeque::new(),
+        deferred: Vec::new(),
     })
 }
 
@@ -176,71 +175,6 @@ fn drop_live(app: &mut App, id: Target) -> bool {
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&WEB].marks.exit_sent.remove(&id);
     bar::drop_target(app, id);
-    true
-}
-
-/// Drains pending screenshot and mark-snapshot callbacks while a page is off-screen (for example after switching to
-/// another project or tab) so an in-flight `Send` finishes instead of stalling.
-fn drain_background_pictures(app: &mut App, id: Target) -> bool {
-    let needs = {
-        let webs = &app[&WEB];
-        webs.live
-            .get(&id)
-            .is_some_and(|live| marks::has_pending_pictures(&webs.marks, live) && live.page.has_events())
-    };
-    if !needs {
-        return false;
-    }
-    let mut mark_updates: Vec<MarkUpdate> = vec![];
-    let mut missed: Vec<u64> = vec![];
-    {
-        let webs = &mut app[&WEB];
-        let Some(live) = webs.live.get_mut(&id) else {
-            return false;
-        };
-        for event in live.page.take_events() {
-            match event {
-                Event::Pictured(bytes) => marks::on_pictured(&mut webs.marks, live, bytes),
-                Event::Failed(why) => {
-                    live.entry_ok = false;
-                    live.phase = Phase::Failed(Problem::Unread(why));
-                    marks::fail_pending_pictures(&mut webs.marks, live);
-                    live.files.loaded();
-                }
-                Event::Said(words) => match parse_said(&words) {
-                    Some(Said::Kept(snap)) => {
-                        if let Some(view) = snap.view {
-                            live.view = Some(view);
-                        }
-                        mark_updates.push(MarkUpdate {
-                            file: live.file.clone(),
-                            snap,
-                            is_change: false,
-                        });
-                    }
-                    Some(Said::Changed(snap)) => {
-                        if let Some(view) = snap.view {
-                            live.view = Some(view);
-                        }
-                        mark_updates.push(MarkUpdate {
-                            file: live.file.clone(),
-                            snap,
-                            is_change: true,
-                        });
-                    }
-                    Some(Said::Missed { number }) => missed.push(number),
-                    _ => {}
-                },
-                Event::Asked { .. } | Event::Loaded => {}
-            }
-        }
-    }
-    for update in mark_updates {
-        marks::on_mark_snapshot(app, id, &update.file, update.snap, update.is_change);
-    }
-    for mark_id in missed {
-        marks::fail_picture(&mut app[&WEB].marks, mark_id);
-    }
     true
 }
 
@@ -277,9 +211,20 @@ fn sync_target(app: &mut App, id: Target) -> bool {
     changed
 }
 
-fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
-    let has_news = |live: &Live| live.page.has_events() || live.files.has_news();
-    if !app[&WEB].live.get(&id).is_some_and(has_news) {
+/// Processes file and page callbacks when `drawn`, or drains only pending screenshot / mark-snapshot callbacks when
+/// off-screen while deferring `Asked` and `Loaded` until the page is shown again.
+fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
+    let has_news = {
+        let webs = &app[&WEB];
+        webs.live.get(&id).is_some_and(|live| {
+            if drawn {
+                !live.deferred.is_empty() || live.page.has_events() || live.files.has_news()
+            } else {
+                marks::has_pending_pictures(&webs.marks, live) && live.page.has_events()
+            }
+        })
+    };
+    if !has_news {
         return false;
     }
     let mut links = vec![];
@@ -296,65 +241,75 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
         let Some(live) = webs.live.get_mut(&id) else {
             return false;
         };
-        for (number, path, result) in live.files.take() {
-            let is_entry = path == live.entry;
-            match result {
-                ReadResult::Ready(bytes) => {
-                    if is_entry {
-                        live.entry_ok = true;
+        if drawn {
+            for (number, path, result) in live.files.take() {
+                let is_entry = path == live.entry;
+                match result {
+                    ReadResult::Ready(bytes) => {
+                        if is_entry {
+                            live.entry_ok = true;
+                        }
+                        live.page.answer(number, Some((path.as_str(), &bytes)));
                     }
-                    live.page.answer(number, Some((path.as_str(), &bytes)));
-                }
-                ReadResult::TooLarge => {
-                    if is_entry {
-                        live.entry_ok = false;
-                        live.phase = Phase::Failed(Problem::Message(
-                            "This page is too large to preview (8 MB or more)".into(),
-                        ));
-                        marks::fail_pending_pictures(&mut webs.marks, live);
-                        live.files.loaded();
+                    ReadResult::TooLarge => {
+                        if is_entry {
+                            live.entry_ok = false;
+                            live.phase = Phase::Failed(Problem::Message(
+                                "This page is too large to preview (8 MB or more)".into(),
+                            ));
+                            marks::fail_pending_pictures(&mut webs.marks, live);
+                            live.files.loaded();
+                        }
+                        live.page.answer(number, None);
                     }
-                    live.page.answer(number, None);
-                }
-                ReadResult::Missing => {
-                    if is_entry {
-                        live.entry_ok = false;
-                        live.phase =
-                            Phase::Failed(Problem::Unread("Cannot preview this file (it cannot be read)".into()));
-                        marks::fail_pending_pictures(&mut webs.marks, live);
-                        live.files.loaded();
+                    ReadResult::Missing => {
+                        if is_entry {
+                            live.entry_ok = false;
+                            live.phase =
+                                Phase::Failed(Problem::Unread("Cannot preview this file (it cannot be read)".into()));
+                            marks::fail_pending_pictures(&mut webs.marks, live);
+                            live.files.loaded();
+                        }
+                        live.page.answer(number, None);
                     }
-                    live.page.answer(number, None);
-                }
-                ReadResult::Unread(why) => {
-                    if is_entry {
-                        live.entry_ok = false;
-                        live.phase = Phase::Failed(Problem::Unread(why));
-                        marks::fail_pending_pictures(&mut webs.marks, live);
-                        live.files.loaded();
+                    ReadResult::Unread(why) => {
+                        if is_entry {
+                            live.entry_ok = false;
+                            live.phase = Phase::Failed(Problem::Unread(why));
+                            marks::fail_pending_pictures(&mut webs.marks, live);
+                            live.files.loaded();
+                        }
+                        live.page.answer(number, None);
                     }
-                    live.page.answer(number, None);
                 }
             }
-        }
-        resolved_links.extend(live.files.take_links());
-        if live.files.have_changed() {
-            live.entry_ok = false;
-            live.phase = Phase::Loading;
-            live.over = None;
-            live.files.reloading();
-            if live.is_settled {
-                live.page.reload();
-            } else {
-                live.page.open(&live.entry);
-            }
-            if let Target::Slot(slot) = id {
-                reloaded_slot = Some(slot);
+            resolved_links.extend(live.files.take_links());
+            if live.files.have_changed() {
+                live.entry_ok = false;
+                live.phase = Phase::Loading;
+                live.over = None;
+                live.files.reloading();
+                if live.is_settled {
+                    live.page.reload();
+                } else {
+                    live.page.open(&live.entry);
+                }
+                if let Target::Slot(slot) = id {
+                    reloaded_slot = Some(slot);
+                }
             }
         }
         let scroll = webs.scroll.entry(key(&live.file)).or_default();
-        for event in live.page.take_events() {
+        let events = if drawn {
+            std::mem::take(&mut live.deferred)
+        } else {
+            vec![]
+        }
+        .into_iter()
+        .chain(live.page.take_events());
+        for event in events {
             match event {
+                Event::Asked { .. } | Event::Loaded if !drawn => live.deferred.push(event),
                 Event::Asked { id, path } => live.files.read(id, path),
                 Event::Loaded => {
                     if !live.entry_ok {
@@ -370,18 +325,16 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                         live.page.run(&format!("vibest.restore({x}, {y})"));
                     }
                 }
+                Event::Pictured(bytes) => marks::on_pictured(&mut webs.marks, live, bytes),
+                Event::Failed(why) => {
+                    live.entry_ok = false;
+                    live.phase = Phase::Failed(Problem::Unread(why));
+                    marks::fail_pending_pictures(&mut webs.marks, live);
+                    live.files.loaded();
+                }
                 Event::Said(words) => match parse_said(&words) {
-                    Some(Said::Over { target }) => {
-                        let next = if live.pointing { target } else { None };
-                        if live.over != next {
-                            live.over = next;
-                            animate = true;
-                        }
-                    }
                     Some(Said::Kept(snap)) => {
-                        if let Some(view) = snap.view {
-                            live.view = Some(view);
-                        }
+                        live.view = snap.view.or(live.view);
                         mark_updates.push(MarkUpdate {
                             file: live.file.clone(),
                             snap,
@@ -390,9 +343,7 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                         animate = true;
                     }
                     Some(Said::Changed(snap)) => {
-                        if let Some(view) = snap.view {
-                            live.view = Some(view);
-                        }
+                        live.view = snap.view.or(live.view);
                         mark_updates.push(MarkUpdate {
                             file: live.file.clone(),
                             snap,
@@ -404,7 +355,14 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                         missed_marks.push((live.file.clone(), number));
                         animate = true;
                     }
-                    Some(Said::Places { at, view, marks }) => {
+                    Some(Said::Over { target }) if drawn => {
+                        let next = if live.pointing { target } else { None };
+                        if live.over != next {
+                            live.over = next;
+                            animate = true;
+                        }
+                    }
+                    Some(Said::Places { at, view, marks }) if drawn => {
                         live.view = Some(view);
                         if live.phase == Phase::Loaded {
                             *scroll = at;
@@ -414,18 +372,9 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
                                 marks::update_placed(&mut webs.marks, placed.number, placed.rect, placed.can_widen);
                         }
                     }
-                    Some(Said::Link { href }) => links.push(href),
-                    None => {}
+                    Some(Said::Link { href }) if drawn => links.push(href),
+                    _ => {}
                 },
-                Event::Pictured(bytes) => {
-                    marks::on_pictured(&mut webs.marks, live, bytes);
-                }
-                Event::Failed(why) => {
-                    live.entry_ok = false;
-                    live.phase = Phase::Failed(Problem::Unread(why));
-                    marks::fail_pending_pictures(&mut webs.marks, live);
-                    live.files.loaded();
-                }
             }
         }
     }
@@ -439,8 +388,15 @@ fn hear(app: &mut App, id: Target, tx: &mut Tx) -> bool {
         places_changed = true;
     }
     for (file, mark_id) in missed_marks {
-        marks::on_missed(app, id, &file, mark_id, tx);
-        places_changed = true;
+        if drawn {
+            marks::on_missed(app, id, &file, mark_id, tx);
+            places_changed = true;
+        } else {
+            marks::fail_picture(&mut app[&WEB].marks, mark_id);
+        }
+    }
+    if !drawn {
+        return true;
     }
     if animate {
         tx.animated();
@@ -489,7 +445,14 @@ fn open_resolved_link(app: &mut App, id: Target, path: String) {
 
 /// The live page with its marks overlay and floating comment card, or a short status line while loading or failed;
 /// None when Source or another file is shown.
-pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> Option<El> {
+pub(crate) fn view(
+    app: &App,
+    id: Target,
+    round_bottom_right: bool,
+    cx: &mut Cx<App>,
+    k: &Kit,
+    p: &Palette,
+) -> Option<El> {
     if !super::is_shown(app, id) {
         return None;
     }
@@ -511,7 +474,9 @@ pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette
                     live.page.set_size(worn.size);
                     live.worn.replace(Some(worn));
                 }
-                let overlay = live.is_settled.then(|| marks::layer(app, id, live, size, cx, k));
+                let overlay = live
+                    .is_settled
+                    .then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
                 let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, k));
                 let field = live.is_settled.then(|| field::view(app, id, live, size, cx, k));
                 col()

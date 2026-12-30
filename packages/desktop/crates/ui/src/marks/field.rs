@@ -216,6 +216,7 @@ pub fn field(view: &FieldView<'_>, actions: &FieldActions, k: &Kit) -> El {
         .skin_with(faded)
         .on_press(move |app: &mut App, tx: &mut Tx| (on_add_btn)(app, tx))
         .build(k)
+        .help_above()
         .key("page-field-add");
 
     let send_disabled = view.is_sending || matches!(view.agent, FieldAgent::None);
@@ -331,6 +332,7 @@ fn build_agent_control(view: &FieldView<'_>, actions: &FieldActions, send_label:
                     .skin_with(faded)
                     .build(k)
             }
+            .help_above()
             .key("page-field-agent")
             .max_w(MAX_AGENT_WIDTH)
             .shrink()
@@ -369,6 +371,7 @@ fn build_agent_control(view: &FieldView<'_>, actions: &FieldActions, send_label:
                     .skin_with(faded)
                     .build(k)
             }
+            .help_above()
             .key("page-field-agent")
             .max_w(MAX_AGENT_WIDTH)
             .shrink()

@@ -226,7 +226,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
         .children(web::button(app, target, &k))
         .children(is_markdown.then(|| segmented(modes, &k)))
         .children(more);
-    let body = preview::view_target(app, target, cx, &k, &p);
+    let body = preview::view_target(app, target, true, cx, &k, &p);
     at_once(
         rune::col()
             .key(format!("hub-file-{slot}"))

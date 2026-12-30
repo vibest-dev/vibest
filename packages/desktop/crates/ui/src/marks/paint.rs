@@ -25,11 +25,12 @@ const TAG_BTN: f32 = 18.0;
 const BAR_CLEAR: f32 = 60.0;
 
 /// Full-viewport frame drawn round the visible page while marking is active.
-pub(crate) fn paint_frame(key_prefix: &str, viewport: [f32; 2], p: &Palette) -> El {
+pub(crate) fn paint_frame(key_prefix: &str, viewport: [f32; 2], round_bottom_right: bool, p: &Palette) -> El {
+    let bottom_right = if round_bottom_right { PANE_ROUNDED } else { 0.0 };
     el().key(format!("{key_prefix}-frame"))
         .absolute(0.0, 0.0)
         .size(viewport[0], viewport[1])
-        .corners([0.0, 0.0, PANE_ROUNDED, PANE_ROUNDED])
+        .corners([0.0, 0.0, bottom_right, PANE_ROUNDED])
         .border(BORDER_FOCUS, p.link)
         .occludes(false)
         .transition(Transition::opacity())
@@ -195,6 +196,7 @@ pub(crate) fn paint_tag(
                 .role("button")
                 .label("The part around it")
                 .help("The part around it")
+                .help_above()
                 .focusable(true)
                 .focus_ring(BORDER_FOCUS, 0.0, p.ring)
                 .hover_fill(p.link_foreground.alpha(0.2))
@@ -213,6 +215,7 @@ pub(crate) fn paint_tag(
             .role("button")
             .label("Remove")
             .help("Remove")
+            .help_above()
             .focusable(true)
             .focus_ring(BORDER_FOCUS, 0.0, p.ring)
             .hover_fill(p.link_foreground.alpha(0.2))

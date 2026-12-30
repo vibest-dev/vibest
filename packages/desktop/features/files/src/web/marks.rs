@@ -508,7 +508,15 @@ fn press_badge(app: &mut App, id: Target, number: usize, tx: &mut Tx) {
 }
 
 /// The marks overlay drawn above the live page.
-pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], cx: &Cx<App>, k: &Kit) -> El {
+pub(super) fn layer(
+    app: &App,
+    id: Target,
+    live: &Live,
+    size: [f32; 2],
+    round_bottom_right: bool,
+    cx: &Cx<App>,
+    k: &Kit,
+) -> El {
     let review_key = doc_review_key(&live.file);
     let review = app[&STORE].review(&review_key);
     let viewport = visible_viewport(live, size);
@@ -549,6 +557,7 @@ pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], cx: &Cx<
     let hovered_badge = app[&WEB].marks.hovered_badge.get(&id).copied();
     Layer::new(&key, &drawn, placement)
         .active(live.pointing)
+        .round_bottom_right(round_bottom_right)
         .hover(live.over.as_ref())
         .hovered_badge(hovered_badge)
         .gone_open(gone_open)

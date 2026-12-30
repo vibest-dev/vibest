@@ -12,11 +12,13 @@ use vibest_kernel::{App, Builder, Slot};
 use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
-    BAR_CLEARANCE, FieldActions, FieldAgent, FieldView, Mark, Placement, badge_rect_at, draw_into_png,
-    draw_into_viewport_png, field, field_host, field_place, field_width, is_visible, outline_rect, tag_place,
+    BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldView, Mark, Placement, badge_rect_at,
+    draw_into_png, draw_into_viewport_png, field, field_host, field_place, field_width, floating_bar, is_visible,
+    outline_rect, tag_place,
 };
 use crate::look;
-use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2};
+use crate::parts::written;
+use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM_MEDIUM};
 use crate::theme::{DARK, LIGHT};
 
 fn solid_png(width: u32, height: u32, rgba: [u8; 4]) -> Vec<u8> {
@@ -471,4 +473,84 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
     });
     settle(&mut rt);
     assert_eq!(rt.state[&STATE].sent, sent_before);
+}
+
+#[test]
+fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
+    #[derive(Default)]
+    struct BarTest {
+        width: f32,
+        count: usize,
+    }
+
+    static STATE: Slot<BarTest> = Slot::new();
+
+    fn register(app: &mut Builder) {
+        crate::register(app);
+        app.slot(&STATE);
+    }
+
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let state = &app[&STATE];
+            let actions = BarActions {
+                on_toggle_list: Rc::new(|_, _| {}),
+                on_send: Rc::new(|_, _| {}),
+                on_toggle_agents: Rc::new(|_| {}),
+                on_stop_marking: Rc::new(|_, _| {}),
+                on_open_item: Rc::new(|_, _, _| {}),
+                on_remove_item: Rc::new(|_, _, _| {}),
+            };
+            let bar = floating_bar(
+                &BarView {
+                    key: "test-bar",
+                    viewport: [state.width, 320.0],
+                    state: BarState::MarkingWithKept {
+                        count: state.count,
+                        list_open: false,
+                        can_send: true,
+                        agents_open: false,
+                    },
+                    menu_key: None,
+                    items: &[],
+                },
+                &actions,
+                &k,
+            );
+            el().size(state.width, 320.0).child(bar)
+        })
+    }
+
+    let mut app = App::new(&[register]);
+    app[&STATE].width = 240.0;
+    app[&STATE].count = 2;
+    let mut rt = Runtime::new(app, view, (240.0, 320.0), Env::new(false, 1.0));
+    rt.core_mut().reduced_motion = true;
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+
+    let bar_el = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("test-bar"))
+        .expect("narrow bar");
+    assert!(
+        bar_el.rect[2] <= 240.0 - 2.0 * SPACING_2 + 0.5,
+        "bar should fit inside 240px viewport: {:?}",
+        bar_el.rect
+    );
+    let label_el = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.text.as_deref() == Some("2 comments"))
+        .expect("2 comments label");
+    let needed = written("2 comments", TEXT_SM_MEDIUM);
+    assert!(
+        label_el.rect[2] >= needed - 1.0,
+        "2 comments should fit without truncation at 240px wide (got {:.1}, needed {:.1})",
+        label_el.rect[2],
+        needed
+    );
 }

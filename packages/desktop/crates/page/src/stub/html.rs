@@ -12,8 +12,6 @@ pub(super) struct FixtureElement {
     pub(super) nth: usize,
     pub(super) count: usize,
     pub(super) text: String,
-    pub(super) kind: String,
-    pub(super) name: String,
     /// Page-space bounding rectangle `[x, y, width, height]`.
     pub(super) rect: [f32; 4],
 }
@@ -51,20 +49,12 @@ fn meta_tag<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
     Some(&html[tag_start..=tag_end])
 }
 
-struct ParsedElement {
-    tag: String,
-    id: Option<String>,
-    nth: usize,
-    text: String,
-    explicit_rect: Option<[f32; 4]>,
-}
-
-/// Extracts interactive fixture elements in document order, preserving exact tag indices for `line_of` calculation.
+/// Extracts fixture elements with explicit `id` and `data-rect` attributes in document order, preserving tag indices
+/// for `line_of`. Human-readable labels come from `PageElement::display_name` in `vibest-state`.
 pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
     let lower = html.to_ascii_lowercase();
     let mut counts: HashMap<String, usize> = HashMap::new();
-    let mut parsed: Vec<ParsedElement> = Vec::new();
-    let mut in_body = !lower.contains("<body");
+    let mut out: Vec<FixtureElement> = Vec::new();
     let mut at = 0;
 
     while let Some(found) = lower[at..].find('<').map(|off| at + off) {
@@ -75,155 +65,49 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
         }
         let Some(gt) = html[found..].find('>') else { break };
         let raw_tag = &html[found + 1..found + gt];
-        let is_close = raw_tag.starts_with('/');
-        let name_src = if is_close { &raw_tag[1..] } else { raw_tag };
-        let name_len = name_src
-            .find(|c: char| !c.is_ascii_alphanumeric() && c != '-')
-            .unwrap_or(name_src.len());
-        let name = name_src[..name_len].to_ascii_lowercase();
         let after_open = found + gt + 1;
-
-        if is_close {
-            if name == "body" {
-                in_body = false;
-            }
+        if raw_tag.starts_with('/') {
             at = after_open;
             continue;
         }
-        if name.is_empty() {
+        let name_len = raw_tag
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+            .unwrap_or(raw_tag.len());
+        let tag = raw_tag[..name_len].to_ascii_lowercase();
+        if tag.is_empty() {
             at = after_open;
             continue;
         }
-        let nth = *counts.get(&name).unwrap_or(&0);
-        *counts.entry(name.clone()).or_insert(0) += 1;
+        let nth = *counts.get(&tag).unwrap_or(&0);
+        *counts.entry(tag.clone()).or_insert(0) += 1;
 
-        if matches!(name.as_str(), "script" | "style" | "textarea" | "title") {
-            let end_tag = format!("</{name}");
+        if matches!(tag.as_str(), "script" | "style" | "textarea" | "title") {
+            let end_tag = format!("</{tag}");
             at = after_open
                 + lower[after_open..]
                     .find(&end_tag)
                     .map_or(lower.len() - after_open, |off| off + end_tag.len());
             continue;
         }
-        if name == "body" {
-            in_body = true;
-            at = after_open;
-            continue;
-        }
-        if in_body {
-            let id = attr_value(raw_tag, "id")
-                .map(str::trim)
-                .filter(|id| !id.is_empty())
-                .map(String::from);
-            let explicit_rect = attr_value(raw_tag, "data-rect").and_then(parse_rect_attr);
-            let is_target = id.is_some()
-                || explicit_rect.is_some()
-                || matches!(
-                    name.as_str(),
-                    "h1" | "h2"
-                        | "h3"
-                        | "h4"
-                        | "h5"
-                        | "h6"
-                        | "p"
-                        | "article"
-                        | "section"
-                        | "button"
-                        | "li"
-                        | "a"
-                        | "img"
-                );
-            if is_target {
-                let text = if matches!(name.as_str(), "input" | "textarea" | "select") {
-                    String::new()
-                } else {
-                    inner_text_of(html, &lower, after_open, &name)
-                };
-                parsed.push(ParsedElement {
-                    tag: name,
-                    id,
-                    nth,
-                    text,
-                    explicit_rect,
-                });
-            }
+        if let Some(id) = attr_value(raw_tag, "id").map(str::trim).filter(|id| !id.is_empty())
+            && let Some(rect) = attr_value(raw_tag, "data-rect").and_then(parse_rect_attr)
+        {
+            out.push(FixtureElement {
+                path: format!("#{id}"),
+                text: inner_text_of(html, &lower, after_open, &tag),
+                tag,
+                nth,
+                count: 0,
+                rect,
+            });
         }
         at = after_open;
     }
 
-    parsed
-        .into_iter()
-        .enumerate()
-        .map(|(idx, elem)| {
-            let ParsedElement {
-                tag,
-                id,
-                nth,
-                text,
-                explicit_rect,
-            } = elem;
-            let count = *counts.get(&tag).unwrap_or(&1);
-            let path = match id {
-                Some(id) => format!("#{id}"),
-                None if count > 1 => format!("body > {tag}:nth-of-type({})", nth + 1),
-                None => format!("body > {tag}"),
-            };
-            let rect = explicit_rect.unwrap_or([20.0, 20.0 + idx as f32 * 70.0, 280.0, 48.0]);
-            let kind = kind_for(&tag, !text.trim().is_empty()).to_owned();
-            let name = short_label(&kind, &text);
-            FixtureElement {
-                path,
-                tag,
-                nth,
-                count,
-                text,
-                kind,
-                name,
-                rect,
-            }
-        })
-        .collect()
-}
-
-fn kind_for(tag: &str, has_words: bool) -> &'static str {
-    match tag {
-        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "Heading",
-        "p" => "Text",
-        "a" => "Link",
-        "button" => "Button",
-        "img" | "picture" | "figure" => "Picture",
-        "li" | "label" => "Row",
-        "ul" | "ol" => "List",
-        "pre" | "code" => "Code",
-        "input" | "textarea" | "select" => "Field",
-        "header" => "Header",
-        "footer" => "Footer",
-        "nav" => "Menu",
-        "table" => "Table",
-        "article" => "Card",
-        "svg" => "Icon",
-        _ if has_words => "Area",
-        _ => "Picture",
+    for elem in &mut out {
+        elem.count = *counts.get(&elem.tag).unwrap_or(&1);
     }
-}
-
-fn short_label(kind: &str, raw: &str) -> String {
-    let words: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if words.is_empty() {
-        return kind.to_owned();
-    }
-    let short = match words.char_indices().nth(30) {
-        Some((end, _)) => {
-            let head = &words[..end];
-            let cut = match head.rfind(char::is_whitespace) {
-                Some(space) => head[..space].trim_end(),
-                None => head,
-            };
-            format!("{}…", if cut.is_empty() { head } else { cut })
-        }
-        None => words,
-    };
-    format!("{kind} “{short}”")
+    out
 }
 
 fn parse_rect_attr(raw: &str) -> Option<[f32; 4]> {

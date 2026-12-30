@@ -19,15 +19,15 @@
     },
     {
       "words": ["files", "/work/site/index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,420\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,420\">The open source alternative to everything</h1>\n</body>\n</html>\n"
     },
     {
       "words": ["page", "/work/site/", "index.html"],
-      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <p id=\"lead\" data-rect=\"20,20,200,420\">No card needed to start.</p>\n</body>\n</html>\n"
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,420\">The open source alternative to everything</h1>\n</body>\n</html>\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "4172891826 156 index.html\n"
+      "stdout": "1856694121 175 index.html\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],
@@ -42,6 +42,12 @@
       "stdout": "README.md\u0000site/index.html\u0000"
     }
   ],
+  "answers": {
+    "POST /api/session/ses_000000000016FixtureFixture/send": {
+      "sessionId": "ses_000000000016FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
   "events": [
     {
       "t": 0.1,
@@ -87,81 +93,123 @@
     {
       "t": 3.5,
       "type": "type",
-      "text": "Keep on escape"
+      "text": "Tighter headline."
     },
     {
-      "t": 4.3,
+      "t": 4.6,
       "type": "key",
-      "name": "Escape"
+      "name": "Enter"
     },
     {
-      "t": 4.8,
+      "t": 5.0,
+      "type": "wait",
+      "key": "page-bar-sent",
+      "wait_s": 5
+    },
+    {
+      "t": 5.6,
       "type": "tap",
-      "key": "page-marks-mark-1",
+      "key": "page-comment",
       "wait_s": 2
     },
     {
-      "t": 5.2,
-      "type": "key",
-      "name": "a",
-      "cmd": true
-    },
-    {
-      "t": 5.4,
-      "type": "key",
-      "name": "Backspace"
-    },
-    {
-      "t": 5.7,
-      "type": "key",
-      "name": "Escape"
-    },
-    {
-      "t": 6.2,
+      "t": 6.0,
       "type": "tap",
       "key": "page-marks-capture",
       "wait_s": 2
     },
     {
-      "t": 6.6,
+      "t": 6.4,
+      "type": "type",
+      "text": "Keep on escape"
+    },
+    {
+      "t": 7.2,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 7.7,
+      "type": "tap",
+      "key": "page-marks-mark-1",
+      "wait_s": 2
+    },
+    {
+      "t": 8.1,
+      "type": "key",
+      "name": "a",
+      "cmd": true
+    },
+    {
+      "t": 8.3,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 8.6,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 9.1,
+      "type": "tap",
+      "key": "page-marks-capture",
+      "wait_s": 2
+    },
+    {
+      "t": 9.5,
       "type": "type",
       "text": "Half written draft"
     },
     {
-      "t": 7.6,
+      "t": 10.5,
       "type": "tap",
       "key": "README.md",
       "wait_s": 2
     },
     {
-      "t": 8.4,
+      "t": 11.3,
       "type": "tap",
       "key": "site/index.html",
       "wait_s": 2
     },
     {
-      "t": 9.2,
+      "t": 12.1,
       "type": "tap",
       "key": "page-marks-mark-1",
       "wait_s": 2
     }
   ],
   "frames": {
-    "4.6": [
+    "4.3": [
+      "any(.elements[]; .key == \"page-marks-open-outline\")",
+      "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Heading “The open source alternative…”\")",
+      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
+    ],
+    "5.3": [
+      "any(.elements[]; .key == \"page-bar-sent\")",
+      "any(.elements[]; (.text // \"\") == \"Sent to Helper B\")",
+      "all(.elements[]; .key != \"page-marks-frame\")",
+      "all(.elements[]; .key != \"page-marks-mark-1\")",
+      "all(.elements[]; .key != \"page-marks-open-outline\")",
+      "all(.elements[]; .key != \"page-bar-send\")",
+      "all(.elements[]; .key != \"comments-bar\")"
+    ],
+    "7.5": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")",
       "any(.elements[]; .key == \"page-marks-frame\")"
     ],
-    "6.0": [
+    "8.9": [
       "all(.elements[]; .key != \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part of the page\")"
     ],
-    "8.1": [
+    "11.0": [
       "any(.elements[]; .key == \"file-document\")",
       "all(.elements[]; .key != \"comments-bar\")",
       "any(.elements[]; .key == \"file-comments-site/index.html\")"
     ],
-    "8.9": [
+    "11.8": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")",
       "any(.elements[]; .key == \"page-bar-send\")",

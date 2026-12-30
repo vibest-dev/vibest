@@ -252,7 +252,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         )
     } else {
         let (shown, has_diff_link) = match is_open {
-            true => (preview::view(app, id, cx, &k, &p), false),
+            true => (preview::view(app, id, !has_tree, cx, &k, &p), false),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
@@ -335,6 +335,7 @@ pub(crate) fn document_view(
         .children(files.page.file().map(|_| actions_button(id, files, k)))
         .children(toggle);
     let comment_bar = edge.is_none().then(|| comments::bar(app, id, k, p)).flatten();
+    let round_bottom_right = !matches!(edge, Some(PageEdge::ListToggle(true)));
     at_once(
         col()
             .key(id.key("files"))
@@ -346,7 +347,7 @@ pub(crate) fn document_view(
                 web::on_key(app, Target::Page(id), event, tx)
             })
             .child(bar)
-            .child(preview::view(app, id, cx, k, p))
+            .child(preview::view(app, id, round_bottom_right, cx, k, p))
             .children(comment_bar),
     )
 }

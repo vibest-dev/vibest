@@ -31,7 +31,7 @@
     },
     {
       "words": ["page-sums", "/work/artifacts/review/pricing/"],
-      "stdout": "723456789 240 index.html\n"
+      "stdout": "2044459980 246 index.html\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],

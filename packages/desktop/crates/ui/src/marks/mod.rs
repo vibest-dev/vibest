@@ -267,6 +267,7 @@ pub struct Layer<'a> {
     marks: &'a [Mark],
     placement: Placement,
     active: bool,
+    round_bottom_right: bool,
     hover: Option<&'a HoverTarget>,
     hovered_badge: Option<usize>,
     /// Optional open comment whose element is gone (shown with its tag above the centred field).
@@ -289,6 +290,7 @@ impl<'a> Layer<'a> {
             marks,
             placement,
             active: false,
+            round_bottom_right: true,
             hover: None,
             hovered_badge: None,
             gone_open: None,
@@ -307,6 +309,12 @@ impl<'a> Layer<'a> {
     /// Enables marking mode: draws the blue frame round the page and captures pointer clicks (arrow cursor).
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    /// Whether the marking frame rounds its bottom-right corner (`false` when a list stands beside the page).
+    pub fn round_bottom_right(mut self, round: bool) -> Self {
+        self.round_bottom_right = round;
         self
     }
 
@@ -412,7 +420,7 @@ impl<'a> Layer<'a> {
         }
 
         if self.active {
-            root = root.child(paint_frame(self.key, [vw, vh], &p));
+            root = root.child(paint_frame(self.key, [vw, vh], self.round_bottom_right, &p));
         }
 
         // Kept and open outlines beneath the capture surface.

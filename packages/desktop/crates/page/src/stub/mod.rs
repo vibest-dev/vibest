@@ -155,10 +155,11 @@ impl State {
             Some(elem) => {
                 let [rx, ry, rw, rh] = self.view_rect(elem.rect);
                 let can_widen = self.wider_of(&elem).is_some();
-                let name = json_escape(&elem.name);
+                let tag = json_escape(&elem.tag);
+                let text = json_escape(&elem.text);
                 self.hovered = Some(elem.path);
                 self.tell(Event::Said(format!(
-                    r#"{{"t":"over","rect":[{rx},{ry},{rw},{rh}],"name":"{name}","canWiden":{can_widen}}}"#
+                    r#"{{"t":"over","rect":[{rx},{ry},{rw},{rh}],"tag":"{tag}","text":"{text}","canWiden":{can_widen}}}"#
                 )));
             }
             None => {
@@ -179,10 +180,8 @@ impl State {
         let path = json_escape(&elem.path);
         let tag = json_escape(&elem.tag);
         let text = json_escape(&elem.text);
-        let elem_kind = json_escape(&elem.kind);
-        let name = json_escape(&elem.name);
         self.tell(Event::Said(format!(
-            r#"{{"t":"{kind}","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}","kind":"{elem_kind}","name":"{name}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":{can_widen},"canNarrow":{can_narrow},"view":[{vw},{vh}]}}"#,
+            r#"{{"t":"{kind}","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":{can_widen},"canNarrow":{can_narrow},"view":[{vw},{vh}]}}"#,
             elem.nth, elem.count
         )));
     }

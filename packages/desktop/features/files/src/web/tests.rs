@@ -227,8 +227,10 @@ async fn switching_to_another_project_still_drains_pending_pictures_and_finishes
     assert!(rt.state[&WEB].live.contains_key(&id));
     assert!(rt.state[&STORE].is_sending_comments(&key));
 
-    // Deliver the screenshot while the HTML page is off-screen.
-    rt.state[&WEB].live.get(&id).expect("live page kept").page.picture();
+    // Deliver an Event::Asked (reload) alongside the screenshot while the HTML page is off-screen.
+    let page = &rt.state[&WEB].live.get(&id).expect("live page kept").page;
+    page.reload();
+    page.picture();
     let mut t = 1.1;
     until(&woken, || {
         t += 1.0 / 60.0;
@@ -245,6 +247,16 @@ async fn switching_to_another_project_still_drains_pending_pictures_and_finishes
     let files = body["files"].as_array().expect("attachments");
     assert_eq!(files.len(), 1);
     assert_eq!(files[0]["name"], "comment-1.png");
+
+    // Returning to the project replays the deferred Asked event so the reload completes instead of stalling.
+    assert!(!rt.state[&WEB].live.get(&id).expect("live page").page.stand_in().loaded);
+    rt.state[&STORE].open(StorePage::Project(ProjectKey::repository("h/cards")));
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        rt.state[&WEB].live.get(&id).is_some_and(|l| l.page.stand_in().loaded)
+    })
+    .await;
 }
 
 #[tokio::test]

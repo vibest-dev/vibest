@@ -29,21 +29,21 @@
     {
       "words": ["page-sums", "/work/site/"],
       "once": true,
-      "stdout": "2984789833 226 index.html\n"
+      "stdout": "464449935 226 index.html\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
       "once": true,
-      "stdout": "2984789833 226 index.html\n"
+      "stdout": "464449935 226 index.html\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
       "once": true,
-      "stdout": "2984789833 226 index.html\n"
+      "stdout": "464449935 226 index.html\n"
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "2066586818 159 index.html\n"
+      "stdout": "2684803010 159 index.html\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],

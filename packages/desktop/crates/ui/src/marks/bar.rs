@@ -18,6 +18,7 @@ use crate::style::{
 use crate::theme::Palette;
 
 const MIN_BAR_WIDTH: f32 = 120.0;
+const NARROW_BAR_VIEWPORT: f32 = 280.0;
 const MIN_LIST_WIDTH: f32 = 160.0;
 const MIN_LIST_HEIGHT: f32 = 60.0;
 
@@ -187,7 +188,7 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         .gap(SPACING_1)
         .center_y()
         .radius(RADIUS_XL)
-        .clip_soft(RADIUS_XL)
+        .clip_rounded(RADIUS_XL)
         .fill(p.popover)
         .border(BORDER_LINE, p.border)
         .child_exit(Transition::none())
@@ -220,9 +221,11 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
         } => {
             bar = bar
                 .child(count_button(view.key, count, list_open, actions, k))
-                .child(send_button(view, can_send, agents_open, actions, k))
-                .child(divider(p))
-                .child(stop_button(view.key, actions, k));
+                .child(send_button(view, can_send, agents_open, actions, k));
+            if vw >= NARROW_BAR_VIEWPORT {
+                bar = bar.child(divider(p));
+            }
+            bar = bar.child(stop_button(view.key, actions, k));
         }
         BarState::Kept {
             count,
@@ -280,6 +283,7 @@ fn stop_button(key_prefix: &str, actions: &BarActions, k: &Kit) -> El {
         .shortcut("Esc")
         .on_press(move |app: &mut App, tx: &mut Tx| (on_stop)(app, tx))
         .build(k)
+        .help_above()
         .key(format!("{key_prefix}-stop"))
 }
 

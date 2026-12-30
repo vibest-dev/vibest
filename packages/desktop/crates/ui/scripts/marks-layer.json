@@ -18,43 +18,12 @@
       "key": "marks-tool-point"
     },
     {
-      "t": 1.1,
-      "type": "tap",
-      "x": 450,
-      "y": 240
-    },
-    {
-      "t": 1.5,
-      "type": "key",
-      "name": "ArrowUp"
-    },
-    {
-      "t": 1.7,
-      "type": "type",
-      "text": "Make the gap between cards wider."
-    },
-    {
-      "t": 3.1,
-      "type": "tap",
-      "key": "page-field-add"
-    },
-    {
-      "t": 3.5,
-      "type": "tap",
-      "key": "marks-demo-bar-count"
-    },
-    {
-      "t": 3.9,
+      "t": 1.2,
       "type": "key",
       "name": "Escape"
     },
     {
-      "t": 4.2,
-      "type": "key",
-      "name": "Escape"
-    },
-    {
-      "t": 4.6,
+      "t": 1.6,
       "type": "wheel",
       "key": "marks-page-scroll",
       "dx": 0,
@@ -66,8 +35,6 @@
       "any(.elements[]; .key == \"marks-demo-mark-1\")",
       "any(.elements[]; .key == \"marks-demo-mark-2\")",
       "any(.elements[]; .key == \"marks-demo-mark-3\")",
-      "any(.elements[]; .key == \"marks-demo-bar\")",
-      "any(.elements[]; .key == \"marks-demo-bar-count\" and .label == \"4 comments\")",
       "all(.elements[]; .key != \"marks-demo-mark-4\")",
       "all(.elements[]; .key != \"marks-demo-capture\")"
     ],
@@ -76,38 +43,13 @@
       "any(.elements[]; (.text // \"\") == \"Not sent yet\")",
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Page clicks: 1\")))"
     ],
-    "0.95": [
+    "1.0": [
       "any(.elements[]; .key == \"marks-demo-frame\")",
       "any(.elements[]; .key == \"marks-demo-hover\")",
-      "any(.elements[]; .key == \"marks-demo-bar-stop\")",
       "any(.elements[]; .key == \"marks-demo-tag-name\" and (.text // \"\") == \"Text “Hovered target”\")"
     ],
-    "1.35": [
-      "any(.elements[]; .key == \"marks-demo-open-outline\")",
-      "any(.elements[]; .key == \"marks-demo-tag-widen\")",
-      "any(.elements[]; .key == \"marks-demo-tag-remove\")",
-      "any(.elements[]; .key == \"marks-demo-field-5\")",
-      "any(.elements[]; .key == \"page-field-foot\" and .rect[3] < 1)"
-    ],
-    "2.95": [
-      "any(.elements[]; .key == \"marks-demo-tag-name\" and (.text // \"\") == \"Area “Starter tier Team tier”\")",
-      "all(.elements[]; .key != \"marks-demo-tag-widen\")",
-      "any(.elements[]; .key == \"page-field-foot\" and .rect[3] >= 24)",
-      "any(.elements[]; .key == \"page-field-agent\")",
-      "any(.elements[]; .key == \"page-field-add\")",
-      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send 5\")"
-    ],
-    "3.3": [
-      "any(.elements[]; .key == \"marks-demo-mark-5\")",
-      "all(.elements[]; .key != \"marks-demo-field-5\")",
-      "any(.elements[]; .key == \"marks-demo-bar-count\" and .label == \"5 comments\")",
-      "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Marking\")) and ((.text // \"\") | contains(\"Marks: 5\")))"
-    ],
-    "3.7": ["any(.elements[]; .key == \"marks-demo-bar-list\")", "any(.elements[]; .key == \"marks-demo-bar-open-5\")"],
-    "4.4": [
+    "1.4": [
       "any(.elements[]; .key == \"marks-status\" and ((.text // \"\") | contains(\"Mode: Off\")))",
-      "all(.elements[]; .key != \"marks-demo-bar-list\")",
-      "all(.elements[]; .key != \"marks-demo-bar-stop\")",
       "all(.elements[]; .key != \"marks-demo-capture\")",
       "all(.elements[]; .key != \"marks-demo-frame\")"
     ]

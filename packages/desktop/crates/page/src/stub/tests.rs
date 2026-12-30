@@ -97,7 +97,7 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         page.take_events(),
         [Event::Said(
-            r#"{"t":"over","rect":[20,80,200,50],"name":"Card “Team $10”","canWiden":true}"#.into()
+            r#"{"t":"over","rect":[20,80,200,50],"tag":"article","text":"Team $10","canWiden":true}"#.into()
         )]
     );
 
@@ -114,7 +114,7 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         events[0],
         Event::Said(
-            r##"{"t":"kept","number":7,"about":{"path":"#team","tag":"article","nth":0,"count":1,"text":"Team $10","kind":"Card","name":"Card “Team $10”"},"rect":[20,80,200,50],"place":{"side":"right","dx":216,"dy":0},"canWiden":true,"canNarrow":false,"view":[640,480]}"##
+            r##"{"t":"kept","number":7,"about":{"path":"#team","tag":"article","nth":0,"count":1,"text":"Team $10"},"rect":[20,80,200,50],"place":{"side":"right","dx":216,"dy":0},"canWiden":true,"canNarrow":false,"view":[640,480]}"##
                 .into()
         )
     );

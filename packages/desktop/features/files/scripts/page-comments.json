@@ -23,7 +23,7 @@
     },
     {
       "words": ["page-sums", "/work/site/"],
-      "stdout": "223456789 310 index.html\n"
+      "stdout": "1953230974 308 index.html\n"
     },
     {
       "words": ["rev-parse", "--show-toplevel"],
@@ -167,13 +167,18 @@
       "wait_s": 2
     },
     {
-      "t": 11.8,
+      "t": 11.7,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 12.2,
       "type": "tap",
       "key": "page-bar-send",
       "wait_s": 2
     },
     {
-      "t": 12.2,
+      "t": 12.6,
       "type": "wait",
       "key": "page-bar-sent",
       "wait_s": 5
@@ -202,6 +207,11 @@
       "any(.elements[]; (.text // \"\") | contains(\"Crisp.\"))",
       "any(.elements[]; .text == \"Stronger contrast.\")",
       "all(.elements[]; (.text // \"\") != \"Shorter headline.\")"
+    ],
+    "12.0": [
+      "all(.elements[]; .key != \"page-bar-list\")",
+      "any(.elements[]; .key == \"page-marks-frame\")",
+      "any(.elements[]; .key == \"page-bar-count\" and .label == \"2 comments\")"
     ]
   },
   "expect": [
