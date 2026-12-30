@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_client::cores::Cores;
@@ -9,6 +8,7 @@ use vibest_client::fake::FakeVibestd;
 use vibest_client::live::Snapshot;
 use vibest_client::store::Store;
 use vibest_client::work::Work;
+use vibest_kernel::testing::Window;
 use vibest_state::identity::ProjectKey;
 use vibest_state::watch::{
     List, apply_event, earlier_read, empty_state, projects_read, read_ended, sessions_read, with_inventory,
@@ -178,53 +178,52 @@ fn the_words_and_files_that_were_not_sent_are_in_their_fields_again_after_a_rest
 #[test]
 fn typing_flushes_at_most_once_a_second_ignores_arrow_keys_and_counts_pending_in_ready() {
     let (app, _tokio, _snapshots) = test_app();
-    let mut rt = Runtime::new(app, |_, _| el(), (100., 40.), Env::default());
-    rt.poll = Some(tick);
+    let mut rt = Window::new(app, |_, _| el(), (100., 40.)).with_poll(tick);
     let pane = Field::Message {
         row: RowId::session("here", "one"),
     };
 
-    rt.frame(0.0);
+    rt.advance(0.0);
     assert!(ready(&rt.state));
     let store_version = rt.state.version(&STORE);
 
     write(&mut rt.state, &pane, "H".into());
     assert!(!ready(&rt.state));
-    rt.frame(0.25);
+    rt.advance(0.25);
     assert!(!ready(&rt.state));
     assert!(rt.state[&STORE].unsent().is_empty());
     assert_eq!(rt.state.version(&STORE), store_version);
 
     write(&mut rt.state, &pane, "He".into());
-    rt.frame(0.25);
+    rt.advance(0.25);
     assert!(!ready(&rt.state));
     assert!(rt.state[&STORE].unsent().is_empty());
     assert_eq!(rt.state.version(&STORE), store_version);
 
     write(&mut rt.state, &pane, "Hel".into());
-    rt.frame(0.5);
+    rt.advance(0.5);
     assert!(ready(&rt.state));
     assert_eq!(rt.state[&STORE].draft(&pane).unwrap().words, "Hel");
     let after_first_flush = rt.state.version(&STORE);
 
     // Moving the caret without editing text does not schedule a save or touch Store.
     editor(&mut rt.state, &pane).edit.focus = 1;
-    rt.frame(0.125);
+    rt.advance(0.125);
     assert!(ready(&rt.state));
     assert_eq!(rt.state.version(&STORE), after_first_flush);
     assert_eq!(rt.wake_deadline(), None);
 
     write(&mut rt.state, &pane, "Hell".into());
     // At t = 1.125, SAVE_DELAY alone would flush at 1.725, while SAVE_INTERVAL from the 0.85 flush holds it until 1.85.
-    rt.frame(0.0);
+    rt.advance(0.0);
     assert!(!ready(&rt.state));
-    rt.frame(0.625);
+    rt.advance(0.625);
     assert!(!ready(&rt.state));
     assert_eq!(rt.state[&STORE].draft(&pane).unwrap().words, "Hel");
     assert_eq!(rt.state.version(&STORE), after_first_flush);
 
     write(&mut rt.state, &pane, "Hello".into());
-    rt.frame(0.125);
+    rt.advance(0.125);
     assert!(ready(&rt.state));
     assert_eq!(rt.state[&STORE].draft(&pane).unwrap().words, "Hello");
 
@@ -235,9 +234,9 @@ fn typing_flushes_at_most_once_a_second_ignores_arrow_keys_and_counts_pending_in
     assert_eq!(rt.state[&STORE].draft(&pane).unwrap().words, "Hello!");
 
     write(&mut rt.state, &pane, String::new());
-    rt.frame(0.25);
+    rt.advance(0.25);
     assert!(!ready(&rt.state));
-    rt.frame(0.75);
+    rt.advance(0.75);
     assert!(ready(&rt.state));
     assert!(rt.state[&STORE].unsent().is_empty());
 }

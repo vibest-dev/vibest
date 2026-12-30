@@ -201,6 +201,11 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 #[cfg(test)]
+mod testing;
+#[cfg(test)]
+mod workflow_tests;
+
+#[cfg(test)]
 mod tests {
     use super::scenes;
 

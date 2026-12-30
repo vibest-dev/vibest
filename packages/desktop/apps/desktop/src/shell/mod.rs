@@ -68,13 +68,9 @@ pub fn register(app: &mut Builder) {
     commands::register(app);
 }
 
-/// The window with all that is in it, not yet opened.
-pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
-    let place = started.place.clone();
-    let window = match &place {
-        Some(place) => window.window_placement(place::restored(place)),
-        None => window.centered(),
-    };
+/// Builds the wired application state for a window or a headless test runtime.
+pub(crate) fn build(started: Started) -> App {
+    let place = started.place;
     let mut app = App::new(crate::PARTS);
     vibest_feature_project::join(
         &mut app,
@@ -170,6 +166,16 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         vibest_feature_panes::close_look,
         vibest_feature_hub::show_session_ask,
     );
+    app
+}
+
+/// The window with all that is in it, not yet opened.
+pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
+    let window = match &started.place {
+        Some(place) => window.window_placement(place::restored(place)),
+        None => window.centered(),
+    };
+    let app = build(started);
     let window = reveal::hear_wheel(window, &app);
     window
         .keymap(app.keymap())

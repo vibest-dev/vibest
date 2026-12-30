@@ -121,8 +121,10 @@ pub fn live(wake: Wake) -> Result<Started, String> {
     ))
 }
 
-fn played(fixture: &Path, wake: Wake) -> Result<Started, String> {
-    let fixture = read(fixture)?;
+/// Starts the client against a parsed state fixture JSON value (from `packages/state/fixtures/` or
+/// `crates/state/fixtures/`), returning both [`Started`] and the played [`FakeVibestd`].
+pub fn played_value(mut fixture: Value, wake: Wake) -> Result<(Started, FakeVibestd), String> {
+    fake::as_of(&mut fixture, now());
     let cores = Cores::new(|_| None).played(fixture["answers"].clone());
     let exec = Exec::played(&fixture["programs"]);
     let recorded = Some(serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
@@ -151,8 +153,8 @@ fn played(fixture: &Path, wake: Wake) -> Result<Started, String> {
         .unwrap_or_default();
     let again = Arc::new(Notify::new());
     let start_vibest: Arc<dyn Fn(&Store) + Send + Sync> = Arc::new(|_| {});
-    let update_vibest = play_update(vibestd, exec.clone(), again.clone());
-    Ok(open(
+    let update_vibest = play_update(vibestd.clone(), exec.clone(), again.clone());
+    let started = open(
         Parts {
             client,
             cores,
@@ -176,7 +178,12 @@ fn played(fixture: &Path, wake: Wake) -> Result<Started, String> {
                 store.play_terminals(&listed);
             }
         },
-    ))
+    );
+    Ok((started, vibestd))
+}
+
+fn played(fixture: &Path, wake: Wake) -> Result<Started, String> {
+    played_value(read_fixture(fixture)?, wake).map(|(started, _)| started)
 }
 
 /// An update in a fixture: what its program `vibest upgrade` answers. When that worked, vibestd goes, and comes back with
@@ -262,12 +269,10 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
     }
 }
 
-fn read(fixture: &Path) -> Result<Value, String> {
+pub fn read_fixture(fixture: &Path) -> Result<Value, String> {
     let wrong = |error: &dyn std::fmt::Display| format!("{}: {error}", fixture.display());
     let text = std::fs::read_to_string(fixture).map_err(|error| wrong(&error))?;
-    let mut fixture = serde_json::from_str(&text).map_err(|error| wrong(&error))?;
-    fake::as_of(&mut fixture, now());
-    Ok(fixture)
+    serde_json::from_str(&text).map_err(|error| wrong(&error))
 }
 
 /// Runs a line in the person's shell and answers what it wrote as errors; when it fails, the end of that.

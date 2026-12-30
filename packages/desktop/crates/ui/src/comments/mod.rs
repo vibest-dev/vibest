@@ -698,34 +698,12 @@ mod tests {
 
         let long_log = (1..=30).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
         let comment = Comment::on_text_lines("build.log".into(), 1..=30, &long_log).unwrap();
-        let mut rt = rune::Runtime::new(
-            (comment, TextEdit::new("")),
-            view,
-            (400.0, 360.0),
-            rune::Env::new(true, 1.0),
-        );
-        rt.frame(0.0);
-        rt.settle_all();
-        rt.frame(1.0 / 60.0);
+        let mut window = vibest_kernel::testing::Window::new((comment, TextEdit::new("")), view, (400.0, 360.0));
+        window.settle();
 
-        let quote = rt
-            .elements()
-            .into_iter()
-            .find(|el| el.key.as_deref() == Some("changed-quote"))
-            .unwrap()
-            .rect;
-        let keep = rt
-            .elements()
-            .into_iter()
-            .find(|el| el.key.as_deref() == Some("comment-keep"))
-            .unwrap()
-            .rect;
-        let cancel = rt
-            .elements()
-            .into_iter()
-            .find(|el| el.key.as_deref() == Some("comment-cancel"))
-            .unwrap()
-            .rect;
+        let quote = window.element("changed-quote").unwrap().rect;
+        let keep = window.element("comment-keep").unwrap().rect;
+        let cancel = window.element("comment-cancel").unwrap().rect;
         assert!(
             quote[3] <= MAX_CHANGED_QUOTE + 0.5,
             "changed quote must stay bounded: {quote:?}"
