@@ -196,19 +196,19 @@ const go = async (theme: string): Promise<number> => {
       },
     )
 
-    let startField: Node | undefined
+    let shopRow: Node | undefined
 
     for (let i = 0; ; i += 1) {
-      startField = await nodes().then(
-        (all) => all.find((n) => n.key?.startsWith("start-field-") === true),
+      shopRow = await nodes().then(
+        (all) => all.find((n) => (n.key?.startsWith("project-") ?? false) && (n.key?.endsWith("/shop") ?? false)),
         () => undefined,
       )
 
-      if (startField !== undefined) break
+      if (shopRow !== undefined) break
 
       if (i > 120) {
         const err = await fs.readFile(path.join(dir, "client-errors.log"), "utf8").catch(() => "")
-        throw new Error(`no start page: ${err.slice(-800)}`)
+        throw new Error(`no shop project in sidebar: ${err.slice(-800)}`)
       }
 
       await Bun.sleep(500)
@@ -223,6 +223,16 @@ const go = async (theme: string): Promise<number> => {
       stdout: "ignore",
       stderr: Bun.file(path.join(dir, "film.log")),
     })
+
+    if (shopRow.states?.includes("selected") !== true) {
+      await press(shopRow)
+    }
+
+    const startField = await find(
+      (n) => (n.key?.startsWith("start-field-") ?? false) && (n.key?.endsWith("/shop") ?? false),
+      "shop start field",
+      30,
+    )
 
     const pageBounds = async (): Promise<ReadonlyArray<number>> => {
       const page = await find((n) => n.name === "Page" && n.role === "group", "the page", 20)
@@ -302,8 +312,11 @@ const go = async (theme: string): Promise<number> => {
     }
 
     await find(
-      (n) => (n.key?.startsWith("start-button-") ?? false) && n.states?.includes("disabled") !== true,
-      "enabled start button",
+      (n) =>
+        (n.key?.startsWith("start-button-") ?? false) &&
+        (n.key?.endsWith("/shop") ?? false) &&
+        n.states?.includes("disabled") !== true,
+      "enabled shop start button",
       30,
     )
 
@@ -622,6 +635,8 @@ const go = async (theme: string): Promise<number> => {
       return `[${reloaded.via}] team=${reloaded.values.get("team")} y=${reloaded.values.get("y")} (was ${beforeEdit})`
     })
 
+    let moreTabKey = ""
+
     await step("real link press", async () => {
       const box = await pageBounds()
       const before = await readState()
@@ -635,17 +650,124 @@ const go = async (theme: string): Promise<number> => {
         15,
       )
 
+      moreTabKey = moreTab.key ?? ""
       const state = await waitState((v) => v.get("page") === "more", "more.html live page", 15)
 
-      return `[${state.via}] ${moreTab.key ?? ""} page=${state.values.get("page")}`
+      return `[${state.via}] ${moreTabKey} page=${state.values.get("page")}`
+    })
+
+    const backToShop = async () => {
+      const target = await find(
+        (n) =>
+          (n.key?.startsWith("session-row-session:") ?? false) ||
+          ((n.key?.startsWith("project-") ?? false) && (n.key?.endsWith("/shop") ?? false)),
+        "shop row in sidebar",
+        15,
+      )
+
+      await press(target)
+    }
+
+    await step("other project", async () => {
+      const otherRow = await find(
+        (n) => (n.key?.startsWith("project-") ?? false) && (n.key?.endsWith("/other") ?? false),
+        "other project in sidebar",
+        15,
+      )
+
+      await press(otherRow)
+
+      await find(
+        (n) => (n.key?.startsWith("start-field-") ?? false) && (n.key?.endsWith("/other") ?? false),
+        "other project start field",
+        15,
+      )
+
+      const hasPage = (await nodes()).some((n) => n.key === "file-page")
+
+      if (hasPage) throw new Error("file-page still present on other project")
+
+      return "other project"
+    })
+
+    await step("back from other project", async () => {
+      await backToShop()
+      const state = await waitState((v) => v.get("page") === "more", "more.html back after other project", 15)
+
+      return `[${state.via}] page=${state.values.get("page")}`
+    })
+
+    await step("attention away", async () => {
+      await tap("attention")
+
+      const end = Date.now() + 15_000
+
+      for (;;) {
+        const all = await nodes()
+        const onAttention = all.some((n) => n.key === "attention-page")
+        const hasPage = all.some((n) => n.key === "file-page")
+
+        if (onAttention && !hasPage) break
+
+        if (Date.now() > end) throw new Error("attention-page did not hide file-page")
+        await Bun.sleep(250)
+      }
+
+      return "attention-page"
+    })
+
+    await step("back from attention", async () => {
+      await backToShop()
+      const state = await waitState((v) => v.get("page") === "more", "more.html back after Attention", 15)
+
+      return `[${state.via}] page=${state.values.get("page")}`
+    })
+
+    await step("close page tab", async () => {
+      if (moreTabKey.length === 0) throw new Error("missing more.html tab key")
+      const tab = await byKey(moreTabKey, 10)
+      await act("move", ...middle(tab))
+      await Bun.sleep(200)
+      await press(await byKey(`${moreTabKey}-close`, 10))
+
+      const end = Date.now() + 10_000
+
+      for (;;) {
+        const all = await nodes()
+        const stillOpen = all.some((n) => n.key === moreTabKey || n.key === "file-page")
+
+        if (!stillOpen) break
+
+        if (Date.now() > end) throw new Error("page tab did not close")
+        await Bun.sleep(250)
+      }
+
+      return `closed ${moreTabKey}`
     })
 
     await fs.copyFile(path.join(work, "asked.txt"), path.join(dir, "asked.txt")).catch(() => {})
 
-    const projectName = (await fs.readdir(path.join(work, "vibest/projects"))).find((name) => name.startsWith("prj_"))
+    const projectDirs = (await fs.readdir(path.join(work, "vibest/projects"))).filter((name) => name.startsWith("prj_"))
 
-    if (projectName === undefined) throw new Error("no project folder in vibest/projects")
-    const project = path.join(work, "vibest/projects", projectName)
+    let project = ""
+    let session = ""
+
+    for (const dirName of projectDirs) {
+      const candidate = path.join(work, "vibest/projects", dirName)
+      const sessions = await fs.readdir(path.join(candidate, "sessions")).catch(() => [])
+      const found = sessions.find((name) => name.startsWith("ses_"))
+
+      if (found !== undefined) {
+        project = candidate
+        session = found
+        break
+      }
+    }
+
+    if (project.length === 0 || session.length === 0) {
+      throw new Error("no shop project session folder in vibest/projects")
+    }
+
     const artifacts = path.join(project, "artifacts")
     await fs.mkdir(artifacts, { recursive: true })
 
@@ -692,9 +814,6 @@ const go = async (theme: string): Promise<number> => {
     await dump("tree-of-library")
 
     await step("attention", async () => {
-      const session = (await fs.readdir(path.join(project, "sessions"))).find((name) => name.startsWith("ses_"))
-
-      if (session === undefined) throw new Error("no session folder in project/sessions")
       await run([
         "bash",
         "-c",

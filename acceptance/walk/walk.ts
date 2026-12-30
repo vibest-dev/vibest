@@ -74,8 +74,10 @@ const main = async () => {
 
   await piShadow(slot.pi, "first-run", { fake: { baseUrl: `http://127.0.0.1:${model.port}/v1` } })
   await piTrust(slot.pi, shop)
+  const other = await slot.fixtureRepository("other", "# Other\n\nA second project.\n")
   await slot.start()
   await slot.vibest(shop, ["project", "add"])
+  await slot.vibest(other, ["project", "add"])
 
   const envLines = Object.entries(slot.env())
     .map(([k, v]) => `export ${k}='${v}'`)
