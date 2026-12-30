@@ -461,6 +461,17 @@ impl Store {
                             }
                         })
                     }
+                    Ok(News::Delivered(of, message_id)) if of == pane => {
+                        Box::new(move |store: &mut Self, pane: &RowId| {
+                            if let Some(reading) = store.reading_mut(pane) {
+                                if let Some(chat) = &mut reading.chat {
+                                    chat.mark_delivered(message_id);
+                                }
+                                reading.is_taken = true;
+                                store.read_chat(pane);
+                            }
+                        })
+                    }
                     Ok(News::Taken(of)) if of == pane => Box::new(|store: &mut Self, pane: &RowId| {
                         if let Some(reading) = store.reading_mut(pane) {
                             reading.is_taken = true;

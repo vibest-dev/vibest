@@ -449,7 +449,14 @@ fn waits(app: &mut App) {
             });
             let waiting: Vec<SessionInboxItem> = sent(waiting.collect());
             let head = text(format!("{many} waiting")).font(TEXT_XS).color(p.muted_foreground);
-            let drawn = waiting::list(&RowId::session(MACHINE, &at.to_string()), &waiting, is_open, &k, &p);
+            let drawn = waiting::list(
+                &RowId::session(MACHINE, &at.to_string()),
+                &waiting,
+                |_| false,
+                is_open,
+                &k,
+                &p,
+            );
             col().w(640.0).gap(INLINE_GAP).child(head).children(drawn)
         });
         let all = col().gap(SPACING_3).children(each);

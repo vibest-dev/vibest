@@ -204,6 +204,7 @@ async fn one_step_is_read_for_its_changes_and_not_for_every_event() {
     let begun = durable("execution.started", json!({ "executionId": 5 }));
     hear(&vibestd, &mut store, &woken, &pane, begun).await;
     shows(&mut store, &woken, |_| reads() == [2, 2]).await;
+    assert!(store.chat(&pane).unwrap().is_delivered(10));
 
     let live = format!("GET /api/event?sessionId={ID}");
     let mut page = page();
@@ -221,6 +222,7 @@ async fn one_step_is_read_for_its_changes_and_not_for_every_event() {
     comes(asked);
     shows(&mut store, &woken, |store| messages(store, &pane) == 6).await;
     assert!(waiting(&store, &pane).is_empty());
+    assert!(!store.chat(&pane).unwrap().is_delivered(10));
     assert_eq!(reads(), [2, 3]);
 
     vibestd.stream(&live, &writes("started", json!({})));
@@ -410,7 +412,20 @@ async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
     assert_eq!(vibestd.asked(&now)[0].body, Some(json!({ "delivery": "steer" })));
     assert!(!store.has_returned());
 
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    assert_eq!(waiting(&store, &pane), ["Then open a pull request."]);
     let refusal = json!({ "_tag": "InboxItemNotWaiting", "message": "The agent has it already" });
+    vibestd.data().answers.insert(take_back.clone(), refusal);
+    store.take_events();
+    let reads = store.chat_reads(&pane);
+    store.take_back(&pane, 9);
+    shows(&mut store, &woken, |store| store.chat_reads(&pane) > reads).await;
+    assert!(store.take_events().is_empty(), "already delivered goes away quietly");
+    assert!(waiting(&store, &pane).is_empty());
+    assert!(!store.has_returned());
+
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mini does not answer" });
     vibestd.data().answers.insert(take_back, refusal);
     store.take_events();
     store.take_back(&pane, 9);
@@ -422,6 +437,7 @@ async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
     })
     .await;
     assert!(matches!(&events[0], Event::Failed { title, .. } if title == "Couldn't take the message back"));
+    assert_eq!(waiting(&store, &pane), ["Then open a pull request."]);
 }
 
 #[tokio::test]
