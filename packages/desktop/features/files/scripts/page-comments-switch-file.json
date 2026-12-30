@@ -102,9 +102,9 @@
       "wait_s": 2
     },
     {
-      "t": 6.2,
+      "t": 6.1,
       "type": "tap",
-      "key": "comment-keep",
+      "key": "page-marks-mark-1",
       "wait_s": 2
     }
   ],
@@ -112,17 +112,17 @@
     "5.0": [
       "any(.elements[]; .key == \"file-document\")",
       "all(.elements[]; .key != \"comments-bar\")",
-      "all(.elements[]; .key != \"file-comments-site/index.html\")"
+      "any(.elements[]; .key == \"file-comments-site/index.html\")"
     ],
-    "5.9": [
-      "any(.elements[]; .key == \"comment-editor\")",
-      "any(.elements[]; .key == \"comment-words\" and ((.text // \"\") | contains(\"Half written draft\")))"
+    "5.8": [
+      "any(.elements[]; .key == \"page-marks-mark-1\")",
+      "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
+      "any(.elements[]; .key == \"file-comments-site/index.html\")"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"page-marks-mark-1\")",
-    "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
-    "any(.elements[]; .key == \"file-comments-site/index.html\")",
-    "all(.elements[]; .key != \"comment-editor\")"
+    "any(.elements[]; .key == \"page-marks-open-outline\")",
+    "any(.elements[]; .key == \"comment-words\" and ((.text // \"\") | contains(\"Half written draft\")))",
+    "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
   ]
 }

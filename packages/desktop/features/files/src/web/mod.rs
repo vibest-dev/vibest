@@ -1,6 +1,7 @@
 //! An HTML file shown live in place of its source, reloaded in place when its files change, keeping its scroll
 //! position, with numbered point comments kept in `ReviewStore` and sent with per-comment page screenshots.
 
+mod field;
 mod marks;
 mod page;
 mod protocol;
@@ -13,9 +14,8 @@ use vibest_client::preview::{Content, is_html};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PanelFile;
 
-pub(crate) use self::marks::{
-    button, clear_selected, is_writing_placed, place_of, reconcile, reveal_mark, select_and_reveal,
-};
+pub(crate) use self::field::{button, on_key};
+pub(crate) use self::marks::{is_writing_placed, place_of, reconcile, reveal_mark};
 pub(crate) use self::page::view;
 pub(crate) use self::sending::send_comments;
 use crate::preview::Target;

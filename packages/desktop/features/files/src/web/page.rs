@@ -19,6 +19,7 @@ use vibest_ui::prose::selectable;
 use vibest_ui::style::{EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
+use super::field;
 use super::marks::{self, PendingPicture};
 use super::protocol::{MarkSnapshot, Said, parse_said};
 use super::{WEB, key, shown};
@@ -112,6 +113,7 @@ fn unmount(app: &mut App, id: Target) {
         *count == 0
     });
     if empty {
+        field::settle_on_leave(app, id);
         app[&WEB].mounted.remove(&id);
         if let Some(live) = app[&WEB].live.get_mut(&id) {
             live.files.set_visible(false);
@@ -160,12 +162,13 @@ fn create_live(app: &App, file: PanelFile) -> Option<Live> {
 }
 
 fn drop_live(app: &mut App, id: Target) -> bool {
+    field::settle_on_leave(app, id);
     let Some(mut live) = app[&WEB].live.remove(&id) else {
         return false;
     };
     marks::fail_pending_pictures(&mut app[&WEB].marks, &mut live);
-    app[&WEB].marks.selected.remove(&id);
     app[&WEB].marks.hovered_badge.remove(&id);
+    app[&WEB].marks.exit_sent.remove(&id);
     true
 }
 
@@ -436,11 +439,8 @@ pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette
                     live.page.set_size(worn.size);
                     live.worn.replace(Some(worn));
                 }
-                let overlay = live.is_settled.then(|| marks::layer(app, id, live, size, k));
-                let card = live
-                    .is_settled
-                    .then(|| marks::floating_card(app, id, live, size, k, p))
-                    .flatten();
+                let overlay = live.is_settled.then(|| marks::layer(app, id, live, size, cx, k));
+                let field = live.is_settled.then(|| field::view(app, id, live, size, cx, k));
                 col()
                     .key(id.key(ROOM))
                     .role("group")
@@ -451,7 +451,7 @@ pub(crate) fn view(app: &App, id: Target, cx: &mut Cx<App>, k: &Kit, p: &Palette
                     .min_h(0.0)
                     .child(body(id, live, size, p))
                     .children(overlay)
-                    .children(card)
+                    .children(field)
             }
         },
     };

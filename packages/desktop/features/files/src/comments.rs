@@ -32,7 +32,7 @@ use vibest_ui::theme::Palette;
 use crate::preview::{self, Target};
 use crate::{PAGE, standalone};
 
-const AGENTS: &str = "doc-comments-agents";
+pub(crate) const AGENTS: &str = "doc-comments-agents";
 
 /// The document text selection that opened the current new inline comment box, kept so Cmd+C copies it while the
 /// field is empty and Escape closes the box while leaving the words marked.
@@ -67,7 +67,6 @@ pub(crate) fn actions_target(target: Target) -> CommentActions {
             if let Target::Page(id) = target {
                 app[&PAGE][id].selection = None;
             }
-            crate::web::clear_selected(app, target);
             crate::web::reconcile(app, target);
             sync_target(app, target);
         }),
@@ -81,7 +80,6 @@ pub(crate) fn actions_target(target: Target) -> CommentActions {
         if let Target::Page(id) = target {
             app[&PAGE][id].selection = None;
         }
-        crate::web::clear_selected(app, target);
         (keep)(app);
     });
     actions
@@ -107,7 +105,6 @@ fn cancel_escape_target(app: &mut App, target: Target, tx: &mut Tx) {
         }
         Target::Slot(_) => None,
     };
-    crate::web::clear_selected(app, target);
     app[&STORE].stop_writing_comment(&key);
     crate::web::reconcile(app, target);
     sync_target(app, target);
@@ -497,7 +494,6 @@ fn edit_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
         app[&PAGE][id].selection = None;
         app[&PAGE][id].line_selection = LineSelection::default();
     }
-    crate::web::clear_selected(app, target);
     ensure_mode_for(app, target, number);
     let is_page_comment = target.review_key(app).is_some_and(|key| {
         let is_page = app[&STORE]
@@ -525,7 +521,7 @@ fn open_target(app: &mut App, target: Target, number: u64, tx: &mut Tx) {
         .and_then(|key| app[&STORE].review(&key)?.get(number))
         .is_some_and(|comment| comment.page().is_some());
     if is_page_comment {
-        crate::web::select_and_reveal(app, target, number);
+        edit_target(app, target, number, tx);
         return;
     }
     if let Target::Page(id) = target {

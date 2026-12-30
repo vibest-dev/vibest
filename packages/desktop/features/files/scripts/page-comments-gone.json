@@ -108,7 +108,7 @@
     {
       "t": 4.4,
       "type": "tap",
-      "key": "comment-keep",
+      "key": "page-field-add",
       "wait_s": 2
     },
     {
@@ -134,7 +134,7 @@
     "any(.elements[]; .key == \"page-reloaded-1\")",
     "all(.elements[]; .key != \"page-marks-mark-1\")",
     "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
-    "any(.elements[]; .key == \"listed-lines-1\" and .text == \"index.html, this part has changed since\")",
+    "any(.elements[]; .key == \"listed-lines-1\" and .text == \"This part is gone\")",
     "any(.elements[]; (.text // \"\") | contains(\"Team $10\"))",
     "any(.elements[]; .text == \"Bring back team card\")"
   ]

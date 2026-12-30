@@ -1,13 +1,21 @@
 //! Unit tests for part outlines, corner badge placement and collision offsets, name tag placement, field placement,
 //! and PNG export.
 
-use rune::{ImageLimits, encode_png_rgba8, probe_raster, raster_rgba_contain};
+use std::rc::Rc;
+
+use rune::{
+    Cx, El, Env, ImageLimits, Ime, Key, KeyEvent, Mods, Runtime, TextEdit, el, encode_png_rgba8, probe_raster,
+    raster_rgba_contain,
+};
+use rune_kit::KitCx as _;
+use vibest_kernel::{App, Builder, Slot};
 use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
-    BAR_CLEARANCE, Mark, Placement, badge_rect_at, draw_into_png, draw_into_viewport_png, field_place, is_visible,
-    outline_rect, tag_place,
+    BAR_CLEARANCE, FieldActions, FieldAgent, FieldView, Mark, Placement, badge_rect_at, draw_into_png,
+    draw_into_viewport_png, field, field_host, field_place, field_width, is_visible, outline_rect, tag_place,
 };
+use crate::look;
 use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2};
 use crate::theme::{DARK, LIGHT};
 
@@ -193,4 +201,198 @@ fn draw_into_png_renders_outline_and_corner_badge_at_1x_and_2x_light_and_dark() 
         false,
     );
     assert!(err.is_err());
+}
+
+#[test]
+fn floating_field_keys_footer_fold_ime_and_agent_states() {
+    #[derive(Default)]
+    struct FieldTest {
+        words: TextEdit,
+        agent: Option<FieldAgent>,
+        send_count: usize,
+        added: usize,
+        sent: usize,
+        escaped: usize,
+        widened: usize,
+        narrowed: usize,
+    }
+
+    static STATE: Slot<FieldTest> = Slot::new();
+
+    fn register(app: &mut Builder) {
+        crate::register(app);
+        app.slot(&STATE);
+    }
+
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let state = &app[&STATE];
+            let actions = FieldActions {
+                edit_words: Rc::new(|app: &mut App| &mut app[&STATE].words),
+                on_add: Rc::new(|app: &mut App, _| app[&STATE].added += 1),
+                on_send: Rc::new(|app: &mut App, _| app[&STATE].sent += 1),
+                on_escape: Rc::new(|app: &mut App, _| app[&STATE].escaped += 1),
+                on_widen: Rc::new(|app: &mut App, _| app[&STATE].widened += 1),
+                on_narrow: Rc::new(|app: &mut App, _| app[&STATE].narrowed += 1),
+                on_toggle_agents: Rc::new(|_| {}),
+            };
+            let agent = state.agent.clone().unwrap_or(FieldAgent::Chosen {
+                harness: "claude".into(),
+                name: "Landing page".into(),
+                machine: None,
+            });
+            let f = field(
+                &FieldView {
+                    key: "test-field",
+                    words_key: "test-words",
+                    menu_key: "test-agents",
+                    part_name: "Heading “Hero”",
+                    words: &state.words,
+                    agent,
+                    agents_open: false,
+                    send_count: state.send_count,
+                    at: [20.0, 20.0],
+                    width: field_width([480.0, 320.0]),
+                    side: FieldSide::Below,
+                },
+                &actions,
+                &k,
+            );
+            el().size(480.0, 320.0)
+                .child(field_host("test-host", [480.0, 320.0], false, Some(f)))
+        })
+    }
+
+    let mut app = App::new(&[register]);
+    app[&STATE].send_count = 3;
+    let mut rt = Runtime::new(app, view, (480.0, 320.0), Env::new(false, 1.0));
+    rt.core_mut().reduced_motion = true;
+    let settle = |rt: &mut Runtime<App>| {
+        rt.frame(0.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+    };
+    settle(&mut rt);
+
+    // Empty field: footer folded to 0 height.
+    let foot = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-field-foot"))
+        .expect("foot container");
+    assert!(
+        foot.rect[3] < 0.5,
+        "empty field footer should fold closed: {:?}",
+        foot.rect
+    );
+
+    // Focus the text area and verify empty-field Enter (no-op), ArrowUp (widen), ArrowDown (narrow).
+    let words_rect = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("test-words"))
+        .expect("words")
+        .rect;
+    rt.pointer_down(words_rect[0] + 10.0, words_rect[1] + 10.0);
+    rt.pointer_up(words_rect[0] + 10.0, words_rect[1] + 10.0);
+    settle(&mut rt);
+
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::NONE,
+    });
+    rt.key(KeyEvent {
+        key: Key::Up,
+        mods: Mods::NONE,
+    });
+    rt.key(KeyEvent {
+        key: Key::Down,
+        mods: Mods::NONE,
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state[&STATE].sent, 0);
+    assert_eq!(rt.state[&STATE].widened, 1);
+    assert_eq!(rt.state[&STATE].narrowed, 1);
+    assert_eq!(rt.state[&STATE].words.text, "");
+
+    // Typing opens the footer and shows "Send 3".
+    rt.key(KeyEvent {
+        key: Key::Text("Hi".into()),
+        mods: Mods::NONE,
+    });
+    settle(&mut rt);
+    let foot = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-field-foot"))
+        .expect("foot open");
+    assert!(foot.rect[3] >= 24.0, "footer should fold open: {:?}", foot.rect);
+    let send_el = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-field-send"))
+        .expect("send button");
+    assert_eq!(send_el.label.as_deref(), Some("Send 3"));
+    assert!(!send_el.disabled);
+
+    // Shift+Enter inserts a newline without sending or adding.
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::SHIFT,
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state[&STATE].sent, 0);
+    assert_eq!(rt.state[&STATE].added, 0);
+    assert!(rt.state[&STATE].words.text.contains('\n'));
+
+    // Cmd+Enter calls on_add; plain Enter calls on_send; Escape calls on_escape.
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::CMD,
+    });
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::NONE,
+    });
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::NONE,
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state[&STATE].added, 1);
+    assert_eq!(rt.state[&STATE].sent, 1);
+    assert_eq!(rt.state[&STATE].escaped, 1);
+
+    // IME composition owns Enter and Escape.
+    rt.ime(Ime::Preedit("ni".into(), Some((2, 2)), vec![]));
+    settle(&mut rt);
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::NONE,
+    });
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::NONE,
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state[&STATE].sent, 1, "IME preedit must own Enter");
+    assert_eq!(rt.state[&STATE].escaped, 1, "IME preedit must own Escape");
+    rt.ime(Ime::Commit("你".into()));
+    settle(&mut rt);
+
+    // No agent at all: Send is disabled and "No agent to send to" is shown.
+    rt.state[&STATE].agent = Some(FieldAgent::None);
+    rt.state[&STATE].send_count = 1;
+    settle(&mut rt);
+    let send_el = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-field-send"))
+        .expect("send button");
+    assert_eq!(send_el.label.as_deref(), Some("Send"));
+    assert!(send_el.disabled);
+    assert!(rt.elements().into_iter().any(
+        |el| el.key.as_deref() == Some("page-field-no-agent") && el.text.as_deref() == Some("No agent to send to")
+    ));
 }

@@ -20,7 +20,7 @@ mod web;
 use std::collections::HashMap;
 use std::ops::Range;
 
-use rune::{Color, Cx, El, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, KeyEvent, Tx, col, icon, row, text};
 use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
@@ -273,6 +273,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
+            .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| web::on_key(app, Target::Page(id), event, tx))
             .child(toolbar(app, id, has_tree, narrow, has_diff_link, &k, &p))
             .child(page)
             .children(comments::bar(app, id, &k, &p)),
@@ -337,6 +338,7 @@ pub(crate) fn document_view(
             .grow(1.0)
             .shrink()
             .min_h(0.0)
+            .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| web::on_key(app, Target::Page(id), event, tx))
             .child(bar)
             .child(preview::view(app, id, cx, k, p))
             .children(comment_bar),

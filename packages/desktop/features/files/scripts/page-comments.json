@@ -81,12 +81,14 @@
       "wait_s": 2
     },
     {
-      "t": 3.1,
-      "type": "drag",
-      "key": "page-marks-capture",
-      "dx": -40,
-      "dy": -160,
-      "wait_s": 2
+      "t": 3.0,
+      "type": "key",
+      "name": "ArrowDown"
+    },
+    {
+      "t": 3.2,
+      "type": "key",
+      "name": "Enter"
     },
     {
       "t": 3.7,
@@ -96,7 +98,7 @@
     {
       "t": 4.7,
       "type": "tap",
-      "key": "comment-keep",
+      "key": "page-field-add",
       "wait_s": 2
     },
     {
@@ -113,58 +115,69 @@
     {
       "t": 6.8,
       "type": "tap",
-      "key": "comment-keep",
+      "key": "page-field-add",
       "wait_s": 2
     },
     {
       "t": 7.4,
       "type": "tap",
-      "key": "comments",
+      "key": "page-marks-mark-1",
       "wait_s": 2
     },
     {
-      "t": 7.9,
-      "type": "tap",
-      "key": "listed-edit-1",
-      "wait_s": 2
-    },
-    {
-      "t": 8.4,
+      "t": 8.0,
       "type": "type",
       "text": " Keep it crisp."
     },
     {
-      "t": 9.3,
+      "t": 9.0,
       "type": "tap",
-      "key": "comment-keep",
+      "key": "page-field-add",
       "wait_s": 2
     },
     {
-      "t": 9.8,
+      "t": 9.5,
+      "type": "tap",
+      "key": "comments",
+      "wait_s": 2
+    },
+    {
+      "t": 10.0,
       "type": "tap",
       "key": "listed-remove-2",
       "wait_s": 2
     },
     {
-      "t": 10.4,
+      "t": 10.5,
       "type": "tap",
       "key": "comments-agent",
       "wait_s": 2
     },
     {
-      "t": 10.9,
+      "t": 11.0,
       "type": "tap",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
       "wait_s": 2
     },
     {
-      "t": 11.4,
+      "t": 11.5,
       "type": "tap",
       "key": "comments-send",
       "wait_s": 2
     }
   ],
   "frames": {
+    "4.4": [
+      "any(.elements[]; .key == \"page-marks-frame\")",
+      "any(.elements[]; .key == \"page-marks-open-outline\")",
+      "any(.elements[]; .key == \"page-marks-tag-name\" and .text == \"Text “No card needed to start.”\")",
+      "any(.elements[]; .key == \"page-field-add\")",
+      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send\")"
+    ],
+    "6.5": [
+      "any(.elements[]; .key == \"page-marks-mark-1\")",
+      "any(.elements[]; .key == \"page-field-send\" and .label == \"Send 2\")"
+    ],
     "7.2": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "any(.elements[]; .key == \"page-marks-mark-2\")",
@@ -172,11 +185,11 @@
       "any(.elements[]; .key == \"comments\" and .label == \"2 comments\")",
       "any(.elements[]; .key == \"comments-send\" and (.disabled | not))"
     ],
-    "10.2": [
+    "10.3": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
       "all(.elements[]; .key != \"page-marks-mark-2\")",
       "any(.elements[]; .key == \"comments\" and .label == \"1 comment\")",
-      "any(.elements[]; .key == \"listed-lines-1\" and .text == \"index.html, #lead\")",
+      "any(.elements[]; .key == \"listed-lines-1\" and .text == \"Text “No card needed to start.”\")",
       "any(.elements[]; (.text // \"\") | contains(\"Keep it crisp.\"))"
     ]
   },

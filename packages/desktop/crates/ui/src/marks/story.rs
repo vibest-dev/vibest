@@ -1,21 +1,26 @@
-//! Story for visually inspecting and scripting the marks layer in light and dark themes (`--scene marks-layer`).
+//! Story for visually inspecting and scripting the marks layer and floating comment field in light and dark themes
+//! (`--scene marks-layer`).
 
-use rune::{Cx, El, ScrollPos, ScrollSpec, Transition, Tx, col, el, row, text};
-use rune_kit::KitCx as _;
+use std::rc::Rc;
+
+use rune::{Cx, El, Key, KeyEvent, Mods, ScrollPos, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune_kit::{KitCx as _, MenuState};
 use vibest_kernel::{App, Slot};
 use vibest_state::comments::{FieldPlace, FieldSide};
+use vibest_state::identity::RowId;
 
-use super::{HoverTarget, Layer, Mark, Placement, StepKey, field_place, is_visible, outline_rect};
-use crate::parts::{card, pane, pill};
-use crate::style::{
-    BORDER_LINE, INLINE_GAP, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED, SIZE_POPOVER, SPACING_2, SPACING_4, SPACING_6,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, shadow_float,
+use super::{
+    FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, HoverTarget, Layer, Mark, Placement,
+    StepKey, field, field_host, field_place, field_width, is_visible, outline_rect,
 };
+use crate::comments::{AgentOption, WORDS, agents_menu};
+use crate::parts::{card, pane, pill};
+use crate::style::{INLINE_GAP, SPACING_2, SPACING_4, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use crate::theme::Palette;
 
 const VIEW_W: f32 = 720.0;
 const VIEW_H: f32 = 520.0;
-const CARD_H: f32 = 74.0;
+const AGENTS_MENU: &str = "marks-story-agents";
 
 struct SamplePart {
     rect: [f32; 4],
@@ -72,6 +77,12 @@ pub(crate) struct Demo {
     hover_idx: Option<usize>,
     hovered_badge: Option<usize>,
     open_number: Option<usize>,
+    narrow_stack: Vec<([f32; 4], String, bool)>,
+    words: TextEdit,
+    agents: MenuState,
+    chosen_agent: usize,
+    exit_sent: bool,
+    sent_count: usize,
     scroll: [f32; 2],
     page_clicks: usize,
     next_number: usize,
@@ -98,9 +109,18 @@ pub(crate) fn setup(app: &mut App) {
                 is_open: false,
                 can_widen: true,
             },
-            // Offscreen mark verifying culling when outside the visible viewport.
+            // Second badge on the same corner as #1 to verify side-by-side collision offset.
             Mark {
                 number: 3,
+                rect: PARTS[1].rect,
+                name: PARTS[1].name.into(),
+                text: "Match the icon weight with Team tier.".into(),
+                is_open: false,
+                can_widen: true,
+            },
+            // Offscreen mark verifying culling when outside the visible viewport.
+            Mark {
+                number: 4,
                 rect: [24.0, 1028.0, 672.0, 220.0],
                 name: "Card “Below the fold”".into(),
                 text: "Check contrast here too.".into(),
@@ -112,27 +132,48 @@ pub(crate) fn setup(app: &mut App) {
         hover_idx: Some(3),
         hovered_badge: None,
         open_number: None,
+        narrow_stack: vec![],
+        words: TextEdit::default(),
+        agents: MenuState::default(),
+        chosen_agent: 0,
+        exit_sent: false,
+        sent_count: 0,
         scroll: [0.0, 0.0],
         page_clicks: 0,
-        next_number: 4,
+        next_number: 5,
     };
     crate::stories::show(app, show_page);
 }
 
-pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+fn demo_agents(chosen: usize) -> Vec<AgentOption> {
+    vec![
+        AgentOption {
+            key: RowId::session("here", "ses_landing"),
+            widget: "landing".into(),
+            name: "Landing page".into(),
+            harness: "claude".into(),
+            hint: None,
+            is_chosen: chosen == 0,
+        },
+        AgentOption {
+            key: RowId::session("here", "ses_retry"),
+            widget: "retry".into(),
+            name: "Fix the retry test".into(),
+            harness: "pi".into(),
+            hint: None,
+            is_chosen: chosen == 1,
+        },
+    ]
+}
+
+pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let demo = &app[&DEMO];
     let placement = Placement::new(demo.scroll, 1.0, [VIEW_W, VIEW_H]);
 
     let comment_toggle = pill("Comment", demo.active)
-        .on_press(|app: &mut App, _: &mut Tx| {
-            let demo = &mut app[&DEMO];
-            demo.active = !demo.active;
-            if !demo.active {
-                close_open(demo);
-            }
-        })
+        .on_press(|app: &mut App, tx: &mut Tx| toggle_marking(app, tx))
         .build(&k)
         .key("marks-tool-point");
     let open_text = demo
@@ -140,9 +181,10 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .map_or_else(|| "none".to_owned(), |number| number.to_string());
     let mode_text = if demo.active { "Marking" } else { "Off" };
     let status = text(format!(
-        "Mode: {mode_text} · Marks: {} · Open: {} · Page clicks: {} · Scroll: {}",
+        "Mode: {mode_text} · Marks: {} · Open: {} · Sent: {} · Page clicks: {} · Scroll: {}",
         demo.marks.len(),
         open_text,
+        demo.sent_count,
         demo.page_clicks,
         demo.scroll[1].round() as i32
     ))
@@ -170,27 +212,12 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .active(demo.active)
         .hover(hover.as_ref())
         .hovered_badge(demo.hovered_badge)
-        .on_pick(|app, at, _| {
-            let demo = &mut app[&DEMO];
-            close_open(demo);
+        .on_pick(|app, at, tx| {
+            settle_open(app, false);
             let Some(idx) = part_at(at) else { return };
-            let part = &PARTS[idx];
-            let number = demo.next_number;
-            demo.next_number += 1;
-            demo.marks.push(Mark {
-                number,
-                rect: part.rect,
-                name: part.name.into(),
-                text: "Looks good here.".into(),
-                is_open: true,
-                can_widen: part.wider.is_some(),
-            });
-            demo.open_number = Some(number);
+            open_new_part(app, idx, tx);
         })
-        .on_press(|app, number, _| {
-            let demo = &mut app[&DEMO];
-            open_mark(demo, number);
-        })
+        .on_press(|app, number, tx| open_mark(app, number, tx))
         .on_badge_hover(|app, number, inside, _| {
             let demo = &mut app[&DEMO];
             if inside {
@@ -199,112 +226,135 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
                 demo.hovered_badge = None;
             }
         })
-        .on_widen(|app, _| {
-            let demo = &mut app[&DEMO];
-            if let Some(open) = demo.open_number
-                && let Some(mark) = demo.marks.iter_mut().find(|m| m.number == open)
-                && let Some(part) = PARTS.iter().find(|p| p.rect == mark.rect)
-                && let Some(wider) = part.wider.and_then(|i| PARTS.get(i))
-            {
-                mark.rect = wider.rect;
-                mark.name = wider.name.into();
-                mark.can_widen = wider.wider.is_some();
-            }
-        })
-        .on_remove(|app, _| {
-            let demo = &mut app[&DEMO];
-            if let Some(open) = demo.open_number.take() {
-                demo.marks.retain(|m| m.number != open);
-            }
-        })
+        .on_widen(|app, tx| widen_open(app, tx))
+        .on_remove(|app, tx| remove_open(app, tx))
         .on_hover(|app, at, _| {
             app[&DEMO].hover_idx = at.and_then(part_at);
         })
-        .on_step(|app, step, _| {
-            let demo = &mut app[&DEMO];
-            match step {
-                StepKey::Next => {
-                    demo.hover_idx = Some(demo.hover_idx.map_or(0, |i| (i + 1).min(3)));
+        .on_step(|app, step, tx| match step {
+            StepKey::Next => {
+                let demo = &mut app[&DEMO];
+                demo.hover_idx = Some(demo.hover_idx.map_or(0, |i| (i + 1).min(3)));
+            }
+            StepKey::Prev => {
+                let demo = &mut app[&DEMO];
+                demo.hover_idx = Some(demo.hover_idx.map_or(0, |i| i.saturating_sub(1)));
+            }
+            StepKey::Up => {
+                let demo = &mut app[&DEMO];
+                if let Some(idx) = demo.hover_idx
+                    && let Some(up) = PARTS.get(idx).and_then(|p| p.wider)
+                {
+                    demo.hover_idx = Some(up);
                 }
-                StepKey::Prev => {
-                    demo.hover_idx = Some(demo.hover_idx.map_or(0, |i| i.saturating_sub(1)));
-                }
-                StepKey::Up => {
-                    if let Some(idx) = demo.hover_idx
-                        && let Some(up) = PARTS.get(idx).and_then(|p| p.wider)
-                    {
-                        demo.hover_idx = Some(up);
-                    }
-                }
-                StepKey::Keep => {
-                    if let Some(idx) = demo.hover_idx
-                        && let Some(part) = PARTS.get(idx)
-                    {
-                        close_open(demo);
-                        let number = demo.next_number;
-                        demo.next_number += 1;
-                        demo.marks.push(Mark {
-                            number,
-                            rect: part.rect,
-                            name: part.name.into(),
-                            text: String::new(),
-                            is_open: true,
-                            can_widen: part.wider.is_some(),
-                        });
-                        demo.open_number = Some(number);
-                    }
+            }
+            StepKey::Keep => {
+                if let Some(idx) = app[&DEMO].hover_idx {
+                    settle_open(app, false);
+                    open_new_part(app, idx, tx);
                 }
             }
         })
-        .on_escape(|app, _| {
-            let demo = &mut app[&DEMO];
-            if demo.open_number.is_some() {
-                close_open(demo);
-            } else {
-                demo.active = false;
-            }
-        })
+        .on_escape(|app, tx| escape_layer(app, tx))
         .build(&k);
 
-    let comment_card = demo.open_number.and_then(|number| {
+    let field_el = demo.open_number.and_then(|number| {
         let mark = demo.marks.iter().find(|mark| mark.number == number)?;
         if !is_visible(mark.rect, placement) {
             return None;
         }
         let outline = outline_rect(mark.rect);
-        let place = FieldPlace::new(FieldSide::Below, 0.0, outline[3] + SPACING_2);
-        let [cx, cy] = field_place(Some(outline), Some(place), placement, [SIZE_POPOVER, CARD_H])?;
-        let box_el = col()
-            .key("marks-comment-card")
-            .absolute(cx, cy)
-            .size(SIZE_POPOVER, CARD_H)
-            .padding(PANEL_CARD_PADDING)
-            .gap(SPACING_2)
-            .radius(PANEL_CARD_ROUNDED)
-            .fill(p.popover)
-            .border(BORDER_LINE, p.border)
-            .transition(Transition::none())
-            .child(
-                text(format!("Comment #{}", mark.number))
-                    .font(TEXT_XS_MEDIUM)
-                    .color(p.foreground),
-            )
-            .child(
-                text(mark.name.as_str())
-                    .font(TEXT_XS)
-                    .color(p.muted_foreground)
-                    .truncate()
-                    .w_full(),
-            );
-        Some(k.elevate(box_el, &shadow_float()))
+        let fw = field_width([VIEW_W, VIEW_H]);
+        let field_key = format!("marks-demo-field-{number}");
+        let has_words = !demo.words.text_with_preedit().trim().is_empty();
+        let est_h = cx
+            .layout_size(&field_key)
+            .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
+        let side = if outline[0] + outline[2] + SPACING_2 + fw <= VIEW_W - SPACING_2 {
+            FieldPlace::new(FieldSide::Right, outline[2] + SPACING_2, 0.0)
+        } else {
+            FieldPlace::new(FieldSide::Below, 0.0, outline[3] + SPACING_2)
+        };
+        let at = field_place(Some(outline), Some(side), placement, [fw, est_h])?;
+        let kept_other = demo
+            .marks
+            .iter()
+            .filter(|m| m.number != number && !m.text.trim().is_empty())
+            .count();
+        let send_count = kept_other + usize::from(has_words);
+        let options = demo_agents(demo.chosen_agent);
+        let chosen = &options[demo.chosen_agent];
+        let agent = FieldAgent::Chosen {
+            harness: chosen.harness.clone(),
+            name: chosen.name.clone(),
+            machine: None,
+        };
+        let actions = FieldActions {
+            edit_words: Rc::new(|app: &mut App| &mut app[&DEMO].words),
+            on_add: Rc::new(|app: &mut App, tx: &mut Tx| {
+                settle_open(app, false);
+                tx.focus_when_shown("marks-demo-capture", false);
+            }),
+            on_send: Rc::new(|app: &mut App, tx: &mut Tx| {
+                settle_open(app, true);
+                let demo = &mut app[&DEMO];
+                demo.sent_count += demo.marks.len();
+                demo.marks.clear();
+                demo.active = false;
+                tx.focus_when_shown("marks-demo-rest", false);
+            }),
+            on_escape: Rc::new(|app: &mut App, tx: &mut Tx| escape_layer(app, tx)),
+            on_widen: Rc::new(|app: &mut App, tx: &mut Tx| widen_open(app, tx)),
+            on_narrow: Rc::new(|app: &mut App, tx: &mut Tx| narrow_open(app, tx)),
+            on_toggle_agents: Rc::new(|app: &mut App| {
+                let open = !app[&DEMO].agents.is_open();
+                app[&DEMO].agents = MenuState::with_open(open);
+            }),
+        };
+        Some(field(
+            &FieldView {
+                key: &field_key,
+                words_key: WORDS,
+                menu_key: AGENTS_MENU,
+                part_name: &mark.name,
+                words: &demo.words,
+                agent,
+                agents_open: demo.agents.is_open(),
+                send_count,
+                at,
+                width: fw,
+                side: side.side,
+            },
+            &actions,
+            &k,
+        ))
     });
+
+    if demo.agents.is_open() {
+        agents_menu(
+            AGENTS_MENU,
+            &demo.agents,
+            |app: &mut App| &mut app[&DEMO].agents,
+            demo_agents(demo.chosen_agent),
+            |app: &mut App, key| {
+                app[&DEMO].chosen_agent = usize::from(key.session_ids() == Some(("here", "ses_retry")));
+            },
+            cx,
+            over,
+        );
+    }
 
     let stage = el()
         .key("marks-stage")
         .size(VIEW_W, VIEW_H)
         .child(mock_page)
         .child(overlay)
-        .children(comment_card);
+        .child(field_host(
+            "marks-demo-field-host",
+            [VIEW_W, VIEW_H],
+            demo.exit_sent,
+            field_el,
+        ));
 
     col()
         .w_full()
@@ -312,25 +362,138 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .padding(SPACING_6)
         .gap(SPACING_4)
         .items_start()
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            if event.mods == Mods::NONE
+                && let Key::Text(ch) = &event.key
+                && ch.eq_ignore_ascii_case("c")
+            {
+                toggle_marking(app, tx);
+                return true;
+            }
+            false
+        })
         .child(toolbar)
         .child(pane(&k, stage).size(VIEW_W, VIEW_H))
 }
 
-fn close_open(demo: &mut Demo) {
-    if let Some(open) = demo.open_number.take()
-        && let Some(mark) = demo.marks.iter_mut().find(|m| m.number == open)
-    {
+fn toggle_marking(app: &mut App, tx: &mut Tx) {
+    let next = !app[&DEMO].active;
+    if !next {
+        settle_open(app, false);
+        app[&DEMO].active = false;
+        tx.focus_when_shown("marks-demo-rest", false);
+    } else {
+        app[&DEMO].active = true;
+        tx.focus_when_shown("marks-demo-capture", false);
+    }
+}
+
+fn settle_open(app: &mut App, sent: bool) {
+    let demo = &mut app[&DEMO];
+    demo.exit_sent = sent;
+    demo.agents = MenuState::default();
+    demo.narrow_stack.clear();
+    let Some(open) = demo.open_number.take() else {
+        return;
+    };
+    let trimmed = demo.words.text.trim().to_owned();
+    demo.words.replace_text("");
+    if trimmed.is_empty() {
+        demo.marks.retain(|m| m.number != open);
+    } else if let Some(mark) = demo.marks.iter_mut().find(|m| m.number == open) {
+        mark.text = trimmed;
         mark.is_open = false;
     }
 }
 
-fn open_mark(demo: &mut Demo, number: usize) {
-    close_open(demo);
+fn open_new_part(app: &mut App, idx: usize, tx: &mut Tx) {
+    let part = &PARTS[idx];
+    let demo = &mut app[&DEMO];
+    let number = demo.next_number;
+    demo.next_number += 1;
+    demo.marks.push(Mark {
+        number,
+        rect: part.rect,
+        name: part.name.into(),
+        text: String::new(),
+        is_open: true,
+        can_widen: part.wider.is_some(),
+    });
+    demo.open_number = Some(number);
+    demo.narrow_stack.clear();
+    demo.words.replace_text("");
+    demo.hovered_badge = None;
+    tx.focus_when_shown(WORDS, false);
+}
+
+fn open_mark(app: &mut App, number: usize, tx: &mut Tx) {
+    settle_open(app, false);
+    let demo = &mut app[&DEMO];
     if let Some(mark) = demo.marks.iter_mut().find(|m| m.number == number) {
         mark.is_open = true;
         demo.open_number = Some(number);
+        demo.narrow_stack.clear();
+        demo.words.replace_text(&mark.text);
         demo.hovered_badge = None;
         demo.active = true;
+        tx.focus_when_shown(WORDS, false);
+    }
+}
+
+fn widen_open(app: &mut App, tx: &mut Tx) {
+    let demo = &mut app[&DEMO];
+    if let Some(open) = demo.open_number
+        && let Some(mark) = demo.marks.iter_mut().find(|m| m.number == open)
+        && let Some(part) = PARTS.iter().find(|p| p.rect == mark.rect)
+        && let Some(wider) = part.wider.and_then(|i| PARTS.get(i))
+    {
+        demo.narrow_stack.push((mark.rect, mark.name.clone(), mark.can_widen));
+        mark.rect = wider.rect;
+        mark.name = wider.name.into();
+        mark.can_widen = wider.wider.is_some();
+        tx.focus_when_shown(WORDS, false);
+    }
+}
+
+fn narrow_open(app: &mut App, tx: &mut Tx) {
+    let demo = &mut app[&DEMO];
+    if let Some(open) = demo.open_number
+        && let Some((rect, name, can_widen)) = demo.narrow_stack.pop()
+        && let Some(mark) = demo.marks.iter_mut().find(|m| m.number == open)
+    {
+        mark.rect = rect;
+        mark.name = name;
+        mark.can_widen = can_widen;
+        tx.focus_when_shown(WORDS, false);
+    }
+}
+
+fn remove_open(app: &mut App, tx: &mut Tx) {
+    let demo = &mut app[&DEMO];
+    demo.exit_sent = false;
+    demo.agents = MenuState::default();
+    demo.narrow_stack.clear();
+    demo.words.replace_text("");
+    if let Some(open) = demo.open_number.take() {
+        demo.marks.retain(|m| m.number != open);
+    }
+    tx.focus_when_shown("marks-demo-capture", false);
+}
+
+fn escape_layer(app: &mut App, tx: &mut Tx) {
+    if app[&DEMO].agents.is_open() {
+        app[&DEMO].agents = MenuState::default();
+        tx.focus_when_shown(WORDS, false);
+        return;
+    }
+    if app[&DEMO].open_number.is_some() {
+        settle_open(app, false);
+        tx.focus_when_shown("marks-demo-capture", false);
+        return;
+    }
+    if app[&DEMO].active {
+        app[&DEMO].active = false;
+        tx.focus_when_shown("marks-demo-rest", false);
     }
 }
 

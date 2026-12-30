@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use rune::{Cx, El, Tx, row, text};
+use rune::{Cx, El, KeyEvent, Tx, row, text};
 use rune_kit::{KitCx as _, SegmentedControl};
 use vibest_client::preview::{Content, Preview};
 use vibest_client::store::STORE;
@@ -216,6 +216,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
             .grow(1.0)
             .shrink()
             .min_h(0.0)
+            .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| web::on_key(app, target, event, tx))
             .child(toolbar)
             .child(body)
             .children(comments::bar_target(app, target, &k, &p)),

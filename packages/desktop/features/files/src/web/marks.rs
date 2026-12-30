@@ -1,30 +1,25 @@
-//! Part marks over a live HTML page, anchored to `ReviewStore` comments: the Comment toggle button, hover/click and
-//! keyboard picking, active/kept outlines, name tags, corner number badges, floating field placement, and per-mark
-//! screenshot capture.
+//! Part marks over a live HTML page, anchored to `ReviewStore` comments: hover/click and keyboard picking,
+//! active/kept outlines, name tags, corner number badges, and per-mark screenshot capture.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rune::{El, Transition, Tx, WheelEvent, col};
-use rune_kit::Kit;
+use rune::{Cx, El, Tx, WheelEvent};
+use rune_kit::{Kit, MenuState};
 use vibest_client::store::{STORE, doc_review_key};
 use vibest_client::work::{Watch, Watcher};
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, FieldPlace, GONE_PART, PageElement, PagePoint, PageRect, Place, Review};
 use vibest_state::panel_tabs::{PanelFile, file_name};
-use vibest_ui::comments::{self, WORDS};
-use vibest_ui::marks::{self, Layer, Mark, Placement, StepKey, outline_rect};
-use vibest_ui::parts::pill;
-use vibest_ui::style::{PANEL_CARD_ROUNDED, SIZE_POPOVER, SPACING_2, shadow_float};
-use vibest_ui::theme::Palette;
+use vibest_ui::comments::WORDS;
+use vibest_ui::marks::{self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, Layer, Mark, Placement, StepKey, field_width};
 
 use super::WEB;
+use super::field::{escape_layer, field_key, focus_layer, remove_open, widen_open};
 use super::page::{Live, Phase};
 use super::protocol::MarkSnapshot;
 use crate::preview::Target;
-
-const CARD_HEIGHT: f32 = 170.0;
 
 static NEXT_MARK_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -68,17 +63,10 @@ pub(super) struct PageMarks {
     pub(super) can_narrow: HashMap<u64, bool>,
     /// Kept badge number currently hovered or keyboard-focused on each target.
     pub(super) hovered_badge: HashMap<Target, usize>,
+    /// Whether the most recent field close on this target was triggered by Send (lifts upward on exit).
+    pub(super) exit_sent: HashMap<Target, bool>,
     /// Per-mark screenshot channel, kept across tab/file switches until the comment is removed.
     pub(super) pictures: HashMap<u64, Watch<PictureSnapshot>>,
-    /// Saved comment currently popped open as a floating card beside its badge.
-    pub(super) selected: HashMap<Target, u64>,
-}
-
-fn button_key(id: Target) -> String {
-    match id {
-        Target::Page(_) => "page-comment".into(),
-        Target::Slot(slot) => format!("hub-page-comment-{slot}"),
-    }
 }
 
 pub(super) fn layer_key(id: Target) -> String {
@@ -92,57 +80,13 @@ pub(super) fn capture_key(id: Target) -> String {
     format!("{}-capture", layer_key(id))
 }
 
-/// The "Comment" toggle button in the file header, shown when the live HTML page is loaded.
-pub(crate) fn button(app: &App, id: Target, k: &Kit) -> Option<El> {
-    let live = app[&WEB].live.get(&id)?;
-    if !live.is_settled || matches!(live.phase, Phase::Failed(_)) {
-        return None;
-    }
-    Some(
-        pill("Comment", live.pointing)
-            .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, id, tx))
-            .build(k)
-            .key(button_key(id)),
-    )
-}
-
-fn toggle(app: &mut App, id: Target, tx: &mut Tx) {
-    let next = {
-        let Some(live) = app[&WEB].live.get_mut(&id) else {
-            return;
-        };
-        live.over = None;
-        live.pointing = !live.pointing;
-        if !live.pointing {
-            live.page.run("vibest.clearOver()");
-        }
-        live.pointing
-    };
-    if next {
-        tx.focus_when_shown(capture_key(id), false);
-    } else {
-        crate::comments::flush_target(app, id);
-        if let Some(key) = id.review_key(app) {
-            let empty_new = app[&STORE]
-                .review(&key)
-                .and_then(|review| review.writing.as_ref())
-                .is_some_and(|comment| comment.id == 0 && comment.page().is_some() && comment.text.trim().is_empty());
-            if empty_new {
-                app[&STORE].stop_writing_comment(&key);
-                reconcile(app, id);
-                crate::comments::sync_target(app, id);
-            }
-        }
-    }
+pub(super) fn rest_key(id: Target) -> String {
+    format!("{}-rest", layer_key(id))
 }
 
 /// Returns the current [`Place::Page`] for `mark_id`, or `None` when the element is gone.
 pub(crate) fn place_of(app: &App, mark_id: u64) -> Option<Place> {
     app[&WEB].marks.rects.get(&mark_id).copied().flatten().map(Place::Page)
-}
-
-pub(crate) fn clear_selected(app: &mut App, id: Target) {
-    app[&WEB].marks.selected.remove(&id);
 }
 
 pub(crate) fn reveal_mark(app: &mut App, id: Target, comment_id: u64) {
@@ -152,14 +96,12 @@ pub(crate) fn reveal_mark(app: &mut App, id: Target, comment_id: u64) {
         .and_then(|review| review.get(comment_id))
         .and_then(Comment::page)
         .map(|page| page.mark_id);
-    if let (Some(mark_id), Some(live)) = (mark_id, app[&WEB].live.get(&id)) {
+    if let (Some(mark_id), Some(live)) = (mark_id, app[&WEB].live.get_mut(&id)) {
+        live.pointing = true;
+        live.over = None;
+        live.page.run("vibest.clearOver()");
         live.page.run(&format!("vibest.reveal({mark_id})"));
     }
-}
-
-pub(crate) fn select_and_reveal(app: &mut App, id: Target, comment_id: u64) {
-    app[&WEB].marks.selected.insert(id, comment_id);
-    reveal_mark(app, id, comment_id);
 }
 
 pub(super) fn subscribe(app: &App, mark_id: u64) -> Option<Watcher<PictureSnapshot>> {
@@ -301,9 +243,7 @@ pub(super) fn on_missed(app: &mut App, id: Target, file: &PanelFile, mark_id: u6
     app[&STORE].stop_writing_comment(&key);
     reconcile(app, id);
     crate::comments::sync_target(app, id);
-    if app[&WEB].live.get(&id).is_some_and(|live| live.pointing) {
-        tx.focus_when_shown(capture_key(id), false);
-    }
+    focus_layer(app, id, tx);
 }
 
 /// Handles `Event::Pictured`: composites the part's active outline and corner number badge onto the screenshot.
@@ -353,19 +293,9 @@ pub(crate) fn reconcile(app: &mut App, id: Target) -> bool {
                 .collect()
         })
         .unwrap_or_default();
-    let saved_ids: HashSet<u64> = app[&STORE]
-        .review(&key)
-        .map(|review| review.comments.iter().map(|comment| comment.id).collect())
-        .unwrap_or_default();
 
     let webs = &mut app[&WEB];
     let mut changed = false;
-    if let Some(selected) = webs.marks.selected.get(&id).copied()
-        && !saved_ids.contains(&selected)
-    {
-        webs.marks.selected.remove(&id);
-        changed = true;
-    }
     if let Some(live) = webs.live.get_mut(&id) {
         let gone: Vec<u64> = live
             .tracked
@@ -421,62 +351,58 @@ fn display_number(review: &Review, comment: &Comment) -> usize {
     usize::try_from(number).unwrap_or(usize::MAX)
 }
 
+pub(super) fn part_name(comment: &Comment, is_gone_part: bool) -> String {
+    if is_gone_part {
+        return GONE_PART.into();
+    }
+    comment
+        .page()
+        .map(|page| {
+            page.about
+                .as_ref()
+                .map(PageElement::display_name)
+                .unwrap_or_else(|| page.file.clone())
+        })
+        .unwrap_or_default()
+}
+
 fn mark_for(app: &App, review: &Review, comment: &Comment, is_open: bool) -> Option<Mark> {
     let page = comment.page()?;
     let rect = app[&WEB].marks.rects.get(&page.mark_id).copied().flatten()?.array();
-    let name = page
-        .about
-        .as_ref()
-        .map(PageElement::display_name)
-        .unwrap_or_else(|| page.file.clone());
     let can_widen = app[&WEB].marks.can_widen.get(&page.mark_id).copied().unwrap_or(false);
     Some(Mark {
         number: display_number(review, comment),
         rect,
-        name,
+        name: part_name(comment, false),
         text: comment.text.clone(),
         is_open,
         can_widen,
     })
 }
 
-fn visible_viewport(live: &Live, size: [f32; 2]) -> [f32; 2] {
+pub(super) fn visible_viewport(live: &Live, size: [f32; 2]) -> [f32; 2] {
     let seen = live.view.unwrap_or(size);
     [size[0].min(seen[0]), size[1].min(seen[1])]
 }
 
-fn card_width(viewport: [f32; 2]) -> f32 {
-    SIZE_POPOVER.min((viewport[0] - 2.0 * SPACING_2).max(160.0))
-}
-
-/// Whether the active `writing` comment on `id` is currently drawn as a floating editor card over the live page.
+/// Whether the active `writing` comment on `id` is owned by the live page's floating field rather than the bottom bar.
 pub(crate) fn is_writing_placed(app: &App, id: Target, review: &Review) -> bool {
     let Some(writing) = review.writing.as_ref() else {
         return false;
     };
-    let Some(page) = writing.page() else {
-        return false;
-    };
-    let Some(live) = app[&WEB].live.get(&id) else {
-        return false;
-    };
-    if !live.is_settled || matches!(live.phase, Phase::Failed(_)) {
+    if writing.page().is_none() {
         return false;
     }
-    let Some(size) = live.worn.borrow().as_ref().map(|worn| worn.size) else {
-        return false;
-    };
-    let viewport = visible_viewport(live, size);
-    let placement = Placement::viewport(viewport);
-    let rect = app[&WEB].marks.rects.get(&page.mark_id).copied().flatten();
-    let outline = rect.map(|r| outline_rect(r.array()));
-    let place = app[&WEB].marks.places.get(&page.mark_id).copied();
-    let has_position = outline.is_some() || is_gone(app, page.mark_id);
-    has_position && marks::field_place(outline, place, placement, [card_width(viewport), CARD_HEIGHT]).is_some()
+    app[&WEB]
+        .live
+        .get(&id)
+        .is_some_and(|live| live.is_settled && !matches!(live.phase, Phase::Failed(_)))
 }
 
 fn begin_mark(app: &mut App, id: Target, at: [f32; 2]) -> Option<u64> {
     let file = app[&WEB].live.get(&id).map(|live| live.file.clone())?;
+    app[&WEB].marks.exit_sent.insert(id, false);
+    id.comments_mut(app).agents = MenuState::default();
     crate::comments::flush_target(app, id);
     let key = doc_review_key(&file);
     let mark_id = next_mark_id();
@@ -488,7 +414,6 @@ fn begin_mark(app: &mut App, id: Target, at: [f32; 2]) -> Option<u64> {
             picture: PictureState::Pending,
         }),
     );
-    app[&WEB].marks.selected.remove(&id);
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&STORE].write_comment(&key, comment);
     reconcile(app, id);
@@ -551,83 +476,35 @@ fn step_layer(app: &mut App, id: Target, step: StepKey, tx: &mut Tx) {
     }
 }
 
-fn widen_open(app: &mut App, id: Target, tx: &mut Tx) {
-    let Some(key) = id.review_key(app) else { return };
-    let mark_id = app[&STORE]
-        .review(&key)
-        .and_then(|review| review.writing.as_ref())
-        .and_then(Comment::page)
-        .map(|page| page.mark_id);
-    if let (Some(mark_id), Some(live)) = (mark_id, app[&WEB].live.get(&id)) {
-        live.page.run(&format!("vibest.widen({mark_id})"));
-        tx.focus_when_shown(WORDS, false);
-    }
-}
-
-fn remove_open(app: &mut App, id: Target, tx: &mut Tx) {
-    let Some(key) = id.review_key(app) else { return };
-    let open = app[&STORE].review(&key).and_then(|review| {
-        review
-            .writing
-            .as_ref()
-            .filter(|comment| comment.page().is_some())
-            .map(|comment| comment.id)
-    });
-    match open {
-        Some(0) => app[&STORE].stop_writing_comment(&key),
-        Some(comment_id) => app[&STORE].remove_comment(&key, comment_id),
-        None => {
-            if let Some(sel_id) = app[&WEB].marks.selected.remove(&id) {
-                app[&STORE].remove_comment(&key, sel_id);
-            } else {
-                return;
-            }
-        }
-    }
-    reconcile(app, id);
-    crate::comments::sync_target(app, id);
-    if app[&WEB].live.get(&id).is_some_and(|live| live.pointing) {
-        tx.focus_when_shown(capture_key(id), false);
-    }
-}
-
 fn press_badge(app: &mut App, id: Target, number: usize, tx: &mut Tx) {
     let Some(key) = id.review_key(app) else { return };
-    let target_comment = app[&STORE].review(&key).and_then(|review| {
-        if let Some(writing) = review.writing.as_ref()
-            && display_number(review, writing) == number
-        {
-            return Some((writing.id, true));
-        }
+    let comment_id = app[&STORE].review(&key).and_then(|review| {
         review
             .comments
             .iter()
             .find(|comment| comment.page().is_some() && display_number(review, comment) == number)
-            .map(|comment| (comment.id, false))
+            .map(|comment| comment.id)
     });
-    let Some((comment_id, is_writing)) = target_comment else {
+    let Some(comment_id) = comment_id else {
         return;
     };
-    if is_writing {
-        tx.focus_when_shown(WORDS, false);
-        return;
-    }
+    app[&WEB].marks.exit_sent.insert(id, false);
+    id.comments_mut(app).agents = MenuState::default();
     crate::comments::flush_target(app, id);
     app[&WEB].marks.hovered_badge.remove(&id);
-    if app[&STORE].review(&key).is_some_and(|review| review.writing.is_some()) {
-        app[&STORE].keep_writing_comment(&key);
-        reconcile(app, id);
-        crate::comments::sync_target(app, id);
+    app[&STORE].edit_comment(&key, comment_id);
+    if let Some(live) = app[&WEB].live.get_mut(&id) {
+        live.pointing = true;
+        live.over = None;
+        live.page.run("vibest.clearOver()");
     }
-    if app[&WEB].marks.selected.get(&id).copied() == Some(comment_id) {
-        app[&WEB].marks.selected.remove(&id);
-    } else {
-        app[&WEB].marks.selected.insert(id, comment_id);
-    }
+    reconcile(app, id);
+    crate::comments::sync_target(app, id);
+    tx.focus_when_shown(WORDS, false);
 }
 
 /// The marks overlay drawn above the live page.
-pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
+pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], cx: &Cx<App>, k: &Kit) -> El {
     let review_key = doc_review_key(&live.file);
     let review = app[&STORE].review(&review_key);
     let viewport = visible_viewport(live, size);
@@ -637,17 +514,22 @@ pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit)
 
     if let Some(review) = review {
         let writing_id = review.writing.as_ref().map(|comment| comment.id);
-        let sel_id = app[&WEB].marks.selected.get(&id).copied();
         for comment in &review.comments {
-            let is_open = writing_id == Some(comment.id) || (writing_id.is_none() && sel_id == Some(comment.id));
+            let is_open = writing_id == Some(comment.id);
             if let Some(mark) = mark_for(app, review, comment, is_open) {
                 drawn.push(mark);
             } else if is_open
                 && let Some(page) = comment.page()
                 && is_gone(app, page.mark_id)
-                && let Some(pos) = marks::field_place(None, None, placement, [card_width(viewport), CARD_HEIGHT])
             {
-                gone_open = Some((display_number(review, comment), GONE_PART.to_owned(), pos));
+                let fk = field_key(id, page.mark_id);
+                let has_words = !id.comments(app).words.text_with_preedit().trim().is_empty();
+                let est_h = cx
+                    .layout_size(&fk)
+                    .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
+                if let Some(pos) = marks::field_place(None, None, placement, [field_width(viewport), est_h]) {
+                    gone_open = Some((display_number(review, comment), GONE_PART.to_owned(), pos));
+                }
             }
         }
         if let Some(writing) = review.writing.as_ref().filter(|comment| comment.id == 0)
@@ -677,12 +559,7 @@ pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit)
         .on_widen(move |app, tx| widen_open(app, id, tx))
         .on_remove(move |app, tx| remove_open(app, id, tx))
         .on_step(move |app, step, tx| step_layer(app, id, step, tx))
-        .on_escape(move |app, tx| {
-            if app[&WEB].live.get(&id).is_some_and(|live| live.pointing) {
-                toggle(app, id, tx);
-            }
-            app[&WEB].marks.selected.remove(&id);
-        })
+        .on_escape(move |app, tx| escape_layer(app, id, tx))
         .on_hover(move |app, at, tx| {
             let Some(live) = app[&WEB].live.get(&id) else { return };
             match at {
@@ -707,54 +584,4 @@ pub(super) fn layer(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit)
             true
         })
         .build(k)
-}
-
-/// The floating comment editor or saved comment card positioned via `field_place` on the live page.
-pub(super) fn floating_card(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit, _p: &Palette) -> Option<El> {
-    let review_key = doc_review_key(&live.file);
-    let review = app[&STORE].review(&review_key)?;
-    let viewport = visible_viewport(live, size);
-    let width = card_width(viewport);
-    let placement = Placement::viewport(viewport);
-    let actions = crate::comments::actions_target(id);
-    let font = crate::comments::font(app);
-    let places = id.places(app);
-    let wrap = |left: f32, top: f32, card: El| {
-        k.elevate(
-            col()
-                .absolute(left, top)
-                .w(width)
-                .radius(PANEL_CARD_ROUNDED)
-                .transition(Transition::none())
-                .child(card),
-            &shadow_float(),
-        )
-    };
-
-    if let Some(writing) = review.writing.as_ref().filter(|comment| comment.page().is_some()) {
-        let page = writing.page()?;
-        let rect = app[&WEB].marks.rects.get(&page.mark_id).copied().flatten();
-        if rect.is_none() && !is_gone(app, page.mark_id) {
-            return None;
-        }
-        let outline = rect.map(|r| outline_rect(r.array()));
-        let place = app[&WEB].marks.places.get(&page.mark_id).copied();
-        let [left, top] = marks::field_place(outline, place, placement, [width, CARD_HEIGHT])?;
-        let words = &id.comments(app).words;
-        let card = comments::editor(writing, places.get(&writing.id), words, font, None, &actions, k);
-        return Some(wrap(left, top, card));
-    }
-
-    let sel_id = app[&WEB].marks.selected.get(&id).copied()?;
-    let comment = review.get(sel_id).filter(|comment| comment.page().is_some())?;
-    let page = comment.page()?;
-    let rect = app[&WEB].marks.rects.get(&page.mark_id).copied().flatten();
-    if rect.is_none() && !is_gone(app, page.mark_id) {
-        return None;
-    }
-    let outline = rect.map(|r| outline_rect(r.array()));
-    let place = app[&WEB].marks.places.get(&page.mark_id).copied();
-    let [left, top] = marks::field_place(outline, place, placement, [width, CARD_HEIGHT])?;
-    let card = comments::comment_card(comment, places.get(&comment.id), false, font, &actions, k);
-    Some(wrap(left, top, card))
 }

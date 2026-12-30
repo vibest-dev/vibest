@@ -617,4 +617,46 @@ Too wide.
         assert!(stripped.writing.is_none());
         assert_eq!(stripped.agent, Some(RowId::session("here", "ses_1")));
     }
+
+    #[test]
+    fn clearing_words_of_a_kept_page_comment_removes_it() {
+        let mut review = Review::default();
+        let first = page_comment(
+            1,
+            PageElement {
+                path: "#lead".into(),
+                tag: "p".into(),
+                nth: 0,
+                count: 1,
+                text: "No card needed.".into(),
+                ..PageElement::default()
+            },
+            "First note",
+        );
+        let second = page_comment(
+            2,
+            PageElement {
+                path: "#team".into(),
+                tag: "article".into(),
+                nth: 0,
+                count: 1,
+                text: "Team $10".into(),
+                ..PageElement::default()
+            },
+            "Second note",
+        );
+        review.writing = Some(first);
+        let first_id = review.keep_writing().expect("saved first");
+        review.writing = Some(second);
+        review.keep_writing().expect("saved second");
+        assert_eq!(review.comments.len(), 2);
+
+        // Editing the first page comment to whitespace removes it when settled.
+        let mut editing = review.get(first_id).unwrap().clone();
+        editing.text = "   ".into();
+        review.writing = Some(editing);
+        assert_eq!(review.keep_writing(), None);
+        assert_eq!(review.comments.len(), 1);
+        assert_eq!(review.comments[0].text, "Second note");
+    }
 }

@@ -311,11 +311,15 @@ impl Review {
     }
 
     /// Takes the comment out of the editor into the list: its new text, or the comment itself, after those above it in
-    /// its file. One that says nothing is dropped. Returns the number of a new one.
+    /// its file. One that says nothing is dropped; a kept page comment whose words were deleted is removed. Returns
+    /// the number of a new one.
     pub fn keep_writing(&mut self) -> Option<u64> {
         let mut comment = self.writing.take()?;
         comment.text = comment.text.trim().into();
         if comment.text.is_empty() {
+            if comment.id != 0 && comment.page().is_some() {
+                self.comments.retain(|each| each.id != comment.id);
+            }
             return None;
         }
         if let Some(before) = self.comments.iter_mut().find(|each| each.id == comment.id) {

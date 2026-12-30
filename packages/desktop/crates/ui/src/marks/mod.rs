@@ -4,6 +4,7 @@
 //! corner number badges (popping in with `MEDIUM`/`POP` and offsetting collisions side by side), and badge hover
 //! tooltips in Rune using DESIGN.md tokens, and composites outline + corner badge into PNG snapshots.
 
+mod field;
 mod paint;
 mod png;
 pub(crate) mod story;
@@ -12,7 +13,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use rune::{Cursor, Drag, El, Key, KeyEvent, Mods, Phase, PointerEvent, Transition, Tx, WheelEvent, el};
+use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Mods, Phase, PointerEvent, Transition, Tx, WheelEvent, el};
 use rune_kit::Kit;
 use vibest_kernel::App;
 use vibest_state::comments::{FieldPlace, FieldSide};
@@ -22,6 +23,9 @@ use crate::motion::{FAST, glide};
 use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2};
 use crate::theme::Palette;
 
+pub use self::field::{
+    FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldView, field, field_host, field_width,
+};
 pub use self::png::{draw_into_png, draw_into_viewport_png};
 
 /// Clearance reserved at the bottom of the viewport for the floating bar (`SIZE_BAR + SPACING_3 + SPACING_2`).
@@ -389,7 +393,19 @@ impl<'a> Layer<'a> {
             .size(vw, vh)
             .clip_rounded(0.0)
             .occludes(false)
-            .child_exit(Transition::none());
+            .child_exit(Transition::none())
+            .child(
+                // Programmatic focus target when marking is off (after Send or Esc), keeping keyboard focus on the
+                // layer instead of the native page without intercepting pointer clicks or entering the Tab ring.
+                el().key(format!("{}-rest", self.key))
+                    .absolute(0.0, 0.0)
+                    .size(1.0, 1.0)
+                    .focusable(true)
+                    .tab_index(-1)
+                    .focus_ring(0.0, 0.0, Color::TRANSPARENT)
+                    .occludes(false)
+                    .transition(Transition::none()),
+            );
         if let Some(on_escape) = self.on_escape.clone() {
             root = root.on_escape(move |app: &mut App, tx: &mut Tx| on_escape(app, tx));
         }
