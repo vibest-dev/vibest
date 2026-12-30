@@ -46,7 +46,7 @@ function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment
 
 function NotificationsSection() {
   const theme = useTheme()
-  const { offered, enabled, permission, busy, turnOn, turnOff } = useNotifications()
+  const { offered, enabled, permission, busy, turnOn, turnOff, openSettings } = useNotifications()
 
   if (!offered) return null
 
@@ -73,7 +73,7 @@ function NotificationsSection() {
             label="Ring when an agent needs you"
             onChange={(next) => {
               if (denied) {
-                void Linking.openSettings()
+                void openSettings()
 
                 return
               }
@@ -88,7 +88,7 @@ function NotificationsSection() {
         <ListRow
           chevron
           leading={<RowIcon color={theme.tint} name={ICONS.settings} />}
-          onPress={() => void Linking.openSettings()}
+          onPress={() => void openSettings()}
           testID="open-notification-settings"
           title="Open iPhone Settings"
         />

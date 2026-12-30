@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import * as Notifications from "expo-notifications"
+import { Linking } from "react-native"
 
 import { readPushPublicKey } from "./push-key"
 
@@ -36,6 +37,7 @@ export interface PushDriver {
   readonly onResponse: (listener: (response: PushResponse) => void) => () => void
   readonly getPresented: () => Promise<readonly PresentedPush[]>
   readonly dismiss: (identifier: string) => Promise<void>
+  readonly openSettings: () => Promise<void>
   readonly suppressForeground: () => void
 }
 
@@ -125,6 +127,7 @@ export const pushDriver: PushDriver = {
     }))
   },
   dismiss: (identifier) => Notifications.dismissNotificationAsync(identifier),
+  openSettings: () => Linking.openSettings(),
   suppressForeground: () => {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
