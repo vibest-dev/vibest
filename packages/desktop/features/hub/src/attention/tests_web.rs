@@ -8,7 +8,7 @@ use rune::{Key, Mods, PhysicalInput};
 use serde_json::json;
 use vibest_client::exec::Exec;
 use vibest_client::store::{STORE, attention_web_review_key};
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, attention_links};
 use vibest_state::comments::PageShape;
 
 use super::state::{OpenTarget, Place};
@@ -242,4 +242,20 @@ fn the_exact_address_of_a_link_wins_over_another_anchor_of_its_page() {
     let matched = |url| super::state::matching_question_web_link(&links, url).map(|link| link.target);
     assert_eq!(matched("http://h/guide#usage").as_deref(), Some("http://h/guide#usage"));
     assert_eq!(matched("http://h/guide#other").as_deref(), Some("http://h/guide#setup"));
+}
+
+#[test]
+fn in_place_links_include_web_addresses_and_keep_order() {
+    let links = attention_links([
+        "See [v1](artifacts/first-screen.html), [docs](https://example.com/install), [phone](artifacts/phone.png), and [PR](https://github.com/acme/vibest/pull/218).",
+    ]);
+    assert_eq!(
+        links.iter().map(|l| l.kind).collect::<Vec<_>>(),
+        [
+            AttentionLinkKind::Page,
+            AttentionLinkKind::Web,
+            AttentionLinkKind::Picture,
+            AttentionLinkKind::Pull,
+        ]
+    );
 }

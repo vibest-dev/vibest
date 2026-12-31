@@ -346,45 +346,6 @@ pub fn raw_link_href<'a>(texts: impl IntoIterator<Item = &'a str>, target: &Atte
     None
 }
 
-/// First plain words of a Markdown text, stripped of formatting and link addresses, normalized onto one line.
-pub fn plain_preview(markdown: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    let mut count = 0usize;
-    let mut need_space = false;
-    let push_words = |out: &mut String, count: &mut usize, need_space: &mut bool, chunk: &str| {
-        for word in chunk.split_whitespace() {
-            if *count >= max_chars {
-                return;
-            }
-            if !out.is_empty() && *need_space {
-                out.push(' ');
-                *count += 1;
-            }
-            for ch in word.chars() {
-                if *count >= max_chars {
-                    return;
-                }
-                out.push(ch);
-                *count += 1;
-            }
-            *need_space = true;
-        }
-    };
-    for event in Parser::new_ext(markdown, OPTIONS) {
-        if count >= max_chars {
-            break;
-        }
-        match event {
-            Event::Text(text) | Event::Code(text) => push_words(&mut out, &mut count, &mut need_space, &text),
-            Event::SoftBreak | Event::HardBreak | Event::End(_) => {
-                need_space = true;
-            }
-            _ => {}
-        }
-    }
-    out
-}
-
 fn strip_ascii_prefix<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
     value
         .get(..prefix.len())

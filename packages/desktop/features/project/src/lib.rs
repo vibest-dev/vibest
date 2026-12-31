@@ -81,10 +81,6 @@ pub struct Others {
     pub agent_menu: fn(&mut App, &Session, f32, f32),
     /// The "N waiting for you" rows on Overview's landing page.
     pub waiting: fn(&App, &Cx<App>) -> Option<El>,
-    /// The Attention view opened inside the project's Overview tab when a question was chosen.
-    pub project_attention: fn(&App, &mut Cx<App>) -> Option<El>,
-    /// Clicking the Overview tab: returns to Overview's landing page when already inside a question, or opens Overview.
-    pub show_waiting: fn(&mut App),
     /// The pull requests of the project on screen that GitHub told of.
     pub pulls: fn(&App) -> &[PullRow],
     /// Scrolls an open chat conversation to its last reply.
@@ -135,16 +131,6 @@ fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
 
 fn waiting(app: &App, cx: &Cx<App>) -> Option<El> {
     (app[&OTHERS]?.waiting)(app, cx)
-}
-
-fn project_attention(app: &App, cx: &mut Cx<App>) -> Option<El> {
-    (app[&OTHERS]?.project_attention)(app, cx)
-}
-
-fn show_waiting(app: &mut App) {
-    if let Some(others) = app[&OTHERS] {
-        (others.show_waiting)(app);
-    }
 }
 
 fn pulls(app: &App) -> &[PullRow] {

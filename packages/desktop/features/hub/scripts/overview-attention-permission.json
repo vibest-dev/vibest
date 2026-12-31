@@ -86,9 +86,10 @@
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 1\")",
-    "all(.elements[]; .key != \"ask-ses_000000000020FixtureFixture\")",
-    "any(.elements[]; .key == \"overview-attention-view\")",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention 1\")",
+    "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview\")",
+    "all(.elements[]; .key != \"ask-ses_000000000020FixtureFixture\" and .key != \"attention-back\")",
+    "any(.elements[]; .key == \"attention-view\")",
     "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")"
   ]
 }

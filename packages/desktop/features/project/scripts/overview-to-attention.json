@@ -43,11 +43,11 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 3\")",
-    "any(.elements[]; .key == \"overview-attention-view\")",
-    "any(.elements[]; .key == \"attention-back\")",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention 3\")",
+    "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview\")",
+    "any(.elements[]; .key == \"attention-view\")",
     "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
     "any(.elements[]; .text == \"How long should somebody stay signed in?\")",
-    "all(.elements[]; .key != \"tab-attention\")"
+    "all(.elements[]; .key != \"attention-back\")"
   ]
 }

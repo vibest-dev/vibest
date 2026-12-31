@@ -139,10 +139,10 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
-    "any(.elements[]; .key == \"overview-attention-view\")",
-    "any(.elements[]; .key == \"attention-back\")",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-view\")",
     "any(.elements[]; .key == \"question-body-att_000000000099FixtureFixture\")",
-    "any(.elements[]; .text == \"Approve the token rollout plan\")"
+    "any(.elements[]; .text == \"Approve the token rollout plan\")",
+    "all(.elements[]; .key != \"attention-back\")"
   ]
 }

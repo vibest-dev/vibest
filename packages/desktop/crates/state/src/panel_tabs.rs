@@ -19,9 +19,10 @@ pub enum PanelTab {
     Files,
     Changes,
     Prs,
+    Attention,
 }
 
-pub const ALL_TABS: [PanelTab; 8] = [
+pub const ALL_TABS: [PanelTab; 9] = [
     PanelTab::Overview,
     PanelTab::Agents,
     PanelTab::Issues,
@@ -30,6 +31,7 @@ pub const ALL_TABS: [PanelTab; 8] = [
     PanelTab::Files,
     PanelTab::Changes,
     PanelTab::Prs,
+    PanelTab::Attention,
 ];
 
 const PINNED: PanelTab = PanelTab::Overview;
@@ -46,6 +48,7 @@ impl PanelTab {
             PanelTab::Files => "Files",
             PanelTab::Changes => "Changes",
             PanelTab::Prs => "PRs",
+            PanelTab::Attention => "Attention",
         }
     }
 

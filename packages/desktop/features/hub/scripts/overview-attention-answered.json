@@ -190,10 +190,10 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 2\")",
-    "any(.elements[]; .key == \"overview-attention-view\")",
-    "any(.elements[]; .key == \"attention-back\")",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention 2\")",
+    "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview\")",
+    "any(.elements[]; .key == \"attention-view\")",
     "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
-    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")"
+    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\" and .key != \"attention-back\")"
   ]
 }

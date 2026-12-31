@@ -169,16 +169,19 @@
   ],
   "frames": {
     "1.6": [
-      "any(.elements[]; .key == \"overview-attention-view\")",
-      "any(.elements[]; .key == \"attention-back\")",
-      "any(.elements[]; .key == \"attention-sidebar-list\")",
+      "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+      "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview\")",
+      "any(.elements[]; .key == \"attention-view\")",
+      "any(.elements[]; .key == \"attention-list-toggle\")",
       "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\" and .rect[2] >= 600)",
-      "any(.elements[]; .key == \"attention-issue-link\" and .label == \"I-4\")"
+      "any(.elements[]; .key == \"attention-issue-link\" and .label == \"I-4\")",
+      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-sidebar-list\")"
     ]
   },
   "expect": [
     "any(.elements[]; .key == \"page-iss_000000000004FixtureFixture\")",
     "any(.elements[]; .key == \"attention-card\")",
-    "any(.elements[]; .key == \"attention-close-thing\")"
+    "any(.elements[]; .key == \"attention-close-thing\")",
+    "all(.elements[]; .key != \"attention-sidebar-list\")"
   ]
 }

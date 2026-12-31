@@ -113,7 +113,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "[.elements[] | select(.text == \"Only the first\")] | length == 1",
     "all(.elements[]; (.key // \"\") | startswith(\"chat-option-once-\") | not)"
