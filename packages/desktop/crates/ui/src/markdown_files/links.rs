@@ -103,9 +103,10 @@ pub(super) fn decide_link(
                 _ => (PullState::Open, None),
             };
             let row = parts::pull_thing(state);
+            let has_req = req.is_some();
             LinkDecision {
-                request: req.clone(),
-                ..LinkDecision::of(TileSpec::Thing(row), digest(&(2u8, row.id, req.is_some())))
+                request: req,
+                ..LinkDecision::of(TileSpec::Thing(row), digest(&(2u8, row.id, has_req)))
             }
         }
         AttentionLinkKind::Web => {
@@ -120,9 +121,10 @@ pub(super) fn decide_link(
                     GitHubIssueState::Open => &things::GITHUB_ISSUE_OPEN,
                     GitHubIssueState::Closed => &things::GITHUB_ISSUE_CLOSED,
                 };
+                let has_req = req.is_some();
                 LinkDecision {
-                    request: req.clone(),
-                    ..LinkDecision::of(TileSpec::Thing(row), digest(&(3u8, row.id, req.is_some())))
+                    request: req,
+                    ..LinkDecision::of(TileSpec::Thing(row), digest(&(3u8, row.id, has_req)))
                 }
             } else if let Some(origin) = web_origin(&parsed.target) {
                 let key = LinkMetaKey::Favicon(origin);
@@ -276,7 +278,7 @@ pub(super) fn attach_links(
                 continue;
             }
             let fstate = file_states.get(&link.url).copied().unwrap_or(LinkFileState::Unknown);
-            if let Some(decision) = decide_link(&link.url, &sessions, fstate, lookup, to_image) {
+            if let Some(decision) = decide_link(&link.url, &sessions, fstate, &lookup, &to_image) {
                 if decision.is_gone {
                     gone.insert(link.url.clone());
                 }
@@ -326,8 +328,11 @@ pub(super) fn attach_links(
         Some((Span::new(0, 0).weight(TEXT_SM_MEDIUM.weight).color(color), hover))
     });
 
-    let mut decision_sigs: Vec<(&str, (u64, u64))> = decisions.iter().map(|(u, d)| (u.as_str(), d.sig)).collect();
-    decision_sigs.sort_by_key(|(u, _)| *u);
+    let decision_sig = {
+        let mut sigs: Vec<(&str, (u64, u64))> = decisions.iter().map(|(u, d)| (u.as_str(), d.sig)).collect();
+        sigs.sort_unstable_by_key(|(u, _)| *u);
+        digest(&sigs)
+    };
     let table_sig = args.table.as_ref().map(|t| {
         let ids: Vec<u64> = t.slots.iter().map(|slot| slot.id).collect();
         (ids, t.max_w.to_bits(), t.max_h.to_bits(), t.image_key.clone())
@@ -337,7 +342,7 @@ pub(super) fn attach_links(
         tile_size.to_bits(),
         args.press_key,
         gone_sig,
-        digest(&decision_sigs),
+        decision_sig,
         sessions.len(),
         table_sig,
     );
@@ -353,11 +358,11 @@ pub(super) fn attach_links(
         .on_inline_text(move |ctx, content| {
             let mut out = InlineDecorations::new();
             if let Some(table) = &table {
-                push_table_boxes(&mut out, ctx.plain_runs(), content, table, &scope_inline);
+                push_table_boxes(&mut out, &ctx.plain_runs(), content, table, &scope_inline);
             }
             let mut seen_fetch = HashSet::new();
-            for &(start, end, ref url) in ctx.links() {
-                if content.get(start..end).is_none_or(|t| t.trim().is_empty()) {
+            for (start, end, url) in ctx.links() {
+                if content.get(*start..*end).is_none_or(|t| t.trim().is_empty()) {
                     continue;
                 }
                 let Some(decision) = decisions.get(url).cloned().or_else(|| {
@@ -387,8 +392,8 @@ pub(super) fn attach_links(
                 if let Some(fetch) = decision.request.filter(|f| seen_fetch.insert(f.clone())) {
                     let scope = scope_inline.clone();
                     tile_box = tile_box.on_intersection(IntersectionSpec::new(), move |app: &mut App, entry, tx| {
-                        if !entry.is_intersecting || app[&HOOKS].is_none_or(|h| !(h.request_meta)(app, &scope, &fetch))
-                        {
+                        let hooks = app[&HOOKS];
+                        if !entry.is_intersecting || hooks.is_none_or(|h| !(h.request_meta)(app, &scope, &fetch)) {
                             tx.live_only();
                         }
                     });
@@ -396,7 +401,7 @@ pub(super) fn attach_links(
                 let slot = InlineBox::new(tile_size + SPACING_1, tile_size)
                     .align(InlineAlign::TextCenter)
                     .keep_with_next(true);
-                out.push_inline_box(InlineBoxItem::at(start, slot, tile_box));
+                out.push_inline_box(InlineBoxItem::at(*start, slot, tile_box));
             }
             out
         });
@@ -437,9 +442,11 @@ fn collect_link_edits(
         let (is_file, is_gone) = decisions
             .get(&link.url)
             .map_or((false, false), |d| (d.is_file, d.is_gone));
-        let truncated = (is_file && link.plain_label && reads_as_path(raw_label.trim()))
-            .then(|| middle_truncate_file(raw_label.trim(), MAX_FILE_LABEL_CHARS))
-            .flatten();
+        let truncated = if is_file && link.plain_label && reads_as_path(raw_label.trim()) {
+            middle_truncate_file(raw_label.trim(), MAX_FILE_LABEL_CHARS)
+        } else {
+            None
+        };
         if is_gone && !link.struck {
             let inner = truncated.as_deref().unwrap_or(raw_label);
             edits.push(InputEdit::new(link.label_range.clone(), format!("~~{inner}~~")));

@@ -118,7 +118,8 @@ fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
         rgba: Arc::from([0u8, 0, 0, 255].as_slice()),
         opaque: true,
     };
-    let cache = ImageCache::new(Arc::new(|| {}));
+    let waker: rune::Waker = Arc::new(|| {});
+    let cache = ImageCache::new(waker);
     let decoded = cache.rgba(1, 1, vec![0, 0, 0, 255]);
     let lookup = |key: &LinkMetaKey| match key {
         LinkMetaKey::Pull(_, 218) => LinkMeta::Pull(PullState::Open),
@@ -174,7 +175,7 @@ fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
     ];
     for &(url, state, expected) in cases {
         let got =
-            links::decide_link(url, &sessions, state, lookup, |_| Some(decoded.clone())).map(|d| d.tile.kind_id());
+            links::decide_link(url, &sessions, state, &lookup, |_| Some(decoded.clone())).map(|d| d.tile.kind_id());
         assert_eq!(got, expected, "url={url}");
     }
 }

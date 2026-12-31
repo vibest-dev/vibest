@@ -55,7 +55,8 @@ pub fn github_item(url: &str, kind: &str) -> Option<GitHubPull> {
     let url = url.trim().to_ascii_lowercase();
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
     let mut parts = rest.strip_prefix(GITHUB)?.split(['/', '?', '#']);
-    let (owner, name, seg, number) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?.parse().ok()?);
+    let (owner, name, seg) = (parts.next()?, parts.next()?, parts.next()?);
+    let number: u64 = parts.next()?.parse().ok()?;
     (!owner.is_empty() && !name.is_empty() && seg == kind && number > 0).then(|| GitHubPull {
         repository: format!("{owner}/{name}"),
         number,
