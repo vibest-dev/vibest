@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use vibest_state::chat::Which;
+use vibest_state::composer::Letter;
 
 use super::*;
 use crate::turns::File;
@@ -71,28 +72,32 @@ fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
 }
 
 #[test]
-fn a_thought_at_the_end_shows_in_the_foot_line_above_a_message_on_its_way() {
+fn a_thought_at_the_end_shows_in_the_foot_line_below_a_message_on_its_way() {
     let thought =
         json!({ "type": "reasoning", "text": "", "providerMetadata": { "vibest": { "ref": "r", "size": 2 } } });
     let page_json = json!({
         "data": [
-            { "id": "sent:1", "role": "user", "metadata": { "harness": "", "time": 9 }, "parts": [{ "type": "text", "text": "And?" }] },
             { "id": "a", "role": "assistant", "metadata": { "harness": "claude", "time": 5, "executionId": 1 }, "parts": [thought] }
         ],
         "cursor": { "previous": null, "next": null }
     });
     let mut chat = Chat::default();
     chat.take(&Which::Newest, serde_json::from_value(page_json).unwrap());
+    chat.send(
+        Letter {
+            text: "And?".into(),
+            files: vec![],
+        },
+        9,
+        true,
+    );
     let mut page = Page::default();
     let works = Some(Doing::Works {
         since: Some(5),
         at: Work::Any,
     });
     page.lay(&chat, &[], works, None);
-    assert_eq!(
-        page.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(),
-        ["sent:1", NOW]
-    );
+    assert_eq!(keys(&page), ["sent:1", NOW]);
     assert_eq!(
         page.rows.last().map(|row| &row.line),
         Some(&Line::Now(Doing::Works {
