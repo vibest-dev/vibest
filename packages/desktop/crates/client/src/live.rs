@@ -30,6 +30,8 @@ use crate::bundled::{LocalVibest, Probe, VibestHost, is_older};
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
+/// How long vibestd caches `hc` terminal listings after `hc` turns visible; wait past it before re-reading sessions.
+const CACHE_WAIT: Duration = Duration::from_secs(1);
 /// How often the local machine is asked again for coding agents when none are installed.
 pub const HARNESS_POLL: Duration = Duration::from_secs(5);
 /// Multiples of `retry` between joining reads: every 3 s for the first half minute, then 6, 12, 24 and 48 s.
@@ -143,7 +145,7 @@ enum Done {
         environment_id: String,
         list: List,
         read: u64,
-        rows: Result<Put, Error>,
+        rows: Result<(Put, Option<Box<EnvironmentInfo>>), Error>,
     },
     /// The projects of a machine, for a page that asked once.
     Asked(String, u64, Result<Put, Error>),
@@ -197,9 +199,26 @@ fn hc_visible(state: &Watched, environment_id: &str) -> bool {
         })
 }
 
-async fn read_list(client: &Client, environment_id: &str, list: &List, beside: Beside) -> Result<Put, Error> {
+fn has_unplaced_hc(state: &Watched, environment_id: &str) -> bool {
+    state.sessions.iter().any(|session| {
+        session.environment_id() == environment_id
+            && session
+                .session
+                .terminal
+                .as_ref()
+                .is_some_and(|terminal| terminal.runtime.as_str() == "hc" && terminal.environment_id.is_some())
+    })
+}
+
+async fn read_list(
+    client: &Client,
+    environment_id: &str,
+    list: &List,
+    beside: Beside,
+) -> Result<(Put, Option<Box<EnvironmentInfo>>), Error> {
     let to = &Target::environment(environment_id);
     let at = environment_id.to_string();
+    let mut machine = None;
     let put: Put = match list {
         List::Projects => {
             let projects = client.project_list(to).await?;
@@ -219,15 +238,13 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
                     _ => None,
                 }
             };
-            let (sessions, kind, machine) = tokio::join!(client.session_list(to), kind, place);
+            let (sessions, kind, found) = tokio::join!(client.session_list(to), kind, place);
             let sessions = sessions?;
             let kind = kind.and_then(|kind| serde_json::from_value(serde_json::to_value(kind).ok()?).ok());
+            machine = found;
             Box::new(move |s: &mut Snapshot| {
                 let state = &mut s.state;
                 state.local_kind = kind.or(state.local_kind);
-                if let Some(machine) = machine {
-                    placed(state, *machine);
-                }
                 sessions_read(state, &at, &sessions);
             })
         }
@@ -265,7 +282,7 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
             })
         }
     };
-    Ok(put)
+    Ok((put, machine))
 }
 
 pub struct Live {
@@ -586,7 +603,9 @@ impl Live {
         let read = self.reads.start(&environment_id, List::Projects);
         let client = self.client.clone();
         tasks.spawn(async move {
-            let rows = read_list(&client, &environment_id, &List::Projects, Beside::Nothing).await;
+            let rows = read_list(&client, &environment_id, &List::Projects, Beside::Nothing)
+                .await
+                .map(|(put, _)| put);
             Done::Asked(environment_id, read, rows)
         });
     }
@@ -612,12 +631,24 @@ impl Live {
         });
     }
 
-    /// Updates the state for a computer and reads its sessions once more when herdr-core turns visible for it.
-    fn watch_hc(&mut self, environment_id: &str, tasks: &mut Tasks, change: impl FnOnce(&mut Watched) -> bool) -> bool {
+    /// Updates the state for a computer and reads its sessions once more when herdr-core turns visible while hc
+    /// sessions of that computer are still unplaced (or still being read).
+    fn watch_hc(
+        &mut self,
+        environment_id: &str,
+        wait: Duration,
+        tasks: &mut Tasks,
+        change: impl FnOnce(&mut Watched) -> bool,
+    ) -> bool {
         let was_visible = hc_visible(&self.snapshot.state, environment_id);
         let changed = change(&mut self.snapshot.state);
-        if !was_visible && hc_visible(&self.snapshot.state, environment_id) {
-            self.start(environment_id, List::Sessions, tasks);
+        if !was_visible
+            && hc_visible(&self.snapshot.state, environment_id)
+            && (self.reads.is_under_way(environment_id, List::Sessions)
+                || has_unplaced_hc(&self.snapshot.state, environment_id))
+        {
+            let read = self.reads.start(environment_id, List::Sessions);
+            self.read(environment_id, List::Sessions, read, wait, tasks);
         }
         changed
     }
@@ -629,7 +660,7 @@ impl Live {
                 environment_id,
                 list,
                 read,
-                rows: Ok(put),
+                rows: Ok((put, machine)),
             } => {
                 let Some(since) = self.reads.settle(&environment_id, list.clone(), read) else {
                     return false;
@@ -639,6 +670,9 @@ impl Live {
                     self.apply(event, tasks);
                 }
                 read_ended(&mut self.snapshot.state, &environment_id, list.clone(), Ok(()));
+                if let Some(machine) = machine {
+                    self.watch_hc(&environment_id, CACHE_WAIT, tasks, |state| placed(state, *machine));
+                }
                 if list == List::Sessions {
                     self.read_joining(&environment_id, 0, tasks);
                     self.start(&environment_id, List::Statuses, tasks);
@@ -671,8 +705,9 @@ impl Live {
                 true
             }
             Done::Joined(environment_id, reads, machine) => {
-                let changed = machine
-                    .is_some_and(|machine| self.watch_hc(&environment_id, tasks, |state| placed(state, *machine)));
+                let changed = machine.is_some_and(|machine| {
+                    self.watch_hc(&environment_id, Duration::ZERO, tasks, |state| placed(state, *machine))
+                });
                 self.read_joining(&environment_id, reads, tasks);
                 changed
             }
@@ -690,9 +725,11 @@ impl Live {
     fn apply(&mut self, event: &Event, tasks: &mut Tasks) -> bool {
         let changed = self.apply_rows(event, tasks);
         let state_changed = match event {
-            Event::EnvironmentUpdated(e) => self.watch_hc(&e.data.environment.environment_id, tasks, |state| {
-                apply_event(state, event, now())
-            }),
+            Event::EnvironmentUpdated(e) => {
+                self.watch_hc(&e.data.environment.environment_id, Duration::ZERO, tasks, |state| {
+                    apply_event(state, event, now())
+                })
+            }
             _ => apply_event(&mut self.snapshot.state, event, now()),
         };
         state_changed || changed

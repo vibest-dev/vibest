@@ -15,7 +15,9 @@
           "here": [
             {
               "runtime": "hc",
-              "visible": false
+              "visible": false,
+              "as": "mini-hc",
+              "note": "hc here reaches mac-mini as mini-hc: connecting"
             }
           ]
         },
@@ -209,6 +211,7 @@
       "any(.elements[]; .text == \"│                │\")",
       "all(.elements[]; ((.text // \"\") | contains(\"\\uDBFB\\uDEEE\")) | not)",
       "all(.elements[]; ((.text // \"\") | contains(\"\\u0305\")) | not)",
+      "all(.elements[]; ((.text // \"\") | contains(\"hc here reaches\")) | not)",
       "all(.elements[]; .text != \"This session's terminal is on another machine.\")",
       "all(.elements[]; .key != \"terminal-mini-hc/t4\")"
     ],

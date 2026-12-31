@@ -609,25 +609,36 @@ fn remote_place(snapshot: &Snapshot) -> Result<String, String> {
         .map(|place| place.address)
 }
 
+fn mini_session_reads(vibestd: &FakeVibestd) -> usize {
+    vibestd
+        .asked("GET /api/session")
+        .into_iter()
+        .filter(|r| r.target.environment_id.as_deref() == Some(MINI) && !r.path.contains("stopped=true"))
+        .count()
+}
+
+fn visible_mini() -> Value {
+    json!({
+        "name": "mac-mini",
+        "environmentId": MINI,
+        "target": { "type": "ssh", "destination": "mac-mini" },
+        "status": "connected",
+        "here": [{ "runtime": "hc", "visible": true, "as": "mac-mini" }],
+    })
+}
+
+fn mini_hc_sessions() -> (Value, Value) {
+    (
+        remote_session(json!({ "runtime": "hc", "environmentId": MINI, "target": { "address": "t4" } })),
+        remote_session(json!({ "runtime": "hc", "target": { "address": "mac-mini/t4" } })),
+    )
+}
+
 #[tokio::test]
 async fn reads_sessions_again_when_hc_turns_visible_by_event_or_by_read() {
-    let unreachable = remote_session(json!({
-        "runtime": "hc",
-        "environmentId": MINI,
-        "target": { "address": "t4" },
-    }));
-    let reachable = remote_session(json!({
-        "runtime": "hc",
-        "target": { "address": "mac-mini/t4" },
-    }));
+    let (unreachable, reachable) = mini_hc_sessions();
     let sessions_key = format!("GET /api/session {MINI}");
-    let mini_session_reads = |vibestd: &FakeVibestd| {
-        vibestd
-            .asked("GET /api/session")
-            .into_iter()
-            .filter(|r| r.target.environment_id.as_deref() == Some(MINI) && !r.path.contains("stopped=true"))
-            .count()
-    };
+    let visible_env = visible_mini();
 
     let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
     vibestd
@@ -643,13 +654,6 @@ async fn reads_sessions_again_when_hc_turns_visible_by_event_or_by_read() {
         .data()
         .answers
         .insert(sessions_key.clone(), page(&json!([reachable.clone()])));
-    let visible_env = json!({
-        "name": "mac-mini",
-        "environmentId": MINI,
-        "target": { "type": "ssh", "destination": "mac-mini" },
-        "status": "connected",
-        "here": [{ "runtime": "hc", "visible": true, "as": "mac-mini" }],
-    });
     vibestd.say(&[event(
         "environment.updated",
         LOCAL,
@@ -688,6 +692,64 @@ async fn reads_sessions_again_when_hc_turns_visible_by_event_or_by_read() {
     let after_read = until(&mut snapshots, |s| remote_place(s).as_deref() == Ok("mac-mini/t4")).await;
     assert_eq!(remote_place(&after_read).as_deref(), Ok("mac-mini/t4"));
     assert_eq!(mini_session_reads(&vibestd), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn paired_session_and_environment_read_rereads_once_after_cache_window() {
+    let (unreachable, reachable) = mini_hc_sessions();
+    let sessions_key = format!("GET /api/session {MINI}");
+    let paired_server = |first_session: &Value| {
+        let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+        let mut data = vibestd.data();
+        data.answers.insert(sessions_key.clone(), page(&json!([first_session])));
+        data.after.insert(
+            "GET /api/environment".into(),
+            vec![json!({
+                "answers": {
+                    "GET /api/environment": {
+                        "environmentId": LOCAL,
+                        "data": [visible_mini()],
+                        "guests": [],
+                        "cursor": {},
+                    }
+                }
+            })],
+        );
+        drop(data);
+        vibestd
+    };
+
+    let vibestd = paired_server(&unreachable);
+    let (mut snapshots, _) = follow(&vibestd, RETRY);
+    let initial = until(&mut snapshots, |s| s.state.lists.len() == 16).await;
+    assert!(remote_place(&initial).is_err());
+    assert_eq!(mini_session_reads(&vibestd), 1);
+
+    vibestd
+        .data()
+        .answers
+        .insert(sessions_key.clone(), page(&json!([reachable.clone()])));
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    assert_eq!(mini_session_reads(&vibestd), 1);
+
+    let after = until(&mut snapshots, |s| remote_place(s).as_deref() == Ok("mac-mini/t4")).await;
+    assert_eq!(remote_place(&after).as_deref(), Ok("mac-mini/t4"));
+    assert_eq!(mini_session_reads(&vibestd), 2);
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(mini_session_reads(&vibestd), 2);
+
+    let vibestd = paired_server(&unreachable);
+    let (mut snapshots, _) = follow(&vibestd, RETRY);
+    until(&mut snapshots, |s| s.state.lists.len() == 16).await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(mini_session_reads(&vibestd), 2);
+
+    let vibestd = paired_server(&reachable);
+    let (mut snapshots, _) = follow(&vibestd, RETRY);
+    let placed = until(&mut snapshots, |s| s.state.lists.len() == 16).await;
+    assert_eq!(remote_place(&placed).as_deref(), Ok("mac-mini/t4"));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(mini_session_reads(&vibestd), 1);
 }
 
 #[tokio::test(start_paused = true)]
