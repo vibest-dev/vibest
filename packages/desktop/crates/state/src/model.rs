@@ -496,7 +496,7 @@ pub fn elapsed_since(at_ms: i64, now_ms: i64) -> Elapsed {
     let elapsed = now_ms.saturating_sub(at_ms).max(0);
     let (unit, bucket): (i64, fn(i64) -> Elapsed) = match elapsed {
         ..MINUTE_MS => {
-            crate::clock::note_change(at_ms.checked_add(MINUTE_MS));
+            crate::clock::note_change_step(at_ms.checked_add(MINUTE_MS), MINUTE_MS);
             return Elapsed::Now;
         }
         MINUTE_MS..HOUR_MS => (MINUTE_MS, Elapsed::Minutes),
@@ -504,7 +504,8 @@ pub fn elapsed_since(at_ms: i64, now_ms: i64) -> Elapsed {
         _ => (DAY_MS, Elapsed::Days),
     };
     let count = elapsed / unit;
-    crate::clock::note_change((count + 1).checked_mul(unit).and_then(|step| at_ms.checked_add(step)));
+    let next = (count + 1).checked_mul(unit).and_then(|step| at_ms.checked_add(step));
+    crate::clock::note_change_step(next, unit);
     bucket(count)
 }
 
@@ -570,11 +571,45 @@ mod tests {
             assert_eq!(relative_time(Some(0), expected_next - 1), expected_text);
             assert_ne!(relative_time(Some(0), expected_next), expected_text);
         }
-        // Clock skew where `at` is ahead of `now` still waits until `at + 1m`.
         let (words, next) = crate::clock::measure(90_000, || relative_time(Some(100_000), 90_000));
-        assert_eq!((words.as_str(), next), ("now", Some(100_000 + MINUTE_MS)));
-        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS - 1), "now");
-        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS), "1m");
+        assert_eq!((words.as_str(), next), ("now", Some(3 * MINUTE_MS)));
+        assert_eq!(relative_time(Some(100_000), 3 * MINUTE_MS), "1m");
+    }
+
+    #[test]
+    fn ages_in_the_same_unit_share_one_wake_and_advance_within_two_minutes() {
+        let now_min = 60 * MINUTE_MS;
+        for i in 0_i64..98 {
+            let at = now_min - (i * 36_000 + i * 613 + 7);
+            let (words, next) = crate::clock::measure(now_min, || relative_time(Some(at), now_min));
+            assert_eq!(next, Some(now_min + MINUTE_MS), "minute row {i}");
+            assert_ne!(relative_time(Some(at), now_min + MINUTE_MS), words);
+        }
+
+        let now_hour = 24 * HOUR_MS;
+        for i in 1_i64..=23 {
+            let at = now_hour - i * HOUR_MS - (i * 137_111) % HOUR_MS;
+            let (words, next) = crate::clock::measure(now_hour, || relative_time(Some(at), now_hour));
+            assert_eq!(next, Some(now_hour + HOUR_MS), "hour row {i}");
+            assert_ne!(relative_time(Some(at), now_hour + HOUR_MS), words);
+        }
+
+        let now_day = 10 * DAY_MS;
+        for i in 1_i64..=7 {
+            let at = now_day - i * DAY_MS - (i * 11_111_111) % DAY_MS;
+            let (words, next) = crate::clock::measure(now_day, || relative_time(Some(at), now_day));
+            assert_eq!(next, Some(now_day + DAY_MS), "day row {i}");
+            assert_ne!(relative_time(Some(at), now_day + DAY_MS), words);
+        }
+
+        for at in [0, 1, 15_000, 30_000, 59_999, MINUTE_MS] {
+            let (words, next) = crate::clock::measure(at, || relative_time(Some(at), at));
+            assert_eq!(words, "now");
+            let next = next.unwrap();
+            assert!(next > at && next - at <= 2 * MINUTE_MS, "at={at} next={next}");
+            assert_eq!(next % MINUTE_MS, 0);
+            assert_eq!(relative_time(Some(at), next), "1m");
+        }
     }
 
     #[test]

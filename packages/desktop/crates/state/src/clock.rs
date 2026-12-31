@@ -60,6 +60,24 @@ pub fn note_change(at_ms: Option<i64>) {
     });
 }
 
+/// Lowers the active frame's next-change Unix timestamp (ms) rounded up to the next shared
+/// multiple of `step_ms`. No-op outside [`scope`] or inside [`quiet`].
+pub fn note_change_step(at_ms: Option<i64>, step_ms: i64) {
+    note_change(at_ms.and_then(|at| round_up(at, step_ms)));
+}
+
+fn round_up(at_ms: i64, step_ms: i64) -> Option<i64> {
+    if step_ms <= 1 {
+        return Some(at_ms);
+    }
+    let rem = at_ms.rem_euclid(step_ms);
+    if rem == 0 {
+        Some(at_ms)
+    } else {
+        at_ms.checked_add(step_ms - rem)
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn measure<R>(now_ms: i64, build: impl FnOnce() -> R) -> (R, Option<i64>) {
     let next = Rc::new(Cell::new(None));

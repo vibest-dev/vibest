@@ -759,4 +759,34 @@ mod tests {
         assert!(!rt.state[&OFFERED].get());
         assert_eq!(rt.wake_deadline(), None);
     }
+
+    #[test]
+    fn ninety_eight_ages_under_one_hour_repaint_once_per_minute() {
+        const START_SECS: u64 = 1_768_435_200;
+        const START_MS: i64 = (START_SECS * 1_000) as i64;
+        fn many_ages_view(app: &App, _: &mut Cx<App>) -> El {
+            clock::draw(app, app[&STORE].visible(), || {
+                app[&DRAWS].set(app[&DRAWS].get() + 1);
+                let now_ms = live_now();
+                col().size(100.0, 40.0).children(
+                    (0_i64..98).map(|i| text(relative_time(Some(START_MS - (i * 15_000 + i * 613 + 7)), now_ms))),
+                )
+            })
+        }
+
+        let (app, _tokio, _snapshots) = quiet_app(None);
+        let mut rt = Window::new(app, many_ages_view, (100., 40.))
+            .with_poll(poll)
+            .with_wall_time(UNIX_EPOCH + Duration::from_secs(START_SECS + 12));
+
+        rt.frame(0.0);
+        let initial_draws = rt.state[&DRAWS].get();
+        assert_eq!(rt.wake_deadline(), Some(48.0));
+
+        for _ in 0..180 {
+            rt.frame(1.0);
+        }
+        assert_eq!(rt.state[&DRAWS].get() - initial_draws, 3);
+        assert_eq!(rt.wake_deadline(), Some(228.0));
+    }
 }
