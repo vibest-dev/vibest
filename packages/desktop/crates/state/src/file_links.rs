@@ -66,10 +66,10 @@ fn lines_of(text: &str) -> Option<RangeInclusive<usize>> {
     Some(first..=last.max(first))
 }
 
-/// The path of an address: `%20` is a space.
-pub fn decoded(path: &str) -> String {
-    let mut bytes = Vec::with_capacity(path.len());
-    let mut rest = path.as_bytes();
+/// Decodes `%XX` byte escapes without requiring UTF-8 (for `file:` paths and `data:` URIs).
+pub fn percent_decode_bytes(input: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(input.len());
+    let mut rest = input.as_bytes();
     while let Some((byte, after)) = rest.split_first() {
         let code = after
             .get(..2)
@@ -78,5 +78,10 @@ pub fn decoded(path: &str) -> String {
         bytes.push(code.unwrap_or(*byte));
         rest = if code.is_some() { &after[2..] } else { after };
     }
-    String::from_utf8_lossy(&bytes).into_owned()
+    bytes
+}
+
+/// The path of an address: `%20` is a space.
+pub fn decoded(path: &str) -> String {
+    String::from_utf8_lossy(&percent_decode_bytes(path)).into_owned()
 }

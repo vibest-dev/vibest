@@ -115,6 +115,11 @@ fn file_candidates_keep_line_marks_and_stay_confined_to_roots() {
             ("/work/src/main.rs#L5-L9".into(), None),
         ]
     );
+    assert_eq!(
+        resolve_file_candidates(Some("/work"), &roots, "README.md#setup"),
+        [("/work/README.md".into(), None)]
+    );
+    assert!(resolve_code_path(Some("/work"), &roots, "#setup").is_empty());
     assert!(resolve_code_path(Some("/work"), &roots, "/etc/passwd").is_empty());
     assert!(resolve_code_path(Some("/work"), &roots, "~/secret.rs").is_empty());
     assert!(resolve_code_path(Some("/work"), &roots, "../../etc/passwd:1").is_empty());

@@ -138,6 +138,23 @@ impl Store {
         true
     }
 
+    /// Map of every known session id to its harness id, preferring sessions on `environment_id`.
+    pub fn known_session_harnesses(&self, environment_id: Option<&str>) -> std::collections::HashMap<String, String> {
+        let mut out = std::collections::HashMap::new();
+        for session in self.groups.iter().flat_map(|group| group.listed()) {
+            out.entry(session.id().to_owned())
+                .or_insert_with(|| session.session.harness.clone());
+        }
+        if let Some(env_id) = environment_id {
+            for session in self.groups.iter().flat_map(|group| group.listed()) {
+                if session.environment_id() == env_id {
+                    out.insert(session.id().to_owned(), session.session.harness.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// The agent's last known words from live replies or its loaded conversation.
     pub fn session_last_words(&self, session: &Session) -> Option<String> {
         let reply = self

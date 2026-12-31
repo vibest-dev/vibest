@@ -1,6 +1,6 @@
 //! The still beside the link the pointer rests on: the page scaled down, the start of a document or of the code, a
-//! picture, a folder, a pull request or an issue. It is read when first shown and kept until another text's links are
-//! rested on. A page in it gets no pointer and no keyboard.
+//! picture, a folder, a pull request, a GitHub issue, a Vibest issue, or an agent. It is read when first shown and
+//! kept until another text's links are rested on. A page in it gets no pointer and no keyboard.
 
 use std::collections::HashMap;
 
@@ -8,6 +8,7 @@ use rune::{Align, Cx, Drag, El, Image, NativeView, Side, SurfaceFit, Tx, col, el
 use rune_kit::{Kit, KitCx as _, popover};
 use serde_json::Value;
 use vibest_client::exec::{Command, Output};
+use vibest_client::github_links::{GITHUB_LINKS, GitHubIssueLookup, GitHubKey, parse_pull_state};
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of};
 use vibest_client::preview::{Content, is_html, read_file};
 use vibest_client::prose_files::{FoundFile, find_confined_file};
@@ -16,16 +17,20 @@ use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_page::{Event, Mode, Page};
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, attention_link, plain_words};
+use vibest_state::github_links::github_issue;
 use vibest_state::library::file_size;
-use vibest_state::markdown_files::Scope;
+use vibest_state::markdown_files::{LinkFileState, Scope};
 use vibest_state::model::{AgentStatus, HERE_WITHIN, Session, environment_place, shown_status, status_label_of};
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
+use vibest_state::pulls::GitHubPull;
+use vibest_ui::link_tiles::tile_el;
+use vibest_ui::markdown_files::link_tile_spec;
 use vibest_ui::parts::{link_icon, status_icon, tone};
 use vibest_ui::prose::markdown;
 use vibest_ui::still::{self, Shown};
 use vibest_ui::style::{
     BORDER_LINE, PANE_ROUNDED, RADIUS_MD, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3,
-    TEXT_SM, TEXT_SM_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM,
+    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, tile};
@@ -45,6 +50,7 @@ const PAGE_WIDTH: f32 = 1280.0;
 const PAGE_PATIENCE: f64 = 10.0;
 const NOT_OPENED: &str = "This page did not open.";
 const NOT_READ: &str = "This file could not be read.";
+const GONE: &str = "This file is gone.";
 /// Lines of code around the named one.
 const LINES: usize = 9;
 
@@ -143,14 +149,29 @@ fn run(app: &App, on: Option<&str>, argv: &[&str], then: fn(&[u8]) -> Option<Kep
 fn start(app: &mut App, shown: &Shown) -> Option<Kept> {
     let link = attention_link(&shown.url)?;
     Some(match link.kind {
-        AttentionLinkKind::Web => new_page(app, &link.target, None).unwrap_or(Kept::Failed(NOT_OPENED)),
+        AttentionLinkKind::Web => {
+            if let Some(gh) = github_issue(&link.target) {
+                let key = GitHubKey::issue(&gh.repository, gh.number);
+                if app[&GITHUB_LINKS].is_known(&key) {
+                    return None;
+                }
+                let Some(on) = shown.scope.machine.panel_on() else {
+                    return Some(Kept::Failed("This computer is not reachable."));
+                };
+                let exec = app[&STORE].exec().clone();
+                let work = app[&STORE].work().clone();
+                app[&GITHUB_LINKS].request(&exec, &work, on.as_deref(), key);
+                return None;
+            }
+            new_page(app, &link.target, None).unwrap_or(Kept::Failed(NOT_OPENED))
+        }
         AttentionLinkKind::Pull => {
+            let repo = link.repository?;
             let number = link.number?.to_string();
             let Some(on) = shown.scope.machine.panel_on() else {
                 return Some(Kept::Failed("This computer is not reachable."));
             };
-            let argv = ["sh", "-c", PULL, "pr", link.repository.as_deref()?, &number];
-            run(app, on.as_deref(), &argv, pull)
+            run(app, on.as_deref(), &["sh", "-c", PULL, "pr", &repo, &number], pull)
         }
         // Drawn from what the store holds.
         AttentionLinkKind::Issue => return None,
@@ -273,7 +294,8 @@ fn found_file(app: &App, found: FoundFile) -> Kept {
                 ))
             })
         }
-        FoundFile::Missing(_) | FoundFile::Unavailable(_) => Kept::Failed(NOT_READ),
+        FoundFile::Missing(_) => Kept::Failed(GONE),
+        FoundFile::Unavailable(_) => Kept::Failed(NOT_READ),
     }
 }
 
@@ -313,11 +335,7 @@ fn pull(out: &[u8]) -> Option<Kept> {
     let pull: Value = serde_json::from_slice(parts.next()?).ok()?;
     let files: Value = serde_json::from_slice(parts.next()?).ok()?;
     let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-    let state = match (pull["merged"].as_bool(), pull["draft"].as_bool()) {
-        (Some(true), _) => "merged".into(),
-        (_, Some(true)) => "draft".into(),
-        _ => word(&pull["state"]),
-    };
+    let state = parse_pull_state(&pull).map_or_else(|| word(&pull["state"]), |s| s.label().to_owned());
     let patch = files[0]["patch"].as_str().unwrap_or_default();
     Some(Kept::Pull {
         title: word(&pull["title"]),
@@ -341,12 +359,32 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .as_ref()
         .filter(|scope| **scope == shown.scope)
         .and_then(|_| app[&STILLS].kept.get(&shown.url));
+    let override_state = match kept {
+        Some(Kept::Folder(_)) => Some(LinkFileState::Folder),
+        Some(Kept::Failed(why)) if *why == GONE => Some(LinkFileState::Missing),
+        _ => None,
+    };
+    let shared_foot_mark = || {
+        link_tile_spec(app, &shown.scope, &shown.url, override_state)
+            .map(|spec| tile_el(&spec, SIZE_ICON_SM, &k))
+            .unwrap_or_else(|| icon(link_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground))
+    };
     let (inside, foot_mark, foot_label) = match link.kind {
         AttentionLinkKind::Issue => (
             issue(app, &shown.scope, &link, p),
-            icon(link_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground),
+            shared_foot_mark(),
             address(&shown.url, &link),
         ),
+        AttentionLinkKind::Web => match github_issue(&link.target) {
+            Some(gh) => {
+                let body = match kept {
+                    Some(Kept::Failed(why)) => said(why, p),
+                    _ => github_issue_card(app, &gh, p),
+                };
+                (body, shared_foot_mark(), address(&shown.url, &link))
+            }
+            None => (inside(app, kept, p, &k), shared_foot_mark(), address(&shown.url, &link)),
+        },
         AttentionLinkKind::Agent => {
             let env = shown.scope.vibest_project.as_ref().map(|(env, _, _)| env.as_str());
             let Some(session) = app[&STORE].linked_session(env, &link.target) else {
@@ -368,29 +406,45 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 label,
             )
         }
-        _ => (
-            inside(app, kept, p, &k),
-            icon(link_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground),
-            address(&shown.url, &link),
-        ),
+        _ => (inside(app, kept, p, &k), shared_foot_mark(), address(&shown.url, &link)),
     };
     let is_page = matches!(kept, Some(Kept::Page(_)));
-    let ground = is_page.then(|| {
-        el().absolute(0.0, 0.0)
-            .size(INSIDE[0], INSIDE[1])
+    let is_gone = matches!(kept, Some(Kept::Failed(why)) if *why == GONE);
+    let frame = if is_gone {
+        el().w(INSIDE[0])
+            .inert()
             .radius(RADIUS_MD)
-            .fill(p.background)
-    });
-    let content = match is_page {
-        true => el()
-            .absolute(PAGE_INSET, PAGE_INSET)
-            .size(PAGE_VIEW[0], PAGE_VIEW[1])
-            .child(inside),
-        false => el()
-            .absolute(BORDER_LINE, BORDER_LINE)
-            .size(VIEW[0], VIEW[1])
-            .clip_rounded(RADIUS_MD - BORDER_LINE)
-            .child(inside),
+            .border(BORDER_LINE, p.border)
+            .child(inside)
+    } else {
+        let ground = is_page.then(|| {
+            el().absolute(0.0, 0.0)
+                .size(INSIDE[0], INSIDE[1])
+                .radius(RADIUS_MD)
+                .fill(p.background)
+        });
+        let content = match is_page {
+            true => el()
+                .absolute(PAGE_INSET, PAGE_INSET)
+                .size(PAGE_VIEW[0], PAGE_VIEW[1])
+                .child(inside),
+            false => el()
+                .absolute(BORDER_LINE, BORDER_LINE)
+                .size(VIEW[0], VIEW[1])
+                .clip_rounded(RADIUS_MD - BORDER_LINE)
+                .child(inside),
+        };
+        el().size(INSIDE[0], INSIDE[1])
+            .inert()
+            .children(ground)
+            .child(content)
+            // Over what is shown, so a white page has an edge on a white card.
+            .child(
+                el().absolute(0.0, 0.0)
+                    .size(INSIDE[0], INSIDE[1])
+                    .radius(RADIUS_MD)
+                    .border(BORDER_LINE, p.border),
+            )
     };
     let card = col()
         .key("link-still")
@@ -398,19 +452,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .padding(AROUND)
         .gap(AROUND)
         // Only looked at: no press, selection or Tab reaches into it.
-        .child(
-            el().size(INSIDE[0], INSIDE[1])
-                .inert()
-                .children(ground)
-                .child(content)
-                // Over what is shown, so a white page has an edge on a white card.
-                .child(
-                    el().absolute(0.0, 0.0)
-                        .size(INSIDE[0], INSIDE[1])
-                        .radius(RADIUS_MD)
-                        .border(BORDER_LINE, p.border),
-                ),
-        )
+        .child(frame)
         .child(
             row()
                 .px(SPACING_1)
@@ -450,7 +492,7 @@ fn address(url: &str, link: &AttentionLink) -> String {
 }
 
 fn said(words: &str, p: &Palette) -> El {
-    col().w_full().h_full().padding(SPACING_3).child(
+    col().w_full().padding(SPACING_3).child(
         text(words.to_owned())
             .font(TEXT_SM)
             .color(p.muted_foreground)
@@ -520,7 +562,7 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
                 row()
                     .gap(SPACING_1_5)
                     .items_center()
-                    .child(icon(glyph, 14.0).color(p.muted_foreground))
+                    .child(icon(glyph, SIZE_ICON_SM).color(p.muted_foreground))
                     .child(
                         text(file_name(name.trim_end_matches('/')).to_owned())
                             .font(TEXT_XS)
@@ -555,10 +597,36 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
     }
 }
 
+fn github_issue_card(app: &App, gh: &GitHubPull, p: &Palette) -> El {
+    match app[&GITHUB_LINKS].issue_lookup(&gh.repository, gh.number) {
+        Some(GitHubIssueLookup::Ready(info)) => {
+            let meta = match info.comments {
+                0 => format!("{} · #{}", info.state.label(), gh.number),
+                1 => format!("{} · #{} · 1 comment", info.state.label(), gh.number),
+                n => format!("{} · #{} · {n} comments", info.state.label(), gh.number),
+            };
+            col()
+                .w_full()
+                .h_full()
+                .padding(SPACING_3)
+                .gap(SPACING_1_5)
+                .child(
+                    text(info.title.clone())
+                        .font(TEXT_XS_MEDIUM)
+                        .color(p.foreground)
+                        .truncate()
+                        .w_full(),
+                )
+                .child(text(meta).font(TEXT_XS).color(p.muted_foreground))
+                .child(lines(&info.body, p))
+        }
+        Some(GitHubIssueLookup::Missing) => said(NOT_READ, p),
+        Some(GitHubIssueLookup::Loading) | None => el().w_full().h_full(),
+    }
+}
+
 fn agent(app: &App, session: &Session, fetched: Option<&str>, p: &Palette) -> El {
     let store = &app[&STORE];
-    let title = session.session.title.trim();
-    let title = if title.is_empty() { session.id() } else { title };
     let program = apps::harness_label(&session.session.harness).trim();
     let machine = environment_place(&store.snapshot().state, session.environment_id())
         .label
@@ -606,13 +674,6 @@ fn agent(app: &App, session: &Session, fetched: Option<&str>, p: &Palette) -> El
         .padding(SPACING_3)
         .gap(SPACING_1)
         .child(
-            text(title.to_owned())
-                .font(TEXT_SM_SEMIBOLD)
-                .color(p.foreground)
-                .truncate()
-                .w_full(),
-        )
-        .child(
             row()
                 .w_full()
                 .flex_wrap()
@@ -647,7 +708,7 @@ fn issue(app: &App, scope: &Scope, link: &AttentionLink, p: &Palette) -> El {
                 row()
                     .gap(SPACING_1_5)
                     .items_center()
-                    .child(status_icon(issue.status, 14.0, p))
+                    .child(status_icon(issue.status, SIZE_ICON_SM, p))
                     .child(
                         text(format!("I-{}", issue.number))
                             .font(TEXT_XS)

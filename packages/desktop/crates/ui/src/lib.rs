@@ -17,6 +17,7 @@ pub mod feedback;
 pub mod hover;
 pub mod icons;
 pub mod lines;
+pub mod link_tiles;
 pub mod look;
 pub mod markdown_files;
 mod markdown_story;
