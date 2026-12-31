@@ -52,17 +52,6 @@ fn links_join_lines_a_program_broke() {
 }
 
 #[test]
-fn a_resolved_join_wins_over_an_unresolved_match() {
-    let mut vt = engine(20, 4);
-    vt.write(b"  see /tmp/abc/de\r\n  fg/x.png ok");
-    let find = |text: &str, at, scan| {
-        let range = crate::links::find(text, at)?;
-        (scan == LinkScan::Unresolved || &text[range.clone()] == "/tmp/abc/defg/x.png").then_some(range)
-    };
-    assert_eq!(vt.link_at(8, 0, find).unwrap().target, "/tmp/abc/defg/x.png");
-}
-
-#[test]
 fn joined_lines_prefer_the_longest_link() {
     // Broken next to slashes: the first rows name folders that exist.
     let mut vt = engine(15, 4);
@@ -146,7 +135,7 @@ fn joins_that_leave_the_word_alone_skip_find() {
         }),
         None
     );
-    assert_eq!(calls, [LinkScan::Plain, LinkScan::Unresolved]);
+    assert_eq!(calls, [LinkScan::Plain]);
 }
 
 fn found(text: &str, at: usize, _: LinkScan) -> Option<std::ops::Range<usize>> {

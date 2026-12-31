@@ -9,6 +9,8 @@
 
 #[path = "window/comments.rs"]
 mod comments;
+#[path = "window/links.rs"]
+mod links;
 #[path = "window/page_comments.rs"]
 mod page_comments;
 #[path = "window/pages.rs"]
@@ -96,24 +98,6 @@ async fn a_pull_request_has_a_page_in_a_project_on_github() {
     assert_eq!(store.panel().focused().active(), &PanelItem::Tab(PanelTab::Prs));
     let page = store.panel().lists.open(PanelTab::Prs).unwrap();
     assert_eq!((page.path.as_str(), page.pull.as_ref().unwrap().number), (PULL, 31));
-}
-
-#[tokio::test]
-async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let found = json!([{ "words": ["README.md"], "in": "/work", "stdout": "2\0text\0/work/README.md" }]);
-    let (mut store, woken) = store_over(&vibestd, &found).await;
-    store.open(Page::Project(ProjectKey::repository("h/cards")));
-    store.open_link(None, Some("/work".into()), "README.md:3".into());
-    until(&woken, || {
-        store.poll();
-        store.panel().focused().active().file().is_some()
-    })
-    .await;
-    let file = store.panel().focused().active().file().unwrap().clone();
-    assert_eq!(file.path, "/work/README.md");
-    assert!(!store.panel().focused().options.md_source);
-    assert_eq!(store.take_lines(&file), Some(FileMark::Lines(3..=3)));
 }
 
 #[tokio::test]
