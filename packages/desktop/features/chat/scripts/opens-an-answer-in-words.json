@@ -231,7 +231,12 @@
       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
-      "t": 1.8,
+      "t": 1.5,
+      "type": "tap",
+      "key": "chat-toolu_04/group"
+    },
+    {
+      "t": 1.9,
       "type": "tap",
       "key": "chat-toolu_04"
     },

@@ -236,7 +236,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; (.text // \"\") | contains(\"Read 3 files, searched 1 time\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"4 steps\"))",
     "any(.elements[]; (.text // \"\") | contains(\"setTimeout\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Working\"))",
     "any(.elements[]; .path | endswith(\"/chat-picture-c41:5/#0\"))"

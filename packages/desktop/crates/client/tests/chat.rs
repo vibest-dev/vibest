@@ -182,7 +182,7 @@ async fn one_step_is_read_for_its_changes_and_not_for_every_event() {
     let mut nothing_waits = fixture();
     nothing_waits["answers"][format!("GET {CHAT}/inbox")]["data"] = json!([]);
     let (vibestd, mut store, woken, pane) = store_over(&nothing_waits).await;
-    assert!(matches!(store.doing(&pane), Some(Doing::Works { since: Some(_) })));
+    assert!(matches!(store.doing(&pane), Some(Doing::Works { since: Some(_), .. })));
     shows(&mut store, &woken, |store| store.used(&pane).is_some()).await;
     let reads = || ["inbox", "message"].map(|what| vibestd.asked(&format!("GET {CHAT}/{what}")).len());
     assert_eq!(reads(), [1, 1], "it was opened");

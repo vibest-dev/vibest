@@ -202,7 +202,12 @@
       "key": "chat-read"
     },
     {
-      "t": 1.2,
+      "t": 0.9,
+      "type": "tap",
+      "key": "chat-toolu_04/group"
+    },
+    {
+      "t": 1.4,
       "type": "tap",
       "key": "chat-toolu_04"
     }

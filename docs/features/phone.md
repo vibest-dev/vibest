@@ -75,9 +75,14 @@ its end. Older parts come while one scrolls up. New text never moves what is bei
 something new and leads down. Status and harness stand in the title, and the button beside it shows the folder, the
 branch, the task, who started the agent and its helpers.
 
-A finished turn is one line with its time and its number of steps, or what the person chose when it asked them something
+While a turn runs, consecutive steps of any kind fold from the first step on into one line (_1 step_, _6 steps_, or _6
+steps, 1 failed_) without a spinner; a tap opens the steps and stays open as more arrive. What the agent says between
+steps, an open question, a waiting plan, a command the person ran themselves, messages, notices, errors and the pictures
+row under a folded line stay outside, and reasoning has no line of its own while the turn runs. The line at the foot is
+the only one that moves, showing _Thinking · 9s_, _Working · 14s · \<step\>_ cut to one line while a step runs, or
+_Working · 14s_, with the turn's elapsed time. A finished turn is one line with its time and its number of steps, or what the person chose when it asked them something
 (_3s · On the invoice_), then the answer and what changed. The line opens to the steps, each on one line: what it did,
-how many lines it changed, how long it took and whether it failed. Of the steps only a list of to-dos, a plan and a
+how many lines it changed, how long it took once over and whether it failed. Of the steps only a list of to-dos, a plan and a
 question open: to the whole list, the text and the person's answers. The pictures of folded steps stand in one row under
 their line: as many as fit, and the number of the rest in the last place (_+12_), which opens the line. Once it is open,
 each picture stands under its step. A picture of the agent's folder that an answer names stands in the answer; one of
