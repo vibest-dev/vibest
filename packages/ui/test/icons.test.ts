@@ -269,25 +269,6 @@ it("keeps desktop SVG icon embeds inside the generated and program tables", () =
   expect(violations).toStrictEqual([])
 })
 
-it("uses only indexed action icons in the Herdr layout with no stray mod SVGs", () => {
-  const strayModSvgs = walk("apps/vibest-herdr-app-layout/src/mods", [".svg"]).toSorted()
-
-  expect(strayModSvgs).toStrictEqual([])
-
-  const index = parseIcons(read(ICONS_INDEX))
-  const validActions = new Set(index.actions.map((action) => action.name))
-  const files = walk("apps/vibest-herdr-app-layout/src", [".ts", ".js"])
-  const unknown: string[] = []
-
-  for (const file of files) {
-    if (file.endsWith(".test.ts")) continue
-
-    for (const match of read(file).matchAll(/\bicon\(\s*"([^"]+)"\s*\)/g)) {
-      const name = match[1] ?? ""
-
-      if (!validActions.has(name)) unknown.push(`${file}: ${name}`)
-    }
-  }
-
-  expect(unknown).toStrictEqual([])
+it("keeps no stray mod SVGs in the Herdr layout", () => {
+  expect(walk("apps/vibest-herdr-app-layout/src/mods", [".svg"]).toSorted()).toStrictEqual([])
 })

@@ -1,3 +1,4 @@
+import childProcess from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 
@@ -7,8 +8,9 @@ export interface ActionEntry {
   readonly name: string
   readonly meaning: string
   readonly hugeicon: string
-  readonly ios?: string
-  readonly android?: string
+  readonly note: string | undefined
+  readonly ios: string | undefined
+  readonly android: string | undefined
 }
 
 export interface ThingEntry {
@@ -50,10 +52,6 @@ const HUGEICONS_CDN = (version: string, name: string) =>
 
 const RESERVED_HUGEICON_SOURCES = new Set(["ours"])
 const RESERVED_MARK_SOURCES = new Set(["ours", "brand", "lucide", "simple-icons", "octicons"])
-
-const IDENTIFIER_KEY = /^[A-Za-z_$][A-Za-z0-9_$]*$/
-
-const formatKey = (key: string) => (IDENTIFIER_KEY.test(key) ? key : JSON.stringify(key))
 
 const rustIdent = (name: string) => name.replaceAll("-", "_").toUpperCase()
 
@@ -129,21 +127,14 @@ export const parseIcons = (source: string): IconIndex => {
 
     if (!isMap(value)) throw new Error(`${context} must be a mapping`)
 
-    const meaning = scalarString(value, "meaning", context)
-    const hugeicon = scalarString(value, "hugeicon", context)
-    const ios = optionalScalarString(value, "ios", context)
-    const android = optionalScalarString(value, "android", context)
-
-    const entry: ActionEntry =
-      ios !== undefined && android !== undefined
-        ? { name, meaning, hugeicon, ios, android }
-        : ios !== undefined
-          ? { name, meaning, hugeicon, ios }
-          : android !== undefined
-            ? { name, meaning, hugeicon, android }
-            : { name, meaning, hugeicon }
-
-    actions.push(entry)
+    actions.push({
+      name,
+      meaning: scalarString(value, "meaning", context),
+      hugeicon: scalarString(value, "hugeicon", context),
+      note: optionalScalarString(value, "note", context),
+      ios: optionalScalarString(value, "ios", context),
+      android: optionalScalarString(value, "android", context),
+    })
   }
 
   const thingsNode = root.get("things", true)
@@ -321,6 +312,13 @@ export const thingSvgPath = (thing: ThingEntry): string =>
     ? `${ICONS_DIR}/programs/${thing.mark.slice("program:".length)}.svg`
     : `${ICONS_DIR}/marks/${thing.name}.svg`
 
+const formatTs = (root: string, file: string, source: string): string =>
+  childProcess.execFileSync(path.join(root, "node_modules/.bin/oxfmt"), [`--stdin-filepath=${file}`], {
+    cwd: root,
+    input: source,
+    encoding: "utf8",
+  })
+
 const renderRustIcons = (index: IconIndex): string => {
   const entries = index.actions.map((action) => `    ${rustIdent(action.name)} ${JSON.stringify(action.name)}`)
 
@@ -358,7 +356,6 @@ const renderRustThings = (index: IconIndex): string => {
   })
 
   const harnesses = index.things.flatMap((thing) => (thing.harness ? [`&${rustIdent(thing.name)}`] : []))
-  const all = index.things.map((thing) => `&${rustIdent(thing.name)}`)
 
   const fileRules = index.things.flatMap((thing) => {
     if (thing.names.length === 0 && thing.extensions.length === 0) return []
@@ -426,11 +423,6 @@ pub static HARNESSES: [&Row; ${harnesses.length}] = [
 ${harnesses.map((item) => `    ${item},`).join("\n")}
 ];
 
-/// Every indexed thing.
-pub static ALL: [&Row; ${all.length}] = [
-${all.map((item) => `    ${item},`).join("\n")}
-];
-
 /// A file name or extension rule that maps a path to its thing tile.
 pub struct FileRule {
     pub names: &'static [&'static str],
@@ -463,70 +455,66 @@ pub fn for_file(path: &str) -> &'static Row {
 `
 }
 
-const formatTsStringList = (items: readonly string[], indent: string, prefixLen: number): string => {
-  const inline = `[${items.map((item) => JSON.stringify(item)).join(", ")}]`
+const renderTsThings = (
+  index: IconIndex,
+  interfaceName: "ThingTile" | "ThingIcon",
+  svgs?: ReadonlyMap<string, string>,
+): string => {
+  const entries = index.things.map((thing) => {
+    const props = [
+      `label: ${JSON.stringify(thing.label)}`,
+      `tile: ${JSON.stringify(thing.tile)}`,
+      `ink: ${JSON.stringify(thing.ink)}`,
+    ]
 
-  if (prefixLen + inline.length + 1 <= 120) return inline
+    if (thing.full) props.push("full: true")
 
-  const inner = `${indent}  `
+    if (thing.commands.length > 0) props.push(`commands: ${JSON.stringify(thing.commands)}`)
 
-  return `[\n${items.map((item) => `${inner}${JSON.stringify(item)},`).join("\n")}\n${indent}]`
-}
+    if (thing.names.length > 0) props.push(`names: ${JSON.stringify(thing.names)}`)
 
-const quoteTsString = (text: string): string =>
-  text.includes('"') && !text.includes("'") ? `'${text.replaceAll("\\", "\\\\")}'` : JSON.stringify(text)
+    if (thing.extensions.length > 0) props.push(`extensions: ${JSON.stringify(thing.extensions)}`)
 
-const formatTsThingEntry = (thing: ThingEntry, svg: string | undefined): string => {
-  const key = formatKey(thing.name)
+    const svg = svgs?.get(thing.name)
 
-  const fields: string[] = [
-    `label: ${JSON.stringify(thing.label)}`,
-    `tile: ${JSON.stringify(thing.tile)}`,
-    `ink: ${JSON.stringify(thing.ink)}`,
-  ]
+    if (svg !== undefined) props.push(`svg: ${JSON.stringify(svg)}`)
 
-  if (thing.full) fields.push("full: true")
+    return `${JSON.stringify(thing.name)}: { ${props.join(", ")} },`
+  })
 
-  if (thing.commands.length > 0) {
-    fields.push(`commands: ${formatTsStringList(thing.commands, "    ", 14)}`)
-  }
-
-  if (thing.names.length > 0) {
-    fields.push(`names: ${formatTsStringList(thing.names, "    ", 11)}`)
-  }
-
-  if (thing.extensions.length > 0) {
-    fields.push(`extensions: ${formatTsStringList(thing.extensions, "    ", 16)}`)
-  }
-
-  if (svg !== undefined) {
-    fields.push(`svg: ${quoteTsString(svg)}`)
-  }
-
-  if (svg === undefined && !fields.some((field) => field.includes("\n"))) {
-    const oneLine = `  ${key}: { ${fields.join(", ")} },`
-
-    if (oneLine.length <= 120) return oneLine
-  }
-
-  return `  ${key}: {\n${fields.map((field) => `    ${field},`).join("\n")}\n  },`
-}
-
-const formatFileLookupMaps = (index: IconIndex): string => {
   const namePairs = index.things.flatMap((thing) =>
-    thing.names.map((name) => `  [${JSON.stringify(name.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
+    thing.names.map((name) => `[${JSON.stringify(name.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
   )
 
   const extPairs = index.things.flatMap((thing) =>
-    thing.extensions.map((ext) => `  [${JSON.stringify(ext.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
+    thing.extensions.map((ext) => `[${JSON.stringify(ext.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
   )
 
-  return `const FILE_NAMES = new Map<string, ThingId>([
-${namePairs.join("\n")}
+  const svgField = svgs === undefined ? "" : "readonly svg: string\n"
+
+  return `export interface ${interfaceName} {
+  readonly label: string
+  readonly tile: \`#\${string}\`
+  readonly ink: \`#\${string}\`
+  readonly full?: true
+  readonly commands?: readonly string[]
+  readonly names?: readonly string[]
+  readonly extensions?: readonly string[]
+  ${svgField}
+}
+
+export const THINGS = {
+  ${entries.join("\n")}
+} as const satisfies Record<string, ${interfaceName}>
+
+export type ThingId = keyof typeof THINGS
+
+const FILE_NAMES = new Map<string, ThingId>([
+  ${namePairs.join("\n")}
 ])
 
 const FILE_EXTENSIONS = new Map<string, ThingId>([
-${extPairs.join("\n")}
+  ${extPairs.join("\n")}
 ])
 
 export const thingForFile = (filePath: string): ThingId => {
@@ -548,124 +536,14 @@ export const thingForFile = (filePath: string): ThingId => {
 }`
 }
 
-const renderHerdrIcons = (index: IconIndex): string => {
-  const actions = index.actions.map((action) => `  ${JSON.stringify(action.name)},`)
-  const things = index.things.map((thing) => formatTsThingEntry(thing, undefined))
-
-  return `export const ACTION_ICONS = [
-${actions.join("\n")}
-] as const
-
-export type ActionIcon = (typeof ACTION_ICONS)[number]
-
-export interface ThingTile {
-  readonly label: string
-  readonly tile: \`#\${string}\`
-  readonly ink: \`#\${string}\`
-  readonly full?: true
-  readonly commands?: readonly string[]
-  readonly names?: readonly string[]
-  readonly extensions?: readonly string[]
-}
-
-export const THINGS = {
-${things.join("\n")}
-} as const satisfies Record<string, ThingTile>
-
-export type ThingId = keyof typeof THINGS
-
-${formatFileLookupMaps(index)}
-`
-}
-
-const renderMobileIcons = (root: string, index: IconIndex): string => {
-  const actions = index.actions.flatMap((action) => {
-    if (action.ios === undefined || action.android === undefined) return []
-
-    return [
-      `  ${formatKey(action.name)}: { ios: ${JSON.stringify(action.ios)}, android: ${JSON.stringify(action.android)}, web: ${JSON.stringify(action.android)} },`,
-    ]
-  })
-
-  const things = index.things.map((thing) => {
-    const svg = normalizeThingSvg(fs.readFileSync(path.join(root, thingSvgPath(thing)), "utf8"))
-
-    return formatTsThingEntry(thing, svg)
-  })
-
-  return `import type { SymbolViewProps } from "expo-symbols"
-
-export type SystemIcon = SymbolViewProps["name"]
-
-export const ACTION_ICONS = {
-${actions.join("\n")}
-} as const satisfies Record<string, SystemIcon>
-
-export type ActionIcon = keyof typeof ACTION_ICONS
-
-export interface ThingIcon {
-  readonly label: string
-  readonly tile: \`#\${string}\`
-  readonly ink: \`#\${string}\`
-  readonly full?: true
-  readonly commands?: readonly string[]
-  readonly names?: readonly string[]
-  readonly extensions?: readonly string[]
-  readonly svg: string
-}
-
-export const THINGS = {
-${things.join("\n")}
-} as const satisfies Record<string, ThingIcon>
-
-export type ThingId = keyof typeof THINGS
-
-${formatFileLookupMaps(index)}
-`
-}
-
-const renderUiIcons = (root: string, index: IconIndex): string => {
-  const actions = index.actions.map((action) => {
-    const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
-    const key = formatKey(action.name)
-    const value = quoteTsString(collapseSvg(raw))
-    const oneLine = `  ${key}: ${value},`
-
-    return key.length <= 4 || oneLine.length <= 120 ? oneLine : `  ${key}:\n    ${value},`
-  })
-
-  const things = index.things.map((thing) => {
-    const svg = normalizeThingSvg(fs.readFileSync(path.join(root, thingSvgPath(thing)), "utf8"))
-
-    return formatTsThingEntry(thing, svg)
-  })
-
-  return `export const ACTION_ICONS = {
-${actions.join("\n")}
-} as const
-
-export type ActionIcon = keyof typeof ACTION_ICONS
-
-export interface ThingIcon {
-  readonly label: string
-  readonly tile: \`#\${string}\`
-  readonly ink: \`#\${string}\`
-  readonly full?: true
-  readonly commands?: readonly string[]
-  readonly names?: readonly string[]
-  readonly extensions?: readonly string[]
-  readonly svg: string
-}
-
-export const THINGS = {
-${things.join("\n")}
-} as const satisfies Record<string, ThingIcon>
-
-export type ThingId = keyof typeof THINGS
-
-${formatFileLookupMaps(index)}
-`
-}
+const renderTsIcons = (
+  root: string,
+  file: string,
+  header: string,
+  index: IconIndex,
+  interfaceName: "ThingTile" | "ThingIcon",
+  svgs?: ReadonlyMap<string, string>,
+): string => formatTs(root, file, `${header}\n\n${renderTsThings(index, interfaceName, svgs)}\n`)
 
 export const programGlyphIds = (root: string): readonly string[] => {
   const source = fs.readFileSync(path.join(root, DESKTOP_PROGRAMS_RS), "utf8")
@@ -681,7 +559,11 @@ const renderLicenses = (root: string, index: IconIndex): string => {
     .join(", ")
 
   const ownActions = index.actions
-    .flatMap((action) => (action.hugeicon === "ours" ? [`\`${action.name}\``] : []))
+    .flatMap((action) => (action.hugeicon === "ours" && action.note === undefined ? [`\`${action.name}\``] : []))
+    .join(", ")
+
+  const notedActions = index.actions
+    .flatMap((action) => (action.note === undefined ? [] : [`\`${action.name}\` (${action.note})`]))
     .join(", ")
 
   const hugeiconMarks = index.things
@@ -693,9 +575,7 @@ const renderLicenses = (root: string, index: IconIndex): string => {
     .join(", ")
 
   const ownMarks = index.things.flatMap((thing) => (thing.mark === "ours" ? [`\`${thing.name}\``] : [])).join(", ")
-
   const brandMarks = index.things.flatMap((thing) => (thing.mark === "brand" ? [`\`${thing.name}\``] : [])).join(", ")
-
   const lucideMarks = index.things.flatMap((thing) => (thing.mark === "lucide" ? [`\`${thing.name}\``] : [])).join(", ")
 
   const simpleIconMarks = index.things
@@ -727,6 +607,8 @@ Each on a square of 24 with a line of ${STROKE_WIDTH}, which is 1.4 at 16.
 - Hugeicons (https://hugeicons.com), stroke rounded, from \`@hugeicons/core-free-icons\` ${index.hugeicons}, MIT. Changed: the line is ${STROKE_WIDTH} where it was 1.5. Full notice: [LICENSE-Hugeicons.txt](LICENSE-Hugeicons.txt). Each file and its name there:
 
   ${hugeiconActions}.
+
+- Derived from Hugeicons (same notice, line ${STROKE_WIDTH}): ${notedActions}.
 
 - Drawn for Vibest in its manner, for what it has not: ${ownActions}.
 
@@ -764,12 +646,53 @@ Trademark rights are not granted by these licenses.
 export const renderIcons = (root: string) => {
   const index = parseIcons(fs.readFileSync(path.join(root, ICONS_INDEX), "utf8"))
 
+  const thingSvgs = new Map(
+    index.things.map((thing) => [
+      thing.name,
+      normalizeThingSvg(fs.readFileSync(path.join(root, thingSvgPath(thing)), "utf8")),
+    ]),
+  )
+
+  const herdrHeader = `export const ACTION_ICONS = [${index.actions.map((action) => JSON.stringify(action.name)).join(", ")}] as const
+
+export type ActionIcon = (typeof ACTION_ICONS)[number]`
+
+  const mobileActions = index.actions.flatMap((action) =>
+    action.ios !== undefined && action.android !== undefined
+      ? [
+          `${JSON.stringify(action.name)}: { ios: ${JSON.stringify(action.ios)}, android: ${JSON.stringify(action.android)}, web: ${JSON.stringify(action.android)} },`,
+        ]
+      : [],
+  )
+
+  const mobileHeader = `import type { SymbolViewProps } from "expo-symbols"
+
+export type SystemIcon = SymbolViewProps["name"]
+
+export const ACTION_ICONS = {
+  ${mobileActions.join("\n")}
+} as const satisfies Record<string, SystemIcon>
+
+export type ActionIcon = keyof typeof ACTION_ICONS`
+
+  const uiActions = index.actions.map((action) => {
+    const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
+
+    return `${JSON.stringify(action.name)}: ${JSON.stringify(collapseSvg(raw))},`
+  })
+
+  const uiHeader = `export const ACTION_ICONS = {
+  ${uiActions.join("\n")}
+} as const
+
+export type ActionIcon = keyof typeof ACTION_ICONS`
+
   return [
     [DESKTOP_ICONS_RS, renderRustIcons(index)],
     [DESKTOP_THINGS_RS, renderRustThings(index)],
-    [HERDR_ICONS_TS, renderHerdrIcons(index)],
-    [MOBILE_ICONS_TS, renderMobileIcons(root, index)],
-    [UI_ICONS_TS, renderUiIcons(root, index)],
+    [HERDR_ICONS_TS, renderTsIcons(root, HERDR_ICONS_TS, herdrHeader, index, "ThingTile")],
+    [MOBILE_ICONS_TS, renderTsIcons(root, MOBILE_ICONS_TS, mobileHeader, index, "ThingIcon", thingSvgs)],
+    [UI_ICONS_TS, renderTsIcons(root, UI_ICONS_TS, uiHeader, index, "ThingIcon", thingSvgs)],
     [LICENSES_MD, renderLicenses(root, index)],
   ] as const
 }

@@ -15,15 +15,20 @@ Rune: MIT
 herdr-app: Apache License 2.0
   https://github.com/herdrdev/herdr-app at 3178841720b12451d9a09e21ec2a09a6b5279776
   Files of the terminal. Each one names its source and says what vibest changed at its top. herdr-app has no NOTICE file.
-  Some of crates/ui's icons and themes, which are listed in packages/ui/icons/LICENSES.md.
+  Some of the app's icons and themes; the icon inventory is beside this notice in LICENSES.md.
 
 Prototypie: MIT
   https://github.com/m5x5/prototypie at fae719262
   Reading the words of an element, in features/files/src/web/page.js.
 
-Hugeicons: MIT
-  https://hugeicons.com, @hugeicons/core-free-icons 4.5.2
-  The icons of the interface. Their notice is in packages/ui/icons/LICENSE-Hugeicons.txt.
+Icons:
+  Hugeicons (@hugeicons/core-free-icons 4.5.2, MIT): LICENSE-Hugeicons.txt
+  Lucide / Feather (ISC / MIT): LICENSE-Lucide.txt
+  LobeHub icons (MIT): LICENSE-LobeHub.txt
+  GitHub Octicons (MIT): LICENSE-Octicons.txt
+  oh-my-pi (MIT): LICENSE-oh-my-pi.txt
+  Simple Icons (CC0 1.0): public domain; brands remain their owners' trademarks.
+  Full inventory and per-icon attribution are beside this notice in LICENSES.md.
 
 The fonts have their notices beside them, in apps/desktop/assets/fonts.
 

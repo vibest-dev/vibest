@@ -112,6 +112,7 @@
       "dependsOn": ["^typecheck"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.oxfmtrc.json",
         "$TURBO_ROOT$/DESIGN.md",
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/apps/vibest-mobile/app/**",

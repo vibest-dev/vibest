@@ -192,6 +192,7 @@ actions:
   panel-left-shown:
     meaning: Hide sidebar
     hugeicon: ours
+    note: Hugeicons PanelLeft with a filled strip
     ios: sidebar.left
     android: left_panel_close
   panel-right:
@@ -200,6 +201,7 @@ actions:
   panel-right-shown:
     meaning: Hide right panel
     hugeicon: ours
+    note: Hugeicons PanelRight with a filled strip
   pin:
     meaning: Pin a session or tab
     hugeicon: Pin

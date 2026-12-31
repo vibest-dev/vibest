@@ -13,7 +13,12 @@ id = "dev.vibest.desktop"
 icon = "assets/vibest.icns"
 resources = [
   "../../THIRD-PARTY-NOTICES",
+  "../../../ui/icons/LICENSES.md",
   "../../../ui/icons/LICENSE-Hugeicons.txt",
+  "../../../ui/icons/LICENSE-LobeHub.txt",
+  "../../../ui/icons/LICENSE-Lucide.txt",
+  "../../../ui/icons/LICENSE-Octicons.txt",
+  "../../../ui/icons/LICENSE-oh-my-pi.txt",
   "assets/fonts/LICENSE-Geist.txt",
   "assets/fonts/LICENSE-JetBrainsMono.txt",
   "assets/fonts/LICENSE-SymbolsNerdFont.txt",
