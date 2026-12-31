@@ -15,19 +15,20 @@ use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_page::{Event, Mode, Page};
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, attention_link};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, attention_link, plain_words};
 use vibest_state::library::file_size;
 use vibest_state::markdown_files::Scope;
+use vibest_state::model::{AgentStatus, HERE_WITHIN, Session, environment_place, shown_status, status_label_of};
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
-use vibest_ui::parts::{link_icon, status_icon};
+use vibest_ui::parts::{link_icon, status_icon, tone};
 use vibest_ui::prose::markdown;
 use vibest_ui::still::{self, Shown};
 use vibest_ui::style::{
-    BORDER_LINE, PANE_ROUNDED, RADIUS_MD, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM,
+    BORDER_LINE, PANE_ROUNDED, RADIUS_MD, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3,
+    TEXT_SM, TEXT_SM_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::{icons, tile};
+use vibest_ui::{apps, icons, tile};
 
 use super::WEB;
 
@@ -36,6 +37,9 @@ const AROUND: f32 = SPACING_1_5;
 const INSIDE: [f32; 2] = [WIDTH - 2.0 * AROUND, 196.0];
 /// What is shown, within its frame.
 const VIEW: [f32; 2] = [INSIDE[0] - 2.0 * BORDER_LINE, INSIDE[1] - 2.0 * BORDER_LINE];
+/// Square inset for a native page so its unrounded corners clear the rounded border.
+const PAGE_INSET: f32 = BORDER_LINE + SPACING_0_5;
+const PAGE_VIEW: [f32; 2] = [INSIDE[0] - 2.0 * PAGE_INSET, INSIDE[1] - 2.0 * PAGE_INSET];
 /// A page is laid out this wide and scaled down.
 const PAGE_WIDTH: f32 = 1280.0;
 const PAGE_PATIENCE: f64 = 10.0;
@@ -85,6 +89,8 @@ pub(super) enum Kept {
         patch: String,
     },
     Page(Box<Live>),
+    AgentReading(Job<Option<String>>),
+    AgentWords(Option<String>),
     Failed(&'static str),
 }
 
@@ -148,6 +154,15 @@ fn start(app: &mut App, shown: &Shown) -> Option<Kept> {
         }
         // Drawn from what the store holds.
         AttentionLinkKind::Issue => return None,
+        AttentionLinkKind::Agent => {
+            let store = &app[&STORE];
+            let env = shown.scope.vibest_project.as_ref().map(|(env, _, _)| env.as_str());
+            let session = store.linked_session(env, &link.target)?;
+            if store.session_last_words(session).is_some() {
+                return None;
+            }
+            Kept::AgentReading(store.read_session_last_words(session.environment_id(), session.id()))
+        }
         AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
             Kept::Finding(find_confined_file(&app[&STORE], shown.scope.clone(), link.target))
         }
@@ -191,6 +206,7 @@ fn step(app: &mut App, kept: &mut Kept, now: f64, tx: &mut Tx) -> bool {
             Some(changed) => return changed,
             None => Some(Kept::Failed(NOT_OPENED)),
         },
+        Kept::AgentReading(job) => job.take().map(Kept::AgentWords),
         _ => None,
     };
     next.map(|next| *kept = next).is_some()
@@ -320,16 +336,61 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(link) = attention_link(&shown.url) else { return };
     let k = cx.kit();
     let p = &*k.ext::<Palette>();
-    let inside = match link.kind {
-        AttentionLinkKind::Issue => issue(app, &shown.scope, &link, p),
-        _ => {
-            let kept = app[&STILLS]
-                .scope
-                .as_ref()
-                .filter(|scope| **scope == shown.scope)
-                .and_then(|_| app[&STILLS].kept.get(&shown.url));
-            inside(app, kept, p, &k)
+    let kept = app[&STILLS]
+        .scope
+        .as_ref()
+        .filter(|scope| **scope == shown.scope)
+        .and_then(|_| app[&STILLS].kept.get(&shown.url));
+    let (inside, foot_mark, foot_label) = match link.kind {
+        AttentionLinkKind::Issue => (
+            issue(app, &shown.scope, &link, p),
+            icon(link_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground),
+            address(&shown.url, &link),
+        ),
+        AttentionLinkKind::Agent => {
+            let env = shown.scope.vibest_project.as_ref().map(|(env, _, _)| env.as_str());
+            let Some(session) = app[&STORE].linked_session(env, &link.target) else {
+                return;
+            };
+            let fetched = match kept {
+                Some(Kept::AgentWords(words)) => words.as_deref(),
+                _ => None,
+            };
+            let title = session.session.title.trim();
+            let label = if title.is_empty() {
+                link.target.clone()
+            } else {
+                title.to_owned()
+            };
+            (
+                agent(app, session, fetched, p),
+                apps::mark(apps::row_of(&session.session.harness), SIZE_ICON_SM, &k),
+                label,
+            )
         }
+        _ => (
+            inside(app, kept, p, &k),
+            icon(link_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground),
+            address(&shown.url, &link),
+        ),
+    };
+    let is_page = matches!(kept, Some(Kept::Page(_)));
+    let ground = is_page.then(|| {
+        el().absolute(0.0, 0.0)
+            .size(INSIDE[0], INSIDE[1])
+            .radius(RADIUS_MD)
+            .fill(p.background)
+    });
+    let content = match is_page {
+        true => el()
+            .absolute(PAGE_INSET, PAGE_INSET)
+            .size(PAGE_VIEW[0], PAGE_VIEW[1])
+            .child(inside),
+        false => el()
+            .absolute(BORDER_LINE, BORDER_LINE)
+            .size(VIEW[0], VIEW[1])
+            .clip_rounded(RADIUS_MD - BORDER_LINE)
+            .child(inside),
     };
     let card = col()
         .key("link-still")
@@ -340,13 +401,8 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .child(
             el().size(INSIDE[0], INSIDE[1])
                 .inert()
-                .child(
-                    el().absolute(BORDER_LINE, BORDER_LINE)
-                        .size(VIEW[0], VIEW[1])
-                        // Round less than the frame, so the view's edge lies under the frame also in the corners.
-                        .clip_rounded(RADIUS_MD - 2.0 * BORDER_LINE)
-                        .child(inside),
-                )
+                .children(ground)
+                .child(content)
                 // Over what is shown, so a white page has an edge on a white card.
                 .child(
                     el().absolute(0.0, 0.0)
@@ -360,10 +416,10 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .px(SPACING_1)
                 .gap(SPACING_1)
                 .items_center()
-                .child(icon(link_icon(link.kind), 14.0).color(p.muted_foreground))
+                .child(foot_mark)
                 // Where the link goes, which its words may not say.
                 .child(
-                    text(address(&shown.url, &link))
+                    text(foot_label)
                         .key("link-still-address")
                         .font(TEXT_XS_MEDIUM)
                         .color(p.foreground)
@@ -388,7 +444,7 @@ fn address(url: &str, link: &AttentionLink) -> String {
             let bare = target.split_once("://").map_or(target.as_str(), |(_, rest)| rest);
             bare.trim_end_matches('/').to_owned()
         }
-        AttentionLinkKind::Issue => link.name.clone(),
+        AttentionLinkKind::Issue | AttentionLinkKind::Agent => link.name.clone(),
         AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => url.to_owned(),
     }
 }
@@ -425,7 +481,10 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
             .w_full()
     };
     match kept {
-        None | Some(Kept::Finding(_) | Kept::Reading { .. } | Kept::Running(..)) => el().w_full().h_full(),
+        None
+        | Some(
+            Kept::Finding(_) | Kept::Reading { .. } | Kept::Running(..) | Kept::AgentReading(_) | Kept::AgentWords(_),
+        ) => el().w_full().h_full(),
         Some(Kept::Failed(why)) => said(why, p),
         Some(Kept::Facts(words)) => said(words, p),
         Some(Kept::Words(words)) => page.child(markdown(app, "link-still-words", words, k).windowed(false).build(k)),
@@ -480,16 +539,97 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
             .child(lines(body, p))
             .child(lines(patch, p)),
         Some(Kept::Page(live)) => {
-            let zoom = VIEW[0] / PAGE_WIDTH;
+            let zoom = PAGE_VIEW[0] / PAGE_WIDTH;
             live.page.wear(k.dark, zoom);
             // The page stays covered until it is there.
-            let cover = (!live.is_there).then(|| el().absolute(0.0, 0.0).size(VIEW[0], VIEW[1]).fill(p.background));
+            let cover = (!live.is_there).then(|| {
+                el().absolute(0.0, 0.0)
+                    .size(PAGE_VIEW[0], PAGE_VIEW[1])
+                    .fill(p.background)
+            });
             col()
-                .size(VIEW[0], VIEW[1])
-                .child(el().size(VIEW[0], VIEW[1]).native_view_under(&live.slot))
+                .size(PAGE_VIEW[0], PAGE_VIEW[1])
+                .child(el().size(PAGE_VIEW[0], PAGE_VIEW[1]).native_view_under(&live.slot))
                 .children(cover)
         }
     }
+}
+
+fn agent(app: &App, session: &Session, fetched: Option<&str>, p: &Palette) -> El {
+    let store = &app[&STORE];
+    let title = session.session.title.trim();
+    let title = if title.is_empty() { session.id() } else { title };
+    let program = apps::harness_label(&session.session.harness).trim();
+    let machine = environment_place(&store.snapshot().state, session.environment_id())
+        .label
+        .unwrap_or_else(|| HERE_WITHIN.into());
+    let state = if session.away {
+        Some(("Disconnected", p.muted_foreground))
+    } else {
+        let status = shown_status(session);
+        match status {
+            AgentStatus::Unknown => None,
+            AgentStatus::Idle => Some(("Idle", tone(status, p))),
+            _ => status_label_of(status).map(|label| (label, tone(status, p))),
+        }
+    };
+    let mut meta_parts: Vec<El> = Vec::new();
+    let mut push_part = |part: El| {
+        if !meta_parts.is_empty() {
+            meta_parts.push(text("·").font(TEXT_XS).color(p.muted_foreground));
+        }
+        meta_parts.push(part);
+    };
+    if !program.is_empty() {
+        push_part(text(program.to_owned()).font(TEXT_XS).color(p.muted_foreground));
+    }
+    push_part(text(format!("on {machine}")).font(TEXT_XS).color(p.muted_foreground));
+    if let Some((label, color)) = state {
+        push_part(text(label).font(TEXT_XS).color(color));
+    }
+    let live_words = store.session_last_words(session);
+    let summary = session
+        .session
+        .execution
+        .as_ref()
+        .map(|last| last.summary.trim())
+        .filter(|text| !text.is_empty());
+    let words = live_words
+        .as_deref()
+        .or(fetched)
+        .or(summary)
+        .map(|raw| plain_words(raw, 240))
+        .filter(|words| !words.is_empty());
+    col()
+        .w_full()
+        .h_full()
+        .padding(SPACING_3)
+        .gap(SPACING_1)
+        .child(
+            text(title.to_owned())
+                .font(TEXT_SM_SEMIBOLD)
+                .color(p.foreground)
+                .truncate()
+                .w_full(),
+        )
+        .child(
+            row()
+                .w_full()
+                .flex_wrap()
+                .center_y()
+                .gap(SPACING_1)
+                .children(meta_parts),
+        )
+        .children(words.map(|words| {
+            col().w_full().pt(SPACING_1_5).child(
+                text(words)
+                    .key("link-still-agent-words")
+                    .font(TEXT_SM)
+                    .color(p.foreground)
+                    .wrap_anywhere()
+                    .w_full(),
+            )
+        }))
 }
 
 fn issue(app: &App, scope: &Scope, link: &AttentionLink, p: &Palette) -> El {

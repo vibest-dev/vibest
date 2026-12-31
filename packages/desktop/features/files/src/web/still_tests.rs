@@ -29,7 +29,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     vibest_ui::look::wear(app, cx, |cx| {
         let k = cx.kit();
         let words = markdown(app, "words", WORDS, &k).windowed(false);
-        let words = still::watch(words, "words", |_| Scope::default()).build(&k);
+        let words = still::watch(app, WORDS, words, "words", |_| Scope::default(), |_| true).build(&k);
         let page = col()
             .size(800.0, 600.0)
             .child(col().key("words").child(words))

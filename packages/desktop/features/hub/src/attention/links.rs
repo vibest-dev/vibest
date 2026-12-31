@@ -49,24 +49,31 @@ pub(crate) fn attention_markdown(
     }
     let md_key = name.to_owned();
     let asked = ask.clone();
-    still::watch(drawn, ask.clone(), move |app| still_scope(app, &asked))
-        .link_pill(move |url| {
-            let link = attention_link(url)?;
-            let style = PillStyle::new()
-                .bg(bg)
-                .fg(fg)
-                .icon(kind_icon(link.kind))
-                .radius(RADIUS_SM)
-                .pad_x(SPACING_1_5)
-                .margin_x(SPACING_0_5);
-            Some((style, None))
-        })
-        .link_pill_key(k.dark)
-        .on_link_tx(move |app, url, tx| {
-            still::close(app);
-            open_href(app, &place, &ask, &md_key, url, tx);
-        })
-        .build(k)
+    still::watch(
+        app,
+        words,
+        drawn,
+        ask.clone(),
+        move |app| still_scope(app, &asked),
+        |id| app[&STORE].linked_session(Some(&ask.0), id).is_some(),
+    )
+    .link_pill(move |url| {
+        let link = attention_link(url)?;
+        let style = PillStyle::new()
+            .bg(bg)
+            .fg(fg)
+            .icon(kind_icon(link.kind))
+            .radius(RADIUS_SM)
+            .pad_x(SPACING_1_5)
+            .margin_x(SPACING_0_5);
+        Some((style, None))
+    })
+    .link_pill_key(k.dark)
+    .on_link_tx(move |app, url, tx| {
+        still::close(app);
+        open_href(app, &place, &ask, &md_key, url, tx);
+    })
+    .build(k)
 }
 
 /// Where the links of a question's words lead, for their stills.
@@ -83,6 +90,10 @@ fn open_href(app: &mut App, place: &Place, ask: &AskKey, md_key: &str, url: &str
     let cmd_held = tx.mods().logo || tx.mods().cmd;
     let link = match attention_link_action(url, cmd_held) {
         AttentionLinkAction::InPlace(link) => link,
+        AttentionLinkAction::OpenSession(session_id) => {
+            app[&STORE].open_linked_session(Some(&ask.0), &session_id);
+            return;
+        }
         AttentionLinkAction::Browser(target) => {
             prose::open_url(app, &target, tx);
             return;

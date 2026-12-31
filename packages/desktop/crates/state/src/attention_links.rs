@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use rune_markdown::{Event, LinkType, Options, Parser, Tag};
+use rune_markdown::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 use crate::file_links::decoded;
@@ -20,6 +20,7 @@ pub enum AttentionLinkKind {
     Pull,
     Issue,
     Web,
+    Agent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -77,6 +78,9 @@ pub fn attention_link(href: &str) -> Option<AttentionLink> {
     }
     if let Some(issue) = parse_issue_ref(raw, false) {
         return Some(issue);
+    }
+    if let Some(agent) = parse_agent_ref(raw) {
+        return Some(agent);
     }
 
     let file_part = strip_file_prefix(raw)?;
@@ -138,6 +142,7 @@ pub fn attention_link_key(link: &AttentionLink) -> String {
         AttentionLinkKind::Pull => "pull",
         AttentionLinkKind::Issue => "issue",
         AttentionLinkKind::Web => "web",
+        AttentionLinkKind::Agent => "agent",
     };
     format!("{kind}:{}", link.target)
 }
@@ -151,6 +156,8 @@ pub fn same_attention_link(a: &AttentionLink, b: &AttentionLink) -> bool {
 pub enum AttentionLinkAction {
     /// Open in place in Attention's stage (local file/page/picture, pull request, project issue, or web address).
     InPlace(AttentionLink),
+    /// Open the linked agent's conversation.
+    OpenSession(String),
     /// Open in the system browser or OS handler (Command-held web address, or mailto/tel/sms).
     Browser(String),
     /// Ignore (empty, fragment-only, or unsupported/unsafe scheme).
@@ -159,9 +166,12 @@ pub enum AttentionLinkAction {
 
 /// Decides where pressing `href` inside an Attention question goes.
 /// Web addresses open in place on an ordinary press and in the browser when Command is held;
-/// pull requests and project issues always keep their own in-place views.
+/// pull requests and project issues always keep their own in-place views; agent links open their conversation.
 pub fn attention_link_action(href: &str, cmd_held: bool) -> AttentionLinkAction {
     if let Some(link) = attention_link(href) {
+        if link.kind == AttentionLinkKind::Agent {
+            return AttentionLinkAction::OpenSession(link.target);
+        }
         if link.kind == AttentionLinkKind::Web && cmd_held {
             return AttentionLinkAction::Browser(link.target);
         }
@@ -315,6 +325,7 @@ pub fn attention_links<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<Atte
                 continue;
             }
             if let Some(link) = attention_link(&dest_url)
+                && link.kind != AttentionLinkKind::Agent
                 && seen.insert(attention_link_key(&link))
             {
                 out.push(link);
@@ -344,6 +355,74 @@ pub fn raw_link_href<'a>(texts: impl IntoIterator<Item = &'a str>, target: &Atte
         }
     }
     None
+}
+
+/// Whether `source` contains any link that Attention draws (an in-place link or a known agent link).
+pub fn has_drawn_link(source: &str, is_known_session: impl Fn(&str) -> bool) -> bool {
+    let normalized = crate::markdown_files::normalize_html(source);
+    Parser::new_ext(&normalized, OPTIONS).any(|event| {
+        let Event::Start(Tag::Link {
+            link_type, dest_url, ..
+        }) = event
+        else {
+            return false;
+        };
+        link_type != LinkType::Email
+            && attention_link(&dest_url)
+                .is_some_and(|link| link.kind != AttentionLinkKind::Agent || is_known_session(&link.target))
+    })
+}
+
+/// First plain words of a Markdown text, stripped of formatting and link addresses, normalized onto one line.
+pub fn plain_words(markdown: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut count = 0usize;
+    let mut pending_space = false;
+    for event in Parser::new_ext(markdown, OPTIONS) {
+        if count >= max_chars {
+            break;
+        }
+        match event {
+            Event::Text(text) | Event::Code(text) => {
+                for ch in text.chars() {
+                    if count >= max_chars {
+                        break;
+                    }
+                    if ch.is_whitespace() {
+                        pending_space = true;
+                        continue;
+                    }
+                    if pending_space && !out.is_empty() {
+                        if count + 1 >= max_chars {
+                            break;
+                        }
+                        out.push(' ');
+                        count += 1;
+                    }
+                    pending_space = false;
+                    out.push(ch);
+                    count += 1;
+                }
+            }
+            Event::SoftBreak
+            | Event::HardBreak
+            | Event::End(
+                TagEnd::Paragraph
+                | TagEnd::Heading(_)
+                | TagEnd::BlockQuote(_)
+                | TagEnd::CodeBlock
+                | TagEnd::Item
+                | TagEnd::FootnoteDefinition
+                | TagEnd::TableCell
+                | TagEnd::TableRow
+                | TagEnd::TableHead,
+            ) => {
+                pending_space = true;
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 fn strip_ascii_prefix<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
@@ -411,6 +490,24 @@ fn parse_issue_ref(value: &str, allow_bare_number: bool) -> Option<AttentionLink
         });
     }
     None
+}
+
+fn parse_agent_ref(value: &str) -> Option<AttentionLink> {
+    let rest = value.strip_prefix("ses_")?;
+    if rest.is_empty()
+        || !rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return None;
+    }
+    Some(AttentionLink {
+        kind: AttentionLinkKind::Agent,
+        target: value.to_owned(),
+        name: value.to_owned(),
+        repository: None,
+        number: None,
+    })
 }
 
 fn is_line_anchor(fragment: &str) -> bool {
@@ -576,5 +673,66 @@ mod tests {
         assert_eq!(web_display_name("http://100.64.0.10:8765/"), "100.64.0.10:8765");
         assert!(is_web_url("http://100.64.0.10:8765/"));
         assert!(!is_web_url("file:///tmp/a.html"));
+    }
+
+    #[test]
+    fn agent_links_parse_open_session_and_stay_out_of_in_place_links() {
+        let id = "ses_00000000001fFixtureFixture";
+        assert_eq!(
+            attention_link(id),
+            Some(AttentionLink {
+                kind: AttentionLinkKind::Agent,
+                target: id.into(),
+                name: id.into(),
+                repository: None,
+                number: None,
+            })
+        );
+        assert_eq!(
+            attention_link_action(id, false),
+            AttentionLinkAction::OpenSession(id.into())
+        );
+        assert_eq!(
+            attention_link_action(id, true),
+            AttentionLinkAction::OpenSession(id.into())
+        );
+        assert_eq!(
+            attention_link("ses_notes.md").unwrap().kind,
+            AttentionLinkKind::Document
+        );
+        assert_eq!(
+            attention_link("ses_dir/file.rs").unwrap().kind,
+            AttentionLinkKind::Document
+        );
+
+        let prose = format!(
+            "Check [Landing page]({id}), <a href=\"ses_html\">Html</a>, `[code](ses_ignored)`, [again]({id}) and [plan](plan.md)."
+        );
+        let in_place = attention_links([prose.as_str()]);
+        assert_eq!(in_place.len(), 1);
+        assert_eq!(in_place[0].kind, AttentionLinkKind::Document);
+        assert_eq!(
+            crate::markdown_files::index(&prose).agent_links,
+            vec![id.to_owned(), "ses_html".to_owned()]
+        );
+
+        let only_agent = format!("Ask [Finisher]({id})");
+        assert!(attention_links([only_agent.as_str()]).is_empty());
+        assert!(has_drawn_link(&only_agent, |sid| sid == id));
+        assert!(!has_drawn_link(&only_agent, |_| false));
+        assert!(has_drawn_link(&format!("Ask <a href=\"{id}\">Finisher</a>"), |sid| {
+            sid == id
+        }));
+    }
+
+    #[test]
+    fn plain_words_keeps_inline_formatting_and_punctuation_together() {
+        assert_eq!(plain_words("**Done**.", 100), "Done.");
+        assert_eq!(plain_words("Check `pay.ts`.", 100), "Check pay.ts.");
+        assert_eq!(
+            plain_words("See [Finisher](ses_1), *ready* now.\n\nNext line.", 100),
+            "See Finisher, ready now. Next line."
+        );
+        assert_eq!(plain_words("**Done**.", 4), "Done");
     }
 }

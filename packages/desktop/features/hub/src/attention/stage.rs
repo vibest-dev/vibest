@@ -198,6 +198,7 @@ fn open_content(
                 None => stage_message(&format!("Cannot find {}.", link.name), p.muted_foreground),
             },
             AttentionLinkKind::Web => (viewers.view_file)(app, cx, bottom_inset),
+            AttentionLinkKind::Agent => el(),
         },
     }
 }

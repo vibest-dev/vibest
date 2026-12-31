@@ -1,12 +1,13 @@
 //! Which link the pointer rests on, for the still beside it. What a still shows is drawn by the files feature; every
 //! Markdown that resolves its links in a [`Scope`] reports here.
 
+use std::collections::HashSet;
 use std::hash::Hash;
 
 use rune::{Tx, WakeKey};
 use rune_kit::Markdown;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention_links::attention_link;
+use vibest_state::attention_links::{AttentionLinkKind, attention_link};
 use vibest_state::markdown_files::Scope;
 
 const OPEN: f64 = 0.3;
@@ -52,8 +53,31 @@ pub fn forget(app: &mut App) {
 }
 
 /// Reports the links of this text to the still, which takes the place of the tooltip with the address. `scope` is
-/// asked only when the pointer comes to a link; `key` is all it depends on.
-pub fn watch(drawn: Markdown, key: impl Hash, scope: impl Fn(&App) -> Scope + 'static) -> Markdown {
+/// asked only when the pointer comes to a link; `key` is all it depends on. An agent link (`ses_...`) whose session is
+/// not known here stays plain text.
+pub fn watch(
+    app: &App,
+    words: &str,
+    mut drawn: Markdown,
+    key: impl Hash,
+    scope: impl Fn(&App) -> Scope + 'static,
+    is_known_session: impl Fn(&str) -> bool,
+) -> Markdown {
+    if words.contains("ses_") {
+        let (_, indexed) = crate::markdown_files::cached_index(app, words);
+        let unknown: HashSet<String> = indexed
+            .agent_links
+            .iter()
+            .filter(|id| !is_known_session(id))
+            .cloned()
+            .collect();
+        if !unknown.is_empty() {
+            drawn = drawn.link_targets(move |url| match attention_link(url) {
+                Some(link) if link.kind == AttentionLinkKind::Agent => !unknown.contains(&link.target),
+                _ => true,
+            });
+        }
+    }
     drawn
         .on_link_hover_key(key)
         .on_link_hover(

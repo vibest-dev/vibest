@@ -71,6 +71,27 @@
       ],
       "cursor": {}
     },
+    "GET /api/experimental/session/ses_000000000021FixtureFixture/message": {
+      "data": [
+        {
+          "id": "m1",
+          "role": "assistant",
+          "metadata": {
+            "harness": "pi"
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The checkout sheet is ready to review."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": null,
+        "next": null
+      }
+    },
     "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
       "type": "a2ui",
       "messages": [
@@ -92,7 +113,7 @@
               {
                 "id": "text",
                 "component": "Text",
-                "text": "Review [the rollout plan](artifacts/plan.md) and [the checkout screen](artifacts/checkout.svg) before we turn it on.\n\nThe flag is read in [the pay button](artifacts/pay.ts:12); the sheets are in [the folder](artifacts/sheets). Tracked in [I-13](issue:13), follows [the earlier change](https://github.com/acme/shop/pull/7)."
+                "text": "Review [the rollout plan](artifacts/plan.md) and [the checkout screen](artifacts/checkout.svg) before we turn it on.\n\nThe flag is read in [the pay button](artifacts/pay.ts:12); the sheets are in [the folder](artifacts/sheets). Tracked in [I-13](issue:13), follows [the earlier change](https://github.com/acme/shop/pull/7). Built by [Finisher](ses_000000000021FixtureFixture), handed off from [Ghost](ses_999999999999FixtureFixture)."
               },
               {
                 "id": "where",
@@ -268,7 +289,25 @@
     {
       "t": 7,
       "type": "move",
+      "key": "ses_000000000021FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 7.4,
+      "type": "wait",
+      "key": "link-still-agent-words",
+      "wait_s": 5
+    },
+    {
+      "t": 8,
+      "type": "move",
       "key": "attention-dismiss",
+      "wait_s": 2
+    },
+    {
+      "t": 9,
+      "type": "tap",
+      "key": "ses_000000000021FixtureFixture",
       "wait_s": 2
     }
   ],
@@ -282,7 +321,19 @@
     "4.7": ["any(.elements[]; .key == \"link-still\")"],
     "5.7": ["any(.elements[]; .key == \"link-still\")"],
     "6.7": ["any(.elements[]; .key == \"link-still\")"],
-    "7.5": ["any(.elements[]; .key == \"link-still\") | not"]
+    "7.7": [
+      "any(.elements[]; .key == \"link-still\")",
+      "any(.elements[]; .key == \"link-still-address\" and .text == \"Finisher\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"Pi\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"Working\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"The checkout sheet is ready to review.\")",
+      "any(.elements[]; .key == \"ses_999999999999FixtureFixture\") | not"
+    ],
+    "8.5": ["any(.elements[]; .key == \"link-still\") | not"]
   },
-  "expect": ["any(.elements[]; .key == \"link-still\") | not"]
+  "expect": [
+    "any(.elements[]; .key == \"link-still\") | not",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000021FixtureFixture\")",
+    "all(.elements[]; .key != \"attention-list\")"
+  ]
 }
