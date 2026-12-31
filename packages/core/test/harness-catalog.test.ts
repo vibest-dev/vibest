@@ -463,13 +463,13 @@ describe("harness availability and models", () => {
           assert.strictEqual(yield* defaultOf("claude"), "opus")
           assert.strictEqual(claudeProbes, 1)
           assert.deepStrictEqual(
-            (yield* PubSub.takeAll(changes)).map((event) => event.data),
+            (yield* PubSub.takeUpTo(changes, 10)).map((event) => event.data),
             [],
           )
 
           yield* switchAndConfirm(CLAUDE_ID, "claude", claudeProcess, "sonnet")
           assert.deepStrictEqual(
-            (yield* PubSub.takeAll(changes)).map((event) => event.data),
+            (yield* PubSub.takeUpTo(changes, 10)).map((event) => event.data),
             [{ harness: "claude" }],
           )
           assert.strictEqual(yield* defaultOf("claude"), "sonnet")
@@ -477,9 +477,14 @@ describe("harness availability and models", () => {
 
           assert.strictEqual(yield* defaultOf("pi"), "alpha")
           assert.strictEqual(piProbes, 1)
+          yield* PubSub.takeUpTo(changes, 10)
           yield* switchAndConfirm(PI_ID, "pi", piProcess, "beta")
           assert.strictEqual(yield* defaultOf("pi"), "alpha")
           assert.strictEqual(piProbes, 1)
+          assert.deepStrictEqual(
+            (yield* PubSub.takeUpTo(changes, 10)).map((event) => event.data),
+            [],
+          )
         }).pipe(Effect.provide(env), Effect.scoped)
       }),
   )
