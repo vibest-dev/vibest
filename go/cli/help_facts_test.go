@@ -306,3 +306,11 @@ func TestCompletionScriptsCarryNoEscapeSequences(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpPrintsTheOutputAfterTheUsage(t *testing.T) {
+	page := newFactsEnv(t).run(t, "ls", "--help").Stdout
+	usage, output := strings.Index(page, "\nUsage:\n"), strings.Index(page, "\nOutput: ")
+	if usage < 0 || output < usage {
+		t.Fatalf("Usage at %d, Output at %d:\n%s", usage, output, page)
+	}
+}

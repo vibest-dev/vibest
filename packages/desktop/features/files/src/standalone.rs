@@ -229,6 +229,17 @@ pub fn flush_comments(app: &mut App) {
     }
 }
 
+/// Copies typed words of any open comment on Attention's standalone viewer into `ReviewStore` without closing or
+/// dropping an unfinished drawing.
+pub fn sync_comment_words(app: &mut App) {
+    comments::flush_target(app, preview::Target::Slot);
+}
+
+/// Question whose open HTML page in Attention currently has an active mid-drag drawing.
+pub fn drawing_ask(app: &App) -> Option<AskKey> {
+    web::slot_drawing_ask(app)
+}
+
 /// Handles Escape for an open comment list, editor, marking mode, or code line selection inside Attention.
 pub fn escape(app: &mut App, tx: &mut Tx) -> bool {
     if web::escape_slot(app, tx) {
@@ -292,8 +303,10 @@ pub fn reveal_comment(app: &mut App, review_key: &str, comment_id: u64, tx: &mut
     true
 }
 
-/// Reconciles page marks and inline Markdown/code comments after changes from Attention's answer card.
-pub fn reconcile_comments(app: &mut App) {
+/// Reconciles page marks and inline Markdown/code comments after changes from Attention's answer card, clearing an
+/// active mid-drag stroke only when it belongs to `ask`.
+pub fn reconcile_comments(app: &mut App, ask: &AskKey) {
+    web::clear_slot_draft_for(app, ask);
     web::reconcile(app, preview::Target::Slot);
     comments::sync_target(app, preview::Target::Slot);
 }

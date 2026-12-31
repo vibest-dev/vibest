@@ -197,12 +197,15 @@
     ],
     "7.5": [
       "any(.elements[]; .key == \"page-marks-mark-1\")",
+      "any(.elements[]; .key == \"page-bar-tool-point\")",
+      "any(.elements[]; .key == \"page-bar-tool-arrow\")",
+      "any(.elements[]; .key == \"page-bar-tool-pen\")",
       "any(.elements[]; .key == \"page-bar-count\" and .label == \"1 comment\")",
       "any(.elements[]; .key == \"page-marks-frame\")"
     ],
     "8.9": [
       "all(.elements[]; .key != \"page-marks-mark-1\")",
-      "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click a part of the page\")"
+      "any(.elements[]; .key == \"page-bar-hint\" and .text == \"Click or drag\")"
     ],
     "11.0": [
       "any(.elements[]; .key == \"file-document\")",

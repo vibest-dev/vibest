@@ -7,8 +7,8 @@ use rune::{
     Cx, El, Env, ImageLimits, Pixels, RendererKind, Runtime, el, encode_png_rgba8, probe_raster, raster_rgba_contain,
 };
 
-use super::paint::{paint_badge, paint_outline};
-use super::{Mark, Placement};
+use super::paint::{paint_badge, paint_outline, paint_shape};
+use super::{Mark, MarkShape, Placement};
 use crate::theme::Palette;
 
 pub(super) const GEIST_MEDIUM: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
@@ -25,15 +25,19 @@ struct ExportState {
 fn export_view(state: &ExportState, _: &mut Cx<ExportState>) -> El {
     let (w, h) = state.logical;
     let mut overlay = el().absolute(0.0, 0.0).size(w, h).clip_rounded(0.0);
-    if let Some(outline) = paint_outline(
-        state.mark.rect,
-        state.placement,
-        true,
-        false,
-        &state.palette,
-        state.dark,
-    ) {
-        overlay = overlay.child(outline);
+    let shape_el = match state.mark.shape {
+        MarkShape::Point => paint_outline(
+            state.mark.rect,
+            state.placement,
+            true,
+            false,
+            &state.palette,
+            state.dark,
+        ),
+        _ => paint_shape(&state.mark.shape, state.placement, true, &state.palette, state.dark),
+    };
+    if let Some(shape_el) = shape_el {
+        overlay = overlay.child(shape_el);
     }
     let mut occupied = Vec::new();
     if let Some((badge, _)) = paint_badge(

@@ -84,6 +84,8 @@ pub(crate) struct Attention {
     pub(crate) pending_reveal: Option<comments::PendingReveal>,
     /// Tracks whether the open HTML page was capturing keys on the previous tick (folds card when marking starts).
     was_page_marking: bool,
+    /// Question whose open HTML page currently has an active mid-drag drawing.
+    pub(crate) drawing_ask: Option<AskKey>,
     /// Decoded picture thumbnails keyed by `PROSE_FILES` image id.
     pub(crate) thumbnails: RefCell<HashMap<u64, Image>>,
     /// Brief "Sent" / "Dismissed" note shown at the right of the agent line until timeout or next navigation.
@@ -116,8 +118,12 @@ impl Attention {
         self.forms.get(ask).is_some_and(Form::is_filled_in) || self.drafts.get(ask).is_some_and(OwnDraft::is_filled)
     }
 
+    pub(crate) fn has_unsent_comments(&self, store: &Store, ask: &AskKey) -> bool {
+        store.has_unsent_attention_comments(ask) || self.drawing_ask.as_ref() == Some(ask)
+    }
+
     pub(crate) fn is_drafted(&self, store: &Store, ask: &AskKey) -> bool {
-        self.is_text_drafted(ask) || store.has_unsent_attention_comments(ask)
+        self.is_text_drafted(ask) || self.has_unsent_comments(store, ask)
     }
 
     pub(crate) fn open_story(&mut self, project: ProjectKey, ask: AskKey) {
@@ -189,7 +195,7 @@ impl Attention {
                     && !known.has_unsent(
                         self.forms.get(key),
                         self.drafts.get(key),
-                        store.has_unsent_attention_comments(key),
+                        self.has_unsent_comments(store, key),
                     )
             })
     }
@@ -214,12 +220,13 @@ impl Attention {
         }
         let forms = &self.forms;
         let drafts = &self.drafts;
+        let drawing_ask = &self.drawing_ask;
         self.known.retain(|key, known| {
             !known.is_closed
                 || known.has_unsent(
                     forms.get(key),
                     drafts.get(key),
-                    store.has_unsent_attention_comments(key),
+                    store.has_unsent_attention_comments(key) || drawing_ask.as_ref() == Some(key),
                 )
         });
         let known = &self.known;
@@ -544,7 +551,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 } else if !sent_comments.is_empty() {
                     app[&STORE].mark_attention_comments_sent(&sent_comments);
                 }
-                comments::reconcile(app);
+                comments::reconcile(app, &ask);
                 app[&ATTENTION].said = Some((said, now + SAID_DURATION));
                 tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
                 app[&STORE].answered(ask);
@@ -603,6 +610,12 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 
     if Place::on_screen(&app[&STORE]).is_some() && app[&STORE].has_unread_asked() {
         app[&STORE].read_asked();
+    }
+
+    let drawing_ask = app[&ATTENTION].viewers.and_then(|viewers| (viewers.drawing_ask)(app));
+    if app[&ATTENTION].drawing_ask != drawing_ask {
+        app[&ATTENTION].drawing_ask = drawing_ask;
+        has_changed = true;
     }
 
     let version = app.version(&STORE);

@@ -61,6 +61,7 @@ pub fn register(app: &mut Builder) {
         .slot(&hover::CARD)
         .on_poll(hover::poll)
         .slot(&stories::SHOWN)
+        .slot(&marks::DRAFTS)
         .slot(&marks::story::DEMO)
         .slot(&markdown_files::HOOKS)
         .slot(&markdown_files::DECODED)

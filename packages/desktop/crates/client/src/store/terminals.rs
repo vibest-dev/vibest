@@ -214,7 +214,7 @@ impl Store {
         };
         let take = move |store: &mut Self, answer| match answer {
             Ok(record) => {
-                store.clear_core_refusals();
+                store.sync_core_refusals(Ok(""));
                 store.events.push(Event::CoreAnswers);
                 store.heard.change(|terminals| {
                     terminals.put(&record);
@@ -374,7 +374,7 @@ impl Store {
         let answer = async move { cores.ask(method, params).await };
         let take = move |store: &mut Self, answer| match answer {
             Ok(record) => {
-                store.clear_core_refusals();
+                store.sync_core_refusals(Ok(""));
                 store.events.push(Event::CoreAnswers);
                 store.heard.change(|terminals| {
                     terminals.put(&record);

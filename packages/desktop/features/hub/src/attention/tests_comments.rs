@@ -6,13 +6,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use rune::{Key, Mods, col};
+use rune::{Cx, El, Key, Mods, col, row};
 use serde_json::json;
 use vibest_client::exec::Exec;
 use vibest_client::prose_files::FoundFile;
 use vibest_client::store::{AskKey, STORE, attention_review_key};
 use vibest_kernel::{App, Slot};
-use vibest_state::comments::{Comment, PageElement};
+use vibest_state::comments::{Comment, PageElement, PageShape};
 use vibest_state::panel_tabs::PanelFile;
 
 use super::state::{FileLookup, OpenTarget, Place};
@@ -29,6 +29,8 @@ pub(super) struct StubViewerState {
     pub(super) sync_log: Vec<Option<PanelFile>>,
     pub(super) navigated: Option<(AskKey, PanelFile)>,
     pub(super) marking: bool,
+    pub(super) drawing_ask: Option<AskKey>,
+    pub(super) reconciled: Vec<AskKey>,
     pub(super) revealed: Vec<(String, u64)>,
     pub(super) loaded: HashMap<String, (String, Option<String>)>,
 }
@@ -50,6 +52,8 @@ fn stub_viewers() -> Viewers {
         view_file: |_, _, _| col().key("stub-file-view").w_full().h_full(),
         file_comment_button: |_, _| None,
         flush_file_comments: |_| {},
+        sync_file_comment_words: |_| {},
+        drawing_ask: |app| app[&STUB].lock().unwrap().drawing_ask.clone(),
         escape_file: |app, _| {
             let mut s = app[&STUB].lock().unwrap();
             if s.marking {
@@ -86,7 +90,13 @@ fn stub_viewers() -> Viewers {
             s.revealed.push((review_key.to_owned(), comment_id));
             true
         },
-        reconcile_file_comments: |_| {},
+        reconcile_file_comments: |app, ask| {
+            let mut s = app[&STUB].lock().unwrap();
+            s.reconciled.push(ask.clone());
+            if s.drawing_ask.as_ref() == Some(ask) {
+                s.drawing_ask = None;
+            }
+        },
         is_mark_gone: |_, _| false,
         comment_place: |_, _, _| None,
         loaded_text: |app, review_key| app[&STUB].lock().unwrap().loaded.get(review_key).cloned(),
@@ -460,4 +470,207 @@ async fn hold_starts_at_press_before_server_answer_arrives() {
     assert!(!rt.state[&ATTENTION].is_holding());
     tap(&mut rt, &second_check);
     assert_eq!(check_on(&drawn(&rt.state[&ATTENTION], &k2), "keep"), Some(true));
+}
+
+fn page_with_dialogs(app: &App, cx: &mut Cx<App>) -> El {
+    vibest_ui::look::wear(app, cx, |cx| {
+        cx.keyboard_focus_only();
+        cx.no_focus_rescue();
+        cx.press_on_return();
+        col()
+            .w_full()
+            .h_full()
+            .child(attention_view(app, cx, row().w_full().h(vibest_ui::style::SIZE_BAR)))
+            .children(app.layers(cx))
+    })
+}
+
+fn make_drawn_comment(mark_id: u64, shape: PageShape, part: (&str, &str, &str, &str), said: &str) -> Comment {
+    let mut comment = make_page_comment("v1.html", mark_id, part.0, part.1, part.2, part.3, said);
+    comment.page_mut().unwrap().shape = shape;
+    comment
+}
+
+#[tokio::test]
+async fn unfinished_drawing_counts_as_unsent_for_closed_elsewhere_and_dismiss() {
+    let (first, second, third) = (
+        "att_000000000001FixtureFixture",
+        "att_000000000002FixtureFixture",
+        "att_000000000003FixtureFixture",
+    );
+    let [k2, k3] = [second, third].map(|id| (HERE.to_owned(), id.to_owned()));
+    let (before, after) = (focus(), focus());
+    let (mut open, woken) = asking(&before, &json!([ask(first, 30), ask(second, 20), ask(third, 10)])).await;
+    let (mut closed, _woken) = asking(&after, &json!([ask(first, 30), ask(third, 10)])).await;
+
+    let file = PanelFile {
+        path: "/home/project/artifacts/v1.html".into(),
+        ..PanelFile::default()
+    };
+    let review_key = attention_review_key(&k2, &file);
+
+    // An unfinished drawn box (empty text) counts as unsent and keeps a question answered elsewhere.
+    let drawn_box = make_drawn_comment(1, PageShape::Box, ("Heading", "h1", "#hero", "Hero"), "");
+    open.write_comment(&review_key, drawn_box.clone());
+    assert_eq!(open.attention_comment_count(&k2), 0);
+    assert!(open.has_unsent_attention_comments(&k2));
+    assert_eq!(open.unsent_attention_comment_count(&k2), 1);
+
+    closed.write_comment(&review_key, drawn_box);
+    let mut shown = Attention::default();
+    shown.scopes.entry(Place::Page).or_default().selected = Some(k2.clone());
+    written(&mut shown, &open, &woken, &k2).await;
+    assert!(shown.is_drafted(&open, &k2));
+
+    shown.follow(&closed);
+    assert!(is_closed_known(&shown, &k2));
+    assert_eq!(selected(&shown, &Place::Page), Some(&k2));
+
+    // Dropping the unfinished drawing while an active mid-drag drawing is in progress still keeps the question.
+    closed.stop_writing_comment(&review_key);
+    assert!(!closed.has_unsent_attention_comments(&k2));
+    shown.drawing_ask = Some(k2.clone());
+    assert!(shown.is_drafted(&closed, &k2));
+    shown.follow(&closed);
+    assert!(is_closed_known(&shown, &k2));
+    assert_eq!(selected(&shown, &Place::Page), Some(&k2));
+
+    // Canceling the mid-drag drawing lets the closed question drop and advance to its neighbor.
+    shown.drawing_ask = None;
+    assert!(shown.has_news(&closed));
+    shown.follow(&closed);
+    assert!(!is_closed_known(&shown, &k2));
+    assert_eq!(selected(&shown, &Place::Page), Some(&k3));
+
+    // Dismissing with an unfinished drawn mark (no words typed yet) asks first and keeps it on Cancel.
+    let vibestd = focus();
+    let (mut store, woken2) = asking(&vibestd, &json!([ask(second, 20), ask(third, 10)])).await;
+    let empty_arrow = make_drawn_comment(2, PageShape::Arrow, ("Button", "button", "#cta", "Go"), "");
+    store.write_comment(&review_key, empty_arrow);
+    let mut rt = make_runtime(store, &woken2, page_with_dialogs, (1000.0, 700.0));
+    let stub = wire_stub(&mut rt.state);
+    step_frames(&mut rt, 2);
+
+    tap(&mut rt, "attention-dismiss");
+    step_frames(&mut rt, 2);
+    assert!(has_el(&rt, "question-yes"));
+    assert!(has_el(&rt, "question-no"));
+    assert!(vibestd.asked(RESOLVE).is_empty());
+
+    // Canceling Dismiss preserves the unfinished drawing.
+    tap(&mut rt, "question-no");
+    step_frames(&mut rt, 2);
+    assert!(!has_el(&rt, "question-yes"));
+    assert!(
+        rt.state[&STORE]
+            .review(&review_key)
+            .and_then(|review| review.writing.as_ref())
+            .is_some()
+    );
+
+    // Same for an active mid-drag drawing when no review entry exists yet.
+    rt.state[&STORE].stop_writing_comment(&review_key);
+    stub.lock().unwrap().drawing_ask = Some(k2.clone());
+    step_frames(&mut rt, 2);
+    assert!(rt.state[&ATTENTION].is_drafted(&rt.state[&STORE], &k2));
+    tap(&mut rt, "attention-dismiss");
+    step_frames(&mut rt, 2);
+    assert!(has_el(&rt, "question-yes"));
+    assert!(vibestd.asked(RESOLVE).is_empty());
+    tap(&mut rt, "question-no");
+    step_frames(&mut rt, 2);
+    assert!(!has_el(&rt, "question-yes"));
+
+    // Resolving k3 while a stroke is being drawn on k2 reconciles for k3 and leaves k2's stroke intact.
+    resolve_dismiss(&mut rt.state, &k3, "prj_00000000000cFixtureFixture", &mut Tx::default());
+    until(&woken2, || {
+        step_frames(&mut rt, 1);
+        stub.lock().unwrap().reconciled.contains(&k3)
+    })
+    .await;
+    assert_eq!(stub.lock().unwrap().drawing_ask, Some(k2));
+}
+
+#[tokio::test]
+async fn drawn_attention_comments_label_disambiguate_and_send_without_pictures() {
+    let id = "att_000000000002FixtureFixture";
+    let key = (HERE.to_owned(), id.to_owned());
+    let html = "<!doctype html>\n<html>\n<body>\n<h1 id=\"hero\">Hero</h1>\n<button id=\"cta\">Start</button>\n<p id=\"lead\">Details</p>\n</body>\n</html>\n";
+    let form = json!({ "version": "v1.0", "createSurface": { "surfaceId": "attention",
+        "dataModel": {}, "components": [
+            { "id": "root", "component": "Column", "children": ["body", "send"] },
+            { "id": "body", "component": "Text",
+              "text": "Compare [v1](artifacts/v1/index.html) and [v2](artifacts/v2/index.html)." },
+            { "id": "send", "component": "Button", "child": "label",
+              "action": { "event": { "name": "reply", "userMessage": "Build it." } } },
+            { "id": "label", "component": "Text", "text": "Build it" }
+        ] } });
+    let file = PanelFile {
+        path: "/home/project/artifacts/v1/index.html".into(),
+        ..PanelFile::default()
+    };
+    let review_key = attention_review_key(&key, &file);
+    let vibestd = focus();
+    let (mut store, woken) = asking_with_form(&vibestd, &json!([ask(id, 10)]), form, Exec::played(&json!([]))).await;
+    for comment in [
+        make_drawn_comment(1, PageShape::Box, ("Heading", "h1", "#hero", "Hero"), "More padding"),
+        make_drawn_comment(
+            2,
+            PageShape::Arrow,
+            ("Button", "button", "#cta", "Start"),
+            "Make primary",
+        ),
+        make_drawn_comment(3, PageShape::Pen, ("Text", "p", "#lead", "Details"), "Shorten copy"),
+    ] {
+        store.write_comment(&review_key, comment);
+        store.keep_writing_comment(&review_key);
+    }
+
+    let mut rt = make_runtime(store, &woken, page_test_view, (1000.0, 700.0));
+    let stub = wire_stub(&mut rt.state);
+    until(&woken, || {
+        step_frames(&mut rt, 1);
+        matches!(rt.state[&ATTENTION].forms.get(&key), Some(Form::Filled(_)))
+    })
+    .await;
+    step_frames(&mut rt, 2);
+    tap(&mut rt, "artifacts/v1/index.html");
+    rt.state[&ATTENTION].file_lookup = Some(FileLookup {
+        key: (key.clone(), "artifacts/v1/index.html".into()),
+        job: None,
+        result: Some(FoundFile::Ready(file, None)),
+    });
+    stub.lock()
+        .unwrap()
+        .loaded
+        .insert(review_key.clone(), (html.into(), None));
+    step_frames(&mut rt, 2);
+
+    let list = comments::items(&rt.state, &key);
+    assert_eq!(list.len(), 3);
+    assert_eq!(list[0].subtitle, "Box around heading");
+    assert_eq!(list[1].subtitle, "Arrow to button");
+    assert_eq!(list[2].subtitle, "Line at text");
+
+    let collected = comments::collect_for_answer(&mut rt.state, &key);
+    let mut shown = Attention::default();
+    shown.send(
+        &rt.state[&STORE],
+        &key,
+        "prj_00000000000cFixtureFixture",
+        Some("Build it.".into()),
+        collected,
+        false,
+        "Sent".into(),
+        None,
+    );
+    until(&woken, || shown.sent[0].job.is_ready()).await;
+    let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
+    assert_eq!(
+        sent,
+        [Some(json!({
+            "attentionId": id,
+            "message": "Build it.\n\nartifacts/v1/index.html, line 4, box around #hero:\n> Hero\nMore padding\n\nartifacts/v1/index.html, line 5, arrow to #cta:\n> Start\nMake primary\n\nartifacts/v1/index.html, line 6, free line at #lead:\n> Details\nShorten copy"
+        }))]
+    );
 }

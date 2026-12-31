@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::{SessionSendInput, SessionSendInputFilesItem};
-use vibest_state::comments::{Comment, PageElement, PagePoint, Review, chosen_agent, document_agent, pull_agent};
+use vibest_state::comments::{
+    Comment, PageElement, PagePoint, PageShape, Review, chosen_agent, document_agent, pull_agent,
+};
 use vibest_state::composer::Letter;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::identity::RowId;
@@ -94,6 +96,14 @@ impl Reviews {
     }
 }
 
+fn is_unsent_writing(comment: &Comment) -> bool {
+    let trimmed = comment.text.trim();
+    (!trimmed.is_empty() && comment.sent.as_deref() != Some(trimmed))
+        || comment
+            .page()
+            .is_some_and(|page| page.shape != PageShape::Point && comment.sent.is_none())
+}
+
 fn file_project_id(file: &PanelFile) -> Option<&str> {
     if let Some(project) = &file.project {
         return project
@@ -152,15 +162,29 @@ impl Store {
             .sum()
     }
 
-    /// Whether `ask` has any unsent kept page comment or non-empty comment currently being typed.
+    /// Whether `ask` has any unsent kept page comment, non-empty comment being typed, or unfinished drawn mark.
     pub fn has_unsent_attention_comments(&self, ask: &AskKey) -> bool {
         self.attention_range(ask).any(|(_, _, _, review)| {
-            review.comments.iter().any(Comment::is_unsent)
-                || review.writing.as_ref().is_some_and(|comment| {
-                    let trimmed = comment.text.trim();
-                    !trimmed.is_empty() && comment.sent.as_deref() != Some(trimmed)
-                })
+            review.comments.iter().any(Comment::is_unsent) || review.writing.as_ref().is_some_and(is_unsent_writing)
         })
+    }
+
+    /// Total unsent comments on `ask`, counting kept comments plus any unsent in-progress text or unfinished drawing.
+    pub fn unsent_attention_comment_count(&self, ask: &AskKey) -> usize {
+        self.attention_range(ask)
+            .map(|(_, _, _, review)| {
+                let kept = review.comments.iter().filter(|comment| comment.is_unsent()).count();
+                let writing = review.writing.as_ref().is_some_and(|comment| {
+                    let already_counted = comment.id != 0
+                        && review
+                            .comments
+                            .iter()
+                            .any(|existing| existing.id == comment.id && existing.is_unsent());
+                    !already_counted && is_unsent_writing(comment)
+                });
+                kept + usize::from(writing)
+            })
+            .sum()
     }
 
     /// Marks Attention comments sent across every review key included in an answered question, dropping finished

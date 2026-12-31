@@ -1,11 +1,41 @@
-//! Painting helpers for the live-page marks overlay: marking frame, active/quiet part outlines, corner number
-//! badges with pop-in motion, element name tags (hover and open-field modes), and badge hover tooltips.
+//! Painting helpers for the live-page marks overlay: marking frame, active/quiet part outlines, drawn shapes
+//! (`Box`, `Arrow`, `Pen`), corner number badges with pop-in motion, element name tags (hover and open-field modes),
+//! and badge hover tooltips.
+//!
+//! Mark geometry and arrowhead proportions are adapted from Sheet (`apps/native/crates/sheet-render/src/annotations.rs`
+//! and `apps/native/apps/sheet/src/comments.rs`, <https://github.com/DeepanshuMishraa/sheet>).
+//!
+//! MIT License
+//!
+//! Copyright (c) 2026 Deepanshu Mishra
+//!
+//! Permission is hereby granted, free of charge, to any person obtaining a copy
+//! of this software and associated documentation files (the "Software"), to deal
+//! in the Software without restriction, including without limitation the rights
+//! to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+//! copies of the Software, and to permit persons to whom the Software is
+//! furnished to do so, subject to the following conditions:
+//!
+//! The above copyright notice and this permission notice shall be included in all
+//! copies or substantial portions of the Software.
+//!
+//! THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//! IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//! FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//! AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//! LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+//! OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+//! SOFTWARE.
 
-use rune::{Beat, Cursor, El, LoopSpec, Sequence, Transition, Tx, col, el, icon, row, text};
+use rune::{Beat, Cursor, El, LineCap, LoopSpec, Sequence, Shape, Transition, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use vibest_kernel::App;
 
-use super::{BadgeHoverFn, Mark, Placement, PressFn, VoidFn, badge_rect_at, outline_rect, tag_place};
+use super::stroke::{build_outline, outline_bounds};
+use super::{
+    BadgeHoverFn, Mark, MarkShape, PenSample, Placement, PressFn, VoidFn, badge_rect_for_mark, normalize_rect,
+    outline_rect, tag_place,
+};
 use crate::icons;
 use crate::look::tint;
 use crate::motion::{FAST, MEDIUM, POP, glide};
@@ -13,9 +43,21 @@ use crate::parts::written;
 use crate::style::{
     BADGE_TYPOGRAPHY, BORDER_FOCUS, BORDER_LINE, INLINE_GAP_TIGHT, OPACITY_DISABLED, PANE_ROUNDED, RADIUS_MD,
     RADIUS_SM, RADIUS_XS, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2,
-    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_float, shadow_row,
+    SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_float, shadow_row,
 };
 use crate::theme::Palette;
+
+/// Base width of a freehand pen stroke in page coordinates, taken from DESIGN.md.
+pub(crate) const PEN_WIDTH: f32 = SPACING_1;
+
+/// Arrowhead wing sweep angle in radians (~30°), matching Sheet's `annotations.rs`.
+const ARROW_WING_ANGLE: f32 = 0.52;
+
+/// Maximum arrowhead wing length in viewport points, taken from DESIGN.md.
+const ARROW_HEAD_LEN: f32 = SPACING_3;
+
+/// Background halo alpha behind drawn arrows and pen strokes for contrast on any page surface.
+const INK_HALO_ALPHA: f32 = 0.85;
 
 const BADGE_POP: &[Beat] = &[
     Beat::new(0.0).scale(0.3).opacity(0.0),
@@ -68,7 +110,111 @@ pub(crate) fn paint_outline(
     Some(out)
 }
 
-/// Paints the round corner number badge for `mark`, centred on its outline's upper-left corner.
+/// Paints a drawn mark's geometry (`Box`, `Arrow`, or `Pen`) in viewport coordinates (`Point` uses `paint_outline`).
+pub(crate) fn paint_shape(
+    shape: &MarkShape,
+    placement: Placement,
+    active: bool,
+    p: &Palette,
+    dark: bool,
+) -> Option<El> {
+    if !placement.is_valid() {
+        return None;
+    }
+    match shape {
+        MarkShape::Point => None,
+        MarkShape::Box { rect } => {
+            let [x, y, w, h] = placement.rect_to_view(normalize_rect(*rect));
+            if w <= 0.0 && h <= 0.0 {
+                return None;
+            }
+            let out = el()
+                .absolute(x, y)
+                .size(w.max(BORDER_FOCUS), h.max(BORDER_FOCUS))
+                .radius(RADIUS_XS)
+                .occludes(false);
+            Some(if active {
+                out.border(BORDER_FOCUS, p.link).fill(p.link.alpha(tint(dark)))
+            } else {
+                out.border(BORDER_LINE, p.link.alpha(OPACITY_DISABLED))
+            })
+        }
+        MarkShape::Arrow { from, to } => paint_arrow(*from, *to, placement, p),
+        MarkShape::Pen { samples } => paint_pen(samples, placement, p),
+    }
+}
+
+fn paint_arrow(from: [f32; 2], to: [f32; 2], placement: Placement, p: &Palette) -> Option<El> {
+    let a = placement.page_to_view(from);
+    let b = placement.page_to_view(to);
+    let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+    if !len.is_finite() || len < 1e-3 {
+        return None;
+    }
+    let theta = (b[1] - a[1]).atan2(b[0] - a[0]);
+    let head = ARROW_HEAD_LEN.min(len * 0.45);
+    let wing = |angle: f32| [b[0] - head * angle.cos(), b[1] - head * angle.sin()];
+    let left_wing = wing(theta - ARROW_WING_ANGLE);
+    let right_wing = wing(theta + ARROW_WING_ANGLE);
+
+    let pts = [a, b, left_wing, right_wing];
+    let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
+    let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for [px, py] in pts {
+        min_x = min_x.min(px);
+        min_y = min_y.min(py);
+        max_x = max_x.max(px);
+        max_y = max_y.max(py);
+    }
+    let stroke_w = BORDER_FOCUS + 0.5;
+    let halo_w = BORDER_FOCUS * 2.75;
+    let pad = halo_w * 0.75;
+    let x = min_x - pad;
+    let y = min_y - pad;
+    let w = (max_x - min_x + pad * 2.0).max(halo_w);
+    let h = (max_y - min_y + pad * 2.0).max(halo_w);
+    let rel = |[px, py]: [f32; 2]| [px - x, py - y];
+    let head_pts = vec![rel(left_wing), rel(b), rel(right_wing)];
+    let halo = p.background.alpha(INK_HALO_ALPHA);
+    let shape = Shape::new()
+        .view_box(w, h)
+        .segment(rel(a), rel(b), halo_w, LineCap::Round, halo)
+        .stroke_with(head_pts.clone(), false, halo_w, LineCap::Round, halo)
+        .segment(rel(a), rel(b), stroke_w, LineCap::Round, p.link)
+        .stroke_with(head_pts, false, stroke_w, LineCap::Round, p.link);
+    Some(el().absolute(x, y).size(w, h).shape(shape).occludes(false))
+}
+
+fn paint_pen(samples: &[PenSample], placement: Placement, p: &Palette) -> Option<El> {
+    let page_outline = build_outline(samples, PEN_WIDTH);
+    if page_outline.len() < 3 {
+        return None;
+    }
+    let halo_outline = build_outline(samples, PEN_WIDTH + BORDER_FOCUS * 1.5);
+    let view_outline: Vec<[f32; 2]> = page_outline.into_iter().map(|pt| placement.page_to_view(pt)).collect();
+    let view_halo: Vec<[f32; 2]> = halo_outline.into_iter().map(|pt| placement.page_to_view(pt)).collect();
+    let bounds_src = if view_halo.len() >= 3 {
+        &view_halo
+    } else {
+        &view_outline
+    };
+    let [min_x, min_y, bw, bh] = outline_bounds(bounds_src)?;
+    let pad = BORDER_LINE;
+    let x = min_x - pad;
+    let y = min_y - pad;
+    let w = (bw + pad * 2.0).max(BORDER_FOCUS);
+    let h = (bh + pad * 2.0).max(BORDER_FOCUS);
+    let mut shape = Shape::new().view_box(w, h);
+    if view_halo.len() >= 3 {
+        let rel_halo: Vec<[f32; 2]> = view_halo.into_iter().map(|[px, py]| [px - x, py - y]).collect();
+        shape = shape.fill(rel_halo, p.background.alpha(INK_HALO_ALPHA));
+    }
+    let rel: Vec<[f32; 2]> = view_outline.into_iter().map(|[px, py]| [px - x, py - y]).collect();
+    shape = shape.fill(rel, p.link);
+    Some(el().absolute(x, y).size(w, h).shape(shape).occludes(false))
+}
+
+/// Paints the round corner number badge for `mark`, centred on its outline's upper-left corner (or drawn shape anchor).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_badge(
     mark: &Mark,
@@ -80,7 +226,7 @@ pub(crate) fn paint_badge(
     on_press: Option<PressFn>,
     on_hover: Option<BadgeHoverFn>,
 ) -> Option<(El, [f32; 4])> {
-    let rect = badge_rect_at(outline_rect(mark.rect), placement, occupied)?;
+    let rect = badge_rect_for_mark(mark, placement, occupied)?;
     let [x, y, w, h] = rect;
     let s = shadow_row();
     let mut badge = el()

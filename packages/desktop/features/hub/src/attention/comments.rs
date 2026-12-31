@@ -12,8 +12,7 @@ use vibest_client::store::{AskKey, STORE, attention_review_key};
 use vibest_kernel::App;
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
 use vibest_state::comments::{
-    Anchor, Comment, GONE_PART, PageElement, attention_file_comments_message, distinct_file_names, format_line_range,
-    short_quote,
+    Anchor, Comment, GONE_PART, attention_file_comments_message, distinct_file_names, format_line_range, short_quote,
 };
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::dialog;
@@ -80,9 +79,9 @@ pub(crate) fn flush(app: &mut App) {
     }
 }
 
-pub(crate) fn reconcile(app: &mut App) {
+pub(crate) fn reconcile(app: &mut App, ask: &AskKey) {
     if let Some(viewers) = app[&ATTENTION].viewers {
-        (viewers.reconcile_file_comments)(app);
+        (viewers.reconcile_file_comments)(app, ask);
     }
 }
 
@@ -194,7 +193,7 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
                 Anchor::Page(page) => page
                     .about
                     .as_ref()
-                    .map(PageElement::display_name)
+                    .map(|about| page.shape.label(about))
                     .unwrap_or_else(|| name.clone()),
                 Anchor::TextLines(lines) => match is_open_here {
                     true => {
@@ -383,15 +382,22 @@ pub(crate) fn poll_reveal(app: &mut App, tx: &mut Tx) -> bool {
     false
 }
 
-/// Dismisses `ask` directly when no page comments are kept, or asks once before dropping kept comments.
+/// Dismisses `ask` directly when no page comments or unfinished drawings exist, or asks once before dropping them.
 pub(crate) fn dismiss_with_check(app: &mut App, ask: AskKey, project_id: String, tx: &mut Tx) {
-    flush(app);
-    let kept = count(app, &ask);
-    if kept == 0 {
+    if let Some(viewers) = app[&ATTENTION].viewers {
+        (viewers.sync_file_comment_words)(app);
+    }
+    let drawing = app[&ATTENTION]
+        .viewers
+        .and_then(|viewers| (viewers.drawing_ask)(app))
+        .as_ref()
+        == Some(&ask);
+    let unsent = app[&STORE].unsent_attention_comment_count(&ask) + usize::from(drawing);
+    if unsent == 0 {
         super::resolve_dismiss(app, &ask, &project_id, tx);
         return;
     }
-    let words = match kept {
+    let words = match unsent {
         1 => "You have 1 comment on this question that has not been sent. Dismissing drops it.".to_owned(),
         n => format!("You have {n} comments on this question that have not been sent. Dismissing drops them."),
     };
@@ -433,7 +439,7 @@ pub(crate) fn open_place(
 /// Removes one comment from the answer card's list and updates marks on any open page.
 pub(crate) fn remove_item(app: &mut App, place: &Place, ask: &AskKey, review_key: &str, comment_id: u64) {
     app[&STORE].remove_comment(review_key, comment_id);
-    reconcile(app);
+    reconcile(app, ask);
     if count(app, ask) == 0
         && let Some(scope) = app[&ATTENTION].scopes.get_mut(place)
     {

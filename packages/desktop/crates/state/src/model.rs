@@ -321,7 +321,10 @@ pub fn environment_place(state: &Watched, environment_id: &str) -> EnvironmentPl
 /// machine-icons.ts detectedKind: what kind of machine an environment is, for its icon.
 pub fn machine_kind(state: &Watched, environment_id: &str) -> EnvironmentInfoKind {
     if state.local_environment_id.as_deref() == Some(environment_id) {
-        return state.local_kind.unwrap_or(EnvironmentInfoKind::Desktop);
+        return match state.local_kind {
+            Some(EnvironmentInfoKind::Cloud | EnvironmentInfoKind::Server) | None => EnvironmentInfoKind::Desktop,
+            Some(kind) => kind,
+        };
     }
     state
         .environments
@@ -543,5 +546,41 @@ mod tests {
         assert_eq!((words.as_str(), next), ("now", Some(100_000 + MINUTE_MS)));
         assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS - 1), "now");
         assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS), "1m");
+    }
+
+    #[test]
+    fn this_computer_shows_a_computer_even_when_probed_as_cloud_or_server() {
+        const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+        const REMOTE: &str = "00000000-0000-4000-8000-000000000002";
+        let mut state = crate::watch::empty_state("");
+        state.local_environment_id = Some(LOCAL.into());
+        for probed in [
+            None,
+            Some(EnvironmentInfoKind::Cloud),
+            Some(EnvironmentInfoKind::Server),
+            Some(EnvironmentInfoKind::Desktop),
+        ] {
+            state.local_kind = probed;
+            assert_eq!(machine_kind(&state, LOCAL), EnvironmentInfoKind::Desktop);
+        }
+        for specific in [
+            EnvironmentInfoKind::Laptop,
+            EnvironmentInfoKind::MacMini,
+            EnvironmentInfoKind::MacStudio,
+            EnvironmentInfoKind::Linux,
+        ] {
+            state.local_kind = Some(specific);
+            assert_eq!(machine_kind(&state, LOCAL), specific);
+        }
+        let remote: EnvironmentInfo = serde_json::from_value(serde_json::json!({
+            "environmentId": REMOTE,
+            "name": "devbox",
+            "status": "connected",
+            "kind": "cloud",
+            "target": { "type": "ssh", "destination": "devbox" }
+        }))
+        .unwrap();
+        state.environments.push(remote);
+        assert_eq!(machine_kind(&state, REMOTE), EnvironmentInfoKind::Cloud);
     }
 }

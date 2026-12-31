@@ -24,7 +24,7 @@ use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
 pub use self::page::{
-    CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageElement, PagePoint, PageRect, cut_quote,
+    CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageElement, PagePoint, PageRect, PageShape, cut_quote,
     distinct_file_names, kind_for_tag, line_of, short_name,
 };
 pub use self::passage::{CHANGED_PASSAGE, Passage, short_quote};
@@ -138,9 +138,14 @@ impl Comment {
 
     /// A comment on an element of a live HTML page, which says nothing yet.
     pub fn on_page(file: String, mark_id: u64, at: [f32; 2]) -> Self {
+        Self::on_page_shape(file, mark_id, PageShape::Point, at)
+    }
+
+    /// A comment on an element of a live HTML page marked by a click or drawn shape.
+    pub fn on_page_shape(file: String, mark_id: u64, shape: PageShape, at: [f32; 2]) -> Self {
         Self {
             id: 0,
-            anchor: Anchor::Page(PageAnchor::on(file, mark_id, at)),
+            anchor: Anchor::Page(PageAnchor::on_shape(file, mark_id, shape, at)),
             text: String::new(),
             sent: None,
         }
@@ -251,7 +256,7 @@ impl Comment {
             },
             Anchor::Page(page) => match (&page.about, place.and_then(Place::page).is_some()) {
                 (None, _) => page.file.clone(),
-                (Some(about), true) => about.display_name(),
+                (Some(_), true) => page.display_name(),
                 (Some(_), false) => GONE_PART.into(),
             },
         }

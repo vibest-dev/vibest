@@ -2,6 +2,7 @@
 
 Project rules live in [`.agents/rules/`](.agents/rules/). Read them before changing code in this repository.
 Use the [design and review checklist](.agents/rules/way-of-working.md) when planning or reviewing a change.
+Before you change anything a person sees, in any app, read [DESIGN.md](DESIGN.md).
 
 ## Rules and skills
 

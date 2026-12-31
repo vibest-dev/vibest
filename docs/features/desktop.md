@@ -297,14 +297,19 @@ drag puts a file into a terminal or the Finder. Library shows the files that age
 folder of vibest, the newest five on top. Any text file — plain text, logs, JSON, CSV, code, or Markdown source — takes
 comments on one or more lines by pressing the plus beside a line number or dragging across line numbers, while formatted
 Markdown documents take comments on selected words. On a live HTML page, pressing Comment (or C when the panel has the
-keyboard) frames the page so you can point or step with the arrow keys and Enter over its parts, see each part's outline
-and name, and open a floating field beside it (Enter sends, Cmd+Enter or Add keeps and moves on, Up/Down on an empty
-field widens to the surrounding part and back, Escape keeps any words and closes one layer at a time, and clearing a
-kept comment removes it). Kept comments show numbered corner badges and collect in a floating bar over the bottom of the
-page with an expandable list, Send, "Sending…", and a four-second "Sent to …" notice; numbers follow the order in the
-message (page comments first, then source lines; removing one closes the gap). A screenshot of the visible page is
-captured when marking or widening and gets its outline and final number drawn at send time (omitted if capture failed,
-refused above 25 MB, and parts gone after a reload stay in the list as "This part is gone" without a badge). Unsent
+keyboard) frames the page so you can click a part, drag an area with the default pointer tool (V), switch to Arrow (A)
+or Pen (P) in the floating bar (crosshair pointer, bar pales while drawing; drags begin after 5 px and areas below 8 by
+8 px are ignored), or step with the arrow keys and Enter over parts. Clicking shows each part's outline and name, while
+drawn shapes show "Box around …", "Arrow to …", or "Line at …" anchored to the part at the arrow tip or the smallest
+part holding 60 % of the shape (or the single large enclosed part), and open a floating field beside or below it (Enter
+sends, Cmd+Enter or Add keeps and moves on, Up/Down on an empty clicked field widens to the surrounding part and back,
+Escape keeps any words and closes one layer at a time, and clearing a kept comment removes it). Kept comments show
+numbered corner badges and collect in a floating bar over the bottom of the page with the tool buttons, an expandable
+list, Send, "Sending…", and a four-second "Sent to …" notice; numbers follow the order in the message (page comments
+first, then source lines; removing one closes the gap). A screenshot of the visible page is captured when marking or
+widening and gets its outline or drawn shape and final number composited at send time, with the message naming `element`,
+`box around`, `arrow to`, or `free line at` (omitted if capture failed, refused above 25 MB, and parts gone after a
+reload stay in the list as "This part is gone" without a badge). Unsent
 live-page comments stay while switching files, tabs, or Source, leave the page once sent unless edited meanwhile, and go
 when the app ends. Comments on text files and Markdown collect in the bar across the bottom of the panel, show their
 unsent count on the file's row in the tree, stay while switching tabs, follow their lines or words as the file changes

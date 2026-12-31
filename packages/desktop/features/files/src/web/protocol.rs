@@ -32,6 +32,7 @@ pub(super) struct MarkSnapshot {
     pub(super) place: FieldPlace,
     pub(super) can_widen: bool,
     pub(super) can_narrow: bool,
+    pub(super) shift: [f32; 2],
     pub(super) view: Option<[f32; 2]>,
 }
 
@@ -95,6 +96,7 @@ fn parse_snapshot(value: &Value) -> Option<MarkSnapshot> {
         .unwrap_or_else(|| FieldPlace::new(FieldSide::Below, 0.0, rect[3] + 16.0));
     let can_widen = value.get("canWiden").and_then(Value::as_bool).unwrap_or(false);
     let can_narrow = value.get("canNarrow").and_then(Value::as_bool).unwrap_or(false);
+    let shift = value.get("shift").and_then(parse_f32_2).unwrap_or([0.0, 0.0]);
     let view = value.get("view").and_then(parse_f32_2);
     Some(MarkSnapshot {
         number,
@@ -103,6 +105,7 @@ fn parse_snapshot(value: &Value) -> Option<MarkSnapshot> {
         place,
         can_widen,
         can_narrow,
+        shift,
         view,
     })
 }

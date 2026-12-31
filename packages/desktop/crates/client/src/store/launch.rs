@@ -13,6 +13,7 @@ use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
 use super::{Event, Page, Store, session_of};
+use crate::cores::Fix;
 use crate::work::Job;
 
 /// The runtime whose terminals this window shows.
@@ -344,9 +345,16 @@ impl Store {
             harness: Some(harness.into()),
             ..EntryLaunchInput::default()
         };
+        let on = environment_id.to_owned();
         let tell = move |store: &mut Self, answer: Result<(), Error>| {
             if let Err(error) = answer {
-                store.fail(failed, error.message());
+                let raw = error.message();
+                let is_local = store.snapshot.state.local_environment_id.as_deref() == Some(on.as_str());
+                let refusal = Fix::refusal_of_message(&raw, is_local);
+                if refusal.why != raw {
+                    eprintln!("herdr-core: {raw}");
+                }
+                store.fail(failed, refusal);
             }
         };
         let Some(to) = to else {

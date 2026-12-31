@@ -302,6 +302,9 @@
     ],
     "4.0": [
       "any(.elements[]; .key == \"hub-page-marks-0-mark-1\")",
+      "any(.elements[]; .key == \"hub-page-bar-0-tool-point\")",
+      "any(.elements[]; .key == \"hub-page-bar-0-tool-arrow\")",
+      "any(.elements[]; .key == \"hub-page-bar-0-tool-pen\")",
       "any(.elements[]; .key == \"hub-page-bar-0-hint\")",
       "all(.elements[]; .key != \"hub-page-bar-0-count\")",
       "any(.elements[]; .key == \"hub-page-bar-0-stop\")",
