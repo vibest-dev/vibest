@@ -47,6 +47,22 @@ impl Row {
             full,
         }
     }
+
+    pub(crate) fn glyph(&self) -> &Icon {
+        &self.glyph
+    }
+
+    pub(crate) fn card_hex(&self) -> &'static str {
+        self.card
+    }
+
+    pub(crate) fn ink_hex(&self) -> &'static str {
+        self.ink
+    }
+
+    pub(crate) fn is_full(&self) -> bool {
+        self.full
+    }
 }
 
 const fn row(

@@ -5,6 +5,7 @@
 
 mod banner;
 mod commands;
+mod links;
 mod place;
 mod reveal;
 mod update;
@@ -13,6 +14,8 @@ mod view;
 use std::sync::Arc;
 
 use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, PowerEvent, Tx};
+use vibest_client::favicons::FAVICONS;
+use vibest_client::github_links::GITHUB_LINKS;
 use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
@@ -59,6 +62,8 @@ static FRAME: Slot<Frame> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PROSE_FILES)
+        .slot(&FAVICONS)
+        .slot(&GITHUB_LINKS)
         .slot(&banner::STARTING)
         .slot(&reveal::REVEAL)
         .layer(Layer::Dialog, update::draw)
@@ -84,28 +89,10 @@ pub(crate) fn build(started: Started) -> App {
     app.put(&vibest_ui::recovery::GO_ON, |app, session, wanted| {
         app[&STORE].go_on_at_reset(session, wanted);
     });
-    vibest_ui::markdown_files::join(
-        &mut app,
-        vibest_ui::markdown_files::Hooks {
-            image: |app, scope, revision, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, revision, src),
-            code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
-            open_picture: |app, scope, path| {
-                if let Some((file, project_key)) = app[&PROSE_FILES].picture_file(scope, path) {
-                    app[&STORE].open_file_link(file, project_key);
-                }
-            },
-            open_file_link: |app, scope, link| {
-                let scope = app[&PROSE_FILES].resolved_scope(scope);
-                app[&STORE].open_markdown_link(scope, link.to_owned());
-            },
-            open_pull: |app, url| app[&STORE].open_pull(url),
-            known_session: |app, id| app[&STORE].linked_session(None, id).is_some(),
-            open_session: |app, scope, id| {
-                let env = scope.vibest_project.as_ref().map(|(env, _, _)| env.as_str());
-                app[&STORE].open_linked_session(env, id);
-            },
-        },
-    );
+    links::join(&mut app);
+    if let Some(dir) = started.cache_dir {
+        app[&FAVICONS].set_cache_dir(dir.join("favicons"));
+    }
     app.put(&STORE, started.store);
     app.put(&FILES, started.files);
     app.put(
@@ -297,10 +284,12 @@ fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         hear(app, tx);
     }
     let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
+    let favicon_news = app[&FAVICONS].has_news() && app[&FAVICONS].poll();
+    let github_news = app[&GITHUB_LINKS].has_news() && app[&GITHUB_LINKS].poll();
     let is_new = follow_files(app, tx);
     vibest_feature_chat::follow_unsent(app, now, tx);
     count_in_dock(app);
-    has_news || is_new || prose_news
+    has_news || is_new || prose_news || favicon_news || github_news
 }
 
 #[cfg(feature = "tooling")]

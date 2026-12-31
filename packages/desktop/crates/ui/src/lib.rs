@@ -17,6 +17,7 @@ pub mod feedback;
 pub mod hover;
 pub mod icons;
 pub mod lines;
+pub mod link_tiles;
 pub mod look;
 pub mod markdown_files;
 mod markdown_story;
@@ -71,6 +72,7 @@ pub fn register(app: &mut Builder) {
         .slot(&markdown_files::DECODED)
         .slot(&markdown_files::INDEX_CACHE)
         .slot(&markdown_files::LINK_MENU)
+        .slot(&link_tiles::LINK_TILES)
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)
         .on_start(tile::start)

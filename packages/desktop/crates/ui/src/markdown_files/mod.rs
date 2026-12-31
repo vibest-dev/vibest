@@ -1,7 +1,9 @@
-//! Shared Markdown wiring for local pictures (including inside tables), clickable file paths (backtick and plain text),
-//! right-click link menu, same-document `#heading` jumps, confined local/external links, and rendered-text search.
+//! Shared Markdown wiring for local pictures (including inside tables), link icons, clickable file paths (backtick
+//! and plain text), right-click link menu, same-document `#heading` jumps, confined local/external links, and
+//! rendered-text search.
 
 mod link_menu;
+mod links;
 #[cfg(test)]
 mod tests;
 
@@ -11,28 +13,30 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rune::memo::digest;
-use rune::{Cursor, El, Image, InlineAlign, InlineBox, PointerPress, SurfaceFit, Tx, el};
-use rune_kit::markdown::{Case, InlineBoxItem, InlineDecorations, InputEdit, InputTransform, Rendered, TextLink};
+use rune::{Cursor, El, Image, PointerPress, Tx};
+use rune_kit::markdown::{Case, InputEdit, InputTransform, Rendered};
 use rune_kit::search::Fold;
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::attention_links::{AttentionLinkKind, attention_link};
+use vibest_state::github_links::{FaviconImage, GitHubIssueState};
 use vibest_state::markdown_files::{
-    DocumentIndex, HtmlEdit, ImageRef, Machine, Scope, find_text_paths, fit_image, format_destination,
-    format_markdown_link, heading_slug, index, is_external_url, is_line_anchor, same_document_heading,
+    DocumentIndex, ImageRef, LinkFileState, Machine, Scope, fit_image, format_destination, format_markdown_link,
+    heading_slug, index, is_external_url, is_line_anchor, same_document_heading,
 };
 use vibest_state::panel_tabs::file_name;
+use vibest_state::pulls::PullState;
 
-use crate::theme::Palette;
 use crate::{messages, prose, still, tile};
 
+pub use links::{attach_attention, has_drawn_link, link_tile_spec, resolve_tile};
 pub use vibest_state::markdown_files::ImageFile;
 
 pub(crate) use link_menu::{LINK_MENU, draw as draw_link_menu};
 
 const DECODED_CAP: usize = 64;
 const INDEX_CAP: usize = 64;
-const TABLE_MARKER: &str = "\u{E000}\u{2063}";
+pub(super) const TABLE_MARKER: &str = "\u{E000}\u{2063}";
 const TABLE_SLOT_BASE: u32 = 0xE001;
 const TABLE_SLOT_LIMIT: usize = 0x18FE;
 
@@ -41,11 +45,23 @@ const TABLE_SLOT_LIMIT: usize = 0x18FE;
 pub struct Hooks {
     pub image: fn(&App, &Scope, &str, &str) -> ImageFile,
     pub code_paths: fn(&App, &Scope, &[String]) -> HashSet<String>,
+    pub link_files: fn(&App, &Scope, &[String]) -> HashMap<String, LinkFileState>,
+    pub cached_link_file: fn(&App, &Scope, &str) -> LinkFileState,
     pub open_picture: fn(&mut App, &Scope, &str),
     pub open_file_link: fn(&mut App, &Scope, &str),
     pub open_pull: fn(&mut App, &str) -> bool,
-    pub known_session: fn(&App, &str) -> bool,
+    pub known_sessions: fn(&App, &Scope) -> HashMap<String, String>,
     pub open_session: fn(&mut App, &Scope, &str),
+    pub pull_state: fn(&App, &str, u64) -> Option<PullState>,
+    pub is_pull_requested: fn(&App, &str, u64) -> bool,
+    pub request_pull_state: fn(&mut App, &Scope, &str, u64) -> bool,
+    pub github_issue_state: fn(&App, &str, u64) -> Option<GitHubIssueState>,
+    pub is_issue_requested: fn(&App, &str, u64) -> bool,
+    pub request_github_issue: fn(&mut App, &Scope, &str, u64) -> bool,
+    pub favicon: fn(&App, &str) -> Option<FaviconImage>,
+    pub is_favicon_requested: fn(&App, &str) -> bool,
+    pub request_favicon: fn(&mut App, &str) -> bool,
+    pub links_version: fn(&App) -> u64,
 }
 
 pub(crate) static HOOKS: Slot<Option<Hooks>> = Slot::new();
@@ -139,23 +155,18 @@ impl DocumentSearch {
     }
 }
 
-struct SearchState {
-    signature: (u64, u64),
-    drawn_images: Vec<Range<usize>>,
-}
-
 #[derive(Clone)]
-struct TableSlot {
-    id: u64,
-    src: String,
-    name: String,
-    path: String,
-    nth: usize,
-    image: Image,
+pub(super) struct TableSlot {
+    pub id: u64,
+    pub src: String,
+    pub name: String,
+    pub path: String,
+    pub nth: usize,
+    pub image: Image,
 }
 
-/// Attaches shared picture loading, table picture boxes, clickable file paths, right-click link menu, `#heading`
-/// anchor scroll, and error-reporting links to `drawn`.
+/// Attaches shared picture loading, table picture boxes, link icons, clickable file paths, right-click link menu,
+/// `#heading` anchor scroll, and error-reporting links to `drawn`.
 pub fn attach(
     app: &App,
     drawn: Markdown,
@@ -196,67 +207,90 @@ fn attach_inner(
     search: Option<&mut DocumentSearch>,
 ) -> Markdown {
     let tag = digest(&md_key);
-    let for_search = search.is_some();
-    let (heading_slugs, search_state) = if layout.is_live {
-        (Vec::new(), None)
+    let hooks = app[&HOOKS];
+    let (words_key, indexed, heading_slugs, image_edits, drawn_images, table_slots, table_layout) = if layout.is_live {
+        (None, None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), None)
     } else {
         let (words_key, indexed) = cached_index(app, words);
         if !indexed.headings.is_empty() {
             drawn = drawn.block_keys(indexed.headings.iter().map(|(at, slug)| (*at, heading_key(tag, slug))));
         }
-        let hooks = app[&HOOKS];
-        let (next, state) = attach_images(
-            app,
-            drawn,
-            words,
-            words_key,
-            &indexed.images,
-            &indexed.html_edits,
-            &scope,
-            &layout,
-            hooks,
-            for_search,
-        );
+        let (next, image_edits, drawn_images, table_slots) =
+            prepare_images(app, drawn, words, &indexed.images, &scope, &layout, hooks);
         drawn = next;
-        if let Some(hooks) = hooks {
-            drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, hooks, k);
-        }
+        let table_layout = (!table_slots.is_empty()).then(|| links::TableLayout {
+            max_w: (layout.text_width * 0.6).min((layout.text_width - 24.0).max(48.0)),
+            max_h: layout.pane_height * 0.5,
+            image_key: format!("{}:table", layout.image_key),
+        });
         let slugs = indexed.headings.iter().map(|(_, slug)| slug.clone()).collect();
-        (slugs, state)
+        (
+            Some(words_key),
+            Some(indexed),
+            slugs,
+            image_edits,
+            drawn_images,
+            table_slots,
+            table_layout,
+        )
     };
 
-    let hooks = app[&HOOKS];
-    let link_key = (scope.clone(), tag, heading_slugs.clone());
-    let (scope_menu, slugs_menu, of) = (scope.clone(), heading_slugs.clone(), scope.clone());
-    drawn = still::watch(
+    let of = scope.clone();
+    let (next, combined_edits, gone) = links::attach_unified(
         app,
-        words,
         drawn,
+        words,
+        indexed.as_deref(),
+        image_edits,
+        table_slots,
+        table_layout,
+        scope.clone(),
+        false,
         of.clone(),
         move |_| of.clone(),
-        |id| hooks.is_none_or(|hooks| (hooks.known_session)(app, id)),
-    )
-    .on_link_key(link_key.clone())
-    .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
-        still::close(app);
-        handle_link(app, link, &scope, tag, &heading_slugs, tx);
-    })
-    .on_link_secondary_key(link_key)
-    .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
-        still::close(app);
-        link_menu::open(app, press, link.to_owned(), scope_menu.clone(), tag, slugs_menu.clone());
-    });
+        None::<fn() -> HashMap<String, String>>,
+        None,
+        k,
+    );
+    drawn = next;
+
+    let mut gone_sorted: Vec<&str> = gone.iter().map(String::as_str).collect();
+    gone_sorted.sort_unstable();
+    let link_key = (scope.clone(), tag, heading_slugs.clone(), digest(&gone_sorted));
+    let (scope_menu, slugs_menu, gone_menu) = (scope.clone(), heading_slugs.clone(), gone.clone());
+    drawn = drawn
+        .on_link_key(link_key.clone())
+        .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
+            if gone.contains(link) {
+                return;
+            }
+            still::close(app);
+            handle_link(app, link, &scope, tag, &heading_slugs, tx);
+        })
+        .on_link_secondary_key(link_key)
+        .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
+            still::close(app);
+            link_menu::open(
+                app,
+                press,
+                link.to_owned(),
+                scope_menu.clone(),
+                tag,
+                slugs_menu.clone(),
+                gone_menu.contains(link),
+            );
+        });
 
     if let Some(search) = search {
-        let SearchState {
-            signature,
-            drawn_images,
-        } = search_state.unwrap_or_else(|| SearchState {
-            signature: digest(&(digest(&words), words.len())),
-            drawn_images: Vec::new(),
-        });
+        let base_sig = match words_key {
+            Some(wk) if !combined_edits.is_empty() || !drawn_images.is_empty() => {
+                digest(&(wk, &combined_edits, &drawn_images))
+            }
+            Some(wk) => digest(&(wk, 0u8)),
+            None => digest(&(digest(&words), words.len())),
+        };
         let math_version = prose::math_version(md_key, words);
-        let signature = digest(&(tag, signature, math_version));
+        let signature = digest(&(tag, base_sig, math_version));
         if search.signature != signature {
             *search = DocumentSearch {
                 signature,
@@ -302,79 +336,18 @@ pub(crate) fn cached_index(app: &App, words: &str) -> (WordsKey, Arc<DocumentInd
     (key, indexed)
 }
 
-fn attach_file_paths(
-    app: &App,
-    mut drawn: Markdown,
-    code_candidates: &[String],
-    text_candidates: &[String],
-    scope: &Scope,
-    hooks: Hooks,
-    k: &Kit,
-) -> Markdown {
-    if scope.machine == Machine::Unavailable || (code_candidates.is_empty() && text_candidates.is_empty()) {
-        return drawn;
-    }
-    let mut all_candidates = Vec::with_capacity(code_candidates.len() + text_candidates.len());
-    let mut seen = HashSet::new();
-    for candidate in code_candidates.iter().chain(text_candidates) {
-        if seen.insert(candidate.as_str()) {
-            all_candidates.push(candidate.clone());
-        }
-    }
-    let existing = (hooks.code_paths)(app, scope, &all_candidates);
-    if existing.is_empty() {
-        return drawn;
-    }
-    if code_candidates.iter().any(|candidate| existing.contains(candidate)) {
-        let code_existing: HashSet<String> = code_candidates
-            .iter()
-            .filter(|candidate| existing.contains(*candidate))
-            .cloned()
-            .collect();
-        let color = k.ext::<Palette>().link;
-        drawn = drawn.code_link(color, move |code| {
-            let trimmed = code.trim();
-            code_existing.contains(trimmed).then(|| trimmed.to_owned())
-        });
-    }
-    let mut text_existing: Vec<String> = text_candidates
-        .iter()
-        .filter(|candidate| existing.contains(*candidate))
-        .cloned()
-        .collect();
-    if !text_existing.is_empty() {
-        text_existing.sort();
-        let text_set: HashSet<String> = text_existing.iter().cloned().collect();
-        drawn = drawn.text_links(text_existing, move |run| {
-            find_text_paths(run)
-                .into_iter()
-                .filter(|(_, path)| text_set.contains(path))
-                .map(|(range, path)| TextLink::new(range, path))
-                .collect()
-        });
-    }
-    drawn
-}
-
 #[allow(clippy::too_many_arguments)]
-fn attach_images(
+fn prepare_images(
     app: &App,
     mut drawn: Markdown,
     words: &str,
-    words_key: WordsKey,
     refs: &[ImageRef],
-    html_edits: &[HtmlEdit],
     scope: &Scope,
     layout: &Layout,
     hooks: Option<Hooks>,
-    for_search: bool,
-) -> (Markdown, Option<SearchState>) {
+) -> (Markdown, Vec<InputEdit>, Vec<Range<usize>>, Vec<TableSlot>) {
     if refs.is_empty() {
-        let state = for_search.then(|| SearchState {
-            signature: digest(&(words_key, 0u8)),
-            drawn_images: Vec::new(),
-        });
-        return (drawn, state);
+        return (drawn, Vec::new(), Vec::new(), Vec::new());
     }
     let mut edits = Vec::new();
     let mut block_images: HashMap<String, (Image, String)> = HashMap::new();
@@ -426,24 +399,6 @@ fn attach_images(
         }
     }
 
-    let state = for_search.then(|| SearchState {
-        signature: digest(&(words_key, &edits, &drawn_images)),
-        drawn_images,
-    });
-
-    if !edits.is_empty() {
-        let image_edits = edits.len();
-        for html in html_edits {
-            if !edits[..image_edits]
-                .iter()
-                .any(|img| html.range.start < img.range.end && img.range.start < html.range.end)
-            {
-                edits.push(InputEdit::new(html.range.clone(), html.replacement.clone()));
-            }
-        }
-        drawn = drawn.input_transform(edits_transform(words.len(), edits));
-    }
-
     if !block_images.is_empty() {
         let lookup_images = block_images.clone();
         drawn = drawn.images(move |src| lookup_images.get(src).map(|(img, _)| img.clone()));
@@ -469,55 +424,7 @@ fn attach_images(
         });
     }
 
-    if !table_slots.is_empty() {
-        let ids: Vec<u64> = table_slots.iter().map(|slot| slot.id).collect();
-        let max_w = (layout.text_width * 0.6).min((layout.text_width - 24.0).max(48.0));
-        let max_h = layout.pane_height * 0.5;
-        let image_key = format!("{}:table", layout.image_key);
-        let scope_for_press = scope.clone();
-        let key = (ids, max_w.to_bits(), max_h.to_bits(), image_key.clone());
-        drawn = drawn.on_inline_text_key(key).on_inline_text(move |ctx, content| {
-            let mut out = InlineDecorations::new();
-            for run in ctx.plain_runs() {
-                let slice = &content[run.clone()];
-                let mut pos = 0usize;
-                while let Some(rel) = slice[pos..].find(TABLE_MARKER) {
-                    let start = pos + rel;
-                    let after = start + TABLE_MARKER.len();
-                    let Some((slot_idx, len)) = decode_table_slot(&slice[after..]) else {
-                        pos = after;
-                        continue;
-                    };
-                    let end = after + len;
-                    if let Some(pic) = table_slots.get(slot_idx) {
-                        let intrinsic = pic.image.intrinsic_size().unwrap_or_default();
-                        let [w, h] = fit_image(intrinsic, max_w, max_h);
-                        if w > 0.0 && h > 0.0 {
-                            let button = picture_button(
-                                el().size(w, h)
-                                    .radius(4.0)
-                                    .pixels_fit(pic.image.pixels(), SurfaceFit::Fit),
-                                indexed_key(&image_key, &pic.src, pic.nth),
-                                &pic.name,
-                                Some(pic.path.clone()),
-                                scope_for_press.clone(),
-                            );
-                            let slot = InlineBox::new(w, h).align(InlineAlign::TextCenter);
-                            out.push_inline_box(
-                                InlineBoxItem::replace(run.start + start..run.start + end, slot, button)
-                                    .copy_replaced(false)
-                                    .a11y_exclude_replaced(true),
-                            );
-                        }
-                    }
-                    pos = end;
-                }
-            }
-            out
-        });
-    }
-
-    (drawn, state)
+    (drawn, edits, drawn_images, table_slots)
 }
 
 fn push_link_edit(edits: &mut Vec<InputEdit>, words: &str, img: &ImageRef) {
@@ -572,7 +479,7 @@ pub(crate) fn edits_transform(words_len: usize, edits: Vec<InputEdit>) -> InputT
     .key(key)
 }
 
-fn picture_button(el: El, key: String, name: &str, path: Option<String>, scope: Scope) -> El {
+pub(super) fn picture_button(el: El, key: String, name: &str, path: Option<String>, scope: Scope) -> El {
     let el = el
         .key(key)
         .role("button")
@@ -600,7 +507,7 @@ fn table_token(slot: usize) -> Option<String> {
     Some(token)
 }
 
-fn decode_table_slot(rest: &str) -> Option<(usize, usize)> {
+pub(super) fn decode_table_slot(rest: &str) -> Option<(usize, usize)> {
     let ch = rest.chars().next()?;
     let slot = usize::try_from(u32::from(ch).checked_sub(TABLE_SLOT_BASE)?).ok()?;
     (slot < TABLE_SLOT_LIMIT).then_some((slot, ch.len_utf8()))
@@ -633,7 +540,7 @@ fn picture_name(alt: &str, src: &str) -> String {
     src.to_owned()
 }
 
-fn indexed_key(prefix: &str, src: &str, nth: usize) -> String {
+pub(super) fn indexed_key(prefix: &str, src: &str, nth: usize) -> String {
     if nth == 0 {
         format!("{prefix}:{src}")
     } else {

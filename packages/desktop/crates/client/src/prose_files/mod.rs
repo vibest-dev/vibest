@@ -14,7 +14,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use vibest_api::{Client, Target};
 use vibest_kernel::Slot;
 use vibest_state::identity::ProjectKey;
-use vibest_state::markdown_files::{ImageFile, Machine, Scope, resolve_code_path, resolve_file_candidates, resolve_in};
+use vibest_state::markdown_files::{
+    ImageFile, LinkFileState, Machine, Scope, resolve_code_path, resolve_file_candidates, resolve_in,
+};
 use vibest_state::panel_tabs::{FileMark, FileProject, PanelFile};
 
 use crate::exec::Exec;
@@ -22,7 +24,7 @@ use crate::preview::is_image;
 use crate::store::Store;
 use crate::work::{Job, Work};
 
-use confined::{EXISTS_CONFINED, READ_CONFINED_IMAGE, parse_image_output};
+use confined::{EXISTS_CONFINED, READ_CONFINED_IMAGE, STAT_CONFINED, parse_image_output};
 pub(crate) use confined::{FIND_CONFINED, confined_command};
 pub use scopes::{
     scope_attention, scope_document, scope_hub, scope_notes, scope_page_part, scope_project, scope_session,
@@ -71,16 +73,31 @@ struct PathBatch {
     job: Job<Vec<bool>>,
 }
 
+enum LinkStatEntry {
+    Checking,
+    Known { state: LinkFileState, seen: u64 },
+}
+
+struct LinkStatBatch {
+    machine: Machine,
+    roots: Vec<String>,
+    paths: Vec<String>,
+    job: Job<Option<Vec<LinkFileState>>>,
+}
+
 type ImageKey = (Machine, Vec<String>, String, Vec<String>);
 
 #[derive(Default)]
 struct State {
     next_id: u64,
     tick: u64,
+    version: u64,
     folders: HashMap<(String, String), FolderEntry>,
     images: HashMap<ImageKey, ImageEntry>,
     paths: HashMap<(Machine, Vec<String>, String), PathEntry>,
     path_batches: Vec<PathBatch>,
+    link_stats: HashMap<(Machine, Vec<String>, String), LinkStatEntry>,
+    link_stat_batches: Vec<LinkStatBatch>,
 }
 
 impl State {
@@ -136,7 +153,7 @@ impl State {
     }
 }
 
-/// Shared cache of Markdown local pictures, file existence checks, and Vibest project folder paths.
+/// Shared cache of Markdown local pictures, file existence checks, link file states, and Vibest project folder paths.
 pub static PROSE_FILES: Slot<ProseFiles> = Slot::new();
 
 #[derive(Default)]
@@ -145,6 +162,11 @@ pub struct ProseFiles {
 }
 
 impl ProseFiles {
+    /// Monotonic counter bumped whenever any cached folder, image, path, or link file state updates.
+    pub fn version(&self) -> u64 {
+        self.state.borrow().version
+    }
+
     /// Whether any background lookup has finished and awaits [`Self::poll`].
     pub fn has_news(&self) -> bool {
         let state = self.state.borrow();
@@ -157,9 +179,10 @@ impl ProseFiles {
                 .values()
                 .any(|entry| matches!(entry, ImageEntry::Loading(job) if job.is_ready()))
             || state.path_batches.iter().any(|batch| batch.job.is_ready())
+            || state.link_stat_batches.iter().any(|batch| batch.job.is_ready())
     }
 
-    /// Whether no image read, file existence check, or project-folder lookup is in flight.
+    /// Whether no image read, file existence check, link stat, or project-folder lookup is in flight.
     pub fn ready(&self) -> bool {
         let state = self.state.borrow();
         !state
@@ -171,6 +194,7 @@ impl ProseFiles {
                 .values()
                 .any(|entry| matches!(entry, ImageEntry::Loading(_)))
             && state.path_batches.is_empty()
+            && state.link_stat_batches.is_empty()
     }
 
     /// Drains finished background jobs into the cache; returns true if anything changed.
@@ -226,6 +250,33 @@ impl ProseFiles {
             }
         }
         state.path_batches = pending;
+
+        let mut pending_stats = Vec::with_capacity(state.link_stat_batches.len());
+        for mut batch in std::mem::take(&mut state.link_stat_batches) {
+            if let Some(results) = batch.job.take() {
+                for (idx, path) in batch.paths.into_iter().enumerate() {
+                    let file_state = results
+                        .as_ref()
+                        .and_then(|list| list.get(idx).copied())
+                        .unwrap_or(LinkFileState::Unknown);
+                    state.link_stats.insert(
+                        (batch.machine.clone(), batch.roots.clone(), path),
+                        LinkStatEntry::Known {
+                            state: file_state,
+                            seen,
+                        },
+                    );
+                }
+                changed = true;
+            } else {
+                pending_stats.push(batch);
+            }
+        }
+        state.link_stat_batches = pending_stats;
+
+        if changed {
+            state.version += 1;
+        }
         changed
     }
 
@@ -398,6 +449,159 @@ impl ProseFiles {
             });
         }
         found
+    }
+
+    /// Checks written local file links for file/folder/missing state in one confined `"link-stat"` batch. Failed or
+    /// unstubbed probes stay [`LinkFileState::Unknown`] so links are never wrongly marked gone.
+    pub fn lookup_link_files(&self, store: &Store, scope: &Scope, links: &[String]) -> HashMap<String, LinkFileState> {
+        self.lookup_link_files_with(store.client(), store.exec(), store.work(), scope, links)
+    }
+
+    fn lookup_link_files_with(
+        &self,
+        client: &Client,
+        exec: &Exec,
+        work: &Work,
+        scope: &Scope,
+        links: &[String],
+    ) -> HashMap<String, LinkFileState> {
+        if links.is_empty() || scope.machine == Machine::Unavailable {
+            return HashMap::new();
+        }
+        let mut state = self.state.borrow_mut();
+        let Some(effective) = state.resolve_folder(client, work, scope) else {
+            return HashMap::new();
+        };
+        let Some(on) = effective.machine.panel_on() else {
+            return HashMap::new();
+        };
+        let roots = effective.root_refs();
+        if roots.is_empty() {
+            return HashMap::new();
+        }
+        let mut out = HashMap::new();
+        let mut to_check = Vec::new();
+        let mut queued = HashSet::new();
+        let tick = state.bump();
+        for link in links {
+            let resolved = resolve_code_path(effective.base.as_deref(), &roots, link);
+            if resolved.is_empty() {
+                continue;
+            }
+            let mut decided = None;
+            let mut missing_count = 0usize;
+            for path in &resolved {
+                let key = (effective.machine.clone(), effective.roots.clone(), path.clone());
+                match state.link_stats.get_mut(&key) {
+                    Some(LinkStatEntry::Known { state: kind, seen }) => {
+                        *seen = tick;
+                        match *kind {
+                            LinkFileState::Folder => {
+                                decided = Some(LinkFileState::Folder);
+                                break;
+                            }
+                            LinkFileState::File => {
+                                decided = Some(LinkFileState::File);
+                                break;
+                            }
+                            LinkFileState::Missing => missing_count += 1,
+                            LinkFileState::Unknown => {}
+                        }
+                    }
+                    Some(LinkStatEntry::Checking) => {}
+                    None => {
+                        if queued.insert(path.clone()) {
+                            to_check.push(path.clone());
+                        }
+                    }
+                }
+            }
+            let final_state = decided.unwrap_or_else(|| {
+                if missing_count == resolved.len() {
+                    LinkFileState::Missing
+                } else {
+                    LinkFileState::Unknown
+                }
+            });
+            if final_state != LinkFileState::Unknown {
+                out.insert(link.clone(), final_state);
+            }
+        }
+        if !to_check.is_empty() {
+            for path in &to_check {
+                state.link_stats.insert(
+                    (effective.machine.clone(), effective.roots.clone(), path.clone()),
+                    LinkStatEntry::Checking,
+                );
+            }
+            evict(&mut state.link_stats, PATH_CAP + 1, |entry| match entry {
+                LinkStatEntry::Known { seen, .. } => Some(*seen),
+                LinkStatEntry::Checking => None,
+            });
+            let command = confined_command(
+                on.as_deref(),
+                STAT_CONFINED,
+                "link-stat",
+                &roots,
+                to_check.iter().map(String::as_str),
+            );
+            let exec = exec.clone();
+            let job = work.start(async move {
+                let output = exec.run(command).await.ok()?;
+                if !output.ok() {
+                    return None;
+                }
+                let states = output
+                    .text()
+                    .lines()
+                    .map(|line| match line.trim() {
+                        "f" => LinkFileState::File,
+                        "d" => LinkFileState::Folder,
+                        "0" => LinkFileState::Missing,
+                        _ => LinkFileState::Unknown,
+                    })
+                    .collect();
+                Some(states)
+            });
+            state.link_stat_batches.push(LinkStatBatch {
+                machine: effective.machine,
+                roots: effective.roots,
+                paths: to_check,
+                job,
+            });
+        }
+        out
+    }
+
+    /// Read-only lookup of a link's cached file/folder/missing state without starting background work.
+    pub fn cached_link_file_state(&self, scope: &Scope, link: &str) -> LinkFileState {
+        if scope.machine == Machine::Unavailable {
+            return LinkFileState::Unknown;
+        }
+        let state = self.state.borrow();
+        let effective = state.known_scope(scope);
+        let roots = effective.root_refs();
+        let resolved = resolve_code_path(effective.base.as_deref(), &roots, link);
+        if resolved.is_empty() {
+            return LinkFileState::Unknown;
+        }
+        let mut missing_count = 0usize;
+        for path in &resolved {
+            let key = (effective.machine.clone(), effective.roots.clone(), path.clone());
+            if let Some(LinkStatEntry::Known { state: kind, .. }) = state.link_stats.get(&key) {
+                match *kind {
+                    LinkFileState::Folder => return LinkFileState::Folder,
+                    LinkFileState::File => return LinkFileState::File,
+                    LinkFileState::Missing => missing_count += 1,
+                    LinkFileState::Unknown => {}
+                }
+            }
+        }
+        if missing_count == resolved.len() {
+            LinkFileState::Missing
+        } else {
+            LinkFileState::Unknown
+        }
     }
 
     /// Builds the `PanelFile` and target project key to open a verified shown Markdown picture as a file.

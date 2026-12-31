@@ -720,3 +720,64 @@ async fn document_reload_reopen_and_pull_switch_refresh_cached_pictures() {
     assert_ne!(pr_a1.version, pr_a2.version);
     assert!(pr_a1.version < pr_b.version && pr_b.version < pr_a2.version);
 }
+
+#[tokio::test]
+async fn link_files_distinguish_file_folder_missing_and_keep_failed_probe_unknown() {
+    use vibest_state::markdown_files::LinkFileState;
+
+    let vibestd = FakeVibestd::default();
+    let exec = Exec::fake(|command| {
+        assert_eq!(command.argv[3], "link-stat");
+        let (_, candidates) = split_args(&command.argv);
+        let mut out = String::new();
+        for path in candidates {
+            let line = match path.as_str() {
+                "/work/notes.md" => "f\n",
+                "/work/src" => "d\n",
+                _ => "0\n",
+            };
+            out.push_str(line);
+        }
+        Output {
+            code: Some(0),
+            stdout: out.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (work, woken) = work();
+    let client = vibestd.client();
+    let mut files = ProseFiles::default();
+    let scope = Scope {
+        machine: Machine::Local,
+        base: Some("/work".into()),
+        roots: vec!["/work".into()],
+        ..Scope::default()
+    };
+    let links = vec!["notes.md".into(), "src".into(), "old-notes.md".into()];
+    assert!(
+        files
+            .lookup_link_files_with(&client, &exec, &work, &scope, &links)
+            .is_empty()
+    );
+    settle(&mut files, &woken).await;
+    let found = files.lookup_link_files_with(&client, &exec, &work, &scope, &links);
+    assert_eq!(found.get("notes.md"), Some(&LinkFileState::File));
+    assert_eq!(found.get("src"), Some(&LinkFileState::Folder));
+    assert_eq!(found.get("old-notes.md"), Some(&LinkFileState::Missing));
+    assert_eq!(
+        files.cached_link_file_state(&scope, "old-notes.md"),
+        LinkFileState::Missing
+    );
+
+    let failing = Exec::fake(|_| Output {
+        code: Some(1),
+        ..Output::default()
+    });
+    let mut files_err = ProseFiles::default();
+    let _ = files_err.lookup_link_files_with(&client, &failing, &work, &scope, &["notes.md".into()]);
+    settle(&mut files_err, &woken).await;
+    assert_eq!(
+        files_err.cached_link_file_state(&scope, "notes.md"),
+        LinkFileState::Unknown
+    );
+}

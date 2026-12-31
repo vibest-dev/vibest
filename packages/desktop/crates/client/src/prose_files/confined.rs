@@ -95,6 +95,23 @@ pub(super) const EXISTS_CONFINED: &str = confined_script!(
 done"#
 );
 
+/// Checks each candidate for a confined regular file (`f`), directory (`d`), or missing/outside (`0`) per line.
+pub(super) const STAT_CONFINED: &str = confined_script!(
+    r#"for path do
+  if rp=$(real_path "$path") && inside "$rp"; then
+    if [ -d "$rp" ]; then
+      printf 'd\n'
+    elif [ -f "$rp" ]; then
+      printf 'f\n'
+    else
+      printf '0\n'
+    fi
+  else
+    printf '0\n'
+  fi
+done"#
+);
+
 /// Confined Markdown link finder used by `Store::open_markdown_link`; checks `inside` before `stat` or `head`.
 pub(crate) const FIND_CONFINED: &str = confined_script!(
     r#"n=0

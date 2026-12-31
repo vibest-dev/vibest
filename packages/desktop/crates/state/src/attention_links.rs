@@ -221,6 +221,12 @@ pub fn web_host(url: &str) -> Option<String> {
     parse_http_parts(url).map(|parts| parts.host_port)
 }
 
+/// Canonical `scheme://host[:port]` origin (without userinfo, default port, path, query, or fragment).
+pub fn web_origin(url: &str) -> Option<String> {
+    let parts = parse_http_parts(url)?;
+    Some(format!("{}://{}", parts.scheme, parts.host_port))
+}
+
 /// Compact `host/path` label for multi-page comment lists (without scheme, query, fragment, or root slash).
 pub fn web_display_name(url: &str) -> String {
     let Some(parts) = parse_http_parts(url) else {
@@ -355,22 +361,6 @@ pub fn raw_link_href<'a>(texts: impl IntoIterator<Item = &'a str>, target: &Atte
         }
     }
     None
-}
-
-/// Whether `source` contains any link that Attention draws (an in-place link or a known agent link).
-pub fn has_drawn_link(source: &str, is_known_session: impl Fn(&str) -> bool) -> bool {
-    let normalized = crate::markdown_files::normalize_html(source);
-    Parser::new_ext(&normalized, OPTIONS).any(|event| {
-        let Event::Start(Tag::Link {
-            link_type, dest_url, ..
-        }) = event
-        else {
-            return false;
-        };
-        link_type != LinkType::Email
-            && attention_link(&dest_url)
-                .is_some_and(|link| link.kind != AttentionLinkKind::Agent || is_known_session(&link.target))
-    })
 }
 
 /// First plain words of a Markdown text, stripped of formatting and link addresses, normalized onto one line.
@@ -667,6 +657,15 @@ mod tests {
             Some("100.64.0.10:8765")
         );
         assert_eq!(
+            web_origin("https://Example.COM:443/pricing#team").as_deref(),
+            Some("https://example.com")
+        );
+        assert_eq!(
+            web_origin("http://100.64.0.10:8765/pricing").as_deref(),
+            Some("http://100.64.0.10:8765")
+        );
+        assert_eq!(web_origin("file:///tmp/a.html"), None);
+        assert_eq!(
             web_display_name("https://example.com/pricing?x=1#team"),
             "example.com/pricing"
         );
@@ -711,18 +710,25 @@ mod tests {
         let in_place = attention_links([prose.as_str()]);
         assert_eq!(in_place.len(), 1);
         assert_eq!(in_place[0].kind, AttentionLinkKind::Document);
-        assert_eq!(
-            crate::markdown_files::index(&prose).agent_links,
-            vec![id.to_owned(), "ses_html".to_owned()]
-        );
+        let indexed = crate::markdown_files::index(&prose);
+        let mut agents: Vec<String> = Vec::new();
+        for link in &indexed.links {
+            if let Some(parsed) = attention_link(&link.url)
+                && parsed.kind == AttentionLinkKind::Agent
+                && !agents.contains(&parsed.target)
+            {
+                agents.push(parsed.target);
+            }
+        }
+        assert_eq!(agents, vec![id.to_owned(), "ses_html".to_owned()]);
 
         let only_agent = format!("Ask [Finisher]({id})");
         assert!(attention_links([only_agent.as_str()]).is_empty());
-        assert!(has_drawn_link(&only_agent, |sid| sid == id));
-        assert!(!has_drawn_link(&only_agent, |_| false));
-        assert!(has_drawn_link(&format!("Ask <a href=\"{id}\">Finisher</a>"), |sid| {
-            sid == id
-        }));
+        assert!(crate::markdown_files::index(&only_agent).has_drawn_link(|sid| sid == id));
+        assert!(!crate::markdown_files::index(&only_agent).has_drawn_link(|_| false));
+        assert!(
+            crate::markdown_files::index(&format!("Ask <a href=\"{id}\">Finisher</a>")).has_drawn_link(|sid| sid == id)
+        );
     }
 
     #[test]

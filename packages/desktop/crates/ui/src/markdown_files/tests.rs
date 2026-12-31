@@ -101,3 +101,206 @@ fn search_renews_when_math_fence_finishes_rendering_and_stays_stable_after() {
     let _ = attach(&mut search);
     assert_eq!(search.signature(), sig_after);
 }
+
+#[test]
+fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
+    use vibest_state::github_links::{FaviconImage, FaviconKind, GitHubIssueState};
+    use vibest_state::markdown_files::LinkFileState;
+    use vibest_state::pulls::PullState;
+
+    use crate::link_tiles::TileSpec;
+    use crate::things;
+
+    let mut sessions = HashMap::new();
+    sessions.insert("ses_abc".to_owned(), "claude".to_owned());
+    let fav = FaviconImage {
+        kind: FaviconKind::Svg,
+        bytes: Arc::from(b"<svg viewBox=\"0 0 16 16\"/>".as_slice()),
+        opaque: true,
+        hash: 42,
+    };
+    let resolve = |url: &str, fstate: LinkFileState| {
+        resolve_tile(
+            url,
+            &sessions,
+            fstate,
+            |_, num| match num {
+                218 => Some(PullState::Open),
+                219 => Some(PullState::Draft),
+                211 => Some(PullState::Merged),
+                207 => Some(PullState::Closed),
+                _ => None,
+            },
+            |_, num| (num == 88).then_some(GitHubIssueState::Closed),
+            |origin| (origin == "https://linear.app").then(|| fav.clone()),
+        )
+    };
+
+    assert_eq!(
+        resolve("ses_abc", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::CLAUDE))
+    );
+    assert_eq!(resolve("ses_unknown", LinkFileState::Unknown), None);
+    assert_eq!(
+        resolve("I-31", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::ISSUE))
+    );
+    assert_eq!(
+        resolve("https://github.com/acme/shop/pull/218", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::PULL_REQUEST_OPEN))
+    );
+    assert_eq!(
+        resolve("https://github.com/acme/shop/pull/219", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::PULL_REQUEST_DRAFT))
+    );
+    assert_eq!(
+        resolve("https://github.com/acme/shop/pull/211", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::PULL_REQUEST_MERGED))
+    );
+    assert_eq!(
+        resolve("https://github.com/acme/shop/pull/207", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::PULL_REQUEST_CLOSED))
+    );
+    assert_eq!(
+        resolve("https://github.com/acme/shop/issues/96", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::GITHUB_ISSUE_OPEN))
+    );
+    assert_eq!(
+        resolve("https://github.com/acme/shop/issues/88", LinkFileState::Unknown),
+        Some(TileSpec::Thing(&things::GITHUB_ISSUE_CLOSED))
+    );
+    assert_eq!(
+        resolve("https://linear.app/docs", LinkFileState::Unknown),
+        Some(TileSpec::Favicon(fav))
+    );
+    assert_eq!(
+        resolve("https://example.com/docs", LinkFileState::Unknown),
+        Some(TileSpec::Globe)
+    );
+    assert_eq!(
+        resolve("https://github.com/acme/shop", LinkFileState::Unknown),
+        Some(TileSpec::Globe)
+    );
+    assert_eq!(
+        resolve("src/hero.tsx:42", LinkFileState::File),
+        Some(TileSpec::Thing(&things::TYPESCRIPT))
+    );
+    assert_eq!(
+        resolve("artifacts/sheets", LinkFileState::Folder),
+        Some(TileSpec::Thing(&things::FOLDER))
+    );
+    assert_eq!(
+        resolve("old-notes.md", LinkFileState::Missing),
+        Some(TileSpec::GoneFile)
+    );
+    assert_eq!(
+        resolve("contract.pdf", LinkFileState::File),
+        Some(TileSpec::Thing(&things::FILE))
+    );
+    assert_eq!(resolve("#section", LinkFileState::Unknown), None);
+}
+
+#[test]
+fn offscreen_web_links_do_not_request_favicons_until_visible() {
+    use rune::{Cx, Env, Runtime, ScrollSpec, col};
+    use rune_kit::KitCx as _;
+
+    static REQUESTED: Slot<RefCell<Vec<String>>> = Slot::new();
+
+    fn noop_image(_: &App, _: &Scope, _: &str, _: &str) -> ImageFile {
+        ImageFile::Missing
+    }
+    fn noop_paths(_: &App, _: &Scope, _: &[String]) -> HashSet<String> {
+        HashSet::new()
+    }
+    fn noop_link_files(_: &App, _: &Scope, _: &[String]) -> HashMap<String, LinkFileState> {
+        HashMap::new()
+    }
+    fn noop_cached_file(_: &App, _: &Scope, _: &str) -> LinkFileState {
+        LinkFileState::Unknown
+    }
+    fn noop_sessions(_: &App, _: &Scope) -> HashMap<String, String> {
+        HashMap::new()
+    }
+
+    let mut doc = String::from("Visible site [visible.example](https://visible.example/page).\n\n");
+    for idx in 0..40 {
+        doc.push_str(&format!(
+            "Filler paragraph {idx} pushing the next link well below the viewport.\n\n"
+        ));
+    }
+    doc.push_str("Hidden site [hidden.example](https://hidden.example/page).\n");
+    let doc = Arc::new(doc);
+
+    fn register_requested(b: &mut vibest_kernel::Builder) {
+        b.slot(&REQUESTED);
+    }
+
+    let mut app = App::new(&[crate::register, register_requested]);
+    join(
+        &mut app,
+        Hooks {
+            image: noop_image,
+            code_paths: noop_paths,
+            link_files: noop_link_files,
+            cached_link_file: noop_cached_file,
+            open_picture: |_, _, _| {},
+            open_file_link: |_, _, _| {},
+            open_pull: |_, _| false,
+            known_sessions: noop_sessions,
+            open_session: |_, _, _| {},
+            pull_state: |_, _, _| None,
+            is_pull_requested: |_, _, _| true,
+            request_pull_state: |_, _, _, _| false,
+            github_issue_state: |_, _, _| None,
+            is_issue_requested: |_, _, _| true,
+            request_github_issue: |_, _, _, _| false,
+            favicon: |_, _| None,
+            is_favicon_requested: |app, origin| app[&REQUESTED].borrow().iter().any(|o| o == origin),
+            request_favicon: |app, origin| {
+                let mut list = app[&REQUESTED].borrow_mut();
+                if list.iter().any(|o| o == origin) {
+                    return false;
+                }
+                list.push(origin.to_owned());
+                true
+            },
+            links_version: |app| app[&REQUESTED].borrow().len() as u64,
+        },
+    );
+    app.start(Arc::new(|| {}));
+
+    let doc_for_view = doc.clone();
+    let view = move |app: &App, cx: &mut Cx<App>| {
+        crate::look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let drawn = prose::markdown(app, "vis-test", &doc_for_view, &k).windowed(false);
+            let drawn = attach(
+                app,
+                drawn,
+                "vis-test",
+                &doc_for_view,
+                Scope::default(),
+                Layout {
+                    text_width: 360.0,
+                    pane_height: 200.0,
+                    image_key: "vis-img".into(),
+                    revision: "vis#1".into(),
+                    is_live: false,
+                },
+                &k,
+            )
+            .build(&k);
+            col()
+                .size(400.0, 200.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(drawn)
+        })
+    };
+
+    let mut rt = Runtime::new(app, view, (400.0, 200.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+    rt.frame(0.016);
+    let requested = rt.state[&REQUESTED].borrow().clone();
+    assert_eq!(requested, vec!["https://visible.example"]);
+}

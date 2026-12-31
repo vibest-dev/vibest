@@ -15,8 +15,17 @@ use crate::identity::ProjectKey;
 use crate::panel_tabs::FileProject;
 
 pub use html::{HtmlEdit, format_destination, format_markdown_link};
-pub(crate) use parse::normalize_html;
-pub use parse::{DocumentIndex, closed_fences, find_text_paths, index};
+pub use parse::{DocumentIndex, LinkRef, closed_fences, find_text_paths, index};
+
+/// Confirmed state of a written local file link on disk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LinkFileState {
+    #[default]
+    Unknown,
+    File,
+    Folder,
+    Missing,
+}
 
 /// Which machine a Markdown scope resolves files on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]

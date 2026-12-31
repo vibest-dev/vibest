@@ -1,6 +1,5 @@
 //! Single-pass Markdown event collector backed by `rune-markdown`.
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -23,7 +22,21 @@ pub(super) const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
 
 const TOKEN_BREAKS: &str = "()[]{}<>'\",;`“”‘’（）【】「」『』《》，。、；：！？";
 
-/// Everything a settled Markdown document needs for pictures, headings, backtick paths, and plain-text paths.
+/// A non-email link parsed from Markdown (including `<a href>` after HTML normalization).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkRef {
+    pub range: Range<usize>,
+    /// Raw UTF-8 byte range of the visible label inside `[...]`, when directly editable in raw source.
+    pub label_range: Range<usize>,
+    pub label: String,
+    pub url: String,
+    /// True when the label has no inline formatting and matches raw source bytes at `label_range`.
+    pub plain_label: bool,
+    /// True when already inside or containing strikethrough (`~~...~~`).
+    pub struck: bool,
+}
+
+/// Everything a settled Markdown document needs for pictures, headings, links, backtick paths, and plain-text paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocumentIndex {
     pub html_edits: Vec<HtmlEdit>,
@@ -31,7 +44,17 @@ pub struct DocumentIndex {
     pub headings: Vec<(usize, String)>,
     pub code_paths: Vec<String>,
     pub text_paths: Vec<String>,
-    pub agent_links: Vec<String>,
+    pub links: Vec<LinkRef>,
+}
+
+impl DocumentIndex {
+    /// Whether this document contains any link that Attention draws (an in-place link or a known agent link).
+    pub fn has_drawn_link(&self, is_known_session: impl Fn(&str) -> bool) -> bool {
+        self.links.iter().any(|link| {
+            attention_link(&link.url)
+                .is_some_and(|parsed| parsed.kind != AttentionLinkKind::Agent || is_known_session(&parsed.target))
+        })
+    }
 }
 
 struct OpenImage {
@@ -44,18 +67,21 @@ struct OpenImage {
     alt: String,
 }
 
-pub(crate) fn normalize_html(words: &str) -> Cow<'_, str> {
-    let edits = html_edits(words);
-    if edits.is_empty() {
-        Cow::Borrowed(words)
-    } else {
-        Cow::Owned(apply_html_edits(words, &edits).0)
-    }
+struct OpenLink {
+    range: Range<usize>,
+    url: String,
+    is_email: bool,
+    bracketed: bool,
+    label: String,
+    plain_label: bool,
+    label_start: Option<usize>,
+    label_end: usize,
+    struck: bool,
 }
 
 /// Parses `words` once with `rune-markdown` (after applying the shared HTML normalization edits), collecting images
-/// (including `<img src alt>` and table images), top-level heading anchors, inline-code file paths, and plain-text
-/// file paths with byte ranges mapped back to raw `words`.
+/// (including `<img src alt>` and table images), top-level heading anchors, links, inline-code file paths, and
+/// plain-text file paths with byte ranges mapped back to raw `words`.
 pub fn index(words: &str) -> DocumentIndex {
     let edits = html_edits(words);
     if edits.is_empty() {
@@ -80,6 +106,31 @@ pub fn index(words: &str) -> DocumentIndex {
             img.range.start..img.range.start
         };
     }
+    for link in &mut out.links {
+        let had_label = !link.label_range.is_empty();
+        let norm_range = link.range.clone();
+        link.range =
+            map_point_start(&applied, norm_range.start, raw_len)..map_point_end(&applied, norm_range.end, raw_len);
+        if had_label {
+            let a = map_point_start(&applied, link.label_range.start, raw_len);
+            let b = map_point_end(&applied, link.label_range.end, raw_len);
+            let overlaps_html = edits.iter().any(|e| e.range.start < b && a < e.range.end);
+            let exact = !overlaps_html
+                && a > link.range.start
+                && b < link.range.end
+                && a < b
+                && words.as_bytes().get(link.range.start) == Some(&b'[')
+                && (!link.plain_label || words.get(a..b) == Some(link.label.as_str()));
+            if exact {
+                link.label_range = a..b;
+            } else {
+                link.label_range = link.range.start..link.range.start;
+                link.plain_label = false;
+            }
+        } else {
+            link.label_range = link.range.start..link.range.start;
+        }
+    }
     out.html_edits = edits;
     out
 }
@@ -89,21 +140,34 @@ fn index_slice(words: &str) -> DocumentIndex {
     let mut slugger = Slugger::default();
     let mut seen_code = HashSet::new();
     let mut seen_text = HashSet::new();
-    let mut seen_agents = HashSet::new();
     let mut container_depth = 0usize;
     let mut table_depth = 0usize;
-    let mut link_depth = 0usize;
     let mut inline_depth = 0usize;
+    let mut strike_depth = 0usize;
     let mut in_code_block = false;
     let mut open_heading: Option<(usize, String)> = None;
     let mut images: Vec<OpenImage> = Vec::new();
+    let mut links: Vec<OpenLink> = Vec::new();
     let mut plain_run = String::new();
 
     for (event, range) in Parser::new_ext(words, OPTIONS).into_offset_iter() {
         match event {
             Event::Start(tag) => match tag {
-                Tag::Emphasis | Tag::Strong | Tag::Strikethrough => {
+                Tag::Emphasis | Tag::Strong => {
                     inline_depth += 1;
+                    if let Some(link) = links.last_mut() {
+                        link.plain_label = false;
+                        link.label_end = link.label_end.max(range.end);
+                    }
+                }
+                Tag::Strikethrough => {
+                    inline_depth += 1;
+                    strike_depth += 1;
+                    if let Some(link) = links.last_mut() {
+                        link.plain_label = false;
+                        link.struck = true;
+                        link.label_end = link.label_end.max(range.end);
+                    }
                 }
                 Tag::BlockQuote(_) | Tag::List(_) | Tag::FootnoteDefinition(_) => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
@@ -128,20 +192,31 @@ fn index_slice(words: &str) -> DocumentIndex {
                     link_type, dest_url, ..
                 } => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
-                    link_depth += 1;
-                    if link_type != LinkType::Email
-                        && let Some(link) = attention_link(&dest_url)
-                        && link.kind == AttentionLinkKind::Agent
-                        && seen_agents.insert(link.target.clone())
-                    {
-                        out.agent_links.push(link.target);
-                    }
+                    let bracketed = matches!(
+                        link_type,
+                        LinkType::Inline | LinkType::Reference | LinkType::Collapsed | LinkType::Shortcut
+                    ) && words.as_bytes().get(range.start) == Some(&b'[');
+                    links.push(OpenLink {
+                        label_end: (range.start + 1).min(range.end),
+                        range,
+                        url: dest_url.into_owned(),
+                        is_email: link_type == LinkType::Email,
+                        bracketed,
+                        label: String::new(),
+                        plain_label: bracketed,
+                        label_start: None,
+                        struck: strike_depth > 0,
+                    });
                 }
                 Tag::Image { dest_url, .. } => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
+                    if let Some(link) = links.last_mut() {
+                        link.plain_label = false;
+                        link.label_end = link.label_end.max(range.end);
+                    }
                     let is_block = open_heading.is_none()
                         && table_depth == 0
-                        && link_depth == 0
+                        && links.is_empty()
                         && inline_depth == 0
                         && images.is_empty();
                     images.push(OpenImage {
@@ -149,7 +224,7 @@ fn index_slice(words: &str) -> DocumentIndex {
                         range,
                         src: dest_url.into_owned(),
                         in_table: table_depth > 0,
-                        in_link: link_depth > 0,
+                        in_link: !links.is_empty(),
                         is_block,
                         alt: String::new(),
                     });
@@ -157,10 +232,23 @@ fn index_slice(words: &str) -> DocumentIndex {
                 _ => flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths),
             },
             Event::End(tag) => match tag {
-                TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {
+                TagEnd::Emphasis | TagEnd::Strong => {
                     inline_depth = inline_depth.saturating_sub(1);
                     if let Some(image) = images.last_mut() {
                         image.max_child_end = image.max_child_end.max(range.end);
+                    }
+                    if let Some(link) = links.last_mut() {
+                        link.label_end = link.label_end.max(range.end);
+                    }
+                }
+                TagEnd::Strikethrough => {
+                    inline_depth = inline_depth.saturating_sub(1);
+                    strike_depth = strike_depth.saturating_sub(1);
+                    if let Some(image) = images.last_mut() {
+                        image.max_child_end = image.max_child_end.max(range.end);
+                    }
+                    if let Some(link) = links.last_mut() {
+                        link.label_end = link.label_end.max(range.end);
                     }
                 }
                 TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::FootnoteDefinition => {
@@ -185,7 +273,19 @@ fn index_slice(words: &str) -> DocumentIndex {
                     }
                 }
                 TagEnd::Link => {
-                    link_depth = link_depth.saturating_sub(1);
+                    if let Some(open) = links.pop()
+                        && !open.is_email
+                    {
+                        let (label_range, plain_label) = resolve_link_label_range(words, &open);
+                        out.links.push(LinkRef {
+                            range: open.range,
+                            label_range,
+                            label: open.label,
+                            url: open.url,
+                            plain_label,
+                            struck: open.struck,
+                        });
+                    }
                 }
                 TagEnd::Image => {
                     if let Some(open) = images.pop() {
@@ -223,10 +323,19 @@ fn index_slice(words: &str) -> DocumentIndex {
                 if let Some((_, heading)) = &mut open_heading {
                     heading.push_str(&text);
                 }
+                if let Some(link) = links.last_mut()
+                    && images.is_empty()
+                {
+                    link.label.push_str(&text);
+                    if link.label_start.is_none() {
+                        link.label_start = Some(range.start);
+                    }
+                    link.label_end = link.label_end.max(range.end);
+                }
                 if let Some(image) = images.last_mut() {
                     image.alt.push_str(&text);
                     image.max_child_end = image.max_child_end.max(range.end);
-                } else if !in_code_block && link_depth == 0 {
+                } else if !in_code_block && links.is_empty() {
                     plain_run.push_str(&text);
                 }
             }
@@ -235,10 +344,20 @@ fn index_slice(words: &str) -> DocumentIndex {
                 if let Some((_, heading)) = &mut open_heading {
                     heading.push_str(&code);
                 }
+                if let Some(link) = links.last_mut()
+                    && images.is_empty()
+                {
+                    link.label.push_str(&code);
+                    link.plain_label = false;
+                    if link.label_start.is_none() {
+                        link.label_start = Some(range.start);
+                    }
+                    link.label_end = link.label_end.max(range.end);
+                }
                 if let Some(image) = images.last_mut() {
                     image.alt.push_str(&code);
                     image.max_child_end = image.max_child_end.max(range.end);
-                } else if link_depth == 0 {
+                } else if links.is_empty() {
                     let trimmed = code.trim();
                     if reads_as_path(trimmed) && seen_code.insert(trimmed.to_owned()) {
                         out.code_paths.push(trimmed.to_owned());
@@ -250,6 +369,13 @@ fn index_slice(words: &str) -> DocumentIndex {
                 if let Some((_, heading)) = &mut open_heading {
                     heading.push(' ');
                 }
+                if let Some(link) = links.last_mut()
+                    && images.is_empty()
+                {
+                    link.plain_label = false;
+                    link.label.push(' ');
+                    link.label_end = link.label_end.max(range.end);
+                }
                 if let Some(image) = images.last_mut() {
                     image.alt.push(' ');
                     image.max_child_end = image.max_child_end.max(range.end);
@@ -260,6 +386,31 @@ fn index_slice(words: &str) -> DocumentIndex {
     }
     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
     out
+}
+
+fn resolve_link_label_range(words: &str, open: &OpenLink) -> (Range<usize>, bool) {
+    if !open.bracketed || open.label.is_empty() {
+        return (open.range.start..open.range.start, false);
+    }
+    let start = (open.range.start + 1).min(open.range.end);
+    if open.plain_label
+        && let Some(ls) = open.label_start
+        && ls == start
+        && open.label_end <= open.range.end
+        && words.get(ls..open.label_end) == Some(open.label.as_str())
+    {
+        return (ls..open.label_end, true);
+    }
+    let from = open.label_end.clamp(start, open.range.end);
+    let end = words
+        .get(from..open.range.end)
+        .and_then(|rest| rest.find(']'))
+        .map_or(start, |rel| from + rel);
+    if start < end {
+        (start..end, false)
+    } else {
+        (start..start, false)
+    }
 }
 
 /// Finds file-path candidates inside a plain-text run (shared by [`index`] and `Markdown::text_links`).

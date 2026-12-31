@@ -24,6 +24,7 @@ use rune::{Color, Cx, El, KeyEvent, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
+use vibest_client::github_links::GITHUB_LINKS;
 use vibest_client::panel_pages::{Frame, PageId, Pages};
 use vibest_client::preview::{Content, Preview, is_html};
 use vibest_client::store::{STORE, Store};
@@ -109,6 +110,7 @@ pub fn register(app: &mut Builder) {
         .on_poll(library::poll)
         .slot(&web::WEB)
         .on_start(web::start)
+        .slot(&GITHUB_LINKS)
         .slot(&web::STILLS)
         .on_poll(web::poll_still)
         .layer(Layer::Menu, web::draw_still)

@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, Waker, el, row, text};
@@ -25,20 +26,53 @@ pub(crate) static PICTURES: Slot<Pictures> = Slot::new();
 #[derive(Default)]
 pub(crate) struct Pictures {
     /// The pictures that were read. There are none before the window opens.
-    read: Option<ImageCache>,
+    read: Option<Rc<ImageCache>>,
     blank: Option<Image>,
     /// Those of files that are not decoded yet.
-    decoding: RefCell<Vec<Image>>,
+    decoding: Rc<RefCell<Vec<Image>>>,
+}
+
+/// Cloneable UI-thread handle to rasterize and track small SVG/raster tiles from `'static` Markdown callbacks.
+#[derive(Clone)]
+pub(crate) struct PictureLoader {
+    read: Rc<ImageCache>,
+    decoding: Rc<RefCell<Vec<Image>>>,
+}
+
+impl PictureLoader {
+    pub(crate) fn svg(&self, bytes: Arc<[u8]>, size_pt: f32) -> Image {
+        let image = self.read.svg(bytes, size_pt, SCALE);
+        if !image.is_ready() {
+            self.decoding.borrow_mut().push(image.clone());
+        }
+        image
+    }
+
+    pub(crate) fn scaled(&self, bytes: Arc<[u8]>, size_pt: f32) -> Image {
+        let image = self.read.load_scaled(bytes, size_pt, SCALE);
+        if !image.is_ready() {
+            self.decoding.borrow_mut().push(image.clone());
+        }
+        image
+    }
 }
 
 pub(crate) fn start(app: &mut App, waker: Waker) {
-    let read = ImageCache::new(waker);
+    let read = Rc::new(ImageCache::new(waker));
     let blank = read.rgba(1, 1, vec![0; 4]);
     app[&PICTURES] = Pictures {
         read: Some(read),
         blank: Some(blank.clone()),
-        decoding: RefCell::new(vec![blank]),
+        decoding: Rc::new(RefCell::new(vec![blank])),
     };
+}
+
+pub(crate) fn loader(app: &App) -> Option<PictureLoader> {
+    let pictures = &app[&PICTURES];
+    Some(PictureLoader {
+        read: pictures.read.clone()?,
+        decoding: pictures.decoding.clone(),
+    })
 }
 
 /// A picture with nothing on it, for a place that wants one before it is there.
