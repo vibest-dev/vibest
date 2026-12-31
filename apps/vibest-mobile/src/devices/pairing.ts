@@ -80,7 +80,7 @@ export const buildInitialPairings = async (
 
     const ring = target.canRing ? await driver.native.sealRing(RING_PAYLOAD, target.sealKey) : undefined
 
-    outgoing.push({ recipientId: target.id, sealed, ...(ring !== undefined && { ring }) })
+    outgoing.push({ recipientId: target.id, pairId, sealed, ...(ring !== undefined && { ring }) })
   }
 
   return { pairings: added, outgoing }
@@ -119,7 +119,9 @@ const receiveCommit = async (
 
     return {
       pairings: pairings.map((each) => (each === known ? { ...known, peerCommit: commit, stage: "revealed" } : each)),
-      outgoing: [{ recipientId: from, sealed: await sealReveal(driver, account, known, known.peerSealKeyFromServer) }],
+      outgoing: [
+        { recipientId: from, pairId, sealed: await sealReveal(driver, account, known, known.peerSealKeyFromServer) },
+      ],
     }
   }
 
@@ -151,7 +153,7 @@ const receiveCommit = async (
         stage: "committed",
       },
     ],
-    outgoing: [{ recipientId: from, sealed }],
+    outgoing: [{ recipientId: from, pairId, sealed }],
   }
 }
 
@@ -200,7 +202,13 @@ const receiveReveal = async (
   return {
     pairings: pairings.map((each) => (each === pairing ? confirm : each)),
     outgoing: answers
-      ? [{ recipientId: reveal.from, sealed: await sealReveal(driver, account, pairing, reveal.sealKey) }]
+      ? [
+          {
+            recipientId: reveal.from,
+            pairId: reveal.pairId,
+            sealed: await sealReveal(driver, account, pairing, reveal.sealKey),
+          },
+        ]
       : [],
   }
 }

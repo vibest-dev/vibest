@@ -140,6 +140,7 @@ export type ActivePairing = typeof ActivePairing.Type
 
 export const OutgoingLetter = Schema.Struct({
   recipientId: Schema.String,
+  pairId: Schema.optionalKey(Schema.String),
   sealed: Schema.String,
   ring: Schema.optionalKey(Schema.String),
 })

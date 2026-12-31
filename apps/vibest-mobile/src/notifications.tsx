@@ -299,18 +299,18 @@ export function NotificationsProvider({
         return
       }
 
-      if (direct.length === 0) return
-
       const [token, publicKey] = await Promise.all([
         options.token === undefined ? current.driver.getToken() : Promise.resolve(options.token),
         current.driver.getPublicKey(),
       ])
 
-      if (token === null || publicKey === null || latest.current.desired !== "on") return
+      if (token === null || latest.current.desired !== "on") return
 
       setToken(token)
       track.current.hadOn = true
       track.current.unregistered = false
+
+      if (publicKey === null) return
 
       const toSend = direct.flatMap((computer) => {
         const epoch = track.current.epoch.get(computer.id) ?? 0

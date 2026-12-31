@@ -234,8 +234,9 @@ export class DevicesStore {
 
   async runSendUnsent(): Promise<void> {
     for (let letter = this.record.unsent[0]; letter !== undefined; letter = this.record.unsent[0]) {
-      const { recipientId, ...body } = letter
-      const result = await signedFetch(this.driver, "POST", `/phones/${recipientId}/letters`, JSON.stringify(body))
+      const { recipientId, sealed, ring } = letter
+      const body = JSON.stringify({ sealed, ring })
+      const result = await signedFetch(this.driver, "POST", `/phones/${recipientId}/letters`, body)
 
       if (!result.ok && (result.status === 401 || isUnreachable(result.status))) {
         this.refused(result.status)
@@ -375,8 +376,17 @@ export class DevicesStore {
     if (step === null) return
 
     if (step.abortedPairId === undefined)
-      this.mutate({ pairings: step.pairings, unsent: [...this.record.unsent, ...step.outgoing] })
+      this.mutate({
+        pairings: step.pairings,
+        unsent: [...this.unsentWithout(step.pairings), ...step.outgoing],
+      })
     else this.reject(step.abortedPairId)
+  }
+
+  unsentWithout(kept: readonly ActivePairing[]): readonly OutgoingLetter[] {
+    const gone = this.record.pairings.filter(({ pairId }) => !kept.some((each) => each.pairId === pairId))
+
+    return this.record.unsent.filter((letter) => !gone.some(({ pairId }) => pairId === letter.pairId))
   }
 
   finish(pairId: string): Pick<DevicesRecord, "pairings" | "finishedPairIds"> {
@@ -389,7 +399,12 @@ export class DevicesStore {
   reject(pairId: string): void {
     const finished = this.finish(pairId)
 
-    this.mutate({ ...finished, asking: "refused", ...(finished.pairings.length === 0 && { unopenedAuthLetters: [] }) })
+    this.mutate({
+      ...finished,
+      asking: "refused",
+      unsent: this.unsentWithout(finished.pairings),
+      ...(finished.pairings.length === 0 && { unopenedAuthLetters: [] }),
+    })
   }
 
   async receiveComputers(sealed: string): Promise<boolean> {

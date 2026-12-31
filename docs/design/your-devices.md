@@ -47,7 +47,7 @@ On `POST /signin`, the server verifies the signature against `linkKey` in the bo
 | `POST /apple/notifications` | Apple JWS                         | `{ payload }` (`consent-revoked` and `account-deleted` delete person; `email-disabled` clears `email` and `news_on`)                               | `200`                                                                                                                                                                                                                                                                 |
 | `GET` / `POST /unsubscribe` | HMAC `token`                      | `?token=<personId>.<base64url(HMAC-SHA256)>` (or form body on `POST`)                                                                              | `200` `text/plain; charset=utf-8` `"News switched off."` (`400` `"Invalid link."`)                                                                                                                                                                                    |
 
-- **`pushToken`**: APNs device token as hex, 32 to 128 bytes (64 to 256 hex digits; stored lowercase). Passing `null` clears it; leaving `pushToken` out keeps the stored value on repeat `POST /signin` and `PATCH /phone`.
+- **`pushToken`**: APNs device token as hex, 32 to 128 bytes (64 to 256 hex digits; stored lowercase). Passing `null` clears it; leaving `pushToken` out keeps the stored value on repeat `POST /signin` and `PATCH /phone`. The app sends a new token as soon as iOS gives it, also while no computer is connected.
 - **`seenOn`**: UTC calendar date formatted `YYYY-MM-DD`. Opening the app sends `PATCH /phone` (`{}` when neither `pushToken` nor `news` changes) so `seenOn` renews once 7 days have passed; `GET /phones` alone never renews `seenOn`.
 - **Nightly cleanup** (`0 3 * * *` UTC): deletes phones with `seen_on <= today - 30 days` (cascading their letters) and persons with no phones and no news.
 
@@ -149,7 +149,7 @@ Each phone's display `name` comes from the phone itself (the same `Constants.dev
 
 ### Asking, and asking again
 
-A phone asks the others (step 1) after its own sign-in, and later only when the person presses _Ask again_, never by itself after a _Not the same_, _Don't allow_ or _Cancel_. A press asks each device in `GET /phones` that is not trusted yet, or that was trusted here but has sent no computers so far. A new `pair.commit` replaces an earlier exchange with the same device that had got an answer. While a phone without computers waits (for the other to sign in, to answer, or to reach a computer that is off) it keeps that in its record and shows its waiting page again after a restart.
+A phone asks the others (step 1) after its own sign-in, and later only when the person presses _Ask again_, never by itself after a _Not the same_, _Don't allow_ or _Cancel_. A press asks each device in `GET /phones` that is not trusted yet, or that was trusted here but has sent no computers so far. A new `pair.commit` replaces an earlier exchange with the same device that had got an answer. A step that could not be sent yet goes with its exchange when that is refused, cancelled or replaced, so the other device never gets a question nobody can finish. While a phone without computers waits (for the other to sign in, to answer, or to reach a computer that is off) it keeps that in its record and shows its waiting page again after a restart.
 
 ## Shared fixture
 

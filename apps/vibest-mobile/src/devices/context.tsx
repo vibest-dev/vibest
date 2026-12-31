@@ -21,7 +21,7 @@ import {
 
 export const YOUR_DEVICES_OFFERED = false
 
-const LOOK_AGAIN_MS = 2000
+export const LOOK_AGAIN_MS = 2000
 
 export interface YourDevices {
   readonly offered: boolean
@@ -40,10 +40,10 @@ const YourDevicesContext = createContext<YourDevices>({
 export const useYourDevices = (): YourDevices => useContext(YourDevicesContext)
 
 export const useWatchDevices = (): void => {
-  const { store } = useYourDevices()
+  const { snapshot, store } = useYourDevices()
   const focused = useIsFocused()
   const open = useAppOpen()
-  const watched = focused && open
+  const watched = snapshot.account !== null && focused && open
 
   useEffect(() => {
     if (!watched) return
@@ -76,7 +76,7 @@ export function YourDevicesProvider({
 
   latest.current = { api, live, list, token, addComputer, refresh }
 
-  const active = offered ?? ((YOUR_DEVICES_OFFERED || demo) && IOS)
+  const active = offered ?? (YOUR_DEVICES_OFFERED && IOS)
   const used = driver ?? (demo ? null : devicesDriver)
 
   const store = useMemo(

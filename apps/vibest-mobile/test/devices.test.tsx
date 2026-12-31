@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { AddDeviceRequest, RemoveDeviceRequest } from "@vibest/app-api/api"
 import { DeviceAddUnsupported } from "@vibest/app-api/connection-problem"
-import { DEMO_COMPUTERS, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
+import { DEMO_COMPUTERS, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { type Computer, PIPE_BASE } from "@vibest/app-api/pairing"
 import { Id as EnvironmentId } from "@vibest/schema/environment-id"
 import { Alert } from "react-native"
@@ -12,7 +12,7 @@ import ConnectRoute from "../app/connect.tsx"
 import { Connect } from "../src/connect.tsx"
 import type { ComputerStore } from "../src/credentials.ts"
 import { isBringingOver } from "../src/devices/bring-over.tsx"
-import { YOUR_DEVICES_OFFERED } from "../src/devices/context.tsx"
+import { LOOK_AGAIN_MS, YOUR_DEVICES_OFFERED } from "../src/devices/context.tsx"
 import { RING_PAYLOAD } from "../src/devices/protocol.ts"
 import { type DevicesBridge, type DevicesPersistence, DevicesStore } from "../src/devices/store.ts"
 import { closedNotificationIds, NotificationOpener, pushHrefOf } from "../src/notifications.tsx"
@@ -26,6 +26,8 @@ import { makeDriver, makeMailbox } from "./mailbox.ts"
 const TOKEN = "a3".repeat(32)
 
 const NEW_TOKEN = "b4".repeat(32)
+
+const LATER_TOKEN = "c5".repeat(32)
 
 const SOON = { timeout: 15_000 }
 
@@ -206,8 +208,10 @@ afterEach(async () => {
 })
 
 describe("your devices", () => {
-  it("is switched off by default and hidden on non-iOS platforms", async () => {
+  it("is switched off by default, also in the demo: no row, no button, no page, and nothing looks again", async () => {
     expect(YOUR_DEVICES_OFFERED).toBe(false)
+
+    const timers = vi.spyOn(globalThis, "setInterval")
 
     const app = open()
     const settings = app.show(<SettingsScreen />)
@@ -216,10 +220,16 @@ describe("your devices", () => {
     expect(screen.queryByTestId("your-devices-row")).toBeNull()
     settings.unmount()
 
+    const page = app.show(<DevicesScreen />)
+
+    await screen.findByText("Your devices is not available here.")
+    page.unmount()
+
     app.show(<Connect onConnected={() => undefined} store={nothingSaved} />)
     await screen.findByText("Scan the code")
     expect(screen.queryByText("Already use Vibest on another phone?")).toBeNull()
     expect(screen.queryByTestId("connect-apple-sign-in")).toBeNull()
+    expect(timers.mock.calls.filter(([, ms]) => ms === LOOK_AGAIN_MS)).toEqual([])
   })
 
   it("lets a new phone in to the computers, and tells it about those that were off, too old or added later", async () => {
@@ -349,6 +359,32 @@ describe("your devices", () => {
     expect(ids(ipad.computers)).toEqual([studio.id])
   })
 
+  it("sends nothing of a request that was cancelled or replaced before it could be sent", async () => {
+    const iphone = makePhone("iPhone", [studio])
+    const ipad = makePhone("iPad")
+
+    await iphone.store.signIn(false)
+    mailbox.state.lettersDown = true
+    await ipad.store.signIn(false)
+    ipad.store.reject(pairingWith(ipad, iphone)!.pairId)
+    mailbox.state.lettersDown = false
+    await ipad.store.sync()
+    expect(mailbox.inbox.get(iphone.id)).toBeUndefined()
+    expect(mailbox.rings).toEqual([])
+
+    await ipad.store.askAgain()
+    mailbox.state.lettersDown = true
+    await iphone.store.sync()
+    ipad.store.reject(pairingWith(ipad, iphone)!.pairId)
+    mailbox.state.lettersDown = false
+    await ipad.store.askAgain()
+    await iphone.store.sync()
+    expect(mailbox.inbox.get(ipad.id)).toHaveLength(1)
+
+    await letIn(iphone, ipad)
+    expect(ids(ipad.computers)).toEqual([studio.id])
+  })
+
   it("ignores the letters of a stranger, and computers in a letter nobody signed", async () => {
     const iphone = makePhone("iPhone", [studio])
     const ipad = makePhone("iPad")
@@ -446,10 +482,13 @@ describe("your devices", () => {
     await user.click(onIpad.getByRole("button", { name: "Try again" }))
     await onIpad.findByText("Open Vibest on your iPhone", {}, SOON)
 
+    for (const name of ["Cancel", "Your devices"]) expect(onIpad.getByRole("button", { name })).toBeTruthy()
+
     const code = (await onIphone.findByTestId("pairing-code", {}, SOON)).textContent
 
     expect(onIphone.getByText("iPad wants your computers")).toBeTruthy()
     expect((await onIpad.findByTestId("pairing-code", {}, SOON)).textContent).toBe(code)
+    expect(onIpad.getByText("Computers you add here later go to iPhone too.")).toBeTruthy()
     await user.click(onIphone.getByRole("button", { name: "Allow" }))
     await user.click(onIpad.getByRole("button", { name: "Same number" }))
 
@@ -483,6 +522,10 @@ describe("your devices", () => {
 
     await user.click(await onIpad.findByTestId("connect-apple-sign-in"))
     await onIpad.findByText("Sign in on your other device too", {}, SOON)
+    await user.click(onIpad.getByRole("button", { name: "Scan a code instead" }))
+    expect(onIpad.queryByRole("button", { name: "Ask again" })).toBeNull()
+    await user.click(onIpad.getByRole("button", { name: "Wait for your other device" }))
+    await onIpad.findByText("Sign in on your other device too")
 
     const iphone = open(undefined, DEMO_MACHINE, undefined, undefined, {
       driver: makeDriver("iPhone").driver,
@@ -505,15 +548,16 @@ describe("your devices", () => {
     expect(onIpad.queryByText("Scan the code")).toBeNull()
   }, 60_000)
 
-  it("tells the account service the token the notifications have, and clears none while the permission is unknown", async () => {
+  it("tells the account service the token while every computer is off, and clears none while the permission is unknown", async () => {
     const phone = makePhone("iPhone")
+    const heard = new Set<(token: string) => void>()
     const permission = Promise.withResolvers<PermissionState>()
 
     await phone.store.signIn(false)
     changePreferences({ notifications: true })
     open(
       undefined,
-      undefined,
+      DEMO_LAPTOP,
       undefined,
       {
         offered: true,
@@ -522,6 +566,11 @@ describe("your devices", () => {
           getPermission: () => permission.promise,
           getToken: async () => NEW_TOKEN,
           getPublicKey: async () => "key",
+          onTokenChange: (listener) => {
+            heard.add(listener)
+
+            return () => void heard.delete(listener)
+          },
         },
       },
       { driver: phone.driver, persistence: phone.persistence },
@@ -529,6 +578,8 @@ describe("your devices", () => {
     await screen.findByText("This device")
     await act(async () => permission.resolve("granted"))
     await waitFor(() => expect(mailbox.tokens).toEqual([TOKEN, NEW_TOKEN]), SOON)
+    act(() => heard.forEach((listener) => listener(LATER_TOKEN)))
+    await waitFor(() => expect(mailbox.tokens).toEqual([TOKEN, NEW_TOKEN, LATER_TOKEN]), SOON)
   })
 
   it("shows the way of the demo without a service, and says what Remove did", async () => {

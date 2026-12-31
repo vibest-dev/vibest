@@ -11,6 +11,7 @@ import { AppleSignInButton } from "./devices/apple-button.tsx"
 import { BringOver, hasBrought, isBringingOver } from "./devices/bring-over.tsx"
 import { ServiceProblem } from "./devices/cards.tsx"
 import { useWatchDevices, useYourDevices } from "./devices/context.tsx"
+import { phonesToAsk } from "./devices/store.ts"
 import { ICONS } from "./icon.tsx"
 import { phone } from "./iroh.ts"
 import { phoneName } from "./phone-name.ts"
@@ -195,9 +196,15 @@ export function Connect({
           ) : null}
           {devices.offered && devices.snapshot.account !== null && isFirst ? (
             <Section bare title="Already use Vibest on another phone?">
-              <Button kind="secondary" onPress={askAgain} testID="ask-again">
-                Ask again
-              </Button>
+              {isBringingOver(devices.snapshot) ? (
+                <Button kind="secondary" onPress={() => setScansInstead(false)} testID="wait-again">
+                  Wait for your other device
+                </Button>
+              ) : phonesToAsk(devices.snapshot).length > 0 ? (
+                <Button kind="secondary" onPress={askAgain} testID="ask-again">
+                  Ask again
+                </Button>
+              ) : null}
               <Button kind="plain" onPress={() => router.push(DEVICES)} testID="to-your-devices">
                 Your devices
               </Button>
