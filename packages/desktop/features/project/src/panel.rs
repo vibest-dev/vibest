@@ -448,7 +448,7 @@ fn overview_tab(count: usize, is_on: bool, p: &Palette) -> El {
         is_on,
     };
     // Its icon stands on the line on which the pages under it begin.
-    let square = square.draw(width, TAB_HEIGHT, p);
+    let square = square.draw(width, p);
     if is_on { square.fill(p.selected) } else { square }
 }
 

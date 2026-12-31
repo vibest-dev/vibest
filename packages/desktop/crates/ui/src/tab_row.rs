@@ -29,7 +29,7 @@ const LINE: f32 = 2.0;
 const GAP: f32 = SPACING_1;
 /// Between what stands in a tab.
 const INSIDE: f32 = SPACING_1_5;
-/// What the button that closes a tab takes of its end: it stands as far from the name as from three edges.
+/// The square at the end of a tab where its close button stands under the pointer.
 const CLOSES: f32 = TAB_HEIGHT;
 /// A row with less room has the icons of its tabs alone.
 const NAMED: f32 = 64.0;
@@ -57,23 +57,16 @@ pub fn name(words: &str, style: TextStyle, color: Color, p: &Palette) -> (f32, E
 }
 
 impl Tab {
-    /// The chosen one keeps room for its button. On another, and in a row that is too short for one whole tab, the button
-    /// lies over the end of the name under the pointer.
-    fn closes(&self, room: f32) -> bool {
-        self.is_on && self.close.is_some() && room >= TAB_MIN_WIDTH
-    }
-
     /// How wide it is with nothing cut.
-    fn whole(&self, room: f32) -> f32 {
+    fn whole(&self) -> f32 {
         let parts = self.parts.iter().chain(&self.note);
         let parts: f32 = parts.map(|(width, _)| width + INSIDE).sum();
-        TAB_PADDING + parts - INSIDE + if self.closes(room) { CLOSES } else { TAB_PADDING }
+        2.0 * TAB_PADDING + parts - INSIDE
     }
 
-    /// The tab, this wide, in a row with so much room.
-    pub fn draw(self, width: f32, room: f32, p: &Palette) -> El {
-        let closes = self.closes(room);
-        let is_whole = width >= self.whole(room);
+    /// The tab, this wide.
+    pub fn draw(self, width: f32, p: &Palette) -> El {
+        let is_whole = width >= self.whole();
         let parts = self.parts.into_iter().chain(self.note.filter(|_| is_whole));
         let parts = parts.map(|(_, part)| part);
         let drawn = self
@@ -97,19 +90,16 @@ impl Tab {
         }
         let ground = over(if self.is_on { p.selected } else { p.accent }, p.background);
         let close = self.close.map(|button| {
-            let end = row().size(CLOSES, TAB_HEIGHT).center().radius(TAB_ROUNDED);
-            let end = end.pin(None, Some(0.0), Some(0.0), None).child(button);
-            if closes {
-                return end;
-            }
-            end.linear_gradient(FRAC_PI_2, [(0.0, ground.alpha(0.0)), (0.25, ground)])
+            row()
+                .size(CLOSES, TAB_HEIGHT)
+                .center()
+                .radius(TAB_ROUNDED)
+                .pin(None, Some(0.0), Some(0.0), None)
+                .linear_gradient(FRAC_PI_2, [(0.0, ground.alpha(0.0)), (0.25, ground)])
                 .group_opacity(0.0, 1.0)
+                .child(button)
         });
-        drawn
-            .pl(TAB_PADDING)
-            .pr(if closes { CLOSES } else { TAB_PADDING })
-            .children(parts)
-            .children(close)
+        drawn.px(TAB_PADDING).children(parts).children(close)
     }
 }
 
@@ -151,7 +141,7 @@ pub struct Places {
 impl Places {
     pub fn new(room: f32, is_tight: bool, tabs: &[Tab]) -> Self {
         let whole = |tab: &Tab| Whole {
-            width: tab.whole(room),
+            width: tab.whole(),
             note: tab.note.as_ref().map_or(0.0, |(width, _)| width + INSIDE),
         };
         let whole: Vec<Whole> = tabs.iter().map(whole).collect();
@@ -254,7 +244,7 @@ pub fn strip(app: &App, key: &str, places: Places, tabs: Vec<Tab>, p: &Palette) 
         if seen.contains(&at) { drawn } else { drawn.opacity(0.0) }
     };
     let drawn = tabs.into_iter().enumerate();
-    let drawn = drawn.map(|(at, tab)| shown(at, tab.draw(places.widths[at], places.room, p)));
+    let drawn = drawn.map(|(at, tab)| shown(at, tab.draw(places.widths[at], p)));
     let strip = row()
         .role("tablist")
         .focus_group()
@@ -580,8 +570,32 @@ mod tests {
     }
 
     #[test]
+    fn choosing_a_tab_does_not_change_its_width() {
+        let make = |on: usize| -> Vec<Tab> {
+            [60.0, 70.0, 50.0]
+                .into_iter()
+                .enumerate()
+                .map(|(at, width)| Tab {
+                    key: format!("tab-{at}"),
+                    card: el(),
+                    parts: vec![(width, el())],
+                    note: None,
+                    close: Some(el()),
+                    is_on: at == on,
+                })
+                .collect()
+        };
+        let widths = |room: f32, on: usize| Places::new(room, false, &make(on)).widths;
+        for room in [300.0, 180.0] {
+            let first = widths(room, 0);
+            assert_eq!(widths(room, 1), first);
+            assert_eq!(widths(room, 2), first);
+        }
+    }
+
+    #[test]
     fn what_shows_follows_the_places_of_the_tabs() {
-        // The first one is chosen instead of the fourth, and with it goes the room for the button that closes it.
+        // A tab's width changes (for instance when a badge count grows or shrinks).
         let before = [80.0, 105.0, 100.0, 110.0, 90.0, 110.0];
         let after = [100.0, 105.0, 100.0, 90.0, 90.0, 110.0];
         assert_eq!(scrolled(&before, 200.0, 0).seen(), 0..2);
