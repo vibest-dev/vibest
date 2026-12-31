@@ -271,6 +271,7 @@ impl Store {
             Ok(letter) => store.give_back(&pane, letter),
             Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {
                 if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                    chat.mark_delivered(message_id);
                     chat.show_if_waiting(message_id);
                 }
                 store.refresh_chat(&pane);
@@ -300,10 +301,16 @@ impl Store {
         };
         let pane = pane.clone();
         let take = move |store: &mut Self, answer: Result<(), Error>| {
-            match answer {
-                Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {}
-                Err(error) => store.fail("Couldn't send the message now", error.message()),
-                Ok(()) => {}
+            if let Err(error) = answer {
+                let is_handed = matches!(&error, Error::Api { tag, .. } if tag == "InboxItemNotWaiting");
+                if !is_handed {
+                    store.fail("Couldn't send the message now", error.message());
+                    store.refresh_chat(&pane);
+                    return;
+                }
+            }
+            if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                chat.mark_delivered(message_id);
             }
             store.refresh_chat(&pane);
         };
