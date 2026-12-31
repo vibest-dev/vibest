@@ -116,6 +116,7 @@ pub struct Settings {
     /// A sound of macOS by name, or a file; so is the next.
     pub sound_needs_you: String,
     pub sound_finished: String,
+    pub menu_bar: bool,
 }
 
 impl Default for Settings {
@@ -150,6 +151,7 @@ impl Default for Settings {
             sounds: true,
             sound_needs_you: "Ping".into(),
             sound_finished: "Glass".into(),
+            menu_bar: true,
         }
     }
 }
@@ -237,8 +239,12 @@ mod tests {
         let mut settings = Settings::default();
         settings.zoom = next_zoom(settings.zoom, 2);
         settings.color_mode = ColorMode::Dark;
+        settings.menu_bar = false;
         let text = settings.text();
-        assert_eq!(text, "{\n  \"colorMode\": \"dark\",\n  \"zoom\": 1.2\n}\n");
+        assert_eq!(
+            text,
+            "{\n  \"colorMode\": \"dark\",\n  \"menuBar\": false,\n  \"zoom\": 1.2\n}\n"
+        );
         assert_eq!(Settings::parse(&text), Ok(settings));
         assert!(Settings::parse(r#"{ "zoom": 9 }"#).unwrap_err().contains("zoom is 9"));
         assert!(Settings::parse(r#"{ "zom": 1 }"#).is_err());

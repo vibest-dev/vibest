@@ -5,6 +5,7 @@
 mod fonts;
 mod menu_bar;
 mod shell;
+mod status_bar;
 
 #[cfg(feature = "tooling")]
 use std::path::Path;
@@ -52,6 +53,7 @@ const PARTS: &[fn(&mut Builder)] = &[
     settings::register,
     alerts::register,
     menu_bar::register,
+    status_bar::register,
     terminal::register,
     terminal::panes::register,
 ];
@@ -62,6 +64,7 @@ fn scenes() -> &'static [stories::Story] {
         stories::STORIES,
         shell::STORIES,
         shell::UPDATE_STORIES,
+        status_bar::STORIES,
         finder::STORIES,
         vibest_feature_project::STORIES,
         vibest_feature_project::WORKFLOW_STORIES,
@@ -143,6 +146,7 @@ pub fn run() {
         }
     });
     menu_bar::attach(window.handle());
+    status_bar::attach(window.handle());
     window.run();
 }
 

@@ -232,6 +232,10 @@ pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
 
 /// Escape, Enter and arrow keys handled by Attention when active; otherwise Escape leaves a full-window page.
 pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    #[cfg(feature = "tooling")]
+    if crate::status_bar::stories::on_key(app, event, tx) {
+        return true;
+    }
     if vibest_feature_hub::on_key(app, event, tx) {
         return true;
     }
