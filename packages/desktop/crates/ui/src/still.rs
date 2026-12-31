@@ -28,6 +28,9 @@ pub struct Still {
     shown: Option<Shown>,
     opens: Option<(Shown, f64)>,
     closes: Option<f64>,
+    /// Where the pointer is. In one move Rune says that the still has it before it says that the link lost it.
+    on_link: bool,
+    on_still: bool,
     left: u64,
 }
 
@@ -79,13 +82,10 @@ pub fn moved(app: &mut App, tx: &mut Tx) {
 fn hover(app: &mut App, link: Option<Shown>, tx: &mut Tx) {
     let now = tx.clock();
     let still = &mut app[&STILL];
+    still.on_link = link.is_some();
     let Some(next) = link else {
         still.opens = None;
-        if still.shown.is_some() {
-            still.closes = Some(now + CLOSE);
-            tx.wake_at_key(WAKE, now + CLOSE);
-        }
-        return;
+        return leave(still, tx);
     };
     still.closes = None;
     if still.shown.is_some() {
@@ -99,9 +99,17 @@ fn hover(app: &mut App, link: Option<Shown>, tx: &mut Tx) {
 
 /// The pointer is on the still itself, or left it.
 pub fn over(app: &mut App, inside: bool, tx: &mut Tx) {
+    let still = &mut app[&STILL];
+    still.on_still = inside;
+    leave(still, tx);
+}
+
+/// The still goes shortly after the pointer is off both its link and itself.
+fn leave(still: &mut Still, tx: &mut Tx) {
     let at = tx.clock() + CLOSE;
-    app[&STILL].closes = (!inside).then_some(at);
-    if !inside {
+    let is_off = !still.on_link && !still.on_still && still.shown.is_some();
+    still.closes = is_off.then_some(at);
+    if is_off {
         tx.wake_at_key(WAKE, at);
     }
 }
