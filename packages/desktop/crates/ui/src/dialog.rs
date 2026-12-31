@@ -128,10 +128,18 @@ pub(crate) struct Asked {
     text: Option<String>,
     /// The name being typed, in a question for one.
     name: Option<TextEdit>,
+    placeholder: Option<String>,
+    requires_name: bool,
     yes: &'static str,
     /// Whether that ends or deletes something.
     ends: bool,
     answer: Answer,
+}
+
+impl Asked {
+    fn is_empty(&self) -> bool {
+        self.requires_name && self.name.as_ref().is_some_and(|name| name.text.trim().is_empty())
+    }
 }
 
 pub(crate) static ASKED: Slot<Option<Asked>> = Slot::new();
@@ -171,6 +179,8 @@ fn ask(
         title,
         text: Some(words),
         name: None,
+        placeholder: None,
+        requires_name: false,
         yes,
         ends,
         answer: Box::new(|app, _, tx| on_yes(app, tx)),
@@ -188,6 +198,8 @@ pub fn rename(
         title: title.into(),
         text: None,
         name: Some(TextEdit::new(name)),
+        placeholder: None,
+        requires_name: false,
         yes: "Rename",
         ends: false,
         answer: Box::new(on_name),
@@ -195,11 +207,18 @@ pub fn rename(
 }
 
 /// Asks for the name of something new. Without one nothing is made.
-pub fn create(app: &mut App, title: impl Into<String>, on_name: impl FnOnce(&mut App, String, &mut Tx) + 'static) {
+pub fn create(
+    app: &mut App,
+    title: impl Into<String>,
+    placeholder: impl Into<String>,
+    on_name: impl FnOnce(&mut App, String, &mut Tx) + 'static,
+) {
     app[&ASKED] = Some(Asked {
         title: title.into(),
         text: None,
         name: Some(TextEdit::default()),
+        placeholder: Some(placeholder.into()),
+        requires_name: true,
         yes: "Create",
         ends: false,
         answer: Box::new(|app, name, tx| {
@@ -212,6 +231,9 @@ pub fn create(app: &mut App, title: impl Into<String>, on_name: impl FnOnce(&mut
 
 /// Closes a question before its answer is carried out, so that the keyboard is back where it was.
 fn answer(app: &mut App, tx: &mut Tx) {
+    if app[&ASKED].as_ref().is_some_and(Asked::is_empty) {
+        return;
+    }
     if let Some(asked) = app[&ASKED].take() {
         let name = asked.name.map(|name| name.text.trim().to_string());
         (asked.answer)(app, name.unwrap_or_default(), tx);
@@ -226,19 +248,22 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(asked) = &app[&ASKED] else { return };
     let k = cx.kit();
     let field = asked.name.as_ref().map(|name| {
-        TextInput::new(name)
+        let input = TextInput::new(name)
             .label(asked.title.as_str())
             .width(None)
             .on_edit_opt(|app: &mut App| app[&ASKED].as_mut()?.name.as_mut())
             .on_submit(answer)
             .autofocus()
-            .select_all_on_focus(true)
-            .build(&k)
-            .key("question-name")
+            .select_all_on_focus(true);
+        let input = match &asked.placeholder {
+            Some(placeholder) => input.placeholder(placeholder.as_str()),
+            None => input,
+        };
+        input.build(&k).key("question-name")
     });
     let yes = large(asked.yes);
     let yes = if asked.ends { danger(yes, &k) } else { solid(yes) };
-    let yes = yes.on_press(answer).build(&k);
+    let yes = yes.disabled(asked.is_empty()).on_press(answer).build(&k);
     let yes = match asked.name {
         // Enter in the field answers too.
         Some(_) => yes,

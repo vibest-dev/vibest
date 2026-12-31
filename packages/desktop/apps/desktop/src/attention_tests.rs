@@ -397,3 +397,38 @@ fn single_unasked_question_omits_switcher_keeps_bar_height_and_hides_fallback_as
     assert!((single_bar_h - bar_h).abs() < 0.1);
     assert!(!text_inside(&client, "attention-qbar").iter().any(|t| t == "Attention"));
 }
+
+#[test]
+fn new_issue_dialog_shows_title_placeholder_and_disables_create_until_typed() {
+    let mut client = Client::open("../state/fixtures/focus.json");
+    client.click("project-h/cards");
+    client.settle();
+    client.click("tab-issues");
+    client.settle();
+    client.click("issues-new");
+    client.settle();
+
+    assert!(client.element("question-yes").expect("question-yes").disabled);
+    assert!(
+        client
+            .accessibility_tree()
+            .nodes
+            .iter()
+            .any(|(_, node)| node.placeholder() == Some("Title"))
+    );
+
+    client.press(Key::Enter);
+    client.settle();
+    assert!(client.has_element("question-name"));
+
+    client.type_text("   ");
+    client.settle();
+    assert!(client.element("question-yes").expect("question-yes").disabled);
+    client.press(Key::Enter);
+    client.settle();
+    assert!(client.has_element("question-name"));
+
+    client.type_text("Fix");
+    client.settle();
+    assert!(!client.element("question-yes").expect("question-yes").disabled);
+}

@@ -504,7 +504,7 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
 
 /// Asks for the title of a new issue. Its page opens once it is there.
 fn new_issue(app: &mut App) {
-    dialog::create(app, NEW, |app, title, _| app[&STORE].create_issue(title));
+    dialog::create(app, NEW, "Title", |app, title, _| app[&STORE].create_issue(title));
 }
 
 /// The status and the number of a group.
