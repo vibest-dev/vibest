@@ -350,10 +350,7 @@ fn handle_escape(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
     {
         return true;
     }
-    if close_open(app, place, tx) {
-        return true;
-    }
-    false
+    close_open(app, place, tx)
 }
 
 /// Unhandled window keys when Attention is active (on `Page::Attention`, or in a project's Attention tab).
