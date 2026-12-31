@@ -1,11 +1,18 @@
-import { useQueries } from "@tanstack/react-query"
+import { type UseQueryResult, useQueries } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
-import { cardOf, memberOf } from "@vibest/app-api/project-data"
+import { memberOf } from "@vibest/app-api/project-data"
 import { endedKey } from "@vibest/app-api/queries"
+import type { Session } from "@vibest/schema/session"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { isDisconnected, sessionKey, type WatchedState } from "@vibest/state/vibest-model"
 
-import { type AgentLine, lineOf, placeIn, recent } from "./home.ts"
+import { type AgentLine, endedLine, recent } from "./home.ts"
+
+const combineEnded = (results: readonly UseQueryResult<readonly Session.Info[]>[]) => ({
+  loading: results.some((each) => each.isLoading),
+  missing: results.some((each) => each.data === undefined),
+  sessions: results.flatMap((each) => each.data ?? []),
+})
 
 export const useEndedSessions = (environments: readonly string[], state: WatchedState) => {
   const { api } = useApp()
@@ -16,11 +23,7 @@ export const useEndedSessions = (environments: readonly string[], state: Watched
       queryFn: () => api.ended(environmentId),
       enabled: !isDisconnected(state, environmentId),
     })),
-    combine: (results) => ({
-      loading: results.some((each) => each.isLoading),
-      missing: results.some((each) => each.data === undefined),
-      sessions: results.flatMap((each) => each.data ?? []),
-    }),
+    combine: combineEnded,
   })
 }
 
@@ -37,9 +40,7 @@ export const useEnded = (groups: readonly ProjectGroup[]) => {
 
       if (group === undefined || listed.has(sessionKey(info))) return []
 
-      const { session } = cardOf(info, info.environmentId === state.localEnvironmentId, [])
-
-      return [{ session, text: lineOf(session), place: placeIn(state, group, info.environmentId), helpers: 0 }]
+      return [endedLine(state, group, info)]
     })
     .sort(recent)
 

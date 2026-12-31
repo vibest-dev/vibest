@@ -1,13 +1,18 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react"
 import { DEMO, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
-import { demoAsks } from "@vibest/app-api/demo-data"
+import { demoAsks, VIBEST, VIBEST_ON_SERVER } from "@vibest/app-api/demo-data"
+import { demoSession } from "@vibest/app-api/demo-story"
+import { Session } from "@vibest/schema/session"
+import { Schema } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { AttentionScreen } from "../src/screens/attention.tsx"
 import { ComputerScreen } from "../src/screens/computer.tsx"
 import { HomeScreen } from "../src/screens/home.tsx"
-import { mount } from "./harness.tsx"
+import { inOrder, mount } from "./harness.tsx"
+
+const decodeSession = Schema.decodeUnknownSync(Session.Info)
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -119,5 +124,186 @@ describe("stopped and restarting agents", () => {
     })
 
     expect(await screen.findByRole("button", { name: "GLM 5.4 · high" })).toBeTruthy()
+  })
+
+  it("keeps a finished unread agent under Finished after it stops, asks each connected computer once, and removes it once looked at", async () => {
+    const endedCalls: string[] = []
+    let seen = false
+
+    const app = mount({
+      ended: async (environmentId) => {
+        endedCalls.push(environmentId)
+
+        const rows = await app.api.ended(environmentId)
+
+        return rows.map((each) => (each.sessionId === DEMO.flags ? { ...each, needs: seen ? null : "look" } : each))
+      },
+      session: async (sessionId, environmentId) => {
+        const detail = await app.api.session(sessionId, environmentId)
+
+        return sessionId === DEMO.flags
+          ? { ...detail, session: { ...detail.session, needs: seen ? null : "look" } }
+          : detail
+      },
+      markSeen: async (request) => {
+        await app.api.markSeen(request)
+
+        if (request.sessionId === DEMO.flags) seen = true
+      },
+    })
+
+    mounted.push(app)
+    const home = app.show(<HomeScreen />)
+
+    await screen.findByText("Rename the flags")
+    await screen.findByText("Compare the payment providers")
+    inOrder(["Working", "Finished", "Compare the payment providers", "Rename the flags", "Earlier"])
+
+    await waitFor(() => expect([...endedCalls].sort()).toEqual([DEMO_MACHINE, DEMO_SERVER].sort()))
+
+    act(() => {
+      app.push(DEMO_MACHINE, {
+        type: "session.status",
+        data: { status: { environmentId: DEMO_MACHINE, sessionId: DEMO.release, status: "working", git: null } },
+      })
+      app.push(DEMO_SERVER, {
+        type: "session.status",
+        data: { status: { environmentId: DEMO_SERVER, sessionId: DEMO.bench, status: "working", git: null } },
+      })
+    })
+    expect([...endedCalls].sort()).toEqual([DEMO_MACHINE, DEMO_SERVER].sort())
+
+    const markdown = app.fleet
+      .getSnapshot()
+      .sessions.find(({ session }) => session.sessionId === DEMO.chats.markdown)?.session
+
+    expect(markdown).toBeDefined()
+    act(() => {
+      app.push(DEMO_MACHINE, {
+        type: "session.updated",
+        data: { session: { ...markdown!, state: "stopped", terminal: null } },
+      })
+    })
+
+    await waitFor(() =>
+      expect(app.fleet.getSnapshot().sessions.some(({ session }) => session.sessionId === DEMO.chats.markdown)).toBe(
+        false,
+      ),
+    )
+    expect(screen.getByText("Compare the payment providers")).toBeTruthy()
+    inOrder(["Working", "Finished", "Compare the payment providers", "Rename the flags", "Earlier"])
+    expect([...endedCalls].sort()).toEqual([DEMO_MACHINE, DEMO_SERVER].sort())
+    home.unmount()
+
+    const agent = app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.flags} />)
+
+    await waitFor(() => expect(seen).toBe(true), { timeout: 3000 })
+    agent.unmount()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Compare the payment providers")
+    await waitFor(() => expect(screen.queryByText("Rename the flags")).toBeNull())
+  })
+
+  it("shows a sole stopped unread finished agent instead of No agents yet, and shows No agents yet once looked at", async () => {
+    const now = Date.now()
+
+    const stopped = decodeSession(
+      demoSession("ses_000000000097FixtureFixture", VIBEST_ON_SERVER, "Seed counter", {
+        state: "stopped",
+        needs: "look",
+        activeAt: now - 60_000,
+        execution: {
+          executionId: 1,
+          outcome: "completed",
+          summary: "Counted 140 packets of broad beans.",
+          endedAt: now - 60_000,
+        },
+      }),
+    )
+
+    const app = mount(
+      {
+        attention: async () => [],
+        ended: async (environmentId) => (environmentId === DEMO_SERVER ? [stopped] : []),
+      },
+      DEMO_SERVER,
+    )
+
+    mounted.push(app)
+    app.show(<HomeScreen />)
+    await screen.findByText("Seed counter")
+
+    act(() => {
+      for (const { sessionId, projectId } of [
+        { sessionId: DEMO.bench, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.flaky, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.backups, projectId: DEMO.infra },
+      ])
+        app.push(DEMO_SERVER, { type: "session.removed", data: { sessionId, projectId } })
+    })
+
+    await waitFor(() => expect(app.fleet.getSnapshot().sessions).toEqual([]))
+    expect(screen.getByText("Finished")).toBeTruthy()
+    expect(screen.getByText("Seed counter")).toBeTruthy()
+    expect(screen.queryByText("No agents yet")).toBeNull()
+
+    act(() => {
+      app.push(DEMO_SERVER, {
+        type: "session.updated",
+        data: { session: { ...stopped, needs: null } },
+      })
+    })
+
+    expect(await screen.findByText("No agents yet")).toBeTruthy()
+    expect(screen.queryByText("Seed counter")).toBeNull()
+  })
+
+  it("leaves stopped failed, archived, and open-parent helper agents out of Finished", async () => {
+    const now = Date.now()
+
+    const extra = [
+      demoSession("ses_000000000096FixtureFixture", VIBEST, "Seed counter", {
+        state: "stopped",
+        needs: "look",
+        activeAt: now - 60_000,
+        execution: { executionId: 1, outcome: "completed", summary: "Counted seeds.", endedAt: now - 60_000 },
+      }),
+      demoSession("ses_000000000095FixtureFixture", VIBEST, "Broken build", {
+        state: "stopped",
+        needs: "look",
+        activeAt: now - 60_000,
+        execution: { executionId: 1, outcome: "failed", summary: "Build failed.", endedAt: now - 60_000 },
+      }),
+      demoSession("ses_000000000094FixtureFixture", VIBEST, "Old report", {
+        state: "archived",
+        needs: "look",
+        activeAt: now - 60_000,
+        execution: { executionId: 1, outcome: "completed", summary: "Done.", endedAt: now - 60_000 },
+      }),
+      demoSession("ses_000000000093FixtureFixture", VIBEST, "Child check", {
+        parentSessionId: DEMO.release,
+        state: "stopped",
+        needs: "look",
+        activeAt: now - 60_000,
+        execution: { executionId: 1, outcome: "completed", summary: "Checked child.", endedAt: now - 60_000 },
+      }),
+    ].map((each) => decodeSession(each))
+
+    const app = mount({
+      ended: async (environmentId) => {
+        const rows = await app.api.ended(environmentId)
+
+        return environmentId === DEMO_MACHINE ? [...rows, ...extra] : rows
+      },
+    })
+
+    mounted.push(app)
+    app.show(<HomeScreen />)
+    await screen.findByText("Seed counter")
+    expect(screen.queryByText("Broken build")).toBeNull()
+    expect(screen.queryByText("Old report")).toBeNull()
+    expect(screen.queryByText("Child check")).toBeNull()
+    expect(screen.queryByText("Rename the flags")).toBeNull()
   })
 })

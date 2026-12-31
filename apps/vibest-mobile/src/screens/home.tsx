@@ -20,14 +20,21 @@ import { ADD_PROJECT } from "./projects.tsx"
 const FEW = 5
 
 function Overview({ now, onStart, connected }: { now: number; onStart: () => void; connected: boolean }) {
-  const { state, home, loading } = useHome()
+  const { state, home, loading, endedLoading } = useHome()
   const [earlier, moreEarlier] = useSome(home.earlier, FEW)
 
   const rows = (lines: readonly AgentLine[], old = false) =>
     lines.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old={old} />)
 
   const asked = home.needsYou.length > 0
-  const empty = state.note === "" && !loading && !asked && state.sessions.length === 0
+
+  const empty =
+    state.note === "" &&
+    !loading &&
+    !endedLoading &&
+    !asked &&
+    state.sessions.length === 0 &&
+    home.finished.length === 0
 
   return (
     <>
@@ -86,7 +93,7 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
 
 export function HomeScreen() {
   const router = useRouter()
-  const refresh = useRefresh("lists", "attention")
+  const refresh = useRefresh("lists", "attention", "ended")
   const now = useNow()
   const { state, home } = useHome()
   const query = useSearch("Search by name", home.all.length > 1)
