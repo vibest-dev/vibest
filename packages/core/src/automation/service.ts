@@ -168,28 +168,34 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const pauseMisfit = Effect.fn("Automation.pauseMisfit")(function* (info: Automation.Info) {
-    const target = yield* Effect.result(checkSavedTarget(info))
+  const pauseMisfit = Effect.fn("Automation.pauseMisfit")((info: Automation.Info) =>
+    withRunLock(info.automationId)(
+      Effect.gen(function* () {
+        const row = yield* store.getRow(info.automationId)
 
-    if (Result.isFailure(target)) {
-      const row = yield* store.getRow(info.automationId)
+        if (row === undefined || row.status !== "active") return
+        const fresh = toInfo(row)
+        const target = yield* Effect.result(checkSavedTarget(fresh))
 
-      if (row !== undefined)
-        yield* pauseWith(row, yield* Clock.currentTimeMillis, target.failure.message, undefined, "target")
+        if (Result.isFailure(target)) {
+          yield* pauseWith(row, yield* Clock.currentTimeMillis, target.failure.message, undefined, "target")
 
-      return
-    }
+          return
+        }
 
-    if (info.action.type !== "code") return
-    const checked = yield* AutomationCode.validateCode(codemode, info.action.code)
+        if (fresh.action.type !== "code") return
+        const checked = yield* AutomationCode.validateCode(codemode, fresh.action.code)
 
-    if (Result.isSuccess(checked)) return
-    const row = yield* store.getRow(info.automationId)
+        if (Result.isSuccess(checked)) return
 
-    if (row === undefined) return
-
-    yield* pauseWith(row, yield* Clock.currentTimeMillis, yield* kept(row, `Paused: ${misfitReason(checked.failure)}`))
-  })
+        yield* pauseWith(
+          row,
+          yield* Clock.currentTimeMillis,
+          yield* kept(row, `Paused: ${misfitReason(checked.failure)}`),
+        )
+      }),
+    ),
+  )
 
   const pauseMisfits = store
     .list({ status: "active" })
