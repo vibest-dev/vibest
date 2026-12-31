@@ -29,17 +29,6 @@ pub enum Mode {
     Web,
 }
 
-/// Policy decision for a navigation inside a `Mode::Web` web view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NavigationDecision {
-    /// Load in place inside the web view.
-    Allow,
-    /// Refuse without opening anything externally.
-    Cancel,
-    /// Cancel inside the web view and open the address in the system browser or OS handler.
-    OpenExternal,
-}
-
 /// Whether this build can show live HTML pages (real web view on macOS, or the developer-tools stand-in elsewhere).
 pub const fn is_available() -> bool {
     cfg!(any(target_os = "macos", feature = "tooling"))
@@ -58,8 +47,8 @@ pub enum Event {
     Loaded,
     /// Our script says something, as JSON.
     Said(String),
-    /// A link from a web page that should open in the browser or OS handler (`target="_blank"`, `mailto:`, etc.).
-    External(String),
+    /// We refused a main-frame navigation or its answer (a download, say); the page that was there stays.
+    Cancelled,
     /// A PNG snapshot of the visible page, or None when WebKit could not take one.
     Pictured(Option<Vec<u8>>),
     /// Why there is no page.
@@ -71,57 +60,24 @@ pub fn is_http_url(url: &str) -> bool {
     matches!(scheme_of(url).as_deref(), Some("http" | "https"))
 }
 
-/// Policy for a navigation inside a `Mode::Web` web view:
-/// - downloads are always cancelled;
-/// - `file:` and `vibest-page:` are always cancelled so project files are never readable from a web page;
-/// - same-window `http:`/`https:` navigations stay in place (`Allow`);
-/// - new-window `http:`/`https:` navigations open in the browser when user-initiated (`OpenExternal`), else cancel;
-/// - subframes may load `about:`, `data:`, `blob:` in place;
-/// - external contact schemes (`mailto:`, `tel:`, `sms:`) open externally when user-initiated, else cancel;
-/// - everything else cancels.
-pub fn decide_web_navigation(
-    url: &str,
-    is_main_frame: bool,
-    new_window: bool,
-    is_download: bool,
-    user_initiated: bool,
-) -> NavigationDecision {
-    if is_download {
-        return NavigationDecision::Cancel;
-    }
-    let trimmed = url.trim();
-    let Some(scheme) = scheme_of(trimmed) else {
-        return NavigationDecision::Cancel;
-    };
-    match scheme.as_str() {
-        "file" | "vibest-page" | "javascript" => NavigationDecision::Cancel,
-        "http" | "https" => {
-            if new_window {
-                if user_initiated {
-                    NavigationDecision::OpenExternal
-                } else {
-                    NavigationDecision::Cancel
-                }
-            } else {
-                NavigationDecision::Allow
-            }
+/// Whether a navigation of a `Mode::Web` view goes on in the view: `http:`/`https:` in the same window, and `about:`,
+/// `data:` and `blob:` in a subframe. Nothing here hands an address to the system.
+pub fn allows_web_navigation(url: &str, is_main_frame: bool, new_window: bool, is_download: bool) -> bool {
+    !is_download
+        && !new_window
+        && match scheme_of(url.trim()).as_deref() {
+            Some("http" | "https") => true,
+            Some("about" | "data" | "blob") => !is_main_frame,
+            _ => false,
         }
-        "about" | "data" | "blob" => {
-            if !is_main_frame && !new_window {
-                NavigationDecision::Allow
-            } else {
-                NavigationDecision::Cancel
-            }
-        }
-        "mailto" | "tel" | "sms" => {
-            if user_initiated {
-                NavigationDecision::OpenExternal
-            } else {
-                NavigationDecision::Cancel
-            }
-        }
-        _ => NavigationDecision::Cancel,
-    }
+}
+
+/// Whether a link a web page's reader pressed may be handed to the browser or the OS.
+pub fn opens_outside(url: &str) -> bool {
+    matches!(
+        scheme_of(url).as_deref(),
+        Some("http" | "https" | "mailto" | "tel" | "sms")
+    )
 }
 
 fn scheme_of(url: &str) -> Option<String> {
@@ -222,72 +178,30 @@ mod tests {
     }
 
     #[test]
-    fn web_navigation_policy_allows_same_window_http_and_isolates_everything_else() {
-        // Same-window http and https load in place (including plain LAN HTTP).
-        assert_eq!(
-            decide_web_navigation("https://example.com/pricing", true, false, false, true),
-            NavigationDecision::Allow
-        );
-        assert_eq!(
-            decide_web_navigation("http://100.64.0.10:8765/preview", true, false, false, false),
-            NavigationDecision::Allow
-        );
-        // New-window web links open externally only when user-initiated.
-        assert_eq!(
-            decide_web_navigation("https://example.com/docs", true, true, false, true),
-            NavigationDecision::OpenExternal
-        );
-        assert_eq!(
-            decide_web_navigation("https://example.com/popup", true, true, false, false),
-            NavigationDecision::Cancel
-        );
-        // Downloads are always blocked.
-        assert_eq!(
-            decide_web_navigation("https://example.com/file.zip", true, false, true, true),
-            NavigationDecision::Cancel
-        );
-        // Local project files and custom page scheme are unreachable from web pages.
-        assert_eq!(
-            decide_web_navigation("file:///etc/passwd", true, false, false, true),
-            NavigationDecision::Cancel
-        );
-        assert_eq!(
-            decide_web_navigation("vibest-page://page/index.html", true, false, false, true),
-            NavigationDecision::Cancel
-        );
-        assert_eq!(
-            decide_web_navigation("vibest-page://page/index.html", false, false, false, false),
-            NavigationDecision::Cancel
-        );
-        assert_eq!(
-            decide_web_navigation("javascript:alert(1)", true, false, false, true),
-            NavigationDecision::Cancel
-        );
-        // Contact schemes open externally on user clicks, never automatically.
-        assert_eq!(
-            decide_web_navigation("mailto:team@example.com", true, false, false, true),
-            NavigationDecision::OpenExternal
-        );
-        assert_eq!(
-            decide_web_navigation("tel:+15551234567", true, false, false, true),
-            NavigationDecision::OpenExternal
-        );
-        assert_eq!(
-            decide_web_navigation("mailto:team@example.com", true, false, false, false),
-            NavigationDecision::Cancel
-        );
-        // Subframes may use about:/data:/blob: inline frames, never top-level.
-        assert_eq!(
-            decide_web_navigation("about:blank", false, false, false, false),
-            NavigationDecision::Allow
-        );
-        assert_eq!(
-            decide_web_navigation("about:blank", true, false, false, false),
-            NavigationDecision::Cancel
-        );
-        assert_eq!(
-            decide_web_navigation("data:text/html,hi", true, false, false, true),
-            NavigationDecision::Cancel
-        );
+    fn web_navigation_stays_in_the_view_or_is_refused() {
+        let main = |url| allows_web_navigation(url, true, false, false);
+        assert!(main("https://example.com/pricing"));
+        assert!(main("http://100.64.0.10:8765/preview"));
+        for url in [
+            "file:///etc/passwd",
+            "vibest-page://page/index.html",
+            "javascript:alert(1)",
+            "mailto:team@example.com",
+            "about:blank",
+            "data:text/html,hi",
+        ] {
+            assert!(!main(url), "{url}");
+        }
+        assert!(allows_web_navigation("about:blank", false, false, false));
+        assert!(!allows_web_navigation("https://example.com/popup", true, true, false));
+        assert!(!allows_web_navigation(
+            "https://example.com/file.zip",
+            true,
+            false,
+            true
+        ));
+        assert!(opens_outside("mailto:team@example.com"));
+        assert!(!opens_outside("vibest-page://page/index.html"));
+        assert!(!opens_outside("file:///etc/passwd"));
     }
 }

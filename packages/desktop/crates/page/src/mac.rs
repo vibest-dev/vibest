@@ -25,12 +25,12 @@ use objc2_web_kit::{
     WKNavigationResponsePolicy, WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKScriptMessage,
     WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKURLSchemeHandler, WKURLSchemeTask,
     WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
-    WKWebsiteDataStore, WKWindowFeatures,
+    WKWebsiteDataStore,
 };
 use rune::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use rune::{NativeView, Waker};
 
-use crate::{Event, HOME, Mode, NavigationDecision, address, decide_web_navigation, is_http_url, kind};
+use crate::{Event, HOME, Mode, address, allows_web_navigation, is_http_url, kind};
 
 /// The name our script posts to, in the world only it runs in.
 const OURS: &str = "vibest";
@@ -68,8 +68,8 @@ struct Shared {
     showing: RefCell<String>,
     /// The rules are in place. Nothing loads before.
     is_ready: Cell<bool>,
-    /// Whether the current web load has finished at least once.
-    web_loaded: Cell<bool>,
+    /// A web page is committed: a navigation refused from now on leaves it standing.
+    web_shown: Cell<bool>,
     /// The page has been dropped; late async WebKit callbacks do nothing.
     is_gone: Cell<bool>,
 }
@@ -108,15 +108,8 @@ impl Shared {
 
     fn decide_web_action(&self, action: &WKNavigationAction) -> WKNavigationActionPolicy {
         // SAFETY: plain getters of a live object, on the main thread.
-        let (target, kind, request, is_download, mods) = unsafe {
-            (
-                action.targetFrame(),
-                action.navigationType(),
-                action.request(),
-                action.shouldPerformDownload(),
-                action.modifierFlags(),
-            )
-        };
+        let (target, request, is_download) =
+            unsafe { (action.targetFrame(), action.request(), action.shouldPerformDownload()) };
         let url = request
             .URL()
             .and_then(|url| url.absoluteString())
@@ -124,26 +117,16 @@ impl Shared {
             .unwrap_or_default();
         // SAFETY: plain getter of a live object, on the main thread.
         let is_main = target.as_ref().is_none_or(|frame| unsafe { frame.isMainFrame() });
-        let is_link = kind == WKNavigationType::LinkActivated;
-        let cmd_held = mods.contains(NSEventModifierFlags::Command);
-        let new_window = target.is_none() || (is_link && cmd_held);
-        let user_initiated = matches!(
-            kind,
-            WKNavigationType::LinkActivated | WKNavigationType::FormSubmitted | WKNavigationType::FormResubmitted
-        );
-        match decide_web_navigation(&url, is_main, new_window, is_download, user_initiated) {
-            NavigationDecision::Allow => {
-                if is_main && is_http_url(&url) {
-                    self.showing.borrow_mut().clone_from(&url);
-                }
-                WKNavigationActionPolicy::Allow
+        if allows_web_navigation(&url, is_main, target.is_none(), is_download) {
+            if is_main && is_http_url(&url) {
+                self.showing.borrow_mut().clone_from(&url);
             }
-            NavigationDecision::OpenExternal => {
-                self.tell(Event::External(url));
-                WKNavigationActionPolicy::Cancel
-            }
-            NavigationDecision::Cancel => WKNavigationActionPolicy::Cancel,
+            return WKNavigationActionPolicy::Allow;
         }
+        if is_main && target.is_some() && self.web_shown.get() {
+            self.tell(Event::Cancelled);
+        }
+        WKNavigationActionPolicy::Cancel
     }
 
     fn emit_web_navigated(&self, view: &WKWebView) {
@@ -237,8 +220,11 @@ define_class!(
                 unsafe { (response.canShowMIMEType(), response.isForMainFrame(), response.response()) };
             if !can_show || is_attachment_response(&raw_response) {
                 decide.call((WKNavigationResponsePolicy::Cancel,));
-                if is_main && !shared.web_loaded.get() {
-                    shared.tell(Event::Failed(LOAD_FAILED.into()));
+                if is_main {
+                    shared.tell(match shared.web_shown.get() {
+                        true => Event::Cancelled,
+                        false => Event::Failed(LOAD_FAILED.into()),
+                    });
                 }
                 return;
             }
@@ -267,6 +253,7 @@ define_class!(
         fn committed(&self, view: &WKWebView, _: Option<&WKNavigation>) {
             let shared = self.ivars();
             if shared.mode == Mode::Web {
+                shared.web_shown.set(true);
                 shared.emit_web_navigated(view);
             }
         }
@@ -275,7 +262,6 @@ define_class!(
         fn finished(&self, view: &WKWebView, _: Option<&WKNavigation>) {
             let shared = self.ivars();
             if shared.mode == Mode::Web {
-                shared.web_loaded.set(true);
                 shared.emit_web_navigated(view);
             }
             shared.tell(Event::Loaded);
@@ -303,30 +289,6 @@ define_class!(
     }
 
     unsafe impl WKUIDelegate for Delegate {
-        #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
-        fn new_window(
-            &self,
-            _: &WKWebView,
-            _: &WKWebViewConfiguration,
-            action: &WKNavigationAction,
-            _: &WKWindowFeatures,
-        ) -> Option<Retained<WKWebView>> {
-            let shared = self.ivars();
-            if shared.mode == Mode::Web {
-                // SAFETY: plain getters of a live object, on the main thread.
-                let (request, is_download) = unsafe { (action.request(), action.shouldPerformDownload()) };
-                let url = request
-                    .URL()
-                    .and_then(|url| url.absoluteString())
-                    .map(|url| url.to_string())
-                    .unwrap_or_default();
-                if decide_web_navigation(&url, true, true, is_download, true) == NavigationDecision::OpenExternal {
-                    shared.tell(Event::External(url));
-                }
-            }
-            None
-        }
-
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn alert(&self, _: &WKWebView, _: &NSString, _: &WKFrameInfo, done: &DynBlock<dyn Fn()>) {
             done.call(());
@@ -475,7 +437,7 @@ impl Page {
             next: Cell::new(0),
             showing: RefCell::default(),
             is_ready: Cell::new(mode == Mode::Web),
-            web_loaded: Cell::new(false),
+            web_shown: Cell::new(false),
             is_gone: Cell::new(false),
         });
         let delegate = Delegate::alloc(mtm).set_ivars(shared.clone());
@@ -551,7 +513,7 @@ impl Page {
             return;
         }
         url.clone_into(&mut self.shared.showing.borrow_mut());
-        self.shared.web_loaded.set(false);
+        self.shared.web_shown.set(false);
         if !load(&self.view, url) {
             self.shared.tell(Event::Failed(LOAD_FAILED.into()));
         }

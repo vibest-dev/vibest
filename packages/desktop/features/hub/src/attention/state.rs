@@ -22,8 +22,9 @@ use vibest_state::watch::{List, reading};
 
 use super::comments::OpenedSource;
 use super::{ATTENTION, agent};
+use crate::Viewers;
 use crate::form::Form;
-use crate::{StandaloneNavigated, StandaloneTarget, Viewers};
+use vibest_client::store::{StandaloneNavigated, StandaloneTarget};
 
 pub(crate) const REST: f64 = 0.15;
 pub(crate) const GRACE: f64 = 0.30;

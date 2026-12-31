@@ -218,7 +218,7 @@ mod slot_tests {
         };
         standalone::sync(
             &mut app,
-            Some(standalone::StandaloneTarget::File {
+            Some(vibest_client::store::StandaloneTarget::File {
                 ask: ask_a.clone(),
                 file,
                 mark: None,
@@ -342,7 +342,7 @@ mod slot_tests {
         let ask = (ENV.to_owned(), "att_000000000001FixtureFixture".to_owned());
         standalone::sync(
             &mut app,
-            Some(standalone::StandaloneTarget::Web {
+            Some(vibest_client::store::StandaloneTarget::Web {
                 ask: ask.clone(),
                 url: pricing_url.into(),
             }),
@@ -403,6 +403,27 @@ mod slot_tests {
         rt.state[&STORE].write_comment(&pricing_key, c);
         rt.state[&STORE].keep_writing_comment(&pricing_key);
 
+        // A link that answers with a download leaves the page standing, long after the ten seconds.
+        rt.state[&WEB].live[&Target::Slot]
+            .page
+            .cancel_load("http://100.64.0.10:8765/report.zip");
+        rt.frame(1.0 / 60.0);
+        rt.frame(10.5);
+        rt.settle_all();
+        assert!(rt.state[&WEB].live[&Target::Slot].is_settled);
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|el| el.key.as_deref() == Some("web-error-message"))
+        );
+        assert_eq!(
+            standalone::web_meta(&rt.state),
+            Some((pricing_url.into(), Some("Pricing".into())))
+        );
+
+        // A route that drops the element reports it missing before its address moves.
+        rt.state[&WEB].marks.rects.insert(42, None);
+
         // Walk on to /about via in-page link.
         rt.state[&WEB].live[&Target::Slot].page.click_web_link(about_url, false);
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
@@ -419,12 +440,13 @@ mod slot_tests {
         }
         assert_eq!(
             standalone::take_navigated(&mut rt.state),
-            Some(standalone::StandaloneNavigated::Web {
+            Some(vibest_client::store::StandaloneNavigated::Web {
                 ask: ask.clone(),
                 url: about_url.into(),
             })
         );
         assert!(rt.state[&WEB].live[&Target::Slot].tracked.is_empty());
+        assert!(!rt.state[&WEB].marks.rects.contains_key(&42), "left behind is not gone");
 
         // Walk back to /pricing#team -> mark 42 is restored on #team!
         rt.state[&WEB]
@@ -446,10 +468,23 @@ mod slot_tests {
                 .expect("mark restored on walk back");
         }
 
+        // A second link of the question to another anchor of this page moves the page there.
+        let usage = format!("{pricing_url}#usage");
+        assert!(standalone::sync(
+            &mut rt.state,
+            Some(vibest_client::store::StandaloneTarget::Web {
+                ask: ask.clone(),
+                url: usage.clone(),
+            }),
+        ));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state[&WEB].live[&Target::Slot].web_url(), Some(usage.as_str()));
+        wait_settled(&mut rt, &woken).await;
+
         // Open a hanging URL -> times out after 10 seconds and shows Try again + Open in browser.
         standalone::sync(
             &mut rt.state,
-            Some(standalone::StandaloneTarget::Web {
+            Some(vibest_client::store::StandaloneTarget::Web {
                 ask: ask.clone(),
                 url: slow_url.into(),
             }),

@@ -19,7 +19,7 @@ use self::parse::{
     json_escape, parse_find, parse_four_f32, parse_keep, parse_keep_drawn, parse_one_u64, parse_reveal, parse_str_arg,
     parse_two_f32,
 };
-use crate::{Event, Mode, NavigationDecision, decide_web_navigation, is_http_url};
+use crate::{Event, Mode, allows_web_navigation, is_http_url, opens_outside};
 
 /// Snapshot rendered by the plain stand-in box on Linux in developer-tools builds.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -701,33 +701,38 @@ impl Page {
             .tell(Event::Said(format!(r#"{{"t":"link","href":"{escaped}"}}"#)));
     }
 
-    /// Handles a user click on a link inside a `Mode::Web` stand-in page using the shared web navigation policy.
+    /// A press on a link of a `Mode::Web` stand-in page: what `page.js` reports to the app, and what the view does itself.
     pub fn click_web_link(&self, href: &str, new_window: bool) {
-        match decide_web_navigation(href, true, new_window, false, true) {
-            NavigationDecision::Allow => {
-                let same_doc = {
-                    let state = self.lock();
-                    let cur = state.showing.split('#').next().unwrap_or_default();
-                    let next = href.split('#').next().unwrap_or_default();
-                    !cur.is_empty() && cur == next
-                };
-                if same_doc {
-                    let mut state = self.lock();
-                    state.showing = href.to_owned();
-                    let title = state.title.clone();
-                    state.tell(Event::Navigated {
-                        url: href.to_owned(),
-                        title,
-                    });
-                } else {
-                    self.open_url(href);
-                }
-            }
-            NavigationDecision::OpenExternal => {
-                self.lock().tell(Event::External(href.to_owned()));
-            }
-            NavigationDecision::Cancel => {}
+        if opens_outside(href) && (new_window || !is_http_url(href)) {
+            return self.click_link(href);
         }
+        if !allows_web_navigation(href, true, new_window, false) {
+            return;
+        }
+        let same_doc = {
+            let state = self.lock();
+            let cur = state.showing.split('#').next().unwrap_or_default();
+            let next = href.split('#').next().unwrap_or_default();
+            !cur.is_empty() && cur == next
+        };
+        if same_doc {
+            let mut state = self.lock();
+            state.showing = href.to_owned();
+            let title = state.title.clone();
+            state.tell(Event::Navigated {
+                url: href.to_owned(),
+                title,
+            });
+        } else {
+            self.open_url(href);
+        }
+    }
+
+    /// A load the view refused after it began, as for a link that answers with a download.
+    pub fn cancel_load(&self, url: &str) {
+        let mut state = self.lock();
+        state.tell(Event::Started(Some(url.to_owned())));
+        state.tell(Event::Cancelled);
     }
 
     /// Snapshot of what the stand-in has loaded and kept, for drawing the plain box.

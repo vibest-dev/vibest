@@ -298,7 +298,6 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
         return remote::check_timeout(app, id, drawn, now, tx);
     }
     let mut links = vec![];
-    let mut external_urls = vec![];
     let mut resolved_links = vec![];
     let mut reloaded_slot = false;
     let mut mark_updates: Vec<MarkUpdate> = vec![];
@@ -391,8 +390,12 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
                     }
                 }
                 Event::Navigated { url, title } if drawn && live.is_web() => web_navs.push((url, title, false)),
-                Event::External(url) if drawn => external_urls.push(url),
-                Event::Started(_) | Event::Navigated { .. } | Event::External(_) => {}
+                Event::Cancelled => {
+                    if let Source::Web(web) = &mut live.source {
+                        web.mark_done();
+                    }
+                }
+                Event::Started(_) | Event::Navigated { .. } => {}
                 Event::Loaded => {
                     match &mut live.source {
                         Source::File { files, .. } => {
@@ -411,7 +414,8 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
                     live.over = None;
                     loaded = true;
                     let [x, y] = *scroll;
-                    if (x, y) != (0.0, 0.0) {
+                    // An anchor in the address wins over the place the reader had scrolled to.
+                    if (x, y) != (0.0, 0.0) && !live.web_url().is_some_and(|url| url.contains('#')) {
                         live.page.run(&format!("vibest.restore({x}, {y})"));
                     }
                 }
@@ -517,9 +521,6 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
         preview.refresh(&app[&STORE]);
         app[&standalone::SLOT].preview = preview;
     }
-    for url in external_urls {
-        vibest_ui::prose::open_url(app, &url, tx);
-    }
     for url in links {
         follow_link(app, id, &url, tx);
     }
@@ -533,6 +534,13 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
 /// External links open in the default browser; internal folder links are checked with the same confinement check as
 /// reading and watching before opening.
 fn follow_link(app: &mut App, id: Target, url: &str, tx: &mut Tx) {
+    // A web page has no folder: nothing it links to is read from the project.
+    if app[&WEB].live.get(&id).is_some_and(Live::is_web) {
+        if vibest_page::opens_outside(url) {
+            vibest_ui::prose::open_url(app, url, tx);
+        }
+        return;
+    }
     if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
         return vibest_ui::prose::open_url(app, url, tx);
     }

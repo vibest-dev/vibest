@@ -13,13 +13,13 @@ use rune::{Cx, El, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::github::GitHub;
 use vibest_client::pulls_page::Pull;
-use vibest_client::store::{AskKey, Page, STORE};
+use vibest_client::store::{AskKey, Page, STORE, StandaloneNavigated, StandaloneTarget};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::markdown_files::Scope;
 use vibest_state::panel_data::LOADING;
-use vibest_state::panel_tabs::{FileMark, IssueRef, PanelFile};
+use vibest_state::panel_tabs::IssueRef;
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
@@ -70,27 +70,6 @@ pub struct Asking {
     pub view: fn(&App, &Cx<App>, &RowId) -> Option<El>,
     /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
     pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
-}
-
-/// Target passed to Attention's standalone viewer (a local project file or a live web address).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StandaloneTarget {
-    File {
-        ask: AskKey,
-        file: PanelFile,
-        mark: Option<FileMark>,
-    },
-    Web {
-        ask: AskKey,
-        url: String,
-    },
-}
-
-/// Destination reached by following a link inside Attention's standalone viewer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StandaloneNavigated {
-    File { ask: AskKey, file: PanelFile },
-    Web { ask: AskKey, url: String },
 }
 
 /// Pull request target passed to Attention's standalone viewer.

@@ -78,7 +78,7 @@ pub use launch::Beside;
 use launch::Task;
 pub use needs::Next;
 pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
-pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
+pub use project::{AskKey, ProjectData, StandaloneNavigated, StandaloneTarget, ask_key, open_asks, session_of};
 pub use reviews::{
     attention_review_key, attention_web_review_key, doc_review_key, parse_attention_review_key, pull_review_key,
 };

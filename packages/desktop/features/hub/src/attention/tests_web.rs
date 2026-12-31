@@ -159,12 +159,12 @@ async fn web_comments_group_without_fragment_track_navigation_and_format_with_ur
     // Walk on to /about inside the web view and keep a third comment there.
     {
         let mut s = stub.lock().unwrap();
-        s.synced = Some(crate::StandaloneTarget::Web {
+        s.synced = Some(vibest_client::store::StandaloneTarget::Web {
             ask: key.clone(),
             url: about_url.into(),
         });
         s.web_meta = Some((about_url.into(), Some("About".into())));
-        s.navigated = Some(crate::StandaloneNavigated::Web {
+        s.navigated = Some(vibest_client::store::StandaloneNavigated::Web {
             ask: key.clone(),
             url: about_url.into(),
         });

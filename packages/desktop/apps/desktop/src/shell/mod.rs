@@ -136,27 +136,8 @@ pub(crate) fn build(started: Started) -> App {
         follow: vibest_feature_chat::follow_asked,
     };
     let viewers = vibest_feature_hub::Viewers {
-        sync_file: |app, target| {
-            let mapped = target.map(|t| match t {
-                vibest_feature_hub::StandaloneTarget::File { ask, file, mark } => {
-                    vibest_feature_files::StandaloneTarget::File { ask, file, mark }
-                }
-                vibest_feature_hub::StandaloneTarget::Web { ask, url } => {
-                    vibest_feature_files::StandaloneTarget::Web { ask, url }
-                }
-            });
-            vibest_feature_files::sync_standalone(app, mapped)
-        },
-        take_navigated_file: |app| {
-            vibest_feature_files::standalone_take_navigated(app).map(|nav| match nav {
-                vibest_feature_files::StandaloneNavigated::File { ask, file } => {
-                    vibest_feature_hub::StandaloneNavigated::File { ask, file }
-                }
-                vibest_feature_files::StandaloneNavigated::Web { ask, url } => {
-                    vibest_feature_hub::StandaloneNavigated::Web { ask, url }
-                }
-            })
-        },
+        sync_file: vibest_feature_files::sync_standalone,
+        take_navigated_file: vibest_feature_files::standalone_take_navigated,
         web_meta: vibest_feature_files::standalone_web_meta,
         view_file: vibest_feature_files::view_standalone,
         file_comment_button: vibest_feature_files::standalone_comment_button,
