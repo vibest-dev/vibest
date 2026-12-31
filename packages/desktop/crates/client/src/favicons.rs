@@ -250,10 +250,10 @@ fn decode_favicon(raw: &[u8]) -> Option<FaviconImage> {
     let (width, height, rgba) = raster_rgba_contain(raw, ICON_PX, ICON_PX, limits)
         .or_else(|_| svg_rgba_with_options(raw, &SvgRasterOptions::new(ICON_PX).limits(limits)))
         .ok()?;
-    if width == 0 || height == 0 || !rgba.chunks_exact(4).any(|px| px[3] > 0) {
+    if width == 0 || height == 0 || !rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0) {
         return None;
     }
-    let opaque = width == height && rgba.chunks_exact(4).all(|px| px[3] >= 250);
+    let opaque = width == height && rgba.as_chunks::<4>().0.iter().all(|px| px[3] >= 250);
     Some(FaviconImage {
         id: NEXT_FAVICON_ID.fetch_add(1, Ordering::Relaxed),
         width,

@@ -377,6 +377,7 @@ pub(super) fn attach_links(
                     continue;
                 };
                 let mut tile_box = row()
+                    .key(format!("link-tile-{start}"))
                     .w(tile_size + SPACING_1)
                     .h(tile_size)
                     .pr(SPACING_1)

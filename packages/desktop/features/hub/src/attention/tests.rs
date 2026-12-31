@@ -28,6 +28,8 @@ use super::*;
 pub(super) const HERE: &str = "00000000-0000-4000-8000-000000000001";
 pub(super) const RESOLVE: &str = "POST /api/attention/resolve";
 const DT: f64 = 1.0 / 60.0;
+const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+const GEIST_MEDIUM: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
 
 pub(super) async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
     let ticks = async {
@@ -137,6 +139,9 @@ pub(super) fn make_runtime(
     app.put(&STORE, store);
     app.start(Arc::new(move || wake.notify_one()));
     let mut rt = Runtime::new(app, view, size, Env::new(false, 1.0));
+    rt.add_static_font(GEIST_REGULAR);
+    rt.add_static_font(GEIST_MEDIUM);
+    rt.set_font_families(vibest_ui::look::SANS, vibest_ui::look::MONO);
     rt.core_mut().reduced_motion = true;
     rt.poll = Some(tick);
     rt.on_key = Some(super::on_key);
