@@ -5,7 +5,6 @@
 
 use std::any::Any;
 use std::collections::HashMap;
-use std::f32::consts::FRAC_PI_2;
 use std::iter::successors;
 use std::ops::{Range, RangeInclusive};
 
@@ -13,12 +12,13 @@ use rune::{
     Color, El, PayloadHover, PayloadHoverPhase, PointerEvent, ScrollPos, ScrollSnapAlign, ScrollSnapType, ScrollSource,
     TextStyle, Tx, el, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, over};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_kernel::{App, Slot};
 
 use crate::parts::{icon_button, written};
 use crate::style::{
-    SPACING_1, SPACING_1_5, TAB_HEIGHT, TAB_MAX_WIDTH, TAB_MIN_WIDTH, TAB_PADDING, TAB_ROUNDED, TEXT_XS,
+    SIZE_ICON, SPACING_1, SPACING_1_5, TAB_CLOSE_SIZE, TAB_HEIGHT, TAB_MAX_WIDTH, TAB_MIN_WIDTH, TAB_PADDING,
+    TAB_ROUNDED, TEXT_XS,
 };
 use crate::theme::Palette;
 use crate::{icons, motion};
@@ -29,8 +29,8 @@ const LINE: f32 = 2.0;
 const GAP: f32 = SPACING_1;
 /// Between what stands in a tab.
 const INSIDE: f32 = SPACING_1_5;
-/// The square at the end of a tab where its close button stands under the pointer.
-const CLOSES: f32 = TAB_HEIGHT;
+/// The room at the end of a closeable tab, shared by its count and its close button.
+const END: f32 = SIZE_ICON;
 /// A row with less room has the icons of its tabs alone.
 const NAMED: f32 = 64.0;
 /// What a list of tabs out of sight takes of a row.
@@ -45,6 +45,8 @@ pub struct Tab {
     pub parts: Vec<(f32, El)>,
     /// What follows these where nothing of the tab is cut.
     pub note: Option<(f32, El)>,
+    /// The count at its end, replaced by the close button when chosen or under the pointer.
+    pub count: Option<(f32, El)>,
     /// The button that closes it.
     pub close: Option<El>,
     pub is_on: bool,
@@ -57,16 +59,26 @@ pub fn name(words: &str, style: TextStyle, color: Color, p: &Palette) -> (f32, E
 }
 
 impl Tab {
+    /// How wide the room at the end of the tab is: its count, or at least [`END`] where it can be closed.
+    fn end_width(&self) -> Option<f32> {
+        let count = self.count.as_ref().map(|(width, _)| *width);
+        match self.close {
+            Some(_) => Some(count.unwrap_or(0.0).max(END)),
+            None => count,
+        }
+    }
+
     /// How wide it is with nothing cut.
     fn whole(&self) -> f32 {
-        let parts = self.parts.iter().chain(&self.note);
-        let parts: f32 = parts.map(|(width, _)| width + INSIDE).sum();
+        let parts = self.parts.iter().chain(&self.note).map(|(width, _)| *width);
+        let parts: f32 = parts.chain(self.end_width()).map(|width| width + INSIDE).sum();
         2.0 * TAB_PADDING + parts - INSIDE
     }
 
     /// The tab, this wide.
     pub fn draw(self, width: f32, p: &Palette) -> El {
         let is_whole = width >= self.whole();
+        let end_width = self.end_width();
         let parts = self.parts.into_iter().chain(self.note.filter(|_| is_whole));
         let parts = parts.map(|(_, part)| part);
         let drawn = self
@@ -88,19 +100,35 @@ impl Tab {
         if width <= TAB_HEIGHT {
             return drawn.center().children(parts.take(1));
         }
-        let ground = over(if self.is_on { p.selected } else { p.accent }, p.background);
-        let close = self.close.map(|button| {
-            row()
-                .key("tab-close")
-                .size(CLOSES, TAB_HEIGHT)
-                .center()
-                .radius(TAB_ROUNDED)
-                .pin(None, Some(0.0), Some(0.0), None)
-                .linear_gradient(FRAC_PI_2, [(0.0, ground.alpha(0.0)), (0.25, ground)])
-                .group_opacity(0.0, 1.0)
-                .child(button)
-        });
-        drawn.px(TAB_PADDING).children(parts).children(close)
+        let Some(button) = self.close else {
+            return drawn
+                .px(TAB_PADDING)
+                .children(parts)
+                .children(self.count.map(|(_, count)| count));
+        };
+        let slot = end_width.unwrap_or(END) + (TAB_PADDING - SPACING_1);
+        let count = self
+            .count
+            .filter(|_| !self.is_on)
+            .map(|(_, count)| count.group_opacity(1.0, 0.0));
+        let close = row()
+            .key("tab-close")
+            .size(TAB_CLOSE_SIZE, TAB_CLOSE_SIZE)
+            .center()
+            .pin(None, Some(0.0), Some(0.0), None)
+            .child(button);
+        let close = if self.is_on {
+            close
+        } else {
+            close.group_opacity(0.0, 1.0)
+        };
+        let end = row()
+            .size(slot, TAB_CLOSE_SIZE)
+            .shrink_by(0.0)
+            .center()
+            .children(count)
+            .child(close);
+        drawn.pl(TAB_PADDING).pr(SPACING_1).children(parts).child(end)
     }
 }
 
@@ -581,6 +609,7 @@ mod tests {
                     card: el(),
                     parts: vec![(width, el())],
                     note: None,
+                    count: None,
                     close: Some(el()),
                     is_on: at == on,
                 })
@@ -642,6 +671,7 @@ mod tests {
                 card: el(),
                 parts: vec![(*width, el())],
                 note: None,
+                count: None,
                 close: Some(el()),
                 is_on: at == on,
             });
@@ -700,5 +730,67 @@ mod tests {
         assert_eq!([0, 1].map(|gap| line(0, gap)), [Some(0.0), Some(101.0)]);
         assert_eq!(gaps(1), [1, 2, 2]);
         assert_eq!([1, 2].map(|gap| line(1, gap)), [Some(104.0), Some(215.0)]);
+    }
+
+    #[test]
+    fn close_button_shares_end_room_without_covering_name() {
+        use rune::{Cx, icon};
+        use rune_kit::KitCx as _;
+        use vibest_kernel::{Builder, testing::Window};
+
+        static SELECTED: Slot<usize> = Slot::new();
+        fn register(app: &mut Builder) {
+            app.slot(&crate::look::LOOK).slot(&ROWS).slot(&SELECTED);
+        }
+        fn view(app: &App, cx: &mut Cx<App>) -> El {
+            crate::look::wear(app, cx, |cx| {
+                let (k, on) = (cx.kit(), app[&SELECTED]);
+                let p = k.ext::<Palette>();
+                let tab = |at, key: &str, words: &str, count: Option<&str>| Tab {
+                    key: key.into(),
+                    card: row().on_press(move |app: &mut App| app[&SELECTED] = at),
+                    parts: vec![
+                        (SIZE_ICON, icon(&icons::PULL_REQUEST, SIZE_ICON)),
+                        name(words, crate::style::TAB_TYPOGRAPHY, p.foreground, &p),
+                    ],
+                    note: None,
+                    count: count.map(|n| (written(n, TEXT_XS), text(n).key("count").font(TEXT_XS))),
+                    close: Some(close_button(format!("{key}-close"), "Close tab", |_| {}, &k)),
+                    is_on: on == at,
+                };
+                let tabs = vec![tab(0, "prs", "PRs", None), tab(1, "issues", "Issues", Some("3"))];
+                strip(app, "strip", Places::new(400.0, false, &tabs), tabs, &p).0
+            })
+        }
+
+        let mut rt = Window::new(App::new(&[register]), view, (420.0, 60.0));
+        rt.settle();
+        let w = |rt: &Window<App>, k| rt.element(k).unwrap().rect[2];
+        let op = |rt: &Window<App>, k| rt.element(k).unwrap().opacity;
+        let (prs_w, issues_w) = (w(&rt, "prs"), w(&rt, "issues"));
+        let prs_name = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.text.as_deref() == Some("PRs"))
+            .unwrap()
+            .rect;
+        let prs_close = rt.element("prs-close").unwrap();
+        assert_eq!(prs_close.opacity, 1.0);
+        assert!(prs_name[0] + prs_name[2] <= prs_close.rect[0]);
+        assert_eq!((op(&rt, "count"), op(&rt, "issues-close")), (1.0, 0.0));
+
+        let r = rt.element("issues").unwrap().rect;
+        let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        rt.pointer_move(x, y);
+        rt.settle();
+        assert_eq!((op(&rt, "count"), op(&rt, "issues-close")), (0.0, 1.0));
+
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.pointer_move(400.0, 50.0);
+        rt.settle();
+        assert_eq!((w(&rt, "prs"), w(&rt, "issues")), (prs_w, issues_w));
+        assert_eq!(op(&rt, "issues-close"), 1.0);
+        assert!(!rt.has_element("count"));
     }
 }

@@ -148,15 +148,12 @@
       {
         "from": 1.8,
         "to": 2.5,
-        "note": "1040 wide, choose Issues tab: all tabs keep their place and width",
+        "note": "1040 wide, choose Issues tab: tab-agents, tab-issues and tab-prs omitted because only one tab fits in 189pt and choosing Issues scrolls the strip",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
-          "tab-agents",
-          "tab-issues",
-          "tab-prs",
           "panel-add-button",
           "panel-full"
         ]
