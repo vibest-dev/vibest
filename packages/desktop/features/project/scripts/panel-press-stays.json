@@ -116,12 +116,15 @@
       {
         "from": 0.4,
         "to": 1.1,
-        "note": "1040 wide, choose Agents tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes widens the chosen tab by 20pt for its close button and shifts tabs after it",
+        "note": "1040 wide, choose Agents tab: all tabs keep their place and width",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
+          "tab-agents",
+          "tab-issues",
+          "tab-prs",
           "panel-add-button",
           "panel-full"
         ]
@@ -129,12 +132,15 @@
       {
         "from": 1.1,
         "to": 1.8,
-        "note": "1040 wide, choose Overview tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes shrinks tab-agents by 20pt when unselected",
+        "note": "1040 wide, choose Overview tab: all tabs keep their place and width",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
+          "tab-agents",
+          "tab-issues",
+          "tab-prs",
           "panel-add-button",
           "panel-full"
         ]
@@ -142,12 +148,15 @@
       {
         "from": 1.8,
         "to": 2.5,
-        "note": "1040 wide, choose Issues tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes widens tab-issues by 20pt and scrolls the strip left",
+        "note": "1040 wide, choose Issues tab: all tabs keep their place and width",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
+          "tab-agents",
+          "tab-issues",
+          "tab-prs",
           "panel-add-button",
           "panel-full"
         ]
@@ -193,12 +202,15 @@
       {
         "from": 6.6,
         "to": 7.3,
-        "note": "1440 wide, choose Agents tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes widens tab-agents by 20pt and shifts later tabs right",
+        "note": "1440 wide, choose Agents tab: all tabs keep their place and width",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
+          "tab-agents",
+          "tab-issues",
+          "tab-prs",
           "panel-add-button",
           "panel-full"
         ]
@@ -206,12 +218,14 @@
       {
         "from": 7.3,
         "to": 8.0,
-        "note": "1440 wide, choose Issues tab: tab-agents and tab-issues omitted because Tab::closes shrinks tab-agents and widens tab-issues by 20pt; tab-prs keeps its place",
+        "note": "1440 wide, choose Issues tab: all tabs keep their place and width",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
+          "tab-agents",
+          "tab-issues",
           "tab-prs",
           "panel-add-button",
           "panel-full"
