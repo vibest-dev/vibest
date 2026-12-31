@@ -4,6 +4,7 @@ import type { Program } from "herdr"
 
 import { withControlNames } from "../../shared/control-name.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
+import type { ThingId } from "../../shared/icons.ts"
 import { MENU_PAD, MENU_ROW_H } from "../../shared/tokens.ts"
 
 export type KnownAgent = Program & {
@@ -15,7 +16,8 @@ export interface MenuHarnessRow {
   readonly controlName: string
   readonly harness: string
   readonly label: string
-  readonly icon: string
+  readonly icon: ThingId
+  readonly picture?: string
   readonly enabled: boolean
   readonly hint: string
 }
@@ -24,7 +26,8 @@ export interface MenuSpaceAgentRow {
   readonly controlName: string
   readonly key: string
   readonly label: string
-  readonly icon: string
+  readonly icon: ThingId
+  readonly picture?: string
   readonly enabled: boolean
   readonly hint: string
   readonly argv: readonly string[]
@@ -34,21 +37,26 @@ export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: read
   const rows = harnessRows(harnesses).map((row) => {
     const visual = harnessVisual(row.harness, known)
 
-    return { ...row, label: visual.label || row.harness, icon: visual.icon }
+    return { ...row, label: visual.label || row.harness, icon: visual.icon, picture: visual.picture }
   })
 
   return withControlNames(rows, (row) => row.label)
 }
 
 export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): MenuSpaceAgentRow[] => {
-  const rows = agentRows(known, failed).map(({ agent, enabled, hint }) => ({
-    key: agent.key,
-    label: agent.name,
-    icon: agent.icon || harnessVisual(agent.key, []).icon,
-    enabled,
-    hint,
-    argv: agent.run,
-  }))
+  const rows = agentRows(known, failed).map(({ agent, enabled, hint }) => {
+    const visual = harnessVisual(agent.key, [agent])
+
+    return {
+      key: agent.key,
+      label: agent.name,
+      icon: visual.icon,
+      picture: visual.picture,
+      enabled,
+      hint,
+      argv: agent.run,
+    }
+  })
 
   return withControlNames(rows, (row) => row.label)
 }

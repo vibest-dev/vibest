@@ -19,7 +19,7 @@ use vibest_ui::changed::{status_color, status_letter};
 use vibest_ui::comments::count_badge;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, file_words, icon_button, inline_icon_button, list_row, segmented};
+use vibest_ui::parts::{file_in_icon_place, file_words, icon_button, inline_icon_button, list_row, segmented};
 use vibest_ui::style::{
     BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_TOOLBAR,
     TEXT_XS_MEDIUM,
@@ -368,7 +368,7 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
 }
 
 fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
-    let (row_p, mark_p) = (p.clone(), p.clone());
+    let (row_p, mark_p, mark_k) = (p.clone(), p.clone(), k.clone());
     let tree = tree::outline(
         "Files",
         move |app: &App| &app[&PAGE][id].tree.model,
@@ -406,7 +406,7 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
             Some(_) => drawn,
             None => {
                 let left = tree::indent_left(row.depth);
-                let glyph = file_glyph(&entry.name, &mark_p).h(LIST_ROW_HEIGHT);
+                let glyph = file_in_icon_place(&entry.name, &mark_k).h(LIST_ROW_HEIGHT);
                 drawn.child(glyph.pin(Some(left), Some(0.0), None, None).a11y_hidden())
             }
         }
@@ -461,7 +461,7 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, store: &Store, k: &Kit, p
             .label(path.as_str())
             .role("option")
             .focus_selected(at == tree.chosen)
-            .child(file_glyph(path, p))
+            .child(file_in_icon_place(path, k))
             .children(file_words(path, p))
             .children(comments)
             .on_press(move |app: &mut App| open(app, id, &shown, false))

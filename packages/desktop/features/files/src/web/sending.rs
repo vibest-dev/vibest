@@ -2,10 +2,12 @@
 //! screenshots, drawing each part's outline and final sequential number at send time, checking the shared 25 MB
 //! attachment limit, and forwarding one ordinary message through `ReviewStore`.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use vibest_client::preview::{Content, read_file};
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::settings::files::FILES;
+use vibest_client::store::{STORE, doc_review_key, read_page_picture};
 use vibest_client::work::Watcher;
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, PageElement, PageRect, Place, document_message};
@@ -14,12 +16,21 @@ use vibest_ui::comments::{self, ReviewStore};
 use vibest_ui::marks::{Mark, draw_into_viewport_png};
 
 use super::bar;
+use super::feedback;
 use super::marks::{self, BarePicture, PictureSnapshot, PictureState};
+use super::pictures::SavedPictureView;
 use crate::preview::Target;
+
+struct FallbackPicture {
+    view: SavedPictureView,
+    dir: Option<PathBuf>,
+    in_memory: Option<Arc<[u8]>>,
+}
 
 struct PageSendInfo {
     is_gone: bool,
     rx: Option<Watcher<PictureSnapshot>>,
+    fallback: Option<FallbackPicture>,
 }
 
 struct SettledPage {
@@ -53,13 +64,27 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
         Content::Text { text, document } => Some((text.clone(), document.clone())),
         _ => None,
     };
+    let light = app[&FILES].light().clone();
+    let dark = app[&FILES].dark().clone();
+    let pictures_dir = app[&STORE].pictures_dir().map(PathBuf::from);
     let page_infos: Vec<Option<PageSendInfo>> = went
         .iter()
         .map(|comment| {
             let page = comment.page()?;
+            let rx = marks::subscribe(app, page.mark_id);
+            let fallback = if rx.is_none() {
+                page.picture.as_ref().map(|pic| FallbackPicture {
+                    view: SavedPictureView::from_anchor(page, pic, &light, &dark),
+                    dir: pictures_dir.clone(),
+                    in_memory: app[&STORE].page_picture_bytes(&pic.file),
+                })
+            } else {
+                None
+            };
             Some(PageSendInfo {
                 is_gone: marks::is_gone(app, page.mark_id),
-                rx: marks::subscribe(app, page.mark_id),
+                rx,
+                fallback,
             })
         })
         .collect();
@@ -68,14 +93,18 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
         let store = &app[&STORE];
         comments::agent_name(store.sessions_for_session(&agent), store.watched(), &agent).0
     };
-    bar::note_sending(app, key.clone(), agent_name);
+    let has_page_comments = went.iter().any(|comment| comment.page().is_some());
+    let went_for_feedback = has_page_comments.then(|| went.clone());
+    if !has_page_comments {
+        bar::note_sending(app, key.clone(), agent_name.clone());
+    }
 
-    app[&STORE].send_comments_with_files(key, &agent, async move {
+    let build = async move {
         let mut settled: Vec<Option<SettledPage>> = Vec::with_capacity(went.len());
         for info in page_infos {
             match info {
                 None => settled.push(None),
-                Some(PageSendInfo { is_gone, rx }) => {
+                Some(PageSendInfo { is_gone, rx, fallback }) => {
                     let snap = match rx {
                         Some(mut rx) => {
                             rx.wait_until(|snap| !matches!(snap.picture, PictureState::Pending))
@@ -89,11 +118,28 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
                             picture: snap.picture,
                             is_gone,
                         })),
-                        None => settled.push(Some(SettledPage {
-                            about: None,
-                            picture: PictureState::Failed,
-                            is_gone,
-                        })),
+                        None => {
+                            let picture = match fallback {
+                                Some(fb) => {
+                                    let bytes = fb.in_memory.or_else(|| {
+                                        fb.dir
+                                            .as_deref()
+                                            .and_then(|dir| read_page_picture(dir, &fb.view.file))
+                                            .map(Arc::from)
+                                    });
+                                    match bytes {
+                                        Some(bytes) => PictureState::Ready(Arc::new(fb.view.into_bare(bytes))),
+                                        None => PictureState::Failed,
+                                    }
+                                }
+                                None => PictureState::Failed,
+                            };
+                            settled.push(Some(SettledPage {
+                                about: None,
+                                picture,
+                                is_gone,
+                            }));
+                        }
                     }
                 }
             }
@@ -126,7 +172,15 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
             .collect();
         let text = document_message(&file.path, &body, &entries);
         Ok((comments, Letter { text, files }))
-    });
+    };
+
+    if let Some(went_snapshot) = went_for_feedback {
+        if let Some(request_id) = app[&STORE].send_page_comments(key.clone(), &agent, build) {
+            feedback::begin_batch(app, target, key, request_id, agent_name, &went_snapshot);
+        }
+    } else {
+        app[&STORE].send_comments_with_files(key, &agent, build);
+    }
 }
 
 fn collect_pictures(
@@ -168,10 +222,7 @@ fn draw_bare_picture(bare: &BarePicture, number: usize) -> Arc<[u8]> {
         number,
         rect: bare.rect,
         shape: bare.shape.clone(),
-        name: String::new(),
-        text: String::new(),
-        is_open: false,
-        can_widen: false,
+        ..Mark::default()
     };
     match draw_into_viewport_png(&bare.bytes, worn.size, &mark, &worn.palette, worn.is_dark) {
         Ok(drawn) => Arc::from(drawn),
@@ -255,6 +306,7 @@ mod tests {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
                     shape: MarkShape::Point,
+                    scroll: [0.0, 0.0],
                     worn: Some(worn.clone()),
                 })),
                 is_gone: false,
@@ -270,6 +322,7 @@ mod tests {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
                     shape: MarkShape::Point,
+                    scroll: [0.0, 0.0],
                     worn: Some(worn),
                 })),
                 is_gone: false,

@@ -3,7 +3,7 @@ import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { ReactNode } from "react"
 
 import { isAway } from "./computer-state.ts"
-import type { IconName } from "./icon.tsx"
+import type { ActionIcon } from "./icon.tsx"
 import { EmptyState, Loading } from "./ui.tsx"
 
 type Standing = "away" | "connecting" | "connected"
@@ -25,7 +25,7 @@ export function Nothing({
   computers?: readonly string[]
   loading: boolean
   missing: boolean
-  icon: IconName
+  icon: ActionIcon
   what: string
   children: ReactNode
 }) {

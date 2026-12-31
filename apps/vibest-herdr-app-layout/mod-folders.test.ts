@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { chosenColor } from "./src/shared/chosen-color.ts"
+import { THINGS } from "./src/shared/icons.ts"
 import { findNode, type LayoutNode, RIGHT_PANEL } from "./src/shared/layout-tree.ts"
 import { PANE_CARD, PANE_SPLIT } from "./src/shared/tokens.ts"
 
@@ -136,22 +137,43 @@ describe("mod folders", () => {
     expect(crossings).toEqual([])
   })
 
-  it("has a bundled Hugeicons SVG and license for every short icon name used in the layout", () => {
-    const desktopIcons = Object.keys(
+  it("has a bundled SVG and license for every action icon and thing mark used in the layout", () => {
+    const iconFiles = Object.keys(
       import.meta.glob(
         [
-          "../../packages/desktop/crates/ui/assets/icons/*.svg",
-          "../../packages/desktop/crates/ui/assets/icons/LICENSE-Hugeicons.txt",
+          "../../packages/ui/icons/lines/*.svg",
+          "../../packages/ui/icons/marks/*.svg",
+          "../../packages/ui/icons/programs/*.svg",
+          "../../packages/ui/icons/LICENSES.md",
+          "../../packages/ui/icons/LICENSE-*.txt",
         ],
-        { query: "?raw", import: "default", eager: true },
+        {
+          query: "?raw",
+          import: "default",
+          eager: true,
+        },
       ),
     )
 
-    expect(desktopIcons.some((file) => file.endsWith("/LICENSE-Hugeicons.txt"))).toBe(true)
+    for (const notice of [
+      "LICENSES.md",
+      "LICENSE-Hugeicons.txt",
+      "LICENSE-LobeHub.txt",
+      "LICENSE-Lucide.txt",
+      "LICENSE-Octicons.txt",
+      "LICENSE-oh-my-pi.txt",
+    ]) {
+      expect(
+        iconFiles.some((file) => file.endsWith(`/${notice}`)),
+        notice,
+      ).toBe(true)
+    }
+
+    const iconSet = new Set(iconFiles)
 
     const bundled = new Set(
-      desktopIcons
-        .filter((file) => file.endsWith(".svg"))
+      iconFiles
+        .filter((file) => file.includes("/lines/") && file.endsWith(".svg"))
         .map((file) =>
           file
             .split("/")
@@ -170,6 +192,10 @@ describe("mod folders", () => {
 
         if (!bundled.has(name)) missing.push(`${file}: ${name}`)
       }
+    }
+
+    for (const [id, thing] of Object.entries(THINGS)) {
+      if (!iconSet.has(`../../packages/ui/icons/${thing.mark}`)) missing.push(`thing:${id} -> ${thing.mark}`)
     }
 
     expect(missing).toEqual([])

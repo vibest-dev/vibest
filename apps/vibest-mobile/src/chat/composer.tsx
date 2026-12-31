@@ -3,7 +3,7 @@ import type { Conversation } from "@vibest/app-api/conversation"
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { space, useTheme } from "../theme.ts"
 import { IconButton, tap, Txt } from "../ui.tsx"
@@ -91,12 +91,7 @@ export function Composer({
         placeholder={empty ? "Ask, or describe a task" : "Send a follow-up"}
         tools={
           <>
-            <IconButton
-              label="Add photos or files"
-              name={ICONS.add}
-              onPress={() => setSheet("attach")}
-              testID="add-files"
-            />
+            <IconButton label="Add photos or files" name="plus" onPress={() => setSheet("attach")} testID="add-files" />
             <View style={styles.settings}>
               {chosen === "" ? null : canOpenSettings ? (
                 <Pressable
@@ -113,7 +108,7 @@ export function Composer({
                   <Txt color={theme.mutedForeground} numberOfLines={1} style={styles.chosen}>
                     {chosen}
                   </Txt>
-                  <Icon color={theme.faint} name={ICONS.dropdown} size={12} />
+                  <Icon color={theme.faint} name="unfold" size={12} />
                 </Pressable>
               ) : (
                 <View style={styles.setting}>

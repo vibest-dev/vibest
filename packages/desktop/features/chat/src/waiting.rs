@@ -1,25 +1,25 @@
-//! The messages that the agent has not taken yet, the next one on top. The person takes their own back into the field, or
-//! has the agent read it at its next step. Those of others are one quiet line, which opens to them.
+//! The messages that the agent has not taken yet, the next one on top. The person's last three stay as rows over the
+//! field, to take back or send at once; older ones and those of others open as a floating list from the pill above them.
 
-use rune::{El, ScrollSpec, Tx, col, row, text};
-use rune_kit::Kit;
+use rune::text::{RichLayoutOptions, measure, measure_with};
+use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
+use rune_kit::{Kit, KitCx as _, Placement, Popover};
 use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
 use vibest_client::store::{STORE, Store};
-use vibest_kernel::App;
+use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::attention::one_line;
 use vibest_state::identity::{Field, RowId};
-use vibest_ui::icons;
-use vibest_ui::parts::{chevron, pill};
+use vibest_ui::parts::pill;
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, MENU_POPUP_ROUNDED, SPACING_1, SPACING_2, SPACING_3, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
-use crate::conversation::{CHATS, page_of};
+use crate::conversation::{dock_key, page_key};
 use crate::field::choose;
 use crate::line::{framed, side_by_side, single_line};
-use crate::progress::part;
-use crate::rows::{count, notice_title};
+use crate::rows::notice_title;
 use crate::turns::Sender;
 
 /// With less room than this for the words of a message, what can be done with it goes below them.
@@ -29,72 +29,256 @@ const FROM_MAX: f32 = 0.4;
 /// So many of the person's own have a row over the field, the last ones. The rest is with those of others.
 const OWN: usize = 3;
 /// So many of those of others are in sight where they are open.
-const IN_SIGHT: f32 = 5.0;
-/// The name of their line among those the person opened.
-const OTHERS: &str = "waiting";
+const IN_SIGHT: usize = 5;
+/// The widest the floating list of waiting messages gets, clamped to the conversation column.
+const LIST_MAX_WIDTH: f32 = 480.0;
 
-pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
-    let page = app[&CHATS].pages.get(pane);
-    let is_open = page.is_some_and(|page| page.open.contains(OTHERS));
-    let chat = app[&STORE].chat(pane)?;
-    list(pane, &chat.waiting, |id| chat.is_delivered(id), is_open, k, p)
+static OPEN: Slot<Option<RowId>> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&OPEN).layer(Layer::Menu, draw);
 }
 
-pub fn list(
+pub fn trigger_key(pane: &RowId) -> String {
+    format!("chat-others-{pane}")
+}
+
+pub fn is_open(app: &App, pane: &RowId) -> bool {
+    app[&OPEN].as_ref() == Some(pane)
+}
+
+pub fn toggle(app: &mut App, pane: &RowId) {
+    if app[&OPEN].as_ref() == Some(pane) {
+        app[&OPEN] = None;
+    } else {
+        app[&OPEN] = Some(pane.clone());
+    }
+}
+
+pub fn close(app: &mut App, pane: &RowId) -> bool {
+    if app[&OPEN].as_ref() != Some(pane) {
+        return false;
+    }
+    app[&OPEN] = None;
+    others_count(app, pane) > 0
+}
+
+/// Closes the floating list when its conversation leaves the screen or has no more waiting messages from others.
+pub fn follow(app: &mut App, shown: &[RowId]) -> bool {
+    let Some(pane) = app[&OPEN].clone() else {
+        return false;
+    };
+    if !shown.contains(&pane) || others_count(app, &pane) == 0 {
+        app[&OPEN] = None;
+        return true;
+    }
+    false
+}
+
+fn others_count(app: &App, pane: &RowId) -> usize {
+    app[&STORE].chat(pane).map_or(0, |chat| split(&chat.waiting).1.len())
+}
+
+/// The person's own waiting messages, which stay between the pills and the field.
+pub fn own_rows(
     pane: &RowId,
-    waiting: &[SessionInboxItem],
+    own: &[&SessionInboxItem],
     is_delivered: impl Fn(i64) -> bool,
-    is_open: bool,
     k: &Kit,
     p: &Palette,
 ) -> Option<El> {
-    let (own, others) = split(waiting);
-    let rows = |name: &str, messages: &[&SessionInboxItem]| {
-        let rows = messages
-            .iter()
-            .map(|each| message(pane, each, is_delivered(each.id), k, p));
-        let list = framed(col(), p)
-            .key(format!("chat-{name}-{pane}"))
+    if own.is_empty() {
+        return None;
+    }
+    let rows = own.iter().map(|each| message(pane, each, is_delivered(each.id), k, p));
+    Some(
+        framed(col(), p)
+            .key(format!("chat-waiting-{pane}"))
             .w_full()
             .shrink()
             .min_h(0.0)
             .gap(INLINE_GAP_TIGHT)
-            .scroll(ScrollSpec::default());
-        (!messages.is_empty()).then(|| list.children(rows))
+            .scroll(ScrollSpec::default())
+            .children(rows),
+    )
+}
+
+/// Draws the open floating list of waiting messages above its pill, over the conversation, without moving anything.
+fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let Some(pane) = app[&OPEN].as_ref() else {
+        return;
     };
-    let line = (!others.is_empty()).then(|| {
-        let words = format!("{} waiting", count(others.len(), "message", "messages"));
-        let pane = pane.to_owned();
-        let line = part(format!("chat-others-{pane}"), &icons::MESSAGE_SQUARE, p)
-            .label(words.clone())
-            .expanded(is_open)
-            .self_start()
-            .max_w_full()
-            .px(CONTROL_INSET_X);
-        line.child(
-            text(words)
-                .font(TEXT_SM)
-                .color(p.muted_foreground)
-                .group_color(p.foreground)
-                .truncate(),
-        )
-        .child(chevron(is_open, p))
-        .on_press(move |app: &mut App| {
-            let open = &mut page_of(app, &pane).open;
-            if !open.remove(OTHERS) {
-                open.insert(OTHERS.into());
-            }
-        })
+    let Some(chat) = app[&STORE].chat(pane) else {
+        return;
+    };
+    let (_, others) = split(&chat.waiting);
+    if others.is_empty() {
+        return;
+    }
+    let Some(trigger) = cx.layout(&trigger_key(pane)) else {
+        return;
+    };
+    let Some(dock) = cx.layout(&dock_key(pane)) else {
+        return;
+    };
+    let width = dock[2].min(LIST_MAX_WIDTH);
+    let max_left = (dock[0] + dock[2] - width).max(dock[0]);
+    let left = trigger[0].clamp(dock[0], max_left);
+    let anchor = [left, trigger[1], width, trigger[3]];
+    let top = cx.layout(&page_key(pane)).map_or(0.0, |rect| rect[1]);
+    let available = trigger[1] - top - INLINE_GAP - SPACING_3;
+    popover(
+        pane,
+        &others,
+        |id| chat.is_delivered(id),
+        anchor,
+        Some(page_key(pane)),
+        width,
+        available,
+        cx,
+        over,
+    );
+}
+
+fn list_height(cx: &Cx<App>, scope: &str, others: &[&SessionInboxItem], width: f32, available: f32) -> f32 {
+    let shown = others.len().min(IN_SIGHT);
+    let gaps = shown.saturating_sub(1) as f32 * INLINE_GAP_TIGHT;
+    let pad = 2.0 * SPACING_2;
+    let cap = available.max(LIST_ROW_HEIGHT + pad);
+    let inner = (width - 2.0 * SPACING_3).max(1.0);
+    let mut measured = 0.0;
+    for each in &others[..shown] {
+        let high = match cx.layout_size_in(scope, &format!("chat-message-{}", each.id)) {
+            Some([wide, high]) if (wide - inner).abs() <= 0.5 => high,
+            _ => row_height(each, inner),
+        };
+        measured += high;
+    }
+    (measured.ceil() + gaps + pad).min(cap)
+}
+
+/// Height of one waiting row drawn at `inner` width before layout has measured it.
+fn row_height(message: &SessionInboxItem, inner: f32) -> f32 {
+    let wrap = RichLayoutOptions::new().wrap_anywhere();
+    let line = match Sender::from(&message.sender) {
+        Sender::Person => LIST_ROW_HEIGHT,
+        Sender::Session { title, .. } | Sender::System(title) => {
+            let from_w = measure(&title, &[], TEXT_SM, None).0.min(inner * FROM_MAX);
+            let words_w = (inner - from_w - INLINE_GAP).max(1.0);
+            let words_h = measure_with(&summary(message), &[], TEXT_SM, Some(words_w), wrap).1;
+            (words_h + 2.0 * SPACING_1).max(LIST_ROW_HEIGHT)
+        }
+    };
+    let why = message.failed.as_ref().map_or(0.0, |why| {
+        measure_with(&format!("Not delivered: {why}"), &[], TEXT_XS, Some(inner), wrap).1
     });
-    let highest = IN_SIGHT * LIST_ROW_HEIGHT + (IN_SIGHT - 1.0) * INLINE_GAP_TIGHT + 2.0 * SPACING_2;
-    let opened = is_open.then(|| rows("opened", &others)).flatten();
-    let all = col().w_full().shrink().min_h(0.0).gap(INLINE_GAP_TIGHT);
-    let all = all.children(line).children(opened.map(|opened| opened.max_h(highest)));
-    (!waiting.is_empty()).then(|| all.children(rows("waiting", &own)))
+    line + why
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn popover(
+    pane: &RowId,
+    others: &[&SessionInboxItem],
+    is_delivered: impl Fn(i64) -> bool,
+    anchor: [f32; 4],
+    boundary: Option<String>,
+    width: f32,
+    available: f32,
+    cx: &Cx<App>,
+    over: &mut Vec<El>,
+) {
+    if others.is_empty() {
+        return;
+    }
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let content_key = format!("chat-opened-{pane}");
+    let highest = list_height(cx, &content_key, others, width, available);
+    let rows = others
+        .iter()
+        .map(|each| message(pane, each, is_delivered(each.id), &k, &p));
+    let list = col()
+        .w_full()
+        .max_h(highest)
+        .px(SPACING_3)
+        .py(SPACING_2)
+        .gap(INLINE_GAP_TIGHT)
+        .scroll(ScrollSpec::default())
+        .children(rows);
+    let body = col()
+        .w_full()
+        .clip_rounded(MENU_POPUP_ROUNDED)
+        .child(k.scroll_bar(list));
+    let pane_close = pane.clone();
+    let mut pop = Popover::new(format!("chat-others-popover-{pane}"))
+        .content_key(content_key)
+        .anchor_rect(anchor)
+        .placement(Placement::TopStart)
+        .gutter(INLINE_GAP)
+        .width(width)
+        .padding(0.0)
+        .label("Waiting messages")
+        .open(true)
+        .close_on_escape(true)
+        .focus_return(false)
+        .non_blocking_dismiss(true)
+        .exclude_dismiss_key(trigger_key(pane))
+        .on_close(move |app: &mut App| {
+            close(app, &pane_close);
+        })
+        .child(body);
+    if let Some(boundary) = boundary {
+        pop = pop.boundary(boundary);
+    }
+    pop.build_overlay(&k, over);
+}
+
+pub(crate) fn story_block(
+    row_id: &RowId,
+    waiting: &[SessionInboxItem],
+    is_open: bool,
+    cx: &mut Cx<App>,
+    over: &mut Vec<El>,
+) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let (own, others) = split(waiting);
+    let wait = (!others.is_empty()).then_some(crate::progress::Waiting {
+        count: others.len(),
+        is_open,
+    });
+    let pill_row = crate::progress::line(row_id, None, None, wait, 560.0, &k);
+    if is_open && let Some(trigger) = cx.layout(&trigger_key(row_id)) {
+        let anchor = [trigger[0], trigger[1], LIST_MAX_WIDTH, trigger[3]];
+        let available = trigger[1] - INLINE_GAP - SPACING_3;
+        popover(
+            row_id,
+            &others,
+            |_| false,
+            anchor,
+            None,
+            LIST_MAX_WIDTH,
+            available,
+            cx,
+            over,
+        );
+    }
+    let head = text(format!("{} waiting", waiting.len()))
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
+    let drawn = own_rows(row_id, &own, |_| false, &k, &p);
+    let top = is_open.then(|| el().h(320.0));
+    col()
+        .w(560.0)
+        .gap(INLINE_GAP)
+        .children(top)
+        .child(head)
+        .children(pill_row)
+        .children(drawn)
 }
 
 /// The person's own that have a row each, and all others.
-fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionInboxItem>) {
+pub(crate) fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionInboxItem>) {
     let is_own = |each: &&SessionInboxItem| Sender::from(&each.sender) == Sender::Person;
     let mut own: Vec<_> = waiting.iter().filter(is_own).collect();
     own.drain(..own.len().saturating_sub(OWN));
@@ -149,7 +333,6 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     if message.failed.is_some() {
         return vec![button("edit", "Edit", Store::take_back)];
     }
-    // One that vibestd does not have yet has a number below zero.
     if id < 0 {
         return vec![];
     }
@@ -165,7 +348,6 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     }
     let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
     let back = button("back", "Take back", Store::take_back);
-    // Both go below the words together.
     let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     waits.into_iter().chain([buttons]).collect()
 }
@@ -237,5 +419,56 @@ mod tests {
             says(json!({ "type": "vibest" }), multi),
             "Ask the warehouse is blocked Needs a decision on shipping."
         );
+    }
+
+    #[test]
+    fn wrapped_rows_are_measured_at_the_lists_inner_width() {
+        const GEIST: &[u8] = include_bytes!("../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+        let _fonts = rune::text::with_fonts(&[GEIST], (vibest_ui::look::SANS, vibest_ui::look::MONO));
+        let item = |id: i64, sender, words: &str| -> SessionInboxItem {
+            let value = json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] },
+                "delivery": "queue", "sender": sender, "time": { "created": 1 } });
+            serde_json::from_value(value).unwrap()
+        };
+        let from = |title: &str| {
+            json!({
+                "type": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                "agent": "general",
+                "title": title,
+            })
+        };
+        let inner = LIST_MAX_WIDTH - 2.0 * SPACING_3;
+        let rows = [
+            item(
+                21,
+                from("Check the retry"),
+                "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            ),
+            item(
+                22,
+                from("Draw the invoice"),
+                "The invoice has its new head. Two pictures are in the folder.",
+            ),
+            item(
+                23,
+                from("Ask the warehouse"),
+                "The warehouse answers after nine seconds, so a wait of two is too short.",
+            ),
+            item(
+                24,
+                from("Write the notes for the release of the shop in December"),
+                "The notes are written, please read the part about returns.",
+            ),
+            item(
+                25,
+                json!({ "type": "vibest" }),
+                "ses_2ab7c01f4001Kq8ZtW3nXcVbLm (Check the retry) (claude) has finished",
+            ),
+        ];
+        let heights: Vec<f32> = rows.iter().map(|each| row_height(each, inner)).collect();
+        assert_eq!(heights, [68.0, 48.0, 48.0, 48.0, 28.0]);
+        assert!(row_height(&rows[4], 160.0) > LIST_ROW_HEIGHT);
     }
 }

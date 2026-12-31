@@ -126,6 +126,8 @@ const make = Effect.gen(function* () {
       )
 
       if (why !== null) return yield* refused(why)
+
+      if (definition.switchModel === "default" && model !== null) yield* harness.invalidateModels(definition.id)
     },
     (effect, id) => locks.withLock(id)(effect),
   )

@@ -69,7 +69,7 @@ describe("project space", () => {
     const grok = sessionOf({ title: "Vibest/shop", harness: "grok", sessionId: "ses_2" })
 
     expect(nativeTabTitle(pi, [pi, grok])).toBe("Pi · Vibest/shop")
-    expect(nativeTabTitle(grok, [pi, grok])).toBe("Grok · Vibest/shop")
+    expect(nativeTabTitle(grok, [pi, grok])).toBe("Grok Build · Vibest/shop")
     expect(nativeTabTitle(pi, [pi])).toBe("Vibest/shop")
   })
 

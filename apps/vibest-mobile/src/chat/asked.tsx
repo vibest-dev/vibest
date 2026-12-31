@@ -14,7 +14,7 @@ import type { Permission as PermissionSchema } from "@vibest/schema/permission"
 import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 
-import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { space, useTheme } from "../theme.ts"
 import { Button, success, tap, Txt } from "../ui.tsx"
@@ -82,7 +82,7 @@ function Facts({ facts }: { facts: readonly string[] }) {
 
   return facts.map((fact) => (
     <View key={fact} style={styles.fact}>
-      <Icon color={theme.warning} name={ICONS.error} size={15} />
+      <Icon color={theme.warning} name="warning" size={15} />
       <Txt kind="small" style={styles.factText}>
         {fact}
       </Txt>
@@ -163,7 +163,7 @@ function Permission({
       <DockCard
         actions={<Offers busy={busy} offers={offers} onAnswer={onAnswer} />}
         detail={detail}
-        icon={ICONS.permission}
+        icon="hand"
         onToggle={onToggle}
         open={open}
         title={PERMISSION_TITLES.get(permission.action) ?? `Use ${permission.action}?`}
@@ -195,7 +195,7 @@ function Plan({ form, detail, open, busy, onToggle, onAnswer }: PartProps & { fo
       <DockCard
         actions={<Offers busy={busy} offers={offers} onAnswer={onAnswer} />}
         detail={detail}
-        icon={ICONS.plan}
+        icon="clipboard-list"
         onToggle={onToggle}
         open={open}
         title="Go on with this plan?"
@@ -203,7 +203,7 @@ function Plan({ form, detail, open, busy, onToggle, onAnswer }: PartProps & { fo
         <Markdown text={planStart(plan)} />
         <View style={styles.read}>
           <Button
-            icon={ICONS.plan}
+            icon="clipboard-list"
             kind="secondary"
             onPress={() =>
               show({
@@ -241,7 +241,14 @@ function Choice({
   onPress: () => void
 }) {
   const theme = useTheme()
-  const icon: IconName = multiple ? (picked ? ICONS.checked : ICONS.unchecked) : picked ? ICONS.chosen : ICONS.open
+
+  const icon: ActionIcon = multiple
+    ? picked
+      ? "check-square"
+      : "square-empty"
+    : picked
+      ? "radio-checked"
+      : "status-todo"
 
   return (
     <Pressable
@@ -318,7 +325,7 @@ function Questions({ form, detail, open, busy, onToggle, onAnswer }: PartProps &
           />
         ))}
         detail={questions.length === 1 ? detail : `Question ${at + 1} of ${questions.length}`}
-        icon={ICONS.question}
+        icon="message-question"
         key={at}
         onToggle={onToggle}
         open={open}

@@ -211,6 +211,7 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
             OpenedSource::File(PanelFile {
                 path: path.to_owned(),
                 on: on.map(str::to_owned),
+                project: review.project.clone(),
                 ..PanelFile::default()
             })
         };
@@ -325,7 +326,16 @@ fn answer_labels(app: &App, ask: &AskKey, entries: &[(&OpenedSource, Option<&Att
 
 fn file_answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&AttentionLink>)]) -> Vec<String> {
     let waiting = app[&STORE].waiting().into_iter().find(|item| waiting_key(item) == *ask);
-    let roots = known_roots(app, ask, waiting.as_ref());
+    let mut roots = known_roots(app, ask, waiting.as_ref());
+    for (file, _) in entries {
+        if let Some(dir) = file.project.as_ref().map(|fp| fp.directory.trim_end_matches('/'))
+            && !dir.is_empty()
+            && !roots.iter().any(|existing| existing == dir)
+        {
+            roots.push(dir.to_owned());
+        }
+    }
+    roots.sort_by_key(|root| std::cmp::Reverse(root.len()));
     let question_targets: Vec<String> = waiting
         .as_ref()
         .map(|item| {
@@ -376,7 +386,13 @@ fn file_answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&A
                     if target.starts_with('/') {
                         *target != file.path.as_str()
                     } else {
-                        rel != Some(*target)
+                        match rel {
+                            Some(rel) => rel != *target,
+                            None => !file
+                                .path
+                                .strip_suffix(*target)
+                                .is_some_and(|prefix| prefix.ends_with('/')),
+                        }
                     }
                 })
                 .collect();

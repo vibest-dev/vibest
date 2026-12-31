@@ -748,7 +748,142 @@ try {
     }
   }
 
-  console.log("page.js tests passed (9 suites)")
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
+        body { margin: 0; font: 14px/20px sans-serif; height: 2200px; }
+        #title { margin: 20px; width: 320px; color: rgb(20, 20, 20); font-size: 20px; }
+        #card { margin: 20px; width: 220px; height: 60px; background: rgb(240, 240, 240); }
+        #centred { margin: 0 auto; width: 100px; transform: translateX(-10%); }
+        #far { position: absolute; left: 20px; top: 1400px; width: 200px; height: 40px; }
+      </style></head><body>
+        <h1 id="title">Original heading</h1>
+        <div id="card">Stable card</div><div id="centred">Centred</div>
+        <p id="far">Far below</p>
+      </body></html>`,
+      800,
+      600,
+    )
+
+    try {
+      await page.takeMessages()
+      const [tx, ty] = await page.centerOf("#title")
+      const [cx, cy] = await page.centerOf("#card")
+      await page.evalJs(`vibest.keep(1, [${tx}, ${ty}])`)
+      await page.evalJs(`vibest.keep(2, [${cx}, ${cy}])`)
+      const keptMsgs = (await page.takeMessages()).filter((m) => m.t === "kept")
+      const baseTitle = keptMsgs.find((m) => m.number === 1).snap
+      const baseCard = keptMsgs.find((m) => m.number === 2).snap
+      assert.ok(baseTitle?.markup && baseTitle?.style && baseTitle.size[0] > 0)
+
+      const waitFrame = () => page.evalJs("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+      await page.evalJs(`document.getElementById("title").textContent = "Shorter heading"`)
+      await page.evalJs(`document.styleSheets[0].insertRule("#card { color: rgb(0, 122, 85); }")`)
+      await waitFrame()
+      const places1 = (await page.takeMessages()).filter((m) => m.t === "places").at(-1)
+      const t1 = places1.marks.find((m) => m.number === 1).snap
+      const c1 = places1.marks.find((m) => m.number === 2).snap
+      assert.notEqual(t1.markup, baseTitle.markup)
+      assert.equal(c1.markup, baseCard.markup)
+      assert.notEqual(c1.style, baseCard.style)
+
+      await page.evalJs(`vibest.keep(3, [${await page.centerOf("#centred")}])`)
+      const centred = (await page.takeMessages()).find((m) => m.t === "kept" && m.number === 3).snap
+      await page.evalJs(`document.body.style.width = "500px"`)
+      await waitFrame()
+      const moved = (await page.takeMessages()).findLast((m) => m.t === "places").marks
+      assert.equal(moved.find((m) => m.number === 3).snap.style, centred.style, "layout movement is no change")
+
+      await page.evalJs(`document.getElementById("card").remove()`)
+      await waitFrame()
+      const places2 = (await page.takeMessages()).filter((m) => m.t === "places").at(-1)
+      const c2 = places2.marks.find((m) => m.number === 2)
+      assert.equal(c2.rect, null)
+      assert.equal(c2.snap, null)
+
+      await page.evalJs(`vibest.peek("#far")`)
+      const [peekMsg] = (await page.takeMessages()).filter((m) => m.t === "peek")
+      peekMsg.rect[1] -= await page.evalJs("scrollY")
+      assert.ok(peekMsg.rect[1] >= 40 && peekMsg.rect[1] + peekMsg.rect[3] <= 520)
+
+      await page.evalJs(`vibest.peek("#missing-id")`)
+      const [peekNone] = (await page.takeMessages()).filter((m) => m.t === "peek")
+      assert.equal(peekNone.rect, null)
+    } finally {
+      await page.close()
+    }
+  }
+
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
+        html { padding-bottom: 20px; }
+        body { margin: 0; font: 14px/20px sans-serif; height: 1400px; position: relative; }
+        #last { position: absolute; left: 20px; top: 1360px; height: 40px; margin: 0; }
+      </style></head><body><p id="last">Last line</p></body></html>`,
+      800,
+      600,
+    )
+
+    try {
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1420)
+      assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
+
+      await page.evalJs("window.scrollTo(0, 300); vibest.inset(136)")
+      assert.equal(await page.evalJs("window.scrollY"), 300)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1556)
+
+      const lastBottom = await page.evalJs(`(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+        return document.getElementById("last").getBoundingClientRect().bottom
+      })()`)
+
+      assert.ok(lastBottom <= 600 - 136 + 1, `last line should clear 136 inset, got bottom=${lastBottom}`)
+
+      await page.evalJs("window.scrollTo(0, 300); vibest.inset(76)")
+      assert.equal(await page.evalJs("window.scrollY"), 300)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1496)
+
+      await page.evalJs("vibest.inset(0)")
+      assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1420)
+    } finally {
+      await page.close()
+    }
+  }
+
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
+        * { box-sizing: border-box; }
+        html { height: 100%; }
+        body { min-height: 100%; margin: 0; }
+        main { height: 1400px; }
+      </style></head><body><main>Long content</main></body></html>`,
+      800,
+      600,
+    )
+
+    try {
+      await page.evalJs("vibest.inset(136)")
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1536)
+
+      await page.evalJs("vibest.inset(0)")
+      assert.equal(await page.evalJs("document.documentElement.style.height"), "")
+      assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1400)
+    } finally {
+      await page.close()
+    }
+  }
+
+  console.log("page.js tests passed (11 suites)")
 
   const server = http.createServer((_, response) => {
     response.setHeader("Content-Type", "text/html")

@@ -19,9 +19,10 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{machine_icon, pane_text, raised};
+use vibest_ui::parts::{icon_place, machine_icon, pane_text, raised};
 use vibest_ui::style::{
-    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SIZE_TILE_SM, SPACING_1, SPACING_2,
+    TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -104,13 +105,13 @@ fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconne
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = store.has_repositories() && *directory == data.directory && directory != root;
     let folder = short_folder(directory, root);
-    let tile = project_tile(
+    let tile = icon_place(project_tile(
         app,
         &group.name,
         store.project_color(group),
         store.favicon(group),
-        SIZE_ICON,
-    );
+        SIZE_TILE_SM,
+    ));
     raised(col(), p)
         .key("overview-context")
         .w_full()

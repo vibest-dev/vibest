@@ -1,4 +1,3 @@
-import type { MachineLinkRow } from "@vibest/state/machine-links"
 import { projectCard } from "@vibest/state/project-card"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
@@ -18,10 +17,11 @@ import {
   sessionName,
   withControlNames,
 } from "../../shared/control-name.ts"
-import { button, readableLine, oneLine } from "../../shared/controls.ts"
+import { button } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
-import { CHROME_ICON, icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
+import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import type { ActionIcon } from "../../shared/icons.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
@@ -44,7 +44,7 @@ import {
 import { BODY, META } from "../../shared/text-size.ts"
 import { agentStatusColor, hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { thingTile } from "../../shared/tool-tile.ts"
 import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
 
 export interface ProjectsUi {
@@ -56,14 +56,10 @@ export interface ProjectsUi {
   closeCard(cx: Context): void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
-  showPage(): void
   fold(projectKey: string, folded: boolean): void
   openRow(row: MemberRow, cx: Context): void
   startTerminal(group: ProjectGroup, cx: Context): void
   startTask(group: ProjectGroup, cx: Context): void
-  readonly copiedLogin: string | null
-  copyLogin(command: string, cx: Context): void
-  upgrade(argv: readonly string[]): void
   readonly editingKey: string | null
   readonly renameInput: InputState | null
   cancelRename(cx: Context): void
@@ -73,7 +69,6 @@ const CARD_WIDTH = 304
 const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const PLACE_MAX = 88
-const LINK_ROW = 44
 const FRAME_BORDER = 1
 const FRAME_LEFT = 16
 const FRAME_END = 3
@@ -184,10 +179,7 @@ export class ProjectsView {
   }
 
   tile(row: MemberRow): Element {
-    return toolTile(
-      row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
-      SIDEBAR_TILE,
-    )
+    return thingTile(row.kind === "terminal" ? "shell" : harnessVisual(row.harness ?? "", []).icon, SIDEBAR_TILE)
   }
 
   rowCard(row: MemberRow, pinnedFrom: ProjectGroup | null): Element {
@@ -255,7 +247,7 @@ export class ProjectsView {
   starts(g: ProjectGroup): Element {
     const t = this.t
 
-    const item = (id: string, name: string, glyph: string, word: string, onClick: (cx: Context) => void): Element =>
+    const item = (id: string, name: string, glyph: ActionIcon, word: string, onClick: (cx: Context) => void): Element =>
       actionPill(
         t,
         id,
@@ -539,57 +531,6 @@ export class ProjectsView {
       )
   }
 
-  link(row: MachineLinkRow): Element {
-    const t = this.t
-
-    return h_flex()
-      .id(`machine-link-${row.environmentId}`)
-      .h(LINK_ROW)
-      .mx(SIDEBAR_INSET)
-      .px(SIDEBAR_PAD)
-      .gap(8)
-      .items_center()
-      .flex_none()
-      .text_size(META)
-      .tooltip(
-        row.login !== null
-          ? `${row.name} needs a login: run ${row.login}`
-          : `${row.name} · ${row.why === "" ? row.note : row.why}`,
-      )
-      .child(placed(svg(machineIcon(row.environmentId)).size(INLINE_ICON).flex_none().text_color(t.dim)))
-      .child(
-        v_flex()
-          .flex_1()
-          .min_w(0)
-          .child(div().truncate().text_size(BODY).text_color(t.muted).child(row.name))
-          .child(div().truncate().text_size(META).text_color(t.muted).child(row.note)),
-      )
-      .when(row.login !== null, (el) =>
-        el.child(
-          actionPill(
-            t,
-            `machine-login-copy-${row.environmentId}`,
-            controlName("Copy login for", row.name),
-            this.ui.copiedLogin === row.login ? "Copied" : "Copy login",
-            false,
-            false,
-            (cx) => this.ui.copyLogin(row.login!, cx),
-          ),
-        ),
-      )
-      .when(row.upgrade !== null, (el) =>
-        el.child(
-          inlineIconButton(
-            t,
-            `machine-upgrade-${row.environmentId}`,
-            "mods/vibest-sidebar/upgrade.svg",
-            controlName("Upgrade vibest on", row.upgrade!.target),
-            () => this.ui.upgrade(row.upgrade!.argv),
-          ).tooltip(`Upgrade vibest on ${row.upgrade!.target}`),
-        ),
-      )
-  }
-
   heading(text: string): Element {
     return h_flex()
       .h(SIDEBAR_HEADER)
@@ -610,25 +551,7 @@ export class ProjectsView {
       .child(div().text_size(BODY).text_color(this.t.muted).child("Add project"))
   }
 
-  note(note: string, leadsToPage: boolean): Element {
-    const words = leadsToPage
-      ? button("project-note", note)
-          .cursor_pointer()
-          .hover((s) => s.text_color(this.t.foreground))
-          .on_click(() => this.ui.showPage())
-          .child(oneLine(note))
-      : readableLine("project-note", note)
-
-    return words.flex_1().min_w(0).text_right().justify_end()
-  }
-
-  list(
-    { pinned, projects }: SidebarRows,
-    links: readonly MachineLinkRow[],
-    note: string,
-    connected: boolean,
-    noteLeadsToPage: boolean,
-  ) {
+  list({ pinned, projects }: SidebarRows, connected: boolean) {
     const named = withControlNames([...pinned, ...projects], rowName)
     const groups = new Map(projects.flatMap((row) => (row.kind === "project" ? [[row.group.key, row.group]] : [])))
 
@@ -646,11 +569,10 @@ export class ProjectsView {
       pinned: pinned.length === 0 ? [] : [this.heading("Pinned"), ...rows.slice(0, pinned.length)],
       projects: [
         this.heading("Projects")
-          .child(this.note(note, noteLeadsToPage))
+          .child(div().flex_1())
           .child(iconButton(this.t, "project-new", "plus", "Add project", () => this.ui.addProject())),
         ...empty,
         ...rows.slice(pinned.length),
-        ...links.map((row) => this.link(row)),
       ],
     }
   }

@@ -81,9 +81,13 @@ struct Pane {
 
 /// A terminal in a pane of 100 columns and 30 rows, of 10 by 20 points a cell.
 fn pane(host: &Host) -> Pane {
+    pane_at(host, "t7")
+}
+
+fn pane_at(host: &Host, address: &str) -> Pane {
     let place = Place {
         socket: host.socket.clone(),
-        address: "t7".into(),
+        address: address.into(),
     };
     let look = Look {
         theme: Theme {
@@ -298,6 +302,42 @@ fn command_click_follows_the_link_under_the_pointer() {
     assert_eq!(pane.until(|screen| !screen.link.is_empty()).link, [(0, 4, 22)]);
     pane.press(65.0, cmd);
     assert_eq!(pane.heard(), Event::Url("https://example.com".into()));
+}
+
+#[test]
+fn a_path_broken_over_lines_on_another_machine_goes_whole_and_by_its_first_line() {
+    // Each but the last reaches the right edge of the 100 columns.
+    let (start, middle) = (format!("/work/{}", "a".repeat(90)), "b".repeat(96));
+    let cmd = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    for (name, lines, indent) in [
+        ("two", vec![start.as_str(), "c/x.md:12"], ""),
+        ("two-in", vec![start.as_str(), "c/x.md:12"], "  "),
+        ("three", vec![start.as_str(), middle.as_str(), "c/x.md:12"], ""),
+        ("three-in", vec![start.as_str(), middle.as_str(), "c/x.md:12"], "  "),
+    ] {
+        let host = host(name, &[], || Ok(json!({"channel": 5})));
+        let pane = pane_at(&host, "m1/t7");
+        let core = host.core();
+        let text = lines.join(&format!("\r\n{indent}"));
+        core.send(5, hc::DATA, format!("{text}\r\nok").as_bytes());
+        pane.until(|screen| first_row(screen) == start);
+        pane.terminal.send(Command::Move {
+            button: None,
+            at: At { x: 65.0, y: 5.0 },
+            mods: cmd,
+        });
+        let shown = pane.until(|screen| !screen.link.is_empty());
+        assert_eq!(shown.link.len(), lines.len(), "{name}");
+        pane.press(65.0, cmd);
+        let Event::File(paths) = pane.heard() else {
+            panic!("{name}: not a file");
+        };
+        assert_eq!(paths.first(), Some(&lines.concat()), "{name}");
+        assert_eq!(paths.last(), Some(&start), "{name}");
+    }
 }
 
 #[test]

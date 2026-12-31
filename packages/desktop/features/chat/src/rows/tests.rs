@@ -18,7 +18,7 @@ fn of(messages: &[Value], works: bool) -> Vec<Turn> {
     turns(&messages, works)
 }
 
-fn read(messages: &[Value]) -> Vec<Turn> {
+pub(super) fn read(messages: &[Value]) -> Vec<Turn> {
     of(messages, false)
 }
 
@@ -35,7 +35,7 @@ fn end_turn(execution_id: i64, allocated_at: i64, ended_at: i64, outcome: &str) 
         "parts": [{ "type": "data-vibest-idle", "data": data }] })
 }
 
-fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
+pub(super) fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
     let mut tool = json!({ "type": "dynamic-tool", "toolName": "tool", "toolCallId": id, "state": state, "input": null,
         "callProviderMetadata": { "vibest": { "ref": id, "size": 1, "title": title, "kind": kind } } });
     match state {
@@ -47,7 +47,7 @@ fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
 }
 
 /// A turn with a message, these parts and an answer.
-fn turn(parts: &[Value], ended_at: Option<i64>) -> Turn {
+pub(super) fn turn(parts: &[Value], ended_at: Option<i64>) -> Turn {
     let mut parts = parts.to_vec();
     parts.push(json!({ "type": "text", "text": "Done." }));
     let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
@@ -59,7 +59,7 @@ fn turn(parts: &[Value], ended_at: Option<i64>) -> Turn {
     read(&messages).remove(0)
 }
 
-fn keys(rows: &[Row]) -> Vec<&str> {
+pub(super) fn keys(rows: &[Row]) -> Vec<&str> {
     rows.iter().map(|row| row.key.as_str()).collect()
 }
 
@@ -119,7 +119,15 @@ fn the_example_has_a_turn_that_is_over_and_one_that_goes_on() {
         ]
     );
     assert_eq!(over.result.failed, 1);
-    assert_eq!(keys(&turn_rows(on, None, |_| false)), ["message-8", "toolu_03"]);
+    let running = turn_rows(on, None, |_| false);
+    assert_eq!(keys(&running), ["message-8", "toolu_03/group"]);
+    assert_eq!(
+        running[1].line,
+        Line::Group {
+            title: "1 step".into(),
+            is_looks: false,
+        }
+    );
     let Item::Message(Message { from, text, .. }) = &on.items[0] else {
         panic!("{:?}", on.items[0])
     };
@@ -138,33 +146,44 @@ fn a_message_on_its_way_does_not_fold_the_turn_that_goes_on_above_it() {
         let turns = of(messages, true);
         turns.iter().flat_map(|turn| turn_rows(turn, None, |_| false)).collect()
     };
-    assert_eq!(keys(&shown(&[works.clone(), sent.clone()])), ["s1", "sent:1"]);
+    let running = shown(&[works.clone(), sent.clone()]);
+    assert_eq!(keys(&running), ["s1/group", "sent:1"]);
+    assert_eq!(
+        running[0].line,
+        Line::Group {
+            title: "1 step".into(),
+            is_looks: false,
+        }
+    );
     let over = shown(&[works, end(20_000, "interrupted"), sent]);
     assert_eq!(keys(&over), ["turn-1/worked", "sent:1"]);
     assert_eq!(over[0].line, Line::Worked("Stopped after 20s · 1 step".into()));
 }
 
 #[test]
-fn steps_that_only_look_are_one_line_and_a_failed_one_is_not_among_them() {
+fn steps_that_only_look_are_one_line_in_an_opened_ended_turn_and_a_failed_one_is_not_among_them() {
     let done = "output-available";
     let parts = [
         tool("s1", "read", "a.rs", done),
-        tool("s2", "search", "Pane", "input-available"),
+        tool("s2", "search", "Pane", done),
         tool("s3", "read", "b.rs", "output-error"),
         tool("s4", "read", "c.rs", done),
         tool("s5", "edit", "c.rs", done),
     ];
-    let turn = turn(&parts, None);
-    let rows = turn_rows(&turn, None, |_| false);
-    assert_eq!(keys(&rows), ["m", "s1/group", "s3", "s4", "s5", "a/5"]);
+    let turn = turn(&parts, Some(20_000));
+    let rows = turn_rows(&turn, None, |key| key == "turn-1/worked");
+    assert_eq!(
+        keys(&rows),
+        ["m", "turn-1/worked", "s1/group", "s3", "s4", "s5", "a/5", "turn-1/end"]
+    );
     let group = Line::Group {
         title: "Read 1 file, searched 1 time".into(),
-        is_running: true,
+        is_looks: true,
     };
-    assert_eq!(rows[1].line, group);
-    let rows = turn_rows(&turn, None, |key| key == "s1/group");
-    assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
-    assert!(rows[3].is_inside && !rows[4].is_inside);
+    assert_eq!(rows[2].line, group);
+    let rows = turn_rows(&turn, None, |key| key == "turn-1/worked" || key == "s1/group");
+    assert_eq!(keys(&rows)[2..5], ["s1/group", "s1", "s2"]);
+    assert!(rows[4].is_inside && !rows[5].is_inside);
 }
 
 #[test]
@@ -545,7 +564,7 @@ fn a_message_alone_has_no_end_and_a_turn_vibest_does_not_know_goes_on_while_the_
     assert_eq!(keys(&turn_rows(&read(&messages[..1])[0], None, |_| false)), ["a"]);
     let rows = |works| turn_rows(&of(&messages, works)[0], None, |_| false);
     assert_eq!(keys(&rows(false)), ["a", "a/worked"]);
-    assert_eq!(keys(&rows(true)), ["a", "s"]);
+    assert_eq!(keys(&rows(true)), ["a", "s/group"]);
 }
 
 #[test]

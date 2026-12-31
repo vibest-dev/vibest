@@ -13,13 +13,15 @@ use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
     BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldMode, FieldView, HoverTarget, Layer,
-    Mark, MarkShape, Placement, Tool, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host,
-    field_place, field_width, floating_bar, is_visible, outline_rect, tag_place,
+    Mark, MarkShape, Placement, Tool, badge_rect_at, bottom_clearance, draw_into_png, draw_into_viewport_png, field,
+    field_host, field_place, field_width, floating_bar, is_visible, outline_rect, tag_place,
 };
 use crate::look;
 use crate::parts::written;
 use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM};
 use crate::theme::{DARK, LIGHT};
+
+const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
 
 fn solid_png(width: u32, height: u32, rgba: [u8; 4]) -> Vec<u8> {
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
@@ -36,8 +38,7 @@ fn sample_mark(number: usize, rect: [f32; 4]) -> Mark {
         shape: MarkShape::Point,
         name: format!("Text “Sample {number}”"),
         text: format!("Note {number}"),
-        is_open: false,
-        can_widen: false,
+        ..Mark::default()
     }
 }
 
@@ -146,6 +147,7 @@ fn field_place_follows_offset_clamps_above_bar_and_centres_when_gone() {
         Some(FieldPlace::new(FieldSide::Right, 136.0, 0.0)),
         placement,
         size,
+        0.0,
     )
     .expect("field right");
     assert_eq!(x, 16.0 + 136.0);
@@ -157,16 +159,23 @@ fn field_place_follows_offset_clamps_above_bar_and_centres_when_gone() {
         Some(FieldPlace::new(FieldSide::Above, 0.0, -106.0)),
         placement,
         [320.0, 120.0],
+        0.0,
     )
     .expect("field above");
     assert_eq!(above_y, 256.0 - 32.0 - 120.0);
 
     // Gone part centres above the bar.
-    let [gx, gy] = field_place(None, None, placement, size).expect("gone field");
+    let [gx, gy] = field_place(None, None, placement, size, 0.0).expect("gone field");
     assert_eq!(gx, (500.0 - 320.0) / 2.0);
     assert_eq!(gy, 400.0 - BAR_CLEARANCE - 80.0);
     assert!(gy + size[1] <= 400.0 - BAR_CLEARANCE + 0.5);
     assert!(gx >= SPACING_2);
+
+    // With a bottom inset (such as Attention's floating card), the field stays clear above both card and bar.
+    let [_, lifted_y] =
+        field_place(None, None, Placement::viewport([500.0, 500.0]), size, 136.0).expect("lifted gone field");
+    assert_eq!(lifted_y, 500.0 - bottom_clearance(136.0) - 80.0);
+    assert!(lifted_y + size[1] <= 500.0 - 136.0);
 }
 
 #[test]
@@ -479,8 +488,6 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
 
 #[test]
 fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
-    const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
-
     #[derive(Default)]
     struct BarTest {
         width: f32,
@@ -507,6 +514,11 @@ fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
                 on_stop_marking: Rc::new(|_, _| {}),
                 on_open_item: Rc::new(|_, _, _| {}),
                 on_remove_item: Rc::new(|_, _, _| {}),
+                on_before: None,
+                on_show: None,
+                on_close_answered: None,
+                on_bar_hover: None,
+                on_bar_focus: None,
             };
             let bar_state = if state.count == 0 {
                 BarState::MarkingEmpty { tool: state.tool }
@@ -523,6 +535,7 @@ fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
                 &BarView {
                     key: "test-bar",
                     viewport: [state.width, 320.0],
+                    bottom_inset: 0.0,
                     state: bar_state,
                     is_drawing: false,
                     menu_key: None,
@@ -661,7 +674,7 @@ fn hover_on_kept_mark_shows_outline_without_tag() {
             let overlay = Layer::new("test-marks", &state.marks, Placement::viewport([480.0, 320.0]))
                 .active(true)
                 .hover(state.hover.as_ref())
-                .build(&k);
+                .build(cx, &k);
             el().size(480.0, 320.0).child(overlay)
         })
     }
@@ -728,4 +741,57 @@ fn hover_on_kept_mark_shows_outline_without_tag() {
     assert!(rt.elements().iter().any(
         |el| el.key.as_deref() == Some("test-marks-tag-name") && el.text.as_deref() == Some("Text “Sample 1”")
     ));
+}
+
+#[test]
+fn badge_tip_clamps_to_available_bottom_with_laid_out_height() {
+    #[derive(Default)]
+    struct TipTest(Vec<Mark>);
+    static STATE: Slot<TipTest> = Slot::new();
+    fn register(app: &mut Builder) {
+        crate::register(app);
+        app.slot(&STATE);
+    }
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let overlay = Layer::new("tip-marks", &app[&STATE].0, Placement::viewport([480.0, 420.0]))
+                .bottom_inset(136.0)
+                .hovered_badge(Some(1))
+                .build(cx, &k);
+            el().size(480.0, 420.0).child(overlay)
+        })
+    }
+
+    let _fonts = rune::text::with_fonts(&[GEIST_REGULAR, super::png::GEIST_MEDIUM], (look::SANS, look::MONO));
+    let mut mark = sample_mark(1, [24.0, 380.0, 120.0, 32.0]);
+    mark.text =
+        "Multi-line badge comment wrapping over several lines so its laid-out height clears the 54 pt fallback.".into();
+    let mut app = App::new(&[register]);
+    app[&STATE].0.push(mark);
+    let mut rt = Runtime::new(app, view, (480.0, 420.0), Env::new(false, 1.0));
+    rt.add_static_font(GEIST_REGULAR);
+    rt.add_static_font(super::png::GEIST_MEDIUM);
+    rt.set_font_families(look::SANS, look::MONO);
+    rt.core_mut().reduced_motion = true;
+    for i in 0..4 {
+        rt.frame(f64::from(i) / 60.0);
+        rt.settle_all();
+    }
+
+    let rect_of = |key| {
+        rt.elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some(key))
+            .expect(key)
+            .rect
+    };
+    let badge = rect_of("tip-marks-mark-1");
+    let tip = rect_of("tip-marks-tip");
+    assert!(badge[1] > 350.0, "badge must stay on its mark: {badge:?}");
+    assert!(tip[3] > 60.0, "tip should wrap past the 54 pt estimate: {tip:?}");
+    assert!(
+        tip[1] + tip[3] <= 420.0 - 136.0 + 0.5,
+        "tip must clear bottom_inset: {tip:?}"
+    );
 }

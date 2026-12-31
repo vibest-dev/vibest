@@ -1,19 +1,24 @@
 import { DEMO_MACHINE, DEMO_URL } from "@vibest/app-api/demo"
 import { type Computer, inviteOf, signIn } from "@vibest/app-api/pairing"
 import { CameraView, useCameraPermissions } from "expo-camera"
-import Constants from "expo-constants"
-import { useState } from "react"
-import { Linking, Platform, StyleSheet, View } from "react-native"
+import { useRouter } from "expo-router"
+import { useContext, useRef, useState } from "react"
+import { Linking, StyleSheet, View } from "react-native"
 
+import { ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
-import { ICONS } from "./icon.tsx"
+import { AppleSignInButton } from "./devices/apple-button.tsx"
+import { BringOver, hasBrought, isBringingOver } from "./devices/bring-over.tsx"
+import { ServiceProblem } from "./devices/cards.tsx"
+import { useWatchDevices, useYourDevices } from "./devices/context.tsx"
+import { phonesToAsk } from "./devices/store.ts"
 import { phone } from "./iroh.ts"
+import { phoneName } from "./phone-name.ts"
+import { DEVICES } from "./routes.ts"
 import { radius, space, useTheme } from "./theme.ts"
 import { Button, Callout, Coded, Field, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
-
-const phoneName = () => Constants.deviceName ?? (Platform.OS === "ios" ? "iPhone" : "Android phone")
 
 export function Connect({
   store,
@@ -30,22 +35,36 @@ export function Connect({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState("")
   const [permission, askPermission] = useCameraPermissions()
+  const [scansInstead, setScansInstead] = useState(false)
   const theme = useTheme()
+  const router = useRouter()
+  const devices = useYourDevices()
+  const isFirst = (useContext(ComputersContext)?.list.length ?? 0) === 0
+  const bringing = useRef(false)
   const asked = link === undefined || link === answered ? null : inviteOf(link)
 
+  useWatchDevices()
+
+  if (isFirst)
+    bringing.current =
+      !scansInstead && (isBringingOver(devices.snapshot) || (bringing.current && hasBrought(devices.snapshot)))
+
   const failed = (message: string) => {
+    setAnswered(link)
     setBusy(false)
     setProblem(message)
   }
 
   const save = (computer: Computer) =>
     store.add(computer).then(
-      () => onConnected(computer),
+      () => {
+        devices.store.shareComputer(computer)
+        onConnected(computer)
+      },
       () => failed("Could not save the connection on this phone."),
     )
 
   const connect = (text: string) => {
-    setAnswered(link)
     setScanning(false)
     setProblem("")
     setBusy(true)
@@ -72,15 +91,33 @@ export function Connect({
         <Head text="This link connects this phone. It can then read and steer your agents there." />
         <Txt kind="label">Connect to this environment?</Txt>
         <View style={styles.actions}>
-          <Button onPress={() => connect(link)} testID="connect-go">
+          <Button busy={busy} disabled={busy} onPress={() => connect(link)} testID="connect-go">
             Connect
           </Button>
-          <Button kind="plain" onPress={() => setAnswered(link)}>
+          <Button disabled={busy} kind="plain" onPress={() => setAnswered(link)}>
             Not now
           </Button>
         </View>
       </Screen>
     )
+
+  if (bringing.current)
+    return (
+      <BringOver
+        head={<Head text="Your computers come from the phone or tablet you already use." />}
+        onScan={() => setScansInstead(true)}
+      />
+    )
+
+  const bringOver = () =>
+    void devices.store.signIn(false).then((isSignedIn) => {
+      if (isSignedIn && !isFirst) router.push(DEVICES)
+    })
+
+  const askAgain = () => {
+    setScansInstead(false)
+    void devices.store.askAgain()
+  }
 
   const action =
     pasted.trim() === "" ? (
@@ -110,7 +147,7 @@ export function Connect({
               ? { label: "Open Settings", onPress: () => void Linking.openSettings() }
               : undefined
           }
-          icon={ICONS.error}
+          icon="warning"
           title={problem}
           tone="error"
         />
@@ -125,7 +162,7 @@ export function Connect({
       ) : null}
       {store.demoOnly ? null : (
         <>
-          <Button busy={busy} disabled={busy} icon={ICONS.camera} onPress={scanning ? () => setScanning(false) : scan}>
+          <Button busy={busy} disabled={busy} icon="camera" onPress={scanning ? () => setScanning(false) : scan}>
             {scanning ? "Stop scanning" : "Scan the code"}
           </Button>
           <Section
@@ -141,6 +178,37 @@ export function Connect({
               value={pasted}
             />
           </Section>
+          {devices.offered && devices.snapshot.account === null ? (
+            <Section
+              bare
+              footer="Sign in with Apple, and it lets this one in to your computers."
+              title="Already use Vibest on another phone?"
+            >
+              <ServiceProblem onRetry={bringOver} text="You can still connect by scanning a code." />
+              <AppleSignInButton
+                busy={devices.snapshot.busy}
+                disabled={busy || devices.snapshot.busy}
+                onPress={bringOver}
+                testID="connect-apple-sign-in"
+              />
+            </Section>
+          ) : null}
+          {devices.offered && devices.snapshot.account !== null && isFirst ? (
+            <Section bare title="Already use Vibest on another phone?">
+              {isBringingOver(devices.snapshot) ? (
+                <Button kind="secondary" onPress={() => setScansInstead(false)} testID="wait-again">
+                  Wait for your other device
+                </Button>
+              ) : phonesToAsk(devices.snapshot).length > 0 ? (
+                <Button kind="secondary" onPress={askAgain} testID="ask-again">
+                  Ask again
+                </Button>
+              ) : null}
+              <Button kind="plain" onPress={() => router.push(DEVICES)} testID="to-your-devices">
+                Your devices
+              </Button>
+            </Section>
+          ) : null}
         </>
       )}
     </Screen>

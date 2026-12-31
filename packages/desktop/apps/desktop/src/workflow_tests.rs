@@ -217,3 +217,400 @@ fn a_quiet_window_asks_for_no_wake_and_no_redraw() {
     assert!(!client.animating(), "quiet window must not animate");
     assert_eq!(client.next_wake(), None);
 }
+
+#[test]
+fn a_machine_that_begins_to_connect_moves_no_project() {
+    let sidebar = |status: &str| {
+        let devbox = "00000000-0000-4000-8000-000000000003";
+        let listed = json!({
+            "data": [{
+                "name": "devbox", "environmentId": devbox, "status": status,
+                "target": { "type": "ssh", "destination": "devbox" },
+            }],
+            "cursor": {},
+            "environmentId": LOCAL_ENV,
+            "guests": [],
+        });
+        let client = Client::open_with(
+            "../state/fixtures/machines.json",
+            json!({ "answers": { "GET /api/environment": listed } }),
+        );
+        let rect = |key: &str| client.element(key).map(|element| element.rect);
+        let first = rect("project-github.com/acme/vibest").expect("the first project");
+        let settings = rect("settings").expect("the settings button");
+        (first, settings, rect("connection"))
+    };
+    let (before, settings, line) = sidebar("unreachable");
+    assert_eq!(line, None);
+
+    let (after, stays, line) = sidebar("connecting");
+    assert_eq!(after, before);
+    assert_eq!(stays, settings);
+    let line = line.expect("the line beside Settings");
+    assert!(line[0] >= settings[0] + settings[2]);
+    assert!(line[1] >= settings[1] && line[1] + line[3] <= settings[1] + settings[3]);
+}
+
+fn pills_text_in(client: &Client, key: &str) -> Vec<String> {
+    let prefix = format!("{key}/");
+    client
+        .elements()
+        .into_iter()
+        .filter(|el| !el.exiting && el.path.contains(&prefix))
+        .filter_map(|el| el.text)
+        .collect()
+}
+
+#[test]
+fn pills_over_the_field_stay_one_row_narrow_in_order_and_float_waiting_messages() {
+    let row = shop_row();
+    let helpers_key = format!("chat-helpers-{row}");
+    let todo_key = format!("chat-todo-{row}");
+    let others_key = format!("chat-others-{row}");
+    let opened_key = format!("chat-opened-{row}");
+    let waiting_key = format!("chat-waiting-{row}");
+    let dock_key = format!("chat-dock-{row}");
+    let frame_key = format!("chat-frame-{row}");
+    let field_key = format!("chat-field-{row}");
+    let list_key = format!("chat-{row}");
+    let context_key = format!("chat-context-{row}");
+
+    let mut client = Client::open_script("features/chat/scripts/pills-over-the-field.json");
+    client.click("project-github.com/me/shop");
+    client.click(&format!("pane-chat-{row}"));
+    client.click("toggle-panel");
+    client.wait_until(|c| {
+        c.has_element(&helpers_key)
+            && c.has_element(&todo_key)
+            && c.has_element(&others_key)
+            && c.has_element(&context_key)
+    });
+
+    // Wide viewport with right panel hidden: agents, to-do, messages sit on one row flush left with the field.
+    client.set_viewport((1200.0, 800.0), 1.0);
+    client.settle();
+    let a = client.element(&helpers_key).unwrap().rect;
+    let t = client.element(&todo_key).unwrap().rect;
+    let m = client.element(&others_key).unwrap().rect;
+    let own = client.element(&waiting_key).unwrap().rect;
+    let frame = client.element(&frame_key).unwrap().rect;
+    assert!(a[0] < t[0] && t[0] < m[0], "order must be agents, to-do, messages");
+    assert_eq!(a[1], t[1]);
+    assert_eq!(t[1], m[1]);
+    assert_eq!(a[3], 32.0);
+    assert!((a[0] - frame[0]).abs() < 0.5, "first pill aligns with field left edge");
+    assert!((t[0] - (a[0] + a[2]) - 8.0).abs() < 0.5);
+    assert!((m[0] - (t[0] + t[2]) - 8.0).abs() < 0.5);
+    assert!((own[1] - (a[1] + a[3]) - 8.0).abs() < 0.5);
+    assert!((frame[1] - (own[1] + own[3]) - 8.0).abs() < 0.5);
+    let context = client.element(&format!("chat-context-{row}")).unwrap().rect;
+    let page = client.element(&format!("chat-page-{row}")).unwrap().rect;
+    assert!(
+        (context[1] - (frame[1] + frame[3]) - 8.0).abs() < 0.5,
+        "8 pt above the context ring"
+    );
+    assert!(
+        ((page[1] + page[3]) - (context[1] + context[3]) - 8.0).abs() < 0.5,
+        "8 pt below the context ring"
+    );
+    assert!(
+        pills_text_in(&client, &helpers_key)
+            .iter()
+            .any(|s| s == "3 agents · 2 working · 1 needs you")
+    );
+    assert!(
+        pills_text_in(&client, &todo_key)
+            .iter()
+            .any(|s| s == "Cover a wait of zero")
+    );
+    assert!(
+        pills_text_in(&client, &others_key)
+            .iter()
+            .any(|s| s == "6 messages waiting")
+    );
+
+    // Opening the waiting list floats above the pill without moving anything above or below it.
+    let before_dock = client.element(&dock_key).unwrap().rect;
+    let before_list = client.element(&list_key).unwrap().rect;
+    let before_frame = client.element(&frame_key).unwrap().rect;
+    let before_own = client.element(&waiting_key).unwrap().rect;
+    let before_others = client.element(&others_key).unwrap().rect;
+
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+
+    let opened = client.element(&opened_key).unwrap().rect;
+    let fifth = client.element("chat-message-25").unwrap().rect;
+    let sixth = client.element("chat-message-26").unwrap().rect;
+    assert!(
+        opened[1] + opened[3] <= before_others[1],
+        "floating list must sit above the pill"
+    );
+    assert!(
+        fifth[1] + fifth[3] <= opened[1] + opened[3] + 0.5,
+        "all five wrapped waiting messages must fit in sight"
+    );
+    assert!(
+        sixth[1] + sixth[3] > opened[1] + opened[3] + 1.0,
+        "sixth waiting message must scroll past the five in sight"
+    );
+    assert!(client.has_text("Ask the warehouse"));
+    assert_eq!(client.element(&dock_key).unwrap().rect, before_dock);
+    assert_eq!(client.element(&list_key).unwrap().rect, before_list);
+    assert_eq!(client.element(&frame_key).unwrap().rect, before_frame);
+    assert_eq!(client.element(&waiting_key).unwrap().rect, before_own);
+    assert_eq!(client.element(&others_key).unwrap().rect, before_others);
+
+    // Escape closes the list without stopping the busy agent or taking focus from the field.
+    client.press(Key::Escape);
+    client.settle();
+    assert!(!client.has_element(&opened_key));
+    assert!(client.has_focus(&field_key));
+    assert!(
+        client
+            .request_bodies(&format!("POST /api/session/{SHOP_LEAD}/interrupt"))
+            .is_empty()
+    );
+
+    // Pressing elsewhere closes the list too.
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+    client.click(&field_key);
+    client.settle();
+    assert!(!client.has_element(&opened_key));
+
+    // Narrowing keeps one row at every width and cuts to-do name, then agents, then messages.
+    let mut saw_todo_cut = false;
+    let mut saw_agents_short_messages_full = false;
+    let mut saw_all_short = false;
+    let full_todo_w = t[2];
+
+    for win_w in (500u16..=1100).step_by(20).rev() {
+        client.set_viewport((win_w as f32, 800.0), 1.0);
+        client.settle();
+        let a = client.element(&helpers_key).unwrap().rect;
+        let t = client.element(&todo_key).unwrap().rect;
+        let m = client.element(&others_key).unwrap().rect;
+        let frame = client.element(&frame_key).unwrap().rect;
+        assert!(a[0] < t[0] && t[0] < m[0], "order at width {win_w}");
+        assert_eq!(a[1], t[1], "one row at width {win_w}");
+        assert_eq!(t[1], m[1], "one row at width {win_w}");
+        assert!(
+            m[0] + m[2] <= frame[0] + frame[2] + 0.5,
+            "inside column at width {win_w}"
+        );
+
+        let a_texts = pills_text_in(&client, &helpers_key);
+        let t_texts = pills_text_in(&client, &todo_key);
+        let m_texts = pills_text_in(&client, &others_key);
+        let a_full = a_texts.iter().any(|s| s == "3 agents · 2 working · 1 needs you");
+        let a_short = a_texts.iter().any(|s| s == "3");
+        let m_full = m_texts.iter().any(|s| s == "6 messages waiting");
+        let m_short = m_texts.iter().any(|s| s == "6");
+        let t_bare = t_texts.iter().any(|s| s == "2 of 3");
+
+        assert!(a_full || a_short);
+        assert!(m_full || m_short);
+        assert!(t_bare || t_texts.iter().any(|s| s == "· 2 of 3"));
+
+        if a_full && m_full && (t[2] < full_todo_w - 1.0 || t_bare) {
+            saw_todo_cut = true;
+        }
+        if a_short && t_bare && m_full {
+            saw_agents_short_messages_full = true;
+        }
+        if a_short && t_bare && m_short {
+            saw_all_short = true;
+        }
+    }
+    assert!(saw_todo_cut, "expected to-do name to cut before agents or messages");
+    assert!(
+        saw_agents_short_messages_full,
+        "expected agents to shorten before messages"
+    );
+    assert!(saw_all_short, "expected messages to shorten at narrowest widths");
+
+    // Leaving the conversation clears open state so returning does not pop the list open by itself.
+    client.set_viewport((1200.0, 800.0), 1.0);
+    client.settle();
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+    client.click(&format!("pane-terminal-{row}"));
+    client.settle();
+    client.click(&format!("pane-chat-{row}"));
+    client.settle();
+    assert!(!client.has_element(&opened_key));
+
+    // Emptying the waiting queue clears open state so a later message does not pop the list open by itself.
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+    let inbox_route = format!("GET /api/experimental/session/{SHOP_LEAD}/inbox");
+    client.set_answer(&inbox_route, json!({ "data": [], "cursor": {} }));
+    client.say(&[json!({
+        "type": "session.execution.completed",
+        "eventId": "evt_0000000000a1FixtureFixture",
+        "createdAt": 1_799_999_940_000_i64,
+        "environmentId": LOCAL_ENV,
+        "durable": { "aggregateId": SHOP_LEAD, "seq": 100, "version": 1 },
+        "data": { "sessionId": SHOP_LEAD, "executionId": 5 }
+    })]);
+    client.wait_until(|c| !c.has_element(&others_key));
+    assert!(!client.has_element(&opened_key));
+    client.set_answer(
+        &inbox_route,
+        json!({
+            "data": [{
+                "id": 27,
+                "type": "user",
+                "payload": { "text": "A fresh report arrived.", "files": [] },
+                "delivery": "queue",
+                "sender": {
+                    "type": "session",
+                    "environmentId": LOCAL_ENV,
+                    "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                    "agent": "reviewer",
+                    "title": "Check the retry"
+                },
+                "time": { "created": 1_799_999_950_000_i64 }
+            }],
+            "cursor": {}
+        }),
+    );
+    client.say(&[json!({
+        "type": "session.inbox.enqueued",
+        "eventId": "evt_0000000000a2FixtureFixture",
+        "createdAt": 1_799_999_950_000_i64,
+        "environmentId": LOCAL_ENV,
+        "durable": { "aggregateId": SHOP_LEAD, "seq": 101, "version": 4 },
+        "data": {
+            "sessionId": SHOP_LEAD,
+            "messageId": 27,
+            "requestId": "req-27",
+            "sender": {
+                "type": "session",
+                "environmentId": LOCAL_ENV,
+                "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                "agent": "reviewer",
+                "title": "Check the retry"
+            },
+            "text": "A fresh report arrived.",
+            "delivery": "queue",
+            "sourceEnvironmentId": LOCAL_ENV
+        }
+    })]);
+    client.wait_until(|c| c.has_element(&others_key));
+    assert!(
+        !client.has_element(&opened_key),
+        "new waiting message must not auto-open the list"
+    );
+}
+
+#[test]
+fn unlock_and_unlocked_wake_reconnect_only_disconnected_environments() {
+    const CONNECTED: &str = "00000000-0000-4000-8000-000000000002";
+    const NEEDS_LOGIN: &str = "00000000-0000-4000-8000-000000000003";
+    const HC_DROPPED: &str = "00000000-0000-4000-8000-000000000004";
+    const HERDR_OFF: &str = "00000000-0000-4000-8000-000000000005";
+    let connect_connected = format!("POST /api/environment/{CONNECTED}/connect");
+    let connect_login = format!("POST /api/environment/{NEEDS_LOGIN}/connect");
+    let connect_hc = format!("POST /api/environment/{HC_DROPPED}/connect");
+    let connect_herdr = format!("POST /api/environment/{HERDR_OFF}/connect");
+    let peer = |id: &str, name: &str, status: &str, here: Option<Value>| {
+        let mut row = json!({
+            "name": name,
+            "environmentId": id,
+            "target": { "type": "ssh", "destination": name },
+            "status": status,
+        });
+        if let Some(here) = here {
+            row["here"] = here;
+        }
+        row
+    };
+    let connected = peer(
+        CONNECTED,
+        "mac-mini",
+        "connected",
+        Some(json!([{ "runtime": "hc", "visible": true, "as": "mini-hc" }])),
+    );
+    let needs_login = peer(NEEDS_LOGIN, "devbox", "needs_login", None);
+    let hc_up = peer(
+        HC_DROPPED,
+        "studio",
+        "connected",
+        Some(json!([{ "runtime": "hc", "visible": true, "as": "studio" }])),
+    );
+    let hc_down = peer(
+        HC_DROPPED,
+        "studio",
+        "connected",
+        Some(json!([{
+            "runtime": "hc",
+            "visible": false,
+            "as": "studio",
+            "note": "hc here reaches studio as studio: needs_login; fix: hc machine login studio",
+        }])),
+    );
+    let herdr_off = peer(
+        HERDR_OFF,
+        "oldbox",
+        "connected",
+        Some(json!([{
+            "runtime": "herdr",
+            "visible": false,
+            "as": "oldbox/default",
+            "note": "herdr here has oldbox/default disabled; fix: herdr machine enable 1",
+        }])),
+    );
+    let list = |rows: Value| {
+        json!({
+            "data": rows,
+            "cursor": {},
+            "environmentId": LOCAL_ENV,
+            "guests": [],
+        })
+    };
+    let overrides = json!({
+        "answers": {
+            "GET /api/environment": list(json!([connected.clone(), needs_login.clone(), hc_up, herdr_off.clone()])),
+            connect_connected.clone(): connected.clone(),
+            connect_login.clone(): { "_tag": "EnvironmentUnavailable", "message": "still locked" },
+            connect_hc.clone(): hc_down.clone(),
+            connect_herdr.clone(): herdr_off.clone(),
+        }
+    });
+    let mut client = Client::open_with("../state/fixtures/machines.json", overrides);
+    // The cached picture still says studio's hc mirror is visible, while fresh environment.list reports it down.
+    client.set_answer(
+        "GET /api/environment",
+        list(json!([connected, needs_login, hc_down, herdr_off])),
+    );
+
+    // Waking while still locked must not dial yet.
+    client.power(rune::PowerEvent::ScreenLocked);
+    client.power(rune::PowerEvent::WillSleep);
+    client.power(rune::PowerEvent::DidWake { user: false });
+    client.power(rune::PowerEvent::DidWake { user: true });
+    assert!(client.request_bodies(&connect_login).is_empty());
+    assert!(client.request_bodies(&connect_hc).is_empty());
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(client.request_bodies(&connect_herdr).is_empty());
+
+    // Unlocking reads fresh environment.list and dials only disconnected peers and down hc mirrors.
+    client.power(rune::PowerEvent::ScreenUnlocked);
+    client.wait_until(|c| c.request_bodies(&connect_login).len() == 1 && c.request_bodies(&connect_hc).len() == 1);
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(client.request_bodies(&connect_herdr).is_empty());
+    assert!(!client.has_text("still locked"));
+
+    // Dark wake while unlocked must not dial; an interactive wake without a prior lock does.
+    client.power(rune::PowerEvent::WillSleep);
+    client.power(rune::PowerEvent::DidWake { user: false });
+    assert_eq!(client.request_bodies(&connect_login).len(), 1);
+    assert_eq!(client.request_bodies(&connect_hc).len(), 1);
+
+    client.power(rune::PowerEvent::DidWake { user: true });
+    client.wait_until(|c| c.request_bodies(&connect_login).len() == 2 && c.request_bodies(&connect_hc).len() == 2);
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(client.request_bodies(&connect_herdr).is_empty());
+}

@@ -19,8 +19,8 @@ import { ScrollView, StyleSheet, View } from "react-native"
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
 import { Choices, MANY_CHOICES, modelsFailed } from "../chat/settings-sheet.tsx"
 import { HeaderActions } from "../header-actions"
-import { Icon, ICONS } from "../icon.tsx"
-import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
+import { Icon } from "../icon.tsx"
+import { HarnessIcon, harnessName, ProjectMark, TILE_SM } from "../marks.tsx"
 import { IOS } from "../platform.ts"
 import { changePreferences, usePreferences } from "../preferences.ts"
 import { agentHref } from "../routes.ts"
@@ -39,6 +39,7 @@ import {
   Loading,
   MARK_ROW_INSET,
   RowIcon,
+  RowMark,
   Screen,
   Section,
   StaleBanner,
@@ -69,7 +70,12 @@ const whyNot = (error: Error, host: string): string =>
 
 function Project({ name, title, onPress }: { name: string; title: string; onPress: (() => void) | null }) {
   const label = `Project: ${name}`
-  const mark = <ProjectMark name={name} size={20} />
+
+  const mark = (
+    <View style={styles.projectSlot}>
+      <ProjectMark name={name} size={TILE_SM} />
+    </View>
+  )
 
   if (onPress === null) {
     return (
@@ -83,13 +89,7 @@ function Project({ name, title, onPress }: { name: string; title: string; onPres
   }
 
   return (
-    <Chip
-      label={label}
-      leading={mark}
-      onPress={onPress}
-      testID="project"
-      trailing={<Icon name={ICONS.dropdown} size={16} />}
-    >
+    <Chip label={label} leading={mark} onPress={onPress} testID="project" trailing={<Icon name="unfold" size={16} />}>
       {title}
     </Chip>
   )
@@ -98,12 +98,17 @@ function Project({ name, title, onPress }: { name: string; title: string; onPres
 function Program({ id, onPress }: { id: string; onPress: (() => void) | null }) {
   const name = harnessName(id)
   const label = `Coding agent: ${name}`
-  const glyph = <HarnessGlyph harness={id} size={16} />
+
+  const tile = (
+    <View style={styles.programSlot}>
+      <HarnessIcon harness={id} size={TILE_SM} />
+    </View>
+  )
 
   if (onPress === null) {
     return (
       <View accessibilityLabel={label} accessible style={styles.program}>
-        {glyph}
+        {tile}
         <Txt kind="label" numberOfLines={1}>
           {name}
         </Txt>
@@ -112,13 +117,7 @@ function Program({ id, onPress }: { id: string; onPress: (() => void) | null }) 
   }
 
   return (
-    <Chip
-      label={label}
-      leading={glyph}
-      onPress={onPress}
-      testID="program"
-      trailing={<Icon name={ICONS.dropdown} size={16} />}
-    >
+    <Chip label={label} leading={tile} onPress={onPress} testID="program" trailing={<Icon name="unfold" size={16} />}>
       {name}
     </Chip>
   )
@@ -226,9 +225,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
     },
   })
 
-  const head = (
-    <HeaderActions left={IOS ? { label: "Close", icon: ICONS.close, onPress: () => router.back() } : undefined} />
-  )
+  const head = <HeaderActions left={IOS ? { label: "Close", icon: "x", onPress: () => router.back() } : undefined} />
 
   if (place === undefined) {
     return (
@@ -236,9 +233,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
         {head}
         <Screen>
           <StaleBanner />
-          {state.note === "" ? (
-            <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No project to start in" />
-          ) : null}
+          {state.note === "" ? <EmptyState icon="folder" text={ADD_PROJECT} title="No project to start in" /> : null}
         </Screen>
       </>
     )
@@ -260,17 +255,12 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
         footer={
           <View style={styles.footer}>
             {start.error === null ? null : (
-              <Callout
-                icon={ICONS.error}
-                text={whyNot(start.error, host)}
-                title="Couldn't start the agent"
-                tone="error"
-              />
+              <Callout icon="warning" text={whyNot(start.error, host)} title="Couldn't start the agent" tone="error" />
             )}
             <View style={styles.bar}>
               <IconButton
                 label="Add photos or files"
-                name={ICONS.photo}
+                name="image"
                 onPress={() => setOpen("files")}
                 testID="add-files"
               />
@@ -335,14 +325,14 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
               </View>
             )}
           </Section>
-          {large === null ? null : <Callout icon={ICONS.error} title={large} tone="error" />}
+          {large === null ? null : <Callout icon="warning" title={large} tone="error" />}
           <Section
             footer={harness !== null && missing === "failed" ? modelsFailed(harnessName(harness.id)) : undefined}
           >
             <ListRow
               chevron={canPickRole}
               detail={role?.agentId ?? "None"}
-              leading={<RowIcon name={ICONS.role} />}
+              leading={<RowIcon name="id-card" />}
               onPress={canPickRole ? () => setOpen("role") : undefined}
               testID="role"
               title="Role"
@@ -350,7 +340,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             <ListRow
               chevron={canPickModel}
               detail={setting.value ?? "Default"}
-              leading={<RowIcon name={ICONS.model} />}
+              leading={<RowIcon name="cpu" />}
               onPress={canPickModel ? () => setOpen("model") : undefined}
               testID="model"
               title="Model"
@@ -364,7 +354,11 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
                 checked={each.id === harness?.id}
                 disabled={!usable(each)}
                 key={each.id}
-                leading={<HarnessIcon harness={each.id} size={28} />}
+                leading={
+                  <RowMark>
+                    <HarnessIcon harness={each.id} size={TILE_SM} />
+                  </RowMark>
+                }
                 onPress={() => {
                   tap()
                   setHarnessId(each.id)
@@ -406,9 +400,11 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
                 key={each.agentId}
                 leading={
                   each.harness === undefined ? (
-                    <RowIcon name={ICONS.role} />
+                    <RowIcon name="id-card" />
                   ) : (
-                    <HarnessIcon harness={each.harness} size={28} />
+                    <RowMark>
+                      <HarnessIcon harness={each.harness} size={TILE_SM} />
+                    </RowMark>
                   )
                 }
                 lines={3}
@@ -459,5 +455,7 @@ const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.lg, flexGrow: 0 },
   chips: { gap: space.sm, paddingHorizontal: space.lg },
   program: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.sm },
+  projectSlot: { width: 20, alignItems: "center", justifyContent: "center" },
+  programSlot: { width: 16, alignItems: "center", justifyContent: "center" },
   files: { paddingHorizontal: space.lg, paddingVertical: space.sm },
 })

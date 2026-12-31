@@ -138,6 +138,7 @@ export interface Interface {
     provider: string | null,
     env?: Readonly<Record<string, string>>,
   ) => Effect.Effect<ModelListing>
+  readonly invalidateModels: (id: string) => Effect.Effect<void>
   readonly known: (id: string) => Effect.Effect<ReadonlyArray<Model>>
   readonly listing: (id: string) => Effect.Effect<HarnessListing>
   readonly setVariants: (id: string, known: ReadonlyArray<ModelVariants>) => Effect.Effect<void>
@@ -622,6 +623,12 @@ export const make = Effect.gen(function* () {
         failure: Result.isFailure(listed.models) ? listed.models.failure : null,
         listedAt: listed.listedAt,
       }
+    }),
+    invalidateModels: Effect.fn("Harness.invalidateModels")(function* (id) {
+      const keys = [...(yield* Cache.keys(cached))]
+
+      for (const key of keys) if (decodeModelCacheKey(key)[0] === id) yield* Cache.invalidate(cached, key)
+      yield* bus.publish(HarnessChanged, { harness: id })
     }),
     known: (id) =>
       Effect.sync(() => {

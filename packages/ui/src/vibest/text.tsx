@@ -4,6 +4,9 @@ import { cn } from "@vibest/ui/lib/utils"
 import { cva, type VariantProps } from "class-variance-authority"
 import type * as React from "react"
 
+import type { ActionIcon } from "../icons.ts"
+import { Icon } from "./icon.tsx"
+
 const textVariants = cva("", {
   variants: {
     size: { xs: "text-xs", sm: "text-sm", base: "text-base", lg: "text-lg" },
@@ -105,31 +108,20 @@ export function SectionLabel({ tone, children }: { tone: Tone; children: React.R
   )
 }
 
-export function ColorDot({ color }: { color: string }): React.ReactElement {
-  return (
-    <span
-      aria-hidden
-      className="inline-block size-2.5 shrink-0 rounded-[3px]"
-      data-slot="color-dot"
-      style={{ background: color }}
-    />
-  )
-}
-
 export function Glyph({
-  icon: Icon,
+  icon,
   tone,
   label,
 }: {
-  icon: React.ComponentType<{ className?: string; "aria-label"?: string; "aria-hidden"?: boolean; role?: string }>
+  icon: ActionIcon
   tone?: VariantProps<typeof textVariants>["tone"]
   label?: string
 }): React.ReactElement {
-  const className = cn("size-4 shrink-0", textVariants({ tone: tone ?? "muted" }))
-
-  return label === undefined ? (
-    <Icon aria-hidden className={className} />
-  ) : (
-    <Icon aria-label={label} className={className} role="img" />
+  return (
+    <Icon
+      className={cn("size-4 shrink-0", textVariants({ tone: tone ?? "muted" }))}
+      name={icon}
+      {...(label !== undefined && { label })}
+    />
   )
 }

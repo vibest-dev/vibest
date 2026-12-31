@@ -439,9 +439,9 @@ fn grant(app: &mut App) {
         let store = &app[&STORE];
         let Some(place) = store.place_of(&key) else { continue };
         match wish {
-            Wish::File(link) => {
+            Wish::File(links) => {
                 let (folder, machine) = store.folder_of(&key).unzip();
-                store.open_link(machine.flatten(), folder, link);
+                store.open_link(machine.flatten(), folder, links);
             }
             Wish::Terminal(address) => {
                 let mut others = store.neighbours(&place).into_iter();

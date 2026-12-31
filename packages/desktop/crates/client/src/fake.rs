@@ -89,6 +89,18 @@ fn changes_answers(brings: &Value) -> bool {
     brings.get("answers").is_some()
 }
 
+/// An event that answers a send says its request id as `$requestId`.
+fn substitute_request_id(event: &mut Value, request_id: Option<&str>) {
+    let Some(req_id) = request_id else {
+        return;
+    };
+    if let Some(data) = event.get_mut("data").and_then(Value::as_object_mut)
+        && data.get("requestId").and_then(Value::as_str) == Some("$requestId")
+    {
+        data.insert("requestId".into(), Value::String(req_id.to_owned()));
+    }
+}
+
 fn answer(value: &Value) -> Response {
     let status = if value["_tag"].is_string() { 409 } else { 200 };
     let text = value.as_str().map_or_else(|| value.to_string(), String::from);
@@ -106,6 +118,12 @@ impl FakeData {
             "{environment} {}",
             request.target.project_id.as_deref().unwrap_or_default()
         );
+        let req_id = request
+            .body
+            .as_ref()
+            .and_then(|body| body.get("requestId"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         self.requests.push(request.clone());
         let asked = format!("{} {}", request.method, request.path);
         let asked_environment = format!(
@@ -130,7 +148,10 @@ impl FakeData {
         }
         let calls = [&asked_environment, &asked, &project, &environment, &route];
         let known = calls.iter().find_map(|call| self.answers.get(*call)).cloned();
-        let events = self.comes_after(&calls);
+        let mut events = self.comes_after(&calls);
+        for event in &mut events {
+            substitute_request_id(event, req_id.as_deref());
+        }
         if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
             stream.try_send(written(&events)).ok();
         }

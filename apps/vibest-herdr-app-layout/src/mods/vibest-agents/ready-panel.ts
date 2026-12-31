@@ -13,20 +13,18 @@ import {
 } from "@vibest/state/review"
 import { relativeTime, sessionKey, type VibestSession } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { type Context, div, type Element } from "gpui-kit"
 
-import { chevron, sectionLabel } from "../../shared/card.ts"
+import { chevron, iconPlace, sectionLabel } from "../../shared/card.ts"
 import { lineCounts } from "../../shared/changed-file.ts"
 import { button } from "../../shared/controls.ts"
-import { fileGlyph } from "../../shared/file-badge.ts"
 import type { ReviewWorkSummary } from "../../shared/git-read.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { CHROME_ICON, icon, INLINE_HIT_BOX, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
-import { PULL_ICONS } from "../../shared/panel-icons.ts"
+import { CHROME_ICON, INLINE_HIT_BOX, inlineIconButton } from "../../shared/icon-button.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
-import { pullToneColor, type Theme } from "../../shared/theme-colors.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_PART_GAP,
   CARD_STACK_GAP,
@@ -37,10 +35,8 @@ import {
   HEADING_HEIGHT,
   MENU_ITEM_RADIUS,
 } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { fileTile, pullTile, thingTile, TILE_SM, TILE_XS } from "../../shared/tool-tile.ts"
 import { statusIcon } from "./panel-parts.ts"
-
-const LEAD_TILE = 18
 
 export interface ReadyUi {
   readonly ready: ReadyToReview
@@ -73,13 +69,7 @@ const part = (t: Theme, id: string, label: string) =>
     .cursor_pointer()
     .hover((el) => el.bg(hoverFill(t)).text_color(t.foreground))
 
-const pullMark = (t: Theme, pull: IssuePull): Element => {
-  const state = pullStateOf(pull)
-  const name = state ? PULL_ICONS[state] : "pull-request"
-  const color = state ? pullToneColor(t, state) : t.muted
-
-  return svg(icon(name)).size(INLINE_ICON).flex_none().text_color(color)
-}
+const pullMark = (pull: IssuePull): Element => pullTile(pullStateOf(pull) ?? "open", TILE_XS)
 
 const changesPart = (t: Theme, id: string, session: VibestSession, totals: ChangeTotals, ui: ReadyUi): Element => {
   const label = many(totals.files, "file")
@@ -110,7 +100,7 @@ const pullPart = (t: Theme, id: string, pull: IssuePull, pullMachine: string | n
       if (pullMachine !== undefined) showPanelPull(pull.url, pullMachine)
       else cx.open_url(pull.url)
     })
-    .child(pullMark(t, pull))
+    .child(pullMark(pull))
     .child(label)
 }
 
@@ -123,7 +113,7 @@ const docPart = (t: Theme, id: string, doc: ReviewDocument, ui: ReadyUi): Elemen
       cx.stop_propagation()
       ui.openArtifact(doc.path)
     })
-    .child(fileGlyph(t, doc.path))
+    .child(iconPlace(fileTile(doc.path, TILE_XS)))
     .child(name)
 }
 
@@ -136,7 +126,7 @@ const issuePart = (t: Theme, id: string, issue: VibestIssue, withIcon: boolean, 
       cx.stop_propagation()
       ui.openIssue(issue)
     })
-    .when(withIcon, (el) => el.child(statusIcon(t, issue.status, INLINE_ICON)))
+    .when(withIcon, (el) => el.child(thingTile("issue", TILE_XS)))
     .child(name)
 }
 
@@ -165,7 +155,7 @@ const childRow = (t: Theme, child: ReadyChild, ui: ReadyUi): Element => {
     .gap(INLINE_GAP)
     .items_center()
     .hover((el) => el.bg(hoverFill(t)))
-    .child(toolTile(harnessVisual(s.session.harness, []).icon, CHROME_ICON))
+    .child(iconPlace(thingTile(harnessVisual(s.session.harness, []).icon, TILE_SM)))
     .child(
       div()
         .when(child.reply === null, (el) => el.flex_1())
@@ -202,12 +192,12 @@ const agentRow = (t: Theme, agent: ReadyAgent, ui: ReadyUi): Element => {
   const age = relativeTime(s.session.activeAt, ui.now)
 
   const lead = h_flex()
-    .w(LEAD_TILE)
+    .w(TILE_SM)
     .h(BODY_LINE_PX)
     .flex_none()
     .items_center()
     .justify_center()
-    .child(toolTile(harnessVisual(s.session.harness, []).icon, LEAD_TILE))
+    .child(thingTile(harnessVisual(s.session.harness, []).icon, TILE_SM))
 
   const head = h_flex()
     .w_full()
@@ -329,7 +319,7 @@ const issueRow = (t: Theme, issue: VibestIssue, ui: ReadyUi): Element => {
   const title = issue.title || `I-${issue.number}`
 
   const lead = h_flex()
-    .w(LEAD_TILE)
+    .w(TILE_SM)
     .h(BODY_LINE_PX)
     .flex_none()
     .items_center()

@@ -15,27 +15,35 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { chevron } from "./card.ts"
 import { button } from "./controls.ts"
-import { fileGlyph } from "./file-badge.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
-import { PULL_ICONS } from "./panel-icons.ts"
+import type { ActionIcon } from "./icons.ts"
 import { peekSession } from "./session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "./text-size.ts"
 import { agentStatusColor, pullToneColor, type Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "./tokens.ts"
-import { toolTile } from "./tool-tile.ts"
+import { fileTile, pullTile, thingTile, TILE_SM } from "./tool-tile.ts"
 
-const LEAD_TILE = 18
 const AGE_MIN = 32
 
+const ISSUE_STATUS_ICONS: Readonly<Record<VibestIssueStatus, ActionIcon>> = {
+  backlog: "status-backlog",
+  todo: "status-todo",
+  in_progress: "status-in-progress",
+  in_review: "status-in-review",
+  blocked: "status-blocked",
+  done: "circle-check",
+  canceled: "circle-x",
+}
+
 export const issueStatusIcon = (t: Theme, status: VibestIssueStatus, size = CHROME_ICON): Element =>
-  svg(icon(`status-${status}`))
+  svg(icon(ISSUE_STATUS_ICONS[status]))
     .size(size)
     .flex_none()
     .text_color(t[issueTone(status)] ?? t.muted)
 
 const place = (sign: Element): Element =>
-  h_flex().w(LEAD_TILE).h(BODY_LINE_PX).flex_none().items_center().justify_center().child(sign)
+  h_flex().w(TILE_SM).h(BODY_LINE_PX).flex_none().items_center().justify_center().child(sign)
 
 const section = (t: Theme, one: string, more: string | null, rows: readonly Element[]): Element | null => {
   if (rows.length === 0) return null
@@ -118,7 +126,7 @@ const liveAgentRow = (t: Theme, prefix: string, s: VibestSession, now: number): 
   return lineRow(
     t,
     `${prefix}-agent-${sessionKey(s.session)}`,
-    toolTile(harnessVisual(s.session.harness, []).icon, LEAD_TILE),
+    thingTile(harnessVisual(s.session.harness, []).icon, TILE_SM),
     s.session.title || s.session.sessionId,
     failureOf(s.session),
     t.foreground,
@@ -138,7 +146,7 @@ const endedAgentRow = (t: Theme, prefix: string, agent: EndedAgent, now: number)
       : null
 
   const sign = agent.harness
-    ? toolTile(harnessVisual(agent.harness, []).icon, LEAD_TILE)
+    ? thingTile(harnessVisual(agent.harness, []).icon, TILE_SM)
     : div().size(6).rounded_full().bg(t.dim)
 
   return lineRow(
@@ -157,7 +165,7 @@ const fileRow = (t: Theme, prefix: string, file: IssueFile, onOpenFile: (rel: st
   lineRow(
     t,
     `${prefix}-file-${file.path}`,
-    fileGlyph(t, file.path),
+    fileTile(file.path, TILE_SM),
     file.title,
     `artifacts/${file.path}`,
     t.foreground,
@@ -172,7 +180,6 @@ const pullRow = (
   onOpenPull: (url: string, cx: Context) => void,
 ): Element => {
   const state = pullStateOf(pull)
-  const iconName = state ? PULL_ICONS[state] : "pull-request"
   const color = state ? pullToneColor(t, state) : t.muted
   const title = pull.known ? `${pull.known.title} #${pull.number}` : `Pull request #${pull.number}`
   const word = state ? div().flex_none().text_size(META).text_color(color).child(PULL_LABELS[state]) : null
@@ -180,7 +187,7 @@ const pullRow = (
   return lineRow(
     t,
     `${prefix}-pull-${pull.url}`,
-    svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(color),
+    pullTile(state ?? "open", TILE_SM),
     title,
     null,
     t.foreground,
@@ -205,7 +212,7 @@ export const issueSections = (t: Theme, props: IssueSectionsProps): Element[] =>
   const agentRows: Element[] = parts.agents.map((s) => liveAgentRow(t, prefix, s, now))
 
   if (parts.ended.length > 0) {
-    const label = `${parts.ended.length} ended`
+    const label = `Earlier ${parts.ended.length}`
 
     agentRows.push(
       button(`${prefix}-ended-toggle-${props.issueId}`, label)

@@ -80,6 +80,7 @@ const inventory = (hc: Hc, held: Held) => {
     held,
     update,
     settle: (core: string) => settled(hc, core),
+    connect: (machine: string) => hc.call("machine.connect", { machine }),
     add: (event: Event, session: string) =>
       hc
         .call("machine.add", { target: event.target.destination, name: event.name, session })
@@ -118,11 +119,7 @@ const ensure = (machines: Inventory, startFix: Effect.Effect<string>, event: Eve
         if (!current()) return
         const mine = rows.find((row) => row.id === core)
 
-        if (mine !== undefined) {
-          if (mine.state !== "connected") notes.push({ ...stateNote(event.name, mine), kept: false })
-
-          return
-        }
+        if (mine !== undefined) return mine.state === "connected" ? undefined : { reconnect: mine }
 
         if (session === "") {
           notes.push({
@@ -146,6 +143,16 @@ const ensure = (machines: Inventory, startFix: Effect.Effect<string>, event: Eve
       notes.push({ message: `hc: added ${event.name} to herdr-core here; herdr-app shows its terminals` })
 
       return yield* machines.settle(core)
+    }
+
+    if ("reconnect" in outcome) {
+      const after = yield* machines
+        .connect(outcome.reconnect.name)
+        .pipe(Effect.catchTag("HcError", () => Effect.succeed(outcome.reconnect)))
+
+      if (after.state !== "connected") notes.push({ ...stateNote(event.name, after), kept: false })
+
+      return
     }
 
     if (outcome.kind === "already_added") return

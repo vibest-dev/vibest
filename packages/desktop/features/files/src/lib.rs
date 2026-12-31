@@ -25,12 +25,12 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
 use vibest_client::panel_pages::{Frame, PageId, Pages};
-use vibest_client::preview::{Content, Preview};
+use vibest_client::preview::{Content, Preview, is_html};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::comments::Place;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
+use vibest_state::panel_tabs::{FileMark, PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, back_button, beside, list_button, narrow};
 use vibest_ui::comments::CommentBox;
 use vibest_ui::icons;
@@ -169,6 +169,11 @@ fn decode(app: &mut App, id: PageId) -> bool {
     arriving.is_ready()
 }
 
+/// Whether no live-page screenshots are still being captured or loaded from disk.
+pub fn ready(app: &App) -> bool {
+    !web::has_pending_pictures(app)
+}
+
 fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     web::flush_live(app);
@@ -195,9 +200,19 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
         if let Some(file) = app[&PAGE][id].page.file().cloned()
             && app[&STORE].has_lines(&file)
-            && let Some(lines) = app[&STORE].take_lines(&file)
+            && let Some(mark) = app[&STORE].take_lines(&file)
         {
-            app[&PAGE][id].preview.mark(lines);
+            match mark {
+                FileMark::PagePart { selector, .. } if live_pages_available() && is_html(&file.path) => {
+                    Target::Page(id).set_md_source(app, false);
+                    web::peek_selector(app, Target::Page(id), file.path.clone(), selector);
+                }
+                FileMark::PagePart { line: Some(line), .. } => {
+                    app[&PAGE][id].preview.mark(FileMark::Lines(line..=line));
+                }
+                FileMark::PagePart { line: None, .. } => {}
+                other => app[&PAGE][id].preview.mark(other),
+            }
         }
         changed |= preview::poll(app, id, tx);
         changed |= comments::poll(app, id, tx);

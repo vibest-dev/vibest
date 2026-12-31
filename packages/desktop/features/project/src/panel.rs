@@ -10,18 +10,17 @@ use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::Moved;
 use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Place, TabDrop};
 use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
-use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
-use vibest_ui::changed::pull_color;
-use vibest_ui::icons;
 use vibest_ui::look::for_menu;
-use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, written};
+use vibest_ui::parts::{file_tile, icon_button, pull_tile, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_SM_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5, TAB_HEIGHT, TAB_PADDING, TAB_TYPOGRAPHY, TEXT_XS,
+    BUTTON_ICON_SM_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TILE_SM, SPACING_1_5, TAB_HEIGHT, TAB_PADDING,
+    TAB_TYPOGRAPHY, TEXT_XS,
 };
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
+use vibest_ui::{apps, icons, things};
 
 use crate::{agents, change_panel, issue_page, issues, notes, overview, places, workflow_page};
 
@@ -139,7 +138,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let is_tight = is_tight(laid_out(&lists_key) - taken, if combined { 1 } else { 2 }, count);
     let shown = shown.into_iter().map(|item| {
         let is_on = !is_chat && item == *place.active();
-        item_tab(app, item, is_tight, is_on, &k, &p)
+        item_tab(app, item, is_on, &k, &p)
     });
     let tabs: Vec<Tab> = conversation.into_iter().chain(shown).collect();
     let placed = Places::new(room, is_tight, &tabs);
@@ -335,7 +334,7 @@ struct Label {
     is_preview: bool,
 }
 
-fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, k: &Kit) -> Label {
+fn label(item: &PanelItem, is_on: bool, store: &Store, k: &Kit) -> Label {
     let p = &k.ext::<Palette>();
     let panel = store.panel();
     match item {
@@ -359,7 +358,7 @@ fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, k: &Kit) -
         }
         PanelItem::File(file) => {
             let is_preview = panel.preview.as_ref().is_some_and(|each| each.same(file));
-            let (title, about, glyph) = file_mark(file, compact, store, k);
+            let (title, about, glyph) = file_mark(file, store, k);
             Label {
                 title,
                 about: match is_preview {
@@ -375,42 +374,32 @@ fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, k: &Kit) -
 }
 
 /// The name of a file, a pull request or an issue on its tab, what the tab says of it, and its sign.
-fn file_mark(file: &PanelFile, compact: bool, store: &Store, k: &Kit) -> (String, String, (f32, El)) {
-    let p = &k.ext::<Palette>();
+fn file_mark(file: &PanelFile, store: &Store, k: &Kit) -> (String, String, (f32, El)) {
     if let Some(at) = &file.issue {
         let name = format!("I-{}", at.number);
-        let (about, glyph) = match store.issue(at) {
-            Some(issue) => (
-                format!("{name} · {}", issue.title.as_str()),
-                status_icon(issue.status, SIZE_ICON, p),
-            ),
-            None => (
-                name.clone(),
-                icon(&icons::CIRCLE_CHECK, SIZE_ICON).color(p.muted_foreground),
-            ),
+        let about = match store.issue(at) {
+            Some(issue) => format!("{name} · {}", issue.title.as_str()),
+            None => name.clone(),
         };
-        return (name, about, (SIZE_ICON, glyph));
+        return (name, about, (SIZE_TILE_SM, apps::mark(&things::ISSUE, SIZE_TILE_SM, k)));
     }
     if let Some(run) = &file.workflow {
-        let glyph = icon(&icons::VIEW_LIST, SIZE_ICON).color(p.muted_foreground);
-        return (run.title.clone(), run.title.clone(), (SIZE_ICON, glyph));
+        return (
+            run.title.clone(),
+            run.title.clone(),
+            (SIZE_TILE_SM, apps::mark(&things::AUTOMATION, SIZE_TILE_SM, k)),
+        );
     }
     let about = file.path.clone();
     let Some(pull) = &file.pull else {
-        let glyph = match compact {
-            true => (SIZE_ICON, file_glyph(&file.path, p)),
-            false => (file_badge_width(&file.path, k), file_badge(&file.path, k)),
-        };
-        return (file_name(&file.path).into(), about, glyph);
+        let glyph = file_tile(&file.path, SIZE_TILE_SM, k);
+        return (file_name(&file.path).into(), about, (SIZE_TILE_SM, glyph));
     };
-    let glyph = match pull.state {
-        PullState::Open => &icons::PULL_REQUEST,
-        PullState::Draft => &icons::PULL_REQUEST_DRAFT,
-        PullState::Merged => &icons::GIT_MERGE,
-        PullState::Closed => &icons::PULL_REQUEST_CLOSED,
-    };
-    let glyph = icon(glyph, SIZE_ICON).color(pull_color(pull.state, p));
-    (format!("#{}", pull.number), about, (SIZE_ICON, glyph))
+    (
+        format!("#{}", pull.number),
+        about,
+        (SIZE_TILE_SM, pull_tile(pull.state, SIZE_TILE_SM, k)),
+    )
 }
 
 fn tone(is_on: bool, p: &Palette) -> Color {
@@ -474,10 +463,10 @@ fn conversation(store: &Store, is_on: bool, p: &Palette) -> Tab {
 }
 
 /// The tab of a page or a file.
-fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: &Palette) -> Tab {
+fn item_tab(app: &App, item: PanelItem, is_on: bool, k: &Kit, p: &Palette) -> Tab {
     let store = &app[&STORE];
     let bright = is_on && store.panel().focused().active().same(&item);
-    let label = label(&item, compact, bright, store, k);
+    let label = label(&item, bright, store, k);
     let key = key(&item);
     let small = |words: &str| {
         let drawn = text(words).font(TEXT_XS).color(p.muted_foreground);
@@ -543,7 +532,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let rows = before.iter().chain(after).cloned().map(|item| {
         let (name, title, glyph) = match &item {
             Some(item) => {
-                let label = label(item, false, false, store, k);
+                let label = label(item, false, store, k);
                 (key(item), label.title, label.glyph.1)
             }
             None => {

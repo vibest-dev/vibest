@@ -2,7 +2,7 @@ import type { AgentChat, Setting } from "@vibest/app-api/chat"
 import { useState } from "react"
 import { Keyboard, StyleSheet, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
 import { Sheet } from "../sheet.tsx"
 import { space, useTheme } from "../theme.ts"
@@ -49,7 +49,7 @@ export function Choices({
       {many ? (
         <View style={styles.around}>
           <View style={[styles.search, { backgroundColor: theme.fill }]}>
-            <Icon color={theme.mutedForeground} name={ICONS.search} size={18} />
+            <Icon color={theme.mutedForeground} name="search" size={18} />
             <View style={styles.field}>
               <Field label={`Search ${things}`} onChange={setQuery} value={query} />
             </View>

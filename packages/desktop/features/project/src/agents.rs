@@ -21,15 +21,14 @@ use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time,
 use vibest_state::panel_data::{agent_line, project_offline_environments};
 use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::parts::{
-    badge, card, chevron, counted_label, empty_state, icon_place, pill, status_icon, tinted, tone, working_mark,
-    written,
+    badge, card, chevron, counted_label, empty_state, icon_place, pill, tinted, tone, working_mark, written,
 };
 use vibest_ui::style::{
     EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING,
-    SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_XS,
+    SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::{apps, icons, motion};
+use vibest_ui::{apps, icons, motion, things};
 
 use crate::{open_menu, scrolls};
 
@@ -148,11 +147,11 @@ fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGro
     };
     let title = text(s.session.title.as_str()).font(TEXT_SM).color(title_tone);
     let mark = (status == AgentStatus::Working).then(|| working_mark(p));
-    let word = match status_label_of(status) {
-        None if !s.is_live() => "Ended",
-        word => word.unwrap_or("Idle"),
-    };
-    let word = (!s.away).then(|| text(word).font(TEXT_XS).color(tone(status, p)));
+    // A session whose program is closed says nothing: it is not over, the next message goes on with it.
+    let word = status_label_of(status).or_else(|| s.is_live().then_some("Idle"));
+    let word = word
+        .filter(|_| !s.away)
+        .map(|word| text(word).font(TEXT_XS).color(tone(status, p)));
     let pin = icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()
@@ -255,19 +254,24 @@ fn attribute(words: &str, p: &Palette) -> El {
 fn tag_width(issue: &IssueInfo, k: &Kit, p: &Palette) -> f32 {
     // The kit counts the gap after what stands before the name, but not that itself.
     let tag = tinted(&format!("I-{}", issue.number), p.muted_foreground, k).leading(el());
-    tag.measure_width(k).ceil() + SIZE_ICON_XS
+    tag.measure_width(k).ceil() + SIZE_ICON_SM
 }
 
 /// An issue the agent works on; a click opens its page.
 fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, k: &Kit, p: &Palette) -> El {
     let at = IssueRef::of(on, issue);
     let name = format!("I-{}", issue.number);
-    badge(status_icon(issue.status, SIZE_ICON_XS, p), &name, p.muted_foreground, k)
-        .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
-        .label(name)
-        .hover(p.accent)
-        .focusable(true)
-        .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
+    badge(
+        apps::mark(&things::ISSUE, SIZE_ICON_SM, k),
+        &name,
+        p.muted_foreground,
+        k,
+    )
+    .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
+    .label(name)
+    .hover(p.accent)
+    .focusable(true)
+    .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
 /// Folds and unfolds the agents under one.

@@ -72,8 +72,7 @@ fn draw_into_png_renders_box_arrow_and_pen_shapes_in_light_and_dark() {
                 },
                 name: "Box around card".into(),
                 text: "Tighter box".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
             &base_1x,
             1.0_f32,
@@ -92,8 +91,7 @@ fn draw_into_png_renders_box_arrow_and_pen_shapes_in_light_and_dark() {
                 },
                 name: "Arrow to button".into(),
                 text: "Brighter button".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
             &base_2x,
             2.0_f32,
@@ -109,8 +107,7 @@ fn draw_into_png_renders_box_arrow_and_pen_shapes_in_light_and_dark() {
                 shape: MarkShape::Pen { samples: sample_pen() },
                 name: "Line at text".into(),
                 text: "Remove this line".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
             &base_1x,
             1.0_f32,
@@ -156,8 +153,7 @@ fn arrow_and_pen_badges_anchor_at_start_of_stroke() {
         },
         name: "Arrow to button".into(),
         text: "Point here".into(),
-        is_open: false,
-        can_widen: false,
+        ..Mark::default()
     };
     let badge = badge_rect_for_mark(&arrow, placement, &mut occupied).expect("arrow badge");
     assert!((badge[0] + badge[2] / 2.0 - 60.0).abs() < 1.0);
@@ -177,7 +173,7 @@ fn open_arrow_tag_stands_at_start_not_tip() {
         name: "Arrow to button".into(),
         text: String::new(),
         is_open: true,
-        can_widen: false,
+        ..Mark::default()
     };
     let [tx, ty] = tag_place(right_to_left.tag_anchor(), placement, 140.0).expect("right-to-left arrow tag");
     assert!(
@@ -196,7 +192,7 @@ fn open_arrow_tag_stands_at_start_not_tip() {
         name: "Arrow to heading".into(),
         text: String::new(),
         is_open: true,
-        can_widen: false,
+        ..Mark::default()
     };
     let [_, up_y] = tag_place(bottom_to_top.tag_anchor(), placement, 140.0).expect("bottom-to-top arrow tag");
     assert!(
@@ -216,7 +212,7 @@ fn open_arrow_tag_stands_at_start_not_tip() {
             name: "Arrow to button".into(),
             text: String::new(),
             is_open: true,
-            can_widen: false,
+            ..Mark::default()
         };
         let marks = std::slice::from_ref(&mark);
         look::wear(app, cx, |cx| {
@@ -224,7 +220,7 @@ fn open_arrow_tag_stands_at_start_not_tip() {
             el().size(640.0, 420.0).child(
                 Layer::new("page-marks", marks, Placement::viewport([640.0, 420.0]))
                     .active(true)
-                    .build(&k),
+                    .build(cx, &k),
             )
         })
     }
@@ -257,7 +253,7 @@ fn side_by_side_layers_keep_unfinished_drafts_per_file() {
                         .draft_key(draft_key)
                         .active(true)
                         .preview(active_preview(app, draft_key))
-                        .build(&k),
+                        .build(cx, &k),
                 )
             };
             row()

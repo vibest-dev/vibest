@@ -13,10 +13,16 @@ pub enum News {
     Waits(RowId),
     /// The same: a message waits that was sent with this request, and has this number.
     Queued(RowId, String, i64),
-    /// A message was handed to its agent, by its inbox number.
-    Delivered(RowId, i64),
-    /// The same, if something waits: a turn of it ended.
-    Taken(RowId),
+    /// A message was handed to its agent, by its inbox number and the execution that took it.
+    Delivered(RowId, i64, i64),
+    /// A waiting inbox message failed or was dropped/cancelled, by its inbox number.
+    InboxEnded(RowId, i64),
+    /// A turn of the session ended (`completed` is true only for normal completion).
+    ExecutionEnded {
+        pane: RowId,
+        execution_id: i64,
+        completed: bool,
+    },
     /// The agent in this pane asks this.
     Asked(RowId, Ask),
     /// What it asked with this id is over: it was answered, or it waits no more.
@@ -27,6 +33,8 @@ pub enum News {
     Commands(RowId),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
+    /// A harness on this machine changed, such as its listed models or default.
+    HarnessUpdated(String),
     /// What can change the workflow runs a session started: an agent it started changed, or a message for it came.
     Runs {
         environment_id: String,
@@ -58,6 +66,7 @@ pub fn news_of(event: &Event) -> Option<News> {
     let pane = |session_id: &str| RowId::session(environment_of(event), session_id);
     let (news, session_id): (fn(RowId) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
+        Event::HarnessUpdated(e) => return Some(News::HarnessUpdated(e.environment_id.to_string())),
         Event::PermissionAsked(e) => {
             let ask = Ask::Permission(e.data.permission.clone());
             return Some(News::Asked(pane(&e.data.session_id), ask));
@@ -83,18 +92,53 @@ pub fn news_of(event: &Event) -> Option<News> {
             return Some(News::Queued(pane(&e.data.session_id), request.to_string(), number));
         }
         Event::SessionInboxDeliveryChanged(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxFailed(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxDropped(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxDelivered(e) => {
-            return Some(News::Delivered(
+        Event::SessionInboxFailed(e) => {
+            return Some(News::InboxEnded(
                 pane(&e.data.session_id),
                 e.data.message_id.get() as i64,
             ));
         }
-        Event::SessionExecutionCompleted(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionFailed(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionInterrupted(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionUnresolved(e) => (News::Taken, &e.data.session_id),
+        Event::SessionInboxDropped(e) => {
+            return Some(News::InboxEnded(
+                pane(&e.data.session_id),
+                e.data.message_id.get() as i64,
+            ));
+        }
+        Event::SessionInboxDelivered(e) => {
+            return Some(News::Delivered(
+                pane(&e.data.session_id),
+                e.data.message_id.get() as i64,
+                e.data.recipient_execution_id.get() as i64,
+            ));
+        }
+        Event::SessionExecutionCompleted(e) => {
+            return Some(News::ExecutionEnded {
+                pane: pane(&e.data.session_id),
+                execution_id: e.data.execution_id.get() as i64,
+                completed: true,
+            });
+        }
+        Event::SessionExecutionFailed(e) => {
+            return Some(News::ExecutionEnded {
+                pane: pane(&e.data.session_id),
+                execution_id: e.data.execution_id.get() as i64,
+                completed: false,
+            });
+        }
+        Event::SessionExecutionInterrupted(e) => {
+            return Some(News::ExecutionEnded {
+                pane: pane(&e.data.session_id),
+                execution_id: e.data.execution_id.get() as i64,
+                completed: false,
+            });
+        }
+        Event::SessionExecutionUnresolved(e) => {
+            return Some(News::ExecutionEnded {
+                pane: pane(&e.data.session_id),
+                execution_id: e.data.execution_id.get() as i64,
+                completed: false,
+            });
+        }
         _ => return None,
     };
     Some(news(pane(session_id)))
@@ -122,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn a_delivered_message_names_its_number() {
+    fn a_delivered_message_names_its_number_and_execution() {
         let delivered = json!({
             "type": "session.inbox.delivered", "eventId": "evt_000000000002FixtureFixture", "createdAt": 2,
             "environmentId": "00000000-0000-4000-8000-000000000001",
@@ -131,6 +175,26 @@ mod tests {
         });
         let pane = RowId::session("00000000-0000-4000-8000-000000000001", "ses_1");
         let news = news_of(&serde_json::from_value(delivered).unwrap());
-        assert!(matches!(news, Some(News::Delivered(of, 10)) if of == pane));
+        assert!(matches!(news, Some(News::Delivered(of, 10, 5)) if of == pane));
+    }
+
+    #[test]
+    fn an_execution_end_carries_its_id_and_completion() {
+        let completed = json!({
+            "type": "session.execution.completed", "eventId": "evt_000000000003FixtureFixture", "createdAt": 3,
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "durable": { "aggregateId": "ses_1", "seq": 3, "version": 1 },
+            "data": { "sessionId": "ses_1", "executionId": 5 },
+        });
+        let pane = RowId::session("00000000-0000-4000-8000-000000000001", "ses_1");
+        let news = news_of(&serde_json::from_value(completed).unwrap());
+        assert!(matches!(
+            news,
+            Some(News::ExecutionEnded {
+                pane: of,
+                execution_id: 5,
+                completed: true
+            }) if of == pane
+        ));
     }
 }

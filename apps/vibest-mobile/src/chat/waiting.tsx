@@ -1,20 +1,40 @@
-import { type Waiting as WaitingItem, waitingShown, waitingText, waitsFrom } from "@vibest/app-api/messages"
-import { count } from "@vibest/app-api/rows"
+import { type Waiting as WaitingItem, waitingText, waitsFrom } from "@vibest/app-api/messages"
 import { useState } from "react"
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
-import { space, useTheme } from "../theme.ts"
+import { Icon } from "../icon.tsx"
+import { radius, space, useTheme } from "../theme.ts"
 import { Button, Txt } from "../ui.tsx"
 import { LARGE_TYPE } from "./card.tsx"
-import { Fold } from "./step.tsx"
 import { Surface } from "./surface.tsx"
 
 const PART = 0.3
 
-const FIVE_ROWS = 5 * 63
+const IN_SIGHT = 5
+
+const FIVE_ROWS = IN_SIGHT * 63
+
+const POPOVER_MAX_WIDTH = 480
 
 const UNDELIVERED = "Edit the message that was not delivered"
+
+export function popoverRoom({
+  page,
+  top,
+  keyboard,
+  dock,
+  pillY,
+}: {
+  readonly page: number | undefined
+  readonly top: number
+  readonly keyboard: number
+  readonly dock: number | undefined
+  readonly pillY: number
+}): number | undefined {
+  if (page === undefined || page <= 0 || dock === undefined || dock <= 0) return undefined
+
+  return Math.max(0, page - top - keyboard - dock + pillY - space.sm)
+}
 
 export interface WaitingActions {
   readonly disabled: boolean
@@ -41,7 +61,7 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
         </Txt>
         {failed === undefined ? null : (
           <View style={styles.failed}>
-            <Icon color={theme.destructive} name={ICONS.error} size={13} />
+            <Icon color={theme.destructive} name="warning" size={13} />
             <Txt color={theme.destructive} kind="small" style={styles.words}>
               {`Not delivered: ${failed}`}
             </Txt>
@@ -79,14 +99,28 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
 function Rows({
   messages,
   tallest,
+  onRowHeight,
   ...actions
-}: WaitingActions & { messages: readonly WaitingItem[]; tallest: number }) {
+}: WaitingActions & {
+  messages: readonly WaitingItem[]
+  tallest: number
+  onRowHeight?: (id: number, height: number) => void
+}) {
   const theme = useTheme()
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" persistentScrollbar style={{ maxHeight: tallest }}>
       {messages.map((message, n) => (
-        <View key={message.id}>
+        <View
+          key={message.id}
+          onLayout={
+            onRowHeight === undefined || n >= IN_SIGHT
+              ? undefined
+              : ({ nativeEvent }) => {
+                  if (nativeEvent.layout.height > 0) onRowHeight(message.id, nativeEvent.layout.height)
+                }
+          }
+        >
           {n === 0 ? null : <View style={[styles.rule, { backgroundColor: theme.separator }]} />}
           <WaitingMessage message={message} {...actions} />
         </View>
@@ -95,33 +129,72 @@ function Rows({
   )
 }
 
+export function WaitingPopover({
+  messages,
+  maxHeight,
+  ...actions
+}: WaitingActions & { messages: readonly WaitingItem[]; maxHeight: number | undefined }) {
+  const theme = useTheme()
+  const { fontScale } = useWindowDimensions()
+  const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
+
+  if (messages.length === 0 || (maxHeight !== undefined && maxHeight <= 0)) return null
+
+  const first = messages.slice(0, IN_SIGHT)
+  const measured = first.map((each) => heights[each.id])
+  const allMeasured = measured.every((each): each is number => each !== undefined)
+  const wanted = allMeasured ? Math.ceil(measured.reduce((sum, each) => sum + each, 0)) : FIVE_ROWS * fontScale
+  const tallest = maxHeight === undefined ? wanted : Math.min(maxHeight, wanted)
+
+  const recordHeight = (id: number, rowHeight: number) => {
+    setHeights((current) => (current[id] === rowHeight ? current : { ...current, [id]: rowHeight }))
+  }
+
+  return (
+    <View
+      accessibilityLabel="Waiting messages"
+      style={[
+        styles.popover,
+        maxHeight === undefined ? null : { maxHeight },
+        {
+          backgroundColor: theme.raised,
+          borderColor: theme.separator,
+        },
+      ]}
+      testID="waiting-popover"
+    >
+      <Rows messages={messages} onRowHeight={recordHeight} tallest={tallest} {...actions} />
+    </View>
+  )
+}
+
 export function Waiting({ messages, ...actions }: WaitingActions & { messages: readonly WaitingItem[] }) {
-  const { height, fontScale } = useWindowDimensions()
-  const [open, setOpen] = useState(false)
-  const { mine, others } = waitingShown(messages)
-  const title = `${count(others.length, "message")} waiting`
+  const { height } = useWindowDimensions()
 
   if (messages.length === 0) return null
 
   return (
     <Surface shrinks>
-      {others.length === 0 ? null : (
-        <View style={styles.line}>
-          <Fold icon={ICONS.waiting} label={title} onPress={() => setOpen(!open)} open={open}>
-            {title}
-          </Fold>
-        </View>
-      )}
-      {others.length > 0 && open ? (
-        <Rows messages={others} tallest={Math.min(height * PART, FIVE_ROWS * fontScale)} {...actions} />
-      ) : null}
-      {mine.length === 0 ? null : <Rows messages={mine} tallest={height * PART} {...actions} />}
+      <Rows messages={messages} tallest={height * PART} {...actions} />
     </Surface>
   )
 }
 
 const styles = StyleSheet.create({
-  line: { paddingHorizontal: space.lg, paddingVertical: 2 },
+  popover: {
+    position: "absolute",
+    bottom: "100%",
+    left: 0,
+    right: 0,
+    maxWidth: POPOVER_MAX_WIDTH,
+    marginBottom: space.sm,
+    zIndex: 20,
+    borderRadius: radius.group,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    boxShadow: "0 6px 20px rgba(0,0,0,0.14)",
+  },
   message: { gap: space.xs, paddingLeft: space.lg, paddingRight: space.md, paddingVertical: 10 },
   across: { flexDirection: "row", alignItems: "center" },
   actions: { flexDirection: "row", alignItems: "center", gap: space.xs },

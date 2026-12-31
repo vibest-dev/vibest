@@ -13,12 +13,12 @@ import { StyleSheet, View } from "react-native"
 
 import { useAppOpen } from "./app-open.ts"
 import { useComputers } from "./computers.ts"
-import { Icon, ICONS } from "./icon.tsx"
+import { Icon } from "./icon.tsx"
 import { useListTab } from "./list-tab.ts"
 import { IOS } from "./platform.ts"
 import { changePreferences, readPreferences, usePreferences } from "./preferences.ts"
 import { type PermissionState, type PresentedPush, type PushData, type PushDriver, pushDriver } from "./push-driver"
-import { agentHref, askHref, ATTENTION } from "./routes.ts"
+import { agentHref, askHref, ATTENTION, DEVICES } from "./routes.ts"
 import { radius, space, useTheme } from "./theme.ts"
 import { Button, Txt } from "./ui.tsx"
 import { useHome } from "./use-home.ts"
@@ -65,6 +65,8 @@ export const environmentNotificationNote = (way: Way, needsUpgrade: boolean, act
 export const pushHrefOf = (data: PushData | null): string => {
   if (data === null) return ATTENTION
 
+  if (data.screen === "devices") return DEVICES
+
   const { environmentId, projectId, attentionId, sessionId } = data
 
   if (environmentId !== undefined && projectId !== undefined && attentionId !== undefined)
@@ -84,6 +86,8 @@ export const closedNotificationIds = (
   askingSessions: readonly VibestSession[],
 ): readonly string[] =>
   presented.flatMap(({ identifier, data }) => {
+    if (data?.screen === "devices") return []
+
     if (data === null || data.environmentId === undefined)
       return allReady && asks.length === 0 && askingSessions.length === 0 ? [identifier] : []
 
@@ -154,6 +158,7 @@ export interface NotificationsState {
   readonly prompted: boolean
   readonly busy: boolean
   readonly driver: PushDriver
+  readonly token: string | null | undefined
   readonly needsUpgrade: (environmentId: string) => boolean
   readonly turnOn: () => Promise<void>
   readonly turnOff: () => Promise<void>
@@ -188,6 +193,7 @@ export function NotificationsProvider({
   const enabled = notifications === true
   const prompted = notificationsPrompted === true
   const [permission, setPermission] = useState<PermissionState | null>(null)
+  const [token, setToken] = useState<string | null>()
   const [busy, setBusy] = useState(false)
   const [unsupported, setUnsupported] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -258,6 +264,7 @@ export function NotificationsProvider({
       )
 
       if (wanted === "off") {
+        setToken(null)
         track.current.sent.clear()
         setUnsupported((before) => (before.size === 0 ? before : new Set()))
 
@@ -292,17 +299,18 @@ export function NotificationsProvider({
         return
       }
 
-      if (direct.length === 0) return
-
       const [token, publicKey] = await Promise.all([
         options.token === undefined ? current.driver.getToken() : Promise.resolve(options.token),
         current.driver.getPublicKey(),
       ])
 
-      if (token === null || publicKey === null || latest.current.desired !== "on") return
+      if (token === null || latest.current.desired !== "on") return
 
+      setToken(token)
       track.current.hadOn = true
       track.current.unregistered = false
+
+      if (publicKey === null) return
 
       const toSend = direct.flatMap((computer) => {
         const epoch = track.current.epoch.get(computer.id) ?? 0
@@ -509,6 +517,7 @@ export function NotificationsProvider({
       prompted,
       busy,
       driver,
+      token,
       needsUpgrade,
       turnOn,
       turnOff,
@@ -526,6 +535,7 @@ export function NotificationsProvider({
       openSettings,
       prompted,
       shownPermission,
+      token,
       turnOff,
       turnOn,
     ],
@@ -547,7 +557,7 @@ export function NotificationsCard() {
     >
       <View style={styles.cardHead}>
         <View style={[styles.cardIcon, { backgroundColor: theme.tintFill }]}>
-          <Icon color={theme.tint} name={ICONS.attention} size={20} />
+          <Icon color={theme.tint} name="attention" size={20} />
         </View>
         <View style={styles.cardText}>
           <Txt kind="label">Ring when an agent needs you</Txt>
@@ -599,10 +609,10 @@ function ActiveNotificationOpener({ driver }: { driver: PushDriver }) {
   return null
 }
 
-export function NotificationOpener() {
+export function NotificationOpener({ offered: extraOffered = false }: { offered?: boolean } = {}) {
   const { offered, driver } = useNotifications()
 
-  return offered ? <ActiveNotificationOpener driver={driver} /> : null
+  return offered || extraOffered ? <ActiveNotificationOpener driver={driver} /> : null
 }
 
 const styles = StyleSheet.create({

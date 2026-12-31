@@ -13,30 +13,30 @@ use rune_kit::{
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
-use vibest_state::file_meta::{FileVisual, FileVisualKind, file_visual};
 use vibest_state::focus::issue_label;
-use vibest_state::model::{AgentStatus, ThemeColor, status_label_of};
+use vibest_state::model::{AgentStatus, status_label_of};
 use vibest_state::panel_tabs::file_name;
+use vibest_state::pulls::PullState;
 use vibest_state::workflow::StepState;
 
-use crate::icons;
 use crate::look::tint;
 use crate::motion;
 use crate::prose::selectable;
 use crate::style::{
-    ALERT_PADDING_X, ALERT_PADDING_Y, ALERT_ROUNDED, BADGE_HEIGHT, BADGE_ICON, BADGE_PADDING, BADGE_TYPOGRAPHY,
-    BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, BUTTON_ICON_SM_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_BUBBLE_PADDING_Y,
-    CHAT_BUBBLE_ROUNDED, CHAT_BUBBLE_TAIL, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
-    LIST_ROW_ROUNDED, OPACITY_ALERT_BORDER, OPACITY_ALERT_DEFAULT_DARK, OPACITY_ALERT_FILL, OPACITY_BUBBLE_INCOMING,
-    OPACITY_BUBBLE_OWN, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT,
-    OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP, PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
-    SEGMENTED_CONTROL_FORM_ITEM_HEIGHT, SEGMENTED_CONTROL_FORM_ITEM_PADDING, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
-    SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
-    SIDEBAR_MENU_BUTTON_ROUNDED, SIDEBAR_MENU_SUB_BUTTON_HEIGHT, SIDEBAR_MENU_SUB_BUTTON_PADDING,
-    SIDEBAR_MENU_SUB_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
-    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane, shadow_row,
+    ALERT_PADDING_X, ALERT_PADDING_Y, ALERT_ROUNDED, BADGE_ICON, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE,
+    BORDER_PANE, BUTTON_ICON_SM_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_BUBBLE_PADDING_Y, CHAT_BUBBLE_ROUNDED,
+    CHAT_BUBBLE_TAIL, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    OPACITY_ALERT_BORDER, OPACITY_ALERT_DEFAULT_DARK, OPACITY_ALERT_FILL, OPACITY_BUBBLE_INCOMING, OPACITY_BUBBLE_OWN,
+    OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT, OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP,
+    PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED, SEGMENTED_CONTROL_FORM_ITEM_HEIGHT,
+    SEGMENTED_CONTROL_FORM_ITEM_PADDING, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SEGMENTED_CONTROL_PADDING,
+    SEGMENTED_CONTROL_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED,
+    SIDEBAR_MENU_SUB_BUTTON_HEIGHT, SIDEBAR_MENU_SUB_BUTTON_PADDING, SIDEBAR_MENU_SUB_BUTTON_ROUNDED, SIZE_BAR,
+    SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
+use crate::{apps, icons, things};
 
 /// Hubs, projects and the sessions within them share a row.
 pub fn sidebar_row(k: &Kit) -> El {
@@ -305,7 +305,7 @@ pub fn danger(button: Button, k: &Kit) -> Button {
 
 /// The place of an icon before words, in its middle: the words begin on one line, whatever the size of the icon.
 pub fn icon_place(sign: El) -> El {
-    row().w(SIZE_ICON).center().child(sign)
+    row().w(SIZE_ICON).shrink_by(0.0).center().child(sign)
 }
 
 /// The chevron of a fold, which turns as the fold opens.
@@ -401,7 +401,7 @@ pub fn step_mark(state: StepState, p: &Palette) -> El {
     let glyph = match state {
         StepState::Working => return icon_place(working_mark(p)),
         StepState::Done => &icons::CIRCLE_CHECK,
-        StepState::Failed => &icons::STATUS_CANCELED,
+        StepState::Failed => &icons::CIRCLE_X,
         StepState::NeedsYou => &icons::ATTENTION,
         StepState::Stopped => &icons::MINUS,
         StepState::Waiting | StepState::Away => &icons::STATUS_TODO,
@@ -619,8 +619,8 @@ fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
         IssueStatus::InProgress => (&icons::STATUS_IN_PROGRESS, p.issue_in_progress),
         IssueStatus::InReview => (&icons::STATUS_IN_REVIEW, p.issue_in_review),
         IssueStatus::Blocked => (&icons::STATUS_BLOCKED, p.issue_blocked),
-        IssueStatus::Done => (&icons::STATUS_DONE, p.issue_done),
-        IssueStatus::Canceled => (&icons::STATUS_CANCELED, p.issue_canceled),
+        IssueStatus::Done => (&icons::CIRCLE_CHECK, p.issue_done),
+        IssueStatus::Canceled => (&icons::CIRCLE_X, p.issue_canceled),
     }
 }
 
@@ -629,67 +629,38 @@ pub fn written(words: &str, style: TextStyle) -> f32 {
     advance(words, style).ceil()
 }
 
-/// A colour the shared state names, such as a file kind's.
-pub fn themed(color: ThemeColor, p: &Palette) -> Color {
-    match color {
-        ThemeColor::Ansi1 => p.ansi[1],
-        ThemeColor::Ansi2 => p.ansi[2],
-        ThemeColor::Ansi3 => p.ansi[3],
-        ThemeColor::Ansi4 => p.ansi[4],
-        ThemeColor::Ansi5 => p.ansi[5],
-        ThemeColor::Ansi6 => p.ansi[6],
-        ThemeColor::Muted => p.muted_foreground,
+fn pull_thing(state: PullState) -> &'static apps::Row {
+    match state {
+        PullState::Open => &things::PULL_REQUEST_OPEN,
+        PullState::Draft => &things::PULL_REQUEST_DRAFT,
+        PullState::Merged => &things::PULL_REQUEST_MERGED,
+        PullState::Closed => &things::PULL_REQUEST_CLOSED,
     }
 }
 
-/// As wide as the letters of a Markdown file, the widest there are.
-const FILE_MARK: f32 = 19.0;
-
-/// A file's kind before its name: its letters, or a sign for a picture and for settings. It takes the place of an icon,
-/// out of which the widest letters reach on both sides.
-pub fn file_glyph(path: &str, p: &Palette) -> El {
-    let visual = file_visual(path);
-    let room = row().w(FILE_MARK).mx((SIZE_ICON - FILE_MARK) / 2.0).center();
-    let color = themed(visual.color, p);
-    room.child(match (visual.kind, visual.badge) {
-        (FileVisualKind::File, _) => icon(&icons::FILE, SIZE_ICON_SM).color(p.muted_foreground),
-        (_, None) => icon(&icons::IMAGE, SIZE_ICON_SM).color(color),
-        (_, Some("CFG")) => icon(&icons::MENU, SIZE_ICON_SM).color(color),
-        (_, Some(letters)) => text(letters).font(TEXT_XS_MEDIUM).color(color),
-    })
+/// A file's tile, at `size`.
+pub fn file_tile(path: &str, size: f32, k: &Kit) -> El {
+    apps::mark(things::for_file(path), size, k)
 }
 
-/// How wide the badges of files are at least, so that the names after them begin in one line.
-const FILE_BADGE: f32 = FILE_MARK + 2.0 * BADGE_PADDING;
-
-/// A file's kind as a badge. A file of no known kind has its sign alone, with the same room.
-pub fn file_badge(path: &str, k: &Kit) -> El {
-    let badge = match kind(path, k) {
-        Some(badge) => badge.build(k),
-        None => {
-            let tone = themed(file_visual(path).color, &k.ext::<Palette>());
-            let sign = icon(&icons::FILE, SIZE_ICON_SM).color(tone);
-            row().h(BADGE_HEIGHT).center().child(sign)
-        }
-    };
-    badge.min_w(FILE_BADGE)
+/// A pull request's tile, by its state, at `size`.
+pub fn pull_tile(state: PullState, size: f32, k: &Kit) -> El {
+    apps::mark(pull_thing(state), size, k)
 }
 
-/// How wide that is.
-pub fn file_badge_width(path: &str, k: &Kit) -> f32 {
-    kind(path, k)
-        .map_or(0.0, |badge| badge.measure_width(k))
-        .max(FILE_BADGE)
+/// A thing's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
+pub fn thing_in_icon_place(thing: &'static apps::Row, k: &Kit) -> El {
+    icon_place(apps::mark(thing, SIZE_TILE_SM, k))
 }
 
-fn kind(path: &str, k: &Kit) -> Option<Badge> {
-    let visual = file_visual(path);
-    let tone = themed(visual.color, &k.ext::<Palette>());
-    letters(&visual).map(|letters| tinted(letters, tone, k))
+/// A file's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
+pub fn file_in_icon_place(path: &str, k: &Kit) -> El {
+    thing_in_icon_place(things::for_file(path), k)
 }
 
-fn letters(visual: &FileVisual) -> Option<&'static str> {
-    (visual.kind != FileVisualKind::File).then(|| visual.badge.unwrap_or("IMG"))
+/// A pull request's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
+pub fn pull_in_icon_place(state: PullState, k: &Kit) -> El {
+    thing_in_icon_place(pull_thing(state), k)
 }
 
 /// The colour of why something could not be read. That its machine is away is no failure.

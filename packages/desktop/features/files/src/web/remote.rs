@@ -1,7 +1,7 @@
 //! Remote `http://` / `https://` web page state and views inside Attention's standalone viewer: 10-second load
 //! timeout, plain error view with Try again and Open in browser, and Linux developer-tools stand-in fetch/render.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashSet, VecDeque};
 
 use rune::{El, NativeView, Tx, WakeKey, col, row, text};
@@ -236,6 +236,7 @@ pub(super) fn create_live(app: &App, id: Target, ask: AskKey, url: String) -> Op
         slot,
         page,
         worn: RefCell::new(None),
+        bottom_inset: Cell::new(0.0),
         entry_ok: false,
         is_settled: false,
         phase: Phase::Loading,

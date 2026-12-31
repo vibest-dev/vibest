@@ -1,9 +1,11 @@
 import { noticeLine, type Said } from "@vibest/app-api/turns"
 import { oneLine } from "@vibest/state/attention"
+import { sessionKey } from "@vibest/state/vibest-model"
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
+import { HarnessIcon, TILE_SM } from "../marks.tsx"
 import { IOS } from "../platform.ts"
 import { radius, space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
@@ -78,9 +80,11 @@ function OwnMessage({ said }: { said: Said }) {
 
 function AgentMessage({ said, from }: { said: Said; from: Extract<Said["from"], { readonly type: "session" }> }) {
   const theme = useTheme()
+  const { harnesses } = useChatPlace()
   const openAgent = useOpenAgent()
   const [open, setOpen] = useState(false)
   const long = linesOf(said.text) > OTHER_LINES
+  const harness = harnesses.get(sessionKey(from)) ?? ""
 
   return (
     <View style={[styles.agent, { borderColor: theme.separator }]}>
@@ -92,13 +96,15 @@ function AgentMessage({ said, from }: { said: Said; from: Extract<Said["from"], 
         onPress={() => openAgent(from.environmentId, from.sessionId)}
         style={({ pressed }) => [styles.sender, pressed && IOS ? styles.pressed : null]}
       >
-        <Icon color={theme.mutedForeground} name={ICONS.agents} size={17} />
+        <View style={styles.senderMark}>
+          <HarnessIcon harness={harness} size={TILE_SM} />
+        </View>
         <Txt kind="label" numberOfLines={1} style={styles.title}>
           {from.title}
           <Txt kind="small"> to this agent</Txt>
         </Txt>
         {said.sentAt === null ? null : <Txt kind="small">{timeOf(said.sentAt)}</Txt>}
-        <Icon color={theme.faint} name={ICONS.chevron} size={13} />
+        <Icon color={theme.faint} name="chevron-right" size={13} />
       </Pressable>
       <Markdown text={long && !open ? beginning(said.text, OTHER_LINES) : said.text} />
       {long ? <ShowAll onPress={() => setOpen(!open)} open={open} /> : null}
@@ -114,7 +120,7 @@ function SystemMessage({ said, name }: { said: Said; name: string }) {
   return (
     <View>
       <Fold
-        icon={ICONS.answered}
+        icon="circle-check"
         label={`${name}: ${line}`}
         onPress={() => toggle(said.id)}
         open={opened}
@@ -157,5 +163,6 @@ const styles = StyleSheet.create({
     marginBottom: space.sm,
   },
   sender: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 28 },
+  senderMark: { width: 17, alignItems: "center", justifyContent: "center" },
   title: { flex: 1 },
 })

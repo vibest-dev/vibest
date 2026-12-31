@@ -14,6 +14,7 @@ import { div, type Element, svg } from "gpui-kit"
 
 import { button, readable, readableLine } from "../../shared/controls.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import type { ActionIcon } from "../../shared/icons.ts"
 import { showPanelChanges, showPanelTab } from "../../shared/panel-tabs.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -94,7 +95,7 @@ const detailRow = (
     .child(detail)
 }
 
-const detailIcon = (t: Theme, iconName: string): Element =>
+const detailIcon = (t: Theme, iconName: ActionIcon): Element =>
   svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.muted)
 
 const dimText = (t: Theme, text: string): Element => div().flex_none().text_size(META).text_color(t.muted).child(text)

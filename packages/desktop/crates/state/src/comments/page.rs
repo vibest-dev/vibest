@@ -50,7 +50,7 @@ impl PartialEq for PagePoint {
 impl Eq for PagePoint {}
 
 /// Viewport bounding rectangle of an HTML element (`[x, y, width, height]`) with total equality.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct PageRect {
     pub x: f32,
     pub y: f32,
@@ -128,6 +128,59 @@ fn normalize_zero(v: f32) -> f32 {
     if v == 0.0 { 0.0 } else { v }
 }
 
+fn normalize_zero_f64(v: f64) -> f64 {
+    if v == 0.0 { 0.0 } else { v }
+}
+
+/// One sampled point of a persisted freehand pen stroke relative to its anchored element.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct StrokePoint {
+    pub at: PagePoint,
+    pub time: f64,
+}
+
+impl StrokePoint {
+    pub fn new(at: [f32; 2], time: f64) -> Self {
+        Self {
+            at: PagePoint::from_array(at),
+            time: normalize_zero_f64(time),
+        }
+    }
+}
+
+impl PartialEq for StrokePoint {
+    fn eq(&self, other: &Self) -> bool {
+        self.at == other.at && normalize_zero_f64(self.time).to_bits() == normalize_zero_f64(other.time).to_bits()
+    }
+}
+
+impl Eq for StrokePoint {}
+
+/// Drawn shape geometry stored relative to the anchored element's top-left corner so it survives reloads and restarts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PageDrawing {
+    Box { rect: PageRect },
+    Arrow { from: PagePoint, to: PagePoint },
+    Pen { samples: Vec<StrokePoint> },
+}
+
+/// Metadata for a mark's bare PNG screenshot stored as a file beside `state.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PagePicture {
+    /// Filename inside the mark-pictures folder beside `state.json` (plain basename only).
+    pub file: String,
+    /// Element's viewport rectangle `[x, y, width, height]` when the picture was taken.
+    pub rect: PageRect,
+    /// Page scroll position `[x, y]` when the picture was taken (used by "Before").
+    pub scroll: PagePoint,
+    /// Logical viewport size `[width, height]` in points when the picture was taken.
+    pub size: PagePoint,
+    /// Whether the page was rendered in dark mode when the picture was taken.
+    #[serde(default)]
+    pub dark: bool,
+}
+
 /// What our isolated-world script in the page says of a clicked element.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageElement {
@@ -200,7 +253,7 @@ pub fn short_name(kind: &str, text: &str) -> String {
     format!("{kind} “{}”", cut_words(&words, NAME_WORDS))
 }
 
-fn cut_words(text: &str, limit: usize) -> String {
+pub(super) fn cut_words(text: &str, limit: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(limit) else {
         return text.into();
     };
@@ -238,11 +291,19 @@ impl PageShape {
     /// On-screen label for `about`: full element name for a click, or `"Box around <kind>"`, `"Arrow to <kind>"`,
     /// `"Line at <kind>"` for drawn shapes.
     pub fn label(self, about: &PageElement) -> String {
+        match self.lead() {
+            None => about.display_name(),
+            Some(lead) => format!("{lead} {}", about.kind_name().to_lowercase()),
+        }
+    }
+
+    /// The words a drawn shape's name starts with; a click has none.
+    pub(super) fn lead(self) -> Option<&'static str> {
         match self {
-            Self::Point => about.display_name(),
-            Self::Box => format!("Box around {}", about.kind_name().to_lowercase()),
-            Self::Arrow => format!("Arrow to {}", about.kind_name().to_lowercase()),
-            Self::Pen => format!("Line at {}", about.kind_name().to_lowercase()),
+            Self::Point => None,
+            Self::Box => Some("Box around"),
+            Self::Arrow => Some("Arrow to"),
+            Self::Pen => Some("Line at"),
         }
     }
 }
@@ -261,6 +322,12 @@ pub struct PageAnchor {
     pub offset: PagePoint,
     /// None until the page script answers `kept` with the clicked element.
     pub about: Option<PageElement>,
+    /// Drawn shape geometry relative to the anchored element's top-left corner (`Box`, `Arrow`, `Pen`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing: Option<PageDrawing>,
+    /// Saved bare screenshot metadata whose PNG file lives beside `state.json`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<PagePicture>,
 }
 
 impl PageAnchor {
@@ -275,6 +342,8 @@ impl PageAnchor {
             shape,
             offset: PagePoint::from_array(at),
             about: None,
+            drawing: None,
+            picture: None,
         }
     }
 
@@ -354,7 +423,7 @@ pub(super) fn format_page_comment(
     out
 }
 
-fn collapse_spaces(text: &str) -> String {
+pub(super) fn collapse_spaces(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

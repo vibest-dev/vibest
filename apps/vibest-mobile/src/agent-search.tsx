@@ -3,7 +3,6 @@ import { useGroups } from "@vibest/app-api/project-data"
 import { AgentRow } from "./agent-row.tsx"
 import { useEnded } from "./ended.ts"
 import type { AgentLine } from "./home.ts"
-import { ICONS } from "./icon.tsx"
 import { EmptyState, Loading, MARK_ROW_INSET, Section, useSome } from "./ui.tsx"
 import { useHome } from "./use-home.ts"
 
@@ -19,7 +18,7 @@ export function AgentSearch({ query, now }: { query: string; now: number }) {
   const [earlier, moreEarlier] = useSome(ended.lines.filter(isNamed), FEW)
 
   if (found.length + earlier.length === 0) {
-    return ended.loading ? <Loading /> : <EmptyState icon={ICONS.search} title={`No agent named “${query}”`} />
+    return ended.loading ? <Loading /> : <EmptyState icon="search" title={`No agent named “${query}”`} />
   }
 
   return (

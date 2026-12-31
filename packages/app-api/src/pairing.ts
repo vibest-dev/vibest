@@ -9,6 +9,8 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { type Problem, problemOf } from "./connection-problem.ts"
 import { type Dial, lineLayer, type Renewed, redeemOver } from "./line.ts"
 
+export { PIPE_BASE }
+
 export interface Computer {
   readonly id: string
   readonly name: string

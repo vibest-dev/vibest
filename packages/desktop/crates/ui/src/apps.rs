@@ -8,10 +8,11 @@ use rune::{Beat, Color, Easing, El, Icon, LoopSpec, Sequence, el, icon};
 use rune_kit::Kit;
 
 use crate::motion::{self, SLOW, fade};
-use crate::tile::card;
+use crate::tile::{CORNER, card};
 
 mod programs;
 
+pub use crate::things::{AGENT as PLACEHOLDER, HARNESSES as ROWS};
 pub use programs::{PROGRAMS, program};
 
 /// An app: its glyph, an SVG of one shape whose own colours do not count, and the colours of its card and its glyph.
@@ -23,6 +24,29 @@ pub struct Row {
     glyph: Icon,
     card: &'static str,
     ink: &'static str,
+    full: bool,
+}
+
+impl Row {
+    pub(crate) const fn thing(
+        id: &'static str,
+        name: &'static str,
+        commands: &'static [&'static str],
+        glyph: Icon,
+        card: &'static str,
+        ink: &'static str,
+        full: bool,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            commands,
+            glyph,
+            card,
+            ink,
+            full,
+        }
+    }
 }
 
 const fn row(
@@ -33,52 +57,12 @@ const fn row(
     card: &'static str,
     ink: &'static str,
 ) -> Row {
-    Row {
-        id,
-        name,
-        commands,
-        glyph,
-        card,
-        ink,
-    }
+    Row::thing(id, name, commands, glyph, card, ink, false)
 }
-
-macro_rules! glyph {
-    ($file:literal) => {
-        Icon::svg(
-            concat!("harness/", $file),
-            include_str!(concat!("../assets/apps/harness/", $file, ".svg")),
-        )
-    };
-}
-
-/// The harnesses and the shell.
-#[rustfmt::skip]
-pub static ROWS: [Row; 16] = [
-    row("claude", "Claude Code", &["claude-code", "claude-code/cli.js"], glyph!("claude"), "#d97757", "#ffffff"),
-    row("codex", "Codex", &[], glyph!("codex"), "#000000", "#ffffff"),
-    row("grok", "Grok Build", &["grok-build"], glyph!("grok"), "#000000", "#ffffff"),
-    row("pi", "Pi", &["pi-coding-agent/dist/cli.js"], glyph!("pi"), "#000000", "#ffffff"),
-    row("opencode", "OpenCode", &[], glyph!("opencode"), "#000000", "#ffffff"),
-    row("antigravity", "Antigravity", &["agy"], glyph!("antigravity"), "#3186ff", "#ffffff"),
-    row("gemini", "Gemini CLI", &[], glyph!("gemini"), "#4893fc", "#ffffff"),
-    row("amp", "Amp", &[], glyph!("amp"), "#f34e3f", "#ffffff"),
-    row("goose", "Goose", &[], glyph!("goose"), "#000000", "#ffffff"),
-    row("kimi", "Kimi", &["kimi-code", "kimicodecli"], glyph!("kimi"), "#1783ff", "#ffffff"),
-    row("copilot", "Copilot", &["github-copilot"], glyph!("copilot"), "#000000", "#ffffff"),
-    row("cursor", "Cursor", &["agent", "cursor-agent"], glyph!("cursor"), "#000000", "#ffffff"),
-    row("kiro", "Kiro", &["kiro-cli"], glyph!("kiro"), "#9046ff", "#ffffff"),
-    row("qoder", "Qoder", &["qodercli"], glyph!("qoder"), "#000000", "#ffffff"),
-    row("crush", "Crush", &[], glyph!("crush"), "#ff388b", "#ffffff"),
-    row("shell", "Shell", programs::SHELLS, glyph!("shell"), "#1f1f1f", "#4ade80"),
-];
-
-/// What an app without a row draws.
-pub static PLACEHOLDER: Row = row("agent", "Agent", &[], glyph!("agent"), "#64748b", "#ffffff");
 
 /// The row with this id or command.
 fn find(name: &str) -> Option<&'static Row> {
-    let mut rows = ROWS.iter().chain(&PROGRAMS);
+    let mut rows = ROWS.iter().copied().chain(PROGRAMS.iter());
     rows.find(|row| {
         let mut names = std::iter::once(&row.id).chain(row.commands);
         names.any(|known| known.eq_ignore_ascii_case(name))
@@ -106,9 +90,14 @@ pub fn back(app: &Row, size: f32) -> El {
 }
 
 fn app_card(app: &'static Row, size: f32, k: &Kit) -> El {
-    let glyph = icon(&app.glyph, size * GLYPH)
+    let side = if app.full { size } else { size * GLYPH };
+    let glyph = icon(&app.glyph, side)
         .icon_one_color()
         .color(rune::hex(app.ink).unwrap_or(Color::BLACK));
+    let glyph = match app.full {
+        true => glyph.clip_rounded(size * CORNER),
+        false => glyph,
+    };
     let card = back(app, size).child(glyph);
     match k.dark {
         // A black card has an edge there too.
@@ -177,7 +166,12 @@ pub fn stack(cards: &[Card], size: f32, badge: Option<Badge>, k: &Kit) -> El {
     };
     // The cards behind look out of the front one's place.
     let width = 1.0 + SHIFT * cards.len().saturating_sub(1) as f32;
-    el().w(size * width).h(size).a11y_hidden().child(tile)
+    el().w(size * width).h(size).shrink_by(0.0).a11y_hidden().child(tile)
+}
+
+/// A static tile for a thing, without stack motion or badge.
+pub fn mark(app: &'static Row, size: f32, k: &Kit) -> El {
+    app_card(app, size, k).a11y_hidden()
 }
 
 /// An app's card with the badge of its state.

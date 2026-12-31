@@ -107,17 +107,43 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     open(DEMO.release)
-    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 3 of 5"))
+
+    const agents = await button("2 agents · 1 working")
+    const todo = await button("Read each change before it goes in · 3 of 5")
+
+    expect(agents.compareDocumentPosition(todo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await user.click(agents)
     expect(await screen.findByText("Write the notes")).toBeTruthy()
-    expect(screen.getByText("Its helpers")).toBeTruthy()
-    expect(screen.getAllByRole("button", { name: "Live state" })).toHaveLength(2)
-    expect(screen.getAllByRole("button", { name: "Reviewer" })).toHaveLength(2)
+    expect(screen.getByText("Its agents")).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: "Live state" })).toHaveLength(1)
+    expect(screen.getAllByRole("button", { name: "Reviewer" })).toHaveLength(1)
   })
 
   it("opens a list of to-dos in the conversation", async () => {
+    const user = userEvent.setup()
+
     open(DEMO.release)
-    await userEvent.setup().click(await button("To-dos · Read each change before it goes in · 3 of 5"))
+    await user.click(await button("3 steps"))
+    await user.click(await button("To-dos · Read each change before it goes in · 3 of 5"))
     expect(await screen.findByText("Write the notes")).toBeTruthy()
+  })
+
+  it("folds running steps from the start, hides reasoning rows, and names the running step at the foot", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.retry)
+    await screen.findByText(/The queue reads the time in one place/)
+    expect(screen.queryByText("Thought")).toBeNull()
+    expect(screen.queryByText("Thinking…")).toBeNull()
+    expect(screen.queryByText("tail -n 240 upload.log")).toBeNull()
+    expect(screen.getByLabelText("Working, pnpm test upload --repeat 20")).toBeTruthy()
+
+    const groups = await screen.findAllByRole("button", { name: "2 steps" })
+
+    expect(groups).toHaveLength(2)
+    await user.click(groups[1]!)
+    expect(await screen.findByText("tail -n 240 upload.log")).toBeTruthy()
+    expect(screen.queryByText("Thought")).toBeNull()
   })
 
   it("has no such line for a helper", async () => {

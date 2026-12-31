@@ -57,8 +57,10 @@ and Send puts them into one message to the agent that works in that folder. Whil
 says so. Until they are sent they stay with their branch while the app runs, wherever it is checked out; those on a
 worktree without a branch stay with its folder. A comment follows its line when the file changes.
 
-An environment that is connecting, needs a login or runs another vibest version shows under the project list with
-the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
+What there is to say about connections is one line beside the Settings button, never a row among the projects: the
+layout's own state, else an environment that needs a login or runs another vibest version, else one that is
+connecting. A press offers the login command and the upgrade, or opens Settings. An offline environment is left out,
+and so is an offline machine under Spaces.
 
 **PRs** lists the project's GitHub pull requests in Open, Draft, Merged and Closed groups, read with the project
 machine's GitHub CLI (`gh`) while the tab is visible. Open starts expanded. A row says how far the checks and the review
@@ -327,9 +329,9 @@ own (`environment:environmentId:directory`). This computer comes first and is wh
 
 Other environments' projects arrive through the local vibestd (`vibest environment add`); vibestd connects and
 reconnects them on its own. The Projects sidebar reads only `environment.list`: it shows each environment that is neither
-connected nor offline with the state vibestd reports (`packages/state/src/machine-links.ts`) and, for one that needs a
-login, the command to run. It never reads herdr's machines or adds an environment itself. The rows show only while the
-event stream is live.
+connected nor offline with the state vibestd reports (`packages/state/src/machine-links.ts`). The projects list holds
+no row for them; the sidebar footer says it beside Settings. It never reads herdr's machines or adds an environment
+itself, and says nothing of environments unless the event stream is live.
 
 ## Build, test, install
 

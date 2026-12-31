@@ -20,7 +20,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Mods, PointerEvent, Transition, Tx, WheelEvent, el};
+use rune::{Color, Cursor, Cx, Drag, El, Key, KeyEvent, Mods, PointerEvent, Transition, Tx, WheelEvent, el};
 use rune_kit::Kit;
 use vibest_kernel::App;
 
@@ -34,11 +34,13 @@ pub use self::field::{
     FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, FieldActions, FieldAgent, FieldMode, FieldView, field, field_host, field_width,
 };
 pub use self::geometry::{
-    BAR_CLEARANCE, HoverTarget, Mark, MarkShape, PenSample, Placement, StepKey, Tool, badge_rect_at,
-    badge_rect_for_mark, field_place, is_visible, outline_rect, tag_place,
+    BAR_CLEARANCE, BeforeOverlay, FlashOverlay, HoverTarget, Mark, MarkShape, MarkStage, PenSample, Placement, StepKey,
+    Tool, badge_rect_at, badge_rect_for_mark, bottom_clearance, field_place, is_visible, outline_rect, tag_place,
 };
 pub(crate) use self::geometry::{normalize_rect, rects_intersect, rects_match};
-use self::paint::{paint_badge, paint_badge_tip, paint_frame, paint_outline, paint_shape, paint_tag};
+use self::paint::{
+    paint_badge, paint_badge_tip, paint_before, paint_flash, paint_frame, paint_outline, paint_shape, paint_tag,
+};
 pub use self::png::{draw_into_png, draw_into_viewport_png};
 pub use self::stroke::{build_outline, outline_bounds};
 use crate::motion::{FAST, glide};
@@ -64,8 +66,11 @@ pub struct Layer<'a> {
     tool: Tool,
     preview: Option<MarkShape>,
     round_bottom_right: bool,
+    bottom_inset: f32,
     hover: Option<&'a HoverTarget>,
     hovered_badge: Option<usize>,
+    before: Option<&'a BeforeOverlay>,
+    flashes: &'a [FlashOverlay],
     /// Optional open comment whose element is gone (shown with its tag above the centred field).
     gone_open: Option<(usize, String, [f32; 2])>,
     on_pick: Option<PickFn>,
@@ -91,8 +96,11 @@ impl<'a> Layer<'a> {
             tool: Tool::Point,
             preview: None,
             round_bottom_right: true,
+            bottom_inset: 0.0,
             hover: None,
             hovered_badge: None,
+            before: None,
+            flashes: &[],
             gone_open: None,
             on_pick: None,
             on_draw: None,
@@ -138,15 +146,33 @@ impl<'a> Layer<'a> {
         self
     }
 
+    /// Extra bottom clearance for floating chrome below badge hover tooltips (such as Attention's floating card).
+    pub fn bottom_inset(mut self, bottom_inset: f32) -> Self {
+        self.bottom_inset = bottom_inset.max(0.0);
+        self
+    }
+
     /// Hovered or keyboard-focused part while marking (drawn with an active gliding outline and name tag).
     pub fn hover(mut self, hover: Option<&'a HoverTarget>) -> Self {
         self.hover = hover;
         self
     }
 
-    /// Number of the kept badge currently hovered or focused (activates its outline and shows its tooltip).
-    pub fn hovered_badge(mut self, number: Option<usize>) -> Self {
-        self.hovered_badge = number;
+    /// Number (or `Mark::id`) of the badge currently hovered or focused (activates its outline and shows its tooltip).
+    pub fn hovered_badge(mut self, target_id: Option<usize>) -> Self {
+        self.hovered_badge = target_id;
+        self
+    }
+
+    /// Optional saved "Before" snapshot laid over the page beneath outlines, badges, and bar.
+    pub fn before(mut self, before: Option<&'a BeforeOverlay>) -> Self {
+        self.before = before;
+        self
+    }
+
+    /// Brief green flash highlights drawn over changed or revealed parts.
+    pub fn flashes(mut self, flashes: &'a [FlashOverlay]) -> Self {
+        self.flashes = flashes;
         self
     }
 
@@ -216,7 +242,7 @@ impl<'a> Layer<'a> {
         self
     }
 
-    pub fn build(self, k: &Kit) -> El {
+    pub fn build(self, cx: &Cx<App>, k: &Kit) -> El {
         if !self.placement.is_valid() {
             return el().key(self.key);
         }
@@ -245,43 +271,65 @@ impl<'a> Layer<'a> {
             root = root.on_escape(move |app: &mut App, tx: &mut Tx| on_escape(app, tx));
         }
 
+        if let Some(before) = self.before
+            && let Some(before_el) = paint_before(self.key, before)
+        {
+            root = root.child(before_el);
+        }
+
         if self.active {
             root = root.child(paint_frame(self.key, [vw, vh], self.round_bottom_right, &p));
         }
 
         let is_drawing = self.preview.is_some();
 
-        // Kept and open outlines / drawn shapes beneath the capture surface.
+        // Kept, working, answered (on hover), and open outlines / drawn shapes beneath the capture surface.
         let mut open_mark: Option<&Mark> = None;
         for mark in self.marks {
             if mark.is_open {
                 open_mark = Some(mark);
+                if mark.is_gone {
+                    continue;
+                }
                 let shape_el = match mark.shape {
                     MarkShape::Point => paint_outline(mark.rect, self.placement, true, true, &p, k.dark),
-                    _ => paint_shape(&mark.shape, self.placement, true, &p, k.dark),
+                    _ => paint_shape(&mark.shape, self.placement, true, false, &p, k.dark),
                 };
                 if let Some(outline) = shape_el {
                     root = root.child(outline.key(format!("{}-open-outline", self.key)));
                 }
-            } else if rects_intersect(self.placement.rect_to_view(mark.anchor_rect()), [0.0, 0.0, vw, vh]) {
-                let active = self.hovered_badge == Some(mark.number);
+            } else if !mark.is_gone
+                && rects_intersect(self.placement.rect_to_view(mark.anchor_rect()), [0.0, 0.0, vw, vh])
+            {
+                let active = self.hovered_badge == Some(mark.target_id());
+                if matches!(mark.stage, MarkStage::Answered { .. }) && !active {
+                    continue;
+                }
+                let quiet_ink = matches!(mark.stage, MarkStage::Waiting | MarkStage::Working);
                 let shape_el = match mark.shape {
                     MarkShape::Point => paint_outline(mark.rect, self.placement, active, false, &p, k.dark),
-                    _ => paint_shape(&mark.shape, self.placement, active, &p, k.dark),
+                    _ => paint_shape(&mark.shape, self.placement, active, quiet_ink, &p, k.dark),
+                };
+                let outline_key = match &mark.key_id {
+                    Some(id) => format!("{}-outline-{id}", self.key),
+                    None => format!("{}-outline-{}", self.key, mark.number),
                 };
                 if let Some(outline) = shape_el {
-                    root = root.child(
-                        outline
-                            .key(format!("{}-outline-{}", self.key, mark.number))
-                            .transition(Transition::none()),
-                    );
+                    root = root.child(outline.key(outline_key).transition(Transition::none()));
                 }
+            }
+        }
+
+        // Brief green flashes on changed or revealed parts.
+        for flash in self.flashes {
+            if let Some(flash_el) = paint_flash(flash, self.placement, &p, k.dark) {
+                root = root.child(flash_el);
             }
         }
 
         // Live preview shape while actively dragging a box, arrow, or pen stroke.
         if let Some(preview) = &self.preview
-            && let Some(shape_el) = paint_shape(preview, self.placement, true, &p, k.dark)
+            && let Some(shape_el) = paint_shape(preview, self.placement, true, false, &p, k.dark)
         {
             root = root.child(
                 shape_el
@@ -369,7 +417,7 @@ impl<'a> Layer<'a> {
             root = root.child(tag);
         }
 
-        // Corner number badges (hidden while their field is open), with collision offset and hover tooltip.
+        // Corner badges (hidden while their field is open), with collision offset and hover tooltip.
         let mut occupied = Vec::new();
         let mut tip_target: Option<(&Mark, [f32; 4])> = None;
         for mark in self.marks {
@@ -381,12 +429,13 @@ impl<'a> Layer<'a> {
                 self.placement,
                 &mut occupied,
                 &p,
+                k.dark,
                 true,
                 self.key,
                 self.on_press.clone(),
                 self.on_badge_hover.clone(),
             ) {
-                if self.hovered_badge == Some(mark.number) && !mark.text.is_empty() {
+                if self.hovered_badge == Some(mark.target_id()) && !mark.text.is_empty() {
                     tip_target = Some((mark, rect));
                 }
                 root = root.child(badge);
@@ -394,7 +443,14 @@ impl<'a> Layer<'a> {
         }
 
         if let Some((mark, rect)) = tip_target {
-            root = root.child(paint_badge_tip(self.key, mark, rect, [vw, vh], k, &p));
+            let tip_key = format!("{}-tip", self.key);
+            let tip_h = cx.layout_size(&tip_key).map(|s| s[1]);
+            let tip_clear = if self.active {
+                bottom_clearance(self.bottom_inset)
+            } else {
+                self.bottom_inset.max(BAR_CLEARANCE)
+            };
+            root = root.child(paint_badge_tip(&tip_key, mark, rect, [vw, vh], tip_clear, tip_h, k));
         }
 
         root

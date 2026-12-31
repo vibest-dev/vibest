@@ -10,7 +10,7 @@ import { showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { thingTile, TILE_SM } from "../../shared/tool-tile.ts"
 import type { TopbarState, TopbarTitle } from "./topbar-state.ts"
 
 export interface TopbarWindow {
@@ -19,7 +19,6 @@ export interface TopbarWindow {
   readonly pad: number
 }
 
-const HARNESS_TILE = 18
 const DRAG_MIN_W = 24
 
 const panelButton = (t: Theme, on: boolean): Element =>
@@ -43,7 +42,7 @@ const titleElement = (t: Theme, title: TopbarTitle, onClose: (cx: Context) => vo
     .gap(INLINE_GAP)
     .items_center()
     .tooltip(title.controlName)
-    .when(title.harness !== null, (el) => el.child(toolTile(title.harness!.icon, HARNESS_TILE)))
+    .when(title.harness !== null, (el) => el.child(thingTile(title.harness!.icon, TILE_SM, title.harness!.picture)))
     .child(readableLine("project-title-text", title.text, title.controlName).font_medium().text_color(t.foreground))
     .when(title.machine !== null, (el) => el.child(div().flex_none().text_color(t.muted).child(title.machine!)))
     .when(title.closable, (el) =>

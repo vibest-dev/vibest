@@ -8,19 +8,21 @@ public struct PushPayload: Decodable, Equatable {
   public let title: String
   public let subtitle: String?
   public let body: String
-  public let environmentId: String
+  public let environmentId: String?
   public let projectId: String?
   public let attentionId: String?
   public let sessionId: String?
+  public let screen: String?
 
   public init(
     title: String,
     subtitle: String? = nil,
     body: String,
-    environmentId: String,
+    environmentId: String? = nil,
     projectId: String? = nil,
     attentionId: String? = nil,
-    sessionId: String? = nil
+    sessionId: String? = nil,
+    screen: String? = nil
   ) {
     self.title = title
     self.subtitle = subtitle
@@ -29,6 +31,7 @@ public struct PushPayload: Decodable, Equatable {
     self.projectId = projectId
     self.attentionId = attentionId
     self.sessionId = sessionId
+    self.screen = screen
   }
 }
 
@@ -36,6 +39,7 @@ public enum PushSealingError: Error, Equatable {
   case invalidBase64
   case invalidLength(Int)
   case invalidPlaintextLength(Int)
+  case invalidPayload
 }
 
 public enum PushSealing {
@@ -74,11 +78,24 @@ public enum PushSealing {
       throw PushSealingError.invalidPlaintextLength(plaintext.count)
     }
 
-    return try JSONDecoder().decode(PushPayload.self, from: plaintext)
+    let payload = try JSONDecoder().decode(PushPayload.self, from: plaintext)
+    let isComputer = payload.environmentId != nil && payload.screen == nil
+    let isDevices = payload.environmentId == nil && payload.screen == "devices"
+    guard isComputer || isDevices else {
+      throw PushSealingError.invalidPayload
+    }
+
+    return payload
   }
 
   public static func userInfoBody(for payload: PushPayload) -> [String: String] {
-    var body: [String: String] = ["environmentId": payload.environmentId]
+    if let screen = payload.screen {
+      return ["screen": screen]
+    }
+    var body: [String: String] = [:]
+    if let environmentId = payload.environmentId {
+      body["environmentId"] = environmentId
+    }
     if let projectId = payload.projectId {
       body["projectId"] = projectId
     }

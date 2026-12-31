@@ -1,8 +1,8 @@
 import {
   breadcrumbMenus,
   dirtyFolderMarks,
-  fileVisual,
   filterRepoFiles,
+  isImageFile,
   isMutedTreeEntry,
   relativeFilePath,
   treeRoot,
@@ -13,9 +13,7 @@ import { markdownDocument } from "../../src/markdown.ts"
 import type { PanelFile } from "../../src/panel-file.ts"
 import { answers } from "./case.ts"
 
-const visuals = answers("fileVisual", (i: { names: readonly string[] }) =>
-  Object.fromEntries(i.names.map((name) => [name, fileVisual(name)])),
-)
+const images = answers("isImageFile", (i: { names: readonly string[] }) => i.names.filter(isImageFile))
 
 const muted = answers("isMutedTreeEntry", (i: { names: readonly string[] }) => i.names.filter(isMutedTreeEntry))
 
@@ -57,24 +55,8 @@ const repository: TreeRoot = { key: "repo", cwd: "/repo", on: "mini" }
 const paths = ["src/m/e/t/a.ts", "src/meta/index.ts", "src/shared/file-meta.ts", "src/shared/meta.ts", "README.md"]
 
 export const fileMeta = () => [
-  visuals("the badge and colour of a file follow from its name", {
-    names: [
-      "src/index.ts",
-      "main.js",
-      "script.py",
-      "lib.rs",
-      "server.go",
-      "package.json",
-      "README.md",
-      "deploy.sh",
-      ".zshrc",
-      "Cargo.toml",
-      "Dockerfile",
-      ".env.local",
-      "styles.scss",
-      "shot.PNG",
-      "LICENSE",
-    ],
+  images("picture files are told by their extension", {
+    names: ["shot.PNG", "logo.svg", "/tmp/a.jpeg", "/tmp/a.webp", "/tmp/a.gif", "/tmp/a.jpg", "src/index.ts", "png"],
   }),
   muted("folders that tools fill are muted", {
     names: ["src", "node_modules", "dist", "build", "target", ".turbo", ".next", ".cache", ".DS_Store", "docs"],

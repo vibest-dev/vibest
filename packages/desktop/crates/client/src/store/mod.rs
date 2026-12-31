@@ -28,6 +28,7 @@ mod pins;
 mod project;
 mod project_colors;
 mod projects;
+mod review_persist;
 mod reviews;
 mod seen;
 pub mod sidebar;
@@ -47,10 +48,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
-use vibest_api::types::{AgentPageDataItem, HarnessModel};
+use vibest_api::types::AgentPageDataItem;
 use vibest_kernel::Slot;
 use vibest_state::agents::{Doing, Statuses};
 use vibest_state::chat::Views;
+use vibest_state::comments::TurnTracker;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
@@ -79,6 +81,7 @@ use launch::Task;
 pub use needs::Next;
 pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, StandaloneNavigated, StandaloneTarget, ask_key, open_asks, session_of};
+pub use review_persist::read_page_picture;
 pub use reviews::{
     attention_review_key, attention_web_review_key, doc_review_key, parse_attention_review_key, pull_review_key,
 };
@@ -245,11 +248,12 @@ pub struct Store {
     kept: Saved,
     drafts: drafts::Drafts,
     reviews: reviews::Reviews,
+    page_turns: TurnTracker,
     recovery: saved::Recovery,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<(RowId, chat::Reading)>,
     /// The models that the harness of a conversation or of a start page has.
-    models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
+    models: HashMap<chat_controls::ModelsOf, chat_controls::Models>,
     /// The messages that came back and are not in their fields yet, each with its pane.
     returned: Vec<(Field, Letter)>,
     /// What the agents ask, by the key of a pane.
@@ -336,6 +340,7 @@ impl Store {
             kept: Saved::new(),
             drafts: drafts::Drafts::default(),
             reviews: reviews::Reviews::default(),
+            page_turns: TurnTracker::default(),
             recovery: saved::Recovery::default(),
             replies: HashMap::new(),
             chats: vec![],
@@ -548,6 +553,7 @@ impl Store {
         let live = self.live_sessions(&mut numbers);
         self.numbers = numbers;
         self.drop_archived();
+        self.drop_closed_restored_attention();
         let changes = self.inventory.prune(&live);
         self.track(changes);
         self.last_agent

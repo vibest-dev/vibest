@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native"
 import { useSafeAreaFrame } from "react-native-safe-area-context"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
@@ -28,7 +28,7 @@ export function PictureButton({
 }) {
   const theme = useTheme()
   const [open, setOpen] = useState(false)
-  const instead = failed ? <Icon color={theme.faint} name={ICONS.photo} size={20} /> : <Spinner />
+  const instead = failed ? <Icon color={theme.faint} name="image" size={20} /> : <Spinner />
 
   return (
     <>

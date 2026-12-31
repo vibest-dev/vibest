@@ -6,7 +6,7 @@ use rune_markdown::{Event, LinkType, Options, Parser, Tag};
 use serde::{Deserialize, Serialize};
 
 use crate::file_links::decoded;
-use crate::file_meta::{FileVisualKind, file_visual};
+use crate::file_meta::is_image_file;
 use crate::markdown_files::has_url_scheme;
 use crate::panel_tabs::file_name;
 use crate::pulls::github_pull;
@@ -110,7 +110,7 @@ pub fn attention_link(href: &str) -> Option<AttentionLink> {
     let name = file_name(&bare).to_owned();
     let kind = if is_page_file(&name) {
         AttentionLinkKind::Page
-    } else if file_visual(&bare).kind == FileVisualKind::Image {
+    } else if is_image_file(&bare) {
         AttentionLinkKind::Picture
     } else {
         AttentionLinkKind::Document

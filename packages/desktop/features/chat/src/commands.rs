@@ -11,7 +11,8 @@ use vibest_state::identity::{Field, RowId};
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::file_tile;
+use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT, SIZE_TILE_SM, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::field::{DRAFTS, Draft, choose, editor, mark_dirty, name};
@@ -96,12 +97,18 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let mut k = for_list(&cx.kit());
         k.ty.ui_compact = TEXT_XS;
         let ink = k.ext::<Palette>().foreground;
+        let is_files = draft.mention().is_some();
         let items = rows.into_iter().map(|row| {
             let name = text(row.label.as_str()).font(TEXT_SM).color(ink).truncate();
+            let lead = is_files.then(|| file_tile(&row.id, SIZE_TILE_SM, &k));
             let item = PopupItem::new(row.id, row.label)
                 .label_with(name)
-                .description(row.about);
-            item.disabled(row.is_in_terminal)
+                .description(row.about)
+                .disabled(row.is_in_terminal);
+            match lead {
+                Some(lead) => item.leading(lead),
+                None => item,
+            }
         });
         let label = match draft.mention() {
             Some(_) => "Files",
