@@ -114,117 +114,94 @@
       "wait_s": 2
     }
   ],
-  "stay": [
-    {
-      "from": 1.4,
-      "to": 2.1,
-      "note": "1040 wide, open first file in Files (split): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab and shrinks tab-files by 20pt; files-tree and file rows omitted because panel width 380 < SIDE_BY_SIDE 400 hides the tree",
-      "keys": [
-        "attention",
-        "automation",
-        "project-h/cards",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
-        "project-h/focus",
-        "project-h/quiet",
-        "project-h/idle",
-        "settings",
-        "terminal-panel-h/cards-0",
-        "panel-header-h/cards-0",
-        "panel-bar",
-        "tab-overview",
-        "panel-add-button",
-        "panel-full",
-        "files-toolbar"
-      ]
-    },
-    {
-      "from": 3.2,
-      "to": 3.9,
-      "note": "1040 wide, open another file in Files (full panel, 766 >= 400): everything stays",
-      "keys": [
-        "attention",
-        "automation",
-        "project-h/cards",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
-        "project-h/focus",
-        "project-h/quiet",
-        "project-h/idle",
-        "settings",
-        "panel-bar",
-        "tab-overview",
-        "tab-agents",
-        "tab-issues",
-        "tab-prs",
-        "tab-files",
-        "panel-add-button",
-        "panel-restore",
-        "files-toolbar",
-        "files-tree",
-        "src",
-        "README.md",
-        "notes.txt"
-      ]
-    },
-    {
-      "from": 6.4,
-      "to": 7.1,
-      "note": "1440 wide, open first file in Files (split, 580 >= 400): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab and shrinks tab-files by 20pt",
-      "keys": [
-        "attention",
-        "automation",
-        "project-h/cards",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
-        "project-h/focus",
-        "project-h/quiet",
-        "project-h/idle",
-        "settings",
-        "terminal-panel-h/cards-0",
-        "panel-header-h/cards-0",
-        "panel-bar",
-        "tab-overview",
-        "panel-add-button",
-        "panel-full",
-        "files-toolbar",
-        "files-tree",
-        "src",
-        "README.md",
-        "notes.txt"
-      ]
-    },
-    {
-      "from": 7.1,
-      "to": 7.9,
-      "note": "1440 wide, open another file in Files (split, preview tab reused): everything stays",
-      "keys": [
-        "attention",
-        "automation",
-        "project-h/cards",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
-        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
-        "project-h/focus",
-        "project-h/quiet",
-        "project-h/idle",
-        "settings",
-        "terminal-panel-h/cards-0",
-        "panel-header-h/cards-0",
-        "panel-bar",
-        "tab-overview",
-        "tab-agents",
-        "tab-issues",
-        "tab-prs",
-        "tab-files",
-        "panel-add-button",
-        "panel-full",
-        "files-toolbar",
-        "files-tree",
-        "src",
-        "README.md",
-        "notes.txt"
-      ]
-    }
-  ],
+  "stay": {
+    "keys": [
+      "attention",
+      "automation",
+      "project-h/cards",
+      "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+      "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "project-h/focus",
+      "project-h/quiet",
+      "project-h/idle",
+      "settings"
+    ],
+    "pairs": [
+      {
+        "from": 1.4,
+        "to": 2.1,
+        "note": "1040 wide, open first file in Files (split): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab and shrinks tab-files by 20pt; files-tree and file rows omitted because panel width 380 < SIDE_BY_SIDE 400 hides the tree",
+        "keys": [
+          "terminal-panel-h/cards-0",
+          "panel-header-h/cards-0",
+          "panel-bar",
+          "tab-overview",
+          "panel-add-button",
+          "panel-full",
+          "files-toolbar"
+        ]
+      },
+      {
+        "from": 3.2,
+        "to": 3.9,
+        "note": "1040 wide, open another file in Files (full panel, 766 >= 400): everything stays",
+        "keys": [
+          "panel-bar",
+          "tab-overview",
+          "tab-agents",
+          "tab-issues",
+          "tab-prs",
+          "tab-files",
+          "panel-add-button",
+          "panel-restore",
+          "files-toolbar",
+          "files-tree",
+          "src",
+          "README.md",
+          "notes.txt"
+        ]
+      },
+      {
+        "from": 6.4,
+        "to": 7.1,
+        "note": "1440 wide, open first file in Files (split, 580 >= 400): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab and shrinks tab-files by 20pt",
+        "keys": [
+          "terminal-panel-h/cards-0",
+          "panel-header-h/cards-0",
+          "panel-bar",
+          "tab-overview",
+          "panel-add-button",
+          "panel-full",
+          "files-toolbar",
+          "files-tree",
+          "src",
+          "README.md",
+          "notes.txt"
+        ]
+      },
+      {
+        "from": 7.1,
+        "to": 7.9,
+        "note": "1440 wide, open another file in Files (split, preview tab reused): everything stays",
+        "keys": [
+          "terminal-panel-h/cards-0",
+          "panel-header-h/cards-0",
+          "panel-bar",
+          "tab-overview",
+          "tab-agents",
+          "tab-issues",
+          "tab-prs",
+          "tab-files",
+          "panel-add-button",
+          "panel-full",
+          "files-toolbar",
+          "files-tree",
+          "src",
+          "README.md",
+          "notes.txt"
+        ]
+      }
+    ]
+  },
   "expect": ["any(.elements[]; .key == \"file-code\")", "any(.elements[]; .key == \"notes.txt\" and .itemSelected)"]
 }

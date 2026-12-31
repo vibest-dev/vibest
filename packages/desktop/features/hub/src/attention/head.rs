@@ -45,11 +45,7 @@ pub(super) fn list_head(
             .center_y()
             .child(back_button(place, label, p)),
         None => {
-            let title = text(TITLE)
-                .key("attention-list-title")
-                .font(TEXT_BASE_SEMIBOLD)
-                .color(p.foreground)
-                .truncate();
+            let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
             match page_bar {
                 Some(bar) => {
                     let bar = if store.sidebar_open() { bar.pl(SPACING_4) } else { bar };

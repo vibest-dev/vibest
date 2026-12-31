@@ -1,5 +1,6 @@
 {
   "fixture": "crates/state/fixtures/project-groups.json",
+  "splits": "terminal",
   "settings": {
     "colorMode": "dark"
   },

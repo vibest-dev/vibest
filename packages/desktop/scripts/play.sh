@@ -33,18 +33,6 @@ faults+=' + [.elements as $all | $all[] | select(.key == "rows") | .path as $men
       or any(.[]; .after < .before - 0.5 or (.filled and .after > .before + 0.5)))
   | { menu: $menu, rows: . }]'
 
-# Whether the script itself splits a pane, moves a tab/row/project/pane to a side, or uses a split shortcut.
-splits_self='((.events // []) + (.restart // [])) as $evs |
-  any($evs[]; .menu == "palette.open") as $palette |
-  any($evs[];
-    ((.menu // "") | startswith("pane.split-"))
-    or ((.key // "") | test("^(pane\\.split-|panel-split-|tab-menu-(open-(right|below)|keep-(right|down))|peek-keep-(right|down))"))
-    or ($palette and .type == "type" and ((.text // "") | ascii_downcase | contains("split")))
-    or ((.type == "drag" or .type == "down")
-        and ((.key // "") | test("^(tab-|session-row-|project-|split-row-|panel-name-|panel-grip-|panel-header-)")))
-    or (.type == "key" and ((.logo // false) or (.cmd // false)) and ((.name // "") | ascii_downcase == "d"))
-  )'
-
 # Pane counts: [terminal panes, panel panes], counting a zoomed split as at least 2.
 pane_counts='def panes:
   ([ ([.elements[] | select((.key // "") | startswith("terminal-panel-"))] | length),
@@ -103,11 +91,15 @@ run_task() {
   }
   unsplit() {
     local file=$1 start_tree=$2 end_tree=$3
-    jq -e "$splits_self" "$file" > /dev/null && return 0
     local err
-    err=$(jq -r -n --slurpfile a "$start_tree" --slurpfile b "$end_tree" "$pane_counts"'
+    err=$(jq -r -n --slurpfile a "$start_tree" --slurpfile b "$end_tree" --slurpfile script "$file" "$pane_counts"'
+      ($script[0].splits // "") as $allow |
       ($a[0] | panes) as $s | ($b[0] | panes) as $e |
-      if $e[0] > (if $s[0] > 1 then $s[0] else 1 end) or $e[1] > (if $s[1] > 1 then $s[1] else 1 end) then
+      def ok($side; $from; $to):
+        ($allow == $side or $allow == "both") or $to <= (if $from > 1 then $from else 1 end);
+      if ($allow | IN("", "terminal", "panel", "both") | not) then
+        "  bad splits value: \($allow)"
+      elif (ok("terminal"; $s[0]; $e[0]) | not) or (ok("panel"; $s[1]; $e[1]) | not) then
         "  panes split without asking: terminal \($s[0]) -> \($e[0]), panel \($s[1]) -> \($e[1])"
       else empty end
     ')
@@ -118,44 +110,42 @@ run_task() {
   }
   stayed() {
     local file=$1 times_json=$2
-    jq -e '(.stay // []) | length > 0' "$file" > /dev/null || return 0
-    local count i from to keys from_idx to_idx from_file to_file errs
-    count=$(jq '(.stay // []) | length' "$file")
-    for ((i = 0; i < count; i++)); do
-      from=$(jq -r ".stay[$i].from" "$file")
-      to=$(jq -r ".stay[$i].to // empty" "$file")
-      keys=$(jq -c ".stay[$i].keys" "$file")
-      from_idx=$(jq -r --arg t "$from" 'index($t)' <<< "$times_json")
-      from_file="$out.tree.$from_idx.json"
-      if [ -n "$to" ]; then
-        to_idx=$(jq -r --arg t "$to" 'index($t)' <<< "$times_json")
-        to_file="$out.tree.$to_idx.json"
-      else
-        to="end"
-        to_file="$out.tree.json"
-      fi
-      errs=$(jq -r -n --slurpfile a "$from_file" --slurpfile b "$to_file" \
-        --argjson keys "$keys" --arg from "$from" --arg to "$to" '
-        def rects($doc; $k): [$doc.elements[] | select(.key == $k) | .rect];
-        def same($r1; $r2):
-          ($r1 | length) == ($r2 | length)
-          and all(range($r1 | length); . as $i | all(range(4); (($r1[$i][.] - $r2[$i][.]) | fabs) <= 0.1));
-        $keys[] as $k
-        | rects($a[0]; $k) as $r1
-        | rects($b[0]; $k) as $r2
-        | if ($r1 | length) == 0 then
-            "  stay (\($from) -> \($to)): \($k) missing at \($from)"
-          elif ($r2 | length) == 0 then
-            "  stay (\($from) -> \($to)): \($k) disappeared at \($to) (was \($r1))"
-          elif (same($r1; $r2) | not) then
-            "  stay (\($from) -> \($to)): \($k) moved \($r1) -> \($r2)"
-          else empty end
-      ')
-      if [ -n "$errs" ]; then
-        printf '%s\n' "$errs"
-        fail
-      fi
+    jq -e '(.stay.pairs // []) | length > 0' "$file" > /dev/null || return 0
+    local n i errs
+    local tree_files=("$out.tree.json")
+    n=$(jq 'length' <<< "$times_json")
+    for ((i = 0; i < n; i++)); do
+      tree_files+=("$out.tree.$i.json")
     done
+    errs=$(jq -r -s --slurpfile script "$file" --argjson times "$times_json" '
+      map(reduce .elements[] as $e ({}; if $e.key != null then .[$e.key] += [$e.rect] else . end)) as $trees |
+      def tree($t):
+        if $t == null then $trees[0]
+        else $trees[($times | index($t | tostring)) + 1] end;
+      def same($r1; $r2):
+        ($r1 | length) == ($r2 | length)
+        and all(range($r1 | length); . as $i | all(range(4); (($r1[$i][.] - $r2[$i][.]) | fabs) <= 0.1));
+      ($script[0].stay.keys // []) as $shared |
+      ($script[0].stay.pairs // [])[] as $p |
+      ($p.from | tostring) as $from |
+      (if $p.to == null then "end" else ($p.to | tostring) end) as $to |
+      tree($p.from) as $a |
+      tree($p.to) as $b |
+      ($shared + ($p.keys // []))[] as $k |
+      ($a[$k] // []) as $r1 |
+      ($b[$k] // []) as $r2 |
+      if ($r1 | length) == 0 then
+        "  stay (\($from) -> \($to)): \($k) missing at \($from)"
+      elif ($r2 | length) == 0 then
+        "  stay (\($from) -> \($to)): \($k) disappeared at \($to) (was \($r1))"
+      elif (same($r1; $r2) | not) then
+        "  stay (\($from) -> \($to)): \($k) moved \($r1) -> \($r2)"
+      else empty end
+    ' "${tree_files[@]}")
+    if [ -n "$errs" ]; then
+      printf '%s\n' "$errs"
+      fail
+    fi
   }
 
   local log="$tmpdir/log.$$.$RANDOM"
@@ -172,7 +162,7 @@ run_task() {
         else
           scene=$(jq -r '.scene // empty' "$file")
           at=$(jq -r '.at // empty' "$file")
-          times_json=$(jq -c '["0"] + ([(.stay // [])[] | .from, (.to // empty) | tostring] | unique - ["0"])' "$file")
+          times_json=$(jq -c '["0"] + ([(.stay.pairs // [])[] | .from, (.to // empty) | tostring] | unique - ["0"])' "$file")
           tree_at=$(jq -r 'join(",")' <<< "$times_json")
           if drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --tree-at "$tree_at" --script "$file"; then
             if jq -e .restart "$file" > /dev/null; then
