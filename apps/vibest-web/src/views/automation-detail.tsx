@@ -5,6 +5,7 @@ import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/ap
 import { automationsKey } from "@vibest/app-api/queries"
 import type { Automation } from "@vibest/schema/automation"
 import { nextRun } from "@vibest/state/automations"
+import { projectMark } from "@vibest/state/project-mark"
 import { relativeTime } from "@vibest/state/vibest-model"
 import {
   AlertDialog,
@@ -21,6 +22,7 @@ import {
   ListRow,
   MarkdownView,
   Page,
+  ProjectTile,
   SectionLabel,
   Stack,
   Text,
@@ -107,7 +109,7 @@ export function AutomationDetailView({
 
   const project = groups.find((g) =>
     g.members.some((m) => m.environmentId === item.environmentId && m.project.project.projectId === item.projectId),
-  )?.label
+  )
 
   return (
     <Page>
@@ -120,9 +122,12 @@ export function AutomationDetailView({
             {disconnected ? "disconnected" : item.status}
           </Text>
           {project === undefined ? null : (
-            <Text size="xs" tone="muted">
-              {project}
-            </Text>
+            <Inline gap="xs">
+              <ProjectTile mark={projectMark(project.name)} size={14} />
+              <Text size="xs" tone="muted">
+                {project.label}
+              </Text>
+            </Inline>
           )}
         </Inline>
         <Inline gap="sm" wrap>

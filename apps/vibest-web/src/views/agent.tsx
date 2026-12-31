@@ -29,7 +29,10 @@ import {
   Chip,
   Composer,
   type Delivery,
+  FileTile,
   Glyph,
+  HarnessTile,
+  Icon,
   Inline,
   MarkdownView,
   Message,
@@ -39,21 +42,9 @@ import {
   TaskPill,
   TaskRow,
   Text,
+  ThingTile,
   toastManager,
 } from "@vibest/ui"
-import {
-  ArchiveIcon,
-  BrainIcon,
-  CircleAlertIcon,
-  FilePenIcon,
-  GitBranchIcon,
-  GlobeIcon,
-  InfoIcon,
-  PaperclipIcon,
-  SparkleIcon,
-  SquareIcon,
-  WrenchIcon,
-} from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import type * as React from "react"
 
@@ -68,7 +59,7 @@ import {
   useGroup,
   useProjectData,
 } from "./project-data.ts"
-import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { agentLink, issueLink, latestReply, stateWord } from "./project.tsx"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -129,6 +120,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
     <Stack gap="xs">
       <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
+          <HarnessTile harness={s.session.harness} size={18} />
           <Text size="lg" truncate weight="semibold">
             {s.session.title}
           </Text>
@@ -143,7 +135,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
         <Inline data-slot="agent-header-meta" gap="sm" wrap>
           {branch === "" ? null : (
             <Inline gap="xs">
-              <Glyph icon={GitBranchIcon} />
+              <Glyph icon="git-branch" />
               <Text mono size="xs" tone="muted" truncate>
                 {branch}
               </Text>
@@ -174,14 +166,14 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
                 title="Stop"
                 variant="ghost"
               >
-                <SquareIcon />
+                <Icon name="square" />
               </Button>
               <AlertDialog>
                 <AlertDialogTrigger
                   disabled={disconnected}
                   render={<Button aria-label="Archive" size="icon-sm" title="Archive" variant="ghost" />}
                 >
-                  <ArchiveIcon />
+                  <Icon name="archive" />
                 </AlertDialogTrigger>
                 <AlertDialogPopup>
                   <AlertDialogHeader>
@@ -221,7 +213,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
         </Text>
         {card.issues.map((issue) => (
           <Chip key={issue.issueId} render={issueLink(issuesOn(issue), issue.issueId)}>
-            <IssueIcon status={issue.status} />
+            <ThingTile id="issue" size={14} />
             I-{issue.number}
           </Chip>
         ))}
@@ -232,7 +224,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
         )}
         {s.local ? null : (
           <Chip>
-            <GlobeIcon />
+            <ThingTile id="machine" size={14} />
             {member.label ?? s.session.environmentId}
           </Chip>
         )}
@@ -338,7 +330,7 @@ function Helper({ title, child, delegation }: { title: string; child: VibestSess
       rows={
         <TaskRow
           chip={child.session.harness}
-          icon={<SparkleIcon />}
+          icon={<HarnessTile harness={child.session.harness} size={18} />}
           link={agentLink(delegation.memberOf(child), child.session.sessionId)}
           time={took}
           title={child.session.title}
@@ -384,7 +376,7 @@ function Launched({ launch, where, delegation }: { launch: Schema.Launch; where:
   return (
     <>
       <TaskPill>
-        <Glyph icon={SparkleIcon} />
+        <HarnessTile harness={child?.session.harness ?? ""} size={18} />
         {title}
       </TaskPill>
       {child === undefined ? null : <Helper child={child} delegation={delegation} title={title} />}
@@ -416,7 +408,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
     case "reasoning":
       return (
         <ChatLine data-kind="reasoning">
-          <Glyph icon={BrainIcon} />
+          <Glyph icon="lightbulb" />
           <Text tone="muted">Reasoning</Text>
         </ChatLine>
       )
@@ -427,7 +419,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
 
       return (
         <ChatLine data-kind="step">
-          <Glyph icon={WrenchIcon} />
+          <Glyph icon="wrench" />
           <Text weight="medium">{whole ? title : part.toolName}</Text>
           {whole || title === "" ? null : (
             <Text mono size="xs" tone="muted" truncate>
@@ -444,7 +436,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
     case "data-vibest-edit":
       return (
         <ChatLine data-kind="edit">
-          <Glyph icon={FilePenIcon} />
+          <FileTile path={part.data.path} size={14} />
           <Text mono size="xs" truncate>
             {part.data.path}
           </Text>
@@ -463,7 +455,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
     case "data-vibest-notice":
       return (
         <ChatLine data-kind="notice">
-          <Glyph icon={InfoIcon} />
+          <Glyph icon="info" />
           <Text size="xs" tone="muted">
             {part.data.text}
           </Text>
@@ -472,7 +464,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
     case "file":
       return (
         <ChatLine data-kind="file">
-          <Glyph icon={PaperclipIcon} />
+          <FileTile path={part.filename ?? ""} size={14} />
           <Text mono size="xs" truncate>
             {part.filename ?? part.mediaType}
           </Text>
@@ -649,7 +641,7 @@ function Conversation({
     ) : (
       <Stack gap="sm">
         <Alert variant="error">
-          <CircleAlertIcon />
+          <Icon name="status-blocked" />
           <AlertTitle>Stopped with an error</AlertTitle>
           {failure === "" ? null : <AlertDescription>{failure}</AlertDescription>}
         </Alert>

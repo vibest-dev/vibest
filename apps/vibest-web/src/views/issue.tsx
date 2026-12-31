@@ -3,6 +3,7 @@ import { useApp, useLive } from "@vibest/app-api/context"
 import { issueKey, issuesKey } from "@vibest/app-api/queries"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
 import {
+  FileTile,
   Inline,
   List,
   ListRow,
@@ -15,6 +16,7 @@ import {
   SelectValue,
   Stack,
   Text,
+  ThingTile,
   toastManager,
 } from "@vibest/ui"
 import { useEffect } from "react"
@@ -152,6 +154,7 @@ export function IssueView({
                   key={artifact}
                   {...(href !== null && { render: <a href={href} rel="noreferrer" target="_blank" /> })}
                 >
+                  {href === null ? <FileTile path={artifact} size={18} /> : <ThingTile id="page" size={18} />}
                   <Text mono truncate>
                     {artifact}
                   </Text>

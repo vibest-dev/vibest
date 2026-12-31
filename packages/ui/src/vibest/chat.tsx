@@ -1,6 +1,6 @@
-import { ArrowDownIcon, CheckIcon, LoaderIcon } from "lucide-react"
 import * as React from "react"
 
+import { Icon } from "./icon.tsx"
 import { MarkdownView } from "./markdown-view.tsx"
 
 export function ChatView({
@@ -44,7 +44,7 @@ export function ChatView({
             onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })}
             type="button"
           >
-            <ArrowDownIcon className="size-4" />
+            <Icon className="size-4" name="arrow-down" />
           </button>
         ) : null}
       </div>
@@ -99,8 +99,8 @@ export function TaskCard({
       </div>
       <div className="flex flex-col gap-1">{rows}</div>
       <div className="flex items-center gap-2 border-t pt-2 text-muted-foreground text-xs">
-        {state === "done" ? <CheckIcon className="size-3.5 text-success" /> : null}
-        {state === "working" ? <LoaderIcon className="size-3.5 animate-spin" /> : null}
+        {state === "done" ? <Icon className="size-3.5 text-success" name="check" /> : null}
+        {state === "working" ? <Icon className="size-3.5 animate-spin" name="status-in-progress" /> : null}
         {footer}
       </div>
     </section>
@@ -124,7 +124,7 @@ export function TaskRow({
     className: "flex min-h-8 min-w-0 items-center gap-2 rounded-lg text-sm hover:text-foreground",
     children: (
       <>
-        <span className="shrink-0 text-info-foreground [&_svg]:size-4">{icon}</span>
+        <span className="shrink-0 text-info-foreground [&>svg]:size-4">{icon}</span>
         <span className="min-w-0 truncate">{title}</span>
         <span className="shrink-0 text-muted-foreground text-xs">{chip}</span>
         <span className="ms-auto shrink-0 text-muted-foreground text-xs tabular-nums">{time}</span>

@@ -6,14 +6,15 @@ import { projectStatus } from "@vibest/state/project-status"
 import { limitText } from "@vibest/state/usage"
 import { STATUS_LABEL } from "@vibest/state/vibest-model"
 import {
-  ColorDot,
   Glyph,
+  Icon,
   Inline,
   Logo,
   MainScroll,
   Popover,
   PopoverPopup,
   PopoverTrigger,
+  ProjectTile,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -38,7 +39,6 @@ import {
   useMediaQuery,
   useSidebar,
 } from "@vibest/ui"
-import { FolderIcon, InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
 import { StatusWord } from "./common.tsx"
 import { projectLink, useGroups, useOpenAttention, useUsage } from "./project-data.ts"
@@ -60,13 +60,13 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: Current
         onClick={() => setOpenMobile(false)}
         render={<Link to="/p/$project" {...projectLink(member)} />}
       >
-        <ColorDot color={projectMark(group.name).color} />
+        <ProjectTile mark={projectMark(group.name)} size={18} />
         <span>{fullName(group)}</span>
       </SidebarMenuButton>
       {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
         <SidebarMenuBadge>
           <Inline gap="xs">
-            {elsewhere.length > 0 ? <Glyph icon={MonitorIcon} label={`${on} ${elsewhere.join(", ")}`} /> : null}
+            {elsewhere.length > 0 ? <Glyph icon="monitor" label={`${on} ${elsewhere.join(", ")}`} /> : null}
             {STATUS_LABEL[status] === null ? null : <StatusWord status={status} />}
           </Inline>
         </SidebarMenuBadge>
@@ -99,7 +99,7 @@ function AddProject() {
   return (
     <Popover>
       <PopoverTrigger render={<SidebarGroupAction aria-label="Add project" title="Add project" />}>
-        <PlusIcon />
+        <Icon name="plus" />
       </PopoverTrigger>
       <PopoverPopup>
         <Text>
@@ -123,7 +123,7 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
           render={<Link to="/automation" />}
           tooltip="Automation"
         >
-          <TimerIcon />
+          <Icon name="automation" />
           <span>Automation</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -134,7 +134,7 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
           render={<Link to="/attention" />}
           tooltip="Attention"
         >
-          <InboxIcon />
+          <Icon name="attention" />
           <span>Attention</span>
         </SidebarMenuButton>
         {open.length > 0 ? <SidebarMenuBadge>{open.length}</SidebarMenuBadge> : null}
@@ -189,20 +189,20 @@ function AppTabs({ routeId }: { routeId: string | undefined }) {
     <TabBar>
       <TabBarItem
         active={id === "/" || id.startsWith("/p/")}
-        icon={<FolderIcon />}
+        icon={<Icon name="folder" />}
         label="Projects"
         render={<Link to="/" />}
       />
       <TabBarItem
         active={id === "/attention"}
         badge={open.length}
-        icon={<InboxIcon />}
+        icon={<Icon name="attention" />}
         label="Attention"
         render={<Link to="/attention" />}
       />
       <TabBarItem
         active={id.startsWith("/automation/")}
-        icon={<TimerIcon />}
+        icon={<Icon name="automation" />}
         label="Automation"
         render={<Link to="/automation" />}
       />

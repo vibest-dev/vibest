@@ -46,6 +46,9 @@ import {
   EmptyTitle,
   Field,
   FieldLabel,
+  FileTile,
+  HarnessTile,
+  Icon,
   Inline,
   Input,
   Kbd,
@@ -64,6 +67,7 @@ import {
   PopoverPopup,
   PopoverTitle,
   PopoverTrigger,
+  ProjectTile,
   Quote,
   ScrollArea,
   SectionLabel,
@@ -102,6 +106,7 @@ import {
   Text,
   Textarea,
   ThemeToggle,
+  ThingTile,
   ToastProvider,
   ToggleGroup,
   ToggleGroupItem,
@@ -116,7 +121,6 @@ import {
   TypingIndicator,
   toastManager,
 } from "@vibest/ui"
-import { CircleAlertIcon, CopyIcon, EllipsisIcon, InboxIcon, MessageSquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import * as React from "react"
 
 const statuses = [
@@ -249,10 +253,10 @@ export function Gallery(): React.ReactElement {
                       Extra small
                     </Button>
                     <Button aria-label="Copy" size="icon" variant="outline">
-                      <CopyIcon />
+                      <Icon name="files" />
                     </Button>
                     <Button aria-label="Close" size="icon-sm" variant="ghost">
-                      <XIcon />
+                      <Icon name="x" />
                     </Button>
                     <Button loading>Loading</Button>
                     <Button disabled>Disabled</Button>
@@ -314,24 +318,24 @@ export function Gallery(): React.ReactElement {
                   <Toolbar>
                     <ToolbarGroup>
                       <ToolbarButton render={<Button size="sm" variant="ghost" />}>
-                        <CopyIcon />
+                        <Icon name="files" />
                         Copy
                       </ToolbarButton>
                       <ToolbarButton render={<Button size="sm" variant="ghost" />}>
-                        <Trash2Icon />
+                        <Icon name="trash" />
                         Delete
                       </ToolbarButton>
                     </ToolbarGroup>
                     <ToolbarSeparator />
                     <ToolbarButton render={<Button size="sm" variant="ghost" />}>
-                      <MessageSquareIcon />
+                      <Icon name="message-square" />
                       Comment
                     </ToolbarButton>
                   </Toolbar>
                 </Section>
                 <Section title="Alert">
                   <Alert variant="warning">
-                    <CircleAlertIcon />
+                    <Icon name="warning" />
                     <AlertTitle>Approve the web UI spec?</AlertTitle>
                     <AlertDescription>From Coordinator · I-480</AlertDescription>
                   </Alert>
@@ -381,7 +385,7 @@ export function Gallery(): React.ReactElement {
                     </Popover>
                     <Menu>
                       <MenuTrigger render={<Button aria-label="More" size="icon" variant="outline" />}>
-                        <EllipsisIcon />
+                        <Icon name="ellipsis" />
                       </MenuTrigger>
                       <MenuPopup>
                         <MenuItem>Open in herdr-app</MenuItem>
@@ -479,6 +483,11 @@ export function Gallery(): React.ReactElement {
                     <Avatar>
                       <AvatarFallback>PI</AvatarFallback>
                     </Avatar>
+                    <HarnessTile harness="claude" size={18} />
+                    <HarnessTile harness="pi" size={18} />
+                    <FileTile path="src/app.ts" size={18} />
+                    <ThingTile id="issue" size={18} />
+                    <ProjectTile mark={{ color: "#22a99a", text: "VB" }} size={18} />
                   </Inline>
                   <Stack gap="xs">
                     <Text size="lg" weight="semibold">
@@ -515,7 +524,7 @@ export function Gallery(): React.ReactElement {
                   <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
-                        <InboxIcon />
+                        <Icon name="attention" />
                       </EmptyMedia>
                       <EmptyTitle>No annotations yet</EmptyTitle>
                       <EmptyDescription>Select text to annotate.</EmptyDescription>

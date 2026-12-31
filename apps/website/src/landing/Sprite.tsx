@@ -1,33 +1,51 @@
-import { useId } from "react"
+import { type CSSProperties, useId } from "react"
 
-export const harnessOrder = ["claude", "grok", "pi", "antigravity", "opencode"] as const
+import { ACTION_ICONS, type ActionIcon, HARNESS_ORDER, THINGS, type HarnessId } from "../icons.ts"
 
-export type HarnessId = (typeof harnessOrder)[number]
+export type { HarnessId }
+
+export const harnessOrder = HARNESS_ORDER
 
 export const harnessNames: Readonly<Record<HarnessId, string>> = {
-  claude: "Claude Code",
-  grok: "Grok Build",
-  pi: "Pi",
-  antigravity: "Antigravity",
-  opencode: "OpenCode",
+  claude: THINGS.claude.label,
+  grok: THINGS.grok.label,
+  pi: THINGS.pi.label,
+  antigravity: THINGS.antigravity.label,
+  opencode: THINGS.opencode.label,
 }
+
+const innerSvg = (svg: string): string => {
+  const openEnd = svg.indexOf(">")
+  const closeStart = svg.lastIndexOf("</svg>")
+
+  return openEnd >= 0 && closeStart > openEnd ? svg.slice(openEnd + 1, closeStart) : ""
+}
+
+export const ActionIconSvg = ({
+  name,
+  className = "icon",
+}: {
+  readonly name: ActionIcon
+  readonly className?: string
+}) => (
+  <svg
+    aria-hidden="true"
+    className={className}
+    dangerouslySetInnerHTML={{ __html: innerSvg(ACTION_ICONS[name]) }}
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth={2.1}
+    viewBox="0 0 24 24"
+  />
+)
 
 const grokPath =
   "M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"
 
 const antigravitySilhouette =
   "M175.277 181.636C185.19 189.071 200.06 184.115 186.429 170.484C145.536 130.83 154.211 21.7824 103.404 21.7824C52.598 21.7824 61.2723 130.83 20.3794 170.484C5.50927 185.354 21.6186 189.071 31.532 181.636C69.9465 155.614 67.4682 109.764 103.404 109.764C139.341 109.764 136.862 155.614 175.277 181.636Z"
-
-export const Sprite = () => (
-  <svg className="sprite" width="0" height="0" aria-hidden="true">
-    <symbol id="send" viewBox="0 0 24 24">
-      <path d="M12 19V5M6 11l6-6 6 6" />
-    </symbol>
-    <symbol id="open" viewBox="0 0 24 24">
-      <path d="m6 9 6 6 6-6" />
-    </symbol>
-  </svg>
-)
 
 const AntigravityMakerSvg = ({ className }: { readonly className?: string }) => {
   const uid = useId().replaceAll(":", "")
@@ -302,17 +320,24 @@ export const MakerMark = ({ who }: { readonly who: HarnessId }) => {
   }
 }
 
-export const MakerTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => (
-  <span className="tile maker" data-who={who} style={size ? { "--s": size } : undefined}>
-    <MakerMark who={who} />
-  </span>
-)
+export const HarnessTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => {
+  const thing = THINGS[who]
 
-export const HarnessTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => (
-  <span className="tile" data-who={who} style={size ? { "--s": size } : undefined}>
-    <MakerMark who={who} />
-  </span>
-)
+  const style: CSSProperties =
+    size === undefined
+      ? { "--tile": thing.tile, "--ink": thing.ink }
+      : { "--tile": thing.tile, "--ink": thing.ink, "--s": size }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="tile"
+      dangerouslySetInnerHTML={{ __html: thing.svg }}
+      data-who={who}
+      style={style}
+    />
+  )
+}
 
 export const WorkingStatus = () => (
   <em className="working">
@@ -333,9 +358,7 @@ export const WorkingStatus = () => (
 
 export const SendIcon = () => (
   <span className="send">
-    <svg className="icon" aria-hidden="true">
-      <use href="#send" />
-    </svg>
+    <ActionIconSvg name="arrow-up" />
   </span>
 )
 
@@ -358,9 +381,7 @@ export const SceneControl = ({
   <button type="button" className="button ghost control" onClick={onClick}>
     {hydrated ? (
       <>
-        <svg viewBox="0 0 14 14" aria-hidden="true">
-          <path d={state === "playing" ? "M2 1h3.5v12H2zM8.5 1H12v12H8.5z" : "M2 1l11 6-11 6z"} />
-        </svg>
+        <ActionIconSvg name={state === "playing" ? "pause" : "play"} />
         {controlLabels[state]}
       </>
     ) : null}

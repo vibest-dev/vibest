@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type KeyboardEvent } from "react"
 import { repository } from "../footer"
 import { CopyLine, CurlCommand } from "./Install"
 import { launchMail, triggerGreet, triggerHop, useScene, type SceneEvent } from "./scene"
-import { MakerMark, MakerTile, SceneControl, SendIcon, harnessNames, type HarnessId } from "./Sprite"
+import { HarnessTile, MakerMark, SceneControl, SendIcon, harnessNames, type HarnessId } from "./Sprite"
 
 type BlockState = "on" | "bare"
 
@@ -177,27 +177,27 @@ export const FirstSection = () => {
         <p className="intro">
           Talk to one agent. It plans the work and starts others:{" "}
           <span className="name">
-            <MakerTile who="claude" />
+            <HarnessTile who="claude" />
             Claude Code
           </span>
           ,{" "}
           <span className="name">
-            <MakerTile who="grok" />
+            <HarnessTile who="grok" />
             Grok Build
           </span>
           ,{" "}
           <span className="name">
-            <MakerTile who="pi" />
+            <HarnessTile who="pi" />
             Pi
           </span>
           ,{" "}
           <span className="name">
-            <MakerTile who="antigravity" />
+            <HarnessTile who="antigravity" />
             Antigravity
           </span>{" "}
           or{" "}
           <span className="name">
-            <MakerTile who="opencode" />
+            <HarnessTile who="opencode" />
             OpenCode
           </span>
           . They write to each other until the job is done. The project stays on your own computers, with no Vibest

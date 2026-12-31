@@ -29,6 +29,8 @@ export const ACTION_ICONS = {
   monitor: { ios: "desktopcomputer", android: "computer", web: "computer" },
   "panel-left": { ios: "sidebar.left", android: "left_panel_open", web: "left_panel_open" },
   "panel-left-shown": { ios: "sidebar.left", android: "left_panel_close", web: "left_panel_close" },
+  pause: { ios: "pause.fill", android: "pause", web: "pause" },
+  play: { ios: "play.fill", android: "play_arrow", web: "play_arrow" },
   plus: { ios: "plus", android: "add", web: "add" },
   "refresh-cw": { ios: "arrow.clockwise", android: "refresh", web: "refresh" },
   search: { ios: "magnifyingglass", android: "search", web: "search" },
@@ -524,6 +526,25 @@ export const THINGS = {
 } as const satisfies Record<string, ThingIcon>
 
 export type ThingId = keyof typeof THINGS
+
+export const HARNESSES: readonly ThingId[] = [
+  "claude",
+  "codex",
+  "grok",
+  "pi",
+  "opencode",
+  "antigravity",
+  "gemini",
+  "amp",
+  "goose",
+  "kimi",
+  "copilot",
+  "cursor",
+  "kiro",
+  "qoder",
+  "crush",
+  "shell",
+]
 
 const FILE_NAMES = new Map<string, ThingId>([
   [".zshrc", "bash"],

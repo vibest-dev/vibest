@@ -40,7 +40,11 @@ export const DESKTOP_PROGRAMS_RS = "packages/desktop/crates/ui/src/apps/programs
 export const HERDR_ICONS_TS = "apps/vibest-herdr-app-layout/src/shared/icons.ts"
 export const MOBILE_ICONS_TS = "apps/vibest-mobile/src/icons.ts"
 export const UI_ICONS_TS = "packages/ui/src/icons.ts"
+export const WEBSITE_ICONS_TS = "apps/website/src/icons.ts"
 export const LICENSES_MD = `${ICONS_DIR}/LICENSES.md`
+
+const WEBSITE_ACTIONS = ["arrow-up", "chevron-down", "pause", "play"] as const
+const WEBSITE_THINGS = ["claude", "grok", "pi", "antigravity", "opencode"] as const
 
 const GENERATED_RUST =
   "//! Generated from packages/ui/icons/icons.yaml; `pnpm --filter @vibest/ui design` writes it again."
@@ -493,11 +497,13 @@ const renderTsThings = (
   const markField = svgs === undefined ? "readonly mark: string\n" : ""
   const svgField = svgs === undefined ? "" : "readonly svg: string\n"
 
+  const harnesses = `export const HARNESSES: readonly ThingId[] = [${index.things
+    .flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
+    .join(", ")}]`
+
   const herdrExtras =
     svgs === undefined
-      ? `\n\nexport const HARNESSES: readonly ThingId[] = [${index.things
-          .flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
-          .join(", ")}]\n\nexport const markPath = (id: ThingId): string => \`mods/vibest-sidebar/\${THINGS[id].mark}\``
+      ? `\n\nexport const markPath = (id: ThingId): string => \`mods/vibest-sidebar/\${THINGS[id].mark}\``
       : ""
 
   return `export interface ${interfaceName} {
@@ -515,7 +521,9 @@ export const THINGS = {
   ${entries.join("\n")}
 } as const satisfies Record<string, ${interfaceName}>
 
-export type ThingId = keyof typeof THINGS${herdrExtras}
+export type ThingId = keyof typeof THINGS
+
+${harnesses}${herdrExtras}
 
 const FILE_NAMES = new Map<string, ThingId>([
   ${namePairs.join("\n")}
@@ -683,17 +691,68 @@ export const ACTION_ICONS = {
 
 export type ActionIcon = keyof typeof ACTION_ICONS`
 
-  const uiActions = index.actions.map((action) => {
-    const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
+  const uiActions = new Map(
+    index.actions.map((action) => {
+      const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
 
-    return `${JSON.stringify(action.name)}: ${JSON.stringify(collapseSvg(raw))},`
-  })
+      return [action.name, collapseSvg(raw)] as const
+    }),
+  )
+
+  const uiActionEntries = [...uiActions.entries()].map(
+    ([name, svg]) => `${JSON.stringify(name)}: ${JSON.stringify(svg)},`,
+  )
 
   const uiHeader = `export const ACTION_ICONS = {
-  ${uiActions.join("\n")}
+  ${uiActionEntries.join("\n")}
 } as const
 
 export type ActionIcon = keyof typeof ACTION_ICONS`
+
+  const thingsByName = new Map(index.things.map((thing) => [thing.name, thing]))
+
+  const websiteActionEntries = WEBSITE_ACTIONS.map((name) => {
+    const svg = uiActions.get(name)
+
+    if (svg === undefined) throw new Error(`Missing website action icon ${name} in ${ICONS_INDEX}`)
+
+    return `${JSON.stringify(name)}: ${JSON.stringify(svg)},`
+  })
+
+  const websiteThingEntries = WEBSITE_THINGS.map((name) => {
+    const thing = thingsByName.get(name)
+    const svg = thingSvgs.get(name)
+
+    if (thing === undefined || svg === undefined) throw new Error(`Missing website thing ${name} in ${ICONS_INDEX}`)
+
+    return `${JSON.stringify(name)}: { label: ${JSON.stringify(thing.label)}, tile: ${JSON.stringify(thing.tile)}, ink: ${JSON.stringify(thing.ink)}, svg: ${JSON.stringify(svg)} },`
+  })
+
+  const websiteSource = formatTs(
+    root,
+    WEBSITE_ICONS_TS,
+    `export const ACTION_ICONS = {
+  ${websiteActionEntries.join("\n")}
+} as const
+
+export type ActionIcon = keyof typeof ACTION_ICONS
+
+export interface HarnessTileIcon {
+  readonly label: string
+  readonly tile: \`#\${string}\`
+  readonly ink: \`#\${string}\`
+  readonly svg: string
+}
+
+export const THINGS = {
+  ${websiteThingEntries.join("\n")}
+} as const satisfies Record<string, HarnessTileIcon>
+
+export type HarnessId = keyof typeof THINGS
+
+export const HARNESS_ORDER: readonly HarnessId[] = [${WEBSITE_THINGS.map((name) => JSON.stringify(name)).join(", ")}]
+`,
+  )
 
   return [
     [DESKTOP_ICONS_RS, renderRustIcons(index)],
@@ -701,6 +760,7 @@ export type ActionIcon = keyof typeof ACTION_ICONS`
     [HERDR_ICONS_TS, renderTsIcons(root, HERDR_ICONS_TS, herdrHeader, index, "ThingTile")],
     [MOBILE_ICONS_TS, renderTsIcons(root, MOBILE_ICONS_TS, mobileHeader, index, "ThingIcon", thingSvgs)],
     [UI_ICONS_TS, renderTsIcons(root, UI_ICONS_TS, uiHeader, index, "ThingIcon", thingSvgs)],
+    [WEBSITE_ICONS_TS, websiteSource],
     [LICENSES_MD, renderLicenses(root, index)],
   ] as const
 }

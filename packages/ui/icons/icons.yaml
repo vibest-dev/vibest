@@ -181,6 +181,9 @@ actions:
     hugeicon: Computer
     ios: desktopcomputer
     android: computer
+  moon:
+    meaning: Dark theme
+    hugeicon: Moon02
   overview:
     meaning: Project overview
     hugeicon: DashboardSquare01
@@ -202,12 +205,22 @@ actions:
     meaning: Hide right panel
     hugeicon: ours
     note: Hugeicons PanelRight with a filled strip
+  pause:
+    meaning: Pause playback
+    hugeicon: Pause
+    ios: pause.fill
+    android: pause
   pin:
     meaning: Pin a session or tab
     hugeicon: Pin
   pin-off:
     meaning: Unpin a session or tab
     hugeicon: PinOff
+  play:
+    meaning: Play or resume
+    hugeicon: Play
+    ios: play.fill
+    android: play_arrow
   plus:
     meaning: Create or add
     hugeicon: Add01
@@ -265,7 +278,7 @@ actions:
     meaning: Issue status blocked
     hugeicon: AlertCircle
   status-in-progress:
-    meaning: Issue status in progress
+    meaning: Issue status in progress or loading spinner
     hugeicon: Loading03
   status-in-review:
     meaning: Issue status in review
@@ -275,11 +288,17 @@ actions:
     hugeicon: Circle
     ios: circle
     android: radio_button_unchecked
+  sun:
+    meaning: Light theme
+    hugeicon: Sun03
   terminal:
     meaning: Terminal or command
     hugeicon: ComputerTerminal01
     ios: terminal
     android: terminal
+  trash:
+    meaning: Delete or remove
+    hugeicon: Delete02
   unfold:
     meaning: Expand diff lines or open selector
     hugeicon: UnfoldMore

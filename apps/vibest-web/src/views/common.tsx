@@ -4,6 +4,7 @@ import { type FocusItem, type VibestAttention, waitsForYou } from "@vibest/state
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { STATUS_TONE, statusLabel } from "@vibest/state/vibest-model"
 import {
+  type ActionIcon,
   Alert,
   AlertDescription,
   AlertTitle,
@@ -15,14 +16,16 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  HarnessTile,
+  Icon,
   Inline,
   ReplyBox,
   SectionLabel,
   Stack,
   Text,
+  ThingTile,
   Tile,
 } from "@vibest/ui"
-import { CircleAlertIcon, CircleCheckIcon, InboxIcon } from "lucide-react"
 import type * as React from "react"
 
 import type { PlacedIssue, ProjectData } from "./project-data.ts"
@@ -41,12 +44,12 @@ export function StatusWord({ status }: { status: AgentStatus }) {
 }
 
 export function EmptyState({
-  icon: Icon,
+  icon,
   title,
   description,
   children,
 }: {
-  icon: React.ComponentType
+  icon: ActionIcon
   title: string
   description?: string
   children?: React.ReactNode
@@ -55,7 +58,7 @@ export function EmptyState({
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <Icon />
+          <Icon name={icon} />
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
@@ -71,7 +74,7 @@ export function NotFound({
   description?: string
 }) {
   return (
-    <EmptyState description={description} icon={InboxIcon} title="Not found">
+    <EmptyState description={description} icon="attention" title="Not found">
       <Button render={<Link to="/" />} variant="outline">
         Back to Home
       </Button>
@@ -82,7 +85,12 @@ export function NotFound({
 export function MachineChip({ group, environmentId }: { group: ProjectGroup; environmentId: string }) {
   const label = group.members.find((m) => m.environmentId === environmentId)?.label ?? null
 
-  return label === null ? null : <Chip>{label}</Chip>
+  return label === null ? null : (
+    <Chip>
+      <ThingTile id="machine" size={14} />
+      {label}
+    </Chip>
+  )
 }
 
 export function AttentionCard({
@@ -101,7 +109,7 @@ export function AttentionCard({
 
   return (
     <Alert variant={disconnected ? "default" : "warning"}>
-      <CircleAlertIcon />
+      <Icon name="warning" />
       <AlertTitle>
         <Text tone={disconnected ? "muted" : "default"} weight="medium">
           {ask.summary}
@@ -184,6 +192,11 @@ function FocusTile({ item, group, issues }: { item: FocusItem; group: ProjectGro
   return (
     <Tile {...(link !== undefined && { render: link })}>
       <Inline gap="sm">
+        {item.kind === "issue" ? (
+          <ThingTile id="issue" size={18} />
+        ) : session === undefined ? null : (
+          <HarnessTile harness={session.harness} size={18} />
+        )}
         <Text>{item.title}</Text>
         {environmentId === undefined ? null : <MachineChip environmentId={environmentId} group={group} />}
       </Inline>
@@ -222,7 +235,7 @@ export function Overview({
       {waitsForYou(focus.status) ? (
         <Text weight="medium">{focus.headline}</Text>
       ) : (
-        <EmptyState icon={CircleCheckIcon} title={focus.headline} />
+        <EmptyState icon="circle-check" title={focus.headline} />
       )}
       {focus.needsYou.length > 0 ? (
         <Stack gap="sm">
