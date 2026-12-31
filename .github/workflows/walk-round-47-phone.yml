@@ -1,4 +1,4 @@
-name: Round 47 · Android phone + terminal walk (Lines 14, 21)
+name: Round 47 · Android phone + terminal walk Pass 2 (Lines 14, 21)
 on:
   push:
     branches: ["walk/round-47-phone"]
@@ -9,29 +9,10 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  app:
-    name: Phone app (Android main) · ses_d32c4ad50ffeXJRuiHZi9RAiNF
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          submodules: false
-      - uses: ./.github/actions/setup
-      - run: bash walk47phone/app.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-main-apk-47
-          path: app/vibest.apk
-          if-no-files-found: error
-          retention-days: 7
-
   walk:
-    name: Android walk (Lines 14, 21) · ses_d32c4ad50ffeXJRuiHZi9RAiNF
-    needs: app
+    name: Android walk Pass 2 (Lines 14, 21) · ses_d32c4ad50ffeXJRuiHZi9RAiNF
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -48,6 +29,8 @@ jobs:
           pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          run-id: 53012958599
+          github-token: ${{ github.token }}
           name: android-main-apk-47
           path: kit
       - name: Set up seed shop & QR invite
@@ -83,16 +66,12 @@ jobs:
           {
             echo "=== git status ==="
             (cd "$HOME/shop" && git status -s) || true
-            echo "=== git log -3 --stat ==="
-            (cd "$HOME/shop" && git log -3 --stat) || true
             echo "=== git for-each-ref refs/vibest ==="
             (cd "$HOME/shop" && git for-each-ref refs/vibest) || true
             echo "=== vibest ls ==="
             (cd "$HOME/shop" && vibest ls) || true
             echo "=== vibest ls --stopped ==="
             (cd "$HOME/shop" && vibest ls --stopped) || true
-            echo "=== vibest ls --archived ==="
-            (cd "$HOME/shop" && vibest ls --archived) || true
           } > walk-out/terminal-final.txt 2>&1 || true
           rm -f walk-out/invite-secret.txt
           "$HOME/.local/bin/hc" server stop 2>/dev/null || true
@@ -100,12 +79,12 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: round47-phone
+          name: round47-phone-p2
           path: |
             walk-out/sheets/
             walk-out/*.txt
             walk-out/*.json
             walk-out/model.log
-            walk-out/phone-r47.mp4
+            walk-out/phone-r47-p2.mp4
           if-no-files-found: ignore
           retention-days: 7

@@ -1,4 +1,4 @@
-// Round 47 Android phone + terminal walk on origin/main over live iroh: Lines 14 & 21.
+// Round 47 Pass 2 Android walk on origin/main over live iroh: About/Info, Projects->shop, Price Checker worktree Changes, Seed Counter Earlier/resume, Search.
 import childProcess from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -73,7 +73,6 @@ const textsOf = (nodes) =>
       rid: n.rid,
       cls: n.cls.split(".").at(-1),
       clickable: n.clickable,
-      enabled: n.enabled,
       bounds: n.bounds,
     }))
 
@@ -117,10 +116,6 @@ const waitFor = async (pred, timeoutMs = 30_000, label = "condition") => {
   return { ok: false, nodes: await dumpUI(), ms: Date.now() - start }
 }
 
-const back = async () => {
-  await adb("shell", "input", "keyevent", "4")
-  await sleep(750)
-}
 const navUp = async (nodes) => {
   const up = findNode(nodes, (n) => hasExact(n, /^(Navigate up|Back)$/i))
   if (up) {
@@ -128,14 +123,13 @@ const navUp = async (nodes) => {
     await sleep(750)
     return await dumpUI()
   }
-  await back()
+  await adb("shell", "input", "keyevent", "4")
+  await sleep(750)
   return await dumpUI()
 }
+
 const tapTab = async (nodes, tabName) => {
-  const re = new RegExp(`^${tabName}(,|$)`, "i")
-  const tab =
-    findNode(nodes, (n) => re.test(n.desc.trim()) && n.bounds[1] > 2050) ??
-    findNode(nodes, (n) => hasExact(n, new RegExp(`^${tabName}$`, "i")) && n.bounds[1] > 2050)
+  const tab = findNode(nodes, (n) => hasExact(n, new RegExp(`^${tabName}$`, "i")) && n.bounds[1] > 2050)
   if (!tab) {
     say(`WARN tab ${tabName} not found`)
     return nodes
@@ -151,12 +145,12 @@ const phoneLink = fs.readFileSync(path.join(OUT, "invite-secret.txt"), "utf8").t
 await adb("install", "-r", APK)
 await adb("shell", "pm", "clear", APP)
 
-const rec = childProcess.spawn("adb", ["shell", "screenrecord", "--bit-rate", "1600000", "--time-limit", "178", "/sdcard/phone-r47.mp4"], {
+const rec = childProcess.spawn("adb", ["shell", "screenrecord", "--bit-rate", "1600000", "--time-limit", "178", "/sdcard/phone-r47-p2.mp4"], {
   stdio: "ignore",
 })
 
 try {
-  // 1. Launch and pair over live iroh
+  // 1. Pair over live iroh
   await adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`)
   await waitFor((n) => /connect|scan|demo|code/i.test(txt(n)), 60_000, "Connect screen")
   const tPair = Date.now()
@@ -166,173 +160,94 @@ try {
   await tapNode(findNode(nodes, (n) => n.rid === "connect-go"), "Connect confirm")
   await waitFor((n) => /Catalog Lead|Care Guide/i.test(txt(n)), 45_000, "Agents home")
   timings.pair_ms = Date.now() - tPair
+  await sleep(900)
+
+  // 2. Open Catalog Lead -> "About this agent" (check Line 21 actions: Stop / Put away / Archive?)
+  nodes = await dumpUI()
+  await tapNode(findNode(nodes, (n) => n.rid === "agent-Catalog Lead" || /Catalog Lead/i.test(txt(n))), "Open Catalog Lead")
   await sleep(1000)
-  nodes = await snap("01-home-paired")
-
-  // =========================================================================
-  // LINE 14: Changes on phone (whole spring-catalog branch + folding + helper worktree)
-  // =========================================================================
-  const leadRow = findNode(nodes, (n) => /Catalog Lead/i.test(txt(n)) && n.bounds[1] > 200)
-  await tapNode(leadRow, "Open Catalog Lead")
-  await sleep(1200)
-  nodes = await snap("02-lead-chat")
-
-  // Try opening Changes via N files > pill or Info -> Changes
-  const filesBtn = findNode(nodes, (n) => /\d+\s+files?/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
-  if (filesBtn) {
-    const tCh = Date.now()
-    await tapNode(filesBtn, "Files pill")
-    await sleep(1400)
-    timings.open_changes_ms = Date.now() - tCh
-    nodes = await snap("03-changes-top")
-  } else {
-    note("changes_pill_missing_in_chat", true)
-    const infoBtn = findNode(nodes, (n) => /info|details|more/i.test(txt(n)) && n.bounds[1] < 320)
-    if (infoBtn) {
-      await tapNode(infoBtn, "Info")
-      await sleep(800)
-      nodes = await snap("02b-lead-info")
-      const chRow = findNode(nodes, (n) => /changes/i.test(txt(n)))
-      if (chRow) {
-        const tCh = Date.now()
-        await tapNode(chRow, "Info -> Changes")
-        await sleep(1400)
-        timings.open_changes_ms = Date.now() - tCh
-        nodes = await snap("03-changes-top")
-      }
-    }
-  }
-
-  // Fold the first file row in Changes if visible
-  const firstFileHdr = findNode(nodes, (n) => /(README\.md|catalog\.md|check\.sh|delivery\.md|notes\.txt|prices\.json|server\.mjs)/i.test(txt(n)) && n.bounds[1] > 250 && n.bounds[1] < 1200)
-  if (firstFileHdr) {
-    const tFold = Date.now()
-    await tapNode(firstFileHdr, `Fold ${txt(firstFileHdr)}`)
+  nodes = await dumpUI()
+  const aboutBtn = findNode(nodes, (n) => /About this agent/i.test(n.desc))
+  if (aboutBtn) {
+    await tapNode(aboutBtn, "About this agent")
+    await sleep(900)
+    nodes = await snap("04-lead-about")
+    await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
     await sleep(600)
-    timings.fold_file_ms = Date.now() - tFold
-    nodes = await snap("03b-changes-folded")
-  }
-
-  // Scroll through Changes to inspect all committed + staged + unstaged files
-  await adb("shell", "input", "swipe", "540", "1750", "540", "500", "320")
-  await sleep(700)
-  nodes = await snap("03c-changes-scrolled-1")
-  await adb("shell", "input", "swipe", "540", "1750", "540", "500", "320")
-  await sleep(700)
-  nodes = await snap("03d-changes-scrolled-2")
-  nodes = await navUp(nodes)
-
-  // Check Catalog Lead Info sheet for any Stop / Put away / Archive actions (Line 21)
-  const infoBtn2 = findNode(nodes, (n) => /info|details/i.test(txt(n)) && n.bounds[1] < 320)
-  if (infoBtn2) {
-    await tapNode(infoBtn2, "Lead Info")
-    await sleep(800)
-    nodes = await snap("04-lead-info-sheet")
+    nodes = await snap("04b-lead-about-scrolled")
     nodes = await navUp(nodes)
   }
   nodes = await navUp(nodes)
 
-  // Open Price Checker (worktree helper) and inspect its Changes
-  nodes = await dumpUI()
-  let checkerRow = findNode(nodes, (n) => /Price Checker/i.test(txt(n)) && n.bounds[1] > 200)
-  if (!checkerRow) {
-    // Expand or scroll Home or open via Projects -> shop
-    await adb("shell", "input", "swipe", "540", "1500", "540", "700", "300")
-    await sleep(600)
-    nodes = await dumpUI()
-    checkerRow = findNode(nodes, (n) => /Price Checker/i.test(txt(n)) && n.bounds[1] > 200)
-  }
-  if (checkerRow) {
-    await tapNode(checkerRow, "Open Price Checker")
-    await sleep(1100)
-    nodes = await snap("05-checker-chat")
-    const cFiles = findNode(nodes, (n) => /\d+\s+files?/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
-    if (cFiles) {
-      await tapNode(cFiles, "Checker Changes")
-      await sleep(1200)
-      nodes = await snap("05b-checker-changes")
-      nodes = await navUp(nodes)
-    } else {
-      const cInfo = findNode(nodes, (n) => /info|details/i.test(txt(n)) && n.bounds[1] < 320)
-      if (cInfo) {
-        await tapNode(cInfo, "Checker Info")
-        await sleep(700)
-        nodes = await dumpUI()
-        const cCh = findNode(nodes, (n) => /changes/i.test(txt(n)))
-        if (cCh) {
-          await tapNode(cCh, "Checker Info -> Changes")
-          await sleep(1200)
-          nodes = await snap("05b-checker-changes")
-          nodes = await navUp(nodes)
-        }
-        nodes = await navUp(nodes)
-      }
-    }
-    nodes = await navUp(nodes)
-  }
-
-  // =========================================================================
-  // LINE 21: Put it away, and bring it back (Earlier, stop/archive check, resume)
-  // =========================================================================
-  // Scroll Home to inspect Earlier section (Seed Counter stopped, Old Order archived?)
-  nodes = await tapTab(await dumpUI(), "Agents")
-  await sleep(600)
-  nodes = await snap("06-home-top")
-  await adb("shell", "input", "swipe", "540", "1700", "540", "600", "300")
-  await sleep(600)
-  nodes = await snap("06b-home-scrolled")
-
-  // Long-press Catalog Lead row on Home to see if any context menu (archive/stop) opens
-  await adb("shell", "input", "swipe", "540", "600", "540", "1700", "300")
-  await sleep(600)
-  nodes = await dumpUI()
-  const leadHome = findNode(nodes, (n) => /Catalog Lead/i.test(txt(n)) && n.bounds[1] > 200)
-  if (leadHome) {
-    const [lx, ly] = center(leadHome.bounds)
-    await adb("shell", "input", "swipe", String(lx), String(ly), String(lx), String(ly), "850")
-    await sleep(600)
-    nodes = await snap("06c-home-longpress")
-  }
-
-  // Open Projects -> shop to inspect open vs Earlier (stopped vs archived)
+  // 3. Open Projects tab -> shop (inspect Price Checker worktree helper + Earlier: Seed Counter stopped, Old Order archived?)
   nodes = await tapTab(await dumpUI(), "Projects")
-  await sleep(800)
   nodes = await snap("07-projects-list")
   const shopRow = findNode(nodes, (n) => /\bshop\b/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
   if (shopRow) {
     await tapNode(shopRow, "Open shop project")
-    await sleep(900)
+    await sleep(1000)
     nodes = await snap("07b-project-shop-top")
-    await adb("shell", "input", "swipe", "540", "1700", "540", "600", "300")
+    await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
     await sleep(600)
     nodes = await snap("07c-project-shop-scrolled")
-  }
-
-  // Find stopped "Seed Counter" (either on project shop or Home) and open it to resume!
-  let seedRow = findNode(nodes, (n) => /Seed Counter/i.test(txt(n)) && n.bounds[1] > 200)
-  if (!seedRow) {
-    nodes = await tapTab(await dumpUI(), "Agents")
-    await adb("shell", "input", "swipe", "540", "1700", "540", "600", "300")
+    await adb("shell", "input", "swipe", "540", "650", "540", "1750", "300")
     await sleep(600)
     nodes = await dumpUI()
-    seedRow = findNode(nodes, (n) => /Seed Counter/i.test(txt(n)) && n.bounds[1] > 200)
   }
+
+  // 4. Open Price Checker (worktree helper) and inspect its Changes (Line 14 worktree check!)
+  const checkerRow = findNode(nodes, (n) => /Price Checker/i.test(txt(n)) && n.bounds[1] > 200)
+  if (checkerRow) {
+    await tapNode(checkerRow, "Open Price Checker")
+    await sleep(1000)
+    nodes = await snap("05-checker-chat")
+    const cFiles = findNode(nodes, (n) => /\d+\s+files?/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
+    if (cFiles) {
+      const tC = Date.now()
+      await tapNode(cFiles, "Price Checker Changes")
+      await sleep(1300)
+      timings.checker_changes_ms = Date.now() - tC
+      nodes = await snap("05b-checker-changes-top")
+      await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
+      await sleep(600)
+      nodes = await snap("05c-checker-changes-scrolled")
+      nodes = await navUp(nodes)
+    }
+    nodes = await navUp(nodes)
+  } else {
+    note("price_checker_not_in_project_shop", true)
+  }
+
+  // 5. Find stopped Seed Counter in Projects -> shop -> Earlier and resume it!
+  nodes = await dumpUI()
+  await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
+  await sleep(600)
+  nodes = await dumpUI()
+  const seedRow = findNode(nodes, (n) => /Seed Counter/i.test(txt(n)) && n.bounds[1] > 200)
   if (seedRow) {
-    const tOpenStopped = Date.now()
+    const tOpen = Date.now()
     await tapNode(seedRow, "Open stopped Seed Counter")
-    await sleep(1200)
-    timings.open_stopped_ms = Date.now() - tOpenStopped
+    await sleep(1100)
+    timings.open_stopped_ms = Date.now() - tOpen
     nodes = await snap("08-stopped-seed-chat")
 
-    // Type a follow-up message to bring Seed Counter back!
-    const input = findNode(nodes, (n) => n.cls.includes("EditText") || /message|reply|ask/i.test(txt(n)))
-    if (input) {
-      await tapNode(input, "Chat input")
+    // Also inspect About this agent on stopped Seed Counter
+    const sAbout = findNode(nodes, (n) => /About this agent/i.test(n.desc))
+    if (sAbout) {
+      await tapNode(sAbout, "Stopped Seed Counter About")
+      await sleep(800)
+      nodes = await snap("08a-stopped-seed-about")
+      nodes = await navUp(nodes)
+    }
+
+    const msgInput = findNode(nodes, (n) => n.rid === "message")
+    if (msgInput) {
+      await tapNode(msgInput, "Message input")
       await sleep(400)
       await adb("shell", "input", "text", "Double%scheck%sSungold%stomato%sseed%sprice")
       await sleep(500)
       nodes = await dumpUI()
-      const sendBtn = findNode(nodes, (n) => /^send$/i.test(txt(n)) || n.rid === "send")
+      const sendBtn = findNode(nodes, (n) => n.rid === "send-or-stop")
       if (sendBtn) {
         const tResume = Date.now()
         await tapNode(sendBtn, "Send to resume Seed Counter")
@@ -344,10 +259,10 @@ try {
     }
     nodes = await navUp(await dumpUI())
   } else {
-    note("seed_counter_not_found_on_phone", true)
+    note("seed_counter_missing_even_in_project_shop", true)
   }
 
-  // Archive Price Checker in terminal (verifying unsaved worktree-draft.txt rescue!) & verify phone updates live
+  // 6. Archive Price Checker from terminal and watch Projects -> shop update live
   const tArch = Date.now()
   const archRes = await vcmd(["archive", ids.checker], SHOP)
   timings.terminal_archive_ms = Date.now() - tArch
@@ -356,19 +271,16 @@ try {
     path.join(OUT, "terminal-archive-rescue.txt"),
     `=== vibest archive ${ids.checker} (exit=${archRes.code}) ===\n${archRes.out}\n\n=== git for-each-ref refs/vibest ===\n${refsRes.out}\n`,
   )
-  note("terminal_archive_exit", archRes.code)
-  note("rescue_refs", refsRes.out)
+  await sleep(2000)
+  nodes = await snap("09-shop-after-terminal-archive")
+  nodes = await navUp(nodes)
 
-  await sleep(1800)
+  // 7. Search on Agents Home for "Old Order" (archived) and "Seed Counter" (resumed)
   nodes = await tapTab(await dumpUI(), "Agents")
-  await sleep(800)
-  nodes = await snap("09-home-after-terminal-archive")
-
-  // Search for archived "Old Order" and "Price Checker" on Home
-  const searchBox = findNode(nodes, (n) => n.cls.includes("EditText") || /search/i.test(txt(n)))
-  if (searchBox) {
-    await tapNode(searchBox, "Search agents")
-    await sleep(400)
+  const searchBtn = findNode(nodes, (n) => n.rid === "search_button" || /^Search$/i.test(n.desc))
+  if (searchBtn) {
+    await tapNode(searchBtn, "Search button")
+    await sleep(600)
     await adb("shell", "input", "text", "Old%sOrder")
     await sleep(700)
     nodes = await snap("10-search-archived-old-order")
@@ -380,5 +292,5 @@ try {
 } finally {
   rec.kill("SIGINT")
   await sleep(1200)
-  await adb("pull", "/sdcard/phone-r47.mp4", path.join(OUT, "phone-r47.mp4"))
+  await adb("pull", "/sdcard/phone-r47-p2.mp4", path.join(OUT, "phone-r47-p2.mp4"))
 }
