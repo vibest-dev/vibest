@@ -354,10 +354,12 @@ describe("the conversation of an agent", () => {
 
     expect(screen.getByText("Also raise the version.")).toBeTruthy()
     expect(screen.queryByText("The release notes are ready for your part.")).toBeNull()
+    expect(screen.getAllByRole("button", { name: "Send the waiting message now" })).toHaveLength(1)
     await user.click(line)
     expect(await screen.findByText("The release notes are ready for your part.")).toBeTruthy()
     expect(screen.getByText("Read the callers finished")).toBeTruthy()
-    expect(screen.getAllByRole("button", { name: "Send the waiting message now" })).toHaveLength(1)
+    expect(screen.getAllByRole("button", { name: "Send the waiting message now" })).toHaveLength(7)
+    expect(screen.getAllByRole("button", { name: "Edit the waiting message" })).toHaveLength(1)
   })
 
   it("switches off what a waiting message offers while the computer is away", async () => {
