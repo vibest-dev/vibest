@@ -8,6 +8,7 @@ on:
     branches: [main, desktop/rune]
     paths:
       - packages/desktop/**
+      - packages/ui/icons/**
       - .gitmodules
       - packages/herdr-core-sdk/schema/hc-version.json
       - packages/protocol/openapi.json

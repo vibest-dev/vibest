@@ -4,7 +4,7 @@ import path from "node:path"
 const root = import.meta.dir
 const src = path.join(root, "src")
 const dist = path.join(root, "dist")
-const icons = path.resolve(root, "../../packages/desktop/crates/ui/assets/icons")
+const icons = path.resolve(root, "../../packages/ui/icons")
 
 const ABSENT_IN_HERDR_APP =
   /(?<![\w$.])(?:Intl|structuredClone|(?:set|clear)(?:Timeout|Interval)|Text(?:En|De)coder|Abort(?:Controller|Signal))\b/g
@@ -51,8 +51,13 @@ export const build = async (version?: string): Promise<void> => {
     }
   }
 
-  for (const file of ["LICENSE-Hugeicons.txt", ...new Bun.Glob("*.svg").scanSync(icons)]) {
-    await fs.copyFile(path.join(icons, file), path.join(dist, "mods/vibest-sidebar", file))
+  await fs.copyFile(
+    path.join(icons, "LICENSE-Hugeicons.txt"),
+    path.join(dist, "mods/vibest-sidebar/LICENSE-Hugeicons.txt"),
+  )
+
+  for (const file of new Bun.Glob("*.svg").scanSync(path.join(icons, "lines"))) {
+    await fs.copyFile(path.join(icons, "lines", file), path.join(dist, "mods/vibest-sidebar", file))
   }
 }
 

@@ -6,6 +6,7 @@ import { type Hex, PROJECT_COLORS, projectMark } from "@vibest/state/project-mar
 import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
 import type { ChangesTarget } from "./changes-target.ts"
+import type { ActionIcon } from "./icons.ts"
 import type { StartPlace } from "./session-ui.ts"
 import { MENU_PAD, MENU_ROW_H } from "./tokens.ts"
 
@@ -59,7 +60,7 @@ export interface ContextMenuActionItem {
   readonly kind: "action"
   readonly id: string
   readonly label: string
-  readonly icon?: string
+  readonly icon?: ActionIcon
   readonly dot?: Hex
   readonly checked?: boolean
   readonly shortcut?: string
@@ -71,7 +72,7 @@ export interface ContextMenuSubmenuItem {
   readonly kind: "submenu"
   readonly id: string
   readonly label: string
-  readonly icon?: string
+  readonly icon?: ActionIcon
   readonly dot?: Hex
   readonly items: readonly ContextMenuItem[]
 }
@@ -207,33 +208,38 @@ const pinItem = ({ address, pinned }: NonNullable<AgentRowInput["terminal"]>): C
   action: { kind: "pin-terminal", terminal: address, pinned: !pinned },
 })
 
-const sessionMoreItems = (environmentId: string, sessionId: string, running: boolean): ContextMenuItem[] => [
-  ...(running
-    ? [
-        {
-          kind: "action" as const,
-          id: "ses-handoff",
-          label: "Hand off…",
-          icon: "arrow-up",
-          action: { kind: "handoff-session" as const, session: { environmentId, sessionId } },
-        },
-        {
-          kind: "action" as const,
-          id: "ses-stop",
-          label: "Stop session",
-          icon: "square",
-          action: { kind: "stop-session" as const, session: { environmentId, sessionId } },
-        },
-      ]
-    : []),
-  {
-    kind: "action" as const,
+const sessionMoreItems = (environmentId: string, sessionId: string, running: boolean): ContextMenuItem[] => {
+  const items: ContextMenuItem[] = []
+
+  if (running) {
+    items.push(
+      {
+        kind: "action",
+        id: "ses-handoff",
+        label: "Hand off…",
+        icon: "arrow-up",
+        action: { kind: "handoff-session", session: { environmentId, sessionId } },
+      },
+      {
+        kind: "action",
+        id: "ses-stop",
+        label: "Stop session",
+        icon: "square",
+        action: { kind: "stop-session", session: { environmentId, sessionId } },
+      },
+    )
+  }
+
+  items.push({
+    kind: "action",
     id: "ses-copy-id",
     label: "Copy session ID",
     icon: "files",
-    action: { kind: "copy-text" as const, text: sessionId },
-  },
-]
+    action: { kind: "copy-text", text: sessionId },
+  })
+
+  return items
+}
 
 const archiveSessionItem = (environmentId: string, sessionId: string, inProject: boolean): ContextMenuItem => ({
   kind: "action",
@@ -447,18 +453,17 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
         icon: "x",
         action: { kind: "close-space-tab", tabId: tab.tabId },
       },
-      ...(spaceTabCount > 1
-        ? [
-            {
-              kind: "action" as const,
-              id: "space-close-others",
-              label: "Close other terminals",
-              icon: "circle-x",
-              action: { kind: "close-other-space-tabs" as const, spaceId: tab.spaceId, keepTabId: tab.tabId },
-            },
-          ]
-        : []),
     ]
+
+    if (spaceTabCount > 1) {
+      ends.push({
+        kind: "action",
+        id: "space-close-others",
+        label: "Close other terminals",
+        icon: "circle-x",
+        action: { kind: "close-other-space-tabs", spaceId: tab.spaceId, keepTabId: tab.tabId },
+      })
+    }
 
     return joinGroups([changes, ends])
   }

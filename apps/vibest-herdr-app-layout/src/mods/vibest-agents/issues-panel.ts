@@ -27,6 +27,7 @@ import { actionPill, chevron, countedLabel, emptyState, iconPlace } from "../../
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
+import type { ActionIcon } from "../../shared/icons.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { listBackPanel, showPanelPull, toggleListPanel } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
@@ -58,7 +59,7 @@ const WIDE = 4
 const COLUMN_MAX = 400
 const AGE_WIDTH = 28
 
-const FOUND_ICONS: Record<FoundIn, string> = {
+const FOUND_ICONS: Record<FoundIn, ActionIcon> = {
   file: "file-text",
   pull: "pull-request",
   agent: "layers",

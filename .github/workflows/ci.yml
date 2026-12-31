@@ -142,6 +142,7 @@ jobs:
             packages/herdr-core-sdk/schema/hc-version.json \
             packages/plugin-harnesses/test/fixtures/harness-tools.json \
             packages/state/fixtures \
+            packages/ui/icons \
             .github/actions/apt-install \
             .github/workflows/ci.yml)
           echo "Desktop files changed since $(git rev-parse "$base"):"
