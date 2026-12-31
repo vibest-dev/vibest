@@ -242,4 +242,58 @@ describe("a running turn in the phone conversation", () => {
     expect(writes.isConnected).toBe(true)
     expect(writes.textContent).toBe("The wait is in seconds.")
   })
+
+  it("does not duplicate streamed text or hide the running command title when a tool call follows it", async () => {
+    let stage = 0
+    const meta = { harness: "pi", time: 1000, executionId: 1 }
+
+    const app = open({
+      messages: async () => {
+        const user: Transcript.Message = {
+          id: "u1",
+          role: "user",
+          metadata: meta,
+          parts: [{ type: "text", text: "Check it" }],
+        }
+
+        if (stage === 0) return { data: [user], cursor: {} }
+
+        const parts: Transcript.Part[] =
+          stage === 1
+            ? [{ type: "text", text: "\nChecking" }, tool("s1", "command", "pnpm test", "input-available")]
+            : [
+                { type: "text", text: "\nChecking" },
+                tool("s1", "command", "pnpm test", "output-available"),
+                tool("s2", "command", "pnpm check", "input-available"),
+              ]
+
+        return { data: [{ id: "a1", role: "assistant", metadata: meta, parts }, user], cursor: {} }
+      },
+      inbox: async () => [],
+    })
+
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+    await screen.findByText("Check it")
+
+    app.push(DEMO_MACHINE, {
+      type: "session.text.delta",
+      data: { sessionId: DEMO.chats.retry, ordinal: 0, delta: "\nChecking" },
+    })
+
+    const writes = await screen.findByText("Checking", undefined, SOON)
+
+    stage = 1
+    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
+
+    expect(await screen.findByLabelText("Working, pnpm test", undefined, SOON)).toBeTruthy()
+    expect(screen.getAllByText("Checking")).toHaveLength(1)
+    expect(writes.isConnected).toBe(true)
+
+    stage = 2
+    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
+
+    expect(await screen.findByLabelText("Working, pnpm check", undefined, SOON)).toBeTruthy()
+    expect(screen.getAllByText("Checking")).toHaveLength(1)
+    expect(writes.isConnected).toBe(true)
+  })
 })

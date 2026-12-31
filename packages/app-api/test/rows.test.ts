@@ -598,6 +598,25 @@ describe("what the agent does now", () => {
       since: 9,
       work: { type: "thinking" },
     })
+
+    const steered = turnsOf(
+      [
+        message("a", "user", [text("Write a long answer")], { executionId: 1, time: 0 }),
+        message("b", "assistant", [text("Sixty lines.")], { executionId: 1, time: 10 }),
+        message("c", "user", [text("Then change a file")], { executionId: 1, time: 58_000 }),
+        message("d", "assistant", [tool("s1", "edit", "notes.md", "input-available")], {
+          executionId: 1,
+          time: 58_010,
+        }),
+      ],
+      true,
+    )
+
+    expect(doingOf("working", steered, undefined)).toEqual({
+      type: "works",
+      since: 0,
+      work: { type: "step", title: "notes.md" },
+    })
   })
 
   it("writes a duration in at most two units", () => {

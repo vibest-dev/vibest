@@ -334,7 +334,11 @@ export const doingOf = (
   if (status === "working") {
     const running = turns.findLast(({ endedAt }) => endedAt === null)
 
-    return { type: "works", since: (running ?? turns.at(-1))?.startedAt ?? null, work: workOf(turns, writing) }
+    return {
+      type: "works",
+      since: running?.beganAt ?? turns.at(-1)?.startedAt ?? null,
+      work: workOf(turns, writing),
+    }
   }
 
   if (status !== "blocked" || asks === undefined) return null

@@ -9,7 +9,7 @@ import { saidNow, unsupportedOf, useMessages, waitingOf } from "./messages.ts"
 import { openTodo } from "./progress.ts"
 import { doingOf, type Row, turnRows } from "./rows.ts"
 import { turnsOf } from "./turns.ts"
-import { notRecorded, writingRows } from "./writing.ts"
+import { notRecorded, writingKey, writingRows } from "./writing.ts"
 
 const idOf = ({ key, line }: Row) => (line.type === "item" ? line.item.id : key)
 
@@ -92,14 +92,6 @@ export const useConversation = (
     for (const id of runningGroups.current.keys()) if (!stillRunning.has(id)) runningGroups.current.delete(id)
   }, [going])
 
-  const unrecorded = useMemo(
-    () => (transcript === null ? [] : notRecorded(writing, transcript.messages)),
-    [transcript, writing],
-  )
-
-  const doing = doingOf(status, turns, asking.asks, unrecorded)
-  const working = doing?.type === "works" ? doing : null
-
   const said = useMemo(() => {
     const rows = turns.flatMap((turn) => {
       if (turn.endedAt !== null) return turnRows(turn, open, session.sessionId, activeKept.has(turn.id))
@@ -117,6 +109,19 @@ export const useConversation = (
 
     return before.current
   }, [activeKept, open, session.sessionId, transcript, turns])
+
+  const unrecorded = useMemo(() => {
+    if (transcript === null) return []
+    const matched = new Set(said.map(({ key }) => key))
+
+    return notRecorded(
+      writing.filter((block) => !matched.has(writingKey(block))),
+      transcript.messages,
+    )
+  }, [said, transcript, writing])
+
+  const doing = doingOf(status, turns, asking.asks, unrecorded)
+  const working = doing?.type === "works" ? doing : null
 
   const writes = useMemo(() => {
     written.current = transcript === null ? [] : writingRows(unrecorded, said)

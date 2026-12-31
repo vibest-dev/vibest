@@ -79,13 +79,31 @@ describe("the text while it is written", () => {
   })
 
   it("never takes the place of a text that was written before it and skips reasoning rows", () => {
-    const thought = hear([], "session.reasoning.started")
+    let next = 0
+    const nextId = () => next++
+
+    const step = (writing: Writing, type: string, data: Readonly<Record<string, string | number>> = {}) =>
+      written(
+        writing,
+        item({
+          eventId: "evt_000000000002TestTestTestTe",
+          createdAt: 1,
+          environmentId: DEMO_MACHINE,
+          type,
+          data: { sessionId: DEMO.runner, ordinal: 0, ...data },
+        }),
+        nextId,
+      )
+
+    const thought = step([], "session.reasoning.started")
 
     expect(writingRows(thought, [])).toEqual([])
 
-    const [first] = writingRows(hear(thought, "session.text.delta", { ordinal: 1, delta: "One" }), [])
-    const [second] = writingRows(hear([], "session.text.delta", { delta: "Two" }), [first!])
+    const firstBlock = step(thought, "session.text.delta", { ordinal: 1, delta: "One" })
+    const [first] = writingRows(firstBlock, [])
+    const [second] = writingRows(step([], "session.text.delta", { delta: "Two" }), [first!])
 
-    expect([first?.key, second?.key]).toEqual(["writing/0", "writing/1"])
+    expect([first?.key, second?.key]).toEqual(["writing/1", "writing/2"])
+    expect(writingRows(firstBlock, [first!])).toEqual([])
   })
 })
