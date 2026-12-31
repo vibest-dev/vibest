@@ -44,11 +44,10 @@ fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     app.poll(now, tx)
 }
 
-fn pass(rt: &mut Runtime<App>, t: &mut f64, seconds: f64) {
-    let end = *t + seconds;
-    while *t < end {
-        *t += 1.0 / 60.0;
-        rt.frame(*t);
+/// Lets this much time go by; `Runtime::frame` takes the time since the frame before.
+fn pass(rt: &mut Runtime<App>, seconds: f64) {
+    for _ in 0..(seconds * 60.0).round() as u32 {
+        rt.frame(1.0 / 60.0);
     }
 }
 
@@ -83,27 +82,26 @@ async fn comes_after_a_moment_takes_no_input_and_goes_with_its_question() {
     let mut rt = Runtime::new(app, view, (800.0, 600.0), Env::new(false, 1.0));
     rt.core_mut().reduced_motion = true;
     rt.poll = Some(tick);
-    let mut t = 0.0;
-    pass(&mut rt, &mut t, 0.1);
+    pass(&mut rt, 0.1);
     let [x, y, _, _] = rect(&rt, "words");
 
     // The wait counts from coming onto the link.
     rt.pointer_move(x + 10.0, y + 8.0);
-    pass(&mut rt, &mut t, 0.2);
+    pass(&mut rt, 0.2);
     assert!(still::shown(&rt.state).is_none(), "shown at once");
-    pass(&mut rt, &mut t, 0.3);
+    pass(&mut rt, 0.3);
     assert!(still::shown(&rt.state).is_some(), "not shown to a resting pointer");
 
     // Onto the still: it stays, and a press in it does nothing.
     let card = rect(&rt, "link-still");
     let inside = [card[0] + card[2] / 2.0, card[1] + 40.0];
     rt.pointer_move(inside[0], inside[1]);
-    pass(&mut rt, &mut t, 0.5);
+    pass(&mut rt, 0.5);
     assert!(still::shown(&rt.state).is_some(), "lost under a resting pointer");
     rt.pointer_down(inside[0], inside[1]);
-    pass(&mut rt, &mut t, 0.05);
+    pass(&mut rt, 0.05);
     rt.pointer_up(inside[0], inside[1]);
-    pass(&mut rt, &mut t, 0.5);
+    pass(&mut rt, 0.5);
     assert!(still::shown(&rt.state).is_some(), "lost by a press");
     assert!(
         !PRESSED_UNDER.load(Ordering::Relaxed),
@@ -115,7 +113,7 @@ async fn comes_after_a_moment_takes_no_input_and_goes_with_its_question() {
             key: Key::Tab,
             mods: Mods::NONE,
         });
-        pass(&mut rt, &mut t, 0.05);
+        pass(&mut rt, 0.05);
         let inside = rt
             .elements()
             .into_iter()
@@ -125,7 +123,7 @@ async fn comes_after_a_moment_takes_no_input_and_goes_with_its_question() {
 
     assert!(!rt.state[&STILLS].kept.is_empty());
     still::forget(&mut rt.state);
-    pass(&mut rt, &mut t, 0.1);
+    pass(&mut rt, 0.1);
     assert!(still::shown(&rt.state).is_none());
     assert!(
         rt.state[&STILLS].kept.is_empty(),
