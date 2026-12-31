@@ -35,11 +35,10 @@ impl RowInfo<'_> {
         }
     }
 
-    pub fn asker_name(&self) -> &str {
+    pub fn asker_name(&self) -> Option<&str> {
         self.asker
             .map(|session| session.session.title.as_str())
             .filter(|name| !name.trim().is_empty())
-            .unwrap_or("Attention")
     }
 
     pub fn status(&self) -> Option<&'static str> {
@@ -120,14 +119,14 @@ pub(crate) fn question_row(
         .w_full()
         .gap(SPACING_1_5)
         .center_y()
-        .child(
-            text(info.asker_name())
+        .children(info.asker_name().map(|name| {
+            text(name)
                 .font(TEXT_XS)
                 .color(p.muted_foreground)
                 .truncate()
                 .shrink()
-                .min_w(0.0),
-        )
+                .min_w(0.0)
+        }))
         .child(text(age).font(TEXT_XS).color(p.muted_foreground))
         .children(info.status().map(|status| {
             text(status)

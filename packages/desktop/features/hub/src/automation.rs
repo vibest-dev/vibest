@@ -8,9 +8,7 @@ use std::collections::BTreeSet;
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
-use vibest_api::types::{
-    AutomationActor, AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTarget, AutomationTrigger,
-};
+use vibest_api::types::{AutomationActor, AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTarget};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_hub;
@@ -358,10 +356,6 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
     };
     let when = [
         Some(trigger_with_zone(info)),
-        match &info.trigger {
-            AutomationTrigger::Cron(trigger) => Some(format!("Cron {}", trigger.cron)),
-            _ => None,
-        },
         (is_active && !is_away && !target_archived).then(|| format!("{next} {}", next_run(info, now))),
         ends(info).map(|at| format!("Ends {at}")),
     ];
