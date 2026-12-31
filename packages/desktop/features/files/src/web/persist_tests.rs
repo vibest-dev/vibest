@@ -172,14 +172,15 @@ async fn open_restored_tab(
         until(&woken, || {
             t += 1.0 / 60.0;
             rt.frame(t);
-            if let Some(pid) = rt.state[&crate::PAGE].visible().next()
-                && Target::Page(pid).file(&rt.state).is_some()
-            {
-                Target::Page(pid).set_md_source(&mut rt.state, true);
-                target = Some(Target::Page(pid));
-                return true;
+            let Some(pid) = rt.state[&crate::PAGE].visible().next() else {
+                return false;
+            };
+            if Target::Page(pid).file(&rt.state).is_none() {
+                return false;
             }
-            false
+            Target::Page(pid).set_md_source(&mut rt.state, true);
+            target = Some(Target::Page(pid));
+            true
         })
         .await;
         step(&mut rt, &mut t);
@@ -424,10 +425,9 @@ async fn sending_restored_page_comment_from_source_view_attaches_saved_picture_f
     .await;
 
     assert!(rt.state[&STORE].review_send_succeeded(&key));
-    let body = vibestd.asked(&format!("POST /api/session/{HELPER_B}/send"))[0]
-        .body
-        .as_ref()
-        .expect("send payload");
+    let sent = vibestd.asked(&format!("POST /api/session/{HELPER_B}/send"));
+    assert_eq!(sent.len(), 1);
+    let body = sent[0].body.as_ref().expect("send payload");
     assert!(
         body["text"]
             .as_str()
@@ -437,7 +437,7 @@ async fn sending_restored_page_comment_from_source_view_attaches_saved_picture_f
     let files = body["files"].as_array().expect("attachments");
     assert_eq!(files.len(), 1);
     assert_eq!(files[0]["name"], "comment-1.png");
-    assert_ne!(files[0]["content"].as_str().unwrap(), encode_base64(&bare_png));
+    assert_ne!(files[0]["content"].as_str().unwrap(), encode_base64(&bare_png).as_str());
 
     std::fs::remove_dir_all(dir).ok();
 }
