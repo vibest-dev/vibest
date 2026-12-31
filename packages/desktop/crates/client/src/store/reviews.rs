@@ -1,14 +1,13 @@
 //! Comments written on changed lines, pull requests and Markdown documents, kept in state.json under `"reviews"` and
 //! sent to an agent as one ordinary message.
 
-use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::hash::{BuildHasher as _, Hasher as _};
 use std::time::Duration;
 
 use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::{SessionSendInput, SessionSendInputFilesItem};
+use vibest_state::chat::new_request;
 use vibest_state::comments::{
     Comment, PageElement, PagePoint, PageShape, Review, TurnStage, chosen_agent, document_agent, pull_agent,
 };
@@ -533,8 +532,7 @@ impl Store {
         self.reviews.sending.insert(key.clone());
         self.reviews.structure_turn += 1;
         let tracked_request = track_turn.then(|| {
-            let now = crate::live::now();
-            let req = format!("desktop-page-{now}-{:x}", RandomState::new().build_hasher().finish());
+            let req = new_request(crate::live::now());
             self.page_turns.begin(req.clone(), agent.key());
             req
         });

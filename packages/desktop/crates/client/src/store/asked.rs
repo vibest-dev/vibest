@@ -137,7 +137,7 @@ impl Store {
         }
     }
 
-    /// Hears what the agents ask, and what was answered.
+    /// Hears what the agents ask, what was answered, and what becomes of what was sent: the store listens once.
     pub(super) fn hear_asked(&self) {
         let (mut news, change) = (self.news.subscribe(), self.change.clone());
         self.work.follow(|wake| {

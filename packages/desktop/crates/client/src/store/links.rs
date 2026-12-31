@@ -106,7 +106,7 @@ impl Store {
     /// Opens the HTML page a chat list of page comments names, at the part `selector` names (at `line` where pages are
     /// not live). The page is found as a link of the conversation is.
     pub fn open_page_part(&mut self, pane: &RowId, path: &str, selector: Option<String>, line: Option<usize>) {
-        let scope = crate::prose_files::scope_session(self, pane);
+        let scope = crate::prose_files::scope_page_part(self, pane, path);
         let project_key = scope.project_key.clone();
         let mark = match selector {
             Some(selector) => Some(FileMark::PagePart { selector, line }),

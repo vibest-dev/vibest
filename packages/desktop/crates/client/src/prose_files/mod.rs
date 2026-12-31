@@ -25,7 +25,8 @@ use crate::work::{Job, Work};
 use confined::{EXISTS_CONFINED, READ_CONFINED_IMAGE, parse_image_output};
 pub(crate) use confined::{FIND_CONFINED, confined_command};
 pub use scopes::{
-    scope_attention, scope_document, scope_hub, scope_notes, scope_project, scope_session, scope_workflow,
+    scope_attention, scope_document, scope_hub, scope_notes, scope_page_part, scope_project, scope_session,
+    scope_workflow,
 };
 
 const IMAGE_CAP: usize = 64;
