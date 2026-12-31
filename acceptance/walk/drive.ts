@@ -61,7 +61,7 @@ const send = async (...events: Array<object>) => {
 }
 
 const tap = (key: string) => send({ type: "tap", key })
-const KEY = { enter: 36, escape: 53, h: 4, down: 125 }
+const KEY = { enter: 36, escape: 53, h: 4 }
 
 const execName = (
   await run(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleExecutable", path.join(appBundle, "Contents/Info.plist")])
@@ -173,6 +173,26 @@ const go = async (theme: string): Promise<number> => {
     }
   }
 
+  const openAsk = async (repo: string, summary: string) => {
+    await run([
+      "bash",
+      "-c",
+      `. ${work}/env.sh; cd ${work}/repos/${repo}; vibest attention open ${JSON.stringify(summary)}`,
+    ])
+  }
+
+  const openPanelFromIcon = async (pid: number, name: string) => {
+    const icon = await waitWin(pid, isStatusBar, `status bar icon before ${name}`)
+    await act("click", icon.x + icon.w / 2, icon.y + icon.h / 2)
+    const panel = await waitWin(pid, isOverlay, `overlay panel for ${name}`)
+    await Bun.sleep(450)
+    const rect = clampRect(panel.x - 24, 0, panel.w + 48, panel.y + panel.h + 24)
+    const file = await shotRect(name, rect)
+    const ocrLines = await linesOf(file, rect)
+
+    return { icon, panel, rect, file, ocrLines }
+  }
+
   const step = async (name: string, what: () => Promise<string>) => {
     try {
       const said = await what()
@@ -245,12 +265,8 @@ const go = async (theme: string): Promise<number> => {
     })
 
     await step("empty panel open and escape closes", async () => {
-      await act("click", iconEmpty.x + iconEmpty.w / 2, iconEmpty.y + iconEmpty.h / 2)
-      const panel = await waitWin(pid, isOverlay, "empty menu bar panel")
-      await Bun.sleep(400)
-      const rect = clampRect(panel.x - 24, 0, panel.w + 48, panel.y + panel.h + 24)
-      const file = await shotRect("panel-empty", rect)
-      const ocr = (await linesOf(file, rect)).map(([, , text]) => text).join(" | ")
+      const { panel, ocrLines } = await openPanelFromIcon(pid, "panel-empty")
+      const ocr = ocrLines.map(([, , text]) => text).join(" | ")
 
       if (!/Waiting for you/i.test(ocr) || !/Nothing waits for you/i.test(ocr)) {
         throw new Error(`empty panel OCR unexpected: ${ocr}`)
@@ -264,15 +280,7 @@ const go = async (theme: string): Promise<number> => {
 
     let iconWithNum: Win = iconEmpty
 
-    await step("icon with number", async () => {
-      const openAsk = async (repo: string, summary: string) => {
-        await run([
-          "bash",
-          "-c",
-          `. ${work}/env.sh; cd ${work}/repos/${repo}; vibest attention open ${JSON.stringify(summary)}`,
-        ])
-      }
-
+    await step("icon with number 3", async () => {
       await openAsk("website", "Which colour for the header?")
       await Bun.sleep(1100)
       await openAsk("vibest", "Delete the two old backups?")
@@ -301,48 +309,69 @@ const go = async (theme: string): Promise<number> => {
       return `icon=${JSON.stringify(iconWithNum)} ocr=${ocr}`
     })
 
-    await step("panel open, aligned, second click and outside click close", async () => {
-      await act("click", iconWithNum.x + iconWithNum.w / 2, iconWithNum.y + iconWithNum.h / 2)
-      const panel = await waitWin(pid, isOverlay, "populated menu bar panel")
-      await Bun.sleep(400)
-      const rect = clampRect(panel.x - 24, 0, panel.w + 48, panel.y + panel.h + 24)
-      const file = await shotRect("panel-open", rect)
-      const ocrLines = await linesOf(file, rect)
+    await step("panel open, right-aligned, and third row mouse click opens Attention", async () => {
+      const { icon, panel, ocrLines } = await openPanelFromIcon(pid, "panel-three-open")
       const ocr = ocrLines.map(([, , text]) => text).join(" | ")
 
       const yFirst = ocrLines.find(([, , text]) => /Menu bar icon/i.test(text))?.[1]
       const ySecond = ocrLines.find(([, , text]) => /Delete the two old backups/i.test(text))?.[1]
-      const yThird = ocrLines.find(([, , text]) => /Which colour for the header/i.test(text))?.[1]
+      const third = ocrLines.find(([, , text]) => /Which colour for the header/i.test(text))
 
-      if (yFirst === undefined || ySecond === undefined || yThird === undefined) {
+      if (yFirst === undefined || ySecond === undefined || third === undefined) {
         throw new Error(`panel OCR missing expected rows: ${ocr}`)
       }
 
-      if (!(yFirst < ySecond && ySecond < yThird)) {
-        throw new Error(`panel rows not newest first: y=${yFirst},${ySecond},${yThird}`)
+      if (!(yFirst < ySecond && ySecond < third[1])) {
+        throw new Error(`panel rows not newest first: y=${yFirst},${ySecond},${third[1]}`)
       }
 
       const cardRight = panel.x + panel.w - 16
-      const iconRight = iconWithNum.x + iconWithNum.w
+      const iconRight = icon.x + icon.w
       const rightDiff = Math.abs(cardRight - iconRight)
 
       if (rightDiff > 10) {
         throw new Error(`panel right edge ${cardRight} misaligned with icon right ${iconRight} (diff=${rightDiff})`)
       }
 
-      await act("click", iconWithNum.x + iconWithNum.w / 2, iconWithNum.y + iconWithNum.h / 2)
-      await waitWinGone(pid, isOverlay, "panel after second press on icon")
+      await act("click", third[0], third[1])
+      await waitWinGone(pid, isOverlay, "panel after clicking third row")
+      await Bun.sleep(500)
 
-      await act("click", iconWithNum.x + iconWithNum.w / 2, iconWithNum.y + iconWithNum.h / 2)
-      const panel2 = await waitWin(pid, isOverlay, "reopened menu bar panel")
-      await Bun.sleep(300)
-      await act("click", Math.max(40, panel2.x - 60), panel2.y + 60)
-      await waitWinGone(pid, isOverlay, "panel after outside click")
+      const shown = await findNode(
+        (n) => /Which colour for the header/i.test(n.name ?? n.value ?? ""),
+        "Which colour for the header in Attention",
+      )
 
-      return `panel=${JSON.stringify(panel)} rightDiff=${rightDiff.toFixed(1)} ocr=${ocr}`
+      const mainWin = await waitWin(pid, isMainWindow, "main window after third row click")
+      await shotRect("after-third-row-click", clampRect(mainWin.x, mainWin.y, mainWin.w, mainWin.h))
+
+      return `panel=${JSON.stringify(panel)} rightDiff=${rightDiff.toFixed(1)} node=${shown.name ?? shown.value}`
     })
 
-    await step("press on a row closes panel, brings hidden window front, opens Attention", async () => {
+    await step("seven questions, close/reopen, fifth row mouse click brings hidden window front", async () => {
+      await openAsk("vibest", "Question four: keep the shortcut?")
+      await Bun.sleep(1100)
+      await openAsk("website", "Question five: publish release notes?")
+      await Bun.sleep(1100)
+      await openAsk("vibest", "Question six: ship dark theme first?")
+      await Bun.sleep(1100)
+      await openAsk("website", "Question seven: update landing copy?")
+      await Bun.sleep(800)
+
+      const firstOpen = await openPanelFromIcon(pid, "panel-seven-open")
+      const firstOcr = firstOpen.ocrLines.map(([, , text]) => text).join(" | ")
+
+      if (!/Show all 7/i.test(firstOcr)) {
+        throw new Error(`seven-row panel missing Show all 7: ${firstOcr}`)
+      }
+
+      await act("click", firstOpen.icon.x + firstOpen.icon.w / 2, firstOpen.icon.y + firstOpen.icon.h / 2)
+      await waitWinGone(pid, isOverlay, "panel after second press on icon")
+
+      const outsideOpen = await openPanelFromIcon(pid, "panel-seven-reopen-outside")
+      await act("click", Math.max(40, outsideOpen.panel.x - 60), outsideOpen.panel.y + 60)
+      await waitWinGone(pid, isOverlay, "panel after outside click")
+
       const mainWin = await waitWin(pid, isMainWindow, "main window before hide")
       await act("click", mainWin.x + mainWin.w / 2, mainWin.y + 40)
       await Bun.sleep(250)
@@ -350,33 +379,56 @@ const go = async (theme: string): Promise<number> => {
       await waitWinGone(pid, isMainWindow, "main window after Cmd+H")
       await Bun.sleep(300)
 
-      const icon = await waitWin(pid, isStatusBar, "status bar icon while hidden")
-      await act("click", icon.x + icon.w / 2, icon.y + icon.h / 2)
-      const panel = await waitWin(pid, isOverlay, "menu bar panel while hidden")
-      await Bun.sleep(400)
+      const hiddenOpen = await openPanelFromIcon(pid, "panel-seven-while-hidden")
+      const fifth = hiddenOpen.ocrLines.find(([, , text]) => /Menu bar icon/i.test(text))
 
-      const rect = clampRect(panel.x - 24, 0, panel.w + 48, panel.y + panel.h + 24)
-      const file = await shotRect("panel-before-row-click", rect)
-      const ocrLines = await linesOf(file, rect)
-      const target = ocrLines.find(([, , text]) => /Delete the two old backups/i.test(text))
-
-      if (!target) {
-        throw new Error(`could not locate target row in OCR: ${JSON.stringify(ocrLines)}`)
+      if (!fifth) {
+        throw new Error(`could not locate fifth row in OCR: ${JSON.stringify(hiddenOpen.ocrLines)}`)
       }
 
-      await act("click", target[0], target[1])
-      await waitWinGone(pid, isOverlay, "panel after row press")
+      await act("click", fifth[0], fifth[1])
+      await waitWinGone(pid, isOverlay, "panel after fifth row click")
       const reopened = await waitWin(pid, isMainWindow, "reopened main window")
       await Bun.sleep(600)
 
       const shown = await findNode(
-        (n) => /Delete the two old backups/i.test(n.name ?? n.value ?? ""),
-        "Delete the two old backups in Attention",
+        (n) => /Menu bar icon: build it as drawn/i.test(n.name ?? n.value ?? ""),
+        "Menu bar icon: build it as drawn in Attention",
       )
 
-      await shotRect("after-row-press", clampRect(reopened.x, reopened.y, reopened.w, reopened.h))
+      await shotRect("after-fifth-row-click", clampRect(reopened.x, reopened.y, reopened.w, reopened.h))
 
       return `reopened=${JSON.stringify(reopened)} node=${shown.name ?? shown.value}`
+    })
+
+    await step("close/reopen panel and mouse click Show all 7 opens Attention", async () => {
+      await tap("settings")
+      await findNode((n) => n.key === "settings-alerts", "settings-alerts while on Settings")
+
+      const closedOnce = await openPanelFromIcon(pid, "panel-before-close")
+      await act("key", KEY.escape)
+      await waitWinGone(pid, isOverlay, "panel after Escape before Show all")
+
+      const reopened = await openPanelFromIcon(pid, "panel-before-show-all")
+      const showAll = reopened.ocrLines.find(([, , text]) => /Show all 7/i.test(text))
+
+      if (!showAll) {
+        throw new Error(`could not locate Show all 7 in OCR: ${JSON.stringify(reopened.ocrLines)}`)
+      }
+
+      await act("click", showAll[0], showAll[1])
+      await waitWinGone(pid, isOverlay, "panel after Show all 7 click")
+      await Bun.sleep(500)
+
+      const attentionShown = await findNode(
+        (n) => /Question seven: update landing copy/i.test(n.name ?? n.value ?? ""),
+        "Attention list after Show all 7",
+      )
+
+      const mainWin = await waitWin(pid, isMainWindow, "main window after Show all 7")
+      await shotRect("after-show-all-click", clampRect(mainWin.x, mainWin.y, mainWin.w, mainWin.h))
+
+      return `closedOnce=${JSON.stringify(closedOnce.panel)} node=${attentionShown.name ?? attentionShown.value}`
     })
 
     await step("switch off removes icon from menu bar", async () => {
