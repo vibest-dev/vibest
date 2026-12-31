@@ -70,11 +70,11 @@ export function YourDevicesProvider({
 }) {
   const { api, live } = useApp()
   const { list, demo, refresh, onConnected } = useComputers()
-  const notifications = useNotifications()
+  const { token } = useNotifications()
   const open = useAppOpen()
-  const latest = useRef({ api, live, list, notifications, addComputer, refresh })
+  const latest = useRef({ api, live, list, token, addComputer, refresh })
 
-  latest.current = { api, live, list, notifications, addComputer, refresh }
+  latest.current = { api, live, list, token, addComputer, refresh }
 
   const active = offered ?? ((YOUR_DEVICES_OFFERED || demo) && IOS)
   const used = driver ?? (demo ? null : devicesDriver)
@@ -97,11 +97,7 @@ export function YourDevicesProvider({
                 for (const computer of computers) await latest.current.addComputer(computer)
                 await latest.current.refresh()
               },
-              getPushToken: async () => {
-                const { active: rings, driver: push } = latest.current.notifications
-
-                return rings ? push.getToken() : null
-              },
+              getPushToken: () => latest.current.token ?? null,
             },
             persistence,
           ),
@@ -112,26 +108,9 @@ export function YourDevicesProvider({
   const signedIn = snapshot.account !== null && store instanceof DevicesStore ? store : null
 
   useEffect(() => {
-    if (signedIn !== null && open) void signedIn.renew().then(() => signedIn.sync())
-  }, [open, signedIn])
-
-  useEffect(() => {
-    if (signedIn === null) return
-
-    if (!notifications.active) {
-      void signedIn.renew({ pushToken: null })
-
-      return
-    }
-
-    const tell = (pushToken: string | null) => {
-      if (pushToken !== null) void signedIn.renew({ pushToken })
-    }
-
-    void notifications.driver.getToken().then(tell)
-
-    return notifications.driver.onTokenChange(tell)
-  }, [notifications.active, notifications.driver, signedIn])
+    if (signedIn !== null && open)
+      void signedIn.renew(token === undefined ? {} : { pushToken: token }).then(() => signedIn.sync())
+  }, [open, signedIn, token])
 
   useEffect(
     () => (signedIn === null ? undefined : onConnected((id) => void signedIn.onComputerConnected(id))),

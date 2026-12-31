@@ -117,6 +117,7 @@ export const TrustedPeer = Schema.Struct({
   tooOld: Schema.Array(ComputerRef),
   theirPending: Schema.Array(Schema.String),
   theirTooOld: Schema.Array(Schema.String),
+  waiting: Schema.Boolean,
 })
 
 export type TrustedPeer = typeof TrustedPeer.Type
@@ -137,22 +138,38 @@ export const ActivePairing = Schema.Struct({
 
 export type ActivePairing = typeof ActivePairing.Type
 
+export const OutgoingLetter = Schema.Struct({
+  recipientId: Schema.String,
+  sealed: Schema.String,
+  ring: Schema.optionalKey(Schema.String),
+})
+
+export type OutgoingLetter = typeof OutgoingLetter.Type
+
+export const Asking = Schema.Literals(["due", "done", "refused"])
+
+export type Asking = typeof Asking.Type
+
 export const DevicesRecord = Schema.Struct({
   account: Schema.NullOr(AccountRecord),
+  asking: Asking,
   trusted: Schema.Record(Schema.String, TrustedPeer),
   pairings: Schema.Array(ActivePairing),
   finishedPairIds: Schema.Array(Schema.String),
   unopenedAuthLetters: Schema.Array(Schema.String),
+  unsent: Schema.Array(OutgoingLetter),
 })
 
 export type DevicesRecord = typeof DevicesRecord.Type
 
 export const EMPTY_RECORD: DevicesRecord = {
   account: null,
+  asking: "done",
   trusted: {},
   pairings: [],
   finishedPairIds: [],
   unopenedAuthLetters: [],
+  unsent: [],
 }
 
 const decodeBaseLetterOption = Schema.decodeUnknownOption(Schema.fromJsonString(BaseLetterPayload))

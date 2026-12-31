@@ -1,58 +1,49 @@
-import type { Computer } from "@vibest/app-api/pairing"
-import { type ReactNode, useEffect, useRef } from "react"
+import type { ReactNode } from "react"
 
-import { useComputers } from "../computers.ts"
 import { Button, Screen } from "../ui.tsx"
 import { ComputersToCome, PairingCard, ServiceProblem, StepCard } from "./cards.tsx"
-import { useWatchDevices, useYourDevices } from "./context.tsx"
-import type { DevicesSnapshot } from "./store.ts"
+import { useYourDevices } from "./context.tsx"
+import type { TrustedPeer } from "./protocol.ts"
+import { type DevicesSnapshot, isWaitingForComputers } from "./store.ts"
 
-export const isBringingOver = ({ account, pairings, trusted, waitingForComputers }: DevicesSnapshot): boolean => {
+const isMissingSome = (peers: readonly TrustedPeer[]): boolean =>
+  peers.some(({ theirPending, theirTooOld }) => theirPending.length > 0 || theirTooOld.length > 0)
+
+export const isBringingOver = (snapshot: DevicesSnapshot): boolean => {
+  const { account, asking, pairings, trusted } = snapshot
   const peers = Object.values(trusted)
 
   return (
     account !== null &&
-    (pairings.length > 0 ||
-      waitingForComputers ||
-      peers.length === 0 ||
-      peers.some(({ theirPending, theirTooOld }) => theirPending.length > 0 || theirTooOld.length > 0))
+    (asking === "due" ||
+      pairings.length > 0 ||
+      isWaitingForComputers(snapshot) ||
+      isMissingSome(peers) ||
+      (peers.length === 0 && asking !== "refused"))
   )
 }
 
-export function BringOver({
-  head,
-  onConnected,
-  onScan,
-}: {
-  head: ReactNode
-  onConnected: (computer: Computer) => void
-  onScan: () => void
-}) {
-  const { list } = useComputers()
+export const hasBrought = ({ trusted }: DevicesSnapshot): boolean =>
+  Object.values(trusted).some(({ computers }) => Object.keys(computers).length > 0)
+
+export function BringOver({ head, onScan }: { head: ReactNode; onScan: () => void }) {
   const { snapshot, store } = useYourDevices()
-  const known = useRef(list.length)
-  const { pairings, trusted, waitingForComputers } = snapshot
+  const { asking, pairings, trusted } = snapshot
   const pairing = pairings.find(({ stage }) => stage === "confirm") ?? pairings[0]
-
-  useWatchDevices()
-
-  useEffect(() => {
-    const brought = list[known.current]
-
-    known.current = list.length
-
-    if (brought !== undefined) onConnected(brought)
-  }, [list, onConnected])
+  const peers = Object.values(trusted)
 
   return (
     <Screen reading>
       {head}
       <ServiceProblem onRetry={() => void store.sync()} text="You can still connect by scanning a code." />
-      {pairing === undefined ? null : <PairingCard onRejected={onScan} pairing={pairing} />}
-      {pairing === undefined && waitingForComputers ? (
+      {pairing === undefined ? null : <PairingCard besideAnotherWay pairing={pairing} />}
+      {pairing === undefined && peers.length > 0 && (isWaitingForComputers(snapshot) || !isMissingSome(peers)) ? (
         <StepCard title="Your computers are on their way" waiting="Waiting for your other device…" />
       ) : null}
-      {pairing === undefined && !waitingForComputers && Object.keys(trusted).length === 0 ? (
+      {pairing === undefined && peers.length === 0 && asking === "due" ? (
+        <StepCard title="Looking for your other devices" waiting="One moment…" />
+      ) : null}
+      {pairing === undefined && peers.length === 0 && asking !== "due" ? (
         <StepCard
           text="Open Settings there, then Your devices, and sign in with Apple."
           title="Sign in on your other device too"

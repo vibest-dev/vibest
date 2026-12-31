@@ -1,18 +1,20 @@
 import { DEMO_MACHINE, DEMO_URL } from "@vibest/app-api/demo"
 import { type Computer, inviteOf, signIn } from "@vibest/app-api/pairing"
 import { CameraView, useCameraPermissions } from "expo-camera"
-import { useContext, useState } from "react"
+import { useRouter } from "expo-router"
+import { useContext, useRef, useState } from "react"
 import { Linking, StyleSheet, View } from "react-native"
 
 import { ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
 import { AppleSignInButton } from "./devices/apple-button.tsx"
-import { BringOver, isBringingOver } from "./devices/bring-over.tsx"
+import { BringOver, hasBrought, isBringingOver } from "./devices/bring-over.tsx"
 import { ServiceProblem } from "./devices/cards.tsx"
-import { useYourDevices } from "./devices/context.tsx"
+import { useWatchDevices, useYourDevices } from "./devices/context.tsx"
 import { ICONS } from "./icon.tsx"
 import { phone } from "./iroh.ts"
 import { phoneName } from "./phone-name.ts"
+import { DEVICES } from "./routes.ts"
 import { radius, space, useTheme } from "./theme.ts"
 import { Button, Callout, Coded, Field, Screen, Section, Txt } from "./ui.tsx"
 
@@ -33,11 +35,19 @@ export function Connect({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState("")
   const [permission, askPermission] = useCameraPermissions()
-  const [bringing, setBringing] = useState<boolean>()
+  const [scansInstead, setScansInstead] = useState(false)
   const theme = useTheme()
+  const router = useRouter()
   const devices = useYourDevices()
   const isFirst = (useContext(ComputersContext)?.list.length ?? 0) === 0
+  const bringing = useRef(false)
   const asked = link === undefined || link === answered ? null : inviteOf(link)
+
+  useWatchDevices()
+
+  if (isFirst)
+    bringing.current =
+      !scansInstead && (isBringingOver(devices.snapshot) || (bringing.current && hasBrought(devices.snapshot)))
 
   const failed = (message: string) => {
     setAnswered(link)
@@ -91,16 +101,23 @@ export function Connect({
       </Screen>
     )
 
-  const bringOver = () => void devices.store.signIn(false).then((signedIn) => signedIn && setBringing(true))
-
-  if (isBringingOver(devices.snapshot) && (bringing ?? (isFirst && devices.snapshot.pairings.length > 0)))
+  if (bringing.current)
     return (
       <BringOver
         head={<Head text="Your computers come from the phone or tablet you already use." />}
-        onConnected={onConnected}
-        onScan={() => setBringing(false)}
+        onScan={() => setScansInstead(true)}
       />
     )
+
+  const bringOver = () =>
+    void devices.store.signIn(false).then((isSignedIn) => {
+      if (isSignedIn && !isFirst) router.push(DEVICES)
+    })
+
+  const askAgain = () => {
+    setScansInstead(false)
+    void devices.store.askAgain()
+  }
 
   const action =
     pasted.trim() === "" ? (
@@ -174,6 +191,20 @@ export function Connect({
                 onPress={bringOver}
                 testID="connect-apple-sign-in"
               />
+            </Section>
+          ) : null}
+          {devices.offered && devices.snapshot.account !== null && isFirst ? (
+            <Section
+              bare
+              footer="Your other device then lets this one in to your computers."
+              title="Already use Vibest on another phone?"
+            >
+              <Button kind="secondary" onPress={askAgain} testID="ask-again">
+                Ask again
+              </Button>
+              <Button kind="plain" onPress={() => router.push(DEVICES)} testID="to-your-devices">
+                Your devices
+              </Button>
             </Section>
           ) : null}
         </>

@@ -158,6 +158,7 @@ export interface NotificationsState {
   readonly prompted: boolean
   readonly busy: boolean
   readonly driver: PushDriver
+  readonly token: string | null | undefined
   readonly needsUpgrade: (environmentId: string) => boolean
   readonly turnOn: () => Promise<void>
   readonly turnOff: () => Promise<void>
@@ -192,6 +193,7 @@ export function NotificationsProvider({
   const enabled = notifications === true
   const prompted = notificationsPrompted === true
   const [permission, setPermission] = useState<PermissionState | null>(null)
+  const [token, setToken] = useState<string | null>()
   const [busy, setBusy] = useState(false)
   const [unsupported, setUnsupported] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -262,6 +264,7 @@ export function NotificationsProvider({
       )
 
       if (wanted === "off") {
+        setToken(null)
         track.current.sent.clear()
         setUnsupported((before) => (before.size === 0 ? before : new Set()))
 
@@ -305,6 +308,7 @@ export function NotificationsProvider({
 
       if (token === null || publicKey === null || latest.current.desired !== "on") return
 
+      setToken(token)
       track.current.hadOn = true
       track.current.unregistered = false
 
@@ -513,6 +517,7 @@ export function NotificationsProvider({
       prompted,
       busy,
       driver,
+      token,
       needsUpgrade,
       turnOn,
       turnOff,
@@ -530,6 +535,7 @@ export function NotificationsProvider({
       openSettings,
       prompted,
       shownPermission,
+      token,
       turnOff,
       turnOn,
     ],

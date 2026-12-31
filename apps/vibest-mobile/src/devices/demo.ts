@@ -2,7 +2,7 @@ import { DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { listeners } from "@vibest/app-api/listeners"
 
 import type { ActivePairing, ServerPhone, TrustedPeer } from "./protocol.ts"
-import { type DevicesActions, type DevicesSnapshot, NOT_SIGNED_IN } from "./store.ts"
+import { deviceNameOf, type DevicesActions, type DevicesSnapshot, NOT_SIGNED_IN } from "./store.ts"
 
 const DAY_MS = 86_400_000
 
@@ -44,6 +44,7 @@ const TRUSTED: TrustedPeer = {
   tooOld: [],
   theirPending: [],
   theirTooOld: [],
+  waiting: false,
 }
 
 export class DemoDevicesStore implements DevicesActions {
@@ -65,6 +66,10 @@ export class DemoDevicesStore implements DevicesActions {
     return true
   }
 
+  async askAgain(): Promise<void> {
+    this.change({ asking: "done", pairings: [ASKS] })
+  }
+
   async sync(): Promise<boolean> {
     return true
   }
@@ -74,13 +79,16 @@ export class DemoDevicesStore implements DevicesActions {
   }
 
   reject(): void {
-    this.change({ pairings: [] })
+    this.change({ asking: "refused", pairings: [] })
   }
 
   shareComputer(): void {}
 
   async removeDevice(phoneId: string): Promise<void> {
+    const from = Object.values(this.snapshot.trusted[phoneId]?.computers ?? {}).map(({ name }) => name)
+
     this.change({
+      removal: { phoneId, deviceName: deviceNameOf(this.snapshot, phoneId), from, missed: [] },
       serverPhones: this.snapshot.serverPhones.filter(({ id }) => id !== phoneId),
       trusted: {},
       pairings: [],
