@@ -215,7 +215,6 @@ async fn web_comments_group_without_fragment_track_navigation_and_format_with_ur
         Some("Ship it.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;
