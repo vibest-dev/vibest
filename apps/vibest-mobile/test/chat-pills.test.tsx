@@ -5,7 +5,8 @@ import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { Environment } from "@vibest/schema/environment"
 import type { InboxItem } from "@vibest/schema/inbox-item"
 import { Session } from "@vibest/schema/session"
-import { afterEach, describe, expect, it } from "vitest"
+import { Keyboard } from "react-native"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { button, closeMounted, open } from "./harness.tsx"
@@ -69,10 +70,13 @@ describe("the row of pills over the chat field", () => {
     expect(waiting.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByTestId("waiting-popover")).toBeNull()
 
+    const dismiss = vi.spyOn(Keyboard, "dismiss")
+
     await user.click(waiting)
 
     const popover = await screen.findByTestId("waiting-popover")
 
+    expect(dismiss).toHaveBeenCalledTimes(1)
     expect(screen.getByText("The release notes are ready.")).toBeTruthy()
     expect(screen.getByText("The tests pass on both.")).toBeTruthy()
     expect(getComputedStyle(popover).position).toBe("absolute")
@@ -82,8 +86,10 @@ describe("the row of pills over the chat field", () => {
 
     await user.click(waiting)
     expect(await screen.findByTestId("waiting-popover")).toBeTruthy()
+    expect(dismiss).toHaveBeenCalledTimes(2)
     await user.click(screen.getByTestId("waiting-backdrop"))
     await waitFor(() => expect(screen.queryByTestId("waiting-popover")).toBeNull())
+    dismiss.mockRestore()
   })
 
   it("closes the floating list when About opens and does not reopen when messages return", async () => {

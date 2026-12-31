@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AccessibilityInfo,
   BackHandler,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -188,6 +189,14 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     setAbout(true)
   }, [])
 
+  const toggleWaiting = useCallback(() => {
+    setWaitingOpen((current) => {
+      if (!current) Keyboard.dismiss()
+
+      return !current
+    })
+  }, [])
+
   useEffect(() => {
     if (!waitingPopoverOpen) return
 
@@ -326,7 +335,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         onPillY={setPillY}
         onSent={toEnd}
         onStop={stop}
-        onToggleWaiting={() => setWaitingOpen((current) => !current)}
+        onToggleWaiting={toggleWaiting}
         waiting={waiting}
         waitingMaxHeight={waitingMaxHeight}
         waitingOpen={waitingPopoverOpen}

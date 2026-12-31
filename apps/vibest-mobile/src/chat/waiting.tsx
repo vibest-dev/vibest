@@ -14,8 +14,6 @@ const IN_SIGHT = 5
 
 const FIVE_ROWS = IN_SIGHT * 63
 
-const MIN_POPOVER_HEIGHT = 63
-
 const POPOVER_MAX_WIDTH = 480
 
 const UNDELIVERED = "Edit the message that was not delivered"
@@ -33,7 +31,7 @@ export function popoverRoom({
   readonly dock: number
   readonly pillY: number
 }): number {
-  return Math.max(MIN_POPOVER_HEIGHT, page - top - keyboard - dock + pillY - space.sm)
+  return Math.max(0, page - top - keyboard - dock + pillY - space.sm)
 }
 
 export interface WaitingActions {
@@ -138,7 +136,7 @@ export function WaitingPopover({
   const { fontScale } = useWindowDimensions()
   const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
 
-  if (messages.length === 0) return null
+  if (messages.length === 0 || maxHeight <= 0) return null
 
   const first = messages.slice(0, IN_SIGHT)
   const measured = first.map((each) => heights[each.id])
@@ -156,6 +154,7 @@ export function WaitingPopover({
       style={[
         styles.popover,
         {
+          maxHeight,
           backgroundColor: theme.raised,
           borderColor: theme.separator,
         },

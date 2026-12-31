@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { cutOf } from "../src/chat/card.tsx"
 import { fittingIn } from "../src/chat/markdown.tsx"
-import { fitPills } from "../src/chat/progress.tsx"
+import { fitPills, type PillCache, type PillKeys, widthsFromCache } from "../src/chat/progress.tsx"
 import { popoverRoom } from "../src/chat/waiting.tsx"
 
 describe("what has to fit on a small phone", () => {
@@ -100,10 +100,86 @@ describe("what has to fit on a small phone", () => {
     })
   })
 
-  it("caps the waiting list height to the room between the header and the pill, including with keyboard up", () => {
+  it("keeps unchanged pill widths when a waiting message arrives after the first layout", () => {
+    const keysBefore: PillKeys = {
+      agentsFull: "1|2 helpers · 1 working",
+      agentsShort: "1|2",
+      todoBare: "1|3 of 5",
+      todoFlex: "350|1|2 helpers · 1 working|Read each change · 3 of 5|",
+      messagesFull: "1|",
+      messagesShort: "1|",
+    }
+
+    const cacheAfterFirstLayout: PillCache = {
+      row: 350,
+      agentsFull: { key: keysBefore.agentsFull, width: 190 },
+      todoBare: { key: keysBefore.todoBare, width: 84 },
+      todoPill: { key: keysBefore.todoFlex, width: 150 },
+      todoName: { key: keysBefore.todoFlex, width: 48 },
+    }
+
+    expect(
+      fitPills({ agents: true, todo: true, messages: false }, widthsFromCache(cacheAfterFirstLayout, keysBefore)),
+    ).toEqual({
+      agentsShort: false,
+      todoBare: false,
+      messagesShort: false,
+      tight: false,
+    })
+
+    const keysAfterArrival: PillKeys = {
+      ...keysBefore,
+      todoFlex: "350|1|2 helpers · 1 working|Read each change · 3 of 5|1 message waiting",
+      messagesFull: "1|1 message waiting",
+      messagesShort: "1|1",
+    }
+
+    const cacheAfterArrival: PillCache = {
+      ...cacheAfterFirstLayout,
+      messagesFull: { key: keysAfterArrival.messagesFull, width: 175 },
+    }
+
+    const widthsAfterArrival = widthsFromCache(cacheAfterArrival, keysAfterArrival)
+
+    expect(widthsAfterArrival.agentsFull).toBe(190)
+    expect(widthsAfterArrival.todoBare).toBe(84)
+    expect(widthsAfterArrival.messagesFull).toBe(175)
+    expect(widthsAfterArrival.todoPill).toBeUndefined()
+    expect(widthsAfterArrival.todoName).toBeUndefined()
+
+    expect(fitPills({ agents: true, todo: true, messages: true }, widthsAfterArrival)).toEqual({
+      agentsShort: true,
+      todoBare: true,
+      messagesShort: false,
+      tight: false,
+    })
+
+    const scaledKeys: PillKeys = {
+      agentsFull: "1.3|2 helpers · 1 working",
+      agentsShort: "1.3|2",
+      todoBare: "1.3|3 of 5",
+      todoFlex: "350|1.3|2 helpers · 1 working|Read each change · 3 of 5|1 message waiting",
+      messagesFull: "1.3|1 message waiting",
+      messagesShort: "1.3|1",
+    }
+
+    expect(widthsFromCache(cacheAfterArrival, scaledKeys)).toEqual({
+      row: 350,
+      agentsFull: undefined,
+      agentsShort: undefined,
+      todoBare: undefined,
+      todoPill: undefined,
+      todoName: undefined,
+      messagesFull: undefined,
+      messagesShort: undefined,
+    })
+  })
+
+  it("caps the waiting list height to the room between the header and the pill, down to zero with no room", () => {
     expect(popoverRoom({ page: 844, top: 98, keyboard: 0, dock: 150, pillY: 0 })).toBe(588)
     expect(popoverRoom({ page: 667, top: 90, keyboard: 280, dock: 150, pillY: 0 })).toBe(139)
     expect(popoverRoom({ page: 844, top: 98, keyboard: 310, dock: 180, pillY: 48 })).toBe(296)
-    expect(popoverRoom({ page: 500, top: 100, keyboard: 320, dock: 150, pillY: 0 })).toBe(63)
+    expect(popoverRoom({ page: 500, top: 100, keyboard: 200, dock: 150, pillY: 0 })).toBe(42)
+    expect(popoverRoom({ page: 500, top: 100, keyboard: 320, dock: 150, pillY: 0 })).toBe(0)
   })
 })
